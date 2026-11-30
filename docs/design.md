@@ -45,7 +45,7 @@ pico 是一个跑在你自己机器上的、可扩展的 agent harness。pico �
 
 ### core 只负责四件事
 
-1. **循环**：调用模型，执行模型要的 action，在固定的位置运行 hook。
+1. **循环**：调用模型，执行模型要的 action，在固定的位置运行 hook。它为每个 session 在内存里保留一份请求快照（见第 7 节）。
 2. **action**：注册、调用、按调用方过滤，决定哪些 action 交给模型。
 3. **hook**：按顺序运行 handler，处理失败和超时。
 4. **transcript**：把 session 和 entry 写进 `pico.db`，崩溃后恢复 run。
@@ -152,7 +152,7 @@ flowchart TD
   - steering 返回 `Done(Failure skipped)`。
   - 修复参数返回 `Run(修好的 input)`。
   - 缓存或沙箱自己产出结果，返回 `Done(Success)`。
-- **`action.result`**：只在模型会读的调用上运行（见第 8 节），只能改给模型看的 `content`。截断输出、附加目录的 `AGENTS.md` 都在这里做。
+- **`action.result`**：只在模型会读的调用上运行（见第 8 节），只能改给模型看的 `content`。截断输出、附加目录 `AGENTS.md` 的引用都在这里做。
 
 ### 为什么不用包裹式 hook
 
@@ -181,9 +181,36 @@ flowchart TD
 
 ### 排序
 
-1. 先让顺序变得无关紧要：用按 key 存的 map，每个插件只写自己的 key。
+1. 先让 handler 的执行顺序无关紧要：用按 key 存的 map，每个插件只写自己的 key。请求最后的字节顺序由 core 规定（见下一节），和 handler 谁先跑无关。
 2. 顺序确实重要时，handler 声明 `before` 或 `after` 某个插件 id。core 做拓扑排序，没有约束的按插件 id 排。出现环时加载失败。
 3. 每个 hook 实际的执行顺序可以在设置页或用一个 action 查看。
+
+### 请求的字节顺序
+
+prompt cache 按前缀匹配：请求从头比对，第一个不同的字节之后的内容全部重新计算。所以同样的输入必须拼出同样的字节，越稳定的内容越靠前。
+
+- 交给模型的 action 按名字排。
+- 系统提示的每个段落声明自己属于 `shared` 还是 `session`。`shared` 段落在所有 session 里都一样，比如 base 提示、回复格式、action 目录。`session` 段落因 session 而不同，比如 cwd、`AGENTS.md`、skills。core 先排 `shared`，再排 `session`，组内按 key 排。
+- 消息只追加。
+
+插件要守两条规则：
+
+- 一个 session 里会变的内容，比如当前时间、git 状态、读到某个目录才发现的 `AGENTS.md`，追加到 transcript，不写进系统提示。
+- 改写历史消息的 handler，比如把图片引用换成图片数据，对同样的输入必须产出完全相同的字节。compaction 是唯一故意让 cache 失效的插件。
+
+### 快照
+
+core 为每个 session 在内存里保留一份快照：上一次发出去的系统提示、action 列表和模型。
+
+- 上一次模型调用还在 cache 有效期内，并且模型没换，就沿用快照，不用这次 `model.request` 算出来的系统提示和 action 列表。否则用新算出来的，并替换快照。
+- 有效期由模型 provider 注册时声明。
+- 改了 `AGENTS.md`、skills 或 config，进行中的 session 要等 cache 冷了才看到，新 session 马上看到。
+- 快照不写进 `pico.db`。daemon 重启或快照被逐出以后重新计算，代价最多是多一次 cache miss。
+- 快照放在 core，因为它必须在所有 `model.request` handler 跑完以后才生效，插件保证不了自己排在最后。
+
+### `pico.db` 不存提示内容
+
+系统提示和 action 列表能从文件和 config 重新算出来，所以不写进 `pico.db`。从文件来的内容，比如附加的目录 `AGENTS.md`，在 entry 里只存引用，构建请求时再展开。引用怎么展开、文件改了以后怎么办，见第 20 节。
 
 ## 8. Action
 
@@ -263,7 +290,7 @@ core 靠调用走的接口来区分，不传递身份：
 
 `action.result` 只在结果的文字内容会进入模型上下文的调用上运行：
 
-- 模型直接调用 `read src/a.ts`：会运行。文件太长就截断，`src` 下有 `AGENTS.md` 就附上。
+- 模型直接调用 `read src/a.ts`：会运行。文件太长就截断，`src` 下有 `AGENTS.md` 就附上它的引用。
 - repl 代码里调用 `read`：`read` 的结构化结果交给 repl 代码，模型只读 repl 的输出。`action.result` 只在 repl 的结果上运行一次，它能看到 repl 的子调用，所以 `AGENTS.md` 附在 repl 的结果后面。
 - auto-compaction 调用 `compaction_compact`：结果交给插件代码，不运行。
 - 客户端调用 `automation_pause`：结果交给 UI，不运行。
@@ -293,6 +320,7 @@ core 靠调用走的接口来区分，不传递身份：
 **崩溃恢复**：
 
 - 持久的只有 transcript 和各插件的数据库。内存里的都是缓存。
+- 内存里的 session 状态包括 core 的 transcript 缓存、请求快照和插件自己的状态。丢掉它们只会多读一次库、多一次 cache miss，或者让 session 提早看到文件的改动，不会丢数据。core 的 transcript 缓存和快照共用一个内存上限，按最近使用逐出。
 - 启动时，core 找出有 `run-start` 没有 `run-end` 的 run，接着跑。
 - 最后一个 action 调用没有结果时：可以重放就重新执行；不能重放就写一条结果“daemon 重启时中断”，让 run 继续，由模型决定下一步。
 - 崩溃后连续恢复的次数有上限。
@@ -446,3 +474,5 @@ core 靠调用走的接口来区分，不传递身份：
 - `action.result` 里截断和附加 `AGENTS.md` 的先后顺序。
 - 一个 action 并行发出多个子调用时，子调用的编号在崩溃重放时可能对不上。
 - Effect 的 `EventLog` 模块和这套设计有没有关系。
+- 引用怎么展开：由插件注册一个解析函数、core 展开并把结果记在快照里，还是由插件在 `model.request` 里自己展开。文件改了以后，快照重建时用新内容还是旧内容。图片引用是否用同一套机制。
+- 插件开关或重载以后，快照立刻重建，还是等 cache 冷了再重建。

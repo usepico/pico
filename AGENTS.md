@@ -74,21 +74,29 @@ the Effect services and `Schema` instead. Only `scripts/**` may use Node built-i
 Use these names in code, UI text, docs, and PRs. Plugin terms such as turn, job, space, and
 profile live in each plugin's `AGENTS.md`.
 
-- **Action**: a named capability a plugin defines. A query reads, a command writes, and a stream
-  appends. pico's code, docs, and UI say "action" everywhere.
+- **Action**: a named capability a plugin defines. A query reads and a command writes. pico's code,
+  docs, and UI say "action" everywhere.
 - **Tool**: the form a model provider uses to offer actions to a model. The word appears only
   inside model provider code.
-- **Hook**: a point in the loop where plugins change a value. Each handler takes the value and
-  returns one of the same type; some values are decisions, such as `Run | Done`.
-- **Event**: a fact the core reports after it happens. A fact that must not be lost is an entry.
+- **Hook**: a point in the loop where plugins change a value: `context.init`, `context.entry`, or
+  `action.call`. Each handler takes the value and returns one of the same type; `action.call`
+  returns a decision, `Proceed | Resolve`.
+- **Event**: an in-memory notice the core sends while something happens, such as a streaming
+  delta. It may be lost; a fact that must not be lost is an entry.
 - **Session**: one agent conversation. A child session has a parent.
-- **Input**: the entry that wakes a session. It records its source; the core does not interpret it.
+- **Input**: the entry that wakes a session. It records which plugin sent it; the core does not
+  interpret it.
 - **Run**: the loop one wake starts. It calls the model, runs the actions the model asks for, and
-  repeats until the model replies without action calls or the run is stopped.
-- **Entry**: one row of a session's transcript in `pico.db`, keyed by `seq`.
+  repeats until the model replies without action calls or the run is interrupted.
+- **Entry**: one row of the transcript in `pico.db`, keyed by a global `seq`. Only the core defines
+  entry kinds.
+- **Context**: an open session's complete state in memory, ready for the model provider. The core
+  and plugins build it from the entries, one at a time.
+- **Open session**: a session the core holds in memory with its Context. It opens on use and
+  closes after 5 idle minutes. A user looking at a session in the UI is viewing it, not opening it.
 - **Core**: the loop, actions, hooks, and the transcript.
 - **Host**: assembles plugins, config, and models into a running pico.
-- **Plugin**: a package of actions, hook handlers, entry kinds, settings, and UI.
+- **Plugin**: a package of actions, hook handlers, settings, and UI.
 
 ## Tests
 
@@ -102,7 +110,7 @@ what the committed HEAD selects. `shipyard_test {repo: "pico-next", head}` tests
 `wait` on the job it returns.
 
 When you port a module from `5u4/pico`, leave its old tests behind and test its new public entry.
-Section 18 of `docs/design.md` holds the test rules.
+Section 21 of `docs/design.md` holds the test rules.
 
 ## Pull requests
 

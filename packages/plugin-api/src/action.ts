@@ -3,14 +3,13 @@ import type * as Effect from "effect/Effect";
 import type * as JsonSchema from "effect/JsonSchema";
 import type * as Schema from "effect/Schema";
 import type { ActionFailed, Call } from "./call.ts";
-import type { Json } from "./content.ts";
 import type { ActionName, PluginId } from "./ids.ts";
 import type { Checked, Invalid, IsActionName } from "./names.ts";
 import type { Delegate, HandlerServices } from "./services.ts";
 
 export type ActionKind = "query" | "command";
 type Expose = "eager" | "deferred" | "never";
-type JsonCodec = Schema.Codec<unknown, Json>;
+type JsonCodec = Schema.Codec<unknown, Schema.Json>;
 
 interface SpecFields {
   readonly description: string;

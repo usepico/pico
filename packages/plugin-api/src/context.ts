@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import type { ActionSpec } from "./action.ts";
-import { Json, Part, ReplyPart } from "./content.ts";
+import { Part, ReplyPart } from "./content.ts";
 import { CallId, type PluginId, Seq, type SessionId } from "./ids.ts";
 import { ModelRef } from "./model.ts";
 
@@ -20,7 +20,7 @@ export const Message = Schema.Union([
     seq: Seq,
     model: ModelRef,
     parts: Schema.Array(ReplyPart),
-    native: Schema.optionalKey(Json),
+    native: Schema.optionalKey(Schema.Json),
   }),
   Schema.Struct({
     role: Schema.Literal("result"),

@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Outcome } from "./call.ts";
-import { Json, ReplyPart } from "./content.ts";
+import { ReplyPart } from "./content.ts";
 import { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts";
 import { ModelError, ModelRef, Usage } from "./model.ts";
 
@@ -11,7 +11,7 @@ export const ModelResult = Schema.Union([
     content: Schema.Array(ReplyPart),
     stop: Schema.Literals(["end", "length"]),
     usage: Usage,
-    native: Schema.optionalKey(Json),
+    native: Schema.optionalKey(Schema.Json),
   }),
   Schema.TaggedStruct("Error", { model: ModelRef, seen: Seq, error: ModelError }),
 ]);
@@ -23,7 +23,7 @@ export const ActionResult = Schema.Union([
     call: CallId,
     parent: CallId,
     action: ActionName,
-    input: Json,
+    input: Schema.Json,
     outcome: Outcome,
   }),
 ]);

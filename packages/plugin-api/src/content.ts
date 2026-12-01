@@ -1,9 +1,6 @@
 import * as Schema from "effect/Schema";
 import { ActionName, CallId } from "./ids.ts";
 
-export const Json = Schema.Json;
-export type Json = Schema.Json;
-
 export const Text = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String });
 export type Text = typeof Text.Type;
 
@@ -14,7 +11,7 @@ export const CallPart = Schema.Struct({
   type: Schema.Literal("call"),
   id: CallId,
   action: ActionName,
-  input: Json,
+  input: Schema.Json,
 });
 export type CallPart = typeof CallPart.Type;
 

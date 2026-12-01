@@ -1,6 +1,5 @@
 import * as Schema from "effect/Schema";
 import type { Caller } from "./call.ts";
-import type { Json } from "./content.ts";
 import type { ActionName, CallId, PluginId, SessionId } from "./ids.ts";
 
 export interface CallFacts {
@@ -11,7 +10,7 @@ export interface CallFacts {
   readonly root: Caller;
   readonly parent?: CallId;
   readonly session?: SessionId;
-  readonly input: Json;
+  readonly input: Schema.Json;
 }
 
 export const Pointer = Schema.String.check(

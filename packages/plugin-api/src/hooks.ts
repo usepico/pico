@@ -3,7 +3,6 @@ import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import type { Call, CallOptions } from "./call.ts";
-import type { Json } from "./content.ts";
 import type { Context } from "./context.ts";
 import type { Entry } from "./entry.ts";
 import type { PluginId } from "./ids.ts";
@@ -25,17 +24,17 @@ export interface HandlerOptions {
 }
 
 export type Decision =
-  | { readonly _tag: "Continue"; readonly input: Json }
+  | { readonly _tag: "Continue"; readonly input: Schema.Json }
   | { readonly _tag: "Block"; readonly message: string };
 
 export const Decision = {
-  continue: (input: Json): Decision => ({ _tag: "Continue", input }),
+  continue: (input: Schema.Json): Decision => ({ _tag: "Continue", input }),
   block: (message: string): Decision => ({ _tag: "Block", message }),
 };
 
 export type ActionCallHandler = (
   call: Call,
-  input: Json,
+  input: Schema.Json,
 ) => Effect.Effect<Decision, unknown, HandlerServices>;
 
 export interface HookDef<A, Name extends string = string> {

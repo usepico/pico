@@ -1,10 +1,10 @@
 import * as EffectContext from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
+import type * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { AnyAction, InputOf, OutputOf } from "./action.ts";
 import type { ActionFailed, CallOptions, Outcome } from "./call.ts";
-import type { Json } from "./content.ts";
 import type { Entry } from "./entry.ts";
 import type { Hooks } from "./hooks.ts";
 import type { InputId, Seq, SessionId } from "./ids.ts";
@@ -99,7 +99,7 @@ export class Actions extends EffectContext.Service<Actions, ActionsShape>()(
 interface DelegateShape {
   readonly call: (
     action: string,
-    input: Json,
+    input: Schema.Json,
     options?: CallOptions,
   ) => Effect.Effect<{ readonly outcome: Outcome; readonly text: string }>;
 }

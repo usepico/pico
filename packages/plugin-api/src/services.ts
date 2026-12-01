@@ -53,7 +53,7 @@ interface TranscriptShape {
   ) => Effect.Effect<ReadonlyArray<Entry>>;
   readonly follow: (
     after: Seq,
-    handler: (entry: Entry) => Effect.Effect<void>,
+    handler: (entry: Entry) => Effect.Effect<void, never, HandlerServices>,
   ) => Effect.Effect<void, never, Scope.Scope>;
 }
 

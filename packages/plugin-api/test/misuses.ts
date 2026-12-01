@@ -1,4 +1,3 @@
-/** @effect-diagnostics missingEffectContext:off */
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -12,7 +11,9 @@ import {
   Hooks,
   Plugin,
   type Rule,
+  Seq,
   type SessionId,
+  Transcript,
 } from "@pico/plugin-api";
 import { Job } from "./job/api.ts";
 
@@ -226,6 +227,14 @@ export const doubleTimeout = Plugin.define(Job, {
     }),
 });
 
+// @effect-diagnostics missingEffectError:off
+export const failingFollower = Transcript.follow(Seq.make(0), () =>
+  // @ts-expect-error (F1) a follow handler handles its own failures
+  Actions.call(Notes.actions.add, { text: "seen" }).pipe(Effect.asVoid),
+);
+// @effect-diagnostics missingEffectError:error
+
+// @effect-diagnostics missingEffectContext:off
 export const undelegated = Plugin.define(Notes, {
   setup: () =>
     // @ts-expect-error (S11) `add` does not declare `delegates: true`
@@ -237,3 +246,8 @@ export const undelegated = Plugin.define(Notes, {
       list,
     }),
 });
+export const delegatingFollower = Transcript.follow(Seq.make(0), () =>
+  // @ts-expect-error (F1) a follow handler gets no Delegate
+  Delegate.call("bash", { command: "ls" }).pipe(Effect.asVoid),
+);
+// @effect-diagnostics missingEffectContext:error

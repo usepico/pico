@@ -77,6 +77,24 @@ export const compaction = Plugin.define(Compaction, {
     ),
 });
 
+const Title = Plugin.api("pico/title", {});
+const saveTitle = (_session: SessionId, _title: string): Effect.Effect<void> => Effect.void;
+export const title = Plugin.define(Title, {
+  requires: [Models],
+  setup: () =>
+    Transcript.follow(Seq.make(0), (entry) =>
+      Effect.gen(function* () {
+        if (entry.kind !== "run-end" || !(yield* Sessions.exists(entry.session))) return;
+        const entries = yield* Transcript.read(entry.session);
+        const { text } = yield* Actions.call(Models.actions.complete, {
+          prompt: `Title this conversation of ${entries.length} entries in five words.`,
+          messages: [],
+        });
+        yield* saveTitle(entry.session, text);
+      }).pipe(Effect.catchTag("ActionFailed", () => Effect.void)),
+    ),
+});
+
 const Paths = Plugin.api("pico/paths", {});
 export const paths = Plugin.define(Paths, {
   setup: () =>

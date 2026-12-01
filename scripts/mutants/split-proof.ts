@@ -2,8 +2,8 @@ export default [
   {
     id: "a test's body does not count",
     file: "scripts/split-proof.ts",
-    find: "shape: shapeOf([...at.shapes, node]),",
-    replace: "shape: shapeOf([...at.shapes, node.arguments[0]]),",
+    find: "shapes: [shapeOf(node)], named }],",
+    replace: "shapes: [shapeOf(node.arguments[0])], named }],",
     catcher: {
       test: "scripts/split-proof.test.ts",
       title: "reports a test whose body changed as changed",
@@ -69,116 +69,6 @@ export default [
     catcher: {
       test: "scripts/split-proof.test.ts",
       title: "reads @ts-expect-error becoming @ts-ignore in a test's body as changed",
-    },
-  },
-  {
-    id: "a test call must start at it",
-    file: "scripts/split-proof.ts",
-    find: 'root === "it" || root === "test"',
-    replace: 'root === "it"',
-    catcher: { test: "scripts/split-proof.test.ts", title: "sees a change to a skip" },
-  },
-  {
-    id: "a call in the chain hides its root",
-    file: "scripts/split-proof.ts",
-    find: `      : node.type === "CallExpression"
-        ? chainRoot(node.callee)
-`,
-    replace: "",
-    catcher: { test: "scripts/split-proof.test.ts", title: "sees a change to an it.each table" },
-  },
-  {
-    id: "a member in the chain hides its root",
-    file: "scripts/split-proof.ts",
-    find: `    : node.type === "MemberExpression"
-      ? chainRoot(node.object)
-`,
-    replace: "",
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "sees a change to an it.effect.prop arbitrary",
-    },
-  },
-  {
-    id: "a tagged template hides its root",
-    file: "scripts/split-proof.ts",
-    find: `        : node.type === "TaggedTemplateExpression"
-          ? chainRoot(node.tag)
-`,
-    replace: "",
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "sees a change to an it.each tagged table",
-    },
-  },
-  {
-    id: "a describe level ignores its callee",
-    file: "scripts/split-proof.ts",
-    find: "shapeOf([node.callee, node.arguments.filter((arg) => !isFunction(arg))]),",
-    replace: "shapeOf(node.arguments.filter((arg) => !isFunction(arg))),",
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "sees a change to a describe.each table",
-    },
-  },
-  {
-    id: "describe blocks add no level",
-    file: "scripts/split-proof.ts",
-    find: 'if (root === "describe") return',
-    replace: 'if (root === "describes") return',
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "sees a change to a describe.each tagged table",
-    },
-  },
-  {
-    id: "a call is never a test by its shape",
-    file: "scripts/split-proof.ts",
-    find: "if (atLevel && isTitle(node.arguments[0]) && node.arguments.length >= 2) {",
-    replace: "if (false) {",
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "sees the tests a wrapper with another name registers",
-    },
-  },
-  {
-    id: "only module statements are a test level",
-    file: "scripts/split-proof.ts",
-    find: "? arg.body.body.flatMap((statement) => level(statement, at))",
-    replace: "? arg.body.body.flatMap((statement) => visit(statement, at))",
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "sees the tests a wrapper with another name registers",
-    },
-  },
-  {
-    id: "no statement is a test level",
-    file: "scripts/split-proof.ts",
-    find: "? call(statement.expression, at, true)",
-    replace: "? call(statement.expression, at, false)",
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "sees the tests a wrapper with another name registers",
-    },
-  },
-  {
-    id: "a wrapper whose function registers tests is one test",
-    file: "scripts/split-proof.ts",
-    find: "return found.some(({ named }) => named) ? found : [test(node, at, false)];",
-    replace: "return [test(node, at, false)];",
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "reads a wrapper whose function registers tests as a describe level",
-    },
-  },
-  {
-    id: "a wrapper whose function holds any call is a describe level",
-    file: "scripts/split-proof.ts",
-    find: "found.some(({ named }) => named)",
-    replace: "found.length > 0",
-    catcher: {
-      test: "scripts/split-proof.test.ts",
-      title: "reads a wrapper whose function holds no it or test call as one test",
     },
   },
   {

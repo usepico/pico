@@ -71,7 +71,7 @@ export default [
   {
     id: "mutated files stay mutated",
     file: "scripts/mutate-runner.ts",
-    find: "    files.write(file, original);\n",
+    find: "      files.write(file, original);\n",
     replace: "",
     catcher: {
       test: "scripts/mutate.test.ts",
@@ -81,11 +81,21 @@ export default [
   {
     id: "a file that changed while its mutant ran is restored anyway",
     file: "scripts/mutate-runner.ts",
-    find: "if (files.read(file) !== mutated) return [file];",
-    replace: "if (false) return [file];",
+    find: "if (files.read(file) !== mutated)",
+    replace: "if (false)",
     catcher: {
       test: "scripts/mutate.test.ts",
       title: "leaves a mutated file that changed while its mutant ran as found",
+    },
+  },
+  {
+    id: "a restore that throws stops the restores after it",
+    file: "scripts/mutate-runner.ts",
+    find: "      return [`${file} may still hold its mutant, because restoring it failed: ${String(error)}`];",
+    replace: "      throw error;",
+    catcher: {
+      test: "scripts/mutate.test.ts",
+      title: "tries to restore every file of a mutant when one restore throws",
     },
   },
   {

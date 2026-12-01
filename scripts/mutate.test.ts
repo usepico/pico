@@ -254,6 +254,39 @@ describe("mutate", () => {
     expect(Object.fromEntries(tree)).toStrictEqual({ ...head, "src/add.ts": edit });
   });
 
+  it("tries to restore every file of a mutant when one restore throws, and names the file it could not restore", async () => {
+    const { tree, space } = workspace();
+    const failing: Workspace = {
+      ...space,
+      write: (file, text) => {
+        if (file === "src/add.ts" && text === head[file]) throw new Error("disk full");
+        space.write(file, text);
+      },
+    };
+    const both: Mutant = {
+      ...mutant("adds and sums wrong", "a + b", "a - b", "sums"),
+      edits: [
+        { file: "src/add.ts", find: "a + b", replace: "a - b" },
+        { file: "src/sum.ts", find: ", 0)", replace: ", 1)" },
+      ],
+    };
+    const report = await run([both], failing);
+    expect([report, exitCode(report)]).toStrictEqual([
+      {
+        kind: "interfered",
+        files: [
+          "src/add.ts may still hold its mutant, because restoring it failed: Error: disk full",
+        ],
+        results: [],
+      },
+      1,
+    ]);
+    expect(Object.fromEntries(tree)).toStrictEqual({
+      ...head,
+      "src/add.ts": "export const add = (a, b) => a - b;\n",
+    });
+  });
+
   it("stops when another file changes while the last mutant runs", async () => {
     const edit = "export const sum = (xs) => 0;\n";
     const { tree, space } = workspace({}, (files) => {

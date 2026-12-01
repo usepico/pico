@@ -5,6 +5,7 @@ import type {
   ArrowFunctionExpression,
   CallExpression,
   Comment,
+  Expression,
   FunctionExpression,
   Node,
   Statement,
@@ -32,7 +33,6 @@ interface Found {
   readonly file: string;
   readonly name: string;
   readonly shape: string;
-  readonly named: boolean;
 }
 
 const testFile = /\.test\.tsx?$/u;
@@ -78,9 +78,15 @@ const titleOf = (node: Node | undefined, source: string): string =>
         ? (node.quasis[0]?.value.cooked ?? "")
         : source.slice(node.start ?? 0, node.end ?? 0);
 
-interface Level {
+interface Part {
   readonly titles: ReadonlyArray<string>;
   readonly shapes: ReadonlyArray<string>;
+  readonly named: boolean;
+}
+
+interface Visited {
+  readonly role: "test" | "level" | "other";
+  readonly parts: ReadonlyArray<Part>;
 }
 
 const isFunction = (node: Node): node is ArrowFunctionExpression | FunctionExpression =>
@@ -89,57 +95,94 @@ const isFunction = (node: Node): node is ArrowFunctionExpression | FunctionExpre
 const isTitle = (node: Node | undefined): boolean =>
   node?.type === "StringLiteral" || node?.type === "TemplateLiteral";
 
+const hole = "(test)";
+
+const within = (
+  titles: ReadonlyArray<string>,
+  around: unknown,
+  parts: ReadonlyArray<Part>,
+): ReadonlyArray<Part> => {
+  if (parts.length === 0) return parts;
+  const shape = shapeOf(around);
+  return parts.map(({ named, ...part }) => ({
+    titles: [...titles, ...part.titles],
+    shapes: [shape, ...part.shapes],
+    named,
+  }));
+};
+
 const testsIn = ({ path, source }: TestFile): ReadonlyArray<Found> => {
   const ast = parse(source, {
     sourceType: "module",
     plugins: path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
   });
-  const test = (node: CallExpression, at: Level, named: boolean): Found => ({
-    file: path,
-    name: [...at.titles, titleOf(node.arguments[0], source)].join(" > "),
-    shape: shapeOf([...at.shapes, node]),
-    named,
+  const test = (node: CallExpression, named: boolean): Visited => ({
+    role: "test",
+    parts: [{ titles: [titleOf(node.arguments[0], source)], shapes: [shapeOf(node)], named }],
   });
-  const inside = (node: CallExpression, at: Level): Level => ({
-    titles: [...at.titles, titleOf(node.arguments[0], source)],
-    shapes: [
-      ...at.shapes,
-      shapeOf([node.callee, node.arguments.filter((arg) => !isFunction(arg))]),
-    ],
-  });
-  const bodies = (node: CallExpression, at: Level): ReadonlyArray<Found> =>
-    node.arguments.flatMap((arg) =>
-      isFunction(arg) && arg.body.type === "BlockStatement"
-        ? arg.body.body.flatMap((statement) => level(statement, at))
-        : visit(arg, at),
+  const levelOf = (node: CallExpression): ReadonlyArray<Part> =>
+    within(
+      [titleOf(node.arguments[0], source)],
+      [node.callee, node.arguments.map((arg) => (isFunction(arg) ? { ...arg, body: hole } : arg))],
+      node.arguments.flatMap((arg) =>
+        isFunction(arg)
+          ? body(arg.body.type === "BlockStatement" ? arg.body.body : [arg.body], false)
+          : visit(arg),
+      ),
     );
-  const level = (statement: Statement, at: Level): ReadonlyArray<Found> =>
-    statement.type === "ExpressionStatement" && statement.expression.type === "CallExpression"
-      ? call(statement.expression, at, true)
-      : visit(statement, at);
-  const call = (node: CallExpression, at: Level, atLevel: boolean): ReadonlyArray<Found> => {
+  const call = (node: CallExpression, atLevel: boolean): Visited => {
     const root = chainRoot(node.callee);
-    if (root === "it" || root === "test") return [test(node, at, true)];
-    if (root === "describe") return bodies(node, inside(node, at));
+    if (root === "it" || root === "test") return test(node, true);
+    if (root === "describe") return { role: "level", parts: levelOf(node) };
     if (atLevel && isTitle(node.arguments[0]) && node.arguments.length >= 2) {
-      const found = bodies(node, inside(node, at));
-      return found.some(({ named }) => named) ? found : [test(node, at, false)];
+      const parts = levelOf(node);
+      return parts.some(({ named }) => named) ? { role: "level", parts } : test(node, false);
     }
-    return children(node, at);
+    return { role: "other", parts: children(node) };
   };
-  const visit = (value: unknown, at: Level): ReadonlyArray<Found> =>
-    Array.isArray(value)
-      ? value.flatMap((child) => visit(child, at))
-      : !isNode(value)
-        ? []
-        : value.type === "CallExpression"
-          ? call(value, at, false)
-          : children(value, at);
-  const children = (node: Node, at: Level): ReadonlyArray<Found> =>
-    Object.entries(node).flatMap(([key, child]) =>
-      unshaped.has(key) || commented.has(key) ? [] : visit(child, at),
+  const statement = (item: Statement | Expression): Visited => {
+    const expression = item.type === "ExpressionStatement" ? item.expression : item;
+    return expression.type === "CallExpression"
+      ? call(expression, true)
+      : { role: "other", parts: visit(item) };
+  };
+  const body = (
+    items: ReadonlyArray<Statement | Expression>,
+    module: boolean,
+  ): ReadonlyArray<Part> => {
+    const visited = items.map((item) => ({ item, ...statement(item) }));
+    const setup = visited.flatMap(({ item, role, parts }) =>
+      role === "other" && (item.type.endsWith("Declaration") ? !module : parts.length === 0)
+        ? [item]
+        : [],
     );
-  return ast.program.body.flatMap((statement) => level(statement, { titles: [], shapes: [] }));
+    return within(
+      [],
+      setup,
+      visited.flatMap(({ parts }) => parts),
+    );
+  };
+  const visit = (value: unknown): ReadonlyArray<Part> =>
+    !isNode(value)
+      ? []
+      : value.type === "CallExpression"
+        ? call(value, false).parts
+        : children(value);
+  const children = (node: Node): ReadonlyArray<Part> =>
+    Object.entries(node).flatMap(([key, child]: [string, unknown]) =>
+      unshaped.has(key) || commented.has(key)
+        ? []
+        : Array.isArray(child)
+          ? child.flatMap((item: unknown, index) =>
+              within([], { ...node, [key]: child.with(index, hole) }, visit(item)),
+            )
+          : within([], { ...node, [key]: hole }, visit(child)),
+    );
+  return body(ast.program.body, true).map(({ titles, shapes }) => ({
+    file: path,
+    name: titles.join(" > "),
+    shape: shapes.join("\n"),
+  }));
 };
 
 const byName = (files: ReadonlyArray<TestFile>): Map<string, Found[]> => {

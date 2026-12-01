@@ -213,6 +213,96 @@ ${more.join("\n")}
     });
   });
 
+  it("reads a change to a wrapper's own statements as a change to the tests it registers", () => {
+    const wrapper = (expected: number) =>
+      `contract("outer", () => {\n  const f = () => it("inner", () => {});\n  expect(value).toBe(${expected});\n});\n`;
+    expect(proof({ "a.test.ts": wrapper(1) }, { "a.test.ts": wrapper(2) })).toStrictEqual({
+      changes: [{ kind: "changed", name: "outer > inner", from: "a.test.ts", to: "a.test.ts" }],
+      exit: 1,
+    });
+  });
+
+  it("sees a test a concise describe callback registers, so removing it exits 1", () => {
+    expect(
+      proof(
+        { "a.test.ts": `describe("s", () => myTest("exists", () => expect(1).toBe(1)));\n` },
+        { "a.test.ts": `describe("s", () => {});\n` },
+      ),
+    ).toStrictEqual({
+      changes: [{ kind: "removed", name: "s > exists", file: "a.test.ts" }],
+      exit: 1,
+    });
+  });
+
+  it.each([
+    [
+      "moved into a function that never runs",
+      `it("adds", body);`,
+      `const never = () => it("adds", body);`,
+    ],
+    [
+      "under a condition that changed",
+      `if (ready) it("adds", body);`,
+      `if (!ready) it("adds", body);`,
+    ],
+    [
+      "left without a statement beside it",
+      `for (const n of [1]) {\n  reset();\n  it("adds", body);\n}`,
+      `for (const n of [1]) {\n  it("adds", body);\n}`,
+    ],
+    [
+      "whose describe callback lost its parameter",
+      `describe("s", (it) => { it("adds", body); });`,
+      `describe("s", () => { it("adds", body); });`,
+    ],
+  ])("reads a test %s as changed", (_, before, after) => {
+    const name = before.startsWith("describe") ? "s > adds" : "adds";
+    expect(proof({ "a.test.ts": before }, { "a.test.ts": after })).toStrictEqual({
+      changes: [{ kind: "changed", name, from: "a.test.ts", to: "a.test.ts" }],
+      exit: 1,
+    });
+  });
+
+  it.each([
+    ["a removed beforeEach", "  beforeEach(() => reset());\n", ""],
+    [
+      "a changed declaration",
+      '  const db = open(":memory:");\n',
+      '  const db = open("pico.db");\n',
+    ],
+  ])("reads %s in a describe block as a change to its tests", (_, before, after) => {
+    const suite = (setup: string) =>
+      `describe("store", () => {\n${setup}  it("reads", () => expect(read(db)).toEqual([]));\n});\n`;
+    expect(proof({ "a.test.ts": suite(before) }, { "a.test.ts": suite(after) })).toStrictEqual({
+      changes: [{ kind: "changed", name: "store > reads", from: "a.test.ts", to: "a.test.ts" }],
+      exit: 1,
+    });
+  });
+
+  it("reads a module-level hook as part of each test in its file, but not the file's imports and declarations", () => {
+    const hook = "afterEach(() => cleanup());\n";
+    const adds = 'it("adds", () => expect(add(1, 2)).toBe(3));\n';
+    const counts = 'for (const n of [1, 2]) it("counts", () => expect(n).toBeGreaterThan(0));\n';
+    const before = { "a.test.ts": hook + adds + counts };
+    const declared = `import { cleanup } from "./helpers.ts";\nconst limit = 2;\n${hook}`;
+    expect(
+      proof(before, { "a.test.ts": hook + adds, "b.test.ts": declared + counts }),
+    ).toStrictEqual({
+      changes: [
+        { kind: "unchanged", name: "adds", file: "a.test.ts" },
+        { kind: "moved", name: "counts", from: "a.test.ts", to: "b.test.ts" },
+      ],
+      exit: 0,
+    });
+    expect(proof(before, { "a.test.ts": hook + adds, "b.test.ts": counts })).toStrictEqual({
+      changes: [
+        { kind: "unchanged", name: "adds", file: "a.test.ts" },
+        { kind: "changed", name: "counts", from: "a.test.ts", to: "b.test.ts" },
+      ],
+      exit: 1,
+    });
+  });
+
   it("counts identical tests one by one, so one of two duplicates going away is a removal", () => {
     const test = `it("adds an item", () => {});\n`;
     expect(proof({ "a.test.ts": test + test }, { "b.test.ts": test })).toStrictEqual({

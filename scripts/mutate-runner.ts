@@ -138,9 +138,14 @@ export const restore = (
   files: Pick<Workspace, "read" | "write">,
 ): ReadonlyArray<string> => {
   const left = [...applied].flatMap(([file, { original, mutated }]) => {
-    if (files.read(file) !== mutated) return [file];
-    files.write(file, original);
-    return [];
+    try {
+      if (files.read(file) !== mutated)
+        return [`${file} changed while its mutant ran; mutate left it as found`];
+      files.write(file, original);
+      return [];
+    } catch (error) {
+      return [`${file} may still hold its mutant, because restoring it failed: ${String(error)}`];
+    }
   });
   applied.clear();
   return left;
@@ -207,14 +212,7 @@ export const run = async (
       } finally {
         left = restore(applied, workspace);
       }
-      if (left.length > 0)
-        return {
-          kind: "interfered",
-          files: left.map(
-            (file) => `${file} changed while its mutant ran; mutate left it as found`,
-          ),
-          results,
-        };
+      if (left.length > 0) return { kind: "interfered", files: left, results };
       const outcome = outcomeOf(verdict);
       results.push({ mutant, outcome });
       workspace.log(
@@ -258,7 +256,7 @@ export const render = (report: Report): ReadonlyArray<string> => {
       ];
     case "interfered":
       return [
-        `mutate: the working tree changed during the run, so it stopped after ${report.results.length} mutants and proves nothing. It restored only the files that still held its own mutant. Check each file, then rerun:`,
+        `mutate: stopped after ${report.results.length} mutants and proves nothing, because the working tree changed under it or a file could not be restored. It restored only the files that still held its own mutant. Check each file, then rerun:`,
         ...report.files.map((file) => `  ${file}`),
       ];
     case "ran": {

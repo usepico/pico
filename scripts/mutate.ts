@@ -152,13 +152,14 @@ if (import.meta.main) {
     console.error(
       left.length === 0
         ? `mutate: stopped by ${signal}; restored every mutated file`
-        : `mutate: stopped by ${signal}; ${left.join(", ")} changed while its mutant ran, so mutate left it as found`,
+        : `mutate: stopped by ${signal}; ${left.join("; ")}`,
     );
     process.exit(1);
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  const report = await run(mutants, workspace(scratch), applied);
-  rmSync(scratch, { recursive: true, force: true });
+  const report = await run(mutants, workspace(scratch), applied).finally(() =>
+    rmSync(scratch, { recursive: true, force: true }),
+  );
   print(report);
 }

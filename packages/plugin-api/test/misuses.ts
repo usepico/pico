@@ -47,6 +47,12 @@ export const misnamedHandler = Plugin.define(Notes, {
 // @ts-expect-error (b) the derived name is `notes_add`
 export const addName: "notes-add" = Notes.actions.add.name;
 
+export const extraHandler = Plugin.define(Notes, {
+  setup: () =>
+    // @ts-expect-error (extra) a handler for an undeclared action never runs
+    Effect.succeed({ add: { run: () => Effect.succeed({ count: 1 }) }, list, typo: list }),
+});
+
 export const sessionless = Plugin.define(Notes, {
   setup: () =>
     Effect.succeed({
@@ -149,9 +155,9 @@ export const maybeUnsessioned = Actions.call(Maybe.actions.look, {});
 export const maybeFindName: "maybe_find" = Maybe.actions.find.name;
 export const maybeDoubleTimeout = Plugin.define(Maybe, {
   setup: () =>
+    // @ts-expect-error (S7, widened) `crawl` may declare a fixed timeout in api.ts
     Effect.succeed({
       look: { run: () => Effect.succeed({ text: "look" }) },
-      // @ts-expect-error (S7, widened) `crawl` may declare a fixed timeout in api.ts
       crawl: { run: () => Effect.succeed({ pages: 1 }), timeout: () => Duration.minutes(5) },
       find: { run: (note) => Effect.succeed(note) },
     }),

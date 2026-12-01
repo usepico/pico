@@ -3,7 +3,14 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
 import { ActionName, PluginId } from "./ids.ts";
-import { type Checked, type IsKebab, type IsPluginId, Kebab, kebab } from "./names.ts";
+import {
+  type Checked,
+  type Invalid,
+  type IsKebab,
+  type IsPluginId,
+  Kebab,
+  kebab,
+} from "./names.ts";
 import type { HandlerServices } from "./services.ts";
 
 export interface HookDef<A, Name extends string = string> {
@@ -96,15 +103,23 @@ type SetupResult<Api extends AnyPluginApi> = keyof Api["actions"] extends never
   ? unknown
   : Handlers<Api>;
 
+type ExtraCheck<Api extends AnyPluginApi, Result> = keyof Api["actions"] extends never
+  ? unknown
+  : {
+      readonly [
+        K in Exclude<keyof Result, keyof Api["actions"]>
+      ]: Invalid<"no action has this key">;
+    };
+
 type SettingsCodec = Schema.Codec<unknown, unknown>;
 
-interface DefineOptions<Api extends AnyPluginApi, Settings extends SettingsCodec> {
+interface DefineOptions<Settings extends SettingsCodec, Result> {
   readonly settings?: Settings;
   readonly requires?: ReadonlyArray<AnyPluginApi>;
   readonly optional?: ReadonlyArray<AnyPluginApi>;
   readonly setup: (
     settings: Settings["Type"],
-  ) => Effect.Effect<SetupResult<Api>, unknown, HandlerServices | Scope.Scope>;
+  ) => Effect.Effect<Result, unknown, HandlerServices | Scope.Scope>;
 }
 
 interface PluginDefinition<Api extends AnyPluginApi, Settings extends SettingsCodec> {
@@ -112,7 +127,7 @@ interface PluginDefinition<Api extends AnyPluginApi, Settings extends SettingsCo
   readonly settings: Settings | undefined;
   readonly requires: ReadonlyArray<AnyPluginApi>;
   readonly optional: ReadonlyArray<AnyPluginApi>;
-  readonly setup: DefineOptions<Api, Settings>["setup"];
+  readonly setup: DefineOptions<Settings, SetupResult<Api>>["setup"];
 }
 
 export const Plugin = {
@@ -145,9 +160,13 @@ export const Plugin = {
     };
     return api as ApiOf<Id, A, H>;
   },
-  define: <Api extends AnyPluginApi, Settings extends SettingsCodec = Schema.Struct<{}>>(
+  define: <
+    Api extends AnyPluginApi,
+    Settings extends SettingsCodec = Schema.Struct<{}>,
+    Result extends SetupResult<Api> = SetupResult<Api>,
+  >(
     api: Api,
-    options: DefineOptions<Api, Settings>,
+    options: DefineOptions<Settings, Result & ExtraCheck<Api, Result>>,
   ): PluginDefinition<Api, Settings> => ({
     api,
     settings: options.settings,

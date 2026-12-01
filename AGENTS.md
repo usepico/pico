@@ -123,15 +123,10 @@ Section 21 of `docs/design.md` holds the test rules.
 - UI changes need before/after images; motion or timing needs a short video.
 - A PR lands in `main` as one squashed commit, and only after the user approves it.
 
-## Synthetic data
+## Private data
 
-Everything you commit or post to GitHub uses synthetic data: PR and issue text, commit messages,
-review comments, docs, code comments, test fixtures, screenshots, and recordings. Invent the
-sessions, messages, ids, file names, paths, and people in them. The user's real sessions,
-messages, files, home directory, accounts, and other personal details stay out, including what you
-saw while measuring on the user's machine. A measurement may appear as an aggregate: a count, a
-size, a rate, or a timing. Take screenshots and recordings from a temporary pico home seeded with
-synthetic sessions.
+Strip anything private before it goes anywhere public: commits, PRs, issues, review comments,
+docs, fixtures, and screenshots. Use invented names, paths, and messages; numbers may stay.
 
 ## Network
 

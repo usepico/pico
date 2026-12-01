@@ -522,16 +522,21 @@ const run = (id: SessionId) =>
       const calls = callsOf(result);
       if (calls.length === 0) return yield* end(id, { _tag: "Done" });
       for (const call of calls) {
-        // the call may only name an action that this model call was offered
-        const outcome = yield* Actions.invoke(
-          modelCall(id, call, sent),
-          call.input,
-          sent.context.actions,
+        // Once the action returns, its result is written even if the run is interrupted or the
+        // daemon shuts down; only the action itself can be interrupted.
+        yield* Effect.uninterruptibleMask((restore) =>
+          restore(
+            // the call may only name an action that this model call was offered
+            Actions.invoke(modelCall(id, call, sent), call.input, sent.context.actions),
+          ).pipe(
+            Effect.flatMap((outcome) =>
+              appendTo(id, {
+                kind: "action-result",
+                data: { _tag: "Direct", call: call.id, outcome },
+              }),
+            ),
+          ),
         );
-        yield* appendTo(id, {
-          kind: "action-result",
-          data: { _tag: "Direct", call: call.id, outcome },
-        });
       }
     }
   });
@@ -547,7 +552,7 @@ const run = (id: SessionId) =>
 - **一个 session 同一时间只有一个 run。** 写 input、决定开始 run（写 run-start）、写 run-end 并检查等着的 input，这三件事在这个 session 的同一把锁里做。所以两个同时到达的 input 只会开始一个 run，run 结束的那一刻到达的 input 也不会被漏掉。这把锁只包住几次写库，不包住 apply 和模型调用。
 - **run 中途到达的 input**，进入下一次模型调用的 Context。它不打断正在跑的调用，也不跳过这次回复里还没执行的调用。这条 input 可能是补充、纠正，也可能是一件要一起做的新事，由模型判断。要停下正在做的事，用中断。
   - 模型要等手头的调用结束，才看到这条 input。要跑很久的工作交给 job，模型就能很快回来看新消息。
-- **等着的 input**：seq 比最后一条 model-result 的 `seen` 大、后面也没有 `Interrupted` run-end 的 input，就是还没有模型看到、也没有被中断取消的 input。run 以 `Done` 或 `Failed` 结束时还有等着的 input，core 马上开始下一个 run。比如最后一次模型调用进行中你又发了一条消息。被中断的 run 不再处理中断前到达的 input。
+- **等着的 input**：seq 比最后一条 run-start 大、也比这条 run-start 之后最后一条 model-result 的 `seen` 大（没有这样的 model-result 就不看这一条）、后面没有 `Interrupted` run-end 的 input，就是还没有模型看到、也没有被中断取消的 input。run-start 之前到达的 input，都算被这个 run 收下了，不管它有没有调用过模型。所以一个在调用模型前就失败的 run（比如没有模型），不会因为同一条 input 一直重开。run 以 `Done` 或 `Failed` 结束时还有等着的 input，core 马上开始下一个 run。比如最后一次模型调用进行中你又发了一条消息。被中断的 run 不再处理中断前到达的 input。
 - **一次回复里的多个调用按顺序执行**，一个结束再开始下一个。
   - 模型想并行，可以在 repl 里用 `Promise.all`。repl 里的子调用会并行执行。
   - 以后需要 core 并行执行，再加一个 hook：plugin 把一次回复里的调用分成几组，core 并行执行同一组里的调用。哪些调用能一起跑是策略，所以由 plugin 决定；执行仍然只由 core 来做。
@@ -588,6 +593,7 @@ interface CallFacts {
   readonly input: Json;
 }
 
+// plugin-api exports Rule as a recursive Schema; this is its type.
 // weir's rule language with `_tag`, tested against CallFacts
 type Pointer = string; // JSON Pointer (RFC 6901), such as "/input/command"
 type Rule =
@@ -753,7 +759,7 @@ Hooks.context(
 const summaryAt = (ctx: Context, seq: Seq) =>
   Effect.gen(function* () {
     const stored = yield* summaries.get(ctx.session.id, seq); // compaction.db: (session, seq, text, first_kept)
-    if (Option.isSome(stored)) return stored.value; // every later open reads the same row
+    if (Option.isSome(stored)) return stored.value; // every later load reads the same row
     const firstKept = keepFrom(ctx.messages); // seq of a user message, so no call is cut from its results
     const older = ctx.messages.slice(
       0,
@@ -793,7 +799,7 @@ export default Plugin.define(Guard, {
   }),
   setup: ({ rules }) =>
     Effect.forEach(rules, ({ match, message }) =>
-      Hooks.actionCall.on(match, () => Effect.succeed(Decision.block(message))),
+      Hooks.actionCall.on(match, () => Effect.succeed(Decision.block(message)), { after: "*" }),
     ),
 });
 ```
@@ -821,6 +827,8 @@ match = { _tag = "And", rules = [
 - 第一条拦下模型发起的 `git push`。`root` 是调用链最外层的发起方，所以模型在 repl 里调用 bash 也会被拦下。
 - 第二条只拦名字由模型选定的 automation command（`by` 是 `Model`）。模型调用 `shipyard_test` 时，shipyard 再调用 `automation_run`，`by` 是 `Plugin`（shipyard），不受影响；你在面板上点暂停，`by` 是 `Client`，也不受影响。
 - 这类规则是工作流上的约定，不是安全边界：模型换一种写法就能绕过正则。
+- guard 的 handler 在最后一组（`after: "*"`），所以它匹配的是其他 handler 改完以后的 input。改 input 的 handler 放在最前组或中间组。
+- 设置里有一条规则写错，整个 guard 都不启动，所有规则一起失效。`pico daemon restart` 和 `pico daemon status` 会显示 guard 被关掉了和原因（第 15 节）。
 
 `State.of`、`System.put`、`Messages.set`、`Messages.has` 都是 plugin-api 里的普通辅助函数，core 本身没有这些概念。`State.of` 带一个初始值，这个 plugin 还没写过 state 时 `get` 返回它。
 
@@ -834,6 +842,7 @@ match = { _tag = "And", rules = [
   - 每次调用时，core 按 handler 的顺序逐个匹配。匹配用的是前面的 handler 改过之后的 input。
   - 规则按名字指定 action，所以 plugin 可以指定它没有 import 的 action。名字不存在不报错，因为那个 plugin 可能没开。
   - 写错的规则在解码时就被拒绝，比如坏掉的正则、不是 JSON Pointer 的 target、不认识的 `_tag`。写在 `pico.toml` 里的规则，启动时就报错。
+  - 匹配的细节照搬 weir：target 指向的值不存在时，`Eq` 和 `Regex` 都不匹配，`Exists` 为假；`Regex` 只匹配字符串。`Some` 和 `Every` 要求 target 是一个数组，内层规则的 target 相对于数组里的每个元素；空数组让 `Some` 为假、`Every` 为真。
 - **失败和超时**：超时也算失败。每个 handler 都有超时。
   - core 的 3 个 hook 由 core 调用，不带 options：用 handler 注册时声明的 `timeout`，比如要调用模型的 compaction；没声明就用 core 的常数 10 秒。
   - plugin 自己定义的 hook 由定义它的 plugin 用 `Hooks.run` 调用。调用方在 options 里给的 `timeout` 作用于每个 handler，优先于 handler 自己声明的。
@@ -1041,6 +1050,7 @@ const timeoutOf = (options, declared, input, fallback) =>
 - **分页读取**：`after`、`limit` 是 plugin 自己定义的 input 字段，core 不知道游标。带 `limit` 的分页 query 结果有上限，可以交给模型。
 - **多余的字段默认拒收**，调用得到 `invalid`。
 - **超时**：每次调用都有超时，按一条顺序取：调用方在 `CallOptions` 里给的；没给就用 action 自己声明的；都没有就用 core 的常数 10 分钟。
+  - 超时只计 action 执行的时间，从 input 解码以后开始，到 handler 返回为止。`action.call` 做决定的时间，由每个 handler 自己的超时限制（第 10 节）。
   - 模型发起的调用没有 options，用 action 自己声明的。想让模型控制超时，action 就把它做成一个 input 字段，比如 `job_wait` 的 `seconds`。
   - 超时后 core 中断这次执行，结果是 `timeout`，消息告诉模型它可能生效了，也可能没有。
 - **`expose`**：
@@ -1049,7 +1059,7 @@ const timeoutOf = (options, declared, input, fallback) =>
   - `never`：只给 plugin 和客户端用，不进 `context.actions`。
 - **`Delegate` 只提供外层调用那次请求的 `context.actions` 里、不会再委托的 action**，所以模型选定名字的调用最多嵌套一层。
 - **声明了 `delegates: true` 的 action 不能声明 `replaySafe`。** 重放会让它里面已经执行过的子调用再执行一次。崩溃时它照常得到 `interrupted`。
-- **调用链**：plugin 自己的 `action.call` handler 不处理它自己发起的调用。plugin 之间互相调用的深度上限是 16。父调用返回以后还在跑的后台工作没有 `parent`，`root` 是发起它的 plugin。
+- **调用链**：plugin 自己的 `action.call` handler 不处理它自己发起的调用。plugin 之间互相调用的深度上限是 16。父调用返回以后还在跑的后台工作没有 `parent`，`root` 是发起它的 plugin。子调用活不过父调用：父调用超时或者被中断，它里面的子调用跟着结束。所以 `Delegate.call` 给的超时比父调用剩下的时间长时，以父调用为准。
 - **`render` 只返回文字。** 要给模型看图片的 action（read、web fetch、浏览器截图）用 `call.id` 调用 `image_attach`，image plugin 在 apply 这条结果时把图片放进 result 消息。
 
 ## 12. CachedSession
@@ -1085,7 +1095,7 @@ declare const Sessions: {
 - **逐出以后，下次用到时重新载入**，读到最新的文件。这时 provider 的 cache 通常也已经冷了。
 - **daemon 重启时内存清空**，相当于全部逐出。一个 daemon 进程里的 plugin 不变（第 15 节），所以 CachedSession 不用记下载入时用了哪些 hook。
 - **plugin 可以逐出指定的 session**，比如换了模型、写了压缩摘要，或者想让 session 马上读到刚改的 `AGENTS.md`。
-- **逐出只是从内存里移走，不中断 run。** 正在调用模型的，这次调用用旧的 Context 跑完，结果照常写进 `pico.db`，但不再 apply 到已经逐出的 CachedSession。下一次调用模型时，core 发现 session 不在 `SessionCache` 里，就重新载入，从 `pico.db` 建出 Context（包括刚写进去的结果），run 接着往下走。
+- **逐出只是从内存里移走，不中断 run。** 正在调用模型的，这次调用用旧的 Context 跑完，结果照常写进 `pico.db`，也 apply 到它手上这份旧的 CachedSession，所以循环照样能判断 `changed`（比如 compaction 处理 `Overflow`）。这份旧的用完就丢掉。下一次调用模型时，core 发现 session 不在 `SessionCache` 里，就重新载入，从 `pico.db` 建出 Context（包括刚写进去的结果），run 接着往下走。
 - **客户端读 transcript 不会载入 session。** 它们通过 `Transcript` 直接读 `pico.db`（第 17 节）。
 - **没有内存上限。** `RcMap` 的 `capacity` 满了以后会让新的载入失败，而不是逐出旧的，所以不用它。旧库里，5 分钟内调用过模型的 session 峰值是 25 个（实测）。以后内存成了问题，再由 plugin 通过 `Sessions.evict` 管理。
 - 载入很快：旧库最大的 32 MB session 读出并解析约 65 毫秒（实测）。
@@ -1109,14 +1119,16 @@ declare const Sessions: {
 1015  action-result  {"_tag":"Direct","call":"c3","outcome":{"_tag":"Failure","code":"interrupted","message":"pico restarted while this ran; it may or may not have taken effect"}}
 ```
 
-1. 启动时，core 找出最后一条 run-start 之后没有 run-end 的 session，按第 2 到 4 步接着跑。没有 run 在跑、但有等着的 input 的 session（第 9 节），直接开始一个 run。后一种是 input 写进去以后、run-start 写进去之前崩溃的情况。
-2. 对每个这样的 session，先追加一条 `resume`。停滞计数到 5，就结束这个 run（`Failed`）。结束时和其他结束一样，先给没有结果的调用补 `interrupted`（第 9 节的 `end`）。
-3. 看最后一条 `Reply` 里还没有结果的调用。调用是串行执行的，所以只有第一个可能已经开始：
-   - 它是 query，或者是声明了 `replaySafe` 的 command：重新执行。
-   - 否则追加一条 `interrupted` 结果，告诉模型“可能生效了，也可能没有”。定义它的 plugin 已经关掉或删掉时，不知道它能不能重放，按不能重放处理。
-   - 后面的调用肯定没开始过，照常执行。
-4. 最后一条是不带调用的 `Reply`：run 已经答完，只是 run-end 没写进去，追加 `run-end` `Done`。最后一条是 `Error`、action-result、run-start 或 `resume`：崩溃发生在调用模型的时候，重新调用模型。`Error` 算进停滞计数，所以不会无限重试。
-5. plugin 在启动时从自己的库恢复状态。
+1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。plugin 在 setup 里从自己的库恢复状态，guard 在这里注册规则。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
+2. core 找出最后一条 run-start 之后没有 run-end 的 session，按第 3 到 5 步接着跑。没有 run 在跑、但有等着的 input 的 session（第 9 节），直接开始一个 run。后一种是 input 写进去以后、run-start 写进去之前崩溃的情况。
+3. 对每个这样的 session，先追加一条 `resume`。停滞计数到 5，就结束这个 run（`Failed`）。结束时和其他结束一样，先给没有结果的调用补 `interrupted`（第 9 节的 `end`）。
+4. 最后一条 `Reply` 里还有没有结果的调用时，逐个给它们一条结果，全部有了结果才调用模型。调用是串行执行的，所以只有第一个可能已经开始：
+   - 它是 query，或者是声明了 `replaySafe` 的 command：重新执行。能不能重放，按启动时注册表里的声明判断；plugin 升级恰好改了这个声明时，按新的声明处理。
+   - 否则追加一条 `interrupted` 结果，告诉模型“可能生效了，也可能没有”。定义它的 plugin 没有启用时，不知道它能不能重放，按不能重放处理。
+   - 后面的调用肯定没开始过，照常按第 11 节执行。检查“提供给模型的 action”用的是载入后的 `context.actions`，所以 action 已经不存在、不再提供给模型、或者 input 不合新的 schema 时，结果是 `invalid`。
+5. 没有待处理的调用以后：
+   - 最后一条 model-result 是不带调用的 `Reply`：run 已经答完，只是 run-end 没写进去，追加 `run-end` `Done`。
+   - 其他情况（最后一条 `Reply` 的调用都有了结果、最后一条 model-result 是 `Error`、或者这个 run 还没有 model-result）：崩溃发生在调用模型之前或之中，重新调用模型。`Error` 和 `resume` 都算进停滞计数，所以不会无限重试。
 
 **中断**：
 
@@ -1125,9 +1137,10 @@ declare const Sessions: {
 - **stop 是 plugin 的操作**：它中断 run，再调用 job plugin 和 session plugin 的 action，取消 job、停掉子 session。core 只看到中断。
 - **删除 session**：`Sessions.delete` 先中断这个 session 和它所有子 session 的 run，再在一个事务里删掉它们的行和 entry。之后对它们的 `send` 失败。plugin 数据怎么处理，见第 17 节。
 
-**关机**：daemon 收到 supervisor 的 SIGTERM 时，停掉所有 fiber，不写任何 entry，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
+**关机**：daemon 收到 supervisor 的 SIGTERM 时，不再开始新的工作，停掉所有 fiber，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
 
-- 从 action 的 handler 返回，到它的结果写进 `pico.db`，这一段不可中断。已经跑完的调用不会因为关机丢掉结果。
+- 关机只会写一种 entry：已经返回的调用的结果。模型直接发起的调用（`Direct`）和经 `Delegate` 发起的调用（`Nested`），从 handler 返回到结果写进 `pico.db` 这一段不可中断（第 9 节的 `uninterruptibleMask`），关机等它写完。除此之外不写任何 entry：不补 `interrupted`，也不写 run-end。
+- plugin 和客户端发起的调用不写进 transcript，关机时直接中断。plugin 调用方跟着一起停下，客户端得到连接错误（第 16 节）。
 - 正在进行的模型调用直接放弃，启动后重新调用。文件没变时，重建出的 Context 字节相同，5 分钟内 prompt cache 照样能命中（推测，由字节确定推出）。
 - 后台进程随 daemon 一起结束。怎么报告这些 job，由 job plugin 决定。
 
@@ -1155,7 +1168,7 @@ flowchart TD
 
 - **supervisor 管 daemon 进程。** 它是 `crates/supervisor` 里的 Rust 程序，登录时由登录项启动：macOS 用 LaunchAgent，Linux 用 systemd，Windows 用计划任务。
 - **daemon 永远跑在 supervisor 下**，开发时也一样，所以只有一种运行方式。开发和测试时，用一个临时的 pico home 另起一个 supervisor。
-- **控制 socket** 只监听本机，请求要带 token。它提供 `start`、`stop`、`restart`、`status`。重启就是 supervisor 先发 SIGTERM，等 daemon 退出，再启动它。
+- **控制 socket** 只监听本机，请求要带 token。它提供 `start`、`stop`、`restart`、`status`。supervisor 按到达的顺序一个一个处理控制请求，前一个做完才处理下一个。重启就是 supervisor 先发 SIGTERM，等 daemon 退出，再启动它。
 - **崩溃循环**：5 分钟内崩溃 3 次，supervisor 判定为崩溃循环，重启前的等待从 1 秒逐步加到 60 秒。这沿用旧版 supervisor 的策略。
 - **两个客户端**，都走控制 socket：
   - `pico daemon start|stop|restart|status`：cli 直接连 supervisor，不经过 daemon，所以 daemon 卡住或没起来时也能用。
@@ -1164,22 +1177,28 @@ flowchart TD
 ### 重启
 
 - **改动只在重启后生效**：改 `pico.toml`、开关 plugin、换 plugin 代码、升级 pico。没有热重载。一个 daemon 进程里的 plugin 从启动到退出不变，注册表、hook 顺序、`action.call` 的规则都只在启动时算一次。
-- **重启就是关机加启动。** 关机不写 entry，启动走第 13 节的恢复：可以重放的调用重跑，不能重放的补 `interrupted`，模型接着跑。每次恢复写一条 `resume`，算进停滞计数。
+- **重启就是关机加启动。** 关机只写完已经返回的调用的结果，不写别的 entry（第 13 节）。启动走第 13 节的恢复：可以重放的调用重跑，不能重放的补 `interrupted`，模型接着跑。每次恢复写一条 `resume`，算进停滞计数。
 - **代价**：
   - 后台进程随 daemon 结束。
   - 大约 2 秒不可用，客户端要重连。旧版只有一条启动记录：从启动到就绪 2039 毫秒（实测，一个样本）。
   - 正在进行的模型调用要重发。
-- **模型可以调用 `daemon_restart`**，不会陷入循环：handler 发出重启请求就返回。它不可重放，所以关机抢在结果写入之前时，启动后这次调用得到 `interrupted`，不会再重启一次。
+- **模型可以调用 `daemon_restart`**，不会陷入循环：
+  - supervisor 收下重启请求就回复，然后才发 SIGTERM。handler 收到回复就返回成功，意思是“重启已经开始”。这条结果在关机前写进 `pico.db`（第 13 节不可中断的那一段）。
+  - 关机抢在 handler 返回之前时，这次调用没有结果。它不可重放，启动后得到 `interrupted`，不会再重启一次。
+  - 两种情况下，run 都在新的 daemon 里接着跑。
 - **没有“等安全时再重启”。** 重启马上执行。UI 在确认框里列出会受影响的 session 和 job。以后需要时再加选项。
-- **重启前先查语法。** `pico daemon restart` 和 `daemon_restart` 先解析 `pico.toml`，语法有错就拒绝重启，指出出错的行。
-- **`pico daemon restart` 等新 daemon 就绪**，再打印启动时被关掉的 plugin 和原因。
+- **重启前先查语法。** `pico daemon restart` 和 `daemon_restart` 先解析 `pico.toml`，语法有错就拒绝重启：cli 打印出错的行，`daemon_restart` 以 `failed` 结束，消息里带着出错的行。检查之后文件又被改坏，启动时照样会发现（见下面 config 的最后一条）。
+- **`pico daemon restart` 等新 daemon 就绪**，再打印启动时被关掉的 plugin 和原因。等待有上限。新 daemon 启动失败时，打印 `pico daemon status` 里的错误。
 
 ### config
 
 - config 只有一层：全局的 `pico.toml`，由 host 拥有。没有 space 和 profile 层级的 config。
 - 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥存在单独的 auth 存储里。
 - host 的 action：`config_get`、`config_set`、`plugins_list`、`plugins_hooks`、`plugins_enable`、`plugins_disable`。
-- **`config_set` 先校验再写。** 它用 plugin 的 settings schema 校验，通过后才写文件：在文件当前的内容上改，保留注释和手改的内容，写之前确认文件在读之后没被改过，原子替换。所以走这条路写不进坏的设置。`plugins_enable` 和 `plugins_disable` 也只改文件。
+- **`config_set` 先校验再写。** 它用 plugin 的 settings schema 校验，通过后才写文件：在文件当前的内容上改，保留注释和手改的内容，再原子替换。所以走这条路写不进坏的设置。
+  - host 一次只执行一个 `config_set`。写之前再比较一次文件内容，和读的时候不同就返回冲突。手改恰好落在这次比较和替换之间时会被覆盖；这个窗口很短，接受它。
+  - host 只 import plugin 的模块来拿 settings schema，不跑 setup，所以关着的 plugin 也能校验。找不到这个 plugin 时，`config_set` 失败。
+  - `plugins_enable` 和 `plugins_disable` 也只改文件。
 - **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，设置页提示“重启后生效”。
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
 - **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
@@ -1229,7 +1248,7 @@ sequenceDiagram
 - **游标不归 core 管。** 订阅的 input 一直不变，所以带 `after` 的订阅，每次推的都是 `after` 之后的全部结果。谁来推进游标，待定。
 - **取消订阅**：客户端中断这个流的 fiber。effect/rpc 会自动发送 `Interrupt`，服务端在约 1 毫秒内清理（实测）。连接断开也会清理。客户端被冻住但连接没断时不会清理，所以 daemon 要有自己的空闲超时。
 - **服务端结束订阅**：比如你展开一个还在进行的折叠块，run 结束时，服务端推送最终值，然后关闭这个订阅。query 怎么告诉 daemon“这是最终值”，待定。
-- **daemon 重启**：连接断开。客户端重连后重新订阅，订阅先推当前值。
+- **daemon 重启**：连接断开。正在进行的 `call` 得到连接错误，结果未知。客户端不自动重试 command，只有离线待发队列按幂等键重发（第 18 节）；query 可以重试。客户端重连后重新订阅，订阅先推当前值。
 - 契约在 `plugin-api`，编码在 `protocol`，daemon 负责传输。
 
 ## 17. 读 transcript 和搜索
@@ -1369,3 +1388,5 @@ declare const Transcript: {
 - Effect 的 `EventLog` 模块和这套设计有没有关系。
 - 离线待发队列的幂等键怎么传到 command 的拥有者，由谁去重、保留多久。候选做法是放进 `CallOptions`。
 - `pico update` 的暂存和坏版本回滚（旧版 supervisor 的 `stage`），移植 `pico update` 时再定。
+- supervisor 自己没在跑或者崩溃时：cli 怎么启动它，留下的 daemon 和控制 socket 怎么处理。移植 supervisor 时再定。
+- daemon 怎么把启动诊断（config 出错的行、被关掉的 plugin 和原因）交给 supervisor，让 `pico daemon status` 在 daemon 起不来时也能显示。

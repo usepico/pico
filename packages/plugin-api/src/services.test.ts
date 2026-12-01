@@ -14,7 +14,9 @@ import {
   Plugin,
   PluginData,
   Seq,
+  SessionExists,
   SessionId,
+  SessionNotFound,
   Sessions,
   Transcript,
 } from "@pico/plugin-api";
@@ -32,11 +34,15 @@ const Notes = Plugin.api("pico/notes", {
 });
 
 const s1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+const missing = SessionId.make("01KDVDNAZWHS58S64A47AQ8QV6");
 
 const core = Layer.mergeAll(
   Layer.succeed(Sessions, {
-    create: () => Effect.void,
-    send: () => Effect.succeed(Seq.make(1018)),
+    create: ({ id }) => (id === s1 ? Effect.fail(new SessionExists({ session: id })) : Effect.void),
+    send: (session) =>
+      session === s1
+        ? Effect.succeed(Seq.make(1018))
+        : Effect.fail(new SessionNotFound({ session })),
     interrupt: () => Effect.void,
     delete: () => Effect.void,
     exists: (session) => Effect.succeed(session === s1),
@@ -73,6 +79,16 @@ describe("services", () => {
       expect(
         yield* Sessions.send(s1, { id: InputId.make("01KDVDNAZT5A3CSKN9TJ5H6DKD"), text: "Hi" }),
       ).toBe(1018);
+      expect(
+        yield* Effect.flip(
+          Sessions.create({ id: s1, cwd: "~/.pico/work/01KDVDNA006WS0A7AS7VS1T4TR" }),
+        ),
+      ).toStrictEqual(new SessionExists({ session: s1 }));
+      expect(
+        yield* Effect.flip(
+          Sessions.send(missing, { id: InputId.make("01KDVDNAZX8DQ7N17QADFVZ2F7"), text: "Hi" }),
+        ),
+      ).toStrictEqual(new SessionNotFound({ session: missing }));
       expect(yield* Sessions.exists(s1)).toBe(true);
       expect(yield* Sessions.cached()).toStrictEqual([{ id: s1, lastUsed: 1767225600000 }]);
       expect(yield* Transcript.read(s1)).toStrictEqual([]);

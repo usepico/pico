@@ -148,3 +148,29 @@ export const reports = Plugin.define(Reports, {
       return seq;
     }),
 });
+
+const child = SessionId.make("01KDVDNAZWHS58S64A47AQ8QV6");
+export const startChild: Effect.Effect<boolean, never, Sessions> = Sessions.create({
+  id: child,
+  parent,
+  cwd: "~/.pico/work/01KDVDNAZWHS58S64A47AQ8QV6",
+}).pipe(
+  Effect.as(true),
+  Effect.catchTags({
+    SessionExists: ({ session }) =>
+      Effect.logDebug(`${session} already exists`).pipe(Effect.as(true)),
+    ParentNotFound: ({ session, parent: gone }) =>
+      Effect.logWarning(`not starting ${session}: its parent ${gone} is gone`).pipe(
+        Effect.as(false),
+      ),
+  }),
+);
+export const reportToParent: Effect.Effect<Option.Option<Seq>, never, Sessions> = Sessions.send(
+  parent,
+  { id: InputId.make("01KDVDNAZX8DQ7N17QADFVZ2F7"), text: "The child session finished." },
+).pipe(
+  Effect.asSome,
+  Effect.catchTag("SessionNotFound", ({ session }) =>
+    Effect.logWarning(`dropped the report: ${session} is gone`).pipe(Effect.as(Option.none())),
+  ),
+);

@@ -17,4 +17,14 @@ export { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts"
 export { ModelError, ModelRef, Usage } from "./model.ts";
 export { Plugin } from "./plugin.ts";
 export { type CallFacts, Pointer, Rule } from "./rule.ts";
-export { Actions, Delegate, Keys, PluginData, Sessions, Transcript } from "./services.ts";
+export {
+  Actions,
+  Delegate,
+  Keys,
+  ParentNotFound,
+  PluginData,
+  SessionExists,
+  SessionNotFound,
+  Sessions,
+  Transcript,
+} from "./services.ts";

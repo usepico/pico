@@ -223,15 +223,15 @@ seq   kind           data
   - 代价是一个 session 不能同时跑两个 run。要并行的工作放进子 session。
   - 查一个 run 的 entry 要按 seq 范围查，`entries_session_seq` 索引够用。
 - **input**：
-  - `id` 是发送方生成的 ULID。同一个 id 重发，不会追加第二次。
+  - `id` 是发送方生成的 ULID。`Sessions.send` 在这个 session 的锁里先查这个 id 写过没有：写过就返回那一条的 seq，不追加第二次，哪怕 text 不同。
   - `from` 由 core 填写，是调用 `Sessions.send` 的 plugin id。你打的字经过 chat plugin，所以是 `pico/chat`。
   - 附件、斜杠命令的含义、“这是哪个 job 的报告”这类细节，存在发送它的 plugin 的库里，用 `id` 关联。
 - **model-result** 是 provider 返回的原始结果。它先写进 `pico.db`，plugin 才看得到它，所以 plugin 改不了磁盘上的内容。
   - 失败的模型调用也是一条 entry（`Error`）。
   - `model` 记下是哪个模型给的这个结果。provider 回放历史时要用到它：思考数据由 provider 签名，绑定在模型上。
-  - `seen` 是这次调用发出请求时，Context 里最新一条 entry 的 seq。模型生成期间到达的 input，seq 比 `seen` 大、比这条回复小，模型没有看到它。apply 时把它排到这条回复和它的结果后面（第 8 节）。steering 也用它判断“有没有模型没看到的新消息”（第 10 节）。
+  - `seen` 是这次调用发出请求时，这个 session 最后 apply 的 entry 的 seq（`OpenSession.lastSeq`），由 core 记下。模型生成期间到达的 input，seq 比 `seen` 大、比这条回复小，模型没有看到它。apply 时把它排到这条回复和它的结果后面（第 8 节）。steering 也用它判断“有没有模型没看到的新消息”（第 10 节）。
   - `native` 放 provider 回放时要用的不透明数据，比如 OpenAI 加密的推理内容。
-  - `usage` 只有 provider 给的 4 个数：没命中 cache 的输入、输出、cache 读、cache 写。费用由 provider plugin 自己算、自己存。
+  - `usage` 只有 provider 给的 4 个数：没命中 cache 的输入、输出、cache 读、cache 写。provider 没给的数写 0。费用由 provider plugin 自己算、自己存。
 - **action-result** 只存结构化的 `outcome`。给模型看的文字，在 apply 时由 action 的 `render` 生成（第 8 节）。
   - `Direct`：模型直接发起的调用。action 名字和 input 已经记在 model-result 里，这里只记结果。
   - `Nested`：在另一个调用里执行、名字由模型写的代码选定的调用，比如 repl 里的 `pico.call("read", ...)`。它自己带着 `parent`、`action` 和 `input`。模型读不到它，UI 展开父调用时显示它。
@@ -416,12 +416,12 @@ flowchart TD
   F --> C[(Context)]
   O -->|是| C
   N[追加 entry] --> W[写 pico.db]
-  W --> E[apply 这一条]
+  W --> E[按 seq 补 apply]
   E --> C
 ```
 
-- **打开**：从 `pico.db` 读出这个 session 的全部 entry。先建一个空的 Context：`session` 来自 `sessions` 表，`actions` 是注册表里 `expose` 不是 `never` 的全部 action，按名字排序。然后按 hook 顺序跑每个 plugin 的 `context.init`，再按 seq 顺序对每条 entry 做一次 apply。
-- **追加**：先写进 `pico.db`。session 正打开着的话，再对这一条做一次 apply。
+- **打开**：从 `pico.db` 读出这个 session 的全部 entry。先建一个空的 Context：`session` 来自 `sessions` 表，`actions` 是注册表里 `expose` 不是 `never` 的全部 action，按名字排序。然后按 hook 顺序跑每个 plugin 的 `context.init`，再按 seq 顺序对每条 entry 做一次 apply，记下最后 apply 的 seq（`lastSeq`）。
+- **追加**：只写进 `pico.db`，然后通知这个 OpenSession。OpenSession 按 seq 从 `pico.db` 读出 `lastSeq` 之后的 entry，逐条 apply。所以 apply 的顺序一定是提交的顺序；打开期间提交的 entry，打开结束后也会补上。追加的调用方可以等到自己那一条 apply 完再返回。
 - **apply**：core 先把这条 entry 转换成消息，然后按 hook 顺序跑每个 plugin 的 `context.entry`。每个 plugin 拿到前一个 plugin 改完的 Context。
 
 ```ts
@@ -463,7 +463,7 @@ core 自己的转换：
 
 规则：
 
-- **同一次打开里，重放和实时追加的结果必须相同。** 两条路走的是同一个 apply。只有当时才知道的信息，要存进 entry（比如 `seen`）或 plugin 自己的库（比如 agent-fold 的快照）。
+- **同一次打开里，重放和实时追加的结果必须相同。** 两条路走的是同一个 apply。只有当时才知道的信息，要存进 entry（比如 `seen`）或 plugin 自己的库（比如 agent-fold 的快照）。这条保证以 handler 都成功为前提：一个 handler 这次失败、下次打开时成功，两次的 Context 就不同。这只影响 prompt cache 和模型以后看到的内容，transcript 不变。
 - **context hook 可以写自己的库，但每条数据只写一次。** 用正在 apply 的 entry 做键：没有这一行，就算出来写进去；有，就直接读。比如 compaction 在 apply 一条 `Overflow` 时生成摘要，以这条的 seq 为键存下，以后每次打开都读出同一份摘要。
 - **context hook 不能往 `pico.db` 追加 entry。** 追加的 entry 又会被 apply，重新打开时还会再追加一次。plugin 想让 session 继续工作，就在 hook 之外调用 `Sessions.send`。
 - **打开时可以刷新的内容，从文件读；必须和当时一致的内容，存在 plugin 的库里。** `AGENTS.md` 和 skills 每次打开都读最新的文件。INDEX.md 快照和压缩摘要存在 plugin 的库里。
@@ -491,31 +491,40 @@ const run = (id: SessionId) =>
     while (true) {
       // The session is held open only for the model call and the append of its result.
       const step = yield* Sessions.withOpen(id, (s) =>
-        s.stalls >= 5
-          ? Effect.succeed({ _tag: "Stalled" } as const)
-          : Providers.call(s.context).pipe(
-              Effect.flatMap((result) =>
-                append(s, { kind: "model-result", data: result }).pipe(
-                  Effect.map((changed) => ({ _tag: "Result", result, changed }) as const),
-                ),
-              ),
-            ),
+        Effect.gen(function* () {
+          if (s.stalls >= 5) return { _tag: "Stalled" } as const;
+          if (s.context.model === undefined) return { _tag: "NoModel" } as const;
+          const sent = { context: s.context, seen: s.lastSeq }; // what this call sees
+          const result = yield* Providers.call(sent.context);
+          const changed = yield* append(s, {
+            kind: "model-result",
+            data: { ...result, seen: sent.seen },
+          });
+          return { _tag: "Result", result, changed, sent } as const;
+        }),
       );
       if (step._tag === "Stalled")
         return yield* end(id, { _tag: "Failed", error: "no progress after 5 attempts" });
-      const { result, changed } = step;
+      if (step._tag === "NoModel")
+        return yield* end(id, { _tag: "Failed", error: "no model selected" });
+      const { result, changed, sent } = step;
       if (result._tag === "Error") {
+        if (changed) continue; // a plugin changed the request while applying the Error: retry now
         if (result.error._tag === "Transient") {
           yield* Effect.sleep(backoff(result.error));
           continue;
         }
-        if (changed) continue; // a plugin changed the request while applying the Error
         return yield* end(id, { _tag: "Failed", error: result.error.message });
       }
       const calls = callsOf(result);
-      if (calls.length === 0) return yield* end(id, { _tag: "Done" }); // end starts the next run if an input waits
+      if (calls.length === 0) return yield* end(id, { _tag: "Done" });
       for (const call of calls) {
-        const outcome = yield* Actions.invoke(modelCall(id, call), call.input);
+        // the call may only name an action that this model call was offered
+        const outcome = yield* Actions.invoke(
+          modelCall(id, call, sent),
+          call.input,
+          sent.context.actions,
+        );
         yield* appendTo(id, {
           kind: "action-result",
           data: { _tag: "Direct", call: call.id, outcome },
@@ -525,12 +534,14 @@ const run = (id: SessionId) =>
   });
 ```
 
-`changed` 表示 apply 这条 entry 时，有 plugin 改了 `model`、`system`、`actions` 或 `messages`。core 只看对象是不是同一个，不做深比较。
+- `changed` 表示 apply 这条 entry 时，有 plugin 改了 `model`、`system`、`actions` 或 `messages`。core 只看对象是不是同一个，不做深比较。
+- `seen` 由 core 在发出请求前记下（`OpenSession.lastSeq`），不靠 provider 填。
+- `end` 是 run 结束的唯一出口。它先给最后一条 `Reply` 里还没有结果的调用各补一条 `interrupted` 结果，再写 run-end，然后看有没有等着的 input。所以任何一条结束的路，都不会留下没有结果的调用。
 
 规则：
 
 - **唤醒**：唤醒 session 的唯一方式是追加一条 input。session 没有 run 在跑时，core 追加 run-start，开始一个 run。
-- **一个 session 同一时间只有一个 run。**
+- **一个 session 同一时间只有一个 run。** 写 input、决定开始 run（写 run-start）、写 run-end 并检查等着的 input，这三件事在这个 session 的同一把锁里做。所以两个同时到达的 input 只会开始一个 run，run 结束的那一刻到达的 input 也不会被漏掉。这把锁只包住几次写库，不包住 apply 和模型调用。
 - **run 中途到达的 input**，进入下一次模型调用的 Context。
 - **等着的 input**：seq 比最后一条 model-result 的 `seen` 大、后面也没有 `Interrupted` run-end 的 input，就是还没有模型看到、也没有被中断取消的 input。run 以 `Done` 或 `Failed` 结束时还有等着的 input，core 马上开始下一个 run。比如最后一次模型调用进行中你又发了一条消息。被中断的 run 不再处理中断前到达的 input。
 - **一次回复里的多个调用按顺序执行**，一个结束再开始下一个。
@@ -538,9 +549,10 @@ const run = (id: SessionId) =>
   - 以后需要 core 并行执行，再加一个 hook：plugin 把一次回复里的调用分成几组，core 并行执行同一组里的调用。哪些调用能一起跑是策略，所以由 plugin 决定；执行仍然只由 core 来做。
 - **继续工作**：想让 session 在 run 结束后继续，就追加一条 input。比如 job plugin 在 job 结束时追加一条报告。
 - **重试**：
+  - apply 这条 `Error` 时有 plugin 改了请求：马上重试。比如 compaction 遇到 `Overflow` 压缩了历史，request-repair 遇到 `Rejected` 修好了消息，或者某个 plugin 遇到限流把 `context.model` 换成了备用模型。这一条优先于下一条。
   - `Transient`（限流、5xx、网络）：等一段时间后重试。provider 给了 `after` 就按它等。
-  - apply 这条 `Error` 时有 plugin 改了请求：马上重试。比如 compaction 遇到 `Overflow` 压缩了历史，request-repair 遇到 `Rejected` 修好了消息，或者某个 plugin 把 `context.model` 换成了备用模型。
   - 其他情况：run 以 `Failed` 结束。
+- **没有模型**：`context.model` 为空（比如 models plugin 关着，或者这个 session 没选过模型），run 以 `Failed` 结束。
 - **停滞上限**：从上一次进展（一条 `Reply` 或一条 action-result）算起，`resume` 和 `Error` 合计到 5 条，run 以 `Failed` 结束。这一条替代旧版的三个上限：临时错误重试、错误 hook 重试和崩溃恢复次数。
 
 ## 10. Hook
@@ -596,6 +608,7 @@ const Docs = State.of(
     chain: Schema.Array(Schema.String), // dirs whose AGENTS.md is in the system prompt
     attached: Schema.Record(Schema.String, Seq), // subdir -> the message its AGENTS.md was appended to
   }),
+  { chain: [], attached: {} }, // the value before the first set
 );
 
 Hooks.context({
@@ -609,48 +622,51 @@ Hooks.context({
         }),
       ),
     ),
-  entry: (ctx, e) => {
-    const { chain, attached } = Docs.get(ctx);
-    const loaded = (dir: string) =>
-      chain.includes(dir) || (attached[dir] !== undefined && Messages.has(ctx, attached[dir]));
-    const dir = dirsTouchedBy(ctx, e).find((d) => !loaded(d)); // dirs of the paths a read or edit result touched
-    if (dir === undefined) return Effect.succeed(ctx);
-    return readOne(dir).pipe(
-      // undefined when the dir has no AGENTS.md
-      Effect.map((text) =>
-        text === undefined
-          ? ctx
-          : Docs.set(Messages.appendText(ctx, e.seq, text), {
-              chain,
-              attached: { ...attached, [dir]: e.seq },
-            }),
-      ),
-    );
-  },
+  entry: (ctx, e) =>
+    // every dir of the paths a read or edit result touched, outermost first
+    Effect.reduce(dirsTouchedBy(ctx, e), ctx, (acc, dir) => {
+      const { chain, attached } = Docs.get(acc);
+      const at = attached[dir];
+      if (chain.includes(dir) || (at !== undefined && Messages.has(acc, at)))
+        return Effect.succeed(acc);
+      return readOne(dir).pipe(
+        // undefined when the dir has no AGENTS.md
+        Effect.map((text) =>
+          text === undefined
+            ? acc
+            : Docs.set(Messages.appendText(acc, e.seq, text), {
+                chain,
+                attached: { ...attached, [dir]: e.seq },
+              }),
+        ),
+      );
+    }),
 });
 ```
 
 - `chain` 记下已经放进 system 的目录。没有它，读 cwd 里的文件时会把 cwd 的 `AGENTS.md` 再附一次。
 - `attached` 记下子目录的 `AGENTS.md` 附在哪条消息上。agent-fold 折叠一个 run 时会删掉那条结果消息，附上的文字也跟着没了。`Messages.has` 发现那条消息不在了，下次碰到这个目录就重新附上。
 
-image：apply 一条 input 或一条结果时，把关联到它的图片放进那条消息。
+image：apply 一条 input 或一条 `Direct` 结果时，把关联到它的图片放进那条消息。
 
 ```ts
 Hooks.context({
   init: Effect.succeed,
   entry: (ctx, e) =>
     anchoredTo(db, ctx.session.id, e).pipe(
-      // rows whose input_id or call_id matches this entry
+      // rows whose input_id is this input, or whose call_id is this call or one of its nested calls
       Effect.flatMap(Effect.forEach(readResized)),
       Effect.map((parts) => (parts.length === 0 ? ctx : Messages.prependParts(ctx, e.seq, parts))),
     ),
 });
 ```
 
+`Nested` 结果不产生消息，所以 repl 里 `read` 一张图，图片放进外层 repl 的结果消息。子调用的 id 以父调用的 id 开头（`c2/1` 属于 `c2`），image plugin 靠它找到父调用。
+
 agent-fold：每个 run 开始时，折叠上一个 run，删掉旧的 INDEX.md 快照，再附上新的快照。
 
 ```ts
-const Fold = State.of("pico/agent-fold", Schema.Struct({ index: Schema.optionalKey(Seq) })); // seq of the INDEX message
+const Fold = State.of("pico/agent-fold", Schema.Struct({ index: Schema.optionalKey(Seq) }), {}); // seq of the INDEX message
 
 Hooks.context(
   {
@@ -673,21 +689,22 @@ Hooks.context(
 // with a final reply (an assistant message without calls), keep only user messages and that reply.
 const foldLastRun = (messages: ReadonlyArray<Message>, index: Seq): ReadonlyArray<Message> => {
   const at = messages.findIndex((m) => m.seq === index);
-  if (at === -1) return messages; // compaction already dropped the old INDEX
-  const run = messages.slice(at + 1);
+  // no old INDEX: compaction summarized everything before it, so every message left is the last run
+  const before = at === -1 ? [] : messages.slice(0, at);
+  const run = at === -1 ? messages : messages.slice(at + 1);
   const final = run.findLast((m) => m.role === "assistant");
   const done = final !== undefined && !final.parts.some((p) => p.type === "call");
   const kept = done
     ? run.flatMap((m) => (m === final ? [textOnly(m)] : m.role === "user" ? [m] : []))
     : run;
-  return [...messages.slice(0, at), ...kept];
+  return [...before, ...kept];
 };
 ```
 
 - 只在 run-start 时做事。这时上一个 run 已经结束，正在跑的 run 不受影响。其他 kind 的 entry 不用处理。
 - 上一个 run 以最终回复结束，才折叠。run 被中断或失败时保留全部内容，否则模型会忘记它做到一半的事。
 - context 里只留最新的一份 INDEX.md 快照。
-- `snapshotAt` 第一次 apply 某条 run-start 时读 INDEX.md，以这条的 seq 为键写进自己的库；以后每次打开都读同一行，所以字节不变。
+- `snapshotAt` 第一次 apply 某条 run-start 时读 INDEX.md，以这条的 seq 为键写进自己的库；以后每次打开都读同一行，所以字节不变。run-start 写进去以后、快照写进去之前崩溃，快照就是下一次打开时的 INDEX.md，比 run 开始时晚一点，这可以接受。
 - `{ after: "*" }` 让它排在所有 handler 后面，它看到的是其他 plugin 都改完的消息。
 
 compaction：遇到 `Overflow` 时压缩一次，只留下最近的消息。
@@ -699,12 +716,10 @@ Hooks.context(
     entry: (ctx, e) =>
       e.kind === "model-result" && e.data._tag === "Error" && e.data.error._tag === "Overflow"
         ? summaryAt(ctx, e.seq).pipe(
-            Effect.map(({ text, firstKept }) =>
-              Messages.set(ctx, [
-                userText(e.seq, text),
-                ...ctx.messages.filter((m) => m.seq >= firstKept),
-              ]),
-            ),
+            Effect.map(({ text, firstKept }) => {
+              const at = ctx.messages.findIndex((m) => m.seq === firstKept); // split by position, not by seq
+              return Messages.set(ctx, [userText(e.seq, text), ...ctx.messages.slice(at)]);
+            }),
           )
         : Effect.succeed(ctx),
   },
@@ -716,8 +731,11 @@ const summaryAt = (ctx: Context, seq: Seq) =>
   Effect.gen(function* () {
     const stored = yield* summaries.get(ctx.session.id, seq); // compaction.db: (session, seq, text, first_kept)
     if (Option.isSome(stored)) return stored.value; // every later open reads the same row
-    const firstKept = keepFrom(ctx.messages); // a user message, so no call is cut from its results
-    const older = ctx.messages.filter((m) => m.seq < firstKept);
+    const firstKept = keepFrom(ctx.messages); // seq of a user message, so no call is cut from its results
+    const older = ctx.messages.slice(
+      0,
+      ctx.messages.findIndex((m) => m.seq === firstKept),
+    );
     const { text } = yield* Actions.call(Models.actions.complete, {
       prompt: SUMMARY_PROMPT,
       messages: older,
@@ -728,6 +746,7 @@ const summaryAt = (ctx: Context, seq: Seq) =>
 ```
 
 - `summaryAt`、`keepFrom` 是 compaction 自己的函数。`summaryAt` 做的是“每条数据只写一次”：第一次 apply 这条 `Overflow` 时调用模型生成摘要，以这条的 seq 为键存进自己的库；以后每次打开都读出同一行，不再调用模型。
+- 按位置切，不按 seq 切：模型生成期间到达的 user 消息被挪到了后面，它的 seq 比前面的消息小。重放时这条 entry 之前的 Context 和当时一样，所以同一个 seq 找到的位置也一样。
 - 生成摘要要调用模型，所以 compaction 在 `requires` 里写 `pico/models`，handler 也声明了更长的超时。
 - apply 改了消息，循环看到 `changed`，马上重试（第 9 节）。
 - compaction 的库丢了，下次打开会重新生成摘要。这是它自己的数据，由它负责。
@@ -771,13 +790,14 @@ Hooks.actionCall.on({ by: ["Model"] }, (call, input) =>
 - 模型的一次回复里有 c3、c4 两个调用。c3 执行时你发了一句“等等”。轮到 c4 时，steering 读到这条回复的 `seen` 之后有一条你发的 input，返回 `Block`，c4 不执行，结果是 `skipped`。
 - c3 已经在跑，steering 不管它，它只拦还没开始的调用。要停下正在跑的调用，用中断。
 - 下一次模型调用看到的是：它的回复（c3、c4）、c3 的结果、c4 被跳过、你的消息。模型按你的新消息调整。
+- steering 只看检查那一刻已经写进去的 input。检查之后、c4 开始之前才到的 input 拦不住 c4，但会拦下后面的调用。
 - 你发的消息（`from` 是 `pico/chat`）和父 session 发来的消息算新消息。job 报告和子 session 的汇报不算，否则后台工作一结束，模型的计划就被打断。父 session 的消息和子 session 的汇报都由 session plugin 发，所以 `steers` 要问 session plugin 这条 input 是哪一种。
 
-`State.of`、`System.put`、`Messages.set`、`Messages.has` 都是 plugin-api 里的普通辅助函数，core 本身没有这些概念。
+`State.of`、`System.put`、`Messages.set`、`Messages.has` 都是 plugin-api 里的普通辅助函数，core 本身没有这些概念。`State.of` 带一个初始值，这个 plugin 还没写过 state 时 `get` 返回它。
 
 ### 规则
 
-- **context hook 返回一个新的 Context。** 返回同一个对象表示没改。plugin 可以改任何部分：system、action 列表、消息、模型和自己的 state。core 只检查一件事：模型要调用的 action 必须同时在 `context.actions` 和注册表里，input 用注册表里的 schema 校验。
+- **context hook 返回一个新的 Context。** 返回同一个对象表示没改。plugin 可以改任何部分：system、action 列表、消息、模型和自己的 state。core 只检查一件事：模型要调用的 action 必须在发出这次请求的 Context 的 `context.actions` 里，也在注册表里，input 用注册表里的 schema 校验。
 - **state**：一次打开期间，plugin 在两条 entry 之间要记住的东西，放在 `context.state[plugin id]` 里。provider 不会发送它。
 - **prompt cache 是 plugin 的责任。** core 只保证：同样的 plugin 加上同样的 entry，建出同样的 Context。handler 按确定的顺序跑，`context.actions` 初始按名字排序。plugin 改了 system 或前面的消息，cache 会从改动处开始失效，这由写 plugin 的人负责。每条 `Reply` 的 `usage.cacheRead` 可以用来算命中率。
 - **`action.call` 第一个 `Block` 生效**，后面的 handler 不再运行。handler 拿到的总是 input，不是决定。所有 handler 跑完，结果仍是 `Continue` 时，core 才执行 action，并且只执行一次。`Block` 变成一条 `Failure`，code 是它的 `denied` 或 `skipped`。
@@ -785,13 +805,14 @@ Hooks.actionCall.on({ by: ["Model"] }, (call, input) =>
 - **失败和超时**：超时也算失败。每个 handler 都有超时，默认是 core 的常数 10 秒；注册时可以用 `timeout` 声明自己的，比如要调用模型的 compaction。
   - context hook 失败：丢掉这个 handler 的改动，用它之前的 Context 继续，记一条日志。
   - `action.call` handler 失败：当作 `Continue(当前 input)`，记一条日志。所以一个崩掉的权限 plugin 会放行调用，这是 plugin 的责任。
+  - handler 因为它的 plugin 重载而被中断，不算失败：它正在决定的那次调用一起中断，结果是 `interrupted`。所以重载不会让权限检查放行调用。
   - hook 失败不写进 transcript。
 - **plugin 可以定义自己的 hook**，名字是 `<name>.<hook>`，排序和失败的规则相同。
 
 ### 排序
 
 1. handler 默认按 plugin id 排。
-2. 顺序重要时，handler 声明 `before` 或 `after` 某个 plugin id。core 做拓扑排序，没有约束的按 plugin id 排，这样新加一个 plugin 不会打乱已有的顺序。出现环时加载失败。
+2. 顺序重要时，handler 声明 `before` 或 `after` 某个 plugin id。core 做拓扑排序，没有约束的按 plugin id 排，这样新加一个 plugin 不会打乱已有的顺序。出现环时加载失败。同一个 plugin 注册的几个 handler，按注册的先后排。
 3. `before: "*"` 的 handler 排在最前面一组，`after: "*"` 的排在最后一组，其他的在中间一组。组内仍按前两条排。一个 handler 的声明和组的顺序矛盾时（比如 `after: "*"` 又要 `before` 中间组的某个 plugin），加载失败。
 4. core 自己对 entry 的转换，总在所有 `context.entry` 之前。
 5. 每个 hook 实际的执行顺序可以用 `plugins_hooks` 查看。
@@ -866,27 +887,25 @@ const actions = {
 };
 ```
 
-一次调用默认的超时是 core 的常数。要等得久的 action 在定义里声明自己的超时，可以是一个时长，也可以按 input 算：
+一次调用默认的超时是 core 的常数。要等得久的 action 声明自己的超时：固定的时长是数据，写在 `api.ts` 的定义里（`timeout: Duration.minutes(30)`）；按 input 算的是函数，写在 `index.ts` 里，和 `run` 放在一起：
 
 ```ts
-wait: Action.query({
-  description: "Wait until one of this session's jobs ends, at most `seconds`.",
-  session: true,
-  input: Schema.Struct({ seconds: Schema.optionalKey(Schema.Int) }),
-  output: Schema.Array(JobView),
+// plugins/job/src/index.ts
+wait: {
+  run: ({ seconds }, call) => waitForJobs(db, call.session, seconds ?? 600),
   timeout: ({ seconds }) => Duration.seconds((seconds ?? 600) + 30),
-}),
+},
 ```
 
-漏写一个 handler、名字和推出来的不一致、对没有声明 `session: true` 的 action 读 `call.session`，这三种错误编译器都会报出来。
+漏写一个 handler、名字和推出来的不一致、把没有声明 `session: true` 的 action 的 `call.session` 当成 `SessionId` 用，这三种错误编译器都会报出来。
 
 ### handler 拿到什么，返回什么
 
 ```ts
-interface Call {
+interface Call<HasSession extends boolean = boolean> {
   readonly id: CallId;
   readonly action: ActionName;
-  readonly session: SessionId; // SessionId | undefined when the spec has no session: true
+  readonly session: HasSession extends true ? SessionId : SessionId | undefined; // from the spec's `session`
   readonly by: Caller; // who chose this action name
   readonly root: Caller; // `by` of the outermost call in the chain
   readonly parent?: CallId; // set for a call made inside another call
@@ -897,16 +916,15 @@ type Caller =
   | { _tag: "Plugin"; id: PluginId }
   | { _tag: "Client" };
 
-// a handler fails with this; a handler that omits code means "failed"
+// a handler fails with this; its outcome code is always "failed"
 declare class ActionFailed {
   readonly message: string;
-  readonly code?: FailureCode;
 }
 ```
 
 core 把结果统一成 `Outcome`（第 6 节）。每种 `code` 各有一个来源：
 
-- **`failed`**：handler 自己失败，或者崩了。
+- **`failed`**：handler 自己失败（`ActionFailed`），或者崩了。handler 只能产生这一种 code，其他几种都来自 core 或 hook。
 - **`invalid`**：action 名字不存在、没有提供给模型、input 不合 schema，或者缺 session。
 - **`denied`、`skipped`**：`action.call` 的 handler 返回 `Block`，比如权限检查、steering。
 - **`interrupted`**：run 被中断，崩溃恢复时补写，或者执行它的 plugin 被重载。
@@ -929,10 +947,12 @@ flowchart TD
 ```
 
 ```ts
-const invoke = (call: Call, input: Json): Effect<Outcome> =>
+const invoke = (call: Call, input: Json, offered?: ReadonlyArray<ActionSpec>): Effect<Outcome> =>
   Effect.gen(function* () {
     const action = registry.get(call.action);
     if (action === undefined) return failure("invalid", `unknown action ${call.action}`);
+    if (offered !== undefined && !offered.some((a) => a.name === call.action))
+      return failure("invalid", `${call.action} was not offered to the model`); // model and Delegate calls
     if (action.session && call.session === undefined)
       return failure("invalid", `${call.action} needs a session`);
     const decision = yield* decide(call, input); // action.call handlers; the first Block wins
@@ -945,7 +965,7 @@ const invoke = (call: Call, input: Json): Effect<Outcome> =>
       ),
       Effect.flatMap(encode(action.output)),
       Effect.map((output): Outcome => ({ _tag: "Success", output })),
-      Effect.catch(toFailure), // ActionFailed: its code or "failed"; a defect: "failed" and a log line
+      Effect.catch(toFailure), // ActionFailed or a defect: "failed"; a defect also logs
     );
   });
 ```
@@ -969,7 +989,8 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
   - `eager`：provider 把它作为 tool 定义发给模型。
   - `deferred`：action-discovery 把它列进 system，模型通过 `action_run` 调用。
   - `never`：只给 plugin 和客户端用，不进 `context.actions`。
-- **`Delegate` 只提供 `context.actions` 里不会再委托的 action**，所以模型选定名字的调用最多嵌套一层。
+- **`Delegate` 只提供外层调用那次请求的 `context.actions` 里、不会再委托的 action**，所以模型选定名字的调用最多嵌套一层。
+- **声明了 `delegates: true` 的 action 不能声明 `replaySafe`。** 重放会让它里面已经执行过的子调用再执行一次。崩溃时它照常得到 `interrupted`。
 - **调用链**：plugin 自己的 `action.call` handler 不处理它自己发起的调用。plugin 之间互相调用的深度上限是 16。父调用返回以后还在跑的后台工作没有 `parent`，`root` 是发起它的 plugin。
 - **`render` 只返回文字。** 要给模型看图片的 action（read、web fetch、浏览器截图）用 `call.id` 调用 `image_attach`，image plugin 在 apply 这条结果时把图片放进 result 消息。
 
@@ -979,10 +1000,9 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
 // core private; the value in RcMap<SessionId, OpenSession>
 interface OpenSession {
   context: Context;
-  lastSeq: Seq; // newest entry already applied; an append at or below it is skipped
+  lastSeq: Seq; // newest entry applied; after a commit, entries above it are read from pico.db and applied in order
   stalls: number; // resume and Error entries since the last progress
   readonly hooks: ReadonlyArray<ContextHook>; // fixed for this open
-  readonly queue: Semaphore; // appends apply one at a time, in seq order
 }
 ```
 
@@ -994,6 +1014,7 @@ declare const Sessions: {
   send(session: SessionId, input: { id: InputId; text: string }): Effect<Seq>; // the core fills `from`
   interrupt(session: SessionId): Effect<void>;
   delete(session: SessionId): Effect<void>; // the session, its children, and their entries
+  exists(session: SessionId): Effect<boolean>;
   listOpen(): Effect<ReadonlyArray<{ id: SessionId; lastUsed: number }>>;
   close(ids: ReadonlyArray<SessionId>): Effect<void>; // drops them from memory; a running run keeps going
 };
@@ -1004,10 +1025,10 @@ declare const Sessions: {
 - **OpenSession 放在一个 `RcMap` 里。**
 - **只在模型调用期间持有。** 从调用模型到追加它的结果，core 持有这个 session，然后释放。空闲计时从释放时开始，所以它就是“距上一次模型调用的时间”。
 - **空闲 5 分钟后关闭。** 5 分钟是 core 里的常数，不做成 config。它和实测的 cache 时长一致：距上次调用不到 5 分钟，cache 命中率是 99.8%；5 到 10 分钟只有 4.9%（实测，Copilot）。
-- **关闭以后，下次用到时重新打开**，读到最新的文件。这时 provider 的 cache 本来也已经冷了。
+- **关闭以后，下次用到时重新打开**，读到最新的文件。这时 provider 的 cache 通常也已经冷了。
 - **plugin 重载时关闭全部 session**，别的什么都不做。下次打开用的就是新的这组 plugin。
 - **plugin 可以关闭指定的 session**，比如换了模型、写了压缩摘要，或者想让 session 马上读到刚改的 `AGENTS.md`。
-- **关闭只是从内存里移走，不中断 run。** 正在调用模型的，这次调用用旧的 Context 跑完；下一次调用模型时，core 发现 session 不在 map 里，就重新打开，用当时的 plugin 和文件建出 Context，run 接着往下走。
+- **关闭只是从内存里移走，不中断 run。** 正在调用模型的，这次调用用旧的 Context 跑完，结果照常写进 `pico.db`，但不再 apply 到这个已经关闭的 OpenSession，因为它的 hooks 可能属于已经停掉的 plugin 实例。下一次调用模型时，core 发现 session 不在 map 里，就重新打开，用当时的 plugin 和文件建出 Context，run 接着往下走。
 - **客户端读 transcript 不会打开 session。** 它们通过 `Transcript` 直接读 `pico.db`（第 17 节）。
 - **没有内存上限。** `RcMap` 的 `capacity` 满了以后会让新的打开失败，而不是关闭旧的，所以不用它。旧库里，5 分钟内调用过模型的 session 峰值是 25 个（实测）。以后内存成了问题，再由 plugin 通过 `Sessions.close` 管理。
 - 打开很快：旧库最大的 32 MB session 读出并解析约 65 毫秒（实测）。
@@ -1018,9 +1039,9 @@ declare const Sessions: {
 
 **并发**：
 
-- 一个 session 同一时间只有一个 run。
+- 一个 session 同一时间只有一个 run。什么时候开始和结束 run，见第 9 节。
 - hook 不能等待一个 run 结束，否则会死锁。想开始新的工作，就在 hook 之外调用 `Sessions.send`。
-- 对一个 OpenSession 的追加，按 seq 顺序逐条 apply。
+- 对一个 OpenSession 的追加，由它按 seq 从 `pico.db` 补 apply（第 8 节）。
 
 **崩溃恢复**：持久的只有 `pico.db` 和 plugin 的库，内存里的都可以重建。S1 的 seq 1013 到 1015 就是一次恢复：
 
@@ -1032,23 +1053,24 @@ declare const Sessions: {
 ```
 
 1. 启动时，core 找出最后一条 run-start 之后没有 run-end 的 session，按第 2 到 4 步接着跑。没有 run 在跑、但有等着的 input 的 session（第 9 节），直接开始一个 run。后一种是 input 写进去以后、run-start 写进去之前崩溃的情况。
-2. 对每个这样的 session，先追加一条 `resume`。停滞计数到 5，就追加 `run-end` `Failed`。
+2. 对每个这样的 session，先追加一条 `resume`。停滞计数到 5，就结束这个 run（`Failed`）。结束时和其他结束一样，先给没有结果的调用补 `interrupted`（第 9 节的 `end`）。
 3. 看最后一条 `Reply` 里还没有结果的调用。调用是串行执行的，所以只有第一个可能已经开始：
    - 它是 query，或者是声明了 `replaySafe` 的 command：重新执行。
-   - 否则追加一条 `interrupted` 结果，告诉模型“可能生效了，也可能没有”。
+   - 否则追加一条 `interrupted` 结果，告诉模型“可能生效了，也可能没有”。定义它的 plugin 已经关掉或删掉时，不知道它能不能重放，按不能重放处理。
    - 后面的调用肯定没开始过，照常执行。
-4. 如果崩溃发生在调用模型的时候，也就是最后一条不是带调用的 `Reply`，就重新调用模型。
+4. 最后一条是不带调用的 `Reply`：run 已经答完，只是 run-end 没写进去，追加 `run-end` `Done`。最后一条是 `Error`、action-result、run-start 或 `resume`：崩溃发生在调用模型的时候，重新调用模型。`Error` 算进停滞计数，所以不会无限重试。
 5. plugin 在启动时从自己的库恢复状态。
 
 **中断**：
 
-- `Sessions.interrupt` 中断当前 run：模型调用、action 调用和它们的子调用一起被中断。最后一条 `Reply` 里还没有结果的调用，各补一条 `interrupted` 结果，然后追加 `run-end` `Interrupted`。
+- `Sessions.interrupt` 先中断 run 的 fiber，并等它退出。只有 run 的 fiber 会写模型结果和 action 结果，所以它退出以后不会再有晚到的结果。然后走第 9 节的 `end`：给最后一条 `Reply` 里没有结果的调用补 `interrupted`，追加 `run-end` `Interrupted`。
 - action 里分出去的工作随这次调用一起结束。要活得比调用更久，就做成 job。
 - **stop 是 plugin 的操作**：它中断 run，再调用 job plugin 和 session plugin 的 action，取消 job、停掉子 session。core 只看到中断。
+- **删除 session**：`Sessions.delete` 先中断这个 session 和它所有子 session 的 run，再在一个事务里删掉它们的行和 entry。之后对它们的 `send` 失败。plugin 数据怎么处理，见第 17 节。
 
 **plugin 重载**（换代码，或者 `config_apply` 改了它的设置）用“先停后启”，同一时刻只有一个实例：
 
-1. 中断旧实例正在跑的 action 调用和 hook handler。只中断这个 plugin 的，其他 plugin 的调用和正在跑的 run 都不受影响。模型发起的调用，结果写成 `interrupted`，run 接着往下走，由模型决定要不要重来。
+1. 中断旧实例正在跑的 action 调用、hook handler 和模型调用。只中断这个 plugin 的，其他 plugin 的调用和正在跑的 run 都不受影响。模型发起的 action 调用，结果写成 `interrupted`，run 接着往下走，由模型决定要不要重来。被中断的模型调用不写 entry，新实例起来后重新调用，和崩溃时一样。
 2. 关闭旧实例的 Scope。
 3. 换代码时，从 `require.cache` 删掉这个 plugin 所有的本地模块（key 是真实路径），再重新 import。
 4. 启动新实例。
@@ -1062,7 +1084,7 @@ declare const Sessions: {
 
 - plugin 在 manifest 的 `requires` 里声明依赖。类型从对方的 `/api` 入口导入，这个入口只放数据。
 - 调用别的 plugin 的 action 是硬依赖。core 在调用时检查：对方不在 `requires` 里，这次调用作为缺陷失败（`UndeclaredDependency`）。
-- 可选的依赖用 `Actions.find(def)`，返回一个 Option。
+- 可选的依赖写在 manifest 的 `optional` 里，用 `Actions.find(def)` 调用，对方没开时返回 None。对方关掉，不会连带关掉自己。
 - 监听别的 plugin 定义的 hook，只需要 import 它的 `/api`，不算依赖。对方被关掉，这个 hook 就不再触发。
 - 调用时仍然用 schema 校验 input 和 output。
 - 启用哪些 plugin，由 config 一次算出来：哪些开着，哪些关着、为什么关（比如“需要 X”）。和当前状态比较后，只替换有变化的 plugin。关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
@@ -1072,7 +1094,7 @@ declare const Sessions: {
 - config 只有一层：全局的 `pico.toml`，由 host 拥有。没有 space 和 profile 层级的 config。
 - 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥存在单独的 auth 存储里。
 - 运行中的修改走 host 的 action：`config_get`、`config_set`、`config_apply`、`plugins_list`、`plugins_hooks`、`plugins_enable`、`plugins_disable`。
-- `config_set` 先用 plugin 的 schema 校验，构建新的 plugin 实例，成功后再写文件（保留注释、检查版本、原子替换）。
+- `config_set` 先用 plugin 的 settings schema 校验，不启动任何实例；通过以后写文件（保留注释、检查版本、原子替换），再按第 13 节先停后启。新实例启动失败时，把文件改回去，用旧的 config 再启动这个 plugin，把错误返回给调用方。
 - 手改 `pico.toml` 后，重启或执行 `pico config apply` 才生效。apply 校验整个文件，有一处错就整体拒绝，只替换 config 有变化的 plugin。不监听文件。
 - 文件在上次 apply 之后被手改过，`config_set` 失败，提示先 apply。
 - 替换 plugin 按第 13 节的“先停后启”进行。
@@ -1107,7 +1129,8 @@ sequenceDiagram
 ```
 
 - **`call`**：一问一答，可以调用任何 action。
-- **`subscribe`**：只能订阅 query，订阅 command 得到 `invalid`。daemon 先推当前值；query 依赖的 key 失效后重新执行，值变了就推完整的新值。input 相同的订阅共享一次执行。
+- **`subscribe`**：只能订阅 query，订阅 command 得到 `invalid`。daemon 先推当前值；query 依赖的 key 失效后重新执行，值变了就推完整的新值。action、input 和 session 都相同的订阅共享一次执行。
+- **不漏掉失效**：daemon 先登记 query 的依赖，再执行它。执行期间依赖失效了，就再执行一次，所以订阅不会停在旧值上。
 - **失效**：
   - 用 `@pico/sqlite` 的 plugin，库每提交一个写事务，`<name>` 失效。用别的存储的 plugin，数据变了以后自己调用 `Keys.changed("<name>")`。query 默认依赖自己 plugin 的 key。
   - query 通过 `Transcript` 读一个 session，就依赖这个 session。core 往这个 session 追加 entry 时，它失效。
@@ -1123,13 +1146,14 @@ sequenceDiagram
 ```ts
 declare const Transcript: {
   read(session: SessionId, options?: { after?: Seq; limit?: number }): Effect<ReadonlyArray<Entry>>;
-  // From the cursor saved in the plugin's own db, through every session, at least once.
-  follow(name: string, handler: (entry: Entry) => Effect<void>): Effect<void, never, Scope>;
+  // Entries after `after` across every session, then each new commit, in seq order.
+  follow(after: Seq, handler: (entry: Entry) => Effect<void>): Effect<void, never, Scope>;
 };
 ```
 
 - **任何 plugin 都能只读任何 session 的 transcript。** 写入只有 `Sessions.send` 一个入口。
-- **`follow` 的游标是全库 seq**，存在 plugin 自己的库里。handler 的写入和游标的更新放在同一个事务里，所以崩溃后不重复也不漏。handler 在事务之外做的事至少执行一次，要能重复执行。
+- **`follow` 的游标由 plugin 自己存**，是全库 seq。plugin 从自己的库读出游标传给 `follow`，handler 在自己库的同一个事务里写数据和新的游标，所以崩溃后不重复也不漏。handler 在这个事务之外做的事（比如调用模型生成标题）至少执行一次，要能重复执行。
+- **删除不是 entry**，`follow` 看不到。按 session 存数据的 plugin 在用这些数据时检查 session 还在不在（`Sessions.exists`），不在就跳过，并清理自己的行。
 - **不能丢的事实都是 entry。** plugin 想知道“run 结束了”“来了一条 input”，就 follow transcript。比如 title plugin follow 到 run-end 就生成标题，daemon 在中间崩溃也不会漏。
 - **模型能不能读别的 session，由 plugin 决定**：不把这个 action 交给模型（从 `context.actions` 去掉），或者在 `action.call` 里拒绝。
 
@@ -1148,12 +1172,12 @@ declare const Transcript: {
 - 对外只有一个 query：`search_query { query, limit }`，返回 session、seq 和一段高亮片段。模型和 UI 用同一个 action。
 - 分词器用 `trigram`。默认的 `unicode61` 不切分中文，trigram 搜不到两个字的词，所以少于 3 个字符的查询改用文字表上的 `LIKE`。
 - 索引坏了或者要改结构，就删掉 `search.db`，让游标归零重建，不需要 migration。
-- session 被删除后，plugin 要容忍它已经不存在，自己清理对应的行。
+- session 被删除后，`search_query` 返回结果前过滤掉已经不存在的 session，并清理它们的行。
 - 在旧库上实测：只索引用户和回复的文字，共 14,928 行、2120 万字符，建索引 4.6 秒，`search.db` 99 MB。建好以后查询 0 到 1 毫秒；直接在 `pico.db` 的 JSON 上做子串匹配约 2.1 秒。
 
 ## 18. 客户端
 
-- **通用缓存**：外壳的客户端运行时替所有 plugin 缓存数据。query 的结果按 (action, input) 存，离线的 command 放进带幂等键的待发队列。打开页面先显示缓存，再由订阅更新。不用定时器轮询。
+- **通用缓存**：外壳的客户端运行时替所有 plugin 缓存数据。query 的结果按 (action, input, session) 存，离线的 command 放进带幂等键的待发队列。打开页面先显示缓存，再由订阅更新。不用定时器轮询。
 - **Effect UI**：plugin UI 用 Effect UI（https://ui.effect.website），版本固定在某个 commit。不先写 React 版本。它的 Query 对应订阅 query。
 - **chat 是一个真正的 plugin**：数据只走 `call` 和 `subscribe`。space、归档、已读位置都是它的 action。
 - **外壳**只负责加载 plugin、导航、设置、配对。
@@ -1166,7 +1190,8 @@ declare const Transcript: {
 - 流式显示模型的文字和思考过程。action 调用的参数不流式。
 - provider 在生成时把片段交给 core，core 把它们作为 event `model.delta` 发出。它是可以丢的内存通知，plugin 改不了它。
 - chat plugin 累积这些片段，用一个 query 交给客户端，每一批片段用 `Keys.changed` 触发推送。重连时，这个 query 返回累积的全文。
-- 写进 `pico.db` 的 model-result 替换预览。`Error` 也会清掉预览，所以重试前不会留着作废的半段文字。
+- 每个片段带它所属那次模型调用的 id。写进 `pico.db` 的 model-result 替换这次调用的预览；`Error` 或者新的一次调用开始时，丢掉旧调用的预览，所以重试前不会留着作废的半段文字，晚到的旧片段也混不进来。
+- 预览是尽力而为：chat plugin 重载或者漏掉了片段，预览就不完整，等 model-result 写进来再替换成完整的回复。
 - 片段攒一段时间再推，大约 50 到 100 毫秒，具体数字要实测。
 
 **action 显示**：
@@ -1188,7 +1213,7 @@ declare const Transcript: {
 
 ## 20. 命名
 
-- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。
+- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录、失效 key 和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：host 拒绝启用和已启用 plugin 同名的 plugin。
 - **action**：`<name>_<verb>`，两部分都是 kebab，比如 `job_list`、`automation_log-entries`。模型 provider 不允许名字里有点。`read`、`write`、`edit`、`bash` 保留原名，不做特殊检查。
 - **hook 和 event**：core 的是 `<阶段>.<动作>`，hook 有 `context.init`、`context.entry`、`action.call`，event 有 `model.delta`。plugin 的是 `<name>.<hook>`，比如 `compaction.summary-prompt`。不带版本后缀，不兼容的修改换一个新名字。
 - **entry kind**：只有 core 的 6 种，用 kebab：`input`、`run-start`、`model-result`、`action-result`、`resume`、`run-end`。plugin 不定义 entry kind。
@@ -1251,3 +1276,4 @@ declare const Transcript: {
 - 流式预览的合并间隔和字节开销。
 - Context 里的图片字节占多少内存。
 - Effect 的 `EventLog` 模块和这套设计有没有关系。
+- 离线待发队列的幂等键怎么传到 command 的拥有者，由谁去重、保留多久。

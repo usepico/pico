@@ -37,7 +37,7 @@ export class CorruptEntry extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("CorruptEntry", {
   session: SessionId,
-  seq: Seq,
+  seq: Schema.Int,
   message: Schema.String,
 }) {}
 
@@ -121,12 +121,17 @@ const pragmas = [
   "PRAGMA secure_delete = ON",
 ];
 
-const migrate = Effect.fnUntraced(function* (sql: SqlClient.SqlClient) {
+const userVersion = Effect.fnUntraced(function* (sql: SqlClient.SqlClient) {
   const [row] = yield* sql<{ readonly user_version: number }>`PRAGMA user_version`;
   const version = row?.user_version ?? 0;
   if (version > migrations.length) {
     return yield* new DatabaseTooNew({ version, newest: migrations.length });
   }
+  return version;
+});
+
+const migrate = Effect.fnUntraced(function* (sql: SqlClient.SqlClient) {
+  const version = yield* userVersion(sql);
   for (const statements of migrations.slice(version)) {
     for (const statement of statements) yield* sql.unsafe(statement);
   }
@@ -157,6 +162,7 @@ interface TranscriptStoreShape {
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  yield* userVersion(sql);
   for (const pragma of pragmas) yield* sql.unsafe(pragma);
   yield* sql.withTransaction(migrate(sql));
 
@@ -206,7 +212,7 @@ const make = Effect.gen(function* () {
               const [first] = yield* sql<{ readonly seq: Seq }>`
                 SELECT seq FROM entries
                 WHERE session_id = ${session} AND kind = 'input'
-                  AND json_extract(data, '$.id') = ${input.id}
+                  AND json_extract(data, '$.id') = json_extract(${body.data}, '$.id')
                 ORDER BY seq LIMIT 1
               `;
               if (first !== undefined) return first.seq;
@@ -216,9 +222,10 @@ const make = Effect.gen(function* () {
         ),
       ),
     read: (session, options) =>
-      sql<{ readonly seq: Seq }>`
+      sql<{ readonly seq: number }>`
         SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries
-        WHERE session_id = ${session} AND seq > ${options?.after ?? 0}
+        WHERE session_id = ${session}
+        ${options?.after === undefined ? sql.literal("") : sql`AND seq > ${options.after}`}
         ORDER BY seq
         ${options?.limit === undefined ? sql.literal("") : sql`LIMIT ${options.limit}`}
       `.pipe(

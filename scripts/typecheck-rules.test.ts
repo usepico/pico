@@ -84,3 +84,12 @@ export const stamp = Effect.gen(function* () {
     }),
   ).toEqual({ passed: true, errors: [] });
 }, 30_000);
+
+it("typechecks .tsx files", () => {
+  expect(
+    typecheck({
+      "packages/core/src/count.ts": "export const count: number = 1;\n",
+      "packages/core/src/view.tsx": 'export const label: number = "one";\n',
+    }),
+  ).toEqual({ passed: false, errors: ["packages/core/src/view.tsx:1 TS2322"] });
+}, 30_000);

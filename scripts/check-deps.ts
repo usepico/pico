@@ -24,14 +24,17 @@ const layers: Readonly<Record<LayerName, Layer>> = {
 };
 
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;
+const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/")[0]));
 
-export type Violation = {
-  readonly kind: "layer" | "testImport";
-  readonly file: string;
-  readonly line: number;
-  readonly specifier: string;
-  readonly message: string;
-};
+export type Violation =
+  | {
+      readonly kind: "layer" | "testImport";
+      readonly file: string;
+      readonly line: number;
+      readonly specifier: string;
+      readonly message: string;
+    }
+  | { readonly kind: "noLayer"; readonly file: string; readonly message: string };
 
 interface Package {
   readonly layer: LayerName;
@@ -84,7 +87,8 @@ const describeImports = (layer: LayerName): string => {
 };
 
 const layerRule = `the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries"`;
-const testImportRule = `a test imports only the public entries (package.json exports) of what it tests and @pico/plugin-api/testing, AGENTS.md "Tests"`;
+const testingEntry = "@pico/plugin-api/testing";
+const testImportRule = `a test imports only the public entries (package.json exports) of what it tests and ${testingEntry}, AGENTS.md "Tests"`;
 
 type Reach = { readonly specifier: string; readonly line: number };
 
@@ -94,6 +98,16 @@ const literalSpecifier = (node: Node): string | undefined =>
     : node.type === "TemplateLiteral" && node.expressions.length === 0
       ? (node.quasis[0]?.value.cooked ?? undefined)
       : undefined;
+
+// Bun also loads modules through require, module.require and import.meta.require in ES modules.
+const isLoader = (callee: Node): boolean =>
+  (callee.type === "Identifier" && callee.name === "require") ||
+  (callee.type === "MemberExpression" &&
+    !callee.computed &&
+    callee.property.type === "Identifier" &&
+    callee.property.name === "require" &&
+    ((callee.object.type === "Identifier" && callee.object.name === "module") ||
+      (callee.object.type === "MetaProperty" && callee.object.meta.name === "import")));
 
 const reaches = (source: string, tsx: boolean): ReadonlyArray<Reach> => {
   const found: Reach[] = [];
@@ -123,6 +137,10 @@ const reaches = (source: string, tsx: boolean): ReadonlyArray<Reach> => {
       case "TSExternalModuleReference":
         reach(node, node.expression.value);
         break;
+      case "CallExpression":
+        if (isLoader(node.callee) && node.arguments[0] !== undefined)
+          reach(node, literalSpecifier(node.arguments[0]));
+        break;
     }
   });
   return found;
@@ -131,14 +149,46 @@ const reaches = (source: string, tsx: boolean): ReadonlyArray<Reach> => {
 const testFile = /\.test\.tsx?$/u;
 const sourceFile = /\.tsx?$/u;
 
-const Manifest = Schema.Struct({
-  exports: Schema.optional(
-    Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)]),
+type ExportTarget =
+  | string
+  | null
+  | ReadonlyArray<ExportTarget>
+  | { readonly [condition: string]: ExportTarget };
+const ExportTarget: Schema.Codec<ExportTarget> = Schema.Union([
+  Schema.String,
+  Schema.Null,
+  Schema.Array(Schema.suspend(() => ExportTarget)),
+  Schema.Record(
+    Schema.String,
+    Schema.suspend(() => ExportTarget),
   ),
-});
+]);
+const Manifest = Schema.Struct({ exports: Schema.optional(ExportTarget) });
 const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Manifest));
 
-type Exports = ReadonlyMap<string, string>;
+const isTargetList = (target: ExportTarget): target is ReadonlyArray<ExportTarget> =>
+  Array.isArray(target);
+
+const targetFiles = (target: ExportTarget): ReadonlyArray<string> =>
+  target === null
+    ? []
+    : typeof target === "string"
+      ? [target]
+      : isTargetList(target)
+        ? target.flatMap(targetFiles)
+        : Object.values(target).flatMap(targetFiles);
+
+// "exports" is one target for ".", or a map whose keys all start with "." from subpath to target.
+const exportEntries = (exports: ExportTarget): ReadonlyArray<readonly [string, ExportTarget]> => {
+  if (exports === null || typeof exports === "string" || isTargetList(exports))
+    return [[".", exports]];
+  const keys = Object.keys(exports);
+  return keys.length > 0 && keys.every((key) => key.startsWith("."))
+    ? Object.entries(exports)
+    : [[".", exports]];
+};
+
+type Exports = { readonly subpaths: ReadonlySet<string>; readonly files: ReadonlySet<string> };
 
 const inside = (path: string, dir: string): boolean => path.startsWith(dir + "/");
 
@@ -152,17 +202,21 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     const declared = existsSync(path)
       ? decodeManifest(readFileSync(path, "utf8")).exports
       : undefined;
-    const entries: ReadonlyArray<readonly [string, string]> =
-      declared === undefined
-        ? []
-        : typeof declared === "string"
-          ? [[".", declared]]
-          : Object.entries(declared);
-    const map = new Map(
-      entries.map(([subpath, target]) => [subpath, relative(root, resolve(root, pkg, target))]),
+    const entries = (declared === undefined ? [] : exportEntries(declared)).map(
+      ([subpath, target]) =>
+        [
+          subpath,
+          targetFiles(target).map((file) => relative(root, resolve(root, pkg, file))),
+        ] as const,
     );
-    exportsCache.set(pkg, map);
-    return map;
+    const exported = {
+      subpaths: new Set(
+        entries.flatMap(([subpath, targets]) => (targets.length > 0 ? [subpath] : [])),
+      ),
+      files: new Set(entries.flatMap(([, targets]) => targets)),
+    };
+    exportsCache.set(pkg, exported);
+    return exported;
   };
 
   const resolveRelative = (file: string, specifier: string): string => {
@@ -175,7 +229,12 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
   };
 
   const violations: Violation[] = [];
-  const report = (kind: Violation["kind"], file: string, { specifier, line }: Reach, why: string) =>
+  const report = (
+    kind: "layer" | "testImport",
+    file: string,
+    { specifier, line }: Reach,
+    why: string,
+  ) =>
     violations.push({
       kind,
       file,
@@ -224,7 +283,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     if (name !== undefined) {
       const target = packageOfName(name);
       const subpath = `.${specifier.slice(name.length)}`;
-      if (target !== undefined && exportsOf(target.root).has(subpath)) return;
+      if (target !== undefined && exportsOf(target.root).subpaths.has(subpath)) return;
       report(
         "testImport",
         file,
@@ -245,7 +304,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       );
       return;
     }
-    if (own !== undefined && [...exportsOf(own.root).values()].includes(resolved)) return;
+    if (own !== undefined && exportsOf(own.root).files.has(resolved)) return;
     report(
       "testImport",
       file,
@@ -258,9 +317,18 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     if (!sourceFile.test(file)) continue;
     const own = packageOfPath(file);
     const isTest = testFile.test(file);
+    if (own === undefined && layerRoots.has(file.split("/")[0])) {
+      const dir = file.split("/").slice(0, 2).join("/");
+      violations.push({
+        kind: "noLayer",
+        file,
+        message: `${file}: no layer owns ${dir}; add ${dir} to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")`,
+      });
+    }
     if (own === undefined && !isTest) continue;
     for (const reach of reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))) {
-      if (own !== undefined) checkLayer(file, own, reach);
+      if (own !== undefined && !(isTest && reach.specifier === testingEntry))
+        checkLayer(file, own, reach);
       if (isTest) checkTestImport(file, own, reach);
     }
   }

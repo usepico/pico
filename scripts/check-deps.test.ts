@@ -20,12 +20,16 @@ const check = (files: Record<string, string | object>) => {
       typeof content === "string" ? content : JSON.stringify(content),
     );
   }
-  return checkDeps(root, Object.keys(files)).map(({ kind, file, line, specifier }) => ({
-    kind,
-    file,
-    line,
-    specifier,
-  }));
+  return checkDeps(root, Object.keys(files)).map((violation) =>
+    violation.kind === "noLayer"
+      ? { kind: violation.kind, file: violation.file }
+      : {
+          kind: violation.kind,
+          file: violation.file,
+          line: violation.line,
+          specifier: violation.specifier,
+        },
+  );
 };
 
 const layer = (file: string, line: number, specifier: string) => ({
@@ -113,24 +117,49 @@ describe("layer table", () => {
     ]);
   });
 
-  it("counts type-only imports, re-exports, dynamic imports and import types", () => {
+  it("counts type-only imports, re-exports, dynamic imports, import types and require calls", () => {
     const file = "packages/plugin-api/src/index.ts";
     expect(
       check({
         [file]:
-          'import type { Loop } from "@pico/core";\nexport * from "@pico/host";\nexport const late = () => import("@pico/sqlite");\nexport type Wire = import("@pico/protocol").Wire;\n',
+          'import type { Loop } from "@pico/core";\nexport * from "@pico/host";\nexport const late = () => import("@pico/sqlite");\nexport type Wire = import("@pico/protocol").Wire;\nexport const a = require("@pico/core");\nexport const b = module.require("@pico/host");\nexport const c = import.meta.require("../../sqlite/src/db.ts");\n',
       }),
     ).toEqual([
       layer(file, 1, "@pico/core"),
       layer(file, 2, "@pico/host"),
       layer(file, 3, "@pico/sqlite"),
       layer(file, 4, "@pico/protocol"),
+      layer(file, 5, "@pico/core"),
+      layer(file, 6, "@pico/host"),
+      layer(file, 7, "../../sqlite/src/db.ts"),
     ]);
   });
 
   it("fails a pico package that belongs to no layer", () => {
     expect(check({ "plugins/title/src/index.ts": 'import "@pico/agent";\n' })).toEqual([
       layer("plugins/title/src/index.ts", 1, "@pico/agent"),
+    ]);
+  });
+
+  it("fails a source file in a directory under packages/, plugins/ or apps/ that no layer owns", () => {
+    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+    roots.push(root);
+    mkdirSync(join(root, "packages/foo/src"), { recursive: true });
+    writeFileSync(join(root, "packages/foo/src/a.ts"), 'import "@pico/core";\n');
+    writeFileSync(join(root, "packages/foo/src/b.ts"), "export {};\n");
+    expect(checkDeps(root, ["packages/foo/src/a.ts", "packages/foo/src/b.ts"])).toEqual([
+      {
+        kind: "noLayer",
+        file: "packages/foo/src/a.ts",
+        message:
+          'packages/foo/src/a.ts: no layer owns packages/foo; add packages/foo to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")',
+      },
+      {
+        kind: "noLayer",
+        file: "packages/foo/src/b.ts",
+        message:
+          'packages/foo/src/b.ts: no layer owns packages/foo; add packages/foo to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")',
+      },
     ]);
   });
 });
@@ -186,6 +215,48 @@ describe("test imports", () => {
         "plugins/chat/src/api.ts": "export {};\n",
       }),
     ).toEqual([testImport(file, 1, "@pico/plugin-chat/api")]);
+  });
+
+  it("reads exports entries that hold conditions or fallbacks", () => {
+    const conditional = {
+      "packages/core/package.json": {
+        name: "@pico/core",
+        exports: {
+          ".": { types: "./src/index.ts", import: "./src/index.ts" },
+          "./testing": [{ import: "./src/testing.ts" }, "./src/testing.ts"],
+        },
+      },
+      "packages/core/src/index.ts": "export {};\n",
+      "packages/core/src/testing.ts": "export {};\n",
+      "packages/core/src/loop.ts": "export {};\n",
+      "packages/plugin-api/package.json": {
+        name: "@pico/plugin-api",
+        exports: { types: "./src/index.ts", default: "./src/index.ts" },
+      },
+    };
+    expect(
+      check({
+        ...conditional,
+        "packages/core/src/index.test.ts":
+          'import "./index.ts";\nimport "./testing.ts";\nimport "./loop.ts";\n',
+        "packages/host/src/host.test.ts":
+          'import "@pico/core";\nimport "@pico/core/testing";\nimport "@pico/plugin-api";\nimport "@pico/plugin-api/testing";\n',
+      }),
+    ).toEqual([
+      testImport("packages/core/src/index.test.ts", 3, "./loop.ts"),
+      testImport("packages/host/src/host.test.ts", 4, "@pico/plugin-api/testing"),
+    ]);
+  });
+
+  it("lets an app's test import @pico/plugin-api/testing, which the app's code may not", () => {
+    expect(
+      check({
+        ...core,
+        "apps/daemon/package.json": { name: "@pico/daemon", exports: { ".": "./src/main.ts" } },
+        "apps/daemon/src/main.ts": 'import "@pico/plugin-api/testing";\n',
+        "apps/daemon/src/main.test.ts": 'import "@pico/plugin-api/testing";\nimport "./main.ts";\n',
+      }),
+    ).toEqual([layer("apps/daemon/src/main.ts", 1, "@pico/plugin-api/testing")]);
   });
 
   it("passes a test under scripts/ that imports a script, and fails one that imports another test or package code", () => {

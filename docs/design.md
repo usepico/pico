@@ -4,7 +4,7 @@
 
 修改这份文档要经过用户同意。实现中遇到文档没写到的地方，或者想做得和文档不一样，先停下来问用户：列出几种做法和各自的优劣，给出推荐。
 
-讲数据的几节先给出具体的形状（SQL、TypeScript 类型、JSON 例子），再写规则。第 6 到 8 节用同一个 session `S1` 做例子，例子里的消息、文件和数字都是编的。
+讲数据的几节先给出具体的形状（SQL、TypeScript 类型、JSON 例子），再写规则。例子都用同一个 session `S1`，它在 `pico.db` 里的样子见第 6 节。例子里的消息、文件和数字都是编的。
 
 ## 1. pico 是什么
 
@@ -244,34 +244,6 @@ seq   kind           data
 - **不存的东西**：系统提示、action 列表、plugin 数据。它们在载入 session 时由 plugin 重新算出来，或者存在 plugin 自己的库里。
 
 ## 7. plugin 自己的库
-
-S1 在各 plugin 的库里留下的数据：
-
-```text
-<data>/image/image.db
-  images     id      session  input_id  call_id  path                 mime        width  height
-             img_01  S1       in_02     NULL     files/3c9d2b70….png  image/png   1280   800
-<data>/image/files/3c9d2b70….png             -- the file name is the content hash
-
-<data>/models/models.db
-  choices    session  provider        model              effort
-             S1       anthropic       claude-sonnet-4.5  high
-
-<data>/title/title.db
-  titles     session  text                   source
-             S1       打印机无法打印         model
-
-<data>/chat/chat.db
-  sessions   session  space   archived_at  read_seq
-             S1       main    NULL         1017
-
-<data>/agent-fold/agent-fold.db
-  snapshots  seq   session  text
-             1002  S1       <run 1 开始时 INDEX.md 的全文>
-             1008  S1       <run 2 开始时 INDEX.md 的全文>
-```
-
-规则：
 
 - **每个 plugin 一个数据目录** `<data>/<name>/`，由 host 分配，plugin 用 plugin-api 的 `PluginData.dir` 拿到它。里面放什么、用什么存储，由 plugin 自己决定。
   - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(migrations)` 处理 pragma 和 migration，并在每个写事务提交后调用 `Keys.changed("<name>")`。
@@ -1390,3 +1362,4 @@ declare const Transcript: {
 - `pico update` 的暂存和坏版本回滚（旧版 supervisor 的 `stage`），移植 `pico update` 时再定。
 - supervisor 自己没在跑或者崩溃时：cli 怎么启动它，留下的 daemon 和控制 socket 怎么处理。移植 supervisor 时再定。
 - daemon 怎么把启动诊断（config 出错的行、被关掉的 plugin 和原因）交给 supervisor，让 `pico daemon status` 在 daemon 起不来时也能显示。
+- 各 plugin 的库里存哪些数据，有的数据也许可以不存。移植各 plugin 时再定。

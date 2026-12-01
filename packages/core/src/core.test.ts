@@ -75,7 +75,7 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
     );
 
     test(
-      "creating a session whose id exists fails with SessionExists and leaves the first session as it was",
+      "creating a session whose id exists fails with SessionExists and keeps the first session's entries",
       Effect.gen(function* () {
         const s1 = sessionId("S1");
         yield* Sessions.create({ id: s1, cwd: "/work/S1" });
@@ -772,5 +772,33 @@ describe("pico.db", () => {
         }),
       );
     }),
+  );
+
+  it.effect(
+    "a create refused for an existing id leaves that session's row in the file as it was",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* tempFile;
+        const [parent, s1] = [sessionId("P1"), sessionId("S1")];
+        const rowOf = () =>
+          inspect(file, (db) =>
+            db.query("SELECT id, parent_id, cwd, created_at FROM sessions WHERE id = ?").get(s1),
+          );
+        const created = { id: s1, parent_id: parent, cwd: "/work/S1", created_at: t0 };
+        yield* withCore(
+          file,
+          Effect.gen(function* () {
+            yield* TestClock.setTime(t0);
+            yield* Sessions.create({ id: parent, cwd: "/work/P1" });
+            yield* Sessions.create({ id: s1, parent, cwd: "/work/S1" });
+            expect(rowOf()).toStrictEqual(created);
+            yield* TestClock.adjust("1 minute");
+            expect(
+              yield* Effect.flip(Sessions.create({ id: s1, cwd: "/work/other" })),
+            ).toStrictEqual(new SessionExists({ session: s1 }));
+            expect(rowOf()).toStrictEqual(created);
+          }),
+        );
+      }),
   );
 });

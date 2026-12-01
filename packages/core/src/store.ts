@@ -1,5 +1,7 @@
 import * as Clock from "effect/Clock";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
   ParentNotFound,
@@ -10,7 +12,7 @@ import {
 } from "@pico/plugin-api";
 import { decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const sessionExists = (session: SessionId) =>
     Effect.map(sql`SELECT 1 FROM sessions WHERE id = ${session}`, (rows) => rows.length > 0);
@@ -72,3 +74,7 @@ export const make = Effect.gen(function* () {
       Effect.asVoid(sql`DELETE FROM sessions WHERE id = ${session}`),
   };
 });
+
+export class Store extends Context.Service<Store>()("@pico/core/Store", { make }) {
+  static readonly layer = Layer.effect(this, this.make);
+}

@@ -6,7 +6,7 @@ import type * as SqlError from "effect/sql/SqlError";
 import { PluginId, Sessions, Transcript } from "@pico/plugin-api";
 import { database } from "./database.ts";
 import type { DatabaseTooNew } from "./migrate.ts";
-import { make } from "./store.ts";
+import { Store } from "./store.ts";
 
 // TODO: fill `from` with the calling plugin's id once the host tells the core which plugin calls.
 const from = PluginId.make("pico/core");
@@ -18,7 +18,7 @@ export const layer = (options: {
   DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError
 > =>
   Layer.effectContext(
-    Effect.map(make, (store) =>
+    Effect.map(Store, (store) =>
       Context.make(
         Sessions,
         Sessions.of({
@@ -44,4 +44,4 @@ export const layer = (options: {
         ),
       ),
     ),
-  ).pipe(Layer.provide(database(options.database)));
+  ).pipe(Layer.provide(Store.layer), Layer.fresh, Layer.provide(database(options.database)));

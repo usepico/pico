@@ -11,6 +11,7 @@ import {
   SessionId,
   SessionNotFound,
 } from "@pico/plugin-api";
+import transcript from "./migrations/0001-transcript.ts";
 
 class CorruptEntry extends Schema.TaggedError<CorruptEntry, { readonly brand: unique symbol }>()(
   "CorruptEntry",
@@ -38,25 +39,7 @@ const encodeInput = Schema.encodeEffect(InputData);
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeEntry = Schema.decodeUnknownEffect(Entry);
 
-const loader = Migrator.fromRecord({
-  "0001_transcript": Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`CREATE TABLE sessions (
-  id TEXT PRIMARY KEY,
-  parent_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,
-  cwd TEXT NOT NULL,
-  created_at INTEGER NOT NULL
-) STRICT`;
-    yield* sql`CREATE TABLE entries (
-  seq INTEGER PRIMARY KEY AUTOINCREMENT,
-  session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
-  kind TEXT NOT NULL,
-  data TEXT NOT NULL,
-  created_at INTEGER NOT NULL
-) STRICT`;
-    yield* sql`CREATE INDEX entries_session_seq ON entries (session_id, seq)`;
-  }),
-});
+const loader = Migrator.fromRecord({ "0001_transcript": transcript });
 
 const migrate = Migrator.make({});
 

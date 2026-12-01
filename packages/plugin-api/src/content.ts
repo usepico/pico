@@ -1,36 +1,9 @@
 import * as Schema from "effect/Schema";
 import { ActionName, CallId, Seq } from "./ids.ts";
+import { ModelRef } from "./model.ts";
 
 export const Json = Schema.Json;
 export type Json = Schema.Json;
-
-export const ModelRef = Schema.Struct({
-  provider: Schema.String,
-  model: Schema.String,
-  effort: Schema.optionalKey(Schema.String),
-});
-export type ModelRef = typeof ModelRef.Type;
-
-export const Usage = Schema.Struct({
-  input: Schema.Finite,
-  output: Schema.Finite,
-  cacheRead: Schema.Finite,
-  cacheWrite: Schema.Finite,
-});
-export type Usage = typeof Usage.Type;
-
-export const ModelError = Schema.Union([
-  Schema.TaggedStruct("Transient", {
-    message: Schema.String,
-    after: Schema.optionalKey(Schema.Finite),
-  }),
-  Schema.TaggedStruct("Overflow", { message: Schema.String }),
-  Schema.TaggedStruct("Rejected", {
-    message: Schema.String,
-    status: Schema.optionalKey(Schema.Finite),
-  }),
-]);
-export type ModelError = typeof ModelError.Type;
 
 export const Text = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String });
 export type Text = typeof Text.Type;

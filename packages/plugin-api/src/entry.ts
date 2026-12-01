@@ -1,7 +1,8 @@
 import * as Schema from "effect/Schema";
 import { Outcome } from "./call.ts";
-import { Json, ModelError, ModelRef, ReplyPart, Usage } from "./content.ts";
+import { Json, ReplyPart } from "./content.ts";
 import { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts";
+import { ModelError, ModelRef, Usage } from "./model.ts";
 
 export const ModelResult = Schema.Union([
   Schema.TaggedStruct("Reply", {

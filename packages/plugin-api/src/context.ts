@@ -1,6 +1,7 @@
 import type { ActionSpec } from "./action.ts";
-import type { Message, ModelRef } from "./content.ts";
+import type { Message } from "./content.ts";
 import type { PluginId, SessionId } from "./ids.ts";
+import type { ModelRef } from "./model.ts";
 
 export interface Context {
   readonly session: { readonly id: SessionId; readonly parent?: SessionId; readonly cwd: string };

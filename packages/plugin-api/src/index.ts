@@ -1,16 +1,6 @@
 export { Action, type ActionSpec } from "./action.ts";
 export { ActionFailed, type Call, type Caller, type CallOptions, Outcome } from "./call.ts";
-export {
-  CallPart,
-  Json,
-  Message,
-  ModelError,
-  ModelRef,
-  Part,
-  Text,
-  Thinking,
-  Usage,
-} from "./content.ts";
+export { CallPart, Json, Message, Part, Text, Thinking } from "./content.ts";
 export type { Context } from "./context.ts";
 export { ActionResult, Entry, ModelResult, RunEnd } from "./entry.ts";
 export {
@@ -24,6 +14,7 @@ export {
   Hooks,
 } from "./hooks.ts";
 export { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts";
+export { ModelError, ModelRef, Usage } from "./model.ts";
 export { Plugin } from "./plugin.ts";
 export { Pointer, Rule } from "./rule.ts";
 export { Actions, Delegate, Keys, PluginData, Sessions, Transcript } from "./services.ts";

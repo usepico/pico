@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type * as Types from "effect/Types";
 import {
   Action,
   Actions,
@@ -13,10 +14,13 @@ import {
   InputId,
   Keys,
   Message,
+  type ParentNotFound,
   Plugin,
   Rule,
   Seq,
   SessionId,
+  type SessionExists,
+  type SessionNotFound,
   Sessions,
   Transcript,
 } from "@pico/plugin-api";
@@ -174,3 +178,16 @@ export const reportToParent: Effect.Effect<Option.Option<Seq>, never, Sessions> 
     Effect.logWarning(`dropped the report: ${session} is gone`).pipe(Effect.as(Option.none())),
   ),
 );
+
+export const createErrors: Types.Equals<
+  Effect.Error<ReturnType<typeof Sessions.create>>,
+  SessionExists | ParentNotFound
+> = true;
+export const sendErrors: Types.Equals<
+  Effect.Error<ReturnType<typeof Sessions.send>>,
+  SessionNotFound
+> = true;
+export const sessionExistsSession: Types.Equals<SessionExists["session"], SessionId> = true;
+export const parentNotFoundSession: Types.Equals<ParentNotFound["session"], SessionId> = true;
+export const parentNotFoundParent: Types.Equals<ParentNotFound["parent"], SessionId> = true;
+export const sessionNotFoundSession: Types.Equals<SessionNotFound["session"], SessionId> = true;

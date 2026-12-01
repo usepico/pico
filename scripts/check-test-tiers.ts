@@ -6,8 +6,8 @@ import { traverseFast } from "@babel/types";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-export const declarationFile = ".shipyard/tests.toml";
-export const suiteCommand = "test:all";
+const declarationFile = ".shipyard/tests.toml";
+const suiteCommand = "test:all";
 
 // The shapes of shipyard's declaration format that this check reads; shipyard's parser validates
 // the rest of the file.

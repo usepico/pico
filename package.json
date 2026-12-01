@@ -2,11 +2,6 @@
   "name": "pico",
   "private": true,
   "workspaces": {
-    "packages": [
-      "packages/*",
-      "plugins/*",
-      "apps/*"
-    ],
     "catalog": {
       "@effect/tsgo": "0.74.1",
       "@effect/vitest": "4.1.7",

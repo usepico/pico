@@ -5,7 +5,8 @@ import * as Layer from "effect/Layer";
 import type * as Migrator from "effect/sql/Migrator";
 import type * as SqlError from "effect/sql/SqlError";
 import { PluginId, Sessions, Transcript } from "@pico/plugin-api";
-import { type DatabaseTooNew, make } from "./store.ts";
+import type { DatabaseTooNew } from "./migrate.ts";
+import { make } from "./store.ts";
 
 // TODO: fill `from` with the calling plugin's id once the host tells the core which plugin calls.
 const from = PluginId.make("pico/core");

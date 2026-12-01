@@ -1,2 +1,2 @@
 export { layer } from "./layer.ts";
-export { DatabaseTooNew } from "./store.ts";
+export { DatabaseTooNew } from "./migrate.ts";

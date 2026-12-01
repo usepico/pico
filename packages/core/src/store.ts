@@ -1,7 +1,6 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Migrator from "effect/sql/Migrator";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
   Entry,
@@ -11,7 +10,7 @@ import {
   SessionId,
   SessionNotFound,
 } from "@pico/plugin-api";
-import transcript from "./migrations/0001-transcript.ts";
+import { migrate, rejectNewer } from "./migrate.ts";
 
 class CorruptEntry extends Schema.TaggedError<CorruptEntry, { readonly brand: unique symbol }>()(
   "CorruptEntry",
@@ -22,14 +21,6 @@ class CorruptEntry extends Schema.TaggedError<CorruptEntry, { readonly brand: un
   },
 ) {}
 
-export class DatabaseTooNew extends Schema.TaggedError<
-  DatabaseTooNew,
-  { readonly brand: unique symbol }
->()("DatabaseTooNew", {
-  migration: Schema.Int,
-  newest: Schema.Int,
-}) {}
-
 const InputData = Schema.fromJsonString(
   Entry.pipe(Schema.toTaggedUnion("kind")).cases.input.fields.data,
 );
@@ -38,10 +29,6 @@ type Input = typeof InputData.Type;
 const encodeInput = Schema.encodeEffect(InputData);
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeEntry = Schema.decodeUnknownEffect(Entry);
-
-const loader = Migrator.fromRecord({ "0001_transcript": transcript });
-
-const migrate = Migrator.make({});
 
 // auto_vacuum takes effect only before WAL and before the first table. macOS's SQLite opens a WAL
 // file at synchronous = NORMAL, which can lose committed transactions on power loss.
@@ -53,18 +40,6 @@ const pragmas = [
   "PRAGMA secure_delete = ON",
 ];
 
-const rejectNewer = Effect.fnUntraced(function* (sql: SqlClient.SqlClient, newest: number) {
-  const tables = yield* sql`
-    SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
-  `;
-  if (tables.length === 0) return;
-  const [row] = yield* sql<{ readonly migration: number | null }>`
-    SELECT max(migration_id) AS migration FROM effect_sql_migrations
-  `;
-  const migration = row?.migration ?? 0;
-  if (migration > newest) return yield* new DatabaseTooNew({ migration, newest });
-});
-
 interface Row {
   readonly seq: number;
   readonly session: string;
@@ -75,11 +50,10 @@ interface Row {
 
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  const newest = Math.max(...(yield* loader).map(([id]) => id));
-  yield* rejectNewer(sql, newest);
+  yield* rejectNewer;
   for (const pragma of pragmas) yield* sql.unsafe(pragma);
-  yield* migrate({ loader });
-  yield* rejectNewer(sql, newest);
+  yield* migrate;
+  yield* rejectNewer;
 
   const sessionExists = (session: SessionId) =>
     Effect.map(sql`SELECT 1 FROM sessions WHERE id = ${session}`, (rows) => rows.length > 0);

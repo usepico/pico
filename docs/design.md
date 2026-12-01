@@ -4,7 +4,7 @@
 
 修改这份文档要经过用户同意。实现中遇到文档没写到的地方，或者想做得和文档不一样，先停下来问用户：列出几种做法和各自的优劣，给出推荐。
 
-讲数据的几节先给出具体的形状（SQL、TypeScript 类型、JSON 例子），再写规则。例子都用同一个 session `S1`，它在 `pico.db` 里的样子见第 6 节。例子里的消息、文件和数字都是编的。
+讲数据的几节先给出具体的形状（SQL、TypeScript 类型、JSON 例子），再写规则。例子都用同一个 session `S1`（id 是 `01KDVDNA006WS0A7AS7VS1T4TR`），它在 `pico.db` 里的样子见第 6 节。例子里的消息、文件和数字都是编的。
 
 ## 1. pico 是什么
 
@@ -189,11 +189,11 @@ S1 在 `pico.db` 里的样子。你先问打印机为什么打印不了，再发
 
 ```text
 sessions
-  S1  parent_id=NULL  cwd=~/.pico/work/S1  created_at=1767225600000
+  01KDVDNA006WS0A7AS7VS1T4TR  parent_id=NULL  cwd=~/.pico/work/01KDVDNA006WS0A7AS7VS1T4TR  created_at=1767225600000
 
 entries
 seq   kind           data
-1001  input          {"id":"in_01","from":"pico/chat","text":"办公室的打印机突然打印不了了，怎么回事"}
+1001  input          {"id":"01KDVDNAZ9GMVY4WD7SY5WWXHK","from":"pico/chat","text":"办公室的打印机突然打印不了了，怎么回事"}
 1002  run-start      {}
 1003  model-result   {"_tag":"Reply","model":{"provider":"anthropic","model":"claude-sonnet-4.5","effort":"high"},"seen":1002,
                       "content":[{"type":"thinking","text":"…"},{"type":"call","id":"c1","action":"bash","input":{"command":"lpstat -p"}}],
@@ -201,7 +201,7 @@ seq   kind           data
 1004  action-result  {"_tag":"Direct","call":"c1","outcome":{"_tag":"Success","output":{"exitCode":0,"stdout":"printer Office_Laser disabled - unable to connect to printer"}}}
 1005  model-result   {"_tag":"Reply",…,"seen":1004,"content":[{"type":"text","text":"打印机在队列里被停用了，可能是连不上打印机。"}],…}
 1006  run-end        {"_tag":"Done"}
-1007  input          {"id":"in_02","from":"pico/chat","text":"这是打印机的管理页面，你帮我处理一下"}
+1007  input          {"id":"01KDVDNAZFKHP1DQ6EJXHTHPZS","from":"pico/chat","text":"这是打印机的管理页面，你帮我处理一下"}
 1008  run-start      {}
 1009  model-result   {"_tag":"Reply",…,"seen":1008,"content":[{"type":"call","id":"c2","action":"repl","input":{"code":"await pico.call('read', {path: 'cups.log'})"}}],…}
 1010  action-result  {"_tag":"Nested","call":"c2/1","parent":"c2","action":"read","input":{"path":"cups.log"},"outcome":{"_tag":"Success","output":{"text":"connection refused","lines":1}}}
@@ -292,7 +292,10 @@ S1 在写出 seq 1016 的那次模型调用之前，Context 是这样：
 
 ```jsonc
 {
-  "session": { "id": "S1", "cwd": "~/.pico/work/S1" },
+  "session": {
+    "id": "01KDVDNA006WS0A7AS7VS1T4TR",
+    "cwd": "~/.pico/work/01KDVDNA006WS0A7AS7VS1T4TR",
+  },
   "model": { "provider": "anthropic", "model": "claude-sonnet-4.5", "effort": "high" },
   "system": [
     { "key": "pico/base", "text": "You are pico…" },
@@ -426,7 +429,7 @@ core 自己的转换：
 ```text
 1012  model-result   {"_tag":"Error",…,"error":{"_tag":"Transient",…}}
        （重试的模型调用开始，请求里最新的 entry 是 1012）
-1013  input          {"id":"in_03","from":"pico/chat","text":"顺便看看扫描仪还能不能用"}
+1013  input          {"id":"01KDVDNAZN71ES3RWHN8YMBPG7","from":"pico/chat","text":"顺便看看扫描仪还能不能用"}
 1014  model-result   {"_tag":"Reply",…,"seen":1012,"content":[{"type":"call","id":"c3","action":"bash",…}]}
 1015  action-result  {"_tag":"Direct","call":"c3","outcome":{"_tag":"Success","output":{"exitCode":0,"stdout":""}}}
 ```

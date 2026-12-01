@@ -37,7 +37,7 @@ export class CorruptEntry extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("CorruptEntry", {
   session: SessionId,
-  seq: Schema.Int,
+  seq: Schema.Finite,
   message: Schema.String,
 }) {}
 
@@ -65,7 +65,6 @@ interface StoredMember extends Struct.Lambda {
     : never;
 }
 
-// An entry as its row holds it: `data` is the JSON text of the kind's data.
 const Stored = Entry.mapMembers(
   Tuple.map(
     Struct.lambda<StoredMember>((member) =>
@@ -83,7 +82,6 @@ interface BodyMember extends Struct.Lambda {
     : never;
 }
 
-// What a caller appends: the store assigns `seq`, `session` and `at`.
 const Body = Stored.mapMembers(
   Tuple.map(Struct.lambda<BodyMember>((member) => member.mapFields(Struct.pick(["kind", "data"])))),
 );

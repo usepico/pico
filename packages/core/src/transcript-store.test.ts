@@ -52,9 +52,6 @@ const input = (id: string, text: string): Input => ({ id: InputId.make(id), from
 // @ts-expect-error an input enters only through appendInput, which keeps it idempotent
 export const inputThroughAppend: Appended = { kind: "input", data: input("in_01", "Hi") };
 
-// The session S1 of docs/design.md section 6, appended through the store at time t0. Each `seen`
-// is the seq of the entry before it, as the core records it. Returns the entries it appended, each
-// with the seq the store assigned.
 const appendS1 = (session: SessionId) =>
   Effect.gen(function* () {
     const store = yield* TranscriptStore;
@@ -150,7 +147,6 @@ const appendS1 = (session: SessionId) =>
     return written;
   });
 
-// The storage contract of docs/design.md section 21, rule 4: `store` builds a fresh, empty store.
 const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
   describe(name, () => {
     const test = <A, E>(title: string, body: Effect.Effect<A, E, TranscriptStore>) =>
@@ -433,7 +429,6 @@ contract(
 const withStore = <A, E>(file: string, body: Effect.Effect<A, E, TranscriptStore>) =>
   Effect.provide(body, TranscriptStore.layer(file));
 
-// Reads the file through its own bun:sqlite connection, as another process would.
 const inspect = <A>(file: string, read: (db: Database) => A, options = { readonly: true }): A => {
   const db = new Database(file, options);
   try {
@@ -455,7 +450,6 @@ const schemaOf = (db: Database) => ({
   ),
 });
 
-// Writes an entries row as another writer could, past the store's checks, and returns its seq.
 const plant = (file: string, row: string) =>
   inspect(
     file,
@@ -467,6 +461,19 @@ const plant = (file: string, row: string) =>
         .get()?.seq,
     { readonly: false },
   );
+
+const latin1 = new TextDecoder("latin1");
+
+const copiesOnDisk = (file: string, text: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    let copies = 0;
+    for (const path of [file, `${file}-wal`]) {
+      if (!(yield* fs.exists(path))) continue;
+      copies += latin1.decode(yield* fs.readFile(path)).split(text).length - 1;
+    }
+    return copies;
+  }).pipe(Effect.provide(BunFileSystem.layer));
 
 describe("pico.db", () => {
   it.effect(
@@ -605,17 +612,19 @@ describe("pico.db", () => {
     () =>
       Effect.gen(function* () {
         const file = yield* tempFile;
-        const [s1, s2] = [SessionId.make("S1"), SessionId.make("S2")];
+        const [s1, s2, s3] = [SessionId.make("S1"), SessionId.make("S2"), SessionId.make("S3")];
         yield* withStore(
           file,
           Effect.gen(function* () {
             const store = yield* TranscriptStore;
             yield* store.createSession({ id: s1, cwd: "/work/S1" });
             yield* store.createSession({ id: s2, cwd: "/work/S2" });
+            yield* store.createSession({ id: s3, cwd: "/work/S3" });
             const before = yield* store.append(s1, runStart);
             const planted = plant(file, `(NULL, 'S1', 'run-end', '{"_tag":"Failed"}', 0)`);
             yield* store.append(s1, done);
             plant(file, `(-1, 'S2', 'run-start', '{}', 0)`);
+            plant(file, `(${Number.MIN_SAFE_INTEGER - 1}, 'S3', 'run-start', '{}', 0)`);
             expect(yield* store.read(s1, { limit: 1 })).toStrictEqual([before]);
             expect(yield* Effect.flip(store.read(s1))).toMatchObject({
               _tag: "CorruptEntry",
@@ -627,9 +636,38 @@ describe("pico.db", () => {
               session: s2,
               seq: -1,
             });
+            expect(yield* Effect.flip(store.read(s3))).toMatchObject({
+              _tag: "CorruptEntry",
+              session: s3,
+              seq: Number.MIN_SAFE_INTEGER - 1,
+            });
           }),
         );
       }),
+  );
+
+  it.effect("deleting a session leaves no copy of its entries' text in the file", () =>
+    Effect.gen(function* () {
+      const file = yield* tempFile;
+      const [s1, s2] = [SessionId.make("S1"), SessionId.make("S2")];
+      const secret = "the office printer's admin password is hunter2";
+      yield* withStore(
+        file,
+        Effect.gen(function* () {
+          const store = yield* TranscriptStore;
+          yield* store.createSession({ id: s1, cwd: "/work/S1" });
+          yield* store.createSession({ id: s2, cwd: "/work/S2" });
+          yield* store.append(s1, { kind: "run-end", data: { _tag: "Failed", error: secret } });
+          yield* store.append(s2, runStart);
+        }),
+      );
+      expect(yield* copiesOnDisk(file, secret)).toBeGreaterThan(0);
+      yield* withStore(
+        file,
+        Effect.flatMap(TranscriptStore, (store) => store.deleteSession(s1)),
+      );
+      expect(yield* copiesOnDisk(file, secret)).toBe(0);
+    }),
   );
 
   it.effect("another connection reads committed sessions and entries while the store is open", () =>

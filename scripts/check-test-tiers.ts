@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parse } from "@babel/parser";
-import { traverseFast } from "@babel/types";
+import { type MemberExpression, traverseFast } from "@babel/types";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -85,8 +85,7 @@ const helperDir = /(?:^|\/)test\//u;
 
 const browserImports = [
   /^@pico\/plugin-browser(?:\/|$)/u,
-  /^playwright(?:-core)?$/u,
-  /^electron$/u,
+  /^(?:@playwright\/test|playwright(?:-core)?|puppeteer(?:-core)?|electron)(?:\/|$)/u,
 ];
 const spawnImports = new Set([
   "child_process",
@@ -188,41 +187,66 @@ const spawnUse = (source: Source): string | undefined => {
   return bunValue.test(source.code) ? "reads Bun as a value" : undefined;
 };
 
-// @effect/vitest runs `it.live`, `live` and a layer with `excludeTestServices: true` on the real
-// clock; `it.effect` runs on TestClock.
+// Outside `it.effect`, which runs on TestClock, an Effect runs on the real clock: @effect/vitest's
+// `it.live`, `live` and a layer with `excludeTestServices: true`, effect/Effect's asynchronous
+// runners, and effect/ManagedRuntime.
+const asyncRunners = new Set([
+  "runCallback",
+  "runCallbackWith",
+  "runFork",
+  "runForkWith",
+  "runPromise",
+  "runPromiseExit",
+  "runPromiseExitWith",
+  "runPromiseWith",
+]);
+
+const propertyName = (node: MemberExpression): string | undefined =>
+  node.property.type === "Identifier" && !node.computed
+    ? node.property.name
+    : node.property.type === "StringLiteral"
+      ? node.property.value
+      : undefined;
+
 const liveUse = (text: string, tsx: boolean): string | undefined => {
   const ast = parse(text, {
     sourceType: "module",
     plugins: tsx ? ["typescript", "jsx"] : ["typescript"],
   });
-  const locals = new Set<string>();
+  const vitestLocals = new Set<string>();
+  const effectLocals = new Set<string>();
   let found: string | undefined;
   for (const statement of ast.program.body) {
-    if (statement.type !== "ImportDeclaration" || statement.source.value !== "@effect/vitest")
-      continue;
+    if (statement.type !== "ImportDeclaration" || statement.importKind === "type") continue;
+    const module = statement.source.value;
+    if (module === "effect/ManagedRuntime") return "imports effect/ManagedRuntime";
+    if (module !== "@effect/vitest" && module !== "effect/Effect") continue;
     for (const specifier of statement.specifiers) {
-      if (specifier.type === "ImportNamespaceSpecifier") locals.add(specifier.local.name);
-      else if (specifier.type === "ImportSpecifier") {
+      if (specifier.type === "ImportNamespaceSpecifier")
+        (module === "effect/Effect" ? effectLocals : vitestLocals).add(specifier.local.name);
+      else if (specifier.type === "ImportSpecifier" && specifier.importKind !== "type") {
         const imported =
           specifier.imported.type === "Identifier"
             ? specifier.imported.name
             : specifier.imported.value;
-        if (imported === "live") return "imports live from @effect/vitest";
-        if (imported === "it") locals.add(specifier.local.name);
+        if (module === "effect/Effect") {
+          if (asyncRunners.has(imported)) return `imports ${imported} from effect/Effect`;
+        } else if (imported === "live") return "imports live from @effect/vitest";
+        else if (imported === "it") vitestLocals.add(specifier.local.name);
       }
     }
   }
   traverseFast(ast.program, (node) => {
     if (found !== undefined) return;
-    if (
-      node.type === "MemberExpression" &&
-      node.object.type === "Identifier" &&
-      locals.has(node.object.name) &&
-      ((node.property.type === "Identifier" && !node.computed && node.property.name === "live") ||
-        (node.property.type === "StringLiteral" && node.property.value === "live"))
-    )
-      found = `uses ${node.object.name}.live from @effect/vitest`;
-    else if (
+    if (node.type === "MemberExpression" && node.object.type === "Identifier") {
+      const object = node.object.name;
+      const property = propertyName(node);
+      if (property === undefined) return;
+      if (vitestLocals.has(object) && property === "live")
+        found = `uses ${object}.live from @effect/vitest`;
+      else if (effectLocals.has(object) && asyncRunners.has(property))
+        found = `uses ${object}.${property}`;
+    } else if (
       node.type === "ObjectProperty" &&
       node.key.type === "Identifier" &&
       node.key.name === "excludeTestServices" &&
@@ -466,7 +490,7 @@ export const checkTestTiers = (
     const time = firstSignal(sources, realTimeUse);
     if (time !== undefined)
       problems.push(
-        `${test} is a small test that waits on real time (${describeSignal(test, time)}): run it under TestClock with it.effect from @effect/vitest. See docs/design.md section 21.`,
+        `${test} is a small test that runs on the real clock (${describeSignal(test, time)}): run it under TestClock with it.effect from @effect/vitest. See docs/design.md section 21.`,
       );
   }
   return problems;

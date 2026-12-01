@@ -47,7 +47,7 @@ const unregistered = (test: string, what: string) =>
   `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".`;
 
 const realTime = (test: string, what: string) =>
-  `${test} is a small test that waits on real time (${what}): run it under TestClock with it.effect from @effect/vitest. See docs/design.md section 21.`;
+  `${test} is a small test that runs on the real clock (${what}): run it under TestClock with it.effect from @effect/vitest. See docs/design.md section 21.`;
 
 it("passes plain tests, large browser tests and registered spawning tests", () => {
   const check = tree({
@@ -65,6 +65,15 @@ it.each([
   ["imports the browser plugin", `import * as Browser from "@pico/plugin-browser";\n`],
   ["imports a browser plugin module", `import { x } from "@pico/plugin-browser/api";\n`],
   ["drives Electron", `import { _electron } from "playwright-core";\n`],
+  [
+    "drives a browser through @playwright/test",
+    `import { chromium } from "@playwright/test";\nawait chromium.launch();\n`,
+  ],
+  ["drives a browser through a playwright subpath", `import { test } from "playwright/test";\n`],
+  [
+    "drives Chrome through puppeteer",
+    `import puppeteer from "puppeteer-core";\nawait puppeteer.launch();\n`,
+  ],
 ])("fails a test that %s and is not named .large.test.ts", (_, text) => {
   const check = tree({ "apps/a/src/page.test.ts": text });
   expect(check()).toEqual([
@@ -287,6 +296,22 @@ it.each([
     "runs a layer with excludeTestServices",
     `import { layer } from "@effect/vitest";\nimport * as Layer from "effect/Layer";\nlayer(Layer.empty, { excludeTestServices: true })((it) => {});\n`,
   ],
+  [
+    "uses Effect.runPromise",
+    `import { it } from "vitest";\nimport * as Effect from "effect/Effect";\nit("waits", () => Effect.runPromise(Effect.sleep("10 millis")));\n`,
+  ],
+  [
+    "uses E.runFork",
+    `import { it } from "@effect/vitest";\nimport * as E from "effect/Effect";\nit.effect("forks", () => E.sync(() => E.runFork(E.sleep("10 millis"))));\n`,
+  ],
+  [
+    "imports runPromiseExit from effect/Effect",
+    `import { runPromiseExit, sleep } from "effect/Effect";\nawait runPromiseExit(sleep("10 millis"));\n`,
+  ],
+  [
+    "imports effect/ManagedRuntime",
+    `import * as Layer from "effect/Layer";\nimport * as ManagedRuntime from "effect/ManagedRuntime";\nexport const runtime = ManagedRuntime.make(Layer.empty);\n`,
+  ],
 ])("fails a small test that %s", (what, text) => {
   const check = tree({ "packages/core/src/loop.test.ts": text });
   expect(check()).toEqual([realTime("packages/core/src/loop.test.ts", what)]);
@@ -304,7 +329,8 @@ it("fails a small test whose helper under a test/ dir sleeps", () => {
 
 it("passes TestClock sleeps, real-time words in strings and comments, and medium tests that wait", () => {
   const check = tree({
-    "packages/core/src/clock.test.ts": `import { it } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\n// setTimeout(done, 10)\nit.effect("waits", () => Effect.sleep("10 millis"));\nexport const note = "Bun.sleep(10) and it.live are banned";\n`,
+    "packages/core/src/clock.test.ts": `import { it } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\n// setTimeout(done, 10)\nit.effect("waits", () => Effect.sleep("10 millis"));\nexport const note = "Bun.sleep(10), Effect.runPromise and it.live are banned";\n`,
+    "packages/core/src/sync.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\nit("adds", () => expect(Effect.runSync(Effect.succeed(1))).toBe(1));\n`,
     "scripts/cli.test.ts": `Bun.spawnSync(["true"]);\nawait Bun.sleep(10);\n`,
     "scripts/cli.ts": "",
   });

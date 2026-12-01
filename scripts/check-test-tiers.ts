@@ -189,17 +189,34 @@ const spawnUse = (source: Source): string | undefined => {
 
 // Outside `it.effect`, which runs on TestClock, an Effect runs on the real clock: @effect/vitest's
 // `it.live`, `live` and a layer with `excludeTestServices: true`, effect/Effect's asynchronous
-// runners, and effect/ManagedRuntime.
-const asyncRunners = new Set([
-  "runCallback",
-  "runCallbackWith",
-  "runFork",
-  "runForkWith",
-  "runPromise",
-  "runPromiseExit",
-  "runPromiseExitWith",
-  "runPromiseWith",
-]);
+// runners, and effect/ManagedRuntime. A runner waits on real time only for an Effect that sleeps,
+// delays, times out or repeats on a delaying Schedule.
+const runners: Readonly<Record<string, ReadonlySet<string>>> = {
+  "effect/Effect": new Set([
+    "runCallback",
+    "runCallbackWith",
+    "runFork",
+    "runForkWith",
+    "runPromise",
+    "runPromiseExit",
+    "runPromiseExitWith",
+    "runPromiseWith",
+  ]),
+};
+const waits: Readonly<Record<string, ReadonlySet<string>>> = {
+  "effect/Effect": new Set(["delay", "sleep", "timeout", "timeoutOption", "timeoutOrElse"]),
+  "effect/Schedule": new Set([
+    "addDelay",
+    "cron",
+    "duration",
+    "exponential",
+    "fibonacci",
+    "fixed",
+    "modifyDelay",
+    "spaced",
+    "windowed",
+  ]),
+};
 
 const propertyName = (node: MemberExpression): string | undefined =>
   node.property.type === "Identifier" && !node.computed
@@ -208,44 +225,55 @@ const propertyName = (node: MemberExpression): string | undefined =>
       ? node.property.value
       : undefined;
 
-const liveUse = (text: string, tsx: boolean): string | undefined => {
-  const ast = parse(text, {
+type EffectUse = { live?: string; runner?: string; wait?: string };
+
+const effectUses = new WeakMap<Source, EffectUse>();
+
+const effectUse = (source: Source): EffectUse => {
+  const cached = effectUses.get(source);
+  if (cached !== undefined) return cached;
+  const ast = parse(source.text, {
     sourceType: "module",
-    plugins: tsx ? ["typescript", "jsx"] : ["typescript"],
+    plugins: source.path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
   });
+  const use: EffectUse = {};
   const vitestLocals = new Set<string>();
-  const effectLocals = new Set<string>();
-  let found: string | undefined;
+  const namespaces = new Map<string, string>();
+  const note = (module: string, name: string, label: string) => {
+    if (runners[module]?.has(name) === true) use.runner ??= label;
+    if (waits[module]?.has(name) === true) use.wait ??= label;
+  };
   for (const statement of ast.program.body) {
     if (statement.type !== "ImportDeclaration" || statement.importKind === "type") continue;
     const module = statement.source.value;
-    if (module === "effect/ManagedRuntime") return "imports effect/ManagedRuntime";
-    if (module !== "@effect/vitest" && module !== "effect/Effect") continue;
-    for (const specifier of statement.specifiers) {
-      if (specifier.type === "ImportNamespaceSpecifier")
-        (module === "effect/Effect" ? effectLocals : vitestLocals).add(specifier.local.name);
-      else if (specifier.type === "ImportSpecifier" && specifier.importKind !== "type") {
+    const values = statement.specifiers.filter(
+      (specifier) => specifier.type !== "ImportSpecifier" || specifier.importKind !== "type",
+    );
+    if (module === "effect/ManagedRuntime" && values.length > 0) use.runner ??= module;
+    for (const specifier of values) {
+      if (specifier.type === "ImportNamespaceSpecifier") {
+        if (module === "@effect/vitest") vitestLocals.add(specifier.local.name);
+        else namespaces.set(specifier.local.name, module);
+      } else if (specifier.type === "ImportSpecifier") {
         const imported =
           specifier.imported.type === "Identifier"
             ? specifier.imported.name
             : specifier.imported.value;
-        if (module === "effect/Effect") {
-          if (asyncRunners.has(imported)) return `imports ${imported} from effect/Effect`;
-        } else if (imported === "live") return "imports live from @effect/vitest";
+        if (module !== "@effect/vitest") note(module, imported, `${imported} from ${module}`);
+        else if (imported === "live") use.live ??= "imports live from @effect/vitest";
         else if (imported === "it") vitestLocals.add(specifier.local.name);
       }
     }
   }
   traverseFast(ast.program, (node) => {
-    if (found !== undefined) return;
     if (node.type === "MemberExpression" && node.object.type === "Identifier") {
       const object = node.object.name;
       const property = propertyName(node);
       if (property === undefined) return;
       if (vitestLocals.has(object) && property === "live")
-        found = `uses ${object}.live from @effect/vitest`;
-      else if (effectLocals.has(object) && asyncRunners.has(property))
-        found = `uses ${object}.${property}`;
+        use.live ??= `uses ${object}.live from @effect/vitest`;
+      const module = namespaces.get(object);
+      if (module !== undefined) note(module, property, `${object}.${property}`);
     } else if (
       node.type === "ObjectProperty" &&
       node.key.type === "Identifier" &&
@@ -253,9 +281,10 @@ const liveUse = (text: string, tsx: boolean): string | undefined => {
       node.value.type === "BooleanLiteral" &&
       node.value.value
     )
-      found = "runs a layer with excludeTestServices";
+      use.live ??= "runs a layer with excludeTestServices";
   });
-  return found;
+  effectUses.set(source, use);
+  return use;
 };
 
 const realTimeUse = (source: Source): string | undefined => {
@@ -266,7 +295,7 @@ const realTimeUse = (source: Source): string | undefined => {
       module === "bun" && (imported === "sleep" || imported === "sleepSync"),
   );
   if (fromBun !== undefined) return `imports ${fromBun.imported} from bun`;
-  return markerUse(source, timeMarkers) ?? liveUse(source.text, source.path.endsWith(".tsx"));
+  return markerUse(source, timeMarkers) ?? effectUse(source).live;
 };
 
 const callText = (code: string, open: number): string => {
@@ -415,6 +444,16 @@ const browserUse = (source: Source): string | undefined => {
 const describeSignal = (test: string, signal: Signal): string =>
   signal.where === test ? signal.what : `${signal.what} in ${signal.where}`;
 
+const effectWait = (test: string, sources: readonly Source[]): Signal | undefined => {
+  const runner = firstSignal(sources, (source) => effectUse(source).runner);
+  const wait = firstSignal(sources, (source) => effectUse(source).wait);
+  if (runner === undefined || wait === undefined) return undefined;
+  return {
+    what: `uses ${describeSignal(test, runner)} and ${describeSignal(test, wait)}`,
+    where: test,
+  };
+};
+
 export const checkTestTiers = (
   root: string,
   files: readonly string[],
@@ -487,7 +526,7 @@ export const checkTestTiers = (
       continue;
     }
     if (medium.has(test)) continue;
-    const time = firstSignal(sources, realTimeUse);
+    const time = firstSignal(sources, realTimeUse) ?? effectWait(test, sources);
     if (time !== undefined)
       problems.push(
         `${test} is a small test that runs on the real clock (${describeSignal(test, time)}): run it under TestClock with it.effect from @effect/vitest. See docs/design.md section 21.`,

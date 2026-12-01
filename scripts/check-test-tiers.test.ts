@@ -297,20 +297,28 @@ it.each([
     `import { layer } from "@effect/vitest";\nimport * as Layer from "effect/Layer";\nlayer(Layer.empty, { excludeTestServices: true })((it) => {});\n`,
   ],
   [
-    "uses Effect.runPromise",
+    "uses Effect.runPromise and Effect.sleep",
     `import { it } from "vitest";\nimport * as Effect from "effect/Effect";\nit("waits", () => Effect.runPromise(Effect.sleep("10 millis")));\n`,
   ],
   [
-    "uses E.runFork",
+    "uses E.runFork and E.sleep",
     `import { it } from "@effect/vitest";\nimport * as E from "effect/Effect";\nit.effect("forks", () => E.sync(() => E.runFork(E.sleep("10 millis"))));\n`,
   ],
   [
-    "imports runPromiseExit from effect/Effect",
+    "uses runPromiseExit from effect/Effect and sleep from effect/Effect",
     `import { runPromiseExit, sleep } from "effect/Effect";\nawait runPromiseExit(sleep("10 millis"));\n`,
   ],
   [
-    "imports effect/ManagedRuntime",
-    `import * as Layer from "effect/Layer";\nimport * as ManagedRuntime from "effect/ManagedRuntime";\nexport const runtime = ManagedRuntime.make(Layer.empty);\n`,
+    "uses Effect.runPromise and Effect.timeout",
+    `import * as Effect from "effect/Effect";\nawait Effect.runPromise(Effect.timeout(Effect.never, "10 millis"));\n`,
+  ],
+  [
+    "uses Effect.runPromise and Schedule.spaced",
+    `import * as Effect from "effect/Effect";\nimport * as Schedule from "effect/Schedule";\nawait Effect.runPromise(Effect.retry(Effect.fail("busy"), Schedule.spaced("10 millis")));\n`,
+  ],
+  [
+    "uses effect/ManagedRuntime and Effect.delay",
+    `import * as Effect from "effect/Effect";\nimport * as Layer from "effect/Layer";\nimport * as ManagedRuntime from "effect/ManagedRuntime";\nawait ManagedRuntime.make(Layer.empty).runPromise(Effect.delay(Effect.void, "10 millis"));\n`,
   ],
 ])("fails a small test that %s", (what, text) => {
   const check = tree({ "packages/core/src/loop.test.ts": text });
@@ -327,10 +335,24 @@ it("fails a small test whose helper under a test/ dir sleeps", () => {
   ]);
 });
 
-it("passes TestClock sleeps, real-time words in strings and comments, and medium tests that wait", () => {
+it("fails a small test that runs an Effect whose helper under a test/ dir sleeps", () => {
+  const check = tree({
+    "packages/core/test/run.test.ts": `import * as Effect from "effect/Effect";\nimport { pause } from "./pause.ts";\nawait Effect.runPromise(pause);\n`,
+    "packages/core/test/pause.ts": `import * as Effect from "effect/Effect";\nexport const pause = Effect.sleep("10 millis");\n`,
+  });
+  expect(check()).toEqual([
+    realTime(
+      "packages/core/test/run.test.ts",
+      "uses Effect.runPromise and Effect.sleep in packages/core/test/pause.ts",
+    ),
+  ]);
+});
+
+it("passes TestClock sleeps, Effects run without waiting, real-time words in strings and comments, and medium tests that wait", () => {
   const check = tree({
     "packages/core/src/clock.test.ts": `import { it } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\n// setTimeout(done, 10)\nit.effect("waits", () => Effect.sleep("10 millis"));\nexport const note = "Bun.sleep(10), Effect.runPromise and it.live are banned";\n`,
     "packages/core/src/sync.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\nit("adds", () => expect(Effect.runSync(Effect.succeed(1))).toBe(1));\n`,
+    "packages/core/src/run.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\nimport * as Layer from "effect/Layer";\nimport * as ManagedRuntime from "effect/ManagedRuntime";\nimport * as Schedule from "effect/Schedule";\nconst runtime = ManagedRuntime.make(Layer.empty);\nit("answers", async () => {\n  expect(await Effect.runPromise(Effect.succeed(42))).toBe(42);\n  expect(await runtime.runPromise(Effect.retry(Effect.succeed(1), Schedule.recurs(2)))).toBe(1);\n});\n`,
     "scripts/cli.test.ts": `Bun.spawnSync(["true"]);\nawait Bun.sleep(10);\n`,
     "scripts/cli.ts": "",
   });

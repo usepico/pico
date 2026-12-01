@@ -11,9 +11,12 @@ import * as Core from "@pico/core";
 import {
   Entry,
   InputId,
+  ParentNotFound,
   PluginId,
   type Seq,
+  SessionExists,
   SessionId,
+  SessionNotFound,
   Sessions,
   Transcript,
 } from "@pico/plugin-api";
@@ -68,6 +71,54 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
         expect(yield* Sessions.exists(sessionId("S2"))).toBe(false);
         yield* Sessions.delete(sessionId("S1"));
         expect(yield* Sessions.exists(sessionId("S1"))).toBe(false);
+      }),
+    );
+
+    test(
+      "creating a session whose id exists fails with SessionExists and leaves the first session as it was",
+      Effect.gen(function* () {
+        const s1 = sessionId("S1");
+        yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+        const sent = yield* Sessions.send(s1, input("N1", "Hi"));
+        expect(yield* Effect.flip(Sessions.create({ id: s1, cwd: "/work/other" }))).toStrictEqual(
+          new SessionExists({ session: s1 }),
+        );
+        expect(yield* Transcript.read(s1)).toStrictEqual([inputEntry(sent, s1, 0, "N1", "Hi")]);
+      }),
+    );
+
+    test(
+      "creating a session under a parent that does not exist fails with ParentNotFound and creates nothing",
+      Effect.gen(function* () {
+        const [child, missing] = [sessionId("C1"), sessionId("P1")];
+        expect(
+          yield* Effect.flip(Sessions.create({ id: child, parent: missing, cwd: "/work/C1" })),
+        ).toStrictEqual(new ParentNotFound({ session: child, parent: missing }));
+        expect(yield* Sessions.exists(child)).toBe(false);
+      }),
+    );
+
+    test(
+      "sending to a session that was never created fails with SessionNotFound and writes nothing",
+      Effect.gen(function* () {
+        const missing = sessionId("G");
+        expect(yield* Effect.flip(Sessions.send(missing, input("N1", "Hi")))).toStrictEqual(
+          new SessionNotFound({ session: missing }),
+        );
+        expect(yield* Transcript.read(missing)).toStrictEqual([]);
+      }),
+    );
+
+    test(
+      "sending to a session after it is deleted fails with SessionNotFound",
+      Effect.gen(function* () {
+        const s1 = sessionId("S1");
+        yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+        yield* Sessions.send(s1, input("N1", "Hi"));
+        yield* Sessions.delete(s1);
+        expect(yield* Effect.flip(Sessions.send(s1, input("N2", "Hi again")))).toStrictEqual(
+          new SessionNotFound({ session: s1 }),
+        );
       }),
     );
 

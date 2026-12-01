@@ -21,8 +21,12 @@ export const layer = (options: {
       Context.make(
         Sessions,
         Sessions.of({
-          create: (session) => Effect.orDie(store.createSession(session)),
-          send: (session, input) => Effect.orDie(store.send(session, { ...input, from })),
+          create: (session) =>
+            store.createSession(session).pipe(Effect.catchTag("SqlError", Effect.die)),
+          send: (session, input) =>
+            store
+              .send(session, { ...input, from })
+              .pipe(Effect.catchTag(["SqlError", "SchemaError"], Effect.die)),
           interrupt: () => Effect.die("Sessions.interrupt arrives with the loop PR"),
           delete: (session) => Effect.orDie(store.deleteSession(session)),
           exists: (session) => Effect.orDie(store.sessionExists(session)),

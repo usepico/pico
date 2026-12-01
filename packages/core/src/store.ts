@@ -3,29 +3,14 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Migrator from "effect/sql/Migrator";
 import * as SqlClient from "effect/sql/SqlClient";
-import { Entry, type Seq, SessionId } from "@pico/plugin-api";
-
-class SessionExists extends Schema.TaggedError<SessionExists, { readonly brand: unique symbol }>()(
-  "SessionExists",
-  {
-    session: SessionId,
-  },
-) {}
-
-class ParentNotFound extends Schema.TaggedError<
+import {
+  Entry,
   ParentNotFound,
-  { readonly brand: unique symbol }
->()("ParentNotFound", {
-  session: SessionId,
-  parent: SessionId,
-}) {}
-
-class SessionNotFound extends Schema.TaggedError<
+  type Seq,
+  SessionExists,
+  SessionId,
   SessionNotFound,
-  { readonly brand: unique symbol }
->()("SessionNotFound", {
-  session: SessionId,
-}) {}
+} from "@pico/plugin-api";
 
 class CorruptEntry extends Schema.TaggedError<CorruptEntry, { readonly brand: unique symbol }>()(
   "CorruptEntry",

@@ -75,9 +75,7 @@ const bindAction = (
   key: string,
   { kind, spec }: UnboundAction,
 ): AnyAction => ({
-  name: Schema.decodeSync(DefinedActionName)(
-    spec.name ?? `${prefix}_${Schema.decodeSync(Kebab)(key)}`,
-  ),
+  name: Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`),
   plugin,
   kind,
   description: spec.description,
@@ -135,7 +133,7 @@ export const Plugin = {
       actions: Object.fromEntries(
         Object.entries(actions).map(([key, unbound]) => [
           key,
-          bindAction(plugin, prefix, key, unbound),
+          bindAction(plugin, prefix, Schema.decodeSync(Kebab)(key), unbound),
         ]),
       ),
       hooks: Object.fromEntries(

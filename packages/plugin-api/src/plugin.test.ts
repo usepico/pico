@@ -92,4 +92,16 @@ describe("Plugin.api", () => {
       }),
     ).toThrow(/<kebab> or <kebab>_<kebab>/);
   });
+
+  it("rejects a bad key on an action that names itself", () => {
+    for (const key of ["bad.key", "bad_key"] as ReadonlyArray<string>) {
+      expect(() =>
+        Plugin.api("pico/workspace", {
+          actions: {
+            [key]: Action.query({ name: "read", description: "x", input: Empty, output: Empty }),
+          },
+        }),
+      ).toThrow(/lowercase kebab/);
+    }
+  });
 });

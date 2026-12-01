@@ -89,7 +89,7 @@ core 不知道 space、profile、标题、归档、图片、页面、job 和模�
 - **daemon 进程的启动、停止和重启**：supervisor。`pico/daemon` plugin 把重启交给模型和 UI。
 - **按规则拦下调用**：guard plugin。
 
-core 只拥有 `pico.db` 里的两张表：`sessions` 和 `entries`。
+core 只拥有 `pico.db` 里的三张表：`sessions`、`entries`，以及 Effect 的 Migrator 记录 migration 的 `effect_sql_migrations`。
 
 ## 5. 术语
 
@@ -1052,8 +1052,12 @@ plugin 能用的 session 接口：
 
 ```ts
 declare const Sessions: {
-  create(input: { id: SessionId; parent?: SessionId; cwd: string }): Effect<void>;
-  send(session: SessionId, input: { id: InputId; text: string }): Effect<Seq>; // the core fills `from`
+  create(input: {
+    id: SessionId;
+    parent?: SessionId;
+    cwd: string;
+  }): Effect<void, SessionExists | ParentNotFound>;
+  send(session: SessionId, input: { id: InputId; text: string }): Effect<Seq, SessionNotFound>; // the core fills `from`
   interrupt(session: SessionId): Effect<void>;
   delete(session: SessionId): Effect<void>; // the session, its children, and their entries
   exists(session: SessionId): Effect<boolean>;
@@ -1330,7 +1334,7 @@ declare const Transcript: {
 
 **执行**：
 
-- lint：测试只 import 被测模块的公开入口和 `plugin-api/testing`；禁止 `vi.mock`、`vi.spyOn`、`toHaveBeenCalled*`；小测试里禁止真实的 sleep 和 timeout。
+- lint：测试只 import 被测模块的公开入口、同一个包 `test/` 下的辅助文件和 `plugin-api/testing`，辅助文件也只 import 这些；禁止 `vi.mock`、`vi.spyOn`、`toHaveBeenCalled*`；小测试里禁止真实的 sleep 和 timeout。
 - 本地 `bun run test` 默认只跑改动过的部分，并限制 worker 数。
 - 测试套件：`pluginTest(plugin, script)`，配一个按脚本应答的假模型和内存数据库，再写几个好的范例。
 - reviewer 检查“这个测试覆盖了哪条还没被覆盖的行为”。

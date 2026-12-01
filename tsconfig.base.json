@@ -25,6 +25,13 @@
         "namespaceImportPackages": ["effect"],
         "ignoreEffectErrorsInTscExitCode": false,
         "ignoreEffectWarningsInTscExitCode": false,
+        "allowedUnstableApis": [
+          "@effect/platform-bun",
+          "@effect/sql-sqlite-bun",
+          "@effect/vitest",
+          "effect/FileSystem",
+          "effect/sql"
+        ],
         "diagnosticSeverity": {
           "preferNamespaceImport": "error",
           "leakingRequirements": "error",

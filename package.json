@@ -6,6 +6,8 @@
       "packages/*"
     ],
     "catalog": {
+      "@effect/platform-bun": "4.1.7",
+      "@effect/sql-sqlite-bun": "4.1.7",
       "@effect/tsgo": "0.74.1",
       "@effect/vitest": "4.1.7",
       "@types/bun": "1.4.4",

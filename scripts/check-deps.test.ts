@@ -321,3 +321,137 @@ describe("test imports", () => {
     ]);
   });
 });
+
+describe("test helpers", () => {
+  const packages = {
+    "packages/core/package.json": { name: "@pico/core", exports: { ".": "./src/index.ts" } },
+    "packages/core/src/index.ts": "export {};\n",
+    "packages/core/src/store.ts": "export {};\n",
+    "packages/core/test/fixtures.ts": 'import "@pico/core";\n',
+    "packages/plugin-api/package.json": {
+      name: "@pico/plugin-api",
+      exports: { ".": "./src/index.ts", "./testing": "./src/testing.ts" },
+    },
+    "packages/plugin-api/src/index.ts": "export {};\n",
+    "packages/plugin-api/test/examples.ts": 'import "@pico/plugin-api";\n',
+  };
+
+  it("lets a test import its own package's helpers, which import exports entries, @pico/plugin-api/testing and each other", () => {
+    expect(
+      check({
+        ...packages,
+        "packages/core/test/clock.ts":
+          'import "@pico/core";\nimport "@pico/plugin-api";\nimport "@pico/plugin-api/testing";\nimport "./fixtures.ts";\nimport "../src/index.ts";\n',
+        "packages/core/src/contract.test.ts":
+          'import "../test/fixtures.ts";\nimport "../test/clock.ts";\nimport "./index.ts";\n',
+      }),
+    ).toEqual([]);
+  });
+
+  it("still fails a test that imports a src file its package does not export", () => {
+    const file = "packages/core/src/contract.test.ts";
+    expect(
+      check({ ...packages, [file]: 'import "../test/fixtures.ts";\nimport "./store.ts";\n' }),
+    ).toEqual([testImport(file, 2, "./store.ts")]);
+  });
+
+  it("fails a helper that imports a src file its package does not export", () => {
+    const file = "packages/core/test/fixtures.ts";
+    expect(
+      check({
+        ...packages,
+        [file]:
+          'import "../src/index.ts";\nimport "../src/store.ts";\nimport "@pico/core/src/store.ts";\n',
+      }),
+    ).toEqual([
+      testImport(file, 2, "../src/store.ts"),
+      testImport(file, 3, "@pico/core/src/store.ts"),
+    ]);
+  });
+
+  it("fails package code that imports a helper", () => {
+    const file = "packages/core/src/store.ts";
+    expect(
+      check({
+        ...packages,
+        [file]: 'import "../test/fixtures.ts";\nimport "../../plugin-api/test/examples.ts";\n',
+      }),
+    ).toEqual([
+      testImport(file, 1, "../test/fixtures.ts"),
+      testImport(file, 2, "../../plugin-api/test/examples.ts"),
+    ]);
+  });
+
+  it("fails package code that imports any file under a package's test/, a helper or not", () => {
+    const file = "packages/core/src/store.ts";
+    expect(
+      check({
+        ...packages,
+        "packages/core/test/fixture.js": "export {};\n",
+        "packages/core/test/old.test.ts": 'import "@pico/core";\n',
+        [file]: 'import "../test/fixture.js";\nimport "../test/old.test.ts";\n',
+      }),
+    ).toEqual([
+      testImport(file, 1, "../test/fixture.js"),
+      testImport(file, 2, "../test/old.test.ts"),
+    ]);
+  });
+
+  it("fails a test that imports another package's helper", () => {
+    const file = "packages/core/src/contract.test.ts";
+    expect(
+      check({
+        ...packages,
+        [file]:
+          'import "../../plugin-api/test/examples.ts";\nimport "@pico/plugin-api/test/examples.ts";\n',
+      }),
+    ).toEqual([
+      testImport(file, 1, "../../plugin-api/test/examples.ts"),
+      testImport(file, 2, "@pico/plugin-api/test/examples.ts"),
+    ]);
+  });
+
+  it("fails a helper that its package exports", () => {
+    expect(
+      check({
+        ...packages,
+        "packages/core/package.json": {
+          name: "@pico/core",
+          exports: { ".": "./src/index.ts", "./fixtures": "./test/fixtures.ts" },
+        },
+      }),
+    ).toEqual([{ kind: "exportedTestFile", file: "packages/core/test/fixtures.ts" }]);
+  });
+
+  it("fails every exports target under its package's test/, a helper or not", () => {
+    expect(
+      check({
+        ...packages,
+        "packages/core/package.json": {
+          name: "@pico/core",
+          exports: {
+            ".": "./src/index.ts",
+            "./fixture": "./test/fixture.js",
+            "./old": "./test/old.test.ts",
+          },
+        },
+        "packages/core/test/fixture.js": "export {};\n",
+        "packages/core/test/old.test.ts": 'import "@pico/core";\n',
+      }),
+    ).toEqual([
+      { kind: "exportedTestFile", file: "packages/core/test/fixture.js" },
+      { kind: "exportedTestFile", file: "packages/core/test/old.test.ts" },
+    ]);
+  });
+
+  it("fails a test that imports a JavaScript file under its package's test/, since a helper is a .ts or .tsx file", () => {
+    const file = "packages/core/src/contract.test.ts";
+    expect(
+      check({
+        ...packages,
+        "packages/core/test/fixture.js": 'import "../src/store.ts";\n',
+        [file]: 'import "../test/fixture.js";\n',
+      }),
+    ).toEqual([testImport(file, 1, "../test/fixture.js")]);
+  });
+});

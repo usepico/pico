@@ -34,7 +34,11 @@ export type Violation =
       readonly specifier: string;
       readonly message: string;
     }
-  | { readonly kind: "noLayer" | "noPackage"; readonly file: string; readonly message: string };
+  | {
+      readonly kind: "noLayer" | "noPackage" | "exportedTestFile";
+      readonly file: string;
+      readonly message: string;
+    };
 
 interface Package {
   readonly layer: LayerName;
@@ -88,7 +92,7 @@ const describeImports = (layer: LayerName): string => {
 
 const layerRule = `the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries"`;
 const testingEntry = "@pico/plugin-api/testing";
-const testImportRule = `a test imports only the public entries (package.json exports) of what it tests and ${testingEntry}, AGENTS.md "Tests"`;
+const testImportRule = `a test imports only the public entries (package.json exports) of what it tests, ${testingEntry}, and the test helpers under its own package's test/, which import the same; package code imports no file under a package's test/; AGENTS.md "Tests"`;
 
 type Reach = { readonly specifier: string; readonly line: number };
 
@@ -200,6 +204,12 @@ type Published = {
 };
 
 const inside = (path: string, dir: string): boolean => path.startsWith(dir + "/");
+
+const underTest = (path: string, pkg: Package | undefined): boolean =>
+  pkg !== undefined && inside(path, `${pkg.root}/test`);
+
+const isHelper = (path: string, pkg: Package | undefined): boolean =>
+  underTest(path, pkg) && sourceFile.test(path) && !testFile.test(path);
 
 export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Violation[] => {
   const root = realpathSync(givenRoot);
@@ -320,6 +330,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       return;
     }
     if (own !== undefined && publishedBy(own.root).files.has(resolved)) return;
+    if (isHelper(resolved, own)) return;
     report(
       "testImport",
       file,
@@ -329,9 +340,19 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
   };
 
   for (const file of files.toSorted()) {
-    if (!sourceFile.test(file)) continue;
     const own = packageOfPath(file);
+    if (own !== undefined && file === `${own.root}/package.json`)
+      for (const target of publishedBy(own.root).files)
+        if (underTest(target, own))
+          violations.push({
+            kind: "exportedTestFile",
+            file: target,
+            message: `${target} is under ${own.root}/test/, so ${file} leaves it out of exports (${testImportRule})`,
+          });
+    if (!sourceFile.test(file)) continue;
     const isTest = testFile.test(file);
+    const helper = isHelper(file, own);
+    const testCode = isTest || helper;
     const [top, ...rest] = file.split("/");
     if (own === undefined && top !== undefined && layerRoots.has(top)) {
       const dir = `${top}/${rest[0]}`;
@@ -351,9 +372,19 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     }
     if (own === undefined && !isTest) continue;
     for (const reach of reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))) {
-      if (own !== undefined && !(isTest && reach.specifier === testingEntry))
+      if (own !== undefined && !(testCode && reach.specifier === testingEntry))
         checkLayer(file, own, reach);
-      if (isTest) checkTestImport(file, own, reach);
+      if (testCode) checkTestImport(file, own, reach);
+      else if (reach.specifier.startsWith(".")) {
+        const resolved = resolveRelative(file, reach.specifier);
+        if (underTest(resolved, packageOfPath(resolved)))
+          report(
+            "testImport",
+            file,
+            reach,
+            `${resolved} is under a package's test/ (${testImportRule})`,
+          );
+      }
     }
   }
   return violations;

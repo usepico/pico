@@ -2,7 +2,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { parse } from "@babel/parser";
-import { type MemberExpression, traverseFast } from "@babel/types";
+import {
+  isReferenced,
+  type MemberExpression,
+  type Node,
+  type TraversalAncestors,
+  traverse,
+} from "@babel/types";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -190,19 +196,18 @@ const spawnUse = (source: Source): string | undefined => {
 // Outside `it.effect`, which runs on TestClock, an Effect runs on the real clock: @effect/vitest's
 // `it.live`, `live` and a layer with `excludeTestServices: true`, effect/Effect's asynchronous
 // runners, and effect/ManagedRuntime. A runner waits on real time only for an Effect that sleeps,
-// delays, times out or repeats on a delaying Schedule.
-const runners: Readonly<Record<string, ReadonlySet<string>>> = {
-  "effect/Effect": new Set([
-    "runCallback",
-    "runCallbackWith",
-    "runFork",
-    "runForkWith",
-    "runPromise",
-    "runPromiseExit",
-    "runPromiseExitWith",
-    "runPromiseWith",
-  ]),
-};
+// delays, times out or repeats on a delaying Schedule outside the body of an `it.effect` test.
+const runnerNames: ReadonlySet<string> = new Set([
+  "runCallback",
+  "runCallbackWith",
+  "runFork",
+  "runForkWith",
+  "runPromise",
+  "runPromiseExit",
+  "runPromiseExitWith",
+  "runPromiseWith",
+]);
+const runners: Readonly<Record<string, ReadonlySet<string>>> = { "effect/Effect": runnerNames };
 const waits: Readonly<Record<string, ReadonlySet<string>>> = {
   "effect/Effect": new Set(["delay", "sleep", "timeout", "timeoutOption", "timeoutOrElse"]),
   "effect/Schedule": new Set([
@@ -225,6 +230,15 @@ const propertyName = (node: MemberExpression): string | undefined =>
       ? node.property.value
       : undefined;
 
+const calleePath = (node: Node): readonly string[] =>
+  node.type === "Identifier"
+    ? [node.name]
+    : node.type === "CallExpression"
+      ? calleePath(node.callee)
+      : node.type === "MemberExpression"
+        ? [...calleePath(node.object), propertyName(node) ?? ""]
+        : [];
+
 type EffectUse = { live?: string; runner?: string; wait?: string };
 
 const effectUses = new WeakMap<Source, EffectUse>();
@@ -237,12 +251,11 @@ const effectUse = (source: Source): EffectUse => {
     plugins: source.path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
   });
   const use: EffectUse = {};
-  const vitestLocals = new Set<string>();
+  const vitestNamespaces = new Set<string>();
+  const its = new Set<string>();
+  const testers = new Set<string>();
   const namespaces = new Map<string, string>();
-  const note = (module: string, name: string, label: string) => {
-    if (runners[module]?.has(name) === true) use.runner ??= label;
-    if (waits[module]?.has(name) === true) use.wait ??= label;
-  };
+  const named = new Map<string, { readonly module: string; readonly name: string }>();
   for (const statement of ast.program.body) {
     if (statement.type !== "ImportDeclaration" || statement.importKind === "type") continue;
     const module = statement.source.value;
@@ -251,29 +264,58 @@ const effectUse = (source: Source): EffectUse => {
     );
     if (module === "effect/ManagedRuntime" && values.length > 0) use.runner ??= module;
     for (const specifier of values) {
+      const local = specifier.local.name;
       if (specifier.type === "ImportNamespaceSpecifier") {
-        if (module === "@effect/vitest") vitestLocals.add(specifier.local.name);
-        else namespaces.set(specifier.local.name, module);
+        if (module === "@effect/vitest") vitestNamespaces.add(local);
+        else namespaces.set(local, module);
       } else if (specifier.type === "ImportSpecifier") {
         const imported =
           specifier.imported.type === "Identifier"
             ? specifier.imported.name
             : specifier.imported.value;
-        if (module !== "@effect/vitest") note(module, imported, `${imported} from ${module}`);
+        if (module !== "@effect/vitest") named.set(local, { module, name: imported });
         else if (imported === "live") use.live ??= "imports live from @effect/vitest";
-        else if (imported === "it") vitestLocals.add(specifier.local.name);
+        else if (imported === "it") its.add(local);
+        else if (imported === "effect") testers.add(local);
       }
     }
   }
-  traverseFast(ast.program, (node) => {
+  // @effect/vitest's layer blocks hand their tests an `it` parameter.
+  const onTestClock = ([root = "", ...path]: readonly string[]): boolean =>
+    testers.has(root) ||
+    ((its.has(root) || root === "it" || vitestNamespaces.has(root)) && path[0] === "effect") ||
+    (vitestNamespaces.has(root) && path[0] === "it" && path[1] === "effect");
+  const onRealClock = (ancestors: TraversalAncestors): boolean => {
+    for (const { node, key } of ancestors.toReversed()) {
+      if (node.type !== "CallExpression" || key !== "arguments") continue;
+      const path = calleePath(node.callee);
+      if (runnerNames.has(path.at(-1) ?? "")) return true;
+      if (onTestClock(path)) return false;
+    }
+    return true;
+  };
+  const note = (module: string, name: string, label: string, ancestors: TraversalAncestors) => {
+    if (runners[module]?.has(name) === true) use.runner ??= label;
+    if (waits[module]?.has(name) === true && onRealClock(ancestors)) use.wait ??= label;
+  };
+  traverse(ast.program, (node, ancestors) => {
     if (node.type === "MemberExpression" && node.object.type === "Identifier") {
       const object = node.object.name;
       const property = propertyName(node);
       if (property === undefined) return;
-      if (vitestLocals.has(object) && property === "live")
+      if ((its.has(object) || vitestNamespaces.has(object)) && property === "live")
         use.live ??= `uses ${object}.live from @effect/vitest`;
       const module = namespaces.get(object);
-      if (module !== undefined) note(module, property, `${object}.${property}`);
+      if (module !== undefined) note(module, property, `${object}.${property}`, ancestors);
+    } else if (node.type === "Identifier") {
+      const imported = named.get(node.name);
+      const parent = ancestors.at(-1)?.node;
+      if (
+        imported !== undefined &&
+        parent !== undefined &&
+        isReferenced(node, parent, ancestors.at(-2)?.node)
+      )
+        note(imported.module, imported.name, `${imported.name} from ${imported.module}`, ancestors);
     } else if (
       node.type === "ObjectProperty" &&
       node.key.type === "Identifier" &&

@@ -361,6 +361,18 @@ it("passes TestClock sleeps, Effects run without waiting, real-time words in str
   ).toEqual([]);
 });
 
+it("pairs a runner only with a wait outside the it.effect bodies, which run on TestClock", () => {
+  const check = tree({
+    "packages/core/src/mixed.test.ts": `import { expect, it } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\nit.effect("waits", () => Effect.sleep("10 millis"));\nit("answers", async () => {\n  expect(await Effect.runPromise(Effect.succeed(1))).toBe(1);\n});\n`,
+    "packages/core/src/block.test.ts": `import { layer } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\nimport * as Layer from "effect/Layer";\nlayer(Layer.empty)("block", (it) => {\n  it.effect.each(["1 millis", "2 millis"])("waits %s", (time) => Effect.sleep(time));\n});\nexport const answer = Effect.runPromise(Effect.succeed(1));\n`,
+    "packages/core/src/alias.test.ts": `import * as Vitest from "@effect/vitest";\nimport { effect as test } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\nVitest.it.effect("delays", () => Effect.delay(Effect.void, "10 millis"));\ntest.skip("times out", () => Effect.timeout(Effect.never, "10 millis"));\nexport const answer = Effect.runPromise(Effect.succeed(1));\n`,
+    "packages/core/src/shared.test.ts": `import { it } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\nconst pause = Effect.sleep("10 millis");\nit.effect("waits", () => pause);\nit("runs", () => Effect.runPromise(pause));\n`,
+  });
+  expect(check()).toEqual([
+    realTime("packages/core/src/shared.test.ts", "uses Effect.runPromise and Effect.sleep"),
+  ]);
+});
+
 const writeDeclaration = (text: string) => {
   const root = mkdtempSync(join(tmpdir(), "check-test-tiers-"));
   roots.push(root);

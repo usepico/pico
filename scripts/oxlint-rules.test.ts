@@ -11,7 +11,7 @@ afterEach(() => {
 });
 
 // Runs oxlint with the repo's .oxlintrc.json over the given files and returns one
-// "<file>:<line> <restricted name> <rule>" line per problem.
+// "<file>:<line> [<restricted name>] <rule>" line per problem, ordered by file and line.
 const lint = (files: Record<string, string>): readonly string[] => {
   const root = mkdtempSync(join(tmpdir(), "oxlint-rules-"));
   roots.push(root);
@@ -27,12 +27,24 @@ const lint = (files: Record<string, string>): readonly string[] => {
     .toString()
     .split("\n")
     .flatMap((line) => {
-      const match = /^(.+?):(\d+):\d+: '([^']+)'.*\[\w+\/(.+)\]$/u.exec(line);
-      return match === null ? [] : [`${match[1]}:${match[2]} ${match[3]} ${match[4]}`];
-    });
+      const match = /^(.+?):(\d+):\d+: (?:'([^']+)' )?.*\[\w+\/(.+)\]$/u.exec(line);
+      if (match === null) return [];
+      const [, file = "", row = "", name, rule = ""] = match;
+      return [
+        {
+          file,
+          row: Number(row),
+          text: `${file}:${row} ${name === undefined ? "" : `${name} `}${rule}`,
+        },
+      ];
+    })
+    .toSorted(
+      (a, b) => a.file.localeCompare(b.file) || a.row - b.row || a.text.localeCompare(b.text),
+    )
+    .map(({ text }) => text);
 };
 
-it("bans module mocks, spies and assertions that a function was called", () => {
+it("bans module mocks, spies and assertions that a function was called, under any name for vi", () => {
   expect(
     lint({
       "src/loop.test.ts": `import { expect, it, vi } from "vitest";
@@ -50,21 +62,35 @@ it("runs", () => {
   expect(fake.mock.calls).toEqual([[1]]);
 });
 `,
+      "src/alias.test.ts": `import { vi as vitest } from "vitest";
+import * as V from "vitest";
+vitest.mock("./loop.ts");
+V.vi.mock("./loop.ts");
+V.vi.spyOn(console, "log");
+export const { doMock, mock } = vitest;
+export const fake = { mock: "a field that only shares the name" };
+`,
     }),
   ).toEqual([
-    "src/loop.test.ts:2 vi.mock eslint(no-restricted-properties)",
-    "src/loop.test.ts:3 vi.doMock eslint(no-restricted-properties)",
-    "src/loop.test.ts:6 vi.spyOn eslint(no-restricted-properties)",
+    "src/alias.test.ts:3 mock eslint(no-restricted-properties)",
+    "src/alias.test.ts:4 mock eslint(no-restricted-properties)",
+    "src/alias.test.ts:5 spyOn eslint(no-restricted-properties)",
+    "src/alias.test.ts:6 doMock eslint(no-restricted-properties)",
+    "src/alias.test.ts:6 mock eslint(no-restricted-properties)",
+    "src/loop.test.ts:2 mock eslint(no-restricted-properties)",
+    "src/loop.test.ts:3 doMock eslint(no-restricted-properties)",
+    "src/loop.test.ts:6 spyOn eslint(no-restricted-properties)",
     "src/loop.test.ts:7 toHaveBeenCalled eslint(no-restricted-properties)",
     "src/loop.test.ts:8 toHaveBeenCalledWith eslint(no-restricted-properties)",
     "src/loop.test.ts:9 toHaveBeenCalledTimes eslint(no-restricted-properties)",
     "src/loop.test.ts:10 toHaveBeenNthCalledWith eslint(no-restricted-properties)",
     "src/loop.test.ts:11 toHaveBeenLastCalledWith eslint(no-restricted-properties)",
     "src/loop.test.ts:12 toBeCalled eslint(no-restricted-properties)",
+    "src/loop.test.ts:13 mock eslint(no-restricted-properties)",
   ]);
 }, 30_000);
 
-it("bans the effect barrel and area barrels, and passes one namespace per module", () => {
+it("bans the effect barrel and area barrels, imported or required, and passes one namespace per module", () => {
   expect(
     lint({
       "src/store.ts": `import { Effect } from "effect";
@@ -74,6 +100,8 @@ import * as Schema from "effect/Schema";
 export * from "effect/reactivity";
 export const late = () => import("effect");
 export const all = [Effect, Sql, SqlClient, Schema];
+export const required = require("effect");
+export const area = require("effect/sql");
 `,
     }),
   ).toEqual([
@@ -81,5 +109,7 @@ export const all = [Effect, Sql, SqlClient, Schema];
     "src/store.ts:2 effect/sql eslint(no-restricted-imports)",
     "src/store.ts:5 effect/reactivity eslint(no-restricted-imports)",
     "src/store.ts:6 effect eslint(no-restricted-imports)",
+    "src/store.ts:8 typescript(no-require-imports)",
+    "src/store.ts:9 typescript(no-require-imports)",
   ]);
 }, 30_000);

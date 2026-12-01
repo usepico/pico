@@ -23,6 +23,7 @@
       }
     ],
     "typescript/no-non-null-assertion": "error",
+    "typescript/no-require-imports": "error",
     "eslint/no-restricted-imports": [
       "error",
       {
@@ -43,17 +44,14 @@
     "eslint/no-restricted-properties": [
       "error",
       {
-        "object": "vi",
         "property": "mock",
-        "message": "Test through the public entry with real code or a fake, not a mocked module (docs/design.md section 21)."
+        "message": "Test through the public entry with real code or a fake, and assert state and output, not a mocked module or a fake's recorded calls (docs/design.md section 21)."
       },
       {
-        "object": "vi",
         "property": "doMock",
         "message": "Test through the public entry with real code or a fake, not a mocked module (docs/design.md section 21)."
       },
       {
-        "object": "vi",
         "property": "spyOn",
         "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
       },

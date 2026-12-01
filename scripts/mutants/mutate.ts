@@ -20,10 +20,10 @@ export default [
     },
   },
   {
-    id: "a catcher whose file is gone passes",
+    id: "overlapping matches count once",
     file: "scripts/mutate-runner.ts",
-    find: "if (!exists(catcherPath(mutant.catcher)))",
-    replace: "if (false)",
+    find: "at = text.indexOf(find, at + 1)",
+    replace: "at = text.indexOf(find, at + find.length)",
     catcher: {
       test: "scripts/mutate.test.ts",
       title: "reports a find that matches no text or two texts as stale",
@@ -44,17 +44,14 @@ export default [
   {
     id: "a tree with changes is not refused",
     file: "scripts/mutate-runner.ts",
-    find: `  if (changes.length > 0)
-    return { kind: "dirty"`,
-    replace: `  if (false)
-    return { kind: "dirty"`,
+    find: '  if (changes.length > 0) return { kind: "dirty", files: statusLines(changes) };\n',
+    replace: "",
     catcher: { test: "scripts/mutate.test.ts", title: "refuses a tree with changes" },
   },
   {
     id: "a failing baseline is ignored",
     file: "scripts/mutate-runner.ts",
-    find: `  if (failures.length > 0) return { kind: "baseline", failures };
-`,
+    find: '  if (failures.length > 0) return { kind: "baseline", failures };\n',
     replace: "",
     catcher: {
       test: "scripts/mutate.test.ts",
@@ -64,8 +61,8 @@ export default [
   {
     id: "a catcher that matches no test passes the baseline",
     file: "scripts/mutate-runner.ts",
-    find: 'if (verdict.kind !== "passed") failures.push',
-    replace: 'if (verdict.kind === "failed" || verdict.kind === "broken") failures.push',
+    find: 'if (verdict.kind === "passed") passed++;',
+    replace: 'if (verdict.kind === "passed" || verdict.kind === "empty") passed++;',
     catcher: {
       test: "scripts/mutate.test.ts",
       title: "stops before any mutant when a catcher matches no test",
@@ -74,13 +71,56 @@ export default [
   {
     id: "mutated files stay mutated",
     file: "scripts/mutate-runner.ts",
-    find: `      for (const [file, text] of plan.originals) workspace.write(file, text);
-`,
+    find: "    files.write(file, original);\n",
     replace: "",
     catcher: {
       test: "scripts/mutate.test.ts",
       title: "records a mutant its catcher fails on as caught",
     },
+  },
+  {
+    id: "a file that changed while its mutant ran is restored anyway",
+    file: "scripts/mutate-runner.ts",
+    find: "if (files.read(file) !== mutated) return [file];",
+    replace: "if (false) return [file];",
+    catcher: {
+      test: "scripts/mutate.test.ts",
+      title: "leaves a mutated file that changed while its mutant ran as found",
+    },
+  },
+  {
+    id: "the tree is not checked before each mutant",
+    file: "scripts/mutate-runner.ts",
+    find: '      if (changed.length > 0) return { kind: "interfered", files: statusLines(changed), results };\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate.test.ts",
+      title: "never overwrites an edit made while the baseline runs",
+    },
+  },
+  {
+    id: "the tree is not checked after the last mutant",
+    file: "scripts/mutate-runner.ts",
+    find: '  if (after.length > 0) return { kind: "interfered", files: statusLines(after), results };\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate.test.ts",
+      title: "stops when another file changes while the last mutant runs",
+    },
+  },
+  {
+    id: "the baseline prints no time",
+    file: "scripts/mutate-runner.ts",
+    find: "catchers pass, ${seconds(began)}",
+    replace: "catchers pass",
+    catcher: { test: "scripts/mutate.test.ts", title: "prints the time of each area's baseline" },
+  },
+  {
+    id: "the run prints no total",
+    file: "scripts/mutate-runner.ts",
+    find: "  workspace.log(`total: ${mutants.length} mutants, ${seconds(started)}`);\n",
+    replace: "",
+    catcher: { test: "scripts/mutate.test.ts", title: "prints the time of each area's baseline" },
   },
   {
     id: "a survivor exits 0",

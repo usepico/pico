@@ -1,16 +1,19 @@
 import * as Schema from "effect/Schema";
+import {
+  baselineKey,
+  CatalogCatcher,
+  type Catcher,
+  catcherProblems,
+  type Files,
+  fromCatalog,
+  type Verdict,
+} from "./mutate-catchers.ts";
 
 const Edit = Schema.Struct({
   file: Schema.optionalKey(Schema.NonEmptyString),
   find: Schema.NonEmptyString,
   replace: Schema.String,
 });
-
-const Catcher = Schema.Union([
-  Schema.Struct({ test: Schema.NonEmptyString, title: Schema.NonEmptyString }),
-  Schema.Struct({ typecheck: Schema.NonEmptyString }),
-]);
-export type Catcher = typeof Catcher.Type;
 
 const Catalog = Schema.Array(
   Schema.Struct({
@@ -19,7 +22,7 @@ const Catalog = Schema.Array(
     find: Schema.NonEmptyString,
     replace: Schema.String,
     also: Schema.optionalKey(Schema.Array(Edit)),
-    catcher: Catcher,
+    catcher: CatalogCatcher,
   }),
 );
 const decode = Schema.decodeUnknownSync(Catalog, { onExcessProperty: "error" });
@@ -40,29 +43,13 @@ export const decodeCatalog = (area: string, catalog: unknown): ReadonlyArray<Mut
     area,
     id,
     edits: [{ file, find, replace }, ...also.map((edit) => ({ ...edit, file: edit.file ?? file }))],
-    catcher,
+    catcher: fromCatalog(catcher),
   }));
 
-const catcherPath = (catcher: Catcher): string =>
-  "test" in catcher ? catcher.test : catcher.typecheck;
-
-export const describeCatcher = (catcher: Catcher): string =>
-  "test" in catcher
-    ? `${catcher.test} -t "${catcher.title}"`
-    : `typecheck errors in ${catcher.typecheck}`;
-
-export type Verdict =
-  | { readonly kind: "passed" }
-  | { readonly kind: "failed"; readonly detail: string }
-  | { readonly kind: "empty" }
-  | { readonly kind: "broken"; readonly detail: string };
-
-export interface Workspace {
+export interface Workspace extends Files {
   readonly changes: () => Promise<
     ReadonlyArray<{ readonly status: string; readonly path: string }>
   >;
-  readonly read: (file: string) => string | undefined;
-  readonly exists: (path: string) => boolean;
   readonly write: (file: string, text: string) => void;
   readonly run: (catcher: Catcher) => Promise<Verdict>;
   readonly log: (line: string) => void;
@@ -70,6 +57,8 @@ export interface Workspace {
 }
 
 export type Outcome = "caught" | "survived" | "error";
+
+type Results = ReadonlyArray<{ readonly mutant: Mutant; readonly outcome: Outcome }>;
 
 export type Report =
   | { readonly kind: "dirty"; readonly files: ReadonlyArray<string> }
@@ -80,36 +69,35 @@ export type Report =
       readonly failures: ReadonlyArray<{ readonly catcher: string; readonly verdict: Verdict }>;
     }
   | {
-      readonly kind: "ran";
-      readonly results: ReadonlyArray<{ readonly mutant: Mutant; readonly outcome: Outcome }>;
-    };
+      readonly kind: "interfered";
+      readonly files: ReadonlyArray<string>;
+      readonly results: Results;
+    }
+  | { readonly kind: "ran"; readonly results: Results };
 
-const occurrences = (text: string, find: string): number => text.split(find).length - 1;
+const occurrences = (text: string, find: string): number => {
+  let count = 0;
+  for (let at = text.indexOf(find); at !== -1; at = text.indexOf(find, at + 1)) count++;
+  return count;
+};
 
 const firstLine = (text: string): string => text.split("\n")[0] ?? "";
 
-interface Plan {
-  readonly originals: ReadonlyMap<string, string>;
-  readonly mutated: ReadonlyMap<string, string>;
-}
-
-type Files = Pick<Workspace, "read" | "exists">;
+export type Applied = Map<string, { readonly original: string; readonly mutated: string }>;
 
 const plan = (
   mutant: Mutant,
   { read, exists }: Files,
-): { readonly plan?: Plan; readonly problems: ReadonlyArray<string> } => {
-  const originals = new Map<string, string>();
-  const mutated = new Map<string, string>();
+): { readonly applied?: Applied; readonly problems: ReadonlyArray<string> } => {
+  const applied: Applied = new Map();
   const problems: string[] = [];
   for (const { file, find, replace } of mutant.edits) {
-    const original = originals.get(file) ?? read(file);
+    const original = applied.get(file)?.original ?? read(file);
     if (original === undefined) {
       problems.push(`${mutant.id}: ${file} does not exist`);
       continue;
     }
-    originals.set(file, original);
-    const current = mutated.get(file) ?? original;
+    const current = applied.get(file)?.mutated ?? original;
     const found = occurrences(original, find);
     if (found !== 1 || occurrences(current, find) !== 1)
       problems.push(
@@ -118,33 +106,44 @@ const plan = (
     else if (find === replace) problems.push(`${mutant.id}: replace equals find in ${file}`);
     else {
       const at = current.indexOf(find);
-      mutated.set(file, current.slice(0, at) + replace + current.slice(at + find.length));
+      applied.set(file, {
+        original,
+        mutated: current.slice(0, at) + replace + current.slice(at + find.length),
+      });
     }
   }
-  if (!exists(catcherPath(mutant.catcher)))
-    problems.push(`${mutant.id}: the catcher's ${catcherPath(mutant.catcher)} does not exist`);
-  return problems.length > 0 ? { problems } : { plan: { originals, mutated }, problems };
-};
-
-const plans = (mutants: ReadonlyArray<Mutant>, files: Files) => {
-  const ids = new Set<string>();
-  const problems: string[] = [];
-  const planned: { readonly mutant: Mutant; readonly plan: Plan }[] = [];
-  for (const mutant of mutants) {
-    if (ids.has(mutant.id)) problems.push(`${mutant.id}: two mutants have this id`);
-    ids.add(mutant.id);
-    const result = plan(mutant, files);
-    problems.push(...result.problems);
-    if (result.plan !== undefined) planned.push({ mutant, plan: result.plan });
-  }
-  return { planned, problems };
+  problems.push(
+    ...catcherProblems(mutant.catcher, { read, exists }).map(
+      (problem) => `${mutant.id}: ${problem}`,
+    ),
+  );
+  return problems.length > 0 ? { problems } : { applied, problems };
 };
 
 export const check = (mutants: ReadonlyArray<Mutant>, files: Files): Report => {
-  const { problems } = plans(mutants, files);
+  const ids = new Set<string>();
+  const problems: string[] = [];
+  for (const mutant of mutants) {
+    if (ids.has(mutant.id)) problems.push(`${mutant.id}: two mutants have this id`);
+    ids.add(mutant.id);
+    problems.push(...plan(mutant, files).problems);
+  }
   return problems.length > 0
     ? { kind: "stale", problems }
     : { kind: "checked", mutants: mutants.length };
+};
+
+export const restore = (
+  applied: Applied,
+  files: Pick<Workspace, "read" | "write">,
+): ReadonlyArray<string> => {
+  const left = [...applied].flatMap(([file, { original, mutated }]) => {
+    if (files.read(file) !== mutated) return [file];
+    files.write(file, original);
+    return [];
+  });
+  applied.clear();
+  return left;
 };
 
 const outcomeOf = (verdict: Verdict): Outcome =>
@@ -157,57 +156,80 @@ const detailOf = (verdict: Verdict): string =>
       ? "the title pattern matched no test"
       : "every test passed";
 
+const statusLines = (changes: Awaited<ReturnType<Workspace["changes"]>>) =>
+  changes.map(({ status, path }) => `${status} ${path}`);
+
 export const run = async (
   mutants: ReadonlyArray<Mutant>,
   workspace: Workspace,
+  applied: Applied = new Map(),
 ): Promise<Report> => {
+  const started = workspace.now();
+  const seconds = (since: number) => `${((workspace.now() - since) / 1000).toFixed(1)}s`;
   const changes = await workspace.changes();
-  if (changes.length > 0)
-    return { kind: "dirty", files: changes.map(({ status, path }) => `${status} ${path}`) };
-  const { planned, problems } = plans(mutants, workspace);
-  if (problems.length > 0) return { kind: "stale", problems };
+  if (changes.length > 0) return { kind: "dirty", files: statusLines(changes) };
+  const checked = check(mutants, workspace);
+  if (checked.kind === "stale") return checked;
+  const areas = Map.groupBy(mutants, (mutant) => mutant.area);
 
-  const catchers = new Map(mutants.map(({ catcher }) => [describeCatcher(catcher), catcher]));
   const failures: { readonly catcher: string; readonly verdict: Verdict }[] = [];
-  for (const [label, catcher] of catchers) {
-    const verdict = await workspace.run(catcher);
-    if (verdict.kind !== "passed") failures.push({ catcher: label, verdict });
+  for (const [area, ofArea] of areas) {
+    const began = workspace.now();
+    const catchers = new Map(ofArea.map(({ catcher }) => [baselineKey(catcher), catcher]));
+    let passed = 0;
+    for (const [label, catcher] of catchers) {
+      const verdict = await workspace.run(catcher);
+      if (verdict.kind === "passed") passed++;
+      else failures.push({ catcher: label, verdict });
+    }
+    workspace.log(
+      `baseline ${area}: ${passed} of ${catchers.size} catchers pass, ${seconds(began)}`,
+    );
   }
-  workspace.log(`baseline: ${catchers.size - failures.length} of ${catchers.size} catchers pass`);
   if (failures.length > 0) return { kind: "baseline", failures };
 
   const results: { readonly mutant: Mutant; readonly outcome: Outcome }[] = [];
-  let area: { readonly name: string; readonly start: number } | undefined;
-  const closeArea = () => {
-    if (area === undefined) return;
-    const { name, start } = area;
-    const ofArea = results.filter(({ mutant }) => mutant.area === name);
+  for (const [area, ofArea] of areas) {
+    const began = workspace.now();
+    for (const mutant of ofArea) {
+      const changed = await workspace.changes();
+      if (changed.length > 0) return { kind: "interfered", files: statusLines(changed), results };
+      const planned = plan(mutant, workspace);
+      if (planned.applied === undefined) return { kind: "stale", problems: planned.problems };
+      let verdict: Verdict;
+      let left: ReadonlyArray<string>;
+      try {
+        for (const [file, edit] of planned.applied) {
+          applied.set(file, edit);
+          workspace.write(file, edit.mutated);
+        }
+        verdict = await workspace.run(mutant.catcher);
+      } finally {
+        left = restore(applied, workspace);
+      }
+      if (left.length > 0)
+        return {
+          kind: "interfered",
+          files: left.map(
+            (file) => `${file} changed while its mutant ran; mutate left it as found`,
+          ),
+          results,
+        };
+      const outcome = outcomeOf(verdict);
+      results.push({ mutant, outcome });
+      workspace.log(
+        `${outcome.padEnd(9)}${mutant.id}  (${firstLine(detailOf(verdict)).slice(0, 160)})`,
+      );
+    }
     const count = (outcome: Outcome) =>
-      ofArea.filter((result) => result.outcome === outcome).length;
-    const seconds = ((workspace.now() - start) / 1000).toFixed(1);
+      results.filter((result) => result.mutant.area === area && result.outcome === outcome).length;
     workspace.log(
-      `${name}: ${ofArea.length} mutants, ${count("caught")} caught, ${count("survived")} survived, ${count("error")} errors, ${seconds}s`,
-    );
-  };
-  for (const { mutant, plan } of planned) {
-    if (area?.name !== mutant.area) {
-      closeArea();
-      area = { name: mutant.area, start: workspace.now() };
-    }
-    let verdict: Verdict;
-    try {
-      for (const [file, text] of plan.mutated) workspace.write(file, text);
-      verdict = await workspace.run(mutant.catcher);
-    } finally {
-      for (const [file, text] of plan.originals) workspace.write(file, text);
-    }
-    const outcome = outcomeOf(verdict);
-    results.push({ mutant, outcome });
-    workspace.log(
-      `${outcome.padEnd(9)}${mutant.id}  (${firstLine(detailOf(verdict)).slice(0, 160)})`,
+      `${area}: ${ofArea.length} mutants, ${count("caught")} caught, ${count("survived")} survived, ${count("error")} errors, ${seconds(began)}`,
     );
   }
-  closeArea();
+  const after = await workspace.changes();
+  if (after.length > 0) return { kind: "interfered", files: statusLines(after), results };
+  workspace.log(`total: ${mutants.length} mutants, ${seconds(started)}`);
   return { kind: "ran", results };
 };
 
@@ -233,6 +255,11 @@ export const render = (report: Report): ReadonlyArray<string> => {
           ({ catcher, verdict }) =>
             `  ${catcher}: ${verdict.kind}: ${firstLine(detailOf(verdict))}`,
         ),
+      ];
+    case "interfered":
+      return [
+        `mutate: the working tree changed during the run, so it stopped after ${report.results.length} mutants and proves nothing. It restored only the files that still held its own mutant. Check each file, then rerun:`,
+        ...report.files.map((file) => `  ${file}`),
       ];
     case "ran": {
       const missed = report.results.filter(({ outcome }) => outcome !== "caught");

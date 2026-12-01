@@ -1,17 +1,17 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import * as Schema from "effect/Schema";
+import { type Catcher, typecheckVerdict, type Verdict, vitestVerdict } from "./mutate-catchers.ts";
 import {
-  type Catcher,
+  type Applied,
   check,
   decodeCatalog,
   exitCode,
   type Mutant,
   type Report,
   render,
+  restore,
   run,
-  type Verdict,
   type Workspace,
 } from "./mutate-runner.ts";
 
@@ -40,25 +40,6 @@ const loadCatalogs = async (): Promise<ReadonlyMap<string, ReadonlyArray<Mutant>
   return areas;
 };
 
-const VitestReport = Schema.Struct({
-  numPassedTests: Schema.Int,
-  testResults: Schema.Array(
-    Schema.Struct({
-      message: Schema.optionalKey(Schema.String),
-      assertionResults: Schema.Array(
-        Schema.Struct({
-          fullName: Schema.String,
-          status: Schema.String,
-          failureMessages: Schema.Array(Schema.String),
-        }),
-      ),
-    }),
-  ),
-});
-const decodeVitestReport = Schema.decodeUnknownSync(Schema.fromJsonString(VitestReport));
-
-const typecheckError = /^(.+?)\(\d+,\d+\): error TS\d+: .*$/gmu;
-
 let current: Bun.Subprocess | undefined;
 
 const spawn = async (command: ReadonlyArray<string>) => {
@@ -84,7 +65,7 @@ const runVitest = async (
 ): Promise<Verdict> => {
   const outputFile = join(dir, "vitest.json");
   rmSync(outputFile, { force: true });
-  const { output } = await spawn([
+  const { output, code } = await spawn([
     "bun",
     "run",
     "test:all",
@@ -93,44 +74,23 @@ const runVitest = async (
     catcher.title,
     "--maxWorkers=1",
     "--reporter=json",
-    `--outputFile=${outputFile}`,
+    "--reporter=dot",
+    `--outputFile.json=${outputFile}`,
   ]);
-  if (!existsSync(outputFile)) return { kind: "broken", detail: output.trim().slice(-300) };
-  const report = decodeVitestReport(readFileSync(outputFile, "utf8"));
-  const failed = report.testResults.flatMap((file) =>
-    file.assertionResults.filter((test) => test.status === "failed"),
-  );
-  const [first] = failed;
-  if (first !== undefined)
-    return {
-      kind: "failed",
-      detail: `${failed.length} failed: ${first.fullName}: ${first.failureMessages[0] ?? ""}`,
-    };
-  const broken = report.testResults.find((file) => (file.message ?? "") !== "");
-  if (broken !== undefined) return { kind: "broken", detail: broken.message ?? "" };
-  return report.numPassedTests === 0 ? { kind: "empty" } : { kind: "passed" };
+  const json = existsSync(outputFile) ? readFileSync(outputFile, "utf8") : undefined;
+  return vitestVerdict({ code, json, output });
 };
 
-const runTypecheck = async (path: string): Promise<Verdict> => {
-  const { output, code } = await spawn(["bun", "run", "typecheck"]);
-  const errors = [...output.matchAll(typecheckError)];
-  const inside = errors.filter(([, file = ""]) => file === path || file.startsWith(`${path}/`));
-  const [first] = inside;
-  if (first !== undefined)
-    return { kind: "failed", detail: `${inside.length} errors in ${path}: ${first[0]}` };
-  if (code === 0) return { kind: "passed" };
-  return { kind: "broken", detail: errors[0]?.[0] ?? output.trim().slice(-300) };
-};
-
-const files: Pick<Workspace, "read" | "exists"> = {
+const files: Pick<Workspace, "read" | "exists" | "write"> = {
   read: (file) => {
     const path = join(root, file);
     return existsSync(path) && statSync(path).isFile() ? readFileSync(path, "utf8") : undefined;
   },
   exists: (path) => existsSync(join(root, path)),
+  write: (file, text) => writeFileSync(join(root, file), text),
 };
 
-const workspace = (scratch: string, touched: Map<string, string>): Workspace => ({
+const workspace = (scratch: string): Workspace => ({
   ...files,
   changes: async () => {
     const { output, code } = await spawn(["git", "status", "--porcelain", "--untracked-files=all"]);
@@ -140,13 +100,10 @@ const workspace = (scratch: string, touched: Map<string, string>): Workspace => 
       .filter((line) => line !== "")
       .map((line) => ({ status: line.slice(0, 2), path: line.slice(3) }));
   },
-  write: (file, text) => {
-    const path = join(root, file);
-    if (!touched.has(path)) touched.set(path, readFileSync(path, "utf8"));
-    writeFileSync(path, text);
-  },
-  run: (catcher: Catcher) =>
-    "test" in catcher ? runVitest(catcher, scratch) : runTypecheck(catcher.typecheck),
+  run: async (catcher: Catcher) =>
+    "test" in catcher
+      ? runVitest(catcher, scratch)
+      : typecheckVerdict(catcher, await spawn(["bun", "run", "typecheck"]), files.read),
   log: (line) => console.log(line),
   now: () => performance.now(),
 });
@@ -187,17 +144,21 @@ if (import.meta.main) {
   };
   if (options.check) print(check(mutants, files));
   const scratch = mkdtempSync(join(tmpdir(), "pico-mutate-"));
-  const touched = new Map<string, string>();
-  const restore = (signal: NodeJS.Signals) => {
+  const applied: Applied = new Map();
+  const stop = (signal: NodeJS.Signals) => {
     current?.kill();
-    for (const [path, text] of touched) writeFileSync(path, text);
+    const left = restore(applied, files);
     rmSync(scratch, { recursive: true, force: true });
-    console.error(`mutate: stopped by ${signal}; restored every mutated file`);
+    console.error(
+      left.length === 0
+        ? `mutate: stopped by ${signal}; restored every mutated file`
+        : `mutate: stopped by ${signal}; ${left.join(", ")} changed while its mutant ran, so mutate left it as found`,
+    );
     process.exit(1);
   };
-  process.on("SIGINT", restore);
-  process.on("SIGTERM", restore);
-  const report = await run(mutants, workspace(scratch, touched));
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  const report = await run(mutants, workspace(scratch), applied);
   rmSync(scratch, { recursive: true, force: true });
   print(report);
 }

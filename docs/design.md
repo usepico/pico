@@ -1052,8 +1052,12 @@ plugin 能用的 session 接口：
 
 ```ts
 declare const Sessions: {
-  create(input: { id: SessionId; parent?: SessionId; cwd: string }): Effect<void>;
-  send(session: SessionId, input: { id: InputId; text: string }): Effect<Seq>; // the core fills `from`
+  create(input: {
+    id: SessionId;
+    parent?: SessionId;
+    cwd: string;
+  }): Effect<void, SessionExists | ParentNotFound>;
+  send(session: SessionId, input: { id: InputId; text: string }): Effect<Seq, SessionNotFound>; // the core fills `from`
   interrupt(session: SessionId): Effect<void>;
   delete(session: SessionId): Effect<void>; // the session, its children, and their entries
   exists(session: SessionId): Effect<boolean>;

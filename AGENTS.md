@@ -46,6 +46,8 @@ Otherwise, propose the wording in your reply.
   that import only `plugin-api` (such as `@pico/sqlite`), and other plugins' `/api` entries. It
   lists each plugin whose actions it calls in `requires`.
 - `apps/*`: processes and screens. Apps reach features through actions.
+- `crates/supervisor`: a standalone Rust program that starts, stops, and restarts the daemon. It
+  imports no pico package.
 
 A plugin's own terms and rules live in its `AGENTS.md`. Read it before you change that plugin.
 
@@ -91,10 +93,10 @@ profile live in each plugin's `AGENTS.md`.
 - **Run**: the loop one wake starts. It calls the model, runs the actions the model asks for, and
   repeats until the model replies without action calls or the run is interrupted.
 - **Entry**: one row of the transcript in `pico.db`, keyed by a global `seq`.
-- **Context**: an OpenSession's complete state in memory, ready for the model provider. The core
+- **Context**: a CachedSession's complete state in memory, ready for the model provider. The core
   and plugins build it from the entries, one at a time.
-- **OpenSession**: a session the core holds in memory with its Context. It opens on use and
-  closes after 5 idle minutes. A user looking at a session in the UI is viewing it, not opening it.
+- **CachedSession**: a session the core caches in memory with its Context. It loads on use and is
+  evicted after 5 idle minutes. Eviction never interrupts a run and loses no data.
 - **Core**: the loop, actions, hooks, and the transcript.
 - **Host**: assembles plugins, config, and models into a running pico.
 - **Plugin**: a package of actions, hook handlers, settings, and UI.

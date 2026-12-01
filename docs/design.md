@@ -33,9 +33,11 @@ pico 是一个跑在你自己机器上的、可扩展的 agent harness。pico �
   - protocol: daemon 和客户端之间的线上协议
 - plugins/*: 所有功能
 - apps
-  - daemon: 进程、传输、relay、鉴权、重启
+  - daemon: 进程、传输、relay、鉴权
   - desktop / mobile: 外壳
   - cli: pico-agent 命令，pico 是它的别名
+- crates
+  - supervisor: 启动、停止、重启 daemon
 ```
 
 各层能 import 什么：
@@ -47,13 +49,14 @@ pico 是一个跑在你自己机器上的、可扩展的 agent harness。pico �
 - **`sqlite`**：只依赖 `plugin-api`。它打开 plugin 数据目录里的 SQLite 文件，处理 pragma 和 migration，每个写事务提交后让这个 plugin 的 key 失效（第 16 节）。用别的存储的 plugin 不用它。
 - **plugin**：在 pico 的包里，只 import `@pico/plugin-api`、`@pico/sqlite` 这类只依赖 `plugin-api` 的辅助包，以及其他 plugin 的 `/api` 入口。
 - **`apps/*`**：依赖 `host` 和 `protocol`。客户端通过 action 使用功能。
+- **`crates/supervisor`**：独立的 Rust 程序，不依赖任何 pico 包。cli 和 `pico/daemon` plugin 通过它的控制 socket 使用它（第 15 节）。
 
 ### core 只负责四件事
 
-1. **循环**：打开 session，建出 Context，调用模型，执行模型要的 action。
+1. **循环**：载入 session，建出 Context，调用模型，执行模型要的 action。
 2. **action**：注册和调用 action，决定模型能调用哪些。
 3. **hook**：按顺序运行 handler，handler 失败时跳过它。
-4. **transcript**：把 session 和 entry 写进 `pico.db`，崩溃后恢复 run。
+4. **transcript**：把 session 和 entry 写进 `pico.db`，崩溃或重启后恢复 run。
 
 core 不知道 space、profile、标题、归档、图片、页面、job 和模型选择，也不读任何 config。
 
@@ -65,7 +68,7 @@ core 不知道 space、profile、标题、归档、图片、页面、job 和模�
 - chat 的同步形状（turn、侧边栏、已读位置）：chat plugin。
 - Profile：session plugin，暂定（第 23 节）。
 - markdown：display plugin。
-- restart：daemon。
+- restart：supervisor 和 `pico/daemon` plugin。
 - Presentation：删掉，由 plugin 提供的 action 详情组件代替（见第 19 节）。
 
 拆完以后删掉 `packages/contracts`。
@@ -83,7 +86,8 @@ core 不知道 space、profile、标题、归档、图片、页面、job 和模�
 - **全库搜索**：search plugin。
 - **历史和数据的回收**：plugin。
 - **config（`pico.toml`）**：host。
-- **重启**：daemon。
+- **daemon 进程的启动、停止和重启**：supervisor。`pico/daemon` plugin 把重启交给模型和 UI。
+- **按规则拦下调用**：guard plugin。
 
 core 只拥有 `pico.db` 里的两张表：`sessions` 和 `entries`。
 
@@ -99,8 +103,8 @@ core 只拥有 `pico.db` 里的两张表：`sessions` 和 `entries`。
 - **Input**：唤醒 session 的那条 entry。它记录是哪个 plugin 发的，core 不解读它。
 - **Run**：session 被唤醒一次所跑的循环。它调用模型，执行模型要的 action，再调用模型，直到模型给出不带 action 调用的回复，或者 run 被中断。
 - **Entry**：`pico.db` 里 transcript 的一行，用全库递增的 `seq` 标识。
-- **Context**：一个 OpenSession 在内存里的完整状态，可以直接交给模型 provider。core 和 plugin 从 entry 一条条建出它。
-- **OpenSession**：core 在内存里保留的 session，里面有它的 Context。用到时打开，空闲 5 分钟后关闭。用户在界面上看一个 session 叫“查看”，不叫“打开”。
+- **Context**：一个 CachedSession 在内存里的完整状态，可以直接交给模型 provider。core 和 plugin 从 entry 一条条建出它。
+- **CachedSession**：core 缓存在内存里的 session，里面有它的 Context。用到时载入，空闲 5 分钟后逐出。逐出不中断 run，也不丢数据。
 - **Core**：循环、action、hook 和 transcript。
 - **Host**：把 plugin、config 和模型组装成一个运行中的 pico。
 - **Plugin**：一组 action、hook handler、设置和 UI。
@@ -228,7 +232,7 @@ seq   kind           data
 - **model-result** 是 provider 返回的原始结果。它先写进 `pico.db`，plugin 才看得到它，所以 plugin 改不了磁盘上的内容。
   - 失败的模型调用也是一条 entry（`Error`）。
   - `model` 记下是哪个模型给的这个结果。provider 回放历史时要用到它：思考数据由 provider 签名，绑定在模型上。
-  - `seen` 是这次调用发出请求时，这个 session 最后 apply 的 entry 的 seq（`OpenSession.lastSeq`），由 core 记下。模型生成期间到达的 input，seq 比 `seen` 大、比这条回复小，模型没有看到它。apply 时把它排到这条回复和它的结果后面（第 8 节）。
+  - `seen` 是这次调用发出请求时，这个 session 最后 apply 的 entry 的 seq（`CachedSession.lastSeq`），由 core 记下。模型生成期间到达的 input，seq 比 `seen` 大、比这条回复小，模型没有看到它。apply 时把它排到这条回复和它的结果后面（第 8 节）。
   - `native` 放 provider 回放时要用的不透明数据，比如 OpenAI 加密的推理内容。
   - `usage` 只有 provider 给的 4 个数：没命中 cache 的输入、输出、cache 读、cache 写。provider 没给的数写 0。费用由 provider plugin 自己算、自己存。
 - **action-result** 只存结构化的 `outcome`。给模型看的文字，在 apply 时由 action 的 `render` 生成（第 8 节）。
@@ -237,7 +241,7 @@ seq   kind           data
 - **正在跑的调用没有 entry。** model-result 里有一个 call、还没有对应的 action-result，就说明它还在跑，或者 daemon 在它跑的时候崩溃了。界面上的“正在跑”是实时预览。
 - **resume**：daemon 重启后接着跑一个没结束的 run 之前，先追加这一条。它不开始新的 run，所以 run-start 和 run-end 一一对应。
 - **run-end** 是一个 union：`Done` 不带错误，只有 `Failed` 带错误。单个 action 失败记在它的 action-result 里，run 照样可以是 `Done`。
-- **不存的东西**：系统提示、action 列表、plugin 数据。它们在打开 session 时由 plugin 重新算出来，或者存在 plugin 自己的库里。
+- **不存的东西**：系统提示、action 列表、plugin 数据。它们在载入 session 时由 plugin 重新算出来，或者存在 plugin 自己的库里。
 
 ## 7. plugin 自己的库
 
@@ -288,7 +292,7 @@ interface Context {
   readonly system: ReadonlyArray<{ key: string; text: string }>;
   readonly actions: ReadonlyArray<ActionSpec>;
   readonly messages: ReadonlyArray<Message>;
-  readonly state: { readonly [plugin: PluginId]: unknown }; // plugin memory for this open; never sent
+  readonly state: { readonly [plugin: PluginId]: unknown }; // plugin memory for this load; never sent
 }
 
 type ActionSpec = {
@@ -408,7 +412,7 @@ S1 在写出 seq 1016 的那次模型调用之前，Context 是这样：
 
 ```mermaid
 flowchart TD
-  G[用到 session] --> O{已打开?}
+  G[用到 session] --> O{已载入?}
   O -->|否| R[读出全部 entry]
   R --> I[各 plugin context.init]
   I --> F[逐条 apply]
@@ -419,8 +423,8 @@ flowchart TD
   E --> C
 ```
 
-- **打开**：从 `pico.db` 读出这个 session 的全部 entry。先建一个空的 Context：`session` 来自 `sessions` 表，`actions` 是注册表里 `expose` 不是 `never` 的全部 action，按名字排序。然后按 hook 顺序跑每个 plugin 的 `context.init`，再按 seq 顺序对每条 entry 做一次 apply，记下最后 apply 的 seq（`lastSeq`）。
-- **追加**：只写进 `pico.db`，然后通知这个 OpenSession。OpenSession 按 seq 从 `pico.db` 读出 `lastSeq` 之后的 entry，逐条 apply。所以 apply 的顺序一定是提交的顺序；打开期间提交的 entry，打开结束后也会补上。追加的调用方可以等到自己那一条 apply 完再返回。
+- **载入**：从 `pico.db` 读出这个 session 的全部 entry。先建一个空的 Context：`session` 来自 `sessions` 表，`actions` 是注册表里 `expose` 不是 `never` 的全部 action，按名字排序。然后按 hook 顺序跑每个 plugin 的 `context.init`，再按 seq 顺序对每条 entry 做一次 apply，记下最后 apply 的 seq（`lastSeq`）。
+- **追加**：只写进 `pico.db`，然后通知这个 CachedSession。CachedSession 按 seq 从 `pico.db` 读出 `lastSeq` 之后的 entry，逐条 apply。所以 apply 的顺序一定是提交的顺序；载入期间提交的 entry，载入结束后也会补上。追加的调用方可以等到自己那一条 apply 完再返回。
 - **apply**：core 先把这条 entry 转换成消息，然后按 hook 顺序跑每个 plugin 的 `context.entry`。每个 plugin 拿到前一个 plugin 改完的 Context。
 
 ```ts
@@ -429,7 +433,7 @@ const apply = (context: Context, entry: Entry) =>
     hook.entry(ctx, entry).pipe(keepOnFailure(ctx)),
   );
 
-const open = (row: SessionRow, entries: ReadonlyArray<Entry>) =>
+const load = (row: SessionRow, entries: ReadonlyArray<Entry>) =>
   Effect.reduce(hooks, Context.empty(row, registry), (ctx, hook) =>
     hook.init(ctx).pipe(keepOnFailure(ctx)),
   ).pipe(Effect.flatMap((ctx) => Effect.reduce(entries, ctx, apply)));
@@ -441,7 +445,7 @@ core 自己的转换：
 - **model-result 的 `Reply`**：变成一条 assistant 消息。seq 比它的 `seen` 大的 user 消息是模型生成期间到达的，模型没看到它们，所以挪到这条回复和它的全部结果后面。
 - **model-result 的 `Error`**：不产生消息。
 - **action-result 的 `Direct`**：变成一条 result 消息。
-  - 成功时，文字来自 action 的 `render(output)`。没有 `render`、定义它的 plugin 已关闭、或者旧的 output 按新 schema 解码失败时，用 output 的 JSON。
+  - 成功时，文字来自 action 的 `render(output)`。没有 `render`、定义它的 plugin 没有启用、或者旧的 output 按新 schema 解码失败时，用 output 的 JSON。
   - 失败时，文字是 `code: message`。
 - **action-result 的 `Nested`、run-start、resume、run-end**：不产生消息。
 
@@ -462,10 +466,10 @@ core 自己的转换：
 
 规则：
 
-- **同一次打开里，重放和实时追加的结果必须相同。** 两条路走的是同一个 apply。只有当时才知道的信息，要存进 entry（比如 `seen`）或 plugin 自己的库（比如 agent-fold 的快照）。这条保证以 handler 都成功为前提：一个 handler 这次失败、下次打开时成功，两次的 Context 就不同。这只影响 prompt cache 和模型以后看到的内容，transcript 不变。
-- **context hook 可以写自己的库，但每条数据只写一次。** 用正在 apply 的 entry 做键：没有这一行，就算出来写进去；有，就直接读。比如 compaction 在 apply 一条 `Overflow` 时生成摘要，以这条的 seq 为键存下，以后每次打开都读出同一份摘要。
-- **context hook 不能往 `pico.db` 追加 entry。** 追加的 entry 又会被 apply，重新打开时还会再追加一次。plugin 想让 session 继续工作，就在 hook 之外调用 `Sessions.send`。
-- **打开时可以刷新的内容，从文件读；必须和当时一致的内容，存在 plugin 的库里。** `AGENTS.md` 和 skills 每次打开都读最新的文件。INDEX.md 快照和压缩摘要存在 plugin 的库里。
+- **同一次载入里，重放和实时追加的结果必须相同。** 两条路走的是同一个 apply。只有当时才知道的信息，要存进 entry（比如 `seen`）或 plugin 自己的库（比如 agent-fold 的快照）。这条保证以 handler 都成功为前提：一个 handler 这次失败、下次载入时成功，两次的 Context 就不同。这只影响 prompt cache 和模型以后看到的内容，transcript 不变。
+- **context hook 可以写自己的库，但每条数据只写一次。** 用正在 apply 的 entry 做键：没有这一行，就算出来写进去；有，就直接读。比如 compaction 在 apply 一条 `Overflow` 时生成摘要，以这条的 seq 为键存下，以后每次载入都读出同一份摘要。
+- **context hook 不能往 `pico.db` 追加 entry。** 追加的 entry 又会被 apply，重新载入时还会再追加一次。plugin 想让 session 继续工作，就在 hook 之外调用 `Sessions.send`。
+- **载入时可以刷新的内容，从文件读；必须和当时一致的内容，存在 plugin 的库里。** `AGENTS.md` 和 skills 每次载入都读最新的文件。INDEX.md 快照和压缩摘要存在 plugin 的库里。
 - **Context 是完整的。** provider plugin 只把它翻译成请求格式，不再读任何库或文件。
 
 ## 9. 循环
@@ -488,8 +492,8 @@ flowchart TD
 const run = (id: SessionId) =>
   Effect.gen(function* () {
     while (true) {
-      // The session is held open only for the model call and the append of its result.
-      const step = yield* Sessions.withOpen(id, (s) =>
+      // The session is held only for the model call and the append of its result.
+      const step = yield* SessionCache.use(id, (s) =>
         Effect.gen(function* () {
           if (s.stalls >= 5) return { _tag: "Stalled" } as const;
           if (s.context.model === undefined) return { _tag: "NoModel" } as const;
@@ -534,7 +538,7 @@ const run = (id: SessionId) =>
 ```
 
 - `changed` 表示 apply 这条 entry 时，有 plugin 改了 `model`、`system`、`actions` 或 `messages`。core 只看对象是不是同一个，不做深比较。
-- `seen` 由 core 在发出请求前记下（`OpenSession.lastSeq`），不靠 provider 填。
+- `seen` 由 core 在发出请求前记下（`CachedSession.lastSeq`），不靠 provider 填。
 - `end` 是 run 结束的唯一出口。它先给最后一条 `Reply` 里还没有结果的调用各补一条 `interrupted` 结果，再写 run-end，然后看有没有等着的 input。所以任何一条结束的路，都不会留下没有结果的调用。
 
 规则：
@@ -561,21 +565,41 @@ core 只有 3 个 hook：
 
 ```ts
 interface ContextHook {
-  readonly init: (context: Context) => Effect<Context>; // once per open, in hook order
-  readonly entry: (context: Context, entry: Entry) => Effect<Context>; // once per entry per open
+  readonly init: (context: Context) => Effect<Context>; // once per load, in hook order
+  readonly entry: (context: Context, entry: Entry) => Effect<Context>; // once per entry per load
 }
 
 interface HandlerOptions {
   readonly before?: ReadonlyArray<PluginId> | "*";
   readonly after?: ReadonlyArray<PluginId> | "*";
-  readonly timeout?: Duration; // default: the core's hook timeout
+  readonly timeout?: Duration; // this handler's own timeout; default: the core's hook timeout
 }
 
-interface ActionCallFilter {
-  readonly actions?: ReadonlyArray<string>; // names or patterns: "bash", "automation_*", "*"
-  readonly by?: ReadonlyArray<Caller["_tag"]>;
-  readonly root?: ReadonlyArray<Caller["_tag"]>;
+// What an action.call rule is tested against: the call, the action's owner and kind,
+// and the input as earlier handlers left it.
+interface CallFacts {
+  readonly action: ActionName;
+  readonly plugin: PluginId;
+  readonly kind: "query" | "command";
+  readonly by: Caller;
+  readonly root: Caller;
+  readonly parent?: CallId;
+  readonly session?: SessionId;
+  readonly input: Json;
 }
+
+// weir's rule language with `_tag`, tested against CallFacts
+type Pointer = string; // JSON Pointer (RFC 6901), such as "/input/command"
+type Rule =
+  | { _tag: "And"; rules: ReadonlyArray<Rule> }
+  | { _tag: "Or"; rules: ReadonlyArray<Rule> }
+  | { _tag: "Not"; rule: Rule }
+  | { _tag: "Eq"; target: Pointer; is: string | number | boolean | null }
+  | { _tag: "Regex"; target: Pointer; regex: string; flags?: string }
+  | { _tag: "Exists"; target: Pointer }
+  | { _tag: "Some"; target: Pointer; rule: Rule } // some element of the array at target matches
+  | { _tag: "Every"; target: Pointer; rule: Rule };
+
 type ActionCallHandler = (call: Call, input: Json) => Effect<Decision>;
 type Decision =
   | { _tag: "Continue"; input: Json } // run the action once with this input
@@ -584,22 +608,21 @@ type Decision =
 declare const Hooks: {
   context(hook: ContextHook, options?: HandlerOptions): Effect<void>;
   actionCall: {
-    on(
-      filter: ActionCallFilter,
-      handler: ActionCallHandler,
-      options?: HandlerOptions,
-    ): Effect<void>;
+    // the handler runs only for calls the rule matches
+    on(rule: Rule, handler: ActionCallHandler, options?: HandlerOptions): Effect<void>;
   };
+  // runs a plugin-defined hook; only the plugin that defines it calls this
+  run<A>(hook: HookDef<A>, value: A, options?: CallOptions): Effect<A>; // CallOptions: section 11
 };
 ```
 
-- **`context.init`**：每次打开 session 时跑一次。plugin 在这里写自己的 system 段落、过滤 action、设置模型、初始化自己的 state。用到它的 plugin 有 base、display、instructions（git 根目录到 cwd 的 `AGENTS.md`）、skills、workspace、action-discovery（deferred action 的目录）、agent-fold（规则）、session（按 profile 过滤 action）和 models（设置 `context.model`）。
-- **`context.entry`**：每次打开时每条 entry 跑一次，之后每追加一条也跑一次。plugin 在这里改消息。用到它的 plugin 有 image、instructions（子目录的 `AGENTS.md`）、agent-fold、compaction、request-repair 和斜杠命令。
-- **`action.call`**：每次调用 action 之前跑，不管调用方是谁。用到它的 plugin 有权限检查和修复参数。
+- **`context.init`**：每次载入 session 时跑一次。plugin 在这里写自己的 system 段落、过滤 action、设置模型、初始化自己的 state。用到它的 plugin 有 base、display、instructions（git 根目录到 cwd 的 `AGENTS.md`）、skills、workspace、action-discovery（deferred action 的目录）、agent-fold（规则）、session（按 profile 过滤 action）和 models（设置 `context.model`）。
+- **`context.entry`**：每次载入时每条 entry 跑一次，之后每追加一条也跑一次。plugin 在这里改消息。用到它的 plugin 有 image、instructions（子目录的 `AGENTS.md`）、agent-fold、compaction、request-repair 和斜杠命令。
+- **`action.call`**：每次调用 action 之前跑，不管调用方是谁。用到它的 plugin 有 guard（按规则拦下调用）和修复参数。
 
 ### 例子
 
-instructions：打开时读 git 根目录到 cwd 的 `AGENTS.md`，放进 system；某条结果第一次碰到一个带 `AGENTS.md` 的子目录时，把它附在这条结果后面。
+instructions：载入时读 git 根目录到 cwd 的 `AGENTS.md`，放进 system；某条结果第一次碰到一个带 `AGENTS.md` 的子目录时，把它附在这条结果后面。
 
 ```ts
 const Docs = State.of(
@@ -704,7 +727,7 @@ const foldLastRun = (messages: ReadonlyArray<Message>, index: Seq): ReadonlyArra
 - 只在 run-start 时做事。这时上一个 run 已经结束，正在跑的 run 不受影响。其他 kind 的 entry 不用处理。
 - 上一个 run 以最终回复结束，才折叠。run 被中断或失败时保留全部内容，否则模型会忘记它做到一半的事。
 - context 里只留最新的一份 INDEX.md 快照。
-- `snapshotAt` 第一次 apply 某条 run-start 时读 INDEX.md，以这条的 seq 为键写进自己的库；以后每次打开都读同一行，所以字节不变。run-start 写进去以后、快照写进去之前崩溃，快照就是下一次打开时的 INDEX.md，比 run 开始时晚一点，这可以接受。
+- `snapshotAt` 第一次 apply 某条 run-start 时读 INDEX.md，以这条的 seq 为键写进自己的库；以后每次载入都读同一行，所以字节不变。run-start 写进去以后、快照写进去之前崩溃，快照就是下一次载入时的 INDEX.md，比 run 开始时晚一点，这可以接受。
 - `{ after: "*" }` 让它排在所有 handler 后面，它看到的是其他 plugin 都改完的消息。
 
 compaction：遇到 `Overflow` 时压缩一次，只留下最近的消息。
@@ -745,13 +768,13 @@ const summaryAt = (ctx: Context, seq: Seq) =>
   });
 ```
 
-- `summaryAt`、`keepFrom` 是 compaction 自己的函数。`summaryAt` 做的是“每条数据只写一次”：第一次 apply 这条 `Overflow` 时调用模型生成摘要，以这条的 seq 为键存进自己的库；以后每次打开都读出同一行，不再调用模型。
+- `summaryAt`、`keepFrom` 是 compaction 自己的函数。`summaryAt` 做的是“每条数据只写一次”：第一次 apply 这条 `Overflow` 时调用模型生成摘要，以这条的 seq 为键存进自己的库；以后每次载入都读出同一行，不再调用模型。
 - 按位置切，不按 seq 切：模型生成期间到达的 user 消息被挪到了后面，它的 seq 比前面的消息小。重放时这条 entry 之前的 Context 和当时一样，所以同一个 seq 找到的位置也一样。
 - 生成摘要要调用模型，所以 compaction 在 `requires` 里写 `pico/models`，handler 也声明了更长的超时。
 - apply 改了消息，循环看到 `changed`，马上重试（第 9 节）。
-- compaction 的库丢了，下次打开会重新生成摘要。这是它自己的数据，由它负责。
+- compaction 的库丢了，下次载入会重新生成摘要。这是它自己的数据，由它负责。
 
-models：打开时从自己的库读出这个 session 选的模型。换模型时，`models_select` 写进自己的库，再调用 `Sessions.close([id])`，下次打开就用新的模型。
+models：载入时从自己的库读出这个 session 选的模型。换模型时，`models_select` 写进自己的库，再调用 `Sessions.evict([id])`，下次载入就用新的模型。
 
 ```ts
 Hooks.context({
@@ -760,33 +783,66 @@ Hooks.context({
 });
 ```
 
-权限检查：
+guard：按设置里的规则拦下调用。每条规则注册一个 `action.call` handler，规则匹配就返回 `Block`。
 
 ```ts
-Hooks.actionCall.on({ actions: ["bash"], root: ["Model"] }, (_call, input) =>
-  Effect.succeed(
-    dangerous(input)
-      ? Decision.block("refusing rm -rf outside the workspace")
-      : Decision.continue(input),
-  ),
-);
+// plugins/guard/src/index.ts; api.ts holds Guard = Plugin.api("pico/guard", {})
+export default Plugin.define(Guard, {
+  settings: Schema.Struct({
+    rules: Schema.Array(Schema.Struct({ match: Rule, message: Schema.String })),
+  }),
+  setup: ({ rules }) =>
+    Effect.forEach(rules, ({ match, message }) =>
+      Hooks.actionCall.on(match, () => Effect.succeed(Decision.block(message))),
+    ),
+});
 ```
+
+规则写在 `pico.toml` 里，写法和 weir 的 config 一样：
+
+```toml
+[[plugins."pico/guard".rules]]
+message = "Open a PR through shipyard instead of running git push."
+match = { _tag = "And", rules = [
+  { _tag = "Eq", target = "/action", is = "bash" },
+  { _tag = "Eq", target = "/root/_tag", is = "Model" },
+  { _tag = "Regex", target = "/input/command", regex = "\\bgit\\s+push\\b" },
+] }
+
+[[plugins."pico/guard".rules]]
+message = "Ask the user to change automations."
+match = { _tag = "And", rules = [
+  { _tag = "Regex", target = "/action", regex = "^automation_" },
+  { _tag = "Eq", target = "/kind", is = "command" },
+  { _tag = "Eq", target = "/by/_tag", is = "Model" },
+] }
+```
+
+- 第一条拦下模型发起的 `git push`。`root` 是调用链最外层的发起方，所以模型在 repl 里调用 bash 也会被拦下。
+- 第二条只拦名字由模型选定的 automation command（`by` 是 `Model`）。模型调用 `shipyard_test` 时，shipyard 再调用 `automation_run`，`by` 是 `Plugin`（shipyard），不受影响；你在面板上点暂停，`by` 是 `Client`，也不受影响。
+- 这类规则是工作流上的约定，不是安全边界：模型换一种写法就能绕过正则。
 
 `State.of`、`System.put`、`Messages.set`、`Messages.has` 都是 plugin-api 里的普通辅助函数，core 本身没有这些概念。`State.of` 带一个初始值，这个 plugin 还没写过 state 时 `get` 返回它。
 
 ### 规则
 
 - **context hook 返回一个新的 Context。** 返回同一个对象表示没改。plugin 可以改任何部分：system、action 列表、消息、模型和自己的 state。core 只检查一件事：模型要调用的 action 必须在发出这次请求的 Context 的 `context.actions` 里，也在注册表里，input 用注册表里的 schema 校验。
-- **state**：一次打开期间，plugin 在两条 entry 之间要记住的东西，放在 `context.state[plugin id]` 里。provider 不会发送它。
+- **state**：一次载入期间，plugin 在两条 entry 之间要记住的东西，放在 `context.state[plugin id]` 里。provider 不会发送它。
 - **prompt cache 是 plugin 的责任。** core 只保证：同样的 plugin 加上同样的 entry，建出同样的 Context。handler 按确定的顺序跑，`context.actions` 初始按名字排序。plugin 改了 system 或前面的消息，cache 会从改动处开始失效，这由写 plugin 的人负责。每条 `Reply` 的 `usage.cacheRead` 可以用来算命中率。
 - **`action.call` 第一个 `Block` 生效**，后面的 handler 不再运行。handler 拿到的总是 input，不是决定。所有 handler 跑完，结果仍是 `Continue` 时，core 才执行 action，并且只执行一次。`Block` 变成一条 code 为 `denied` 的 `Failure`。
-- **action 名字用字符串指定。** `actions` 里每一项是一个名字或一个模式，`*` 匹配任意字符，比如 `bash`、`automation_*`、`*`。任意一项匹配就算匹配。这样 plugin 可以指定它没有 import 的 action。列表里有不存在的名字不报错，因为那个 plugin 可能没开。注册表变化时，core 为每个 action 算好要跑的 handler，调用时不再逐个匹配。
-- **失败和超时**：超时也算失败。每个 handler 都有超时，默认是 core 的常数 10 秒；注册时可以用 `timeout` 声明自己的，比如要调用模型的 compaction。
+- **`action.call` 用规则选调用。** 规则是 plugin-api 里的 `Rule`，一个 tagged union，写法沿用 weir：`target` 是指向 `CallFacts` 的 JSON Pointer，比如 `/action`、`/by/_tag`、`/input/command`。
+  - 每次调用时，core 按 handler 的顺序逐个匹配。匹配用的是前面的 handler 改过之后的 input。
+  - 规则按名字指定 action，所以 plugin 可以指定它没有 import 的 action。名字不存在不报错，因为那个 plugin 可能没开。
+  - 写错的规则在解码时就被拒绝，比如坏掉的正则、不是 JSON Pointer 的 target、不认识的 `_tag`。写在 `pico.toml` 里的规则，启动时就报错。
+- **失败和超时**：超时也算失败。每个 handler 都有超时。
+  - core 的 3 个 hook 由 core 调用，不带 options：用 handler 注册时声明的 `timeout`，比如要调用模型的 compaction；没声明就用 core 的常数 10 秒。
+  - plugin 自己定义的 hook 由定义它的 plugin 用 `Hooks.run` 调用。调用方在 options 里给的 `timeout` 作用于每个 handler，优先于 handler 自己声明的。
   - context hook 失败：丢掉这个 handler 的改动，用它之前的 Context 继续，记一条日志。
-  - `action.call` handler 失败：当作 `Continue(当前 input)`，记一条日志。所以一个崩掉的权限 plugin 会放行调用，这是 plugin 的责任。
-  - handler 被重载中断，不算失败。重载先中断所有 run 和要替换的 plugin 正在处理的调用（第 13 节），handler 跟着它正在决定的那次调用一起中断，结果是 `interrupted`。所以重载不会让权限检查放行调用。
+  - `action.call` handler 失败：当作 `Continue(当前 input)`，记一条日志。所以一个崩掉的 guard 会放行调用，这是 plugin 的责任。
+  - handler 被关机打断，不算失败。它跟着正在决定的那次调用一起停下。启动后这次调用按第 13 节恢复：能重放的重新走一遍 `action.call`，不能重放的得到 `interrupted`。所以重启不会让 guard 放行调用。
+  - 等人工确认的 handler 不能靠超时兜底，因为超时会被当成 `Continue`，等于放行。它在自己的等待里用 `Effect.timeout`，到点返回 `Block`，并且注册时声明比这段等待更长的 `timeout`。
   - hook 失败不写进 transcript。
-- **plugin 可以定义自己的 hook**，名字是 `<name>.<hook>`，排序和失败的规则相同。
+- **plugin 可以定义自己的 hook**，名字是 `<name>.<hook>`，由定义它的 plugin 用 `Hooks.run` 调用。排序和失败的规则相同。
 
 ### 排序
 
@@ -906,7 +962,7 @@ core 把结果统一成 `Outcome`（第 6 节）。每种 `code` 各有一个来
 - **`failed`**：handler 自己失败（`ActionFailed`），或者崩了。handler 只能产生这一种 code，其他几种都来自 core 或 hook。
 - **`invalid`**：action 名字不存在、没有提供给模型、input 不合 schema，或者缺 session。
 - **`denied`**：`action.call` 的 handler 返回 `Block`，比如权限检查。
-- **`interrupted`**：调用被中断，比如 run 被中断、plugin 重载，或者崩溃恢复时补写。
+- **`interrupted`**：调用被中断，比如 run 被中断，或者 daemon 崩溃、重启后恢复时补写。
 - **`timeout`**：调用超过了它的超时。
 
 ### 怎么执行一次调用
@@ -926,7 +982,12 @@ flowchart TD
 ```
 
 ```ts
-const invoke = (call: Call, input: Json, offered?: ReadonlyArray<ActionSpec>): Effect<Outcome> =>
+const invoke = (
+  call: Call,
+  input: Json,
+  offered?: ReadonlyArray<ActionSpec>,
+  options?: CallOptions,
+): Effect<Outcome> =>
   Effect.gen(function* () {
     const action = registry.get(call.action);
     if (action === undefined) return failure("invalid", `unknown action ${call.action}`);
@@ -938,10 +999,10 @@ const invoke = (call: Call, input: Json, offered?: ReadonlyArray<ActionSpec>): E
     if (decision._tag === "Block") return failure("denied", decision.message);
     return yield* decode(action.input, decision.input).pipe(
       // bad input: invalid
-      Effect.flatMap(
-        (decoded) =>
-          action.run(decoded, call).pipe(failAfter("timeout", action.timeoutOf(decoded))), // exactly once
-      ),
+      Effect.flatMap((decoded) => {
+        const timeout = timeoutOf(options, action.timeout, decoded, Duration.minutes(10));
+        return action.run(decoded, call).pipe(failAfter("timeout", timeout)); // exactly once
+      }),
       Effect.flatMap(encode(action.output)),
       Effect.map((output): Outcome => ({ _tag: "Success", output })),
       Effect.catch(toFailure), // ActionFailed or a defect: "failed"; a defect also logs
@@ -955,15 +1016,33 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
 
 - **模型**：`Reply` 里的一个 call。core 执行后追加一条 `Direct` 结果。
 - **repl 和 `action_run`**：声明了 `delegates: true` 的 action 拿到 `Delegate`，可以按名字调用：`Delegate.call("read", { path })`，返回 `{ outcome, text }`。名字是模型写的，所以 `by` 是 `Model`，结果作为 `Nested` 追加，`parent` 是外层的调用。
-- **plugin**：`Actions.call(Job.actions.cancel, { id })`，带类型，返回 output 或者 `ActionFailed`。对方 plugin 必须在 `requires` 里。不写进 transcript。
+- **plugin**：`Actions.call(Job.actions.cancel, { id }, { session })`，带类型，返回 output 或者 `ActionFailed`。action 声明了 `session: true` 时，类型要求调用方给 `session`。对方 plugin 必须在 `requires` 里。不写进 transcript。
 - **客户端**：RPC 的 `call` 和 `subscribe`（第 16 节），`by` 是 `Client`。不写进 transcript。
+
+调用方可以带一个 `CallOptions`。以后要加的选项也放进它，第一个候选是离线待发队列的幂等键（第 23 节）：
+
+```ts
+interface CallOptions {
+  readonly timeout?: Duration; // wins over the callee's own timeout and the core default
+}
+
+Actions.call(Job.actions.wait, { seconds: 3600 }, { session, timeout: Duration.hours(1) });
+Delegate.call("bash", { command: "bun test" }, { timeout: Duration.minutes(20) });
+rpc.call("automation_run", { id }, { timeout: Duration.hours(2) });
+
+// one precedence rule for actions and hook handlers alike
+const timeoutOf = (options, declared, input, fallback) =>
+  options?.timeout ?? (typeof declared === "function" ? declared(input) : declared) ?? fallback;
+```
 
 规则：
 
 - **两种 action**：query 可以订阅、结果可以缓存、崩溃后可以重放。command 只能 `call`，只有声明了 `replaySafe` 才在崩溃后重放。
 - **分页读取**：`after`、`limit` 是 plugin 自己定义的 input 字段，core 不知道游标。带 `limit` 的分页 query 结果有上限，可以交给模型。
 - **多余的字段默认拒收**，调用得到 `invalid`。
-- **超时**：每次调用都有超时，默认是 core 的常数 10 分钟，action 可以在定义里用 `timeout` 声明自己的。plugin 之间的调用和客户端的调用也一样。超时后 core 中断这次执行，结果是 `timeout`，消息告诉模型它可能生效了，也可能没有。
+- **超时**：每次调用都有超时，按一条顺序取：调用方在 `CallOptions` 里给的；没给就用 action 自己声明的；都没有就用 core 的常数 10 分钟。
+  - 模型发起的调用没有 options，用 action 自己声明的。想让模型控制超时，action 就把它做成一个 input 字段，比如 `job_wait` 的 `seconds`。
+  - 超时后 core 中断这次执行，结果是 `timeout`，消息告诉模型它可能生效了，也可能没有。
 - **`expose`**：
   - `eager`：provider 把它作为 tool 定义发给模型。
   - `deferred`：action-discovery 把它列进 system，模型通过 `action_run` 调用。
@@ -973,15 +1052,14 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
 - **调用链**：plugin 自己的 `action.call` handler 不处理它自己发起的调用。plugin 之间互相调用的深度上限是 16。父调用返回以后还在跑的后台工作没有 `parent`，`root` 是发起它的 plugin。
 - **`render` 只返回文字。** 要给模型看图片的 action（read、web fetch、浏览器截图）用 `call.id` 调用 `image_attach`，image plugin 在 apply 这条结果时把图片放进 result 消息。
 
-## 12. OpenSession
+## 12. CachedSession
 
 ```ts
-// core private; the value in RcMap<SessionId, OpenSession>
-interface OpenSession {
+// core private: SessionCache is an RcMap<SessionId, CachedSession>
+interface CachedSession {
   context: Context;
   lastSeq: Seq; // newest entry applied; after a commit, entries above it are read from pico.db and applied in order
   stalls: number; // resume and Error entries since the last progress
-  readonly hooks: ReadonlyArray<ContextHook>; // fixed for this open
 }
 ```
 
@@ -994,25 +1072,25 @@ declare const Sessions: {
   interrupt(session: SessionId): Effect<void>;
   delete(session: SessionId): Effect<void>; // the session, its children, and their entries
   exists(session: SessionId): Effect<boolean>;
-  listOpen(): Effect<ReadonlyArray<{ id: SessionId; lastUsed: number }>>;
-  close(ids: ReadonlyArray<SessionId>): Effect<void>; // drops them from memory; a running run keeps going
+  cached(): Effect<ReadonlyArray<{ id: SessionId; lastUsed: number }>>;
+  evict(ids: ReadonlyArray<SessionId>): Effect<void>; // drops them from memory; a running run keeps going
 };
 ```
 
 规则：
 
-- **OpenSession 放在一个 `RcMap` 里。**
+- **CachedSession 放在 `SessionCache` 里**，它是一个 `RcMap`。里面的东西都能从 `pico.db` 和 plugin 的库重新算出来，丢掉不会丢数据。
 - **只在模型调用期间持有。** 从调用模型到追加它的结果，core 持有这个 session，然后释放。空闲计时从释放时开始，所以它就是“距上一次模型调用的时间”。
-- **空闲 5 分钟后关闭。** 5 分钟是 core 里的常数，不做成 config。它和实测的 cache 时长一致：距上次调用不到 5 分钟，cache 命中率是 99.8%；5 到 10 分钟只有 4.9%（实测，Copilot）。
-- **关闭以后，下次用到时重新打开**，读到最新的文件。这时 provider 的 cache 通常也已经冷了。
-- **plugin 重载时先中断所有 run，再关闭全部 session**（第 13 节）。下次打开用的就是新的这组 plugin。
-- **plugin 可以关闭指定的 session**，比如换了模型、写了压缩摘要，或者想让 session 马上读到刚改的 `AGENTS.md`。
-- **关闭只是从内存里移走，不中断 run。** 正在调用模型的，这次调用用旧的 Context 跑完，结果照常写进 `pico.db`，但不再 apply 到已经关闭的 OpenSession。下一次调用模型时，core 发现 session 不在 map 里，就重新打开，从 `pico.db` 建出 Context（包括刚写进去的结果），run 接着往下走。
-- **客户端读 transcript 不会打开 session。** 它们通过 `Transcript` 直接读 `pico.db`（第 17 节）。
-- **没有内存上限。** `RcMap` 的 `capacity` 满了以后会让新的打开失败，而不是关闭旧的，所以不用它。旧库里，5 分钟内调用过模型的 session 峰值是 25 个（实测）。以后内存成了问题，再由 plugin 通过 `Sessions.close` 管理。
-- 打开很快：旧库最大的 32 MB session 读出并解析约 65 毫秒（实测）。
+- **空闲 5 分钟后逐出。** 5 分钟是 core 里的常数，不做成 config。它和实测的 cache 时长一致：距上次调用不到 5 分钟，cache 命中率是 99.8%；5 到 10 分钟只有 4.9%（实测，Copilot）。
+- **逐出以后，下次用到时重新载入**，读到最新的文件。这时 provider 的 cache 通常也已经冷了。
+- **daemon 重启时内存清空**，相当于全部逐出。一个 daemon 进程里的 plugin 不变（第 15 节），所以 CachedSession 不用记下载入时用了哪些 hook。
+- **plugin 可以逐出指定的 session**，比如换了模型、写了压缩摘要，或者想让 session 马上读到刚改的 `AGENTS.md`。
+- **逐出只是从内存里移走，不中断 run。** 正在调用模型的，这次调用用旧的 Context 跑完，结果照常写进 `pico.db`，但不再 apply 到已经逐出的 CachedSession。下一次调用模型时，core 发现 session 不在 `SessionCache` 里，就重新载入，从 `pico.db` 建出 Context（包括刚写进去的结果），run 接着往下走。
+- **客户端读 transcript 不会载入 session。** 它们通过 `Transcript` 直接读 `pico.db`（第 17 节）。
+- **没有内存上限。** `RcMap` 的 `capacity` 满了以后会让新的载入失败，而不是逐出旧的，所以不用它。旧库里，5 分钟内调用过模型的 session 峰值是 25 个（实测）。以后内存成了问题，再由 plugin 通过 `Sessions.evict` 管理。
+- 载入很快：旧库最大的 32 MB session 读出并解析约 65 毫秒（实测）。
 
-## 13. 失败、并发、崩溃恢复、中断
+## 13. 失败、并发、恢复、中断和关机
 
 **hook 失败**：见第 10 节。
 
@@ -1020,9 +1098,9 @@ declare const Sessions: {
 
 - 一个 session 同一时间只有一个 run。什么时候开始和结束 run，见第 9 节。
 - hook 不能等待一个 run 结束，否则会死锁。想开始新的工作，就在 hook 之外调用 `Sessions.send`。
-- 对一个 OpenSession 的追加，由它按 seq 从 `pico.db` 补 apply（第 8 节）。
+- 对一个 CachedSession 的追加，由它按 seq 从 `pico.db` 补 apply（第 8 节）。
 
-**崩溃恢复**：持久的只有 `pico.db` 和 plugin 的库，内存里的都可以重建。S1 的 seq 1013 到 1015 就是一次恢复：
+**崩溃和重启后的恢复**：持久的只有 `pico.db` 和 plugin 的库，内存里的都可以重建。重启走同一条路（见下面的“关机”）。S1 的 seq 1013 到 1015 就是一次恢复：
 
 ```text
 1013  model-result   {"_tag":"Reply",…,"content":[{"type":"call","id":"c3","action":"bash",…}]}
@@ -1047,19 +1125,11 @@ declare const Sessions: {
 - **stop 是 plugin 的操作**：它中断 run，再调用 job plugin 和 session plugin 的 action，取消 job、停掉子 session。core 只看到中断。
 - **删除 session**：`Sessions.delete` 先中断这个 session 和它所有子 session 的 run，再在一个事务里删掉它们的行和 entry。之后对它们的 `send` 失败。plugin 数据怎么处理，见第 17 节。
 
-**plugin 重载**（换代码、开关 plugin，或者 `config_set`、`config_apply` 改了设置）先中断所有 run，再替换 plugin：
+**关机**：daemon 收到 supervisor 的 SIGTERM 时，停掉所有 fiber，不写任何 entry，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
 
-1. 中断所有 session 的 run，和上面的中断一样：给没有结果的调用补 `interrupted`，追加 `run-end` `Interrupted`。被中断的 run 不会自动重新开始，中断前到达的 input 也不会让它重新开始（第 9 节）。
-2. 中断要替换的 plugin 正在处理的其他调用，比如客户端和其他 plugin 发起的调用，结果是 `interrupted`。
-3. 关闭全部 OpenSession。
-4. 关闭要替换的 plugin 的 Scope。换代码时，从 `require.cache` 删掉这个 plugin 所有的本地模块（key 是真实路径），再重新 import。
-5. 启动新实例。
-
-- 重载期间到达的 input 照常写进 `pico.db`，重载完成后再开始 run。
-- 先中断所有 run，规则最简单：不用判断哪个 run 用到了被替换的 plugin，重载以后也不会有用旧 plugin 跑了一半的 run。代价是改一个设置也会中断所有正在进行的 session，所以界面在重载前提示会中断哪些 session。没有任何变化的 `config_apply` 不重载，也不中断。
-- job 不是 run。job plugin 没被替换时，它的 job 继续跑，结束时的报告照常唤醒 session，开始一个新的 run。
-
-在 Bun 1.4.4 上实测过：1000 次重载释放了 999 个旧实例，`?v=n` 的做法每次都泄漏。这不是 Bun 公开承诺的行为，升级 Bun 时要重新验证。
+- 从 action 的 handler 返回，到它的结果写进 `pico.db`，这一段不可中断。已经跑完的调用不会因为关机丢掉结果。
+- 正在进行的模型调用直接放弃，启动后重新调用。文件没变时，重建出的 Context 字节相同，5 分钟内 prompt cache 照样能命中（推测，由字节确定推出）。
+- 后台进程随 daemon 一起结束。怎么报告这些 job，由 job plugin 决定。
 
 ## 14. 依赖
 
@@ -1068,24 +1138,63 @@ declare const Sessions: {
 - 可选的依赖写在 manifest 的 `optional` 里，用 `Actions.find(def)` 调用，对方没开时返回 None。对方关掉，不会连带关掉自己。
 - 监听别的 plugin 定义的 hook，只需要 import 它的 `/api`，不算依赖。对方被关掉，这个 hook 就不再触发。
 - 调用时仍然用 schema 校验 input 和 output。
-- 启用哪些 plugin，由 config 一次算出来：哪些开着，哪些关着、为什么关（比如“需要 X”）。和当前状态比较后，只替换有变化的 plugin。关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
+- 启用哪些 plugin，由 config 在启动时一次算出来：哪些开着，哪些关着、为什么关（比如“需要 X”“设置不合 schema”）。一个 daemon 进程里这组 plugin 不变。关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
 
-## 15. Config 和热重载
+## 15. 进程、重启和 config
+
+```mermaid
+flowchart TD
+  L[登录项] --> S[supervisor]
+  C[pico daemon 命令] -->|控制 socket| S
+  S -->|启动, SIGTERM| D[daemon]
+  D -->|pico/daemon plugin| S
+  M[模型 / UI] -->|daemon_restart| D
+```
+
+### 进程
+
+- **supervisor 管 daemon 进程。** 它是 `crates/supervisor` 里的 Rust 程序，登录时由登录项启动：macOS 用 LaunchAgent，Linux 用 systemd，Windows 用计划任务。
+- **daemon 永远跑在 supervisor 下**，开发时也一样，所以只有一种运行方式。开发和测试时，用一个临时的 pico home 另起一个 supervisor。
+- **控制 socket** 只监听本机，请求要带 token。它提供 `start`、`stop`、`restart`、`status`。重启就是 supervisor 先发 SIGTERM，等 daemon 退出，再启动它。
+- **崩溃循环**：5 分钟内崩溃 3 次，supervisor 判定为崩溃循环，重启前的等待从 1 秒逐步加到 60 秒。这沿用旧版 supervisor 的策略。
+- **两个客户端**，都走控制 socket：
+  - `pico daemon start|stop|restart|status`：cli 直接连 supervisor，不经过 daemon，所以 daemon 卡住或没起来时也能用。
+  - `pico/daemon` plugin：提供 `daemon_status`（query）、`daemon_restart`（command，不可重放）和 `daemon_stop`（`expose: never`，模型看不到）。模型停掉 daemon 以后，没有东西能再把它启动起来。`start` 不是 action，因为那时 daemon 不在。
+
+### 重启
+
+- **改动只在重启后生效**：改 `pico.toml`、开关 plugin、换 plugin 代码、升级 pico。没有热重载。一个 daemon 进程里的 plugin 从启动到退出不变，注册表、hook 顺序、`action.call` 的规则都只在启动时算一次。
+- **重启就是关机加启动。** 关机不写 entry，启动走第 13 节的恢复：可以重放的调用重跑，不能重放的补 `interrupted`，模型接着跑。每次恢复写一条 `resume`，算进停滞计数。
+- **代价**：
+  - 后台进程随 daemon 结束。
+  - 大约 2 秒不可用，客户端要重连。旧版只有一条启动记录：从启动到就绪 2039 毫秒（实测，一个样本）。
+  - 正在进行的模型调用要重发。
+- **模型可以调用 `daemon_restart`**，不会陷入循环：handler 发出重启请求就返回。它不可重放，所以关机抢在结果写入之前时，启动后这次调用得到 `interrupted`，不会再重启一次。
+- **没有“等安全时再重启”。** 重启马上执行。UI 在确认框里列出会受影响的 session 和 job。以后需要时再加选项。
+- **重启前先查语法。** `pico daemon restart` 和 `daemon_restart` 先解析 `pico.toml`，语法有错就拒绝重启，指出出错的行。
+- **`pico daemon restart` 等新 daemon 就绪**，再打印启动时被关掉的 plugin 和原因。
+
+### config
 
 - config 只有一层：全局的 `pico.toml`，由 host 拥有。没有 space 和 profile 层级的 config。
 - 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥存在单独的 auth 存储里。
-- 运行中的修改走 host 的 action：`config_get`、`config_set`、`config_apply`、`plugins_list`、`plugins_hooks`、`plugins_enable`、`plugins_disable`。
-- `config_set` 先用 plugin 的 settings schema 校验，不启动任何实例；通过以后写文件（保留注释、检查版本、原子替换），再按第 13 节重载。新实例启动失败时，把文件改回去，用旧的 config 再启动这个 plugin，把错误返回给调用方。
-- 手改 `pico.toml` 后，重启或执行 `pico config apply` 才生效。apply 校验整个文件，有一处错就整体拒绝，只替换 config 有变化的 plugin。不监听文件。
-- 文件在上次 apply 之后被手改过，`config_set` 失败，提示先 apply。
-- 重载会中断所有正在进行的 run（第 13 节），界面在重载前提示这一点。
+- host 的 action：`config_get`、`config_set`、`plugins_list`、`plugins_hooks`、`plugins_enable`、`plugins_disable`。
+- **`config_set` 先校验再写。** 它用 plugin 的 settings schema 校验，通过后才写文件：在文件当前的内容上改，保留注释和手改的内容，写之前确认文件在读之后没被改过，原子替换。所以走这条路写不进坏的设置。`plugins_enable` 和 `plugins_disable` 也只改文件。
+- **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，设置页提示“重启后生效”。
+- **手改 `pico.toml`** 后，重启才生效。不监听文件。
+- **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
+- **整个 `pico.toml` 解析不了**：daemon 以 config 错误码退出，supervisor 不重试，`pico daemon status` 显示出错的行。
 
 ## 16. RPC
 
 ```ts
 // packages/protocol: the only two verbs the shells and the cli use
 interface Rpc {
-  call(action: ActionName, input: Json, options?: { session?: SessionId }): Effect<Outcome>;
+  call(
+    action: ActionName,
+    input: Json,
+    options?: CallOptions & { session?: SessionId },
+  ): Effect<Outcome>;
   subscribe(
     action: ActionName,
     input: Json,
@@ -1120,6 +1229,7 @@ sequenceDiagram
 - **游标不归 core 管。** 订阅的 input 一直不变，所以带 `after` 的订阅，每次推的都是 `after` 之后的全部结果。谁来推进游标，待定。
 - **取消订阅**：客户端中断这个流的 fiber。effect/rpc 会自动发送 `Interrupt`，服务端在约 1 毫秒内清理（实测）。连接断开也会清理。客户端被冻住但连接没断时不会清理，所以 daemon 要有自己的空闲超时。
 - **服务端结束订阅**：比如你展开一个还在进行的折叠块，run 结束时，服务端推送最终值，然后关闭这个订阅。query 怎么告诉 daemon“这是最终值”，待定。
+- **daemon 重启**：连接断开。客户端重连后重新订阅，订阅先推当前值。
 - 契约在 `plugin-api`，编码在 `protocol`，daemon 负责传输。
 
 ## 17. 读 transcript 和搜索
@@ -1172,7 +1282,7 @@ declare const Transcript: {
 - provider 在生成时把片段交给 core，core 把它们作为 event `model.delta` 发出。它是可以丢的内存通知，plugin 改不了它。
 - chat plugin 累积这些片段，用一个 query 交给客户端，每一批片段用 `Keys.changed` 触发推送。重连时，这个 query 返回累积的全文。
 - 每个片段带它所属那次模型调用的 id。写进 `pico.db` 的 model-result 替换这次调用的预览；`Error` 或者新的一次调用开始时，丢掉旧调用的预览，所以重试前不会留着作废的半段文字，晚到的旧片段也混不进来。
-- 预览是尽力而为：chat plugin 重载或者漏掉了片段，预览就不完整，等 model-result 写进来再替换成完整的回复。
+- 预览是尽力而为：daemon 重启或者漏掉了片段，预览就不完整，等 model-result 写进来再替换成完整的回复。
 - 片段攒一段时间再推，大约 50 到 100 毫秒，具体数字要实测。
 
 **action 显示**：
@@ -1252,9 +1362,10 @@ declare const Transcript: {
 - query 怎么告诉 daemon 一个值是最终值，好让服务端结束订阅。
 - 正在跑的 action 怎么把进度交给 UI，比如 bash 跑到一半的输出。
 - plugin 怎么为自己的 action 提供摘要行和详情组件。
-- 订阅每次重新执行都经过 `action.call`，开销没测过。
+- 订阅每次重新执行都经过 `action.call`，每次调用都逐条匹配规则，这两项开销都没测过。
 - 一个 action 并行发出多个子调用时，子调用的编号在崩溃重放时可能对不上。
 - 流式预览的合并间隔和字节开销。
 - Context 里的图片字节占多少内存。
 - Effect 的 `EventLog` 模块和这套设计有没有关系。
-- 离线待发队列的幂等键怎么传到 command 的拥有者，由谁去重、保留多久。
+- 离线待发队列的幂等键怎么传到 command 的拥有者，由谁去重、保留多久。候选做法是放进 `CallOptions`。
+- `pico update` 的暂存和坏版本回滚（旧版 supervisor 的 `stage`），移植 `pico update` 时再定。

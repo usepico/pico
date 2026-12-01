@@ -104,4 +104,28 @@ describe("Plugin.api", () => {
       ).toThrow(/lowercase kebab/);
     }
   });
+
+  it("rejects a command that is replay-safe and delegates", () => {
+    const run = Action.command({
+      description: "Run code that calls actions by name.",
+      delegates: true,
+      // @ts-expect-error the compiler rejects it as well
+      replaySafe: true,
+      input: Empty,
+      output: Empty,
+    });
+    expect(() => Plugin.api("pico/repl", { actions: { run } })).toThrow(
+      /repl_run: a command that delegates is not replaySafe/,
+    );
+    const safe = Action.command({
+      description: "Run code that calls actions by name.",
+      delegates: true,
+      input: Empty,
+      output: Empty,
+    });
+    expect(Plugin.api("pico/repl", { actions: { run: safe } }).actions.run).toMatchObject({
+      replaySafe: false,
+      delegates: true,
+    });
+  });
 });

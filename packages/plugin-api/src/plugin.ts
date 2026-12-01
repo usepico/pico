@@ -81,19 +81,27 @@ const bindAction = (
   prefix: string,
   key: string,
   { kind, spec }: UnboundAction,
-): AnyAction => ({
-  name: Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`),
-  plugin,
-  kind,
-  description: spec.description,
-  expose: spec.expose ?? "deferred",
-  session: spec.session ?? false,
-  input: spec.input,
-  output: spec.output,
-  timeout: spec.timeout,
-  replaySafe: spec.replaySafe ?? false,
-  delegates: spec.delegates ?? false,
-});
+): AnyAction => {
+  const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`);
+  const replaySafe = spec.replaySafe ?? false;
+  const delegates = spec.delegates ?? false;
+  if (replaySafe && delegates) {
+    throw new Error(`${name}: a command that delegates is not replaySafe`);
+  }
+  return {
+    name,
+    plugin,
+    kind,
+    description: spec.description,
+    expose: spec.expose ?? "deferred",
+    session: spec.session ?? false,
+    input: spec.input,
+    output: spec.output,
+    timeout: spec.timeout,
+    replaySafe,
+    delegates,
+  };
+};
 
 type Handlers<Api extends AnyPluginApi> = {
   readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K]>;

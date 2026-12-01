@@ -658,24 +658,35 @@ describe("pico.db", () => {
       return copies;
     }).pipe(Effect.provide(BunFileSystem.layer));
 
-  it.effect("deleting a session leaves no copy of its entries' text in the file", () =>
-    Effect.gen(function* () {
-      const file = yield* tempFile;
-      const [s1, s2] = [sessionId("S1"), sessionId("S2")];
-      const secret = "the office printer's admin password is hunter2";
-      yield* withCore(
-        file,
-        Effect.gen(function* () {
-          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
-          yield* Sessions.create({ id: s2, cwd: "/work/S2" });
-          yield* Sessions.send(s1, input("N1", secret));
-          yield* Sessions.send(s2, input("N1", "Hi"));
-        }),
-      );
-      expect(yield* copiesOnDisk(file, secret)).toBeGreaterThan(0);
-      yield* withCore(file, Sessions.delete(s1));
-      expect(yield* copiesOnDisk(file, secret)).toBe(0);
-    }),
+  it.effect(
+    "once a session is deleted and the layer closes with no other reader, the file holds no copy of its entries' text",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* tempFile;
+        const [s1, s2] = [sessionId("S1"), sessionId("S2")];
+        const inline = "the office printer's admin password is hunter2";
+        const overflow = "the backup printer's admin password is swordfish";
+        yield* withCore(
+          file,
+          Effect.gen(function* () {
+            yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            yield* Sessions.create({ id: s2, cwd: "/work/S2" });
+            yield* Sessions.send(s1, input("N1", inline));
+            yield* Sessions.send(
+              s1,
+              input("N2", `${"printer log line\n".repeat(1000)}${overflow}`),
+            );
+            yield* Sessions.send(s2, input("N1", "Hi"));
+          }),
+        );
+        expect(yield* copiesOnDisk(file, inline)).toBeGreaterThan(0);
+        expect(yield* copiesOnDisk(file, overflow)).toBeGreaterThan(0);
+        yield* withCore(file, Sessions.delete(s1));
+        expect([
+          yield* copiesOnDisk(file, inline),
+          yield* copiesOnDisk(file, overflow),
+        ]).toStrictEqual([0, 0]);
+      }),
   );
 
   it.effect("another connection reads committed sessions and entries while the layer is open", () =>

@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import * as Schema from "effect/Schema";
 import { afterEach, expect, it } from "vitest";
+import { readDeclaration } from "./check-test-tiers.ts";
 
 const repo = join(import.meta.dirname, "..");
 const testFile = /\.test\.tsx?$/u;
@@ -71,3 +72,24 @@ it("collects .test.ts and .test.tsx files and leaves .large.test files out", () 
     writeFileSync(join(root, "src", file), "export {};\n");
   expect(listTests(root)).toEqual(["src/a.test.ts", "src/b.test.tsx"]);
 }, 60_000);
+
+it("selects the collection check on any change to what vitest collects", () => {
+  const { components, tests } = readDeclaration(repo);
+  const owner = Object.keys(tests).find((component) =>
+    tests[component]?.includes("test:all scripts/test-tiers.test.ts"),
+  );
+  const rule = owner === undefined ? undefined : components[owner];
+  const globs = Array.isArray(rule) ? rule : [];
+  for (const path of [
+    "package.json",
+    "bun.lock",
+    "vitest.config.ts",
+    "packages/core/src/loop.test.ts",
+    "apps/web/src/view.test.tsx",
+    "apps/web/src/page.large.test.tsx",
+  ])
+    expect(
+      globs.some((glob) => new Bun.Glob(glob).match(path)),
+      path,
+    ).toBe(true);
+});

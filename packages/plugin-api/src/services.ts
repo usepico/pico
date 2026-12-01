@@ -1,24 +1,46 @@
 import * as EffectContext from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { AnyAction, InputOf, OutputOf } from "./action.ts";
 import type { ActionFailed, CallOptions, Outcome } from "./call.ts";
 import type { Entry } from "./entry.ts";
 import type { Hooks } from "./hooks.ts";
-import type { InputId, Seq, SessionId } from "./ids.ts";
+import { type InputId, type Seq, SessionId } from "./ids.ts";
+
+export class SessionExists extends Schema.TaggedError<
+  SessionExists,
+  { readonly brand: unique symbol }
+>()("SessionExists", {
+  session: SessionId,
+}) {}
+
+export class ParentNotFound extends Schema.TaggedError<
+  ParentNotFound,
+  { readonly brand: unique symbol }
+>()("ParentNotFound", {
+  session: SessionId,
+  parent: SessionId,
+}) {}
+
+export class SessionNotFound extends Schema.TaggedError<
+  SessionNotFound,
+  { readonly brand: unique symbol }
+>()("SessionNotFound", {
+  session: SessionId,
+}) {}
 
 interface SessionsShape {
   readonly create: (input: {
     readonly id: SessionId;
     readonly parent?: SessionId;
     readonly cwd: string;
-  }) => Effect.Effect<void>;
+  }) => Effect.Effect<void, SessionExists | ParentNotFound>;
   readonly send: (
     session: SessionId,
     input: { readonly id: InputId; readonly text: string },
-  ) => Effect.Effect<Seq>;
+  ) => Effect.Effect<Seq, SessionNotFound>;
   readonly interrupt: (session: SessionId) => Effect.Effect<void>;
   readonly delete: (session: SessionId) => Effect.Effect<void>;
   readonly exists: (session: SessionId) => Effect.Effect<boolean>;

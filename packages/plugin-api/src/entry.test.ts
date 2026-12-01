@@ -10,7 +10,7 @@ const s1: ReadonlyArray<readonly [number, string, string]> = [
   [
     1001,
     "input",
-    `{"id":"in_01","from":"pico/chat","text":"The office printer stopped printing. Why?"}`,
+    `{"id":"01KDVDNAZ9GMVY4WD7SY5WWXHK","from":"pico/chat","text":"The office printer stopped printing. Why?"}`,
   ],
   [1002, "run-start", `{}`],
   [
@@ -32,7 +32,7 @@ const s1: ReadonlyArray<readonly [number, string, string]> = [
   [
     1007,
     "input",
-    `{"id":"in_02","from":"pico/chat","text":"Here is its admin page. Please fix it."}`,
+    `{"id":"01KDVDNAZFKHP1DQ6EJXHTHPZS","from":"pico/chat","text":"Here is its admin page. Please fix it."}`,
   ],
   [1008, "run-start", `{}`],
   [
@@ -75,11 +75,11 @@ const s1: ReadonlyArray<readonly [number, string, string]> = [
 ];
 
 const rowText = (seq: number, kind: string, data: string) =>
-  `{"seq":${seq},"session":"S1","at":${1767225600000 + seq},"kind":"${kind}","data":${data}}`;
+  `{"seq":${seq},"session":"01KDVDNA006WS0A7AS7VS1T4TR","at":${1767225600000 + seq},"kind":"${kind}","data":${data}}`;
 
 const row = (seq: number, kind: string, data: unknown) => ({
   seq,
-  session: "S1",
+  session: "01KDVDNA006WS0A7AS7VS1T4TR",
   at: 1767225600000 + seq,
   kind,
   data,

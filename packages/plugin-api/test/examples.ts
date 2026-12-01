@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import type * as Types from "effect/Types";
 import {
   Action,
   Actions,
@@ -13,10 +14,13 @@ import {
   InputId,
   Keys,
   Message,
+  type ParentNotFound,
   Plugin,
   Rule,
   Seq,
   SessionId,
+  type SessionExists,
+  type SessionNotFound,
   Sessions,
   Transcript,
 } from "@pico/plugin-api";
@@ -129,7 +133,7 @@ export const repl = Plugin.define(Repl, {
 });
 
 const Reports = Plugin.api("pico/reports", {});
-const parent = SessionId.make("S1");
+const parent = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const reports = Plugin.define(Reports, {
   optional: [Job],
   setup: () =>
@@ -141,10 +145,49 @@ export const reports = Plugin.define(Reports, {
           : Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session })),
       );
       const seq = yield* Sessions.send(parent, {
-        id: InputId.make("in_01"),
+        id: InputId.make("01KDVDNAZVSC6CQYPYG41T2C9G"),
         text: "Report the jobs that ended.",
       });
       yield* Keys.changed("reports");
       return seq;
     }),
 });
+
+const child = SessionId.make("01KDVDNAZWHS58S64A47AQ8QV6");
+export const startChild: Effect.Effect<boolean, never, Sessions> = Sessions.create({
+  id: child,
+  parent,
+  cwd: "~/.pico/work/01KDVDNAZWHS58S64A47AQ8QV6",
+}).pipe(
+  Effect.as(true),
+  Effect.catchTags({
+    SessionExists: ({ session }) =>
+      Effect.logDebug(`${session} already exists`).pipe(Effect.as(true)),
+    ParentNotFound: ({ session, parent: gone }) =>
+      Effect.logWarning(`not starting ${session}: its parent ${gone} is gone`).pipe(
+        Effect.as(false),
+      ),
+  }),
+);
+export const reportToParent: Effect.Effect<Option.Option<Seq>, never, Sessions> = Sessions.send(
+  parent,
+  { id: InputId.make("01KDVDNAZX8DQ7N17QADFVZ2F7"), text: "The child session finished." },
+).pipe(
+  Effect.asSome,
+  Effect.catchTag("SessionNotFound", ({ session }) =>
+    Effect.logWarning(`dropped the report: ${session} is gone`).pipe(Effect.as(Option.none())),
+  ),
+);
+
+export const createErrors: Types.Equals<
+  Effect.Error<ReturnType<typeof Sessions.create>>,
+  SessionExists | ParentNotFound
+> = true;
+export const sendErrors: Types.Equals<
+  Effect.Error<ReturnType<typeof Sessions.send>>,
+  SessionNotFound
+> = true;
+export const sessionExistsSession: Types.Equals<SessionExists["session"], SessionId> = true;
+export const parentNotFoundSession: Types.Equals<ParentNotFound["session"], SessionId> = true;
+export const parentNotFoundParent: Types.Equals<ParentNotFound["parent"], SessionId> = true;
+export const sessionNotFoundSession: Types.Equals<SessionNotFound["session"], SessionId> = true;

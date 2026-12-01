@@ -1,10 +1,14 @@
 import * as Schema from "effect/Schema";
 import { kebab } from "./names.ts";
 
-export const SessionId = Schema.NonEmptyString.pipe(Schema.brand("SessionId"));
+const isUlid = Schema.isPattern(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u, {
+  expected: "a ULID, 26 uppercase Crockford base32 characters starting with 0-7",
+});
+
+export const SessionId = Schema.String.check(isUlid).pipe(Schema.brand("SessionId"));
 export type SessionId = typeof SessionId.Type;
 
-export const InputId = Schema.NonEmptyString.pipe(Schema.brand("InputId"));
+export const InputId = Schema.String.check(isUlid).pipe(Schema.brand("InputId"));
 export type InputId = typeof InputId.Type;
 
 export const CallId = Schema.NonEmptyString.pipe(Schema.brand("CallId"));

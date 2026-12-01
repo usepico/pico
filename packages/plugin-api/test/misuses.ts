@@ -9,10 +9,13 @@ import {
   Delegate,
   Hook,
   Hooks,
+  ParentNotFound,
   Plugin,
   type Rule,
   Seq,
+  SessionExists,
   type SessionId,
+  SessionNotFound,
   Transcript,
 } from "@pico/plugin-api";
 import { Job } from "./job/api.ts";
@@ -327,3 +330,16 @@ export const genExtra = Plugin.define(Notes, {
       return { add, list, typo: list };
     }),
 });
+
+export const looseExists = () =>
+  // @ts-expect-error (error) SessionExists.session is a SessionId
+  new SessionExists({ session: "S1" });
+export const looseChild = () =>
+  // @ts-expect-error (error) ParentNotFound.session is a SessionId
+  new ParentNotFound({ session: "S1", parent: someone });
+export const looseParent = () =>
+  // @ts-expect-error (error) ParentNotFound.parent is a SessionId
+  new ParentNotFound({ session: someone, parent: "S1" });
+export const looseNotFound = () =>
+  // @ts-expect-error (error) SessionNotFound.session is a SessionId
+  new SessionNotFound({ session: "S1" });

@@ -138,6 +138,9 @@ export const blocks = Hooks.actionCall.on(anyBash, () => Effect.succeed(Decision
 
 // @ts-expect-error (id) a plugin id is <scope>/<name> in lowercase kebab
 export const BadId = Plugin.api("Pico/Notes", {});
+declare const unionId: "pico/good" | "Pico/bad";
+// @ts-expect-error (id, union) every member of the union must be a plugin id
+export const UnionId = Plugin.api(unionId, {});
 export const BadKey = Plugin.api("pico/bad-key", {
   // @ts-expect-error (key) an action key is lowercase kebab
   actions: { log_entries: Action.query({ description: "x", input: Note, output: Note }) },
@@ -145,6 +148,14 @@ export const BadKey = Plugin.api("pico/bad-key", {
 export const BadName = Action.query({
   // @ts-expect-error (name) an action name has no dot
   name: "notes.add",
+  description: "x",
+  input: Note,
+  output: Note,
+});
+declare const unionName: "good" | "bad.name";
+export const UnionName = Action.query({
+  // @ts-expect-error (name, union) every member of the union must be an action name
+  name: unionName,
   description: "x",
   input: Note,
   output: Note,

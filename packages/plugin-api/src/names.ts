@@ -82,4 +82,4 @@ export type Checked<
   S extends string,
   Ok extends boolean,
   Expected extends string,
-> = string extends S ? unknown : Ok extends true ? unknown : Invalid<Expected>;
+> = string extends S ? unknown : [Ok] extends [true] ? unknown : Invalid<Expected>;

@@ -31,7 +31,7 @@ const Notes = Plugin.api("pico/notes", {
   hooks: { title: Hook.define(Schema.String) },
 });
 
-const s1 = SessionId.make("S1");
+const s1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 
 const core = Layer.mergeAll(
   Layer.succeed(Sessions, {
@@ -70,7 +70,9 @@ const core = Layer.mergeAll(
 describe("services", () => {
   it("answer through the implementations the core provides", () =>
     Effect.gen(function* () {
-      expect(yield* Sessions.send(s1, { id: InputId.make("in_03"), text: "Hi" })).toBe(1018);
+      expect(
+        yield* Sessions.send(s1, { id: InputId.make("01KDVDNAZT5A3CSKN9TJ5H6DKD"), text: "Hi" }),
+      ).toBe(1018);
       expect(yield* Sessions.exists(s1)).toBe(true);
       expect(yield* Sessions.cached()).toStrictEqual([{ id: s1, lastUsed: 1767225600000 }]);
       expect(yield* Transcript.read(s1)).toStrictEqual([]);

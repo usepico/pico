@@ -129,7 +129,7 @@ export const repl = Plugin.define(Repl, {
 });
 
 const Reports = Plugin.api("pico/reports", {});
-const parent = SessionId.make("S1");
+const parent = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const reports = Plugin.define(Reports, {
   optional: [Job],
   setup: () =>
@@ -141,7 +141,7 @@ export const reports = Plugin.define(Reports, {
           : Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session })),
       );
       const seq = yield* Sessions.send(parent, {
-        id: InputId.make("in_01"),
+        id: InputId.make("01KDVDNAZVSC6CQYPYG41T2C9G"),
         text: "Report the jobs that ended.",
       });
       yield* Keys.changed("reports");

@@ -31,9 +31,12 @@ interface CommandSpec extends SpecFields {
   readonly delegates?: boolean;
 }
 
-type NameCheck<S> = S extends { readonly name: infer N extends string }
-  ? { readonly name: Checked<N, IsActionName<N>, "an action name, <kebab> or <kebab>_<kebab>"> }
-  : unknown;
+type NameCheck<S, N extends string = Extract<Field<S, "name", never>, string>> =
+  Checked<N, IsActionName<N>, "an action name, <kebab> or <kebab>_<kebab>"> extends Invalid<
+    infer Expected
+  >
+    ? { readonly name: Invalid<Expected> }
+    : unknown;
 
 export type Field<S, K extends PropertyKey, Default> = S extends unknown
   ? K extends keyof S

@@ -297,3 +297,15 @@ export const eitherDoubleTimeout = Plugin.define(Either, {
 });
 // @ts-expect-error (g, union) one member of the spec delegates and declares replaySafe
 export const eitherReplayed = Action.command(lookWithReplay);
+
+declare const lookWithBadName: Look | (Look & { readonly name: "bad.name" });
+// @ts-expect-error (name, union spec) one member of the spec carries an invalid name
+export const eitherBadName = Action.query(lookWithBadName);
+declare const maybeBadName: { readonly name?: "bad.name" };
+// @ts-expect-error (name, optional) a name the spec may carry is still an action name
+export const MaybeBadName = Action.query({
+  ...maybeBadName,
+  description: "x",
+  input: Note,
+  output: Note,
+});

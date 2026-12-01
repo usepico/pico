@@ -1,41 +1,14 @@
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
-  Entry,
   ParentNotFound,
   type Seq,
   SessionExists,
-  SessionId,
+  type SessionId,
   SessionNotFound,
 } from "@pico/plugin-api";
-
-class CorruptEntry extends Schema.TaggedError<CorruptEntry, { readonly brand: unique symbol }>()(
-  "CorruptEntry",
-  {
-    session: SessionId,
-    seq: Schema.Finite,
-    message: Schema.String,
-  },
-) {}
-
-const InputData = Schema.fromJsonString(
-  Entry.pipe(Schema.toTaggedUnion("kind")).cases.input.fields.data,
-);
-type Input = typeof InputData.Type;
-
-const encodeInput = Schema.encodeEffect(InputData);
-const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
-const decodeEntry = Schema.decodeUnknownEffect(Entry);
-
-interface Row {
-  readonly seq: number;
-  readonly session: string;
-  readonly at: number;
-  readonly kind: string;
-  readonly data: string;
-}
+import { decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
 
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -94,18 +67,7 @@ export const make = Effect.gen(function* () {
         ${options?.after === undefined ? sql.literal("") : sql`AND seq > ${options.after}`}
         ORDER BY seq
         ${options?.limit === undefined ? sql.literal("") : sql`LIMIT ${options.limit}`}
-      `.pipe(
-        Effect.flatMap((rows) =>
-          Effect.forEach(rows, (row) =>
-            decodeJson(row.data).pipe(
-              Effect.flatMap((data) => decodeEntry({ ...row, data })),
-              Effect.mapError(
-                (error) => new CorruptEntry({ session, seq: row.seq, message: error.message }),
-              ),
-            ),
-          ),
-        ),
-      ),
+      `.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row)))),
     deleteSession: (session: SessionId) =>
       Effect.asVoid(sql`DELETE FROM sessions WHERE id = ${session}`),
   };

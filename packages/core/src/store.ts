@@ -10,7 +10,6 @@ import {
   SessionId,
   SessionNotFound,
 } from "@pico/plugin-api";
-import { migrate, rejectNewer } from "./migrate.ts";
 
 class CorruptEntry extends Schema.TaggedError<CorruptEntry, { readonly brand: unique symbol }>()(
   "CorruptEntry",
@@ -30,16 +29,6 @@ const encodeInput = Schema.encodeEffect(InputData);
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeEntry = Schema.decodeUnknownEffect(Entry);
 
-// auto_vacuum takes effect only before WAL and before the first table. macOS's SQLite opens a WAL
-// file at synchronous = NORMAL, which can lose committed transactions on power loss.
-const pragmas = [
-  "PRAGMA auto_vacuum = INCREMENTAL",
-  "PRAGMA journal_mode = WAL",
-  "PRAGMA synchronous = FULL",
-  "PRAGMA foreign_keys = ON",
-  "PRAGMA secure_delete = ON",
-];
-
 interface Row {
   readonly seq: number;
   readonly session: string;
@@ -50,11 +39,6 @@ interface Row {
 
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  yield* rejectNewer;
-  for (const pragma of pragmas) yield* sql.unsafe(pragma);
-  yield* migrate;
-  yield* rejectNewer;
-
   const sessionExists = (session: SessionId) =>
     Effect.map(sql`SELECT 1 FROM sessions WHERE id = ${session}`, (rows) => rows.length > 0);
 

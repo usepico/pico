@@ -1,10 +1,10 @@
-import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Migrator from "effect/sql/Migrator";
 import type * as SqlError from "effect/sql/SqlError";
 import { PluginId, Sessions, Transcript } from "@pico/plugin-api";
+import { database } from "./database.ts";
 import type { DatabaseTooNew } from "./migrate.ts";
 import { make } from "./store.ts";
 
@@ -44,4 +44,4 @@ export const layer = (options: {
         ),
       ),
     ),
-  ).pipe(Layer.provide(SqliteClient.layer({ filename: options.database, disableWAL: true })));
+  ).pipe(Layer.provide(database(options.database)));

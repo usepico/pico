@@ -41,7 +41,8 @@ describe("split-proof", () => {
           "src/total.test.ts": `describe('cart', () => {
   it('totals the prices', () => {
     // moved from cart.test.ts
-    expect(total([1, 2,])).toBe(3) })
+    expect(total([1, 2,])).toBe(3) // reformatted
+})
 })
 `,
           "src/helpers.ts": helper(2),
@@ -108,6 +109,12 @@ describe("split-proof", () => {
       `it.each([[1], [3]])("adds %s", (n) => {});`,
     ],
     [
+      "an it.each tagged table",
+      "adds $a",
+      'it.each`\n  a\n  ${1}\n`("adds $a", ({ a }) => {});',
+      'it.each`\n  a\n  ${2}\n`("adds $a", ({ a }) => {});',
+    ],
+    [
       "an it.effect.prop arbitrary",
       "adds",
       `it.effect.prop("adds", [Schema.Int], (n) => {});`,
@@ -120,9 +127,88 @@ describe("split-proof", () => {
       `describe.each([1])("%s", () => { it("adds", () => {}); });`,
       `describe.each([2])("%s", () => { it("adds", () => {}); });`,
     ],
-  ])("sees a change to %s", (_, name, before, after) => {
-    expect(proof({ "a.test.ts": before }, { "a.test.ts": after })).toStrictEqual({
+    [
+      "a describe.each tagged table",
+      "with $a > adds",
+      'describe.each`\n  a\n  ${1}\n`("with $a", () => { it("adds", () => {}); });',
+      'describe.each`\n  a\n  ${2}\n`("with $a", () => { it("adds", () => {}); });',
+    ],
+  ])("sees a change to %s, also inside a loop", (_, name, before, after) => {
+    const looped = (code: string) => `for (const round of [1]) ${code}`;
+    expect(proof({ "a.test.ts": looped(before) }, { "a.test.ts": looped(after) })).toStrictEqual({
       changes: [{ kind: "changed", name, from: "a.test.ts", to: "a.test.ts" }],
+      exit: 1,
+    });
+  });
+
+  it.each([
+    [
+      "@ts-expect-error becoming @ts-ignore",
+      "changed",
+      "@ts-expect-error a string",
+      "@ts-ignore a string",
+    ],
+    ["a reworded directive", "unchanged", "@ts-expect-error a string", "@ts-expect-error text"],
+    ["a reworded plain comment", "unchanged", "a string is no number", "text is no number"],
+  ])("reads %s in a test's body as %s", (_, kind, before, after) => {
+    const test = (comment: string) =>
+      `it("rejects", () => {\n  // ${comment}\n  takesNumber("1");\n});\n`;
+    expect(
+      proof({ "a.test.ts": test(before) }, { "a.test.ts": test(after) }).changes,
+    ).toStrictEqual([
+      kind === "changed"
+        ? { kind, name: "rejects", from: "a.test.ts", to: "a.test.ts" }
+        : { kind, name: "rejects", file: "a.test.ts" },
+    ]);
+  });
+
+  it("sees the tests a wrapper with another name registers, so removing one exits 1", () => {
+    const tests = (
+      ...more: ReadonlyArray<string>
+    ) => `const contract = (title, body) => it.effect(title, () => body);
+const myTest = test.extend(fixtures);
+contract("creates", Effect.void);
+describe("sends", () => {
+  myTest("twice", ({ db }) => expect(db.sent).toBe(2));
+${more.join("\n")}
+});
+`;
+    expect(
+      proof({ "a.test.ts": tests(`  contract("once", Effect.void);`) }, { "a.test.ts": tests() }),
+    ).toStrictEqual({
+      changes: [
+        { kind: "unchanged", name: "creates", file: "a.test.ts" },
+        { kind: "unchanged", name: "fixtures", file: "a.test.ts" },
+        { kind: "removed", name: "sends > once", file: "a.test.ts" },
+        { kind: "unchanged", name: "sends > twice", file: "a.test.ts" },
+        { kind: "unchanged", name: "title", file: "a.test.ts" },
+      ],
+      exit: 1,
+    });
+  });
+
+  it("reads a wrapper whose function registers tests as a describe level, so its tests move one by one", () => {
+    const layer = (...tests: ReadonlyArray<string>) =>
+      `layer(Live)("sessions", (it) => {\n${tests.map((title) => `  it.effect("${title}", () => Effect.void);`).join("\n")}\n});\n`;
+    expect(
+      proof(
+        { "a.test.ts": layer("create", "send") },
+        { "a.test.ts": layer("create"), "b.test.ts": layer("send") },
+      ),
+    ).toStrictEqual({
+      changes: [
+        { kind: "unchanged", name: "sessions > create", file: "a.test.ts" },
+        { kind: "moved", name: "sessions > send", from: "a.test.ts", to: "b.test.ts" },
+      ],
+      exit: 0,
+    });
+  });
+
+  it("reads a wrapper whose function holds no it or test call as one test, so each line of its body counts", () => {
+    const wrapper = (expected: string) =>
+      `contract("writes", () => {\n  write("a.txt", "text");\n  expect(read("a.txt")).toBe("${expected}");\n});\n`;
+    expect(proof({ "a.test.ts": wrapper("text") }, { "a.test.ts": wrapper("txt") })).toStrictEqual({
+      changes: [{ kind: "changed", name: "writes", from: "a.test.ts", to: "a.test.ts" }],
       exit: 1,
     });
   });

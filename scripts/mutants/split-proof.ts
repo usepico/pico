@@ -2,8 +2,8 @@ export default [
   {
     id: "a test's body does not count",
     file: "scripts/split-proof.ts",
-    find: "shape: shapeOf([...shapes, value]),",
-    replace: "shape: shapeOf([...shapes, value.arguments[0]]),",
+    find: "shape: shapeOf([...at.shapes, node]),",
+    replace: "shape: shapeOf([...at.shapes, node.arguments[0]]),",
     catcher: {
       test: "scripts/split-proof.test.ts",
       title: "reports a test whose body changed as changed",
@@ -12,48 +12,70 @@ export default [
   {
     id: "positions count as a change",
     file: "scripts/split-proof.ts",
-    find: `  "start",
-  "end",
-  "loc",
-`,
+    find: '"start", "end", "loc", ',
     replace: "",
     catcher: {
       test: "scripts/split-proof.test.ts",
-      title:
-        "reports a test moved to another file as moved, even reformatted, and reads only test files",
+      title: "reports a test moved to another file as moved, even reformatted",
     },
   },
   {
     id: "raw spellings count as a change",
     file: "scripts/split-proof.ts",
-    find: `  "extra",
-`,
-    replace: "",
+    find: '"range", "extra", ',
+    replace: '"range", ',
     catcher: {
       test: "scripts/split-proof.test.ts",
-      title:
-        "reports a test moved to another file as moved, even reformatted, and reads only test files",
+      title: "reports a test moved to another file as moved, even reformatted",
     },
   },
   {
-    id: "comments count as a change",
+    id: "trailing comments count as a change",
     file: "scripts/split-proof.ts",
-    find: `  "leadingComments",
-  "trailingComments",
-  "innerComments",
-`,
-    replace: "",
+    find: '"extra", "trailingComments"]',
+    replace: '"extra"]',
     catcher: {
       test: "scripts/split-proof.test.ts",
-      title:
-        "reports a test moved to another file as moved, even reformatted, and reads only test files",
+      title: "reports a test moved to another file as moved, even reformatted",
+    },
+  },
+  {
+    id: "plain comments count as a change",
+    file: "scripts/split-proof.ts",
+    find: "const kept = comments.flatMap(({ value }) => directive.exec(value)?.[1] ?? []);",
+    replace: "const kept = comments.map(({ value }) => value);",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "reads a reworded plain comment in a test's body as unchanged",
+    },
+  },
+  {
+    id: "a directive's words count as a change",
+    file: "scripts/split-proof.ts",
+    find: "directive.exec(value)?.[1]",
+    replace: "directive.exec(value)?.input",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "reads a reworded directive in a test's body as unchanged",
+    },
+  },
+  {
+    id: "directive comments do not count",
+    file: "scripts/split-proof.ts",
+    find: `      : commented.has(key) && Array.isArray(child)
+        ? directivesIn(child)`,
+    replace: `      : commented.has(key)
+        ? undefined`,
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "reads @ts-expect-error becoming @ts-ignore in a test's body as changed",
     },
   },
   {
     id: "a test call must start at it",
     file: "scripts/split-proof.ts",
-    find: 'if (root === "it" || root === "test") {',
-    replace: 'if (root === "it") {',
+    find: 'root === "it" || root === "test"',
+    replace: 'root === "it"',
     catcher: { test: "scripts/split-proof.test.ts", title: "sees a change to a skip" },
   },
   {
@@ -61,8 +83,8 @@ export default [
     file: "scripts/split-proof.ts",
     find: `      : node.type === "CallExpression"
         ? chainRoot(node.callee)
-        : undefined;`,
-    replace: "      : undefined;",
+`,
+    replace: "",
     catcher: { test: "scripts/split-proof.test.ts", title: "sees a change to an it.each table" },
   },
   {
@@ -70,18 +92,30 @@ export default [
     file: "scripts/split-proof.ts",
     find: `    : node.type === "MemberExpression"
       ? chainRoot(node.object)
-      : node.type === "CallExpression"`,
-    replace: '    : node.type === "CallExpression"',
+`,
+    replace: "",
     catcher: {
       test: "scripts/split-proof.test.ts",
       title: "sees a change to an it.effect.prop arbitrary",
     },
   },
   {
+    id: "a tagged template hides its root",
+    file: "scripts/split-proof.ts",
+    find: `        : node.type === "TaggedTemplateExpression"
+          ? chainRoot(node.tag)
+`,
+    replace: "",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "sees a change to an it.each tagged table",
+    },
+  },
+  {
     id: "a describe level ignores its callee",
     file: "scripts/split-proof.ts",
-    find: "const level = shapeOf([value.callee, value.arguments.filter((arg) => !isFunction(arg))]);",
-    replace: "const level = shapeOf(value.arguments.filter((arg) => !isFunction(arg)));",
+    find: "shapeOf([node.callee, node.arguments.filter((arg) => !isFunction(arg))]),",
+    replace: "shapeOf(node.arguments.filter((arg) => !isFunction(arg))),",
     catcher: {
       test: "scripts/split-proof.test.ts",
       title: "sees a change to a describe.each table",
@@ -90,12 +124,61 @@ export default [
   {
     id: "describe blocks add no level",
     file: "scripts/split-proof.ts",
-    find: 'if (root === "describe") {',
-    replace: 'if (root === "describes") {',
+    find: 'if (root === "describe") return',
+    replace: 'if (root === "describes") return',
     catcher: {
       test: "scripts/split-proof.test.ts",
-      title:
-        "reports a test moved to another file as moved, even reformatted, and reads only test files",
+      title: "sees a change to a describe.each tagged table",
+    },
+  },
+  {
+    id: "a call is never a test by its shape",
+    file: "scripts/split-proof.ts",
+    find: "if (atLevel && isTitle(node.arguments[0]) && node.arguments.length >= 2) {",
+    replace: "if (false) {",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "sees the tests a wrapper with another name registers",
+    },
+  },
+  {
+    id: "only module statements are a test level",
+    file: "scripts/split-proof.ts",
+    find: "? arg.body.body.flatMap((statement) => level(statement, at))",
+    replace: "? arg.body.body.flatMap((statement) => visit(statement, at))",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "sees the tests a wrapper with another name registers",
+    },
+  },
+  {
+    id: "no statement is a test level",
+    file: "scripts/split-proof.ts",
+    find: "? call(statement.expression, at, true)",
+    replace: "? call(statement.expression, at, false)",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "sees the tests a wrapper with another name registers",
+    },
+  },
+  {
+    id: "a wrapper whose function registers tests is one test",
+    file: "scripts/split-proof.ts",
+    find: "return found.some(({ named }) => named) ? found : [test(node, at, false)];",
+    replace: "return [test(node, at, false)];",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "reads a wrapper whose function registers tests as a describe level",
+    },
+  },
+  {
+    id: "a wrapper whose function holds any call is a describe level",
+    file: "scripts/split-proof.ts",
+    find: "found.some(({ named }) => named)",
+    replace: "found.length > 0",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "reads a wrapper whose function holds no it or test call as one test",
     },
   },
   {
@@ -112,8 +195,7 @@ export default [
     replace: "(test, other) => other.shape === test.shape,",
     catcher: {
       test: "scripts/split-proof.test.ts",
-      title:
-        "reports a test moved to another file as moved, even reformatted, and reads only test files",
+      title: "reports a test moved to another file as moved, even reformatted",
     },
   },
   {
@@ -123,8 +205,7 @@ export default [
     replace: "const moved = pair(same.rest, right, () => false);",
     catcher: {
       test: "scripts/split-proof.test.ts",
-      title:
-        "reports a test moved to another file as moved, even reformatted, and reads only test files",
+      title: "reports a test moved to another file as moved, even reformatted",
     },
   },
   {
@@ -158,8 +239,7 @@ export default [
     replace: "files.flatMap(testsIn)",
     catcher: {
       test: "scripts/split-proof.test.ts",
-      title:
-        "reports a test moved to another file as moved, even reformatted, and reads only test files",
+      title: "reports a test moved to another file as moved, even reformatted",
     },
   },
 ];

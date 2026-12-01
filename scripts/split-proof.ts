@@ -1,7 +1,14 @@
 import { spawnSync } from "node:child_process";
 import { dirname } from "node:path";
 import { parse } from "@babel/parser";
-import type { Node } from "@babel/types";
+import type {
+  ArrowFunctionExpression,
+  CallExpression,
+  Comment,
+  FunctionExpression,
+  Node,
+  Statement,
+} from "@babel/types";
 
 export interface TestFile {
   readonly path: string;
@@ -25,22 +32,28 @@ interface Found {
   readonly file: string;
   readonly name: string;
   readonly shape: string;
+  readonly named: boolean;
 }
 
 const testFile = /\.test\.tsx?$/u;
 
-const unshaped = new Set([
-  "start",
-  "end",
-  "loc",
-  "range",
-  "extra",
-  "leadingComments",
-  "trailingComments",
-  "innerComments",
-]);
+const unshaped = new Set(["start", "end", "loc", "range", "extra", "trailingComments"]);
+const commented = new Set(["leadingComments", "innerComments"]);
+const directive = /^[\s*]*(@ts-(?:expect-error|ignore|nocheck|check))(?![\w-])/u;
+
+const directivesIn = (comments: ReadonlyArray<Comment>): ReadonlyArray<string> | undefined => {
+  const kept = comments.flatMap(({ value }) => directive.exec(value)?.[1] ?? []);
+  return kept.length > 0 ? kept : undefined;
+};
+
 const shapeOf = (value: unknown): string =>
-  JSON.stringify(value, (key, child: unknown) => (unshaped.has(key) ? undefined : child));
+  JSON.stringify(value, (key, child: unknown) =>
+    unshaped.has(key)
+      ? undefined
+      : commented.has(key) && Array.isArray(child)
+        ? directivesIn(child)
+        : child,
+  );
 
 const isNode = (value: unknown): value is Node =>
   typeof value === "object" && value !== null && "type" in value;
@@ -52,7 +65,9 @@ const chainRoot = (node: Node): string | undefined =>
       ? chainRoot(node.object)
       : node.type === "CallExpression"
         ? chainRoot(node.callee)
-        : undefined;
+        : node.type === "TaggedTemplateExpression"
+          ? chainRoot(node.tag)
+          : undefined;
 
 const titleOf = (node: Node | undefined, source: string): string =>
   node === undefined
@@ -63,44 +78,69 @@ const titleOf = (node: Node | undefined, source: string): string =>
         ? (node.quasis[0]?.value.cooked ?? "")
         : source.slice(node.start ?? 0, node.end ?? 0);
 
+interface Level {
+  readonly titles: ReadonlyArray<string>;
+  readonly shapes: ReadonlyArray<string>;
+}
+
+const isFunction = (node: Node): node is ArrowFunctionExpression | FunctionExpression =>
+  node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression";
+
+const isTitle = (node: Node | undefined): boolean =>
+  node?.type === "StringLiteral" || node?.type === "TemplateLiteral";
+
 const testsIn = ({ path, source }: TestFile): ReadonlyArray<Found> => {
   const ast = parse(source, {
     sourceType: "module",
     plugins: path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
   });
-  const found: Found[] = [];
-  const visit = (value: unknown, titles: ReadonlyArray<string>, shapes: ReadonlyArray<string>) => {
-    if (Array.isArray(value)) {
-      for (const child of value) visit(child, titles, shapes);
-      return;
+  const test = (node: CallExpression, at: Level, named: boolean): Found => ({
+    file: path,
+    name: [...at.titles, titleOf(node.arguments[0], source)].join(" > "),
+    shape: shapeOf([...at.shapes, node]),
+    named,
+  });
+  const inside = (node: CallExpression, at: Level): Level => ({
+    titles: [...at.titles, titleOf(node.arguments[0], source)],
+    shapes: [
+      ...at.shapes,
+      shapeOf([node.callee, node.arguments.filter((arg) => !isFunction(arg))]),
+    ],
+  });
+  const bodies = (node: CallExpression, at: Level): ReadonlyArray<Found> =>
+    node.arguments.flatMap((arg) =>
+      isFunction(arg) && arg.body.type === "BlockStatement"
+        ? arg.body.body.flatMap((statement) => level(statement, at))
+        : visit(arg, at),
+    );
+  const level = (statement: Statement, at: Level): ReadonlyArray<Found> =>
+    statement.type === "ExpressionStatement" && statement.expression.type === "CallExpression"
+      ? call(statement.expression, at, true)
+      : visit(statement, at);
+  const call = (node: CallExpression, at: Level, atLevel: boolean): ReadonlyArray<Found> => {
+    const root = chainRoot(node.callee);
+    if (root === "it" || root === "test") return [test(node, at, true)];
+    if (root === "describe") return bodies(node, inside(node, at));
+    if (atLevel && isTitle(node.arguments[0]) && node.arguments.length >= 2) {
+      const found = bodies(node, inside(node, at));
+      return found.some(({ named }) => named) ? found : [test(node, at, false)];
     }
-    if (!isNode(value)) return;
-    if (value.type === "CallExpression") {
-      const root = chainRoot(value.callee);
-      const title = titleOf(value.arguments[0], source);
-      if (root === "it" || root === "test") {
-        found.push({
-          file: path,
-          name: [...titles, title].join(" > "),
-          shape: shapeOf([...shapes, value]),
-        });
-        return;
-      }
-      if (root === "describe") {
-        const level = shapeOf([value.callee, value.arguments.filter((arg) => !isFunction(arg))]);
-        visit(value.arguments, [...titles, title], [...shapes, level]);
-        return;
-      }
-    }
-    for (const [key, child] of Object.entries(value))
-      if (!unshaped.has(key)) visit(child, titles, shapes);
+    return children(node, at);
   };
-  visit(ast.program, [], []);
-  return found;
+  const visit = (value: unknown, at: Level): ReadonlyArray<Found> =>
+    Array.isArray(value)
+      ? value.flatMap((child) => visit(child, at))
+      : !isNode(value)
+        ? []
+        : value.type === "CallExpression"
+          ? call(value, at, false)
+          : children(value, at);
+  const children = (node: Node, at: Level): ReadonlyArray<Found> =>
+    Object.entries(node).flatMap(([key, child]) =>
+      unshaped.has(key) || commented.has(key) ? [] : visit(child, at),
+    );
+  return ast.program.body.flatMap((statement) => level(statement, { titles: [], shapes: [] }));
 };
-
-const isFunction = (node: Node): boolean =>
-  node.type === "ArrowFunctionExpression" || node.type === "FunctionExpression";
 
 const byName = (files: ReadonlyArray<TestFile>): Map<string, Found[]> => {
   const groups = new Map<string, Found[]>();

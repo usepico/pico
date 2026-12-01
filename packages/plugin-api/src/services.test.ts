@@ -1,6 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import {
@@ -11,6 +12,7 @@ import {
   Hooks,
   InputId,
   Keys,
+  ParentNotFound,
   Plugin,
   PluginData,
   Seq,
@@ -35,10 +37,16 @@ const Notes = Plugin.api("pico/notes", {
 
 const s1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 const missing = SessionId.make("01KDVDNAZWHS58S64A47AQ8QV6");
+const child = SessionId.make("01KDVDNAZYGZ3WVVJMK53RBY7R");
 
 const core = Layer.mergeAll(
   Layer.succeed(Sessions, {
-    create: ({ id }) => (id === s1 ? Effect.fail(new SessionExists({ session: id })) : Effect.void),
+    create: ({ id, parent }) => {
+      if (id === s1) return Effect.fail(new SessionExists({ session: id }));
+      if (parent !== undefined && parent !== s1)
+        return Effect.fail(new ParentNotFound({ session: id, parent }));
+      return Effect.void;
+    },
     send: (session) =>
       session === s1
         ? Effect.succeed(Seq.make(1018))
@@ -86,6 +94,15 @@ describe("services", () => {
       ).toStrictEqual(new SessionExists({ session: s1 }));
       expect(
         yield* Effect.flip(
+          Sessions.create({
+            id: child,
+            parent: missing,
+            cwd: "~/.pico/work/01KDVDNAZYGZ3WVVJMK53RBY7R",
+          }),
+        ),
+      ).toStrictEqual(new ParentNotFound({ session: child, parent: missing }));
+      expect(
+        yield* Effect.flip(
           Sessions.send(missing, { id: InputId.make("01KDVDNAZX8DQ7N17QADFVZ2F7"), text: "Hi" }),
         ),
       ).toStrictEqual(new SessionNotFound({ session: missing }));
@@ -103,4 +120,51 @@ describe("services", () => {
       expect(yield* PluginData.dir).toBe("/data/notes");
       expect(yield* Hooks.run(Notes.hooks.title, "Groceries")).toBe("notes.title: Groceries");
     }).pipe(Effect.provide(core), Effect.runSync));
+});
+
+const notUlidFields: ReadonlyArray<
+  readonly [string, (input: unknown) => Result.Result<unknown, unknown>, unknown]
+> = [
+  [
+    "SessionExists.session",
+    Schema.decodeUnknownResult(SessionExists),
+    { _tag: "SessionExists", session: "S1" },
+  ],
+  [
+    "ParentNotFound.session",
+    Schema.decodeUnknownResult(ParentNotFound),
+    { _tag: "ParentNotFound", session: "S1", parent: missing },
+  ],
+  [
+    "ParentNotFound.parent",
+    Schema.decodeUnknownResult(ParentNotFound),
+    { _tag: "ParentNotFound", session: child, parent: "S1" },
+  ],
+  [
+    "SessionNotFound.session",
+    Schema.decodeUnknownResult(SessionNotFound),
+    { _tag: "SessionNotFound", session: "S1" },
+  ],
+];
+
+describe("Sessions errors", () => {
+  it("decode with session ids", () => {
+    expect(
+      Schema.decodeUnknownSync(SessionExists)({ _tag: "SessionExists", session: s1 }),
+    ).toStrictEqual(new SessionExists({ session: s1 }));
+    expect(
+      Schema.decodeUnknownSync(ParentNotFound)({
+        _tag: "ParentNotFound",
+        session: child,
+        parent: missing,
+      }),
+    ).toStrictEqual(new ParentNotFound({ session: child, parent: missing }));
+    expect(
+      Schema.decodeUnknownSync(SessionNotFound)({ _tag: "SessionNotFound", session: missing }),
+    ).toStrictEqual(new SessionNotFound({ session: missing }));
+  });
+
+  it.each(notUlidFields)("reject %s that is not a ULID", (_field, decode, encoded) => {
+    expect(Result.isFailure(decode(encoded))).toBe(true);
+  });
 });

@@ -44,7 +44,7 @@ const lint = (files: Record<string, string>): readonly string[] => {
     .map(({ text }) => text);
 };
 
-it("bans module mocks, spies and assertions that a function was called, under any name for vi", () => {
+it("bans module mocks, spies and assertions that a function was called in tests and their test/ helpers, under any name for vi, and leaves other code alone", () => {
   expect(
     lint({
       "src/loop.test.ts": `import { expect, it, vi } from "vitest";
@@ -70,6 +70,18 @@ V.vi.spyOn(console, "log");
 export const { doMock, mock } = vitest;
 export const fake = { mock: "a field that only shares the name" };
 `,
+      "src/view.test.tsx": `import { vi } from "vitest";
+vi.mock("./view.tsx");
+`,
+      "src/test/fakes.ts": `import { vi } from "vitest";
+export const watch = () => vi.spyOn(console, "log");
+`,
+      "src/config.ts": `export const mocked = (config: { readonly mock: boolean }) => config.mock;
+export const watch = (target: { spyOn(): void; toHaveBeenCalled(): void }) => {
+  target.spyOn();
+  target.toHaveBeenCalled();
+};
+`,
     }),
   ).toEqual([
     "src/alias.test.ts:3 mock eslint(no-restricted-properties)",
@@ -87,6 +99,8 @@ export const fake = { mock: "a field that only shares the name" };
     "src/loop.test.ts:11 toHaveBeenLastCalledWith eslint(no-restricted-properties)",
     "src/loop.test.ts:12 toBeCalled eslint(no-restricted-properties)",
     "src/loop.test.ts:13 mock eslint(no-restricted-properties)",
+    "src/test/fakes.ts:2 spyOn eslint(no-restricted-properties)",
+    "src/view.test.tsx:2 mock eslint(no-restricted-properties)",
   ]);
 }, 30_000);
 

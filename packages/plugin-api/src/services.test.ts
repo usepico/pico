@@ -149,18 +149,18 @@ const notUlidFields: ReadonlyArray<
 
 describe("Sessions errors", () => {
   it("decode with session ids", () => {
+    expect(Schema.decodeSync(SessionExists)({ _tag: "SessionExists", session: s1 })).toStrictEqual(
+      new SessionExists({ session: s1 }),
+    );
     expect(
-      Schema.decodeUnknownSync(SessionExists)({ _tag: "SessionExists", session: s1 }),
-    ).toStrictEqual(new SessionExists({ session: s1 }));
-    expect(
-      Schema.decodeUnknownSync(ParentNotFound)({
+      Schema.decodeSync(ParentNotFound)({
         _tag: "ParentNotFound",
         session: child,
         parent: missing,
       }),
     ).toStrictEqual(new ParentNotFound({ session: child, parent: missing }));
     expect(
-      Schema.decodeUnknownSync(SessionNotFound)({ _tag: "SessionNotFound", session: missing }),
+      Schema.decodeSync(SessionNotFound)({ _tag: "SessionNotFound", session: missing }),
     ).toStrictEqual(new SessionNotFound({ session: missing }));
   });
 

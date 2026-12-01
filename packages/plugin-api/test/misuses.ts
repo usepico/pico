@@ -127,6 +127,13 @@ export const outcomeDecision = Hooks.actionCall.on(anyBash, (_call, input) =>
   // @ts-expect-error (i) a handler decides; the core makes the outcome
   Effect.succeed({ _tag: "Success", output: input }),
 );
+export const SummaryPrompt = Plugin.api("pico/summary", {
+  hooks: { prompt: Hook.define(Schema.String) },
+});
+export const wrongListener = Hooks.on(SummaryPrompt.hooks.prompt, (prompt) =>
+  // @ts-expect-error (S3) a listener returns the hook's value type
+  Effect.succeed(prompt.length),
+);
 export const blocks = Hooks.actionCall.on(anyBash, () => Effect.succeed(Decision.block("no")));
 
 // @ts-expect-error (id) a plugin id is <scope>/<name> in lowercase kebab

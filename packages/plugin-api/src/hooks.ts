@@ -59,6 +59,11 @@ interface HooksShape {
     ) => Effect.Effect<void>;
   };
   readonly run: <A>(hook: HookDef<A>, value: A, options?: CallOptions) => Effect.Effect<A>;
+  readonly on: <A>(
+    hook: HookDef<A>,
+    handler: (value: A) => Effect.Effect<A, unknown, HandlerServices>,
+    options?: HandlerOptions,
+  ) => Effect.Effect<void>;
 }
 
 // Context.Service's static context(service) helper would clash with the Hooks.context accessor.
@@ -78,4 +83,9 @@ export class Hooks extends HooksService {
   };
   static readonly run = <A>(hook: HookDef<A>, value: A, options?: CallOptions) =>
     Hooks.use((hooks) => hooks.run(hook, value, options));
+  static readonly on = <A>(
+    hook: HookDef<A>,
+    handler: (value: A) => Effect.Effect<A, unknown, HandlerServices>,
+    options?: HandlerOptions,
+  ) => Hooks.use((hooks) => hooks.on(hook, handler, options));
 }

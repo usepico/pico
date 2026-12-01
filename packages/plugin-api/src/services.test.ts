@@ -63,6 +63,7 @@ const core = Layer.mergeAll(
     actionCall: { on: () => Effect.void },
     run: (hook, value) =>
       Schema.decodeEffect(hook.schema)(`${hook.name}: ${String(value)}`).pipe(Effect.orDie),
+    on: () => Effect.void,
   }),
 );
 

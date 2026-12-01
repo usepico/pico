@@ -77,6 +77,14 @@ export const compaction = Plugin.define(Compaction, {
     ),
 });
 
+const Paths = Plugin.api("pico/paths", {});
+export const paths = Plugin.define(Paths, {
+  setup: () =>
+    Hooks.on(Compaction.hooks["summary-prompt"], (prompt) =>
+      Effect.succeed(`${prompt}\nKeep every file path the conversation mentions.`),
+    ),
+});
+
 const Repl = Plugin.api("pico/repl", {
   actions: {
     run: Action.command({

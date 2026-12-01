@@ -4,21 +4,30 @@ export default [
     file: "packages/plugin-api/src/index.ts",
     find: 'export { ActionResult, Entry, ModelResult, RunEnd } from "./entry.ts";',
     replace: 'export { ActionResult, ModelResult, RunEnd } from "./entry.ts";',
-    catcher: { typecheck: "packages/plugin-api/src/entry.test.ts" },
+    catcher: {
+      typecheck: "packages/plugin-api/src/entry.test.ts",
+      line: 'import { Entry } from "@pico/plugin-api";',
+    },
   },
   {
     id: "the entry does not export Message",
     file: "packages/plugin-api/src/index.ts",
     find: 'export { type Context, Message } from "./context.ts";',
     replace: 'export { type Context } from "./context.ts";',
-    catcher: { typecheck: "packages/plugin-api/src/content.test.ts" },
+    catcher: {
+      typecheck: "packages/plugin-api/src/content.test.ts",
+      line: 'import { Message, Seq } from "@pico/plugin-api";',
+    },
   },
   {
     id: "the entry does not export Rule",
     file: "packages/plugin-api/src/index.ts",
     find: 'export { type CallFacts, Pointer, Rule } from "./rule.ts";',
     replace: 'export { type CallFacts, Pointer } from "./rule.ts";',
-    catcher: { typecheck: "packages/plugin-api/src/rule.test.ts" },
+    catcher: {
+      typecheck: "packages/plugin-api/src/rule.test.ts",
+      line: 'import { Rule } from "@pico/plugin-api";',
+    },
   },
   {
     id: "the entry does not export Plugin",
@@ -26,7 +35,10 @@ export default [
     find: `export { Plugin } from "./plugin.ts";
 `,
     replace: "",
-    catcher: { typecheck: "packages/plugin-api/src/plugin.test.ts" },
+    catcher: {
+      typecheck: "packages/plugin-api/src/plugin.test.ts",
+      line: 'import { Action, Hook, Plugin } from "@pico/plugin-api";',
+    },
   },
   {
     id: "88271fc's binding checks a key only when the action has no name",

@@ -21,7 +21,7 @@
   "scripts": {
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "lint": "oxlint && bun scripts/check-deps.ts && bun scripts/check-test-tiers.ts",
+    "lint": "oxlint && bun scripts/check-deps.ts && bun scripts/check-test-tiers.ts && bun scripts/mutate.ts --check",
     "mutate": "bun scripts/mutate.ts",
     "split-proof": "bun scripts/split-proof.ts",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",

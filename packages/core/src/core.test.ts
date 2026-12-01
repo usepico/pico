@@ -88,6 +88,27 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
     );
 
     test(
+      "two creates of one id at once create it once and fail the other with SessionExists, even when their fibers yield after every step",
+      Effect.gen(function* () {
+        const s1 = sessionId("S1");
+        const outcomes = yield* Effect.forEach(
+          ["/work/one", "/work/two"],
+          (cwd) =>
+            Effect.match(Sessions.create({ id: s1, cwd }), {
+              onFailure: (error) => error,
+              onSuccess: () => "created" as const,
+            }),
+          { concurrency: "unbounded" },
+        ).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
+        expect(outcomes.filter((outcome) => outcome === "created")).toHaveLength(1);
+        expect(outcomes.filter((outcome) => outcome !== "created")).toStrictEqual([
+          new SessionExists({ session: s1 }),
+        ]);
+        expect(yield* Sessions.exists(s1)).toBe(true);
+      }),
+    );
+
+    test(
       "creating a session under a parent that does not exist fails with ParentNotFound and creates nothing",
       Effect.gen(function* () {
         const [child, missing] = [sessionId("C1"), sessionId("P1")];

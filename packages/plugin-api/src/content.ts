@@ -1,6 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ActionName, CallId, Seq } from "./ids.ts";
-import { ModelRef } from "./model.ts";
+import { ActionName, CallId } from "./ids.ts";
 
 export const Json = Schema.Json;
 export type Json = Schema.Json;
@@ -29,22 +28,3 @@ export const Part = Schema.Union([Text, Image]);
 export type Part = typeof Part.Type;
 
 export const ReplyPart = Schema.Union([Text, Thinking, CallPart]);
-
-export const Message = Schema.Union([
-  Schema.Struct({ role: Schema.Literal("user"), seq: Seq, parts: Schema.Array(Part) }),
-  Schema.Struct({
-    role: Schema.Literal("assistant"),
-    seq: Seq,
-    model: ModelRef,
-    parts: Schema.Array(ReplyPart),
-    native: Schema.optionalKey(Json),
-  }),
-  Schema.Struct({
-    role: Schema.Literal("result"),
-    seq: Seq,
-    call: CallId,
-    failed: Schema.Boolean,
-    parts: Schema.Array(Part),
-  }),
-]);
-export type Message = typeof Message.Type;

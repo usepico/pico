@@ -1,7 +1,8 @@
+import * as Schema from "effect/Schema";
 import type { ActionSpec } from "./action.ts";
-import type { Message } from "./content.ts";
-import type { PluginId, SessionId } from "./ids.ts";
-import type { ModelRef } from "./model.ts";
+import { Json, Part, ReplyPart } from "./content.ts";
+import { CallId, type PluginId, Seq, type SessionId } from "./ids.ts";
+import { ModelRef } from "./model.ts";
 
 export interface Context {
   readonly session: { readonly id: SessionId; readonly parent?: SessionId; readonly cwd: string };
@@ -11,3 +12,22 @@ export interface Context {
   readonly messages: ReadonlyArray<Message>;
   readonly state: { readonly [plugin: PluginId]: unknown };
 }
+
+export const Message = Schema.Union([
+  Schema.Struct({ role: Schema.Literal("user"), seq: Seq, parts: Schema.Array(Part) }),
+  Schema.Struct({
+    role: Schema.Literal("assistant"),
+    seq: Seq,
+    model: ModelRef,
+    parts: Schema.Array(ReplyPart),
+    native: Schema.optionalKey(Json),
+  }),
+  Schema.Struct({
+    role: Schema.Literal("result"),
+    seq: Seq,
+    call: CallId,
+    failed: Schema.Boolean,
+    parts: Schema.Array(Part),
+  }),
+]);
+export type Message = typeof Message.Type;

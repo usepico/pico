@@ -1,0 +1,171 @@
+/** @effect-diagnostics missingEffectContext:off */
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import {
+  Action,
+  Actions,
+  Decision,
+  Delegate,
+  Hook,
+  Hooks,
+  Plugin,
+  type Rule,
+  type SessionId,
+} from "@pico/plugin-api";
+import { Job } from "./job/api.ts";
+
+const Note = Schema.Struct({ text: Schema.String });
+
+const Notes = Plugin.api("pico/notes", {
+  actions: {
+    add: Action.command({
+      description: "Add a note.",
+      input: Note,
+      output: Schema.Struct({ count: Schema.Int }),
+    }),
+    list: Action.query({
+      description: "List the notes.",
+      input: Schema.Struct({}),
+      output: Schema.Array(Note),
+    }),
+  },
+});
+
+const list = { run: () => Effect.succeed([{ text: "buy milk" }]) };
+
+export const missingHandler = Plugin.define(Notes, {
+  // @ts-expect-error (a) setup returns no handler for `add`
+  setup: () => Effect.succeed({ list }),
+});
+
+export const misnamedHandler = Plugin.define(Notes, {
+  // @ts-expect-error (b) handlers are keyed by `add`, not by the action name `notes_add`
+  setup: () => Effect.succeed({ notes_add: { run: () => Effect.succeed({ count: 1 }) }, list }),
+});
+// @ts-expect-error (b) the derived name is `notes_add`
+export const addName: "notes-add" = Notes.actions.add.name;
+
+export const sessionless = Plugin.define(Notes, {
+  setup: () =>
+    Effect.succeed({
+      add: {
+        run: ({ text }, call) => {
+          // @ts-expect-error (c) `add` lacks `session: true`, so `call.session` may be undefined
+          const session: SessionId = call.session;
+          return Effect.succeed({ count: text.length + session.length });
+        },
+      },
+      list,
+    }),
+});
+
+// @ts-expect-error (d) `job_list` has `session: true`
+export const unsessioned = Actions.call(Job.actions.list, {});
+export const unsessionedFind = Actions.find(Job.actions.wait).pipe(
+  Effect.flatMap(
+    Option.match({
+      onNone: () => Effect.succeed([]),
+      // @ts-expect-error (d) `job_wait` has `session: true`, also when found through Actions.find
+      onSome: (wait) => wait({ seconds: 60 }),
+    }),
+  ),
+);
+
+export const Slow = Plugin.api("pico/slow", {
+  actions: {
+    crawl: Action.command({
+      description: "Crawl a site.",
+      // @ts-expect-error (e) a fixed timeout is a Duration
+      timeout: 1_800_000,
+      input: Schema.Struct({ url: Schema.String }),
+      output: Schema.Struct({ pages: Schema.Int }),
+    }),
+  },
+});
+export const slowCall = Actions.call(
+  Notes.actions.add,
+  { text: "buy milk" },
+  // @ts-expect-error (e) CallOptions.timeout is a Duration
+  { timeout: 60_000 },
+);
+export const slowHook = Hooks.context(
+  { init: Effect.succeed, entry: (context) => Effect.succeed(context) },
+  // @ts-expect-error (e) HandlerOptions.timeout is a Duration
+  { timeout: 10_000 },
+);
+
+export const replayedQuery = Action.query({
+  description: "List the notes.",
+  // @ts-expect-error (f) only a command declares replaySafe
+  replaySafe: true,
+  input: Schema.Struct({}),
+  output: Schema.Array(Note),
+});
+
+export const replayedDelegate = Action.command({
+  description: "Run code that calls actions by name.",
+  delegates: true,
+  // @ts-expect-error (g) a delegating command must not rerun after a crash
+  replaySafe: true,
+  input: Schema.Struct({ code: Schema.String }),
+  output: Schema.Struct({ stdout: Schema.String }),
+});
+
+export const wrongOutput = Plugin.define(Notes, {
+  setup: () =>
+    // @ts-expect-error (h) `add` outputs `count` as a number
+    Effect.succeed({
+      add: { run: ({ text }) => Effect.succeed({ count: text }) },
+      list,
+    }),
+});
+
+declare const anyBash: Rule;
+export const outcomeDecision = Hooks.actionCall.on(anyBash, (_call, input) =>
+  // @ts-expect-error (i) a handler decides; the core makes the outcome
+  Effect.succeed({ _tag: "Success", output: input }),
+);
+export const blocks = Hooks.actionCall.on(anyBash, () => Effect.succeed(Decision.block("no")));
+
+// @ts-expect-error (id) a plugin id is <scope>/<name> in lowercase kebab
+export const BadId = Plugin.api("Pico/Notes", {});
+export const BadKey = Plugin.api("pico/bad-key", {
+  // @ts-expect-error (key) an action key is lowercase kebab
+  actions: { log_entries: Action.query({ description: "x", input: Note, output: Note }) },
+});
+export const BadName = Action.query({
+  // @ts-expect-error (name) an action name has no dot
+  name: "notes.add",
+  description: "x",
+  input: Note,
+  output: Note,
+});
+export const BadHook = Plugin.api("pico/bad-hook", {
+  // @ts-expect-error (hook-key) a hook key is lowercase kebab
+  hooks: { summaryPrompt: Hook.define(Schema.String) },
+});
+
+export const doubleTimeout = Plugin.define(Job, {
+  setup: () =>
+    // @ts-expect-error (S7) `report` declares a fixed timeout in api.ts
+    Effect.succeed({
+      list: { run: () => Effect.succeed([]) },
+      cancel: { run: () => Effect.die("unused") },
+      wait: { run: () => Effect.succeed([]) },
+      report: { run: () => Effect.succeed({ reported: 0 }), timeout: () => Duration.minutes(5) },
+    }),
+});
+
+export const undelegated = Plugin.define(Notes, {
+  setup: () =>
+    // @ts-expect-error (S11) `add` does not declare `delegates: true`
+    Effect.succeed({
+      add: {
+        run: ({ text }) =>
+          Delegate.call("bash", { command: `echo ${text}` }).pipe(Effect.as({ count: 1 })),
+      },
+      list,
+    }),
+});

@@ -1,0 +1,124 @@
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import {
+  Action,
+  Actions,
+  type Context,
+  Decision,
+  Delegate,
+  Hook,
+  Hooks,
+  InputId,
+  Keys,
+  Message,
+  Plugin,
+  Rule,
+  Seq,
+  SessionId,
+  Sessions,
+  Transcript,
+} from "@pico/plugin-api";
+import { Job } from "./job/api.ts";
+
+const Guard = Plugin.api("pico/guard", {});
+export const guard = Plugin.define(Guard, {
+  settings: Schema.Struct({
+    rules: Schema.Array(Schema.Struct({ match: Rule, message: Schema.String })),
+  }),
+  setup: ({ rules }) =>
+    Effect.forEach(rules, ({ match, message }) =>
+      Hooks.actionCall.on(match, () => Effect.succeed(Decision.block(message)), { after: "*" }),
+    ),
+});
+
+const Models = Plugin.api("pico/models", {
+  actions: {
+    complete: Action.query({
+      description: "Complete a prompt with the session's model.",
+      expose: "never",
+      input: Schema.Struct({ prompt: Schema.String, messages: Schema.Array(Message) }),
+      output: Schema.Struct({ text: Schema.String }),
+    }),
+  },
+});
+
+const Compaction = Plugin.api("pico/compaction", {
+  hooks: { "summary-prompt": Hook.define(Schema.String) },
+});
+const summarize = (context: Context, seq: Seq) =>
+  Hooks.run(Compaction.hooks["summary-prompt"], "Summarize the conversation so far.").pipe(
+    Effect.flatMap((prompt) =>
+      Actions.call(Models.actions.complete, {
+        prompt,
+        messages: context.messages.filter((message) => message.seq < seq),
+      }),
+    ),
+    Effect.map(({ text }) => ({
+      ...context,
+      messages: [{ role: "user" as const, seq, parts: [{ type: "text" as const, text }] }],
+    })),
+  );
+export const compaction = Plugin.define(Compaction, {
+  requires: [Models],
+  setup: () =>
+    Hooks.context(
+      {
+        init: Effect.succeed,
+        entry: (context, entry) =>
+          entry.kind === "model-result" &&
+          entry.data._tag === "Error" &&
+          entry.data.error._tag === "Overflow"
+            ? summarize(context, entry.seq)
+            : Effect.succeed(context),
+      },
+      { timeout: Duration.minutes(3) },
+    ),
+});
+
+const Repl = Plugin.api("pico/repl", {
+  actions: {
+    run: Action.command({
+      name: "repl",
+      description: "Run TypeScript that may call actions through pico.call.",
+      expose: "eager",
+      session: true,
+      delegates: true,
+      input: Schema.Struct({ code: Schema.String }),
+      output: Schema.Struct({ stdout: Schema.String }),
+    }),
+  },
+});
+export const repl = Plugin.define(Repl, {
+  setup: () =>
+    Effect.succeed({
+      run: {
+        run: ({ code }) =>
+          Delegate.call("bash", { command: code }, { timeout: Duration.minutes(20) }).pipe(
+            Effect.map(({ text }) => ({ stdout: text })),
+          ),
+      },
+    }),
+});
+
+const Reports = Plugin.api("pico/reports", {});
+const parent = SessionId.make("S1");
+export const reports = Plugin.define(Reports, {
+  optional: [Job],
+  setup: () =>
+    Effect.gen(function* () {
+      const wait = yield* Actions.find(Job.actions.wait);
+      yield* Transcript.follow(Seq.make(0), (entry) =>
+        entry.kind !== "run-end" || Option.isNone(wait)
+          ? Effect.void
+          : Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session })),
+      );
+      const seq = yield* Sessions.send(parent, {
+        id: InputId.make("in_01"),
+        text: "Report the jobs that ended.",
+      });
+      yield* Keys.changed("reports");
+      return seq;
+    }),
+});

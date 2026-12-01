@@ -1,0 +1,105 @@
+import type * as Duration from "effect/Duration";
+import type * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
+import type { ActionFailed, Call } from "./call.ts";
+import type { Json } from "./content.ts";
+import type { ActionName, PluginId } from "./ids.ts";
+import type { Checked, Invalid, IsActionName } from "./names.ts";
+import type { Delegate, HandlerServices } from "./services.ts";
+
+export type ActionKind = "query" | "command";
+type Expose = "eager" | "deferred" | "never";
+type JsonCodec = Schema.Codec<unknown, Json>;
+
+interface SpecFields {
+  readonly description: string;
+  readonly expose?: Expose;
+  readonly session?: boolean;
+  readonly name?: string;
+  readonly timeout?: Duration.Duration;
+  readonly input: JsonCodec;
+  readonly output: JsonCodec;
+}
+
+interface QuerySpec extends SpecFields {
+  readonly replaySafe?: never;
+  readonly delegates?: never;
+}
+
+interface CommandSpec extends SpecFields {
+  readonly replaySafe?: boolean;
+  readonly delegates?: boolean;
+}
+
+type NameCheck<S> = S extends { readonly name: infer N extends string }
+  ? { readonly name: Checked<N, IsActionName<N>, "an action name, <kebab> or <kebab>_<kebab>"> }
+  : unknown;
+
+type ReplayCheck<S> = S extends { readonly delegates: true; readonly replaySafe: boolean }
+  ? { readonly replaySafe: Invalid<"no replaySafe on a command with delegates: true"> }
+  : unknown;
+
+type AnySpec = QuerySpec | CommandSpec;
+
+export interface UnboundAction<K extends ActionKind = ActionKind, S extends AnySpec = AnySpec> {
+  readonly kind: K;
+  readonly spec: S;
+}
+
+export interface AnyAction {
+  readonly name: ActionName;
+  readonly plugin: PluginId;
+  readonly kind: ActionKind;
+  readonly description: string;
+  readonly expose: Expose;
+  readonly session: boolean;
+  readonly input: JsonCodec;
+  readonly output: JsonCodec;
+  readonly timeout: Duration.Duration | undefined;
+  readonly replaySafe: boolean;
+  readonly delegates: boolean;
+}
+
+export interface ActionDef<
+  Name extends string,
+  K extends ActionKind,
+  S extends AnySpec,
+> extends AnyAction {
+  readonly name: Name & ActionName;
+  readonly kind: K;
+  readonly session: S extends { readonly session: true } ? true : false;
+  readonly input: S["input"];
+  readonly output: S["output"];
+  readonly timeout: S extends { readonly timeout: Duration.Duration }
+    ? Duration.Duration
+    : undefined;
+  readonly delegates: S extends { readonly delegates: true } ? true : false;
+}
+
+export type InputOf<D extends AnyAction> = D["input"]["Type"];
+export type OutputOf<D extends AnyAction> = D["output"]["Type"];
+
+export interface Handler<D extends AnyAction> {
+  readonly run: (
+    input: InputOf<D>,
+    call: Call<D["session"]>,
+  ) => Effect.Effect<
+    OutputOf<D>,
+    ActionFailed,
+    HandlerServices | (D["delegates"] extends true ? Delegate : never)
+  >;
+  readonly render?: (output: OutputOf<D>) => string;
+  readonly timeout?: D["timeout"] extends Duration.Duration
+    ? never
+    : (input: InputOf<D>) => Duration.Duration;
+}
+
+export const Action = {
+  query: <const S extends QuerySpec>(spec: S & NameCheck<S>): UnboundAction<"query", S> => ({
+    kind: "query",
+    spec,
+  }),
+  command: <const S extends CommandSpec>(
+    spec: S & NameCheck<S> & ReplayCheck<S>,
+  ): UnboundAction<"command", S> => ({ kind: "command", spec }),
+};

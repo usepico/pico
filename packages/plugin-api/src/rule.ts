@@ -1,4 +1,18 @@
 import * as Schema from "effect/Schema";
+import type { Caller } from "./call.ts";
+import type { Json } from "./content.ts";
+import type { ActionName, CallId, PluginId, SessionId } from "./ids.ts";
+
+export interface CallFacts {
+  readonly action: ActionName;
+  readonly plugin: PluginId;
+  readonly kind: "query" | "command";
+  readonly by: Caller;
+  readonly root: Caller;
+  readonly parent?: CallId;
+  readonly session?: SessionId;
+  readonly input: Json;
+}
 
 export const Pointer = Schema.String.check(
   Schema.isPattern(/^(?:\/(?:[^~/]|~[01])*)*$/, {

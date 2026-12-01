@@ -2,11 +2,11 @@ import * as EffectContext from "effect/Context";
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import type { Call, CallOptions, Caller } from "./call.ts";
+import type { Call, CallOptions } from "./call.ts";
 import type { Json } from "./content.ts";
 import type { Context } from "./context.ts";
 import type { Entry } from "./entry.ts";
-import type { ActionName, CallId, PluginId, SessionId } from "./ids.ts";
+import type { PluginId } from "./ids.ts";
 import type { Rule } from "./rule.ts";
 import type { HandlerServices } from "./services.ts";
 
@@ -22,17 +22,6 @@ export interface HandlerOptions {
   readonly before?: ReadonlyArray<PluginId> | "*";
   readonly after?: ReadonlyArray<PluginId> | "*";
   readonly timeout?: Duration.Duration;
-}
-
-export interface CallFacts {
-  readonly action: ActionName;
-  readonly plugin: PluginId;
-  readonly kind: "query" | "command";
-  readonly by: Caller;
-  readonly root: Caller;
-  readonly parent?: CallId;
-  readonly session?: SessionId;
-  readonly input: Json;
 }
 
 export type Decision =

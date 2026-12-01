@@ -822,4 +822,24 @@ describe("pico.db", () => {
         );
       }),
   );
+
+  it.effect(
+    "a Core.layer provided inside another one's scope keeps its sessions in its own file",
+    () =>
+      Effect.gen(function* () {
+        const [outer, inner] = [yield* tempFile, yield* tempFile];
+        const [a1, b1] = [sessionId("A1"), sessionId("B1")];
+        yield* withCore(
+          outer,
+          Effect.gen(function* () {
+            yield* Sessions.create({ id: a1, cwd: "/work/A1" });
+            yield* withCore(inner, Sessions.create({ id: b1, cwd: "/work/B1" }));
+            expect(yield* Sessions.exists(b1)).toBe(false);
+          }),
+        );
+        const idsIn = (file: string) =>
+          inspect(file, (db) => db.query("SELECT id FROM sessions").all());
+        expect([idsIn(outer), idsIn(inner)]).toStrictEqual([[{ id: a1 }], [{ id: b1 }]]);
+      }),
+  );
 });

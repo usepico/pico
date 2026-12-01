@@ -165,7 +165,10 @@ const ExportTarget: Schema.Codec<ExportTarget> = Schema.Union([
     Schema.suspend(() => ExportTarget),
   ),
 ]);
-const Manifest = Schema.Struct({ exports: Schema.optional(ExportTarget) });
+const Manifest = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  exports: Schema.optional(ExportTarget),
+});
 const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Manifest));
 
 const isTargetList = (target: ExportTarget): target is ReadonlyArray<ExportTarget> =>
@@ -190,36 +193,44 @@ const exportEntries = (exports: ExportTarget): ReadonlyArray<readonly [string, E
     : [[".", exports]];
 };
 
-type Exports = { readonly subpaths: ReadonlySet<string>; readonly files: ReadonlySet<string> };
+type Published = {
+  readonly name: string | undefined;
+  readonly subpaths: ReadonlySet<string>;
+  readonly files: ReadonlySet<string>;
+};
 
 const inside = (path: string, dir: string): boolean => path.startsWith(dir + "/");
 
 export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Violation[] => {
   const root = realpathSync(givenRoot);
-  const exportsCache = new Map<string, Exports>();
-  const exportsOf = (pkg: string): Exports => {
-    const cached = exportsCache.get(pkg);
+  const publishedCache = new Map<string, Published>();
+  const publishedBy = (pkg: string): Published => {
+    const cached = publishedCache.get(pkg);
     if (cached !== undefined) return cached;
     const path = join(root, pkg, "package.json");
-    const declared = existsSync(path)
-      ? decodeManifest(readFileSync(path, "utf8")).exports
-      : undefined;
-    const entries = (declared === undefined ? [] : exportEntries(declared)).map(
+    const manifest: typeof Manifest.Type = existsSync(path)
+      ? decodeManifest(readFileSync(path, "utf8"))
+      : {};
+    const entries = (manifest.exports === undefined ? [] : exportEntries(manifest.exports)).map(
       ([subpath, target]) =>
         [
           subpath,
           targetFiles(target).map((file) => relative(root, resolve(root, pkg, file))),
         ] as const,
     );
-    const exported = {
+    const published = {
+      name: manifest.name,
       subpaths: new Set(
         entries.flatMap(([subpath, targets]) => (targets.length > 0 ? [subpath] : [])),
       ),
       files: new Set(entries.flatMap(([, targets]) => targets)),
     };
-    exportsCache.set(pkg, exported);
-    return exported;
+    publishedCache.set(pkg, published);
+    return published;
   };
+
+  const packageNamed = (name: string, own: Package | undefined): Package | undefined =>
+    own !== undefined && publishedBy(own.root).name === name ? own : packageOfName(name);
 
   const resolveRelative = (file: string, specifier: string): string => {
     const from = dirname(join(root, file));
@@ -250,7 +261,9 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     const name = picoName(specifier);
     if (name === undefined && !specifier.startsWith(".")) return;
     const target =
-      name !== undefined ? packageOfName(name) : packageOfPath(resolveRelative(file, specifier));
+      name !== undefined
+        ? packageNamed(name, own)
+        : packageOfPath(resolveRelative(file, specifier));
     if (target === undefined) {
       const why =
         name === undefined
@@ -283,9 +296,9 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     const { specifier } = reach;
     const name = picoName(specifier);
     if (name !== undefined) {
-      const target = packageOfName(name);
+      const target = packageNamed(name, own);
       const subpath = `.${specifier.slice(name.length)}`;
-      if (target !== undefined && exportsOf(target.root).subpaths.has(subpath)) return;
+      if (target !== undefined && publishedBy(target.root).subpaths.has(subpath)) return;
       report(
         "testImport",
         file,
@@ -306,7 +319,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       );
       return;
     }
-    if (own !== undefined && exportsOf(own.root).files.has(resolved)) return;
+    if (own !== undefined && publishedBy(own.root).files.has(resolved)) return;
     report(
       "testImport",
       file,

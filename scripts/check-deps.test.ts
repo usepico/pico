@@ -290,6 +290,22 @@ describe("test imports", () => {
     ).toEqual([layer("apps/daemon/src/main.ts", 1, "@pico/plugin-api/testing")]);
   });
 
+  it("lets a package import itself by its package.json name, and still fails another app importing it", () => {
+    expect(
+      check({
+        "apps/daemon/package.json": { name: "@pico/daemon", exports: { ".": "./src/main.ts" } },
+        "apps/daemon/src/main.ts": "export {};\n",
+        "apps/daemon/src/state.ts": "export {};\n",
+        "apps/daemon/src/main.test.ts":
+          'import "@pico/daemon";\nimport "@pico/daemon/src/state.ts";\n',
+        "apps/desktop/src/main.ts": 'import "@pico/daemon";\n',
+      }),
+    ).toEqual([
+      testImport("apps/daemon/src/main.test.ts", 2, "@pico/daemon/src/state.ts"),
+      layer("apps/desktop/src/main.ts", 1, "@pico/daemon"),
+    ]);
+  });
+
   it("passes a test under scripts/ that imports a script, and fails one that imports another test or package code", () => {
     expect(
       check({

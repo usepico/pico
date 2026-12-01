@@ -19,9 +19,11 @@ export {
   type ContextHook,
   Decision,
   type HandlerOptions,
+  Hook,
+  type HookDef,
   Hooks,
 } from "./hooks.ts";
 export { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts";
-export { Hook, type HookDef, Plugin } from "./plugin.ts";
+export { Plugin } from "./plugin.ts";
 export { Pointer, Rule } from "./rule.ts";
 export { Actions, Delegate, Keys, PluginData, Sessions, Transcript } from "./services.ts";

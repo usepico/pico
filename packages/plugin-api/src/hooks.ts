@@ -1,12 +1,12 @@
 import * as EffectContext from "effect/Context";
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
+import type * as Schema from "effect/Schema";
 import type { Call, CallOptions, Caller } from "./call.ts";
 import type { Json } from "./content.ts";
 import type { Context } from "./context.ts";
 import type { Entry } from "./entry.ts";
 import type { ActionName, CallId, PluginId, SessionId } from "./ids.ts";
-import type { HookDef } from "./plugin.ts";
 import type { Rule } from "./rule.ts";
 import type { HandlerServices } from "./services.ts";
 
@@ -48,6 +48,20 @@ export type ActionCallHandler = (
   call: Call,
   input: Json,
 ) => Effect.Effect<Decision, unknown, HandlerServices>;
+
+export interface HookDef<A, Name extends string = string> {
+  readonly name: Name;
+  readonly plugin: PluginId;
+  readonly schema: Schema.Codec<A, unknown>;
+}
+
+export interface UnboundHook<A> {
+  readonly schema: Schema.Codec<A, unknown>;
+}
+
+export const Hook = {
+  define: <A>(schema: Schema.Codec<A, unknown>): UnboundHook<A> => ({ schema }),
+};
 
 interface HooksShape {
   readonly context: (hook: ContextHook, options?: HandlerOptions) => Effect.Effect<void>;

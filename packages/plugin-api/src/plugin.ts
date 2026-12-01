@@ -2,6 +2,7 @@ import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
+import type { HookDef, UnboundHook } from "./hooks.ts";
 import { ActionName, PluginId } from "./ids.ts";
 import {
   type Checked,
@@ -12,20 +13,6 @@ import {
   kebab,
 } from "./names.ts";
 import type { HandlerServices } from "./services.ts";
-
-export interface HookDef<A, Name extends string = string> {
-  readonly name: Name;
-  readonly plugin: PluginId;
-  readonly schema: Schema.Codec<A, unknown>;
-}
-
-interface UnboundHook<A> {
-  readonly schema: Schema.Codec<A, unknown>;
-}
-
-export const Hook = {
-  define: <A>(schema: Schema.Codec<A, unknown>): UnboundHook<A> => ({ schema }),
-};
 
 interface AnyPluginApi {
   readonly id: PluginId;

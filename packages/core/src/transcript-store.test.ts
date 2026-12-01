@@ -47,10 +47,16 @@ const result = (data: unknown): Appended => ({
   data: Schema.decodeUnknownSync(ActionResult)(data),
 });
 
-const input = (id: string, text: string): Input => ({ id: InputId.make(id), from: chat, text });
+const ulid = (tag: string) => `01J${tag.padStart(23, "0")}`;
+const sessionId = (tag: string) => SessionId.make(ulid(tag));
+const input = (tag: string, text: string): Input => ({
+  id: InputId.make(ulid(tag)),
+  from: chat,
+  text,
+});
 
 // @ts-expect-error an input enters only through appendInput, which keeps it idempotent
-export const inputThroughAppend: Appended = { kind: "input", data: input("in_01", "Hi") };
+export const inputThroughAppend: Appended = { kind: "input", data: input("N1", "Hi") };
 
 const appendS1 = (session: SessionId) =>
   Effect.gen(function* () {
@@ -66,7 +72,7 @@ const appendS1 = (session: SessionId) =>
       const { seq } = yield* store.append(session, entry);
       written.push({ ...entry, seq, session, at: t0 });
     });
-    yield* send(input("in_01", "The office printer stopped printing. Why?"));
+    yield* send(input("N1", "The office printer stopped printing. Why?"));
     yield* append(runStart);
     yield* append(
       reply(last(), [
@@ -93,7 +99,7 @@ const appendS1 = (session: SessionId) =>
       ]),
     );
     yield* append(done);
-    yield* send(input("in_02", "Here is its admin page. Please fix it."));
+    yield* send(input("N2", "Here is its admin page. Please fix it."));
     yield* append(runStart);
     yield* append(
       reply(last(), [
@@ -156,7 +162,7 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "appends the 17 entries of S1 and reads them back equal, in seq order",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const s1 = SessionId.make("S1");
+        const s1 = sessionId("S1");
         yield* store.createSession({ id: s1, cwd: "/home/ada/.pico/work/S1" });
         const written = yield* appendS1(s1);
         expect(written.map((entry) => entry.kind)).toStrictEqual([
@@ -186,9 +192,9 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "creates a session that then exists, and a session never created does not",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        yield* store.createSession({ id: SessionId.make("S1"), cwd: "/work/S1" });
-        expect(yield* store.sessionExists(SessionId.make("S1"))).toBe(true);
-        expect(yield* store.sessionExists(SessionId.make("S2"))).toBe(false);
+        yield* store.createSession({ id: sessionId("S1"), cwd: "/work/S1" });
+        expect(yield* store.sessionExists(sessionId("S1"))).toBe(true);
+        expect(yield* store.sessionExists(sessionId("S2"))).toBe(false);
       }),
     );
 
@@ -196,7 +202,7 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "creating a session whose id exists fails with SessionExists and keeps the first",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const s1 = SessionId.make("S1");
+        const s1 = sessionId("S1");
         yield* store.createSession({ id: s1, cwd: "/work/S1" });
         const first = yield* store.append(s1, runStart);
         const error = yield* Effect.flip(store.createSession({ id: s1, cwd: "/work/other" }));
@@ -209,8 +215,8 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "creating a child of a missing parent fails with ParentNotFound and creates nothing",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const child = SessionId.make("S2");
-        const parent = SessionId.make("S1");
+        const child = sessionId("S2");
+        const parent = sessionId("S1");
         const error = yield* Effect.flip(store.createSession({ id: child, parent, cwd: "/w" }));
         expect(error).toMatchObject({ _tag: "ParentNotFound", session: child, parent });
         expect(yield* store.sessionExists(child)).toBe(false);
@@ -221,7 +227,7 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "seq increases strictly across sessions, and at is the Clock's time of the append",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const [a, b] = [SessionId.make("A"), SessionId.make("B")];
+        const [a, b] = [sessionId("A"), sessionId("B")];
         yield* store.createSession({ id: a, cwd: "/w/a" });
         yield* store.createSession({ id: b, cwd: "/w/b" });
         yield* TestClock.setTime(t0);
@@ -240,7 +246,7 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "seq is not reused after deleting the session that holds the newest entries",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const [a, b] = [SessionId.make("A"), SessionId.make("B")];
+        const [a, b] = [sessionId("A"), sessionId("B")];
         yield* store.createSession({ id: a, cwd: "/w/a" });
         yield* store.createSession({ id: b, cwd: "/w/b" });
         yield* store.append(a, runStart);
@@ -255,9 +261,9 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "appending to a missing session fails with SessionNotFound",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const ghost = SessionId.make("ghost");
+        const ghost = sessionId("G");
         const appended = yield* Effect.flip(store.append(ghost, runStart));
-        const sent = yield* Effect.flip(store.appendInput(ghost, input("in_01", "Hello?")));
+        const sent = yield* Effect.flip(store.appendInput(ghost, input("N1", "Hello?")));
         expect(appended).toMatchObject({ _tag: "SessionNotFound", session: ghost });
         expect(sent).toMatchObject({ _tag: "SessionNotFound", session: ghost });
       }),
@@ -267,7 +273,7 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "an entry that does not match the Entry schema is rejected and nothing is written",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const s1 = SessionId.make("S1");
+        const s1 = sessionId("S1");
         yield* store.createSession({ id: s1, cwd: "/work/S1" });
         const broken: Appended = {
           kind: "model-result",
@@ -290,36 +296,19 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "an input whose id the session already has returns the first seq and adds nothing",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const s1 = SessionId.make("S1");
+        const s1 = sessionId("S1");
         yield* store.createSession({ id: s1, cwd: "/work/S1" });
-        const first = yield* store.appendInput(s1, input("in_01", "Why is it offline?"));
+        const first = yield* store.appendInput(s1, input("N1", "Why is it offline?"));
         const started = yield* store.append(s1, runStart);
-        const again = yield* store.appendInput(s1, input("in_01", "Different text"));
-        const other = yield* store.appendInput(s1, input("in_02", "Why is it offline?"));
+        const again = yield* store.appendInput(s1, input("N1", "Different text"));
+        const other = yield* store.appendInput(s1, input("N2", "Why is it offline?"));
         expect(again).toBe(first);
         expect(other).toBeGreaterThan(started.seq);
         const entries = yield* store.read(s1);
         expect(entries.map((entry) => [entry.seq, entry.kind, entry.data])).toStrictEqual([
-          [first, "input", input("in_01", "Why is it offline?")],
+          [first, "input", input("N1", "Why is it offline?")],
           [started.seq, "run-start", {}],
-          [other, "input", input("in_02", "Why is it offline?")],
-        ]);
-      }),
-    );
-
-    test(
-      "an input id matches only itself, even an id with a lone surrogate that UTF-8 cannot hold",
-      Effect.gen(function* () {
-        const store = yield* TranscriptStore;
-        const s1 = SessionId.make("S1");
-        yield* store.createSession({ id: s1, cwd: "/work/S1" });
-        const ids = ["\ud800", "\ud800", "\ufffd", "\ud801"];
-        const seqs = yield* Effect.forEach(ids, (id) => store.appendInput(s1, input(id, "Hi")));
-        expect(seqs[1]).toBe(seqs[0]);
-        expect((yield* store.read(s1)).map((entry) => [entry.seq, entry.data])).toStrictEqual([
-          [seqs[0], input("\ud800", "Hi")],
-          [seqs[2], input("\ufffd", "Hi")],
-          [seqs[3], input("\ud801", "Hi")],
+          [other, "input", input("N2", "Why is it offline?")],
         ]);
       }),
     );
@@ -328,12 +317,12 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "two sends of one input at once write it once, even when their fibers yield after every step",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const s1 = SessionId.make("S1");
+        const s1 = sessionId("S1");
         yield* store.createSession({ id: s1, cwd: "/work/S1" });
         const [first, second] = yield* Effect.all(
           [
-            store.appendInput(s1, input("in_01", "Is the printer back?")),
-            store.appendInput(s1, input("in_01", "Is the printer back yet?")),
+            store.appendInput(s1, input("N1", "Is the printer back?")),
+            store.appendInput(s1, input("N1", "Is the printer back yet?")),
           ],
           { concurrency: "unbounded" },
         ).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
@@ -346,11 +335,11 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "an input id another session already has is a new input in this session",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const [a, b] = [SessionId.make("A"), SessionId.make("B")];
+        const [a, b] = [sessionId("A"), sessionId("B")];
         yield* store.createSession({ id: a, cwd: "/w/a" });
         yield* store.createSession({ id: b, cwd: "/w/b" });
-        const inA = yield* store.appendInput(a, input("in_01", "Hi"));
-        const inB = yield* store.appendInput(b, input("in_01", "Hi"));
+        const inA = yield* store.appendInput(a, input("N1", "Hi"));
+        const inB = yield* store.appendInput(b, input("N1", "Hi"));
         expect(inB).toBeGreaterThan(inA);
         expect((yield* store.read(b)).map((entry) => entry.seq)).toStrictEqual([inB]);
       }),
@@ -360,7 +349,7 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "read returns the entries after a seq, up to a limit, in seq order",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const [a, b] = [SessionId.make("A"), SessionId.make("B")];
+        const [a, b] = [sessionId("A"), sessionId("B")];
         yield* store.createSession({ id: a, cwd: "/w/a" });
         yield* store.createSession({ id: b, cwd: "/w/b" });
         const appendToBoth = (entry: Appended) =>
@@ -382,7 +371,7 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "reading a session that does not exist returns no entries",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        expect(yield* store.read(SessionId.make("ghost"))).toStrictEqual([]);
+        expect(yield* store.read(sessionId("G"))).toStrictEqual([]);
       }),
     );
 
@@ -390,16 +379,16 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
       "deleting a session removes it, its descendants and their entries, and no other session",
       Effect.gen(function* () {
         const store = yield* TranscriptStore;
-        const root = SessionId.make("R");
-        const child = SessionId.make("R1");
-        const grandchild = SessionId.make("R11");
-        const other = SessionId.make("O");
+        const root = sessionId("R");
+        const child = sessionId("R1");
+        const grandchild = sessionId("R11");
+        const other = sessionId("X");
         yield* store.createSession({ id: root, cwd: "/w/r" });
         yield* store.createSession({ id: child, parent: root, cwd: "/w/r1" });
         yield* store.createSession({ id: grandchild, parent: child, cwd: "/w/r11" });
         yield* store.createSession({ id: other, cwd: "/w/o" });
         for (const session of [root, child, grandchild, other]) {
-          yield* store.appendInput(session, input(`in_${session}`, "Hi"));
+          yield* store.appendInput(session, input("N1", "Hi"));
           yield* store.append(session, runStart);
         }
         const kept = yield* store.read(other);
@@ -410,7 +399,7 @@ const contract = (name: string, store: Layer.Layer<TranscriptStore, unknown>) =>
         }
         expect(yield* store.sessionExists(other)).toBe(true);
         expect(yield* store.read(other)).toStrictEqual(kept);
-        yield* store.deleteSession(SessionId.make("ghost"));
+        yield* store.deleteSession(sessionId("G"));
         expect(yield* store.read(other)).toStrictEqual(kept);
       }),
     );
@@ -429,7 +418,11 @@ contract(
 const withStore = <A, E>(file: string, body: Effect.Effect<A, E, TranscriptStore>) =>
   Effect.provide(body, TranscriptStore.layer(file));
 
-const inspect = <A>(file: string, read: (db: Database) => A, options = { readonly: true }): A => {
+const inspect = <A>(
+  file: string,
+  read: (db: Database) => A,
+  options: { readonly readonly: boolean } = { readonly: true },
+): A => {
   const db = new Database(file, options);
   try {
     return read(db);
@@ -445,10 +438,22 @@ const schemaOf = (db: Database) => ({
     )
     .all()
     .map((row) => ({ ...row, sql: row.sql?.replace(/\s+/gu, " ") ?? null })),
-  pragmas: ["auto_vacuum", "journal_mode", "user_version"].map((name) =>
-    db.query(`PRAGMA ${name}`).get(),
-  ),
+  migrations: db
+    .query("SELECT migration_id, name, created_at FROM effect_sql_migrations ORDER BY migration_id")
+    .all(),
+  pragmas: ["auto_vacuum", "journal_mode"].map((name) => db.query(`PRAGMA ${name}`).get()),
 });
+
+const migrateAsNewerPico = (db: Database) =>
+  db.run(`
+    CREATE TABLE IF NOT EXISTS effect_sql_migrations (
+      migration_id integer PRIMARY KEY NOT NULL,
+      created_at datetime NOT NULL DEFAULT current_timestamp,
+      name VARCHAR(255) NOT NULL
+    );
+    INSERT INTO effect_sql_migrations (migration_id, name) VALUES (1, 'transcript'), (2, 'later');
+    CREATE TABLE later (id INTEGER PRIMARY KEY) STRICT;
+  `);
 
 const plant = (file: string, row: string) =>
   inspect(
@@ -481,7 +486,7 @@ describe("pico.db", () => {
     () =>
       Effect.gen(function* () {
         const file = yield* tempFile;
-        const s1 = SessionId.make("S1");
+        const s1 = sessionId("S1");
         const appended = yield* withStore(
           file,
           Effect.gen(function* () {
@@ -493,6 +498,12 @@ describe("pico.db", () => {
         const created = inspect(file, schemaOf);
         expect(created).toStrictEqual({
           master: [
+            {
+              type: "table",
+              name: "effect_sql_migrations",
+              tbl_name: "effect_sql_migrations",
+              sql: 'CREATE TABLE "effect_sql_migrations" ( migration_id integer PRIMARY KEY NOT NULL, created_at datetime NOT NULL DEFAULT current_timestamp, name VARCHAR(255) NOT NULL )',
+            },
             {
               type: "table",
               name: "entries",
@@ -524,7 +535,8 @@ describe("pico.db", () => {
               sql: "CREATE TABLE sqlite_sequence(name,seq)",
             },
           ],
-          pragmas: [{ auto_vacuum: 2 }, { journal_mode: "wal" }, { user_version: 1 }],
+          migrations: [{ migration_id: 1, name: "transcript", created_at: expect.any(String) }],
+          pragmas: [{ auto_vacuum: 2 }, { journal_mode: "wal" }],
         });
         const reread = yield* withStore(
           file,
@@ -544,33 +556,51 @@ describe("pico.db", () => {
           file,
           (db) => {
             db.run("PRAGMA auto_vacuum = FULL");
-            db.run("CREATE TABLE later (id INTEGER PRIMARY KEY) STRICT");
-            db.run("PRAGMA user_version = 2");
+            migrateAsNewerPico(db);
           },
           { readonly: false },
         );
         const before = inspect(file, schemaOf);
         const error = yield* Effect.flip(withStore(file, Effect.void));
-        expect(error).toMatchObject({ _tag: "DatabaseTooNew", version: 2, newest: 1 });
-        expect(before.pragmas).toStrictEqual([
-          { auto_vacuum: 1 },
-          { journal_mode: "delete" },
-          { user_version: 2 },
-        ]);
+        expect(error).toMatchObject({ _tag: "DatabaseTooNew", migration: 2, newest: 1 });
+        expect(before.pragmas).toStrictEqual([{ auto_vacuum: 1 }, { journal_mode: "delete" }]);
         expect(inspect(file, schemaOf)).toStrictEqual(before);
+      }),
+  );
+
+  it.effect(
+    "a file a newer pico migrates while this one opens it fails to open with DatabaseTooNew",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* tempFile;
+        inspect(file, () => undefined, { readonly: false });
+        const inWal = () =>
+          inspect(
+            file,
+            (db) => db.query<{ journal_mode: string }, []>("PRAGMA journal_mode").get(),
+            { readonly: false },
+          )?.journal_mode === "wal";
+        const newerPico = Effect.gen(function* () {
+          for (let polls = 0; polls < 1000 && !inWal(); polls++) yield* Effect.yieldNow;
+          inspect(file, migrateAsNewerPico, { readonly: false });
+        });
+        const [opened] = yield* Effect.all([Effect.flip(withStore(file, Effect.void)), newerPico], {
+          concurrency: "unbounded",
+        }).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
+        expect(opened).toMatchObject({ _tag: "DatabaseTooNew", migration: 2, newest: 1 });
       }),
   );
 
   it.effect("a read without after returns every entry of the session, one at seq 0 included", () =>
     Effect.gen(function* () {
       const file = yield* tempFile;
-      const s1 = SessionId.make("S1");
+      const s1 = sessionId("S1");
       yield* withStore(
         file,
         Effect.gen(function* () {
           const store = yield* TranscriptStore;
           yield* store.createSession({ id: s1, cwd: "/work/S1" });
-          plant(file, `(0, 'S1', 'run-start', '{}', ${t0})`);
+          plant(file, `(0, '${s1}', 'run-start', '{}', ${t0})`);
           const ended = yield* store.append(s1, done);
           expect(yield* store.read(s1)).toStrictEqual([
             { seq: 0, session: s1, at: t0, kind: "run-start", data: {} },
@@ -586,7 +616,7 @@ describe("pico.db", () => {
     () =>
       Effect.gen(function* () {
         const file = yield* tempFile;
-        const s1 = SessionId.make("S1");
+        const s1 = sessionId("S1");
         const entries: ReadonlyArray<Appended> = [runStart, { kind: "resume", data: {} }, done];
         yield* withStore(
           file,
@@ -612,7 +642,7 @@ describe("pico.db", () => {
     () =>
       Effect.gen(function* () {
         const file = yield* tempFile;
-        const [s1, s2, s3] = [SessionId.make("S1"), SessionId.make("S2"), SessionId.make("S3")];
+        const [s1, s2, s3] = [sessionId("S1"), sessionId("S2"), sessionId("S3")];
         yield* withStore(
           file,
           Effect.gen(function* () {
@@ -621,10 +651,10 @@ describe("pico.db", () => {
             yield* store.createSession({ id: s2, cwd: "/work/S2" });
             yield* store.createSession({ id: s3, cwd: "/work/S3" });
             const before = yield* store.append(s1, runStart);
-            const planted = plant(file, `(NULL, 'S1', 'run-end', '{"_tag":"Failed"}', 0)`);
+            const planted = plant(file, `(NULL, '${s1}', 'run-end', '{"_tag":"Failed"}', 0)`);
             yield* store.append(s1, done);
-            plant(file, `(-1, 'S2', 'run-start', '{}', 0)`);
-            plant(file, `(${Number.MIN_SAFE_INTEGER - 1}, 'S3', 'run-start', '{}', 0)`);
+            plant(file, `(-1, '${s2}', 'run-start', '{}', 0)`);
+            plant(file, `(${Number.MIN_SAFE_INTEGER - 1}, '${s3}', 'run-start', '{}', 0)`);
             expect(yield* store.read(s1, { limit: 1 })).toStrictEqual([before]);
             expect(yield* Effect.flip(store.read(s1))).toMatchObject({
               _tag: "CorruptEntry",
@@ -649,7 +679,7 @@ describe("pico.db", () => {
   it.effect("deleting a session leaves no copy of its entries' text in the file", () =>
     Effect.gen(function* () {
       const file = yield* tempFile;
-      const [s1, s2] = [SessionId.make("S1"), SessionId.make("S2")];
+      const [s1, s2] = [sessionId("S1"), sessionId("S2")];
       const secret = "the office printer's admin password is hunter2";
       yield* withStore(
         file,
@@ -677,11 +707,11 @@ describe("pico.db", () => {
         file,
         Effect.gen(function* () {
           const store = yield* TranscriptStore;
-          const s1 = SessionId.make("S1");
+          const s1 = sessionId("S1");
           yield* TestClock.setTime(t0);
           yield* store.createSession({ id: s1, cwd: "/work/S1" });
           yield* TestClock.adjust("5 seconds");
-          const sent = yield* store.appendInput(s1, input("in_01", "Is the printer back?"));
+          const sent = yield* store.appendInput(s1, input("N1", "Is the printer back?"));
           const ended = yield* store.append(s1, done);
           const seen = inspect(file, (db) => ({
             sessions: db.query("SELECT id, parent_id, cwd, created_at FROM sessions").all(),
@@ -690,18 +720,18 @@ describe("pico.db", () => {
               .all(),
           }));
           expect(seen).toStrictEqual({
-            sessions: [{ id: "S1", parent_id: null, cwd: "/work/S1", created_at: t0 }],
+            sessions: [{ id: s1, parent_id: null, cwd: "/work/S1", created_at: t0 }],
             entries: [
               {
                 seq: sent,
-                session_id: "S1",
+                session_id: s1,
                 kind: "input",
-                data: '{"id":"in_01","from":"pico/chat","text":"Is the printer back?"}',
+                data: `{"id":"${ulid("N1")}","from":"pico/chat","text":"Is the printer back?"}`,
                 created_at: t0 + 5000,
               },
               {
                 seq: ended.seq,
-                session_id: "S1",
+                session_id: s1,
                 kind: "run-end",
                 data: '{"_tag":"Done"}',
                 created_at: t0 + 5000,

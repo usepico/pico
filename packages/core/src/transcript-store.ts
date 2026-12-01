@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Migrator from "effect/sql/Migrator";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 import * as Struct from "effect/Struct";
@@ -45,7 +46,7 @@ export class DatabaseTooNew extends Schema.TaggedError<
   DatabaseTooNew,
   { readonly brand: unique symbol }
 >()("DatabaseTooNew", {
-  version: Schema.Int,
+  migration: Schema.Int,
   newest: Schema.Int,
 }) {}
 
@@ -90,24 +91,27 @@ type Body = typeof Body.Type;
 export type Appended = Exclude<Body, { readonly kind: "input" }>;
 export type Input = Extract<Body, { readonly kind: "input" }>["data"];
 
-const migrations: ReadonlyArray<ReadonlyArray<string>> = [
-  [
-    `CREATE TABLE sessions (
+const loader = Migrator.fromRecord({
+  "0001_transcript": Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`CREATE TABLE sessions (
   id TEXT PRIMARY KEY,
   parent_id TEXT REFERENCES sessions(id) ON DELETE CASCADE,
   cwd TEXT NOT NULL,
   created_at INTEGER NOT NULL
-) STRICT`,
-    `CREATE TABLE entries (
+) STRICT`;
+    yield* sql`CREATE TABLE entries (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   data TEXT NOT NULL,
   created_at INTEGER NOT NULL
-) STRICT`,
-    `CREATE INDEX entries_session_seq ON entries (session_id, seq)`,
-  ],
-];
+) STRICT`;
+    yield* sql`CREATE INDEX entries_session_seq ON entries (session_id, seq)`;
+  }),
+});
+
+const migrate = Migrator.make({});
 
 // auto_vacuum takes effect only before WAL and before the first table. macOS's SQLite opens a WAL
 // file at synchronous = NORMAL, which can lose committed transactions on power loss.
@@ -119,21 +123,16 @@ const pragmas = [
   "PRAGMA secure_delete = ON",
 ];
 
-const userVersion = Effect.fnUntraced(function* (sql: SqlClient.SqlClient) {
-  const [row] = yield* sql<{ readonly user_version: number }>`PRAGMA user_version`;
-  const version = row?.user_version ?? 0;
-  if (version > migrations.length) {
-    return yield* new DatabaseTooNew({ version, newest: migrations.length });
-  }
-  return version;
-});
-
-const migrate = Effect.fnUntraced(function* (sql: SqlClient.SqlClient) {
-  const version = yield* userVersion(sql);
-  for (const statements of migrations.slice(version)) {
-    for (const statement of statements) yield* sql.unsafe(statement);
-  }
-  if (version < migrations.length) yield* sql.unsafe(`PRAGMA user_version = ${migrations.length}`);
+const rejectNewer = Effect.fnUntraced(function* (sql: SqlClient.SqlClient, newest: number) {
+  const tables = yield* sql`
+    SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'effect_sql_migrations'
+  `;
+  if (tables.length === 0) return;
+  const [row] = yield* sql<{ readonly migration: number | null }>`
+    SELECT max(migration_id) AS migration FROM effect_sql_migrations
+  `;
+  const migration = row?.migration ?? 0;
+  if (migration > newest) return yield* new DatabaseTooNew({ migration, newest });
 });
 
 interface TranscriptStoreShape {
@@ -160,9 +159,11 @@ interface TranscriptStoreShape {
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  yield* userVersion(sql);
+  const newest = Math.max(...(yield* loader).map(([id]) => id));
+  yield* rejectNewer(sql, newest);
   for (const pragma of pragmas) yield* sql.unsafe(pragma);
-  yield* sql.withTransaction(migrate(sql));
+  yield* migrate({ loader });
+  yield* rejectNewer(sql, newest);
 
   const encodeBody = Schema.encodeEffect(Body);
   const decodeStored = Schema.decodeUnknownEffect(Stored);
@@ -210,7 +211,7 @@ const make = Effect.gen(function* () {
               const [first] = yield* sql<{ readonly seq: Seq }>`
                 SELECT seq FROM entries
                 WHERE session_id = ${session} AND kind = 'input'
-                  AND json_extract(data, '$.id') = json_extract(${body.data}, '$.id')
+                  AND json_extract(data, '$.id') = ${input.id}
                 ORDER BY seq LIMIT 1
               `;
               if (first !== undefined) return first.seq;
@@ -246,7 +247,7 @@ export class TranscriptStore extends Context.Service<TranscriptStore, Transcript
 ) {
   static readonly layer = (
     filename: string,
-  ): Layer.Layer<TranscriptStore, SqlError.SqlError | DatabaseTooNew> =>
+  ): Layer.Layer<TranscriptStore, SqlError.SqlError | Migrator.MigrationError | DatabaseTooNew> =>
     Layer.effect(TranscriptStore, make).pipe(
       Layer.provide(SqliteClient.layer({ filename, disableWAL: true })),
     );

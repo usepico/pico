@@ -89,7 +89,7 @@ core 不知道 space、profile、标题、归档、图片、页面、job 和模�
 - **daemon 进程的启动、停止和重启**：supervisor。`pico/daemon` plugin 把重启交给模型和 UI。
 - **按规则拦下调用**：guard plugin。
 
-core 只拥有 `pico.db` 里的两张表：`sessions` 和 `entries`。
+core 只拥有 `pico.db` 里的三张表：`sessions`、`entries`，以及 Effect 的 Migrator 记录 migration 的 `effect_sql_migrations`。
 
 ## 5. 术语
 

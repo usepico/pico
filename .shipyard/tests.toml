@@ -1,0 +1,37 @@
+# pico's tests, run by shipyard; the format is shipyard's docs/design.md, "Test declaration".
+# Each command runs the package.json script of the same name. scripts/check-test-tiers.ts (lint)
+# and scripts/test-tiers.test.ts check this file against AGENTS.md "Tests".
+version = 1
+
+[[setup]]
+run = ["bun", "--version"]
+key = true
+
+[[setup]]
+run = ["bun", "install", "--frozen-lockfile"]
+
+[commands]
+"fmt:check" = ["bun", "run", "fmt:check"]
+lint = ["bun", "run", "lint"]
+typecheck = ["bun", "run", "typecheck"]
+"test:all" = ["bun", "run", "test:all"]
+
+# A medium test's component lists the code the test spawns, which no import reaches.
+[components]
+# runs vitest list to check that test:all reaches every test file
+test-tiers = ["package.json", "bun.lock", "vitest.config.ts", "**/*.test.{ts,tsx}"]
+# runs oxlint with .oxlintrc.json
+oxlint-rules = [".oxlintrc.json", "bun.lock"]
+# runs effect-tsgo with tsconfig.base.json and tsconfig.json
+typecheck-rules = ["tsconfig.base.json", "tsconfig.json", "bun.lock"]
+
+[tests]
+"*" = ["fmt:check", "lint", "typecheck", "test:all"]
+test-tiers = ["test:all scripts/test-tiers.test.ts"]
+oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
+typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
+
+[groups]
+pr = { type = "touched" }
+merge = { type = "group", name = "pr" }
+ci = { type = "whole" }

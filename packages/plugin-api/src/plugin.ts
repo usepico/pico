@@ -1,7 +1,7 @@
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import type { ActionDef, ActionKind, AnyAction, Handler, UnboundAction } from "./action.ts";
+import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
 import { ActionName, PluginId } from "./ids.ts";
 import { type Checked, type IsKebab, type IsPluginId, Kebab, kebab } from "./names.ts";
 import type { HandlerServices } from "./services.ts";
@@ -30,7 +30,7 @@ type NameOf<Id extends string> = Id extends `${string}/${infer Name}` ? Name : s
 
 type BindAction<U, Prefix extends string, K extends string> =
   U extends UnboundAction<infer Kind extends ActionKind, infer S>
-    ? ActionDef<S extends { readonly name: infer N extends string } ? N : `${Prefix}_${K}`, Kind, S>
+    ? ActionDef<Field<S, "name", `${Prefix}_${K}`>, Kind, S>
     : never;
 
 type KeyCheck<R> = {

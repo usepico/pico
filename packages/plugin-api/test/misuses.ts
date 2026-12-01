@@ -113,6 +113,50 @@ export const replayedDelegate = Action.command({
   output: Schema.Struct({ stdout: Schema.String }),
 });
 
+declare const maybe: boolean;
+declare const maybeTimeout: { readonly timeout?: Duration.Duration };
+declare const maybeName: { readonly name?: string };
+
+export const maybeDelegating = Action.command({
+  description: "Run code that may call actions by name.",
+  delegates: maybe,
+  // @ts-expect-error (g, widened) a command that may delegate must not rerun after a crash
+  replaySafe: true,
+  input: Schema.Struct({ code: Schema.String }),
+  output: Schema.Struct({ stdout: Schema.String }),
+});
+
+const Maybe = Plugin.api("pico/maybe", {
+  actions: {
+    look: Action.query({
+      description: "Look around.",
+      session: maybe,
+      input: Schema.Struct({}),
+      output: Note,
+    }),
+    crawl: Action.command({
+      ...maybeTimeout,
+      description: "Crawl a site.",
+      input: Schema.Struct({ url: Schema.String }),
+      output: Schema.Struct({ pages: Schema.Int }),
+    }),
+    find: Action.query({ ...maybeName, description: "Find a note.", input: Note, output: Note }),
+  },
+});
+// @ts-expect-error (d, widened) `look` may need a session
+export const maybeUnsessioned = Actions.call(Maybe.actions.look, {});
+// @ts-expect-error (b, widened) `find` may carry its own name
+export const maybeFindName: "maybe_find" = Maybe.actions.find.name;
+export const maybeDoubleTimeout = Plugin.define(Maybe, {
+  setup: () =>
+    Effect.succeed({
+      look: { run: () => Effect.succeed({ text: "look" }) },
+      // @ts-expect-error (S7, widened) `crawl` may declare a fixed timeout in api.ts
+      crawl: { run: () => Effect.succeed({ pages: 1 }), timeout: () => Duration.minutes(5) },
+      find: { run: (note) => Effect.succeed(note) },
+    }),
+});
+
 export const wrongOutput = Plugin.define(Notes, {
   setup: () =>
     // @ts-expect-error (h) `add` outputs `count` as a number

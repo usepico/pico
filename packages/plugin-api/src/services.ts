@@ -66,7 +66,7 @@ export class Transcript extends EffectContext.Service<Transcript, TranscriptShap
     Transcript.use((transcript) => transcript.follow(...args));
 }
 
-type CallArgs<D extends AnyAction> = D["session"] extends true
+type CallArgs<D extends AnyAction> = true extends D["session"]
   ? [options: CallOptions & { readonly session: SessionId }]
   : [options?: CallOptions & { readonly session?: SessionId }];
 

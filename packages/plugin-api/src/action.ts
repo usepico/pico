@@ -35,8 +35,14 @@ type NameCheck<S> = S extends { readonly name: infer N extends string }
   ? { readonly name: Checked<N, IsActionName<N>, "an action name, <kebab> or <kebab>_<kebab>"> }
   : unknown;
 
-type ReplayCheck<S> = S extends { readonly delegates: true; readonly replaySafe: boolean }
-  ? { readonly replaySafe: Invalid<"no replaySafe on a command with delegates: true"> }
+export type Field<S, K extends PropertyKey, Default> = K extends keyof S
+  ? Exclude<S[K], undefined> | (undefined extends S[K] ? Default : never)
+  : Default;
+
+type ReplayCheck<S> = "replaySafe" extends keyof S
+  ? true extends Field<S, "delegates", false>
+    ? { readonly replaySafe: Invalid<"no replaySafe on a command that may delegate"> }
+    : unknown
   : unknown;
 
 type AnySpec = QuerySpec | CommandSpec;
@@ -67,13 +73,11 @@ export interface ActionDef<
 > extends AnyAction {
   readonly name: Name & ActionName;
   readonly kind: K;
-  readonly session: S extends { readonly session: true } ? true : false;
+  readonly session: Field<S, "session", false>;
   readonly input: S["input"];
   readonly output: S["output"];
-  readonly timeout: S extends { readonly timeout: Duration.Duration }
-    ? Duration.Duration
-    : undefined;
-  readonly delegates: S extends { readonly delegates: true } ? true : false;
+  readonly timeout: Field<S, "timeout", undefined>;
+  readonly delegates: Field<S, "delegates", false>;
 }
 
 export type InputOf<D extends AnyAction> = D["input"]["Type"];
@@ -89,9 +93,9 @@ export interface Handler<D extends AnyAction> {
     HandlerServices | (D["delegates"] extends true ? Delegate : never)
   >;
   readonly render?: (output: OutputOf<D>) => string;
-  readonly timeout?: D["timeout"] extends Duration.Duration
-    ? never
-    : (input: InputOf<D>) => Duration.Duration;
+  readonly timeout?: [D["timeout"]] extends [undefined]
+    ? (input: InputOf<D>) => Duration.Duration
+    : never;
 }
 
 export const Action = {

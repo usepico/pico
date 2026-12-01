@@ -4,7 +4,7 @@
 
 修改这份文档要经过用户同意。实现中遇到文档没写到的地方，或者想做得和文档不一样，先停下来问用户：列出几种做法和各自的优劣，给出推荐。
 
-讲数据的几节先给出真实的形状（SQL、TypeScript 类型、JSON 例子），再写规则。第 6 到 8 节用同一个 session `S1` 做例子。
+讲数据的几节先给出具体的形状（SQL、TypeScript 类型、JSON 例子），再写规则。第 6 到 8 节用同一个 session `S1` 做例子，例子里的消息、文件和数字都是编的。
 
 ## 1. pico 是什么
 
@@ -185,33 +185,33 @@ type Outcome =
 type RunEnd = { _tag: "Done" } | { _tag: "Interrupted" } | { _tag: "Failed"; error: string };
 ```
 
-S1 在 `pico.db` 里的样子。你先问 Apple TV 为什么连不上 wifi，再发了一张路由器页面的截图。第二个 run 里遇到一次限流，还碰上一次 daemon 崩溃。
+S1 在 `pico.db` 里的样子。你先问打印机为什么打印不了，再发了一张打印机管理页面的截图。第二个 run 里遇到一次限流，还碰上一次 daemon 崩溃。
 
 ```text
 sessions
-  S1  parent_id=NULL  cwd=~/.pico/work/S1  created_at=1764200880000
+  S1  parent_id=NULL  cwd=~/.pico/work/S1  created_at=1767225600000
 
 entries
 seq   kind           data
-1001  input          {"id":"in_01","from":"pico/chat","text":"apple tv 的 wifi 突然接不上了，怎么回事"}
+1001  input          {"id":"in_01","from":"pico/chat","text":"办公室的打印机突然打印不了了，怎么回事"}
 1002  run-start      {}
-1003  model-result   {"_tag":"Reply","model":{"provider":"github-copilot","model":"claude-opus-5.5","effort":"high"},"seen":1002,
-                      "content":[{"type":"thinking","text":"…"},{"type":"call","id":"c1","action":"bash","input":{"command":"networksetup -getairportnetwork en0"}}],
-                      "stop":"end","usage":{"input":2,"output":314,"cacheRead":127908,"cacheWrite":1112}}
-1004  action-result  {"_tag":"Direct","call":"c1","outcome":{"_tag":"Success","output":{"exitCode":0,"stdout":"You are not associated with an AirPort network."}}}
-1005  model-result   {"_tag":"Reply",…,"seen":1004,"content":[{"type":"text","text":"Mac 本身也没连上 wifi，可能是路由器的问题。"}],…}
+1003  model-result   {"_tag":"Reply","model":{"provider":"anthropic","model":"claude-sonnet-4.5","effort":"high"},"seen":1002,
+                      "content":[{"type":"thinking","text":"…"},{"type":"call","id":"c1","action":"bash","input":{"command":"lpstat -p"}}],
+                      "stop":"end","usage":{"input":12,"output":240,"cacheRead":18000,"cacheWrite":900}}
+1004  action-result  {"_tag":"Direct","call":"c1","outcome":{"_tag":"Success","output":{"exitCode":0,"stdout":"printer Office_Laser disabled - unable to connect to printer"}}}
+1005  model-result   {"_tag":"Reply",…,"seen":1004,"content":[{"type":"text","text":"打印机在队列里被停用了，可能是连不上打印机。"}],…}
 1006  run-end        {"_tag":"Done"}
-1007  input          {"id":"in_02","from":"pico/chat","text":"这是路由器的页面，你帮我处理一下"}
+1007  input          {"id":"in_02","from":"pico/chat","text":"这是打印机的管理页面，你帮我处理一下"}
 1008  run-start      {}
-1009  model-result   {"_tag":"Reply",…,"seen":1008,"content":[{"type":"call","id":"c2","action":"repl","input":{"code":"await pico.call('read', {path: 'wifi.log'})"}}],…}
-1010  action-result  {"_tag":"Nested","call":"c2/1","parent":"c2","action":"read","input":{"path":"wifi.log"},"outcome":{"_tag":"Success","output":{"text":"auth timeout","lines":1}}}
-1011  action-result  {"_tag":"Direct","call":"c2","outcome":{"_tag":"Success","output":{"stdout":"auth timeout"}}}
+1009  model-result   {"_tag":"Reply",…,"seen":1008,"content":[{"type":"call","id":"c2","action":"repl","input":{"code":"await pico.call('read', {path: 'cups.log'})"}}],…}
+1010  action-result  {"_tag":"Nested","call":"c2/1","parent":"c2","action":"read","input":{"path":"cups.log"},"outcome":{"_tag":"Success","output":{"text":"connection refused","lines":1}}}
+1011  action-result  {"_tag":"Direct","call":"c2","outcome":{"_tag":"Success","output":{"stdout":"connection refused"}}}
 1012  model-result   {"_tag":"Error","model":{…},"seen":1011,"error":{"_tag":"Transient","message":"429 Too Many Requests","after":2000}}
-1013  model-result   {"_tag":"Reply",…,"seen":1012,"content":[{"type":"call","id":"c3","action":"bash","input":{"command":"networksetup -setairportpower en0 off && networksetup -setairportpower en0 on"}}],…}
+1013  model-result   {"_tag":"Reply",…,"seen":1012,"content":[{"type":"call","id":"c3","action":"bash","input":{"command":"cupsenable Office_Laser"}}],…}
        （c3 执行时 daemon 崩溃）
 1014  resume         {}
 1015  action-result  {"_tag":"Direct","call":"c3","outcome":{"_tag":"Failure","code":"interrupted","message":"pico restarted while this ran; it may or may not have taken effect"}}
-1016  model-result   {"_tag":"Reply",…,"seen":1015,"content":[{"type":"text","text":"路由器报的是认证超时，……"}],…}
+1016  model-result   {"_tag":"Reply",…,"seen":1015,"content":[{"type":"text","text":"打印机拒绝连接，……"}],…}
 1017  run-end        {"_tag":"Done"}
 ```
 
@@ -250,16 +250,16 @@ S1 在各 plugin 的库里留下的数据：
 ```text
 <data>/image/image.db
   images     id      session  input_id  call_id  path                 mime        width  height
-             img_01  S1       in_02     NULL     files/7950e3a1….jpg  image/jpeg  1176   1568
-<data>/image/files/7950e3a1….jpg             -- the file name is the content hash
+             img_01  S1       in_02     NULL     files/3c9d2b70….png  image/png   1280   800
+<data>/image/files/3c9d2b70….png             -- the file name is the content hash
 
 <data>/models/models.db
-  choices    session  provider        model            effort
-             S1       github-copilot  claude-opus-5.5  high
+  choices    session  provider        model              effort
+             S1       anthropic       claude-sonnet-4.5  high
 
 <data>/title/title.db
   titles     session  text                   source
-             S1       Apple TV WiFi 连接故障  model
+             S1       打印机无法打印         model
 
 <data>/chat/chat.db
   sessions   session  space   archived_at  read_seq
@@ -321,11 +321,11 @@ S1 在写出 seq 1016 的那次模型调用之前，Context 是这样：
 ```jsonc
 {
   "session": { "id": "S1", "cwd": "~/.pico/work/S1" },
-  "model": { "provider": "github-copilot", "model": "claude-opus-5.5", "effort": "high" },
+  "model": { "provider": "anthropic", "model": "claude-sonnet-4.5", "effort": "high" },
   "system": [
     { "key": "pico/base", "text": "You are pico…" },
     { "key": "pico/instructions", "text": "<file path=\"~/.pico/user/AGENTS.md\">…</file>" },
-    { "key": "pico/skills", "text": "# Skills\n- whatsapp: …" },
+    { "key": "pico/skills", "text": "# Skills\n- pdf: …" },
     { "key": "pico/agent-fold", "text": "# Folded runs\n…" },
   ],
   "actions": [
@@ -346,19 +346,19 @@ S1 在写出 seq 1016 的那次模型调用之前，Context 是这样：
     {
       "role": "user",
       "seq": 1001,
-      "parts": [{ "type": "text", "text": "apple tv 的 wifi 突然接不上了，怎么回事" }],
+      "parts": [{ "type": "text", "text": "办公室的打印机突然打印不了了，怎么回事" }],
     },
     {
       "role": "assistant",
       "seq": 1005,
-      "parts": [{ "type": "text", "text": "Mac 本身也没连上 wifi，可能是路由器的问题。" }],
+      "parts": [{ "type": "text", "text": "打印机在队列里被停用了，可能是连不上打印机。" }],
     },
     {
       "role": "user",
       "seq": 1007,
       "parts": [
-        { "type": "image", "mime": "image/jpeg", "data": "<bytes>" },
-        { "type": "text", "text": "这是路由器的页面，你帮我处理一下" },
+        { "type": "image", "mime": "image/png", "data": "<bytes>" },
+        { "type": "text", "text": "这是打印机的管理页面，你帮我处理一下" },
       ],
     },
     {
@@ -376,7 +376,7 @@ S1 在写出 seq 1016 的那次模型调用之前，Context 是这样：
       "seq": 1011,
       "call": "c2",
       "failed": false,
-      "parts": [{ "type": "text", "text": "auth timeout" }],
+      "parts": [{ "type": "text", "text": "connection refused" }],
     },
     {
       "role": "assistant",
@@ -454,12 +454,12 @@ core 自己的转换：
 ```text
 1012  model-result   {"_tag":"Error",…,"error":{"_tag":"Transient",…}}
        （重试的模型调用开始，请求里最新的 entry 是 1012）
-1013  input          {"id":"in_03","from":"pico/chat","text":"顺便查一下 Apple TV 拿到的 IP"}
+1013  input          {"id":"in_03","from":"pico/chat","text":"顺便看看扫描仪还能不能用"}
 1014  model-result   {"_tag":"Reply",…,"seen":1012,"content":[{"type":"call","id":"c3","action":"bash",…}]}
 1015  action-result  {"_tag":"Direct","call":"c3","outcome":{"_tag":"Success","output":{"exitCode":0,"stdout":""}}}
 ```
 
-- 如果按 seq 排，你的消息在这次回复前面，看起来像模型读过你的要求，却去重启了 wifi。
+- 如果按 seq 排，你的消息在这次回复前面，看起来像模型读过你的要求，却没理会，去重新启用了打印机。
 - 1014 的 `seen` 是 1012，所以 core 知道模型没看到 1013，把它挪到后面：assistant@1014（调用 c3）、result@1015、user@1013。下一次模型调用看到的就是真实发生的顺序，接着处理你的新要求。
 - 1013 不打断 c3。run 中途到达的 input 只进入下一次模型调用（第 9 节）。要停下，用中断。
 - 1013 必须马上写进 `pico.db`，不能先压在内存里等模型调用结束：崩溃了不能丢，run 结束时也要靠它判断有没有等着的 input。所以需要 `seen` 记下模型当时看到了哪里。

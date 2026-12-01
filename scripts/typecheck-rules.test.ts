@@ -1,0 +1,86 @@
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+
+const repo = join(import.meta.dirname, "..");
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+// Typechecks the given files with the repo's tsconfig and returns whether it passed and one
+// "<file>:<line> <diagnostic>" line per error, where an Effect diagnostic is named by its rule.
+const typecheck = (files: Record<string, string>) => {
+  const root = mkdtempSync(join(tmpdir(), "typecheck-rules-"));
+  roots.push(root);
+  for (const config of ["tsconfig.base.json", "tsconfig.json"])
+    copyFileSync(join(repo, config), join(root, config));
+  writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
+  symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  const result = Bun.spawnSync(
+    [join(repo, "node_modules", ".bin", "effect-tsgo"), "tsc", "--noEmit", "-p", "tsconfig.json"],
+    { cwd: root },
+  );
+  const errors = result.stdout
+    .toString()
+    .split("\n")
+    .flatMap((line) => {
+      const match = /^(.+?)\((\d+),\d+\): error (TS\d+):.*?(?: effect\((\w+)\))?$/u.exec(line);
+      return match === null ? [] : [`${match[1]}:${match[2]} ${match[4] ?? match[3]}`];
+    });
+  return { passed: result.exitCode === 0, errors };
+};
+
+const globals = `import * as Fs from "node:fs";
+import * as Effect from "effect/Effect";
+export const read = Fs.readFileSync;
+export const now = () => Date.now();
+export const log = () => console.log("loaded");
+export const later = () => setTimeout(() => {}, 1);
+export const get = () => fetch("https://example.invalid");
+export const decode = Effect.gen(function* () {
+  return JSON.parse("{}") as unknown;
+});
+`;
+
+it("fails Node built-ins, console, Date, timers, fetch and JSON in Effect, and lets scripts/ use Node built-ins and console", () => {
+  expect(
+    typecheck({ "packages/core/src/globals.ts": globals, "scripts/globals.ts": globals }),
+  ).toEqual({
+    passed: false,
+    errors: [
+      "packages/core/src/globals.ts:1 nodeBuiltinImport",
+      "packages/core/src/globals.ts:4 globalDate",
+      "packages/core/src/globals.ts:5 globalConsole",
+      "packages/core/src/globals.ts:6 globalTimers",
+      "packages/core/src/globals.ts:7 globalFetch",
+      "packages/core/src/globals.ts:9 globalJsonInEffect",
+      "scripts/globals.ts:4 globalDate",
+      "scripts/globals.ts:6 globalTimers",
+      "scripts/globals.ts:7 globalFetch",
+      "scripts/globals.ts:9 globalJsonInEffect",
+    ],
+  });
+}, 30_000);
+
+it("passes Effect code that reaches the clock and the console through Effect", () => {
+  expect(
+    typecheck({
+      "packages/core/src/clock.ts": `import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+export const stamp = Effect.gen(function* () {
+  const now = yield* Clock.currentTimeMillis;
+  yield* Effect.log("stamped", now);
+  return now;
+});
+`,
+      "scripts/tool.ts": `import * as Fs from "node:fs";\nconsole.log(Fs.existsSync("."));\n`,
+    }),
+  ).toEqual({ passed: true, errors: [] });
+}, 30_000);

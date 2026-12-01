@@ -1,0 +1,126 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import"],
+  "ignorePatterns": ["repos/**"],
+  "options": {
+    "typeAware": true
+  },
+  "categories": {
+    "correctness": "error"
+  },
+  "rules": {
+    "eslint/no-console": [
+      "error",
+      {
+        "allow": ["error", "warn"]
+      }
+    ],
+    "typescript/no-explicit-any": "error",
+    "unicorn/filename-case": [
+      "error",
+      {
+        "case": "kebabCase"
+      }
+    ],
+    "typescript/no-non-null-assertion": "error",
+    "eslint/no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "effect",
+            "message": "Import one namespace per module (effect/Effect, effect/Schema, ...), not the effect barrel."
+          }
+        ],
+        "patterns": [
+          {
+            "regex": "^effect/[a-z][a-z-]*$",
+            "message": "Import one namespace per module (effect/sql/SqlClient), not an area barrel such as effect/sql."
+          }
+        ]
+      }
+    ],
+    "eslint/no-restricted-properties": [
+      "error",
+      {
+        "object": "vi",
+        "property": "mock",
+        "message": "Test through the public entry with real code or a fake, not a mocked module (docs/design.md section 21)."
+      },
+      {
+        "object": "vi",
+        "property": "doMock",
+        "message": "Test through the public entry with real code or a fake, not a mocked module (docs/design.md section 21)."
+      },
+      {
+        "object": "vi",
+        "property": "spyOn",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenCalled",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenCalledAfter",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenCalledBefore",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenCalledExactlyOnceWith",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenCalledOnce",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenCalledTimes",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenCalledWith",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenLastCalledWith",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toHaveBeenNthCalledWith",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toBeCalled",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toBeCalledTimes",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "toBeCalledWith",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "lastCalledWith",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      },
+      {
+        "property": "nthCalledWith",
+        "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["scripts/**"],
+      "rules": {
+        "eslint/no-console": "off"
+      }
+    }
+  ]
+}

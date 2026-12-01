@@ -1,0 +1,44 @@
+{
+  "name": "pico",
+  "private": true,
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "plugins/*",
+      "apps/*"
+    ],
+    "catalog": {
+      "@effect/tsgo": "0.74.1",
+      "@effect/vitest": "4.1.7",
+      "@types/bun": "1.4.4",
+      "effect": "4.1.7",
+      "typescript": "7.0.2",
+      "vite": "8.3.8",
+      "vitest": "5.0.5"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint && bun scripts/check-deps.ts && bun scripts/check-test-tiers.ts",
+    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "test": "bun --bun run vitest run --changed origin/main --maxWorkers=2",
+    "test:all": "bun --bun run vitest run",
+    "vendor:effect": "bun scripts/vendor-effect.ts"
+  },
+  "devDependencies": {
+    "@babel/parser": "7.29.14",
+    "@babel/types": "7.29.14",
+    "@effect/tsgo": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/bun": "catalog:",
+    "effect": "catalog:",
+    "oxfmt": "0.75.0",
+    "oxlint": "1.90.0",
+    "oxlint-tsgolint": "7.0.2005",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

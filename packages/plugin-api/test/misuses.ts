@@ -80,6 +80,17 @@ export const unsessionedFind = Actions.find(Job.actions.wait).pipe(
   ),
 );
 
+declare const someone: SessionId;
+export const misfedFind = Actions.find(Job.actions.wait).pipe(
+  Effect.flatMap(
+    Option.match({
+      onNone: () => Effect.succeed([]),
+      // @ts-expect-error (F3) `job_wait` takes `seconds`, also when found through Actions.find
+      onSome: (wait) => wait({ secs: 60 }, { session: someone }),
+    }),
+  ),
+);
+
 export const Slow = Plugin.api("pico/slow", {
   actions: {
     crawl: Action.command({

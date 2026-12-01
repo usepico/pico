@@ -58,6 +58,28 @@ describe("Rule", () => {
     ]);
   });
 
+  it("encodes each decoded rule back to the data it came from", () => {
+    const parsed = Bun.TOML.parse(guardToml);
+    expect(
+      Schema.encodeSync(GuardConfig)(Schema.decodeUnknownSync(GuardConfig)(parsed)),
+    ).toStrictEqual(parsed);
+    const others = {
+      _tag: "Or",
+      rules: [
+        { _tag: "Not", rule: { _tag: "Exists", target: "/session" } },
+        {
+          _tag: "Some",
+          target: "/input/paths",
+          rule: { _tag: "Regex", target: "", regex: "^/etc/", flags: "i" },
+        },
+        { _tag: "Every", target: "/input/retries", rule: { _tag: "Eq", target: "", is: 3 } },
+        { _tag: "Eq", target: "/input/force", is: true },
+        { _tag: "Eq", target: "/parent", is: null },
+      ],
+    };
+    expect(Schema.encodeSync(Rule)(Schema.decodeUnknownSync(Rule)(others))).toStrictEqual(others);
+  });
+
   it("rejects a regex that does not compile", () => {
     const rule = { _tag: "Regex", target: "/input/command", regex: "\\bgit\\s+push(" };
     expect(Result.isFailure(decode(within(rule)))).toBe(true);

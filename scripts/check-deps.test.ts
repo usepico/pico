@@ -21,14 +21,14 @@ const check = (files: Record<string, string | object>) => {
     );
   }
   return checkDeps(root, Object.keys(files)).map((violation) =>
-    violation.kind === "noLayer"
-      ? { kind: violation.kind, file: violation.file }
-      : {
+    violation.kind === "layer" || violation.kind === "testImport"
+      ? {
           kind: violation.kind,
           file: violation.file,
           line: violation.line,
           specifier: violation.specifier,
-        },
+        }
+      : { kind: violation.kind, file: violation.file },
   );
 };
 
@@ -117,12 +117,12 @@ describe("layer table", () => {
     ]);
   });
 
-  it("counts type-only imports, re-exports, dynamic imports, import types and require calls", () => {
+  it("counts type-only imports, re-exports, dynamic imports, import types and loader calls", () => {
     const file = "packages/plugin-api/src/index.ts";
     expect(
       check({
         [file]:
-          'import type { Loop } from "@pico/core";\nexport * from "@pico/host";\nexport const late = () => import("@pico/sqlite");\nexport type Wire = import("@pico/protocol").Wire;\nexport const a = require("@pico/core");\nexport const b = module.require("@pico/host");\nexport const c = import.meta.require("../../sqlite/src/db.ts");\n',
+          'import type { Loop } from "@pico/core";\nexport * from "@pico/host";\nexport const late = () => import("@pico/sqlite");\nexport type Wire = import("@pico/protocol").Wire;\nexport const a = require("@pico/core");\nexport const b = module.require("@pico/host");\nexport const c = import.meta.require("../../sqlite/src/db.ts");\nexport const d = module["require"]("@pico/protocol");\n',
       }),
     ).toEqual([
       layer(file, 1, "@pico/core"),
@@ -132,6 +132,7 @@ describe("layer table", () => {
       layer(file, 5, "@pico/core"),
       layer(file, 6, "@pico/host"),
       layer(file, 7, "../../sqlite/src/db.ts"),
+      layer(file, 8, "@pico/protocol"),
     ]);
   });
 
@@ -159,6 +160,36 @@ describe("layer table", () => {
         file: "packages/foo/src/b.ts",
         message:
           'packages/foo/src/b.ts: no layer owns packages/foo; add packages/foo to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")',
+      },
+    ]);
+  });
+
+  it("fails a source file directly in packages/, plugins/ or apps/, outside any package directory", () => {
+    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+    roots.push(root);
+    const files = ["apps/util.ts", "packages/utility.ts", "plugins/shared.tsx"];
+    for (const file of files) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), "export {};\n");
+    }
+    expect(checkDeps(root, files)).toEqual([
+      {
+        kind: "noPackage",
+        file: "apps/util.ts",
+        message:
+          "apps/util.ts sits directly in apps/, which holds only package directories; move it into one (docs/design.md section 3)",
+      },
+      {
+        kind: "noPackage",
+        file: "packages/utility.ts",
+        message:
+          "packages/utility.ts sits directly in packages/, which holds only package directories; move it into one (docs/design.md section 3)",
+      },
+      {
+        kind: "noPackage",
+        file: "plugins/shared.tsx",
+        message:
+          "plugins/shared.tsx sits directly in plugins/, which holds only package directories; move it into one (docs/design.md section 3)",
       },
     ]);
   });

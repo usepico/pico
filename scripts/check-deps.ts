@@ -34,7 +34,7 @@ export type Violation =
       readonly specifier: string;
       readonly message: string;
     }
-  | { readonly kind: "noLayer"; readonly file: string; readonly message: string };
+  | { readonly kind: "noLayer" | "noPackage"; readonly file: string; readonly message: string };
 
 interface Package {
   readonly layer: LayerName;
@@ -92,7 +92,7 @@ const testImportRule = `a test imports only the public entries (package.json exp
 
 type Reach = { readonly specifier: string; readonly line: number };
 
-const literalSpecifier = (node: Node): string | undefined =>
+const staticString = (node: Node): string | undefined =>
   node.type === "StringLiteral"
     ? node.value
     : node.type === "TemplateLiteral" && node.expressions.length === 0
@@ -103,9 +103,11 @@ const literalSpecifier = (node: Node): string | undefined =>
 const isLoader = (callee: Node): boolean =>
   (callee.type === "Identifier" && callee.name === "require") ||
   (callee.type === "MemberExpression" &&
-    !callee.computed &&
-    callee.property.type === "Identifier" &&
-    callee.property.name === "require" &&
+    (callee.computed
+      ? staticString(callee.property)
+      : callee.property.type === "Identifier"
+        ? callee.property.name
+        : undefined) === "require" &&
     ((callee.object.type === "Identifier" && callee.object.name === "module") ||
       (callee.object.type === "MetaProperty" && callee.object.meta.name === "import")));
 
@@ -129,7 +131,7 @@ const reaches = (source: string, tsx: boolean): ReadonlyArray<Reach> => {
         reach(node, node.source?.value);
         break;
       case "ImportExpression":
-        reach(node, literalSpecifier(node.source));
+        reach(node, staticString(node.source));
         break;
       case "TSImportType":
         reach(node, node.argument.value);
@@ -139,7 +141,7 @@ const reaches = (source: string, tsx: boolean): ReadonlyArray<Reach> => {
         break;
       case "CallExpression":
         if (isLoader(node.callee) && node.arguments[0] !== undefined)
-          reach(node, literalSpecifier(node.arguments[0]));
+          reach(node, staticString(node.arguments[0]));
         break;
     }
   });
@@ -317,13 +319,22 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     if (!sourceFile.test(file)) continue;
     const own = packageOfPath(file);
     const isTest = testFile.test(file);
-    if (own === undefined && layerRoots.has(file.split("/")[0])) {
-      const dir = file.split("/").slice(0, 2).join("/");
-      violations.push({
-        kind: "noLayer",
-        file,
-        message: `${file}: no layer owns ${dir}; add ${dir} to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")`,
-      });
+    const [top, ...rest] = file.split("/");
+    if (own === undefined && top !== undefined && layerRoots.has(top)) {
+      const dir = `${top}/${rest[0]}`;
+      violations.push(
+        rest.length === 1
+          ? {
+              kind: "noPackage",
+              file,
+              message: `${file} sits directly in ${top}/, which holds only package directories; move it into one (docs/design.md section 3)`,
+            }
+          : {
+              kind: "noLayer",
+              file,
+              message: `${file}: no layer owns ${dir}; add ${dir} to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")`,
+            },
+      );
     }
     if (own === undefined && !isTest) continue;
     for (const reach of reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))) {

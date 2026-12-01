@@ -34,12 +34,17 @@ Otherwise, propose the wording in your reply.
 ## Boundaries
 
 - `packages/plugin-api`: the contract between the core and plugins. Each export is a promise to
-  plugin authors. It imports no other pico package.
+  plugin authors. It imports no other pico package and holds only what touches the core: sessions,
+  Context, actions, hooks, invalidation keys, and helpers over them. Storage and migrations stay
+  out of it.
 - `packages/core`: the loop, actions, hooks, and the transcript in `pico.db`. Imports `plugin-api`.
 - `packages/host`: assembles plugins, config, and models. No feature logic.
 - `packages/protocol`: the wire between the daemon and the apps.
-- `plugins/*`: every feature. A plugin imports `@pico/plugin-api` and other plugins' `/api`
-  entries, and lists each plugin whose actions it calls in `requires`.
+- `packages/sqlite`: an optional helper for plugins that keep their data in SQLite. Imports
+  `plugin-api`.
+- `plugins/*`: every feature. Among pico packages, a plugin imports `@pico/plugin-api`, helpers
+  that import only `plugin-api` (such as `@pico/sqlite`), and other plugins' `/api` entries. It
+  lists each plugin whose actions it calls in `requires`.
 - `apps/*`: processes and screens. Apps reach features through actions.
 
 A plugin's own terms and rules live in its `AGENTS.md`. Read it before you change that plugin.
@@ -74,13 +79,10 @@ the Effect services and `Schema` instead. Only `scripts/**` may use Node built-i
 Use these names in code, UI text, docs, and PRs. Plugin terms such as turn, job, space, and
 profile live in each plugin's `AGENTS.md`.
 
-- **Action**: a named capability a plugin defines. A query reads and a command writes. pico's code,
-  docs, and UI say "action" everywhere.
-- **Tool**: the form a model provider uses to offer actions to a model. The word appears only
-  inside model provider code.
-- **Hook**: a point in the loop where plugins change a value: `context.init`, `context.entry`, or
-  `action.call`. Each handler takes the value and returns one of the same type; `action.call`
-  returns a decision, `Proceed | Resolve`.
+- **Action**: a named capability a plugin defines. A query reads and a command writes. pico has
+  actions and no tool concept.
+- **Tool**: the form a model provider uses to offer actions to a model.
+- **Hook**: a point in the loop where plugins change a value.
 - **Event**: an in-memory notice the core sends while something happens, such as a streaming
   delta. It may be lost; a fact that must not be lost is an entry.
 - **Session**: one agent conversation. A child session has a parent.
@@ -88,11 +90,10 @@ profile live in each plugin's `AGENTS.md`.
   interpret it.
 - **Run**: the loop one wake starts. It calls the model, runs the actions the model asks for, and
   repeats until the model replies without action calls or the run is interrupted.
-- **Entry**: one row of the transcript in `pico.db`, keyed by a global `seq`. Only the core defines
-  entry kinds.
-- **Context**: an open session's complete state in memory, ready for the model provider. The core
+- **Entry**: one row of the transcript in `pico.db`, keyed by a global `seq`.
+- **Context**: an OpenSession's complete state in memory, ready for the model provider. The core
   and plugins build it from the entries, one at a time.
-- **Open session**: a session the core holds in memory with its Context. It opens on use and
+- **OpenSession**: a session the core holds in memory with its Context. It opens on use and
   closes after 5 idle minutes. A user looking at a session in the UI is viewing it, not opening it.
 - **Core**: the loop, actions, hooks, and the transcript.
 - **Host**: assembles plugins, config, and models into a running pico.

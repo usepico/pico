@@ -1,4 +1,5 @@
 import * as Schema from "effect/Schema";
+import { Outcome } from "./call.ts";
 import { Json, ModelError, ModelRef, ReplyPart, Usage } from "./content.ts";
 import { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts";
 
@@ -14,15 +15,6 @@ export const ModelResult = Schema.Union([
   Schema.TaggedStruct("Error", { model: ModelRef, seen: Seq, error: ModelError }),
 ]);
 export type ModelResult = typeof ModelResult.Type;
-
-export const Outcome = Schema.Union([
-  Schema.TaggedStruct("Success", { output: Json }),
-  Schema.TaggedStruct("Failure", {
-    code: Schema.Literals(["failed", "invalid", "denied", "interrupted", "timeout"]),
-    message: Schema.String,
-  }),
-]);
-export type Outcome = typeof Outcome.Type;
 
 export const ActionResult = Schema.Union([
   Schema.TaggedStruct("Direct", { call: CallId, outcome: Outcome }),

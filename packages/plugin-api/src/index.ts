@@ -1,5 +1,5 @@
 export { Action, type ActionSpec } from "./action.ts";
-export { ActionFailed, type Call, type Caller, type CallOptions } from "./call.ts";
+export { ActionFailed, type Call, type Caller, type CallOptions, Outcome } from "./call.ts";
 export {
   CallPart,
   Json,
@@ -12,7 +12,7 @@ export {
   Usage,
 } from "./content.ts";
 export type { Context } from "./context.ts";
-export { ActionResult, Entry, ModelResult, Outcome, RunEnd } from "./entry.ts";
+export { ActionResult, Entry, ModelResult, RunEnd } from "./entry.ts";
 export {
   type ActionCallHandler,
   type CallFacts,

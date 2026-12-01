@@ -1,5 +1,6 @@
 import type * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
+import { Json } from "./content.ts";
 import type { ActionName, CallId, PluginId, Seq, SessionId } from "./ids.ts";
 
 export type Caller =
@@ -26,3 +27,12 @@ export class ActionFailed extends Schema.TaggedError<
 export interface CallOptions {
   readonly timeout?: Duration.Duration;
 }
+
+export const Outcome = Schema.Union([
+  Schema.TaggedStruct("Success", { output: Json }),
+  Schema.TaggedStruct("Failure", {
+    code: Schema.Literals(["failed", "invalid", "denied", "interrupted", "timeout"]),
+    message: Schema.String,
+  }),
+]);
+export type Outcome = typeof Outcome.Type;

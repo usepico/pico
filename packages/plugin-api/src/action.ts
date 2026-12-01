@@ -1,5 +1,6 @@
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
+import type * as JsonSchema from "effect/JsonSchema";
 import type * as Schema from "effect/Schema";
 import type { ActionFailed, Call } from "./call.ts";
 import type { Json } from "./content.ts";
@@ -90,6 +91,13 @@ export interface ActionDef<
   readonly output: S["output"];
   readonly timeout: Field<S, "timeout", undefined>;
   readonly delegates: Field<S, "delegates", false>;
+}
+
+export interface ActionSpec {
+  readonly name: ActionName;
+  readonly description: string;
+  readonly input: JsonSchema.JsonSchema;
+  readonly expose: "eager" | "deferred";
 }
 
 export type InputOf<D extends AnyAction> = D["input"]["Type"];

@@ -103,11 +103,13 @@ type SetupResult<Api extends AnyPluginApi> = keyof Api["actions"] extends never
   ? unknown
   : Handlers<Api>;
 
+type MemberKeys<T> = T extends unknown ? keyof T : never;
+
 type ExtraCheck<Api extends AnyPluginApi, Result> = keyof Api["actions"] extends never
   ? unknown
   : {
       readonly [
-        K in Exclude<keyof Result, keyof Api["actions"]>
+        K in Exclude<MemberKeys<Result>, keyof Api["actions"]>
       ]: Invalid<"no action has this key">;
     };
 

@@ -309,3 +309,21 @@ export const MaybeBadName = Action.query({
   input: Note,
   output: Note,
 });
+
+const add = { run: () => Effect.succeed({ count: 1 }) };
+declare const withTypo:
+  | { add: typeof add; list: typeof list }
+  | { add: typeof add; list: typeof list; typo: typeof list };
+export const unionExtra = Plugin.define(Notes, {
+  // @ts-expect-error (extra, union) one member of the result has a handler for an undeclared action
+  setup: () => Effect.succeed(withTypo),
+});
+export const genExtra = Plugin.define(Notes, {
+  setup: () =>
+    // @ts-expect-error (extra, gen) one return has a handler for an undeclared action
+    Effect.gen(function* () {
+      yield* Effect.void;
+      if (maybe) return { add, list };
+      return { add, list, typo: list };
+    }),
+});

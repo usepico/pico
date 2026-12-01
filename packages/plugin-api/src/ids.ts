@@ -13,6 +13,12 @@ export type CallId = typeof CallId.Type;
 export const ActionName = Schema.NonEmptyString.pipe(Schema.brand("ActionName"));
 export type ActionName = typeof ActionName.Type;
 
+export const DefinedActionName = ActionName.check(
+  Schema.isPattern(new RegExp(`^${kebab}(?:_${kebab})?$`), {
+    expected: "an action name, <kebab> or <kebab>_<kebab>",
+  }),
+);
+
 export const PluginId = Schema.String.check(
   Schema.isPattern(new RegExp(`^${kebab}/${kebab}$`), {
     expected: "a plugin id, <scope>/<name> in lowercase kebab",

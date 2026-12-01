@@ -3,15 +3,8 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
 import type { HookDef, UnboundHook } from "./hooks.ts";
-import { ActionName, PluginId } from "./ids.ts";
-import {
-  type Checked,
-  type Invalid,
-  type IsKebab,
-  type IsPluginId,
-  Kebab,
-  kebab,
-} from "./names.ts";
+import { DefinedActionName, PluginId } from "./ids.ts";
+import { type Checked, type Invalid, type IsKebab, type IsPluginId, Kebab } from "./names.ts";
 import type { HandlerServices } from "./services.ts";
 
 interface AnyPluginApi {
@@ -56,12 +49,6 @@ type ApiOf<
       : never;
   }
 >;
-
-const DefinedActionName = ActionName.check(
-  Schema.isPattern(new RegExp(`^${kebab}(?:_${kebab})?$`), {
-    expected: "an action name, <kebab> or <kebab>_<kebab>",
-  }),
-);
 
 const bindAction = (
   plugin: PluginId,

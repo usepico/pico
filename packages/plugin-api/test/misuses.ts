@@ -262,3 +262,38 @@ export const delegatingFollower = Transcript.follow(Seq.make(0), () =>
   Delegate.call("bash", { command: "ls" }).pipe(Effect.asVoid),
 );
 // @effect-diagnostics missingEffectContext:error
+
+interface Look {
+  readonly description: string;
+  readonly input: typeof Note;
+  readonly output: typeof Note;
+}
+declare const lookWithSession: Look | (Look & { readonly session: true });
+declare const lookWithName: Look | (Look & { readonly name: "renamed" });
+declare const lookWithTimeout: Look | (Look & { readonly timeout: Duration.Duration });
+declare const lookWithReplay:
+  | Look
+  | (Look & { readonly delegates: true; readonly replaySafe: true });
+
+const Either = Plugin.api("pico/either", {
+  actions: {
+    look: Action.query(lookWithSession),
+    named: Action.query(lookWithName),
+    crawl: Action.command(lookWithTimeout),
+  },
+});
+// @ts-expect-error (d, union) one member of `look`'s spec has `session: true`
+export const eitherUnsessioned = Actions.call(Either.actions.look, { text: "x" });
+// @ts-expect-error (b, union) one member of `named`'s spec carries its own name
+export const eitherName: "either_named" = Either.actions.named.name;
+export const eitherDoubleTimeout = Plugin.define(Either, {
+  setup: () =>
+    // @ts-expect-error (S7, union) one member of `crawl`'s spec declares a fixed timeout
+    Effect.succeed({
+      look: { run: (note) => Effect.succeed(note) },
+      named: { run: (note) => Effect.succeed(note) },
+      crawl: { run: (note) => Effect.succeed(note), timeout: () => Duration.minutes(5) },
+    }),
+});
+// @ts-expect-error (g, union) one member of the spec delegates and declares replaySafe
+export const eitherReplayed = Action.command(lookWithReplay);

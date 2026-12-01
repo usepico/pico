@@ -35,15 +35,24 @@ type NameCheck<S> = S extends { readonly name: infer N extends string }
   ? { readonly name: Checked<N, IsActionName<N>, "an action name, <kebab> or <kebab>_<kebab>"> }
   : unknown;
 
-export type Field<S, K extends PropertyKey, Default> = K extends keyof S
-  ? Exclude<S[K], undefined> | (undefined extends S[K] ? Default : never)
-  : Default;
+export type Field<S, K extends PropertyKey, Default> = S extends unknown
+  ? K extends keyof S
+    ? Exclude<S[K], undefined> | (undefined extends S[K] ? Default : never)
+    : Default
+  : never;
 
-type ReplayCheck<S> = "replaySafe" extends keyof S
-  ? true extends Field<S, "delegates", false>
+type ReplayUnsafe<S> = S extends unknown
+  ? "replaySafe" extends keyof S
+    ? true extends Field<S, "delegates", false>
+      ? true
+      : false
+    : false
+  : never;
+
+type ReplayCheck<S> =
+  true extends ReplayUnsafe<S>
     ? { readonly replaySafe: Invalid<"no replaySafe on a command that may delegate"> }
-    : unknown
-  : unknown;
+    : unknown;
 
 type AnySpec = QuerySpec | CommandSpec;
 

@@ -28,7 +28,7 @@ const run = (enabled: ReadonlyArray<Enabled>, startup: Startup) =>
     const registry = new Map<ActionName, Registered>();
     const state = {
       registry,
-      loaded: new Set(order.map((plugin) => plugin.id)),
+      owners: new Map(order.flatMap((plugin) => plugin.actions.map((a) => [a.name, a.plugin]))),
       startup,
       next: callIds(),
     };
@@ -43,7 +43,7 @@ const run = (enabled: ReadonlyArray<Enabled>, startup: Startup) =>
         pluginData,
       );
       const own = yield* Scope.fork(setups, "sequential");
-      const handlers = yield* plugin.setup.pipe(
+      const handlers = yield* startup.setUp(plugin.id, plugin.setup).pipe(
         Effect.provideContext(services),
         Scope.provide(own),
         Effect.mapError((error) => setupFailed(plugin.id, error)),

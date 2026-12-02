@@ -8,6 +8,7 @@ import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as SchemaGetter from "effect/SchemaGetter";
 import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
 import {
@@ -155,6 +156,33 @@ describe("Actions.call", () => {
       }).pipe(Effect.provide(probe({ optional: [Echo] }))),
   );
 
+  it.effect(
+    "never runs another plugin's action of the same name for an optional plugin that is not loaded",
+    () =>
+      Effect.gen(function* () {
+        const ran = yield* Ref.make(0);
+        const present = Plugin.define(Present, {
+          setup: () =>
+            Effect.succeed({
+              run: {
+                run: () =>
+                  Effect.as(
+                    Ref.update(ran, (n) => n + 1),
+                    {},
+                  ),
+              },
+            }),
+        });
+        yield* Effect.gen(function* () {
+          expect(Option.isNone(yield* Actions.find(Absent.actions.run))).toBe(true);
+          expect(yield* settled(Actions.call(Absent.actions.run, {}))).toBe(
+            "invalid: test/absent is not loaded, so shared_run cannot run",
+          );
+          expect(yield* Ref.get(ran)).toBe(0);
+        }).pipe(Effect.provide(probe({ plugins: [present], optional: [Absent] })));
+      }),
+  );
+
   it.effect("find gives an optional plugin's loaded action as a typed call", () =>
     Effect.gen(function* () {
       const found = yield* Actions.find(Echo.actions.echo);
@@ -242,6 +270,71 @@ describe("Actions.call", () => {
       }),
   );
 
+  it.effect(
+    "ends a call made while its parent ran when the parent ends, even before the call's input is encoded",
+    () =>
+      Effect.gen(function* () {
+        const encoding = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const result = yield* Deferred.make<string>();
+        const ran = yield* Ref.make(0);
+        const Lag = Plugin.api("test/lag", {
+          actions: {
+            slow: Action.command({
+              description: "Run once its input is encoded, which waits for a release.",
+              input: Schema.Struct({
+                text: Schema.String.pipe(
+                  Schema.decodeTo(Schema.String, {
+                    decode: SchemaGetter.passthrough(),
+                    encode: SchemaGetter.transformEffect((text: string) =>
+                      Deferred.succeed(encoding, undefined).pipe(
+                        Effect.andThen(Deferred.await(release)),
+                        Effect.as(text),
+                      ),
+                    ),
+                  }),
+                ),
+              }),
+              output: Schema.Struct({}),
+            }),
+            start: Action.command({
+              description: "Start a call to lag_slow and return while its input is encoding.",
+              input: Schema.Struct({}),
+              output: Schema.Struct({}),
+            }),
+          },
+        });
+        const lag = Plugin.define(Lag, {
+          setup: () =>
+            Effect.succeed({
+              slow: {
+                run: () =>
+                  Effect.as(
+                    Ref.update(ran, (n) => n + 1),
+                    {},
+                  ),
+              },
+              start: {
+                run: () =>
+                  Effect.forkDetach(
+                    settled(Actions.call(Lag.actions.slow, { text: "Hi" })).pipe(
+                      Effect.flatMap((message) => Deferred.succeed(result, message)),
+                    ),
+                  ).pipe(Effect.andThen(Deferred.await(encoding)), Effect.as({})),
+              },
+            }),
+        });
+        yield* Effect.gen(function* () {
+          yield* Actions.call(Lag.actions.start, {});
+          yield* Deferred.succeed(release, undefined);
+          expect(yield* Deferred.await(result)).toBe(
+            "interrupted: lag_slow ended with its parent call p1",
+          );
+          expect(yield* Ref.get(ran)).toBe(0);
+        }).pipe(Effect.provide(probe({ plugins: [lag], requires: [Lag] })));
+      }),
+  );
+
   it.effect("records the plugin whose handler sends an input as its sender", () =>
     Effect.gen(function* () {
       const s1 = sessionId("S1");
@@ -257,6 +350,28 @@ const defectOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.map(Effect.exit(effect), (exit) =>
     Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined,
   );
+
+const Present = Plugin.api("test/present", {
+  actions: {
+    run: Action.command({
+      description: "Record that it ran.",
+      name: "shared_run",
+      input: Schema.Struct({}),
+      output: Schema.Struct({}),
+    }),
+  },
+});
+
+const Absent = Plugin.api("test/absent", {
+  actions: {
+    run: Action.command({
+      description: "An action of a plugin the test leaves out, named like test/present's.",
+      name: "shared_run",
+      input: Schema.Struct({}),
+      output: Schema.Struct({}),
+    }),
+  },
+});
 
 const Nest = Plugin.api("test/nest", {
   actions: {

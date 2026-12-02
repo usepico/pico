@@ -1,7 +1,7 @@
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import { CallId, type Caller } from "@pico/plugin-api";
+import { type ActionName, CallId, type Caller, type Outcome } from "@pico/plugin-api";
 
 export const depthLimit = 16;
 
@@ -40,4 +40,26 @@ export const callIds = (): NextCall => {
             children: 0,
           };
     });
+};
+
+export const linked = (
+  link: Link,
+  action: ActionName,
+  call: Effect.Effect<Outcome>,
+): Effect.Effect<Outcome> => {
+  const { parent } = link;
+  // raceFirst starts its effects in order, and a call can end its parent synchronously, so the
+  // watcher must wait on the parent before the call starts.
+  const bounded =
+    parent === undefined
+      ? call
+      : Effect.raceFirst(
+          Effect.as(Deferred.await(parent.ended), {
+            _tag: "Failure",
+            code: "interrupted",
+            message: `${action} ended with its parent call ${parent.id}`,
+          } satisfies Outcome),
+          call,
+        );
+  return Effect.ensuring(bounded, Deferred.succeed(link.ended, undefined));
 };

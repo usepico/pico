@@ -1,5 +1,4 @@
 import type * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -34,7 +33,11 @@ export type Code = Extract<Outcome, { readonly _tag: "Failure" }>["code"];
 
 const actionTimeout = Duration.minutes(10);
 
-const failure = (code: Code, message: string): Outcome => ({ _tag: "Failure", code, message });
+export const failure = (code: Code, message: string): Outcome => ({
+  _tag: "Failure",
+  code,
+  message,
+});
 
 const logged = (call: Call, entry: Registered, cause: unknown, message: string) =>
   Effect.logError(`${call.action} failed`, cause).pipe(
@@ -78,7 +81,6 @@ const execute = (
       logged(call, entry, defect, defect instanceof Error ? defect.message : String(defect)),
     ),
     Effect.provideService(CallChain, link),
-    Effect.ensuring(Deferred.succeed(link.ended, undefined)),
   );
 
 export const invoke = (
@@ -93,15 +95,5 @@ export const invoke = (
     );
   if (entry.action.session && call.session === undefined)
     return Effect.succeed(failure("invalid", `${call.action} needs a session`));
-  const run = execute(entry, handlers, request);
-  const { parent } = link;
-  return parent === undefined
-    ? run
-    : Effect.raceFirst(
-        run,
-        Effect.as(
-          Deferred.await(parent.ended),
-          failure("interrupted", `${call.action} ended with its parent call ${parent.id}`),
-        ),
-      );
+  return execute(entry, handlers, request);
 };

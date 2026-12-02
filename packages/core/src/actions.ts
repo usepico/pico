@@ -14,8 +14,8 @@ import {
   PluginId,
   type SessionId,
 } from "@pico/plugin-api";
-import type { NextCall } from "./call-chain.ts";
-import { type Code, invoke, type Registered } from "./invoke.ts";
+import { linked, type NextCall } from "./call-chain.ts";
+import { type Code, failure, invoke, type Registered } from "./invoke.ts";
 import type { Startup } from "./startup.ts";
 
 export class UndeclaredDependency extends Schema.TaggedError<
@@ -29,7 +29,7 @@ export class UndeclaredDependency extends Schema.TaggedError<
 
 export interface ActionsState {
   readonly registry: ReadonlyMap<ActionName, Registered>;
-  readonly loaded: ReadonlySet<PluginId>;
+  readonly owners: ReadonlyMap<ActionName, PluginId>;
   readonly startup: Startup;
   readonly next: NextCall;
 }
@@ -51,19 +51,6 @@ export const actionsFor = (
       : Effect.die(new UndeclaredDependency({ caller, target: action.plugin }));
   const run = (action: AnyAction, input: unknown, options: Options) =>
     Effect.gen(function* () {
-      const handlers = yield* state.startup.started(caller, action.name);
-      const entry = state.registry.get(action.name);
-      if (entry === undefined)
-        return yield* failed(
-          "invalid",
-          `${action.plugin} is not loaded, so ${action.name} cannot run`,
-        );
-      const encoded = yield* Effect.result(Schema.encodeUnknownEffect(action.input)(input));
-      if (Result.isFailure(encoded))
-        return yield* failed(
-          "invalid",
-          `${action.name} rejects its input: ${encoded.failure.message}`,
-        );
       const link = yield* state.next(by);
       const call: Call = {
         id: link.id,
@@ -73,19 +60,40 @@ export const actionsFor = (
         root: link.root,
         ...(link.parent === undefined ? {} : { parent: link.parent.id }),
       };
-      const outcome = yield* invoke(entry, handlers, {
-        call,
+      return yield* linked(
         link,
-        input: encoded.success,
-        options,
-      });
-      if (outcome._tag === "Failure") return yield* failed(outcome.code, outcome.message);
-      return outcome.output;
+        action.name,
+        Effect.gen(function* () {
+          const handlers = yield* state.startup.started(caller, action.name);
+          const entry = state.registry.get(action.name);
+          if (entry === undefined || entry.action.plugin !== action.plugin)
+            return failure(
+              "invalid",
+              `${action.plugin} is not loaded, so ${action.name} cannot run`,
+            );
+          const encoded = yield* Effect.result(
+            Schema.encodeUnknownEffect(action.input)(input, {
+              disableChecks: true,
+              onExcessProperty: "error",
+            }),
+          );
+          if (Result.isFailure(encoded))
+            return failure(
+              "invalid",
+              `${action.name} rejects its input: ${encoded.failure.message}`,
+            );
+          return yield* invoke(entry, handlers, { call, link, input: encoded.success, options });
+        }),
+      );
     });
   const call = <D extends AnyAction>(action: D, input: D["input"]["Type"], options: Options) =>
     declare(action).pipe(
       Effect.andThen(run(action, input, options)),
-      Effect.flatMap((output) => Effect.orDie(Schema.decodeEffect(action.output)(output))),
+      Effect.flatMap((outcome) =>
+        outcome._tag === "Failure"
+          ? Effect.fail(failed(outcome.code, outcome.message))
+          : Effect.orDie(Schema.decodeEffect(action.output)(outcome.output)),
+      ),
     );
   return Context.make(
     Actions,
@@ -94,7 +102,7 @@ export const actionsFor = (
       find: (action) =>
         Effect.as(
           declare(action),
-          state.loaded.has(action.plugin)
+          state.owners.get(action.name) === action.plugin
             ? Option.some((input, ...options) => call(action, input, options[0]))
             : Option.none(),
         ),

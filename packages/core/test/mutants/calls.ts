@@ -2,6 +2,8 @@ const actions = "packages/core/src/actions.test.ts";
 const outcomes = "packages/core/src/outcomes.test.ts";
 const view = "gives each handler its call";
 const depth = "runs a chain of 16 nested calls";
+const sameName = "never runs another plugin's action of the same name";
+const encoded = "even before the call's input is encoded";
 
 export default [
   {
@@ -14,7 +16,7 @@ export default [
   {
     id: "find offers an action of a plugin that is not loaded",
     file: "packages/core/src/actions.ts",
-    find: "          state.loaded.has(action.plugin)\n",
+    find: "          state.owners.get(action.name) === action.plugin\n",
     replace: "          true\n",
     catcher: {
       test: actions,
@@ -22,14 +24,28 @@ export default [
     },
   },
   {
+    id: "find offers another plugin's action of the same name",
+    file: "packages/core/src/actions.ts",
+    find: "          state.owners.get(action.name) === action.plugin\n",
+    replace: "          state.owners.has(action.name)\n",
+    catcher: { test: actions, title: sameName },
+  },
+  {
+    id: "a call runs another plugin's action of the same name",
+    file: "packages/core/src/actions.ts",
+    find: "if (entry === undefined || entry.action.plugin !== action.plugin)",
+    replace: "if (entry === undefined)",
+    catcher: { test: actions, title: sameName },
+  },
+  {
     id: "a call to a plugin that is not loaded fails as failed",
     file: "packages/core/src/actions.ts",
-    find: `        return yield* failed(
-          "invalid",
-          \`\${action.plugin} is not loaded`,
-    replace: `        return yield* failed(
-          "failed",
-          \`\${action.plugin} is not loaded`,
+    find: `            return failure(
+              "invalid",
+              \`\${action.plugin} is not loaded`,
+    replace: `            return failure(
+              "failed",
+              \`\${action.plugin} is not loaded`,
     catcher: {
       test: actions,
       title: "fails with invalid for an optional plugin that is not loaded",
@@ -45,9 +61,38 @@ export default [
   {
     id: "typed input reaches the handlers unencoded",
     file: "packages/core/src/actions.ts",
-    find: "const encoded = yield* Effect.result(Schema.encodeUnknownEffect(action.input)(input));",
-    replace: "const encoded = yield* Effect.result(Effect.succeed(input as Schema.Json));",
-    catcher: { test: outcomes, title: "before any action.call handler runs, when the typed input" },
+    find: `            Schema.encodeUnknownEffect(action.input)(input, {
+              disableChecks: true,
+              onExcessProperty: "error",
+            }),`,
+    replace: "            Effect.succeed(input as Schema.Json),",
+    catcher: {
+      test: "packages/core/src/action-call.test.ts",
+      title: "see a typed input as the JSON its schema encodes it to",
+    },
+  },
+  {
+    id: "a typed input is checked before the action.call handlers decide",
+    file: "packages/core/src/actions.ts",
+    find: "              disableChecks: true,\n",
+    replace: "              disableChecks: false,\n",
+    catcher: { test: outcomes, title: "runs once an action.call handler repairs a typed input" },
+  },
+  {
+    id: "a typed input's extra fields are dropped",
+    file: "packages/core/src/actions.ts",
+    find: '              onExcessProperty: "error",\n',
+    replace: '              onExcessProperty: "ignore",\n',
+    catcher: { test: outcomes, title: "is invalid when a typed input carries a field" },
+  },
+  {
+    id: "a call does work before it joins its parent's chain",
+    file: "packages/core/src/actions.ts",
+    find: "      const link = yield* state.next(by);\n",
+    replace: `      yield* Effect.ignore(Schema.encodeUnknownEffect(action.input)(input));
+      const link = yield* state.next(by);
+`,
+    catcher: { test: actions, title: encoded },
   },
   {
     id: "a call records no session",
@@ -172,8 +217,8 @@ export default [
   {
     id: "the action's timeout covers the action.call handlers",
     file: "packages/core/src/invoke.ts",
-    find: "  const run = execute(entry, handlers, request);",
-    replace: `  const run = execute(entry, handlers, request).pipe(
+    find: "  return execute(entry, handlers, request);",
+    replace: `  return execute(entry, handlers, request).pipe(
     Effect.timeoutOrElse({
       duration: request.options?.timeout ?? entry.action.timeout ?? actionTimeout,
       orElse: () => Effect.succeed(failure("timeout", "the call ran too long")),
@@ -227,16 +272,29 @@ export default [
   },
   {
     id: "a call never ends for its children",
-    file: "packages/core/src/invoke.ts",
-    find: "    Effect.ensuring(Deferred.succeed(link.ended, undefined)),\n",
-    replace: "",
+    file: "packages/core/src/call-chain.ts",
+    find: "  return Effect.ensuring(bounded, Deferred.succeed(link.ended, undefined));",
+    replace: "  return bounded;",
     catcher: { test: actions, title: "background work that outlived its parent" },
   },
   {
     id: "a child outlives its parent",
-    file: "packages/core/src/invoke.ts",
-    find: "  return parent === undefined\n    ? run\n",
-    replace: "  return parent === undefined || true\n    ? run\n",
+    file: "packages/core/src/call-chain.ts",
+    find: "    parent === undefined\n      ? call\n",
+    replace: "    parent === undefined || true\n      ? call\n",
     catcher: { test: actions, title: "ends a call made by work its parent forked" },
+  },
+  {
+    id: "a call starts before it watches its parent",
+    file: "packages/core/src/call-chain.ts",
+    find: "      : Effect.raceFirst(\n          Effect.as(",
+    replace: "      : Effect.raceFirst(\n          call,\n          Effect.as(",
+    also: [
+      {
+        find: "          } satisfies Outcome),\n          call,\n        );",
+        replace: "          } satisfies Outcome),\n        );",
+      },
+    ],
+    catcher: { test: actions, title: encoded },
   },
 ];

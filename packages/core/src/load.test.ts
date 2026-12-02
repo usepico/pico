@@ -5,10 +5,13 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as References from "effect/References";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
+import * as Core from "@pico/core";
 import {
   Action,
   Actions,
@@ -193,6 +196,75 @@ describe("Core.layer", () => {
           }),
         );
       }),
+  );
+
+  it.effect(
+    "logs a call that waits for startup with its caller, its action and the setup that runs",
+    () =>
+      Effect.gen(function* () {
+        const go = yield* Deferred.make<void>();
+        const early = Plugin.define(A, {
+          requires: [Echo],
+          setup: () =>
+            Effect.forkScoped(
+              Deferred.await(go).pipe(
+                Effect.andThen(Actions.call(Echo.actions.echo, { text: "Hi" })),
+              ),
+            ),
+        });
+        const slow = Plugin.define(Plugin.api("test/z", {}), {
+          setup: () =>
+            Deferred.succeed(go, undefined).pipe(Effect.andThen(Effect.sleep("1 second"))),
+        });
+        const logs: Array<{ readonly level: string; readonly annotations: unknown }> = [];
+        const collector = Logger.make<unknown, void>(({ logLevel, fiber }) => {
+          logs.push({
+            level: logLevel,
+            annotations: fiber.getRef(References.CurrentLogAnnotations),
+          });
+        });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const loading = yield* Effect.forkChild(
+              Layer.build(probe({ plugins: [echo, early, slow] })),
+            );
+            yield* TestClock.adjust("1 second");
+            yield* Fiber.join(loading);
+          }),
+        ).pipe(Effect.provide(Logger.layer([collector])));
+        expect(logs).toStrictEqual([
+          {
+            level: "Info",
+            annotations: { plugin: "test/a", action: "echo_echo", setup: "test/z" },
+          },
+        ]);
+      }),
+  );
+
+  it.effect("gives each setup the settings the host decoded for its plugin", () =>
+    Effect.gen(function* () {
+      const log = yield* Ref.make<ReadonlyArray<string>>([]);
+      const greeter = Plugin.define(A, {
+        settings: Schema.Struct({ greeting: Schema.String }),
+        setup: ({ greeting }) => append(log, `test/a ${greeting}`),
+      });
+      const limiter = Plugin.define(B, {
+        settings: Schema.Struct({ limit: Schema.Int }),
+        setup: ({ limit }) => append(log, `test/b ${limit}`),
+      });
+      yield* Effect.scoped(
+        Layer.build(
+          Core.layer({
+            database: ":memory:",
+            plugins: [
+              { definition: greeter, settings: { greeting: "Good morning" } },
+              { definition: limiter, settings: { limit: 3 } },
+            ],
+          }),
+        ),
+      );
+      expect(yield* Ref.get(log)).toStrictEqual(["test/a Good morning", "test/b 3"]);
+    }),
   );
 
   it.effect(

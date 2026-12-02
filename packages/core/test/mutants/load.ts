@@ -1,5 +1,6 @@
 const load = "packages/core/src/load.test.ts";
 const order = "sets plugins up one at a time";
+const waitLog = "logs a call that waits for startup";
 
 export default [
   {
@@ -89,8 +90,8 @@ export default [
   {
     id: "a call before startup runs at once",
     file: "packages/core/src/startup.ts",
-    find: "              : Deferred.await(started),",
-    replace: "              : Effect.succeed(registrations),",
+    find: "      Effect.andThen(Deferred.await(started)),",
+    replace: "      Effect.andThen(Effect.succeed(registrations)),",
     catcher: { test: load, title: "so a guard set up later sees it" },
   },
   {
@@ -99,6 +100,27 @@ export default [
     find: "fiber === loader",
     replace: "fiber === -1",
     catcher: { test: load, title: "fails the load when a setup calls an action" },
+  },
+  {
+    id: "a call that waits for startup is not logged",
+    file: "packages/core/src/startup.ts",
+    find: "              : waits(caller, action),",
+    replace: "              : Deferred.await(started),",
+    catcher: { test: load, title: waitLog },
+  },
+  {
+    id: "the log of a waiting call names no setup",
+    file: "packages/core/src/load.ts",
+    find: "startup.setUp(plugin.id, plugin.setup)",
+    replace: "plugin.setup",
+    catcher: { test: load, title: waitLog },
+  },
+  {
+    id: "every setup gets empty settings",
+    file: "packages/core/src/plugin.ts",
+    find: "definition.setup(settings as never)",
+    replace: "definition.setup({} as never)",
+    catcher: { test: load, title: "gives each setup the settings the host decoded" },
   },
   {
     id: "a handler registered after startup is accepted",

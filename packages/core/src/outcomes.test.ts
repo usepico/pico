@@ -187,28 +187,71 @@ describe("an action call's outcome", () => {
     ),
   );
 
+  it.effect("is invalid when a typed input carries a field the schema lacks", () =>
+    withWork(
+      Effect.gen(function* () {
+        const input = { text: "Hi", tag: "urgent" };
+        expect(yield* failure(Actions.call(Work.actions.note, input))).toMatch(
+          /^invalid: work_note rejects its input: /u,
+        );
+      }),
+    ),
+  );
+
   it.effect(
-    "is invalid, before any action.call handler runs, when the typed input fails its schema",
+    "is invalid after the action.call handlers saw a typed input that fails its schema",
     () =>
       Effect.gen(function* () {
-        let decided = 0;
+        const seen: Schema.Json[] = [];
         yield* withWork(
           Effect.gen(function* () {
             expect(yield* failure(Actions.call(Work.actions.note, { text: "" }))).toMatch(
               /^invalid: work_note rejects its input: /u,
             );
-            expect(decided).toBe(0);
+            expect(seen).toStrictEqual([{ text: "" }]);
           }),
           [
             hook({ _tag: "Exists", target: "/input" }, (input) =>
               Effect.sync(() => {
-                decided++;
+                seen.push(input);
                 return Decision.continue(input);
               }),
             ),
           ],
         );
       }),
+  );
+
+  it.effect("runs once an action.call handler repairs a typed input that fails its schema", () =>
+    withWork(
+      Effect.gen(function* () {
+        expect(yield* Actions.call(Work.actions.note, { text: "" })).toStrictEqual({
+          text: "Untitled",
+        });
+      }),
+      [
+        hook({ _tag: "Eq", target: "/input/text", is: "" }, () =>
+          Effect.succeed(Decision.continue({ text: "Untitled" })),
+        ),
+      ],
+    ),
+  );
+
+  it.effect(
+    "is denied when an action.call handler blocks a typed input that fails its schema",
+    () =>
+      withWork(
+        Effect.gen(function* () {
+          expect(yield* failure(Actions.call(Work.actions.note, { text: "" }))).toBe(
+            "denied: a note needs text",
+          );
+        }),
+        [
+          hook({ _tag: "Eq", target: "/input/text", is: "" }, () =>
+            Effect.succeed(Decision.block("a note needs text")),
+          ),
+        ],
+      ),
   );
 
   it.effect("is invalid for an action that needs a session when the call carries none", () =>

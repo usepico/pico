@@ -34,6 +34,20 @@ const count = (runs: Ref.Ref<number>) =>
       }),
   });
 
+const Print = Plugin.api("test/print", {
+  actions: {
+    print: Action.command({
+      description: "Return the number of copies it got.",
+      input: Schema.Struct({ copies: Schema.FiniteFromString }),
+      output: Schema.Struct({ copies: Schema.Finite }),
+    }),
+  },
+});
+
+const print = Plugin.define(Print, {
+  setup: () => Effect.succeed({ print: { run: (input) => Effect.succeed(input) } }),
+});
+
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
 const C = Plugin.api("test/c", {});
@@ -110,6 +124,27 @@ describe("action.call handlers", () => {
         handlers(B, [{ handler: (_call, input) => Effect.succeed(Decision.continue(input)) }]),
       ],
     ),
+  );
+
+  it.effect("see a typed input as the JSON its schema encodes it to", () =>
+    Effect.gen(function* () {
+      const seen: Schema.Json[] = [];
+      const watch = handlers(A, [
+        {
+          handler: (_call, input) =>
+            Effect.sync(() => {
+              seen.push(input);
+              return Decision.continue(input);
+            }),
+        },
+      ]);
+      yield* Effect.gen(function* () {
+        expect(yield* Actions.call(Print.actions.print, { copies: 3 })).toStrictEqual({
+          copies: 3,
+        });
+        expect(seen).toStrictEqual([{ copies: "3" }]);
+      }).pipe(Effect.provide(probe({ plugins: [print, watch], requires: [Print] })));
+    }),
   );
 
   it.effect("that fail, die or carry a rule that throws count as Continue and are logged", () =>

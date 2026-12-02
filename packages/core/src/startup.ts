@@ -6,6 +6,10 @@ import { hookOrder } from "./hook-order.ts";
 import type { LoadFailed } from "./load-failed.ts";
 
 export interface Startup {
+  readonly setUp: <A, E, R>(
+    plugin: PluginId,
+    setup: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E, R>;
   readonly register: (registration: Registration) => Effect.Effect<void>;
   readonly finish: Effect.Effect<void, LoadFailed>;
   readonly abort: Effect.Effect<void>;
@@ -19,7 +23,20 @@ export const startup: Effect.Effect<Startup> = Effect.gen(function* () {
   const loader = yield* Effect.fiberId;
   const registrations: Registration[] = [];
   const started = yield* Deferred.make<ReadonlyArray<Registration>>();
+  let latest: PluginId | undefined;
+  const waits = (caller: PluginId, action: ActionName) =>
+    Effect.logInfo(
+      `${caller} called ${action} before startup finished, so it waits; the latest setup to start is ${latest}`,
+    ).pipe(
+      Effect.annotateLogs({ plugin: caller, action, setup: latest }),
+      Effect.andThen(Deferred.await(started)),
+    );
   return {
+    setUp: (plugin, setup) =>
+      Effect.suspend(() => {
+        latest = plugin;
+        return setup;
+      }),
     register: (registration) =>
       Effect.suspend(() => {
         if (Deferred.isDoneUnsafe(started))
@@ -42,7 +59,7 @@ export const startup: Effect.Effect<Startup> = Effect.gen(function* () {
               ? Effect.die(
                   `${caller} called ${action} during its setup; a call waits for startup to finish, and startup waits for this setup`,
                 )
-              : Deferred.await(started),
+              : waits(caller, action),
           ),
   };
 });

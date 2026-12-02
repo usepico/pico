@@ -520,6 +520,18 @@ const run = (id: SessionId) =>
 - `changed` 表示 apply 这条 entry 时，有 plugin 改了 `model`、`system`、`actions` 或 `messages`。core 只看对象是不是同一个，不做深比较。
 - `seen` 由 core 在发出请求前记下（`CachedSession.lastSeq`），不靠 provider 填。
 - `end` 是 run 结束的唯一出口。它先给最后一条 `Reply` 里还没有结果的调用各补一条 `interrupted` 结果，再写 run-end，然后看有没有等着的 input。所以任何一条结束的路，都不会留下没有结果的调用。
+- **provider 注册**：provider plugin 在 setup 里用 `Providers.register(name, provider)` 登记自己。`Providers.call` 选名字等于 `context.model.provider` 的那个 provider。两个开着的 plugin 登记同一个名字，加载失败（`DuplicateProvider`），和 action 重名一样。plugin 最后没有开着，它登记的 provider 也不算。
+
+```ts
+declare const Providers: {
+  register(name: string, provider: Provider): Effect<void>; // setup only, like Hooks
+};
+interface Provider {
+  // one model call; runs with the services of the plugin that registered it
+  call(context: Context & { model: ModelRef }): Effect<ProviderResult>;
+}
+type ProviderResult = Omit<ModelResult, "model" | "seen">; // Reply | Error; the core fills model and seen
+```
 
 规则：
 
@@ -1101,7 +1113,7 @@ declare const Sessions: {
 1015  action-result  {"_tag":"Direct","call":"c3","outcome":{"_tag":"Failure","code":"interrupted","message":"pico restarted while this ran; it may or may not have taken effect"}}
 ```
 
-1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。setup 只做四件事：打开自己的数据并恢复状态，注册 hook（guard 在这里注册规则），用 `Lifecycle.afterStartup` 登记启动后才跑的工作，返回 handler。setup 不能调用 action，也不能发 input：它拿不到 `Actions` 和 `Sessions`，类型和运行时都是这样。需要调用 action 的后台工作，用 `Lifecycle.afterStartup` 登记，所有 setup 都返回以后才开始。释放资源用 Scope 的 finalizer，关机时按 setup 的反序执行，依赖别人的 plugin 先关。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
+1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。setup 只做五件事：打开自己的数据并恢复状态，注册 hook（guard 在这里注册规则），用 `Providers.register` 注册 provider，用 `Lifecycle.afterStartup` 登记启动后才跑的工作，返回 handler。setup 不能调用 action，也不能发 input：它拿不到 `Actions` 和 `Sessions`，类型和运行时都是这样。需要调用 action 的后台工作，用 `Lifecycle.afterStartup` 登记，所有 setup 都返回以后才开始。释放资源用 Scope 的 finalizer，关机时按 setup 的反序执行，依赖别人的 plugin 先关。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
 2. core 找出最后一条 run-start 之后没有 run-end 的 session，按第 3 到 5 步接着跑。没有 run 在跑、但有等着的 input 的 session（第 9 节），直接开始一个 run。后一种是 input 写进去以后、run-start 写进去之前崩溃的情况。
 3. 对每个这样的 session，先追加一条 `resume`。停滞计数到 5，就结束这个 run（`Failed`）。结束时和其他结束一样，先给没有结果的调用补 `interrupted`（第 9 节的 `end`）。
 4. 最后一条 `Reply` 里还有没有结果的调用时，逐个给它们一条结果，全部有了结果才调用模型。调用是串行执行的，所以只有第一个可能已经开始：

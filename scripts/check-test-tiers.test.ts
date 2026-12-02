@@ -58,7 +58,7 @@ it("passes plain tests, large browser tests and registered spawning tests", () =
   ).toEqual([]);
 });
 
-it("follows relative imports into helpers under a test/ dir, but not into src", () => {
+it("follows relative imports into helpers under a test/ dir and into repo modules", () => {
   const check = tree({
     "apps/a/test/page.test.ts": `import { open } from "./harness.ts";\n`,
     "apps/a/test/harness.ts": `export { open } from "./browser-harness.ts";\n`,
@@ -73,7 +73,61 @@ it("follows relative imports into helpers under a test/ dir, but not into src", 
       /^apps\/a\/test\/page\.test\.ts starts a browser or Electron \(imports @pico\/plugin-browser in apps\/a\/test\/browser-harness\.ts\)/u,
     ),
     unregistered("apps/a/test/cli.test.ts", "uses Bun.spawn in apps/a/test/run.ts"),
+    unregistered("apps/a/src/product.test.ts", "uses Bun.spawn in apps/a/src/product.ts"),
   ]);
+});
+
+it("follows a repo module's imports to the module that starts a process or a browser", () => {
+  const check = tree({
+    "packages/a/src/run.test.ts": `import { run } from "./run.ts";\n`,
+    "packages/a/src/run.ts": `export { run } from "./spawn.ts";\n`,
+    "packages/a/src/spawn.ts": `import { spawn } from "node:child_process";\nexport const run = () => spawn("true");\n`,
+    "packages/a/src/page.test.ts": `import { open } from "./page.ts";\n`,
+    "packages/a/src/page.ts": `import { open as launch } from "./browser.ts";\nexport const open = () => launch();\n`,
+    "packages/a/src/browser.ts": `import { chromium } from "playwright";\nexport const open = () => chromium.launch();\n`,
+  });
+  expect(check()).toEqual([
+    unregistered(
+      "packages/a/src/run.test.ts",
+      "imports node:child_process in packages/a/src/spawn.ts",
+    ),
+    `packages/a/src/page.test.ts starts a browser or Electron (imports playwright in packages/a/src/browser.ts): rename it to packages/a/src/page.large.test.ts, which only a large command in .shipyard/tests.toml runs. See AGENTS.md "Tests".`,
+  ]);
+});
+
+it("skips a reached module's import.meta.main block and the imports only that block uses", () => {
+  const check = tree({
+    "scripts/cli.test.ts": `import { parse } from "./cli.ts";\n`,
+    "scripts/cli.ts": [
+      `import { spawnSync } from "node:child_process";`,
+      `import { chromium } from "playwright";`,
+      `export const parse = (args: readonly string[]) => args;`,
+      `if (import.meta.main) {`,
+      `  spawnSync("git", ["status"]);`,
+      `  await chromium.launch();`,
+      `  Bun.spawn(["true"]);`,
+      `}`,
+    ].join("\n"),
+  });
+  expect(check()).toEqual([]);
+});
+
+it("counts only code in a reached module, not names in strings, templates, regexes or comments", () => {
+  const check = tree({
+    "scripts/rules.test.ts": `import { rules } from "./rules.ts";\n`,
+    "scripts/rules.ts": [
+      `// Bun.spawn(["true"]) and import { spawn } from "node:child_process"`,
+      `const modules = new Set(["node:child_process", "playwright"]);`,
+      `const markers = { "Bun.spawn": "__tiers_spawn__", Bun: "__tiers_bun__" };`,
+      `const value = /__tiers_bun__(?!\\s*\\.)/u;`,
+      "const shell = `__tiers_shell__ ${modules.size}`;",
+      "const snippet = `",
+      `import { spawn } from "bun";`,
+      "`;",
+      `export const rules = [modules, markers, value, shell, snippet];`,
+    ].join("\n"),
+  });
+  expect(check()).toEqual([]);
 });
 
 it.each([

@@ -6,7 +6,7 @@ export default [
     replace: "if (spawn !== undefined && false) {",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
-      title: "follows relative imports into helpers under a test/ dir, but not into src",
+      title: "follows relative imports into helpers under a test/ dir and into repo modules",
     },
   },
   {
@@ -142,6 +142,119 @@ export default [
       test: "scripts/test-declaration.test.ts",
       title:
         "fails a declaration that names a missing or large test, selects one from two components",
+    },
+  },
+  {
+    id: "tier rules: repo modules a test loads",
+    file: "scripts/check-test-tiers.ts",
+    find: "const reached = [...sources, ...modules(realRoot, own, read)];",
+    replace: "const reached = sources;",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "follows relative imports into helpers under a test/ dir and into repo modules",
+    },
+  },
+  {
+    id: "tier rules: a repo module's own imports",
+    file: "scripts/check-test-tiers.ts",
+    find: "visit(next);",
+    replace: "",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "follows a repo module's imports to the module that starts a process or a browser",
+    },
+  },
+  {
+    id: "tier rules: a test's own code keeps every import",
+    file: "scripts/check-test-tiers.ts",
+    find: 'const source = read(path, "test");',
+    replace: 'const source = read(path, "module");',
+    catcher: {
+      test: "scripts/process-starts.test.ts",
+      title: "fails an unregistered test that imports node:child_process",
+    },
+  },
+  {
+    id: "tier rules: import.meta.main code does not run in a test",
+    file: "scripts/tier-source.ts",
+    find: 'define: { ...globalMarkers, "import.meta.main": "false" },',
+    replace: "define: globalMarkers,",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "skips a reached module's import.meta.main block and the imports only that block uses",
+    },
+  },
+  {
+    id: "tier rules: unused imports do not count",
+    file: "scripts/tier-source.ts",
+    find: "trimUnusedImports: true,",
+    replace: "trimUnusedImports: false,",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "skips a reached module's import.meta.main block and the imports only that block uses",
+    },
+  },
+  {
+    id: "tier rules: imports only dead code used do not count",
+    file: "scripts/tier-source.ts",
+    find: ".filter((specifier) => !onlyBare(specifier)),",
+    replace: '.filter((specifier) => specifier !== ""),',
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "skips a reached module's import.meta.main block and the imports only that block uses",
+    },
+  },
+  {
+    id: "tier rules: string text is not code",
+    file: "scripts/tier-source.ts",
+    find: "blank(start + 1, end - 1);",
+    replace: "void end;",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title:
+        "counts only code in a reached module, not names in strings, templates, regexes or comments",
+    },
+  },
+  {
+    id: "tier rules: template text is not code",
+    file: "scripts/tier-source.ts",
+    find: "blank(start, end);",
+    replace: "void end;",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title:
+        "counts only code in a reached module, not names in strings, templates, regexes or comments",
+    },
+  },
+  {
+    id: "tier rules: regex text is not code",
+    file: "scripts/tier-source.ts",
+    find: "blank(start + 1, start + 1 + node.pattern.length);",
+    replace: "void end;",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title:
+        "counts only code in a reached module, not names in strings, templates, regexes or comments",
+    },
+  },
+  {
+    id: "tier rules: import specifiers stay readable",
+    file: "scripts/tier-source.ts",
+    find: "if (!specifiers.has(node))",
+    replace: "if (specifiers.size >= 0)",
+    catcher: {
+      test: "scripts/process-starts.test.ts",
+      title: "fails an unregistered test that imports spawn from bun",
+    },
+  },
+  {
+    id: "tier rules: a launch reads the text of its arguments",
+    file: "scripts/process-starts.ts",
+    find: "const first = callText(source.codeWithLiterals, open);",
+    replace: "const first = callText(source.code, open);",
+    catcher: {
+      test: "scripts/process-starts.test.ts",
+      title: "fails a test that launches a browser through Bun.spawn, registered as medium or not",
     },
   },
 ];

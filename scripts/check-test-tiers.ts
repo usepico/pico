@@ -12,9 +12,16 @@ import {
   suiteCommand,
   testFile,
 } from "./test-declaration.ts";
-import { describeSignal, firstSignal, type Source, sourceReader } from "./tier-source.ts";
+import {
+  describeSignal,
+  firstSignal,
+  type Reading,
+  type Source,
+  sourceReader,
+} from "./tier-source.ts";
 
 const helperDir = /(?:^|\/)test\//u;
+type Reader = (path: string, reading: Reading) => Source;
 
 const resolveSpecifier = (specifier: string, dir: string): string | undefined => {
   try {
@@ -24,27 +31,46 @@ const resolveSpecifier = (specifier: string, dir: string): string | undefined =>
   }
 };
 
-const helperPath = (root: string, from: string, specifier: string): string | undefined => {
+const localPath = (root: string, from: string, specifier: string): string | undefined => {
   if (!specifier.startsWith(".")) return undefined;
   const resolved = resolveSpecifier(specifier, join(root, dirname(from)));
   if (resolved === undefined) return undefined;
   const path = relative(root, resolved);
-  return !path.startsWith("..") && helperDir.test(path) && !testFile.test(path) ? path : undefined;
+  return path.startsWith("..") || testFile.test(path) ? undefined : path;
 };
 
 // A test's own file plus every helper under a test/ dir it reaches through relative imports.
-const closure = (root: string, test: string, read: (path: string) => Source): readonly Source[] => {
+const closure = (root: string, test: string, read: Reader): ReadonlyMap<string, Source> => {
   const seen = new Map<string, Source>();
   const visit = (path: string): void => {
     if (seen.has(path)) return;
-    const source = read(path);
+    const source = read(path, "test");
     seen.set(path, source);
     for (const specifier of source.imports) {
-      const helper = helperPath(root, path, specifier);
-      if (helper !== undefined) visit(helper);
+      const helper = localPath(root, path, specifier);
+      if (helper !== undefined && helperDir.test(helper)) visit(helper);
     }
   };
   visit(test);
+  return seen;
+};
+
+const modules = (
+  root: string,
+  own: ReadonlyMap<string, Source>,
+  read: Reader,
+): readonly Source[] => {
+  const seen = new Map<string, Source>();
+  const visit = (from: Source): void => {
+    for (const specifier of from.imports) {
+      const path = localPath(root, from.path, specifier);
+      if (path === undefined || own.has(path) || seen.has(path)) continue;
+      const next = read(path, "module");
+      seen.set(path, next);
+      visit(next);
+    }
+  };
+  for (const source of own.values()) visit(source);
   return [...seen.values()];
 };
 
@@ -59,8 +85,10 @@ export const checkTestTiers = (
   const read = sourceReader(root);
   const realRoot = realpathSync(root);
   for (const test of tests) {
-    const sources = closure(realRoot, test, read);
-    const browser = firstSignal(sources, browserUse);
+    const own = closure(realRoot, test, read);
+    const sources = [...own.values()];
+    const reached = [...sources, ...modules(realRoot, own, read)];
+    const browser = firstSignal(reached, browserUse);
     if (browser !== undefined && !largeFile.test(test)) {
       const large = test.replace(/\.test\.(tsx?)$/u, ".large.test.$1");
       problems.push(
@@ -69,7 +97,7 @@ export const checkTestTiers = (
       continue;
     }
     if (largeFile.test(test)) continue;
-    const spawn = firstSignal(sources, spawnUse);
+    const spawn = firstSignal(reached, spawnUse);
     if (spawn !== undefined && !medium.has(test)) {
       problems.push(
         `${test} spawns a process (${describeSignal(test, spawn)}): add it to a [tests] entry of the ${suiteCommand} command in ${declarationFile}, under a component whose globs are the code it spawns. See AGENTS.md "Tests".`,

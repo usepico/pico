@@ -111,15 +111,18 @@ const launchUse = (source: Source): string | undefined => {
     ),
   ];
   const constants = new Map(
-    [...source.code.matchAll(literal)].map(([, name = "", value = ""]) => [name, value]),
+    [...source.codeWithLiterals.matchAll(literal)].map(([, name = "", value = ""]) => [
+      name,
+      value,
+    ]),
   );
   const call = new RegExp(`(?<![\\w$.])(?:${callees.join("|")})\\s*(?=[(\`])`, "gu");
   for (const match of source.code.matchAll(call)) {
     const open = match.index + match[0].length;
-    const first = callText(source.code, open);
+    const first = callText(source.codeWithLiterals, open);
     const args =
-      source.code[open + first.length] === "`"
-        ? first + callText(source.code, open + first.length)
+      source.codeWithLiterals[open + first.length] === "`"
+        ? first + callText(source.codeWithLiterals, open + first.length)
         : first;
     const token = launchToken.exec(withConstants(args, constants))?.[0];
     if (token !== undefined) return `spawns ${token}`;

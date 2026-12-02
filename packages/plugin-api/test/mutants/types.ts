@@ -378,4 +378,101 @@ export default [
     replace: " | PluginData",
     catcher: { typecheck: "packages/plugin-api/test" },
   },
+  {
+    id: "(reason) interruption is a reason of ActionFailed [an Interrupted reason]",
+    file: "packages/plugin-api/src/call.ts",
+    find: "  reason: Schema.Union([Failed, Invalid, Denied, Timeout]),",
+    replace:
+      '  reason: Schema.Union([Failed, Invalid, Denied, Timeout, Schema.TaggedStruct("Interrupted", { message: Schema.String })]),',
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "// @ts-expect-error (reason) interruption is not a reason of ActionFailed",
+    },
+  },
+  {
+    id: "ActionFailed.failed gives the Invalid reason",
+    file: "packages/plugin-api/src/call.ts",
+    find: "    return new ActionFailed({ reason: new Failed({ message }) });",
+    replace: "    return new ActionFailed({ reason: new Invalid({ message }) });",
+    catcher: {
+      test: "packages/core/src/outcomes.test.ts",
+      title: "reaches a typed caller as an ActionFailed whose reason",
+    },
+  },
+  {
+    id: "ActionFailed's message is not its reason's",
+    file: "packages/plugin-api/src/call.ts",
+    find: "    return this.reason.message;",
+    replace: '    return "";',
+    catcher: {
+      test: "packages/core/src/outcomes.test.ts",
+      title: "reaches a typed caller as an ActionFailed whose reason",
+    },
+  },
+  {
+    id: "(setup) a setup reaches every handler service [SetupServices widens to HandlerServices]",
+    file: "packages/plugin-api/src/setup-services.ts",
+    find: "export type SetupServices = PluginData | Hooks | Transcript | Keys | Lifecycle;",
+    replace:
+      'export type SetupServices = import("./handler-services.ts").HandlerServices | Lifecycle;',
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: [
+        "// @ts-expect-error (setup) a setup cannot call an action",
+        "// @ts-expect-error (setup, forked) work a setup forks cannot call an action either",
+        "// @ts-expect-error (setup, sessions) a setup cannot reach sessions",
+        "// @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action",
+      ],
+    },
+  },
+  {
+    id: "(lifecycle) afterStartup work gets only setup services [no actions after startup]",
+    file: "packages/plugin-api/src/lifecycle.ts",
+    find: "    work: Effect.Effect<void, unknown, HandlerServices>,\n",
+    replace:
+      '    work: Effect.Effect<void, unknown, import("./setup-services.ts").SetupServices>,\n',
+    also: [
+      {
+        find: "(work: Effect.Effect<void, unknown, HandlerServices>) =>",
+        replace:
+          '(work: Effect.Effect<void, unknown, import("./setup-services.ts").SetupServices>) =>',
+      },
+    ],
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),",
+    },
+  },
+  {
+    id: "(lifecycle) afterStartup work cannot fail [error never]",
+    file: "packages/plugin-api/src/lifecycle.ts",
+    find: "    work: Effect.Effect<void, unknown, HandlerServices>,\n",
+    replace: "    work: Effect.Effect<void, never, HandlerServices>,\n",
+    also: [
+      {
+        find: "(work: Effect.Effect<void, unknown, HandlerServices>) =>",
+        replace: "(work: Effect.Effect<void, never, HandlerServices>) =>",
+      },
+    ],
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),",
+    },
+  },
+  {
+    id: "(setup) setup's services are the handler services [define ignores SetupServices]",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: "  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope>;",
+    replace:
+      '  ) => Effect.Effect<Result, unknown, import("./handler-services.ts").HandlerServices | import("./lifecycle.ts").Lifecycle | Scope.Scope>;',
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: [
+        "// @ts-expect-error (setup) a setup cannot call an action",
+        "// @ts-expect-error (setup, forked) work a setup forks cannot call an action either",
+        "// @ts-expect-error (setup, sessions) a setup cannot reach sessions",
+        "// @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action",
+      ],
+    },
+  },
 ];

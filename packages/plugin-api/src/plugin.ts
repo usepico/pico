@@ -2,10 +2,10 @@ import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
-import type { HandlerServices } from "./handler-services.ts";
 import type { HookDef, UnboundHook } from "./hooks.ts";
 import { DefinedActionName, PluginId } from "./ids.ts";
 import { type Checked, type Invalid, type IsKebab, type IsPluginId, Kebab } from "./names.ts";
+import type { SetupServices } from "./setup-services.ts";
 
 interface AnyPluginApi {
   readonly id: PluginId;
@@ -103,7 +103,7 @@ interface DefineOptions<Settings extends SettingsCodec, Result> {
   readonly optional?: ReadonlyArray<AnyPluginApi>;
   readonly setup: (
     settings: Settings["Type"],
-  ) => Effect.Effect<Result, unknown, HandlerServices | Scope.Scope>;
+  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope>;
 }
 
 interface PluginDefinition<Api extends AnyPluginApi, Settings extends SettingsCodec> {

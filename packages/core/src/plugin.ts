@@ -1,0 +1,72 @@
+import type * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import type * as Scope from "effect/Scope";
+import type {
+  ActionFailed,
+  AnyAction,
+  Call,
+  Delegate,
+  HandlerServices,
+  PluginId,
+  SetupServices,
+} from "@pico/plugin-api";
+
+interface Dependency {
+  readonly id: PluginId;
+}
+
+export interface Definition {
+  readonly api: {
+    readonly id: PluginId;
+    readonly actions: { readonly [key: string]: AnyAction };
+  };
+  readonly requires: ReadonlyArray<Dependency>;
+  readonly optional: ReadonlyArray<Dependency>;
+  readonly setup: (settings: never) => Effect.Effect<unknown, unknown, SetupServices | Scope.Scope>;
+}
+
+export interface Enabled {
+  readonly definition: Definition;
+  readonly settings: unknown;
+}
+
+export interface ActionHandler {
+  readonly run: (
+    input: unknown,
+    call: Call,
+  ) => Effect.Effect<unknown, ActionFailed, HandlerServices | Delegate>;
+  readonly timeout?: (input: unknown) => Duration.Duration;
+}
+
+export interface Plugin {
+  readonly id: PluginId;
+  readonly actions: ReadonlyArray<AnyAction>;
+  readonly requires: ReadonlyArray<PluginId>;
+  readonly declared: ReadonlySet<PluginId>;
+  readonly setup: Effect.Effect<
+    ReadonlyArray<{ readonly action: AnyAction; readonly handler: ActionHandler }>,
+    unknown,
+    SetupServices | Scope.Scope
+  >;
+}
+
+export const enter = ({ definition, settings }: Enabled): Plugin => {
+  const { id, actions } = definition.api;
+  const requires = definition.requires.map((dependency) => dependency.id);
+  return {
+    id,
+    actions: Object.values(actions),
+    requires,
+    declared: new Set([id, ...requires, ...definition.optional.map((dependency) => dependency.id)]),
+    // The host decoded settings with this plugin's own schema, and Plugin.define typed setup's
+    // result as one handler per action key.
+    setup: Effect.map(
+      Effect.suspend(() => definition.setup(settings as never)),
+      (handlers) =>
+        Object.entries(actions).map(([key, action]) => ({
+          action,
+          handler: (handlers as Readonly<Record<string, unknown>>)[key] as ActionHandler,
+        })),
+    ),
+  };
+};

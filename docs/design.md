@@ -935,15 +935,18 @@ type Caller =
   | { _tag: "Plugin"; id: PluginId }
   | { _tag: "Client" };
 
-// a handler fails with this; its outcome code is always "failed"
+// a typed caller gets this for a Failure outcome, one reason per code; "interrupted" interrupts the caller instead
+// a handler fails with ActionFailed.failed(message); whatever reason it raises, its outcome code is "failed"
 declare class ActionFailed {
-  readonly message: string;
+  readonly reason: Failed | Invalid | Denied | Timeout; // each a TaggedError with a message
+  readonly message: string; // the reason's message
+  static failed(message: string): ActionFailed;
 }
 ```
 
 core 把结果统一成 `Outcome`（第 6 节）。每种 `code` 各有一个来源：
 
-- **`failed`**：handler 自己失败（`ActionFailed`），或者崩了。handler 只能产生这一种 code，其他几种都来自 core 或 hook。
+- **`failed`**：handler 自己失败（`ActionFailed`），或者崩了。handler 只能产生这一种 code：它抛出的 `ActionFailed` 不管带哪种 reason，比如原样传出下游调用的 `Denied`，都记成 `failed`，消息不变。其他几种都来自 core 或 hook。
 - **`invalid`**：action 名字不存在、没有提供给模型、input 不合 schema，或者缺 session。
 - **`denied`**：`action.call` 的 handler 返回 `Block`，比如权限检查。
 - **`interrupted`**：调用被中断，比如 run 被中断，或者 daemon 崩溃、重启后恢复时补写。
@@ -1098,7 +1101,7 @@ declare const Sessions: {
 1015  action-result  {"_tag":"Direct","call":"c3","outcome":{"_tag":"Failure","code":"interrupted","message":"pico restarted while this ran; it may or may not have taken effect"}}
 ```
 
-1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。plugin 在 setup 里从自己的库恢复状态，guard 在这里注册规则。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
+1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。setup 只做四件事：打开自己的数据并恢复状态，注册 hook（guard 在这里注册规则），用 `Lifecycle.afterStartup` 登记启动后才跑的工作，返回 handler。setup 不能调用 action，也不能发 input：它拿不到 `Actions` 和 `Sessions`，类型和运行时都是这样。需要调用 action 的后台工作，用 `Lifecycle.afterStartup` 登记，所有 setup 都返回以后才开始。释放资源用 Scope 的 finalizer，关机时按 setup 的反序执行，依赖别人的 plugin 先关。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
 2. core 找出最后一条 run-start 之后没有 run-end 的 session，按第 3 到 5 步接着跑。没有 run 在跑、但有等着的 input 的 session（第 9 节），直接开始一个 run。后一种是 input 写进去以后、run-start 写进去之前崩溃的情况。
 3. 对每个这样的 session，先追加一条 `resume`。停滞计数到 5，就结束这个 run（`Failed`）。结束时和其他结束一样，先给没有结果的调用补 `interrupted`（第 9 节的 `end`）。
 4. 最后一条 `Reply` 里还有没有结果的调用时，逐个给它们一条结果，全部有了结果才调用模型。调用是串行执行的，所以只有第一个可能已经开始：
@@ -1127,7 +1130,7 @@ declare const Sessions: {
 
 - plugin 在 manifest 的 `requires` 里声明依赖。类型从对方的 `/api` 入口导入，这个入口只放数据。
 - 调用别的 plugin 的 action 是硬依赖。core 在调用时检查：对方不在 `requires` 里，这次调用作为缺陷失败（`UndeclaredDependency`）。
-- 可选的依赖写在 manifest 的 `optional` 里，用 `Actions.find(def)` 调用，对方没开时返回 None。对方关掉，不会连带关掉自己。
+- 可选的依赖写在 manifest 的 `optional` 里，用 `Actions.find(def)` 调用，对方没开时返回 None。`Actions.find` 在 handler 或 `afterStartup` 的工作里调用，不在 setup 里调用。对方关掉，不会连带关掉自己。
 - 监听别的 plugin 定义的 hook，只需要 import 它的 `/api`，不算依赖。对方被关掉，这个 hook 就不再触发。
 - 调用时仍然用 schema 校验 input 和 output。
 - 启用哪些 plugin，由 config 在启动时一次算出来：哪些开着，哪些关着、为什么关（比如“需要 X”“设置不合 schema”）。一个 daemon 进程里这组 plugin 不变。关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
@@ -1181,6 +1184,7 @@ flowchart TD
 - **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，设置页提示“重启后生效”。
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
 - **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
+- **某个 plugin 的 setup 失败，或者超过 1 分钟**：core 只关掉这个 plugin，依赖它的 plugin 跟着关。`requires` 里的 plugin 没有加载时，也这样关掉这个 plugin 和依赖它的 plugin。原因同样显示在 `pico daemon status` 和 UI 里。
 - **整个 `pico.toml` 解析不了**：daemon 以 config 错误码退出，supervisor 不重试，`pico daemon status` 显示出错的行。
 
 ## 16. RPC

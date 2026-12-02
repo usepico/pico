@@ -4,7 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import { Entry, InputId, PluginId, type Seq, SessionId } from "@pico/plugin-api";
 
 export const t0 = 1767225600000;
-export const sentBy = PluginId.make("pico/core");
+export const sentBy = PluginId.make("test/probe");
 
 export const ulid = (tag: string) => `01J${tag.padStart(23, "0")}`;
 export const sessionId = (tag: string) => SessionId.make(ulid(tag));

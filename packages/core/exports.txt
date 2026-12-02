@@ -1,3 +1,6 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . DatabaseTooNew class
+. LoadFailed class
+. PluginStatuses class
+. UndeclaredDependency class
 . layer const

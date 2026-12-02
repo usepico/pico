@@ -9,6 +9,7 @@ import {
   Delegate,
   Hook,
   Hooks,
+  Lifecycle,
   ParentNotFound,
   Plugin,
   type Rule,
@@ -16,6 +17,7 @@ import {
   SessionExists,
   type SessionId,
   SessionNotFound,
+  Sessions,
   Transcript,
 } from "@pico/plugin-api";
 import { Job } from "./job/api.ts";
@@ -343,3 +345,36 @@ export const looseParent = () =>
 export const looseNotFound = () =>
   // @ts-expect-error (error) SessionNotFound.session is a SessionId
   new SessionNotFound({ session: "S1" });
+
+export const interruptedReason = Actions.call(Notes.actions.add, { text: "buy milk" }).pipe(
+  // @ts-expect-error (reason) interruption is not a reason of ActionFailed
+  Effect.catchReason("ActionFailed", "Interrupted", () => Effect.succeed({ count: 0 })),
+);
+
+// @effect-diagnostics missingEffectContext:off
+const Early = Plugin.api("pico/early", {});
+const addMilk = Actions.call(Notes.actions.add, { text: "buy milk" });
+export const setupCalls = Plugin.define(Early, {
+  requires: [Notes],
+  // @ts-expect-error (setup) a setup cannot call an action
+  setup: () => Effect.asVoid(addMilk),
+});
+export const setupForks = Plugin.define(Early, {
+  requires: [Notes],
+  // @ts-expect-error (setup, forked) work a setup forks cannot call an action either
+  setup: () => Effect.asVoid(Effect.forkScoped(Effect.forever(Effect.ignore(addMilk)))),
+});
+export const setupSends = Plugin.define(Early, {
+  // @ts-expect-error (setup, sessions) a setup cannot reach sessions
+  setup: () => Effect.asVoid(Sessions.exists(someone)),
+});
+export const setupFinalizerCalls = Plugin.define(Early, {
+  requires: [Notes],
+  // @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action
+  setup: () => Effect.addFinalizer(() => Effect.ignore(addMilk)),
+});
+// @effect-diagnostics missingEffectContext:error
+export const afterStartupCalls = Plugin.define(Early, {
+  requires: [Notes],
+  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),
+});

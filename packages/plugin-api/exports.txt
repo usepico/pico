@@ -6,6 +6,7 @@
 . ActionResult const+type
 . ActionSpec interface
 . Actions class
+. AnyAction interface
 . Call interface
 . CallFacts interface
 . CallId const+type
@@ -16,14 +17,18 @@
 . ContextHook interface
 . Decision const+type
 . Delegate class
+. Denied class
 . Entry const+type
 . HandlerOptions interface
+. HandlerServices type
 . Hook const
 . HookDef interface
 . Hooks class
 . InputId const+type
+. Invalid class
 . Json from effect/Schema
 . Keys class
+. Lifecycle class
 . Message const+type
 . ModelError const+type
 . ModelRef const+type
@@ -42,8 +47,10 @@
 . SessionId const+type
 . SessionNotFound class
 . Sessions class
+. SetupServices type
 . Text const+type
 . Thinking const+type
+. Timeout class
 . Transcript class
 . Usage const+type
 ./testing S1 const

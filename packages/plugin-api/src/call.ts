@@ -16,12 +16,40 @@ export interface Call<HasSession extends boolean = boolean> {
   readonly parent?: CallId;
 }
 
+export class Failed extends Schema.TaggedError<Failed, { readonly brand: unique symbol }>()(
+  "Failed",
+  { message: Schema.String },
+) {}
+
+export class Invalid extends Schema.TaggedError<Invalid, { readonly brand: unique symbol }>()(
+  "Invalid",
+  { message: Schema.String },
+) {}
+
+export class Denied extends Schema.TaggedError<Denied, { readonly brand: unique symbol }>()(
+  "Denied",
+  { message: Schema.String },
+) {}
+
+export class Timeout extends Schema.TaggedError<Timeout, { readonly brand: unique symbol }>()(
+  "Timeout",
+  { message: Schema.String },
+) {}
+
 export class ActionFailed extends Schema.TaggedError<
   ActionFailed,
   { readonly brand: unique symbol }
 >()("ActionFailed", {
-  message: Schema.String,
-}) {}
+  reason: Schema.Union([Failed, Invalid, Denied, Timeout]),
+}) {
+  static failed(message: string): ActionFailed {
+    return new ActionFailed({ reason: new Failed({ message }) });
+  }
+
+  override get message() {
+    return this.reason.message;
+  }
+}
 
 export interface CallOptions {
   readonly timeout?: Duration.Duration;

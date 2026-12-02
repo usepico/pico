@@ -25,7 +25,7 @@ const declared = (path: string, line: number, name: string, file: string) =>
   `${path}:${line} declares the service ${name}; move it to ${file}, the file named for it. Each file holds one concept and is named for it (AGENTS.md "Code layout").`;
 
 const implemented = (path: string, line: number, name: string, form: string, file: string) =>
-  `${path}:${line} implements the service ${name} with ${form}; implement it only in a file named ${file}, as packages/core/src/sessions.ts implements Sessions (AGENTS.md "Code layout").`;
+  `${path}:${line} implements the service ${name} with ${form}; implement it in ${file}: the file that declares it, or a file named ${file} in the package that implements it, as packages/core/src/sessions.ts implements Sessions (AGENTS.md "Code layout").`;
 
 const sessions = `import * as EffectContext from "effect/Context";
 export class Sessions extends EffectContext.Service<Sessions, { readonly exists: boolean }>()(

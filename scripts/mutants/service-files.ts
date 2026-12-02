@@ -178,4 +178,14 @@ export default [
         "passes a parameter or local that shadows an imported service's name, and fails the import beside it",
     },
   },
+  {
+    id: "service files: the message names only the cross-package place",
+    file: "scripts/service-files.ts",
+    find: "implement it in ${kebab(name)}.ts: the file that declares it, or a file named ${kebab(name)}.ts in the package that implements it,",
+    replace: "implement it only in a file named ${kebab(name)}.ts,",
+    catcher: {
+      test: "scripts/service-files.test.ts",
+      title: "fails a service implemented outside the file named for it",
+    },
+  },
 ];

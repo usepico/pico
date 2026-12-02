@@ -1336,6 +1336,7 @@ declare const Transcript: {
 
 - lint：测试只 import 被测模块的公开入口、同一个包 `test/` 下的辅助文件和 `plugin-api/testing`，辅助文件也只 import 这些；禁止 `vi.mock`、`vi.spyOn`、`toHaveBeenCalled*`；小测试里禁止真实的 sleep 和 timeout。
 - 本地 `bun run test` 默认只跑改动过的部分，并限制 worker 数。
+- `bun run mutate` 跑各包的 mutant 清单。删、并、改写测试的 PR 附上改动前后的输出；只挪测试的 PR 附上 `bun run split-proof`。
 - 测试套件：`pluginTest(plugin, script)`，配一个按脚本应答的假模型和内存数据库，再写几个好的范例。
 - reviewer 检查“这个测试覆盖了哪条还没被覆盖的行为”。
 - 每周一个 automation 找出永远不失败的测试和重复的测试，提出删除建议。

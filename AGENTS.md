@@ -115,6 +115,10 @@ what the committed HEAD selects. `shipyard_test {repo: "pico-next", head}` tests
 When you port a module from `5u4/pico`, leave its old tests behind and test its new public entry.
 Section 21 of `docs/design.md` holds the test rules.
 
+A PR that deletes, merges, or rewrites tests shows `bun run mutate` output from its base and its
+head, and both catch every mutant. A PR that moves tests between files shows
+`bun run split-proof <base> <head>` with nothing changed or removed.
+
 ## Pull requests
 
 - Use conventional commit titles in plain language: `fix(web): new chats no longer spike CPU`.

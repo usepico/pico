@@ -1,0 +1,107 @@
+export default [
+  {
+    id: "mocking ban",
+    file: ".oxlintrc.json",
+    find: '"property": "spyOn",',
+    replace: '"property": "spyOnRemoved",',
+    catcher: {
+      test: "scripts/oxlint-rules.test.ts",
+      title:
+        "bans module mocks, spies and assertions that a function was called in tests and their test/ helpers, under any name for vi, and leaves other code alone",
+    },
+  },
+  {
+    id: "barrel ban",
+    file: ".oxlintrc.json",
+    find: '"regex": "^effect/[a-z][a-z-]*$"',
+    replace: '"regex": "^effect/removed$"',
+    catcher: {
+      test: "scripts/oxlint-rules.test.ts",
+      title:
+        "bans the effect barrel and area barrels, imported or required, and passes one namespace per module",
+    },
+  },
+  {
+    id: "typecheck diagnostics",
+    file: "tsconfig.base.json",
+    find: '"globalDate": "error"',
+    replace: '"globalDate": "off"',
+    catcher: {
+      test: "scripts/typecheck-rules.test.ts",
+      title:
+        "fails Node built-ins, console, Date, timers, fetch and JSON in Effect, and lets scripts/ use Node built-ins and console",
+    },
+  },
+  {
+    id: "barrel ban: require",
+    file: ".oxlintrc.json",
+    find: '"typescript/no-require-imports": "error",',
+    replace: '"typescript/no-require-imports": "off",',
+    catcher: {
+      test: "scripts/oxlint-rules.test.ts",
+      title:
+        "bans the effect barrel and area barrels, imported or required, and passes one namespace per module",
+    },
+  },
+  {
+    id: "typecheck: .tsx files",
+    file: "tsconfig.json",
+    find: '"include": ["**/*.ts", "**/*.tsx"]',
+    replace: '"include": ["**/*.ts"]',
+    catcher: { test: "scripts/typecheck-rules.test.ts", title: "typechecks .tsx files" },
+  },
+  {
+    id: "vitest: .test.tsx files",
+    file: "vitest.config.ts",
+    find: 'include: ["**/*.test.{ts,tsx}"]',
+    replace: 'include: ["**/*.test.ts"]',
+    catcher: {
+      test: "scripts/test-tiers.test.ts",
+      title: "collects .test.ts and .test.tsx files and leaves .large.test files out",
+    },
+  },
+  {
+    id: "mocking ban: any name for vi",
+    file: ".oxlintrc.json",
+    find: '"property": "mock",',
+    replace: `"object": "vi",
+            "property": "mock",`,
+    catcher: {
+      test: "scripts/oxlint-rules.test.ts",
+      title:
+        "bans module mocks, spies and assertions that a function was called in tests and their test/ helpers, under any name for vi, and leaves other code alone",
+    },
+  },
+  {
+    id: "mocking ban: tests only",
+    file: ".oxlintrc.json",
+    find: '"files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],',
+    replace: '"files": ["**"],',
+    catcher: {
+      test: "scripts/oxlint-rules.test.ts",
+      title:
+        "bans module mocks, spies and assertions that a function was called in tests and their test/ helpers, under any name for vi, and leaves other code alone",
+    },
+  },
+  {
+    id: "mocking ban: test/ helpers",
+    file: ".oxlintrc.json",
+    find: '"files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],',
+    replace: '"files": ["**/*.test.ts", "**/*.test.tsx"],',
+    catcher: {
+      test: "scripts/oxlint-rules.test.ts",
+      title:
+        "bans module mocks, spies and assertions that a function was called in tests and their test/ helpers, under any name for vi, and leaves other code alone",
+    },
+  },
+  {
+    id: "declaration: collection check selected by .tsx tests and bun.lock",
+    file: ".shipyard/tests.toml",
+    find: '"package.json", "bun.lock", "vitest.config.ts", "**/*.test.{ts,tsx}"',
+    replace: '"package.json", "vitest.config.ts", "**/*.test.ts"',
+    catcher: {
+      test: "scripts/test-tiers.test.ts",
+      title: "selects the collection check on any change to what vitest collects",
+    },
+  },
+];

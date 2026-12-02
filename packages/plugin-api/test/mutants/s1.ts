@@ -26,7 +26,7 @@ export default [
     replace: '为什么"}',
     catcher: {
       test: "packages/plugin-api/src/testing/s1.test.ts",
-      title: "is the session and the 17 rows of design section 6",
+      title: "is the session and the 17 rows that design section 6 shows",
     },
   },
 ];

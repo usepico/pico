@@ -304,10 +304,10 @@ export default [
     catcher: { typecheck: "packages/core" },
   },
   {
-    id: "a run-end is written with the run-start schema",
+    id: "a run-end is written with the model-result schema",
     file: "packages/core/src/rows.ts",
     find: '  "run-end": cases["run-end"].fields.data,',
-    replace: '  "run-end": cases["run-start"].fields.data,',
+    replace: '  "run-end": cases["model-result"].fields.data,',
     catcher: { test: providers, title: "ends Failed with no model selected" },
   },
 ];

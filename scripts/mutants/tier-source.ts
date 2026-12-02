@@ -16,7 +16,8 @@ export default [
     replace: "define: globalMarkers,",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
-      title: "skips a reached module's import.meta.main block and the imports only that block uses",
+      title:
+        "skips a reached module's import.meta.main block and the package imports only that block uses",
     },
   },
   {
@@ -26,17 +27,19 @@ export default [
     replace: "trimUnusedImports: false,",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
-      title: "skips a reached module's import.meta.main block and the imports only that block uses",
+      title:
+        "skips a reached module's import.meta.main block and the package imports only that block uses",
     },
   },
   {
     id: "tier rules: imports only dead code used do not count",
     file: "scripts/tier-source.ts",
-    find: 'imports: reading === "test" ? scanned : liveImports(scanned, bare, writtenBare(text, jsx)),',
-    replace: "imports: scanned,",
+    find: '...(reading === "test" ? scanned : liveImports(scanned, bare, written.bare)),',
+    replace: "...scanned,",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
-      title: "skips a reached module's import.meta.main block and the imports only that block uses",
+      title:
+        "skips a reached module's import.meta.main block and the package imports only that block uses",
     },
   },
   {
@@ -110,7 +113,51 @@ export default [
     replace: "void left;",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
-      title: "follows a live import or re-export of a module that the main block also imports",
+      title: "counts a live import or re-export of a package that the main block also imports",
+    },
+  },
+  {
+    id: "tier rules: a relative import that only the main block or a type uses is not followed",
+    file: "scripts/tier-source.ts",
+    find: "...written.relative,",
+    replace: "",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title:
+        "follows every relative import a reached module evaluates, used or not, but not an import type",
+    },
+  },
+  {
+    id: "tier rules: import type runs its module",
+    file: "scripts/tier-source.ts",
+    find: 'return statement.importKind === "type" ? undefined : statement.source.value;',
+    replace: "return statement.source.value;",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title:
+        "follows every relative import a reached module evaluates, used or not, but not an import type",
+    },
+  },
+  {
+    id: "tier rules: export type runs its module",
+    file: "scripts/tier-source.ts",
+    find: 'return statement.exportKind === "type" ? undefined : statement.source?.value;',
+    replace: "return statement.source?.value;",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title:
+        "follows every relative import a reached module evaluates, used or not, but not an import type",
+    },
+  },
+  {
+    id: "tier rules: every written import counts as a written side-effect import",
+    file: "scripts/tier-source.ts",
+    find: 'if (statement.type === "ImportDeclaration" && statement.specifiers.length === 0)',
+    replace: 'if (statement.type === "ImportDeclaration")',
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title:
+        "skips a reached module's import.meta.main block and the package imports only that block uses",
     },
   },
 ];

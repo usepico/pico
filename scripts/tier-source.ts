@@ -1,5 +1,5 @@
 import { parse } from "@babel/parser";
-import { traverse } from "@babel/types";
+import { type Statement, traverse } from "@babel/types";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -93,19 +93,36 @@ const liveImports = (
   });
 };
 
-const writtenBare = (text: string, jsx: boolean): ReadonlySet<string> =>
-  new Set(
-    parse(text, {
-      sourceType: "module",
-      plugins: jsx ? ["typescript", "jsx"] : ["typescript"],
-    }).program.body.flatMap((statement) =>
-      statement.type === "ImportDeclaration" &&
-      statement.importKind !== "type" &&
-      statement.specifiers.length === 0
-        ? [statement.source.value]
-        : [],
-    ),
-  );
+// Vitest keeps every import and re-export that is not `import type` or `export type`
+// (verbatimModuleSyntax), so importing a module runs each one, used or not.
+const evaluated = (statement: Statement): string | undefined => {
+  switch (statement.type) {
+    case "ImportDeclaration":
+      return statement.importKind === "type" ? undefined : statement.source.value;
+    case "ExportNamedDeclaration":
+    case "ExportAllDeclaration":
+      return statement.exportKind === "type" ? undefined : statement.source?.value;
+    default:
+      return undefined;
+  }
+};
+
+const writtenImports = (text: string, jsx: boolean) => {
+  const bare = new Set<string>();
+  const relative: string[] = [];
+  const { body } = parse(text, {
+    sourceType: "module",
+    plugins: jsx ? ["typescript", "jsx"] : ["typescript"],
+  }).program;
+  for (const statement of body) {
+    const source = evaluated(statement);
+    if (source === undefined) continue;
+    if (statement.type === "ImportDeclaration" && statement.specifiers.length === 0)
+      bare.add(source);
+    if (source.startsWith(".")) relative.push(source);
+  }
+  return { bare, relative };
+};
 
 const importStatement = /^import\s+([^;]+?)\s+from\s*"([^"]+)"/gmu;
 
@@ -161,12 +178,16 @@ export const sourceReader = (root: string): ((path: string, reading: Reading) =>
     const scanned = transpiler
       .scanImports(reading === "test" ? text : codeWithLiterals)
       .map((entry) => entry.path);
+    const written = writtenImports(text, jsx);
     const source = {
       path,
       text,
       code,
       codeWithLiterals,
-      imports: reading === "test" ? scanned : liveImports(scanned, bare, writtenBare(text, jsx)),
+      imports: [
+        ...(reading === "test" ? scanned : liveImports(scanned, bare, written.bare)),
+        ...written.relative,
+      ],
     };
     cache.set(key, source);
     return source;

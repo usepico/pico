@@ -100,7 +100,7 @@ it("follows a repo module's imports to the module that starts a process or a bro
   ]);
 });
 
-it("skips a reached module's import.meta.main block and the imports only that block uses", () => {
+it("skips a reached module's import.meta.main block and the package imports only that block uses", () => {
   const check = tree({
     "scripts/cli.test.ts": `import { parse } from "./cli.ts";\n`,
     "scripts/cli.ts": [
@@ -122,6 +122,8 @@ it("follows a side-effect import that a reached module writes", () => {
     "scripts/setup.test.ts": `import { ready } from "./setup.ts";\n`,
     "scripts/setup.ts": `import "./init.ts";\nexport const ready = true;\n`,
     "scripts/init.ts": `Bun.spawnSync(["true"]);\n`,
+    "scripts/boot.test.ts": `import { ready } from "./boot.ts";\n`,
+    "scripts/boot.ts": `import "node:child_process";\nexport const ready = true;\n`,
   });
   expect(check()).toEqual([
     unregistered(
@@ -129,27 +131,60 @@ it("follows a side-effect import that a reached module writes", () => {
       "uses Bun.spawnSync in scripts/init.ts",
       "scripts/init.ts",
     ),
+    unregistered(
+      "scripts/boot.test.ts",
+      "imports node:child_process in scripts/boot.ts",
+      "scripts/boot.ts",
+    ),
   ]);
 });
 
-it("follows a live import or re-export of a module that the main block also imports", () => {
+it("follows every relative import a reached module evaluates, used or not, but not an import type", () => {
+  const check = tree({
+    "scripts/cli.test.ts": `import { parse } from "./cli.ts";\n`,
+    "scripts/cli.ts": `import { init } from "./init.ts";\nexport const parse = (args: readonly string[]) => args;\nif (import.meta.main) init();\n`,
+    "scripts/init.ts": `Bun.spawnSync(["true"]);\nexport const init = () => 1;\n`,
+    "scripts/unused.test.ts": `import { area } from "./unused.ts";\n`,
+    "scripts/unused.ts": `import { start } from "./start.ts";\nexport const area = 1;\n`,
+    "scripts/start.ts": `export const start = Bun.spawnSync(["true"]);\n`,
+    "scripts/typed.test.ts": `import { area } from "./typed.ts";\n`,
+    "scripts/typed.ts": `import { type Shape } from "./shape.ts";\nexport const area = (shape: Shape) => shape;\n`,
+    "scripts/shape.ts": `Bun.spawnSync(["true"]);\nexport type Shape = number;\n`,
+    "scripts/types.test.ts": `import { area } from "./types.ts";\n`,
+    "scripts/types.ts": `import type { Shape } from "./shape.ts";\nexport type { Shape } from "./shape.ts";\nexport type * from "./shape.ts";\nexport const area = (shape: Shape) => shape;\n`,
+  });
+  expect(check()).toEqual([
+    unregistered("scripts/cli.test.ts", "uses Bun.spawnSync in scripts/init.ts", "scripts/init.ts"),
+    unregistered(
+      "scripts/unused.test.ts",
+      "uses Bun.spawnSync in scripts/start.ts",
+      "scripts/start.ts",
+    ),
+    unregistered(
+      "scripts/typed.test.ts",
+      "uses Bun.spawnSync in scripts/shape.ts",
+      "scripts/shape.ts",
+    ),
+  ]);
+});
+
+it("counts a live import or re-export of a package that the main block also imports", () => {
   const check = tree({
     "scripts/load.test.ts": `import { load } from "./load.ts";\n`,
-    "scripts/load.ts": `import { init } from "./init.ts";\nexport const load = () => import("./init.ts");\nif (import.meta.main) init();\n`,
-    "scripts/relay.test.ts": `import { start } from "./relay.ts";\n`,
-    "scripts/relay.ts": `import { init } from "./init.ts";\nexport { start } from "./init.ts";\nif (import.meta.main) init();\n`,
-    "scripts/init.ts": `export const init = () => 1;\nexport const start = () => Bun.spawnSync(["true"]);\n`,
+    "scripts/load.ts": `import { spawnSync } from "node:child_process";\nexport const load = () => import("node:child_process");\nif (import.meta.main) spawnSync("true");\n`,
+    "scripts/relay.test.ts": `import { spawn } from "./relay.ts";\n`,
+    "scripts/relay.ts": `import { spawnSync } from "node:child_process";\nexport { spawn } from "node:child_process";\nif (import.meta.main) spawnSync("true");\n`,
   });
   expect(check()).toEqual([
     unregistered(
       "scripts/load.test.ts",
-      "uses Bun.spawnSync in scripts/init.ts",
-      "scripts/init.ts",
+      "imports node:child_process in scripts/load.ts",
+      "scripts/load.ts",
     ),
     unregistered(
       "scripts/relay.test.ts",
-      "uses Bun.spawnSync in scripts/init.ts",
-      "scripts/init.ts",
+      "imports node:child_process in scripts/relay.ts",
+      "scripts/relay.ts",
     ),
   ]);
 });

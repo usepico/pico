@@ -44,27 +44,33 @@ const within = <A, E>(deferred: Deferred.Deferred<A, E>) =>
   });
 
 describe("Lifecycle.afterStartup", () => {
-  it.effect("runs its work after every setup returned", () =>
+  it.effect("runs its work after every setup returned, even when a later setup waits", () =>
     Effect.gen(function* () {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
       const done = yield* Deferred.make<void>();
-      yield* Effect.scoped(
-        Effect.gen(function* () {
-          yield* loaded([
-            Plugin.define(A, {
-              setup: () =>
-                Effect.andThen(
-                  append(log, "setup test/a"),
-                  Lifecycle.afterStartup(
-                    Effect.andThen(append(log, "work test/a"), Deferred.succeed(done, undefined)),
+      const loading = yield* Effect.forkChild(
+        Effect.scoped(
+          Effect.gen(function* () {
+            yield* loaded([
+              Plugin.define(A, {
+                setup: () =>
+                  Effect.andThen(
+                    append(log, "setup test/a"),
+                    Lifecycle.afterStartup(
+                      Effect.andThen(append(log, "work test/a"), Deferred.succeed(done, undefined)),
+                    ),
                   ),
-                ),
-            }),
-            Plugin.define(B, { setup: () => append(log, "setup test/b") }),
-          ]);
-          expect(yield* within(done)).toStrictEqual(Option.some(undefined));
-        }),
+              }),
+              Plugin.define(B, {
+                setup: () => Effect.andThen(Effect.sleep("1 second"), append(log, "setup test/b")),
+              }),
+            ]);
+            return yield* within(done);
+          }),
+        ),
       );
+      yield* TestClock.adjust("1 second");
+      expect(yield* Fiber.join(loading)).toStrictEqual(Option.some(undefined));
       expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "setup test/b", "work test/a"]);
     }),
   );

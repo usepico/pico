@@ -35,6 +35,9 @@ describe("schema SQL", () => {
   sql\`create table entries (seq INTEGER)\`,
   sql\`create table if not exists main."entries" (seq INTEGER)\`,
   sql\`DROP TABLE IF EXISTS \${name};\`,
+  "CREATE TABLE \`sessions\` (id INTEGER)",
+  sql\`create index \\\`by_seq\\\` on entries (seq)\`,
+  "DROP TABLE 'old';",
 ];
 `,
       }),
@@ -47,6 +50,9 @@ describe("schema SQL", () => {
       "packages/core/src/store.ts:8 has schema SQL (create table); write it in a migration under a migrations/ directory.",
       "packages/core/src/store.ts:9 has schema SQL (create table); write it in a migration under a migrations/ directory.",
       "packages/core/src/store.ts:10 has schema SQL (DROP TABLE); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:11 has schema SQL (CREATE TABLE); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:12 has schema SQL (create index); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:13 has schema SQL (DROP TABLE); write it in a migration under a migrations/ directory.",
     ]);
   });
 

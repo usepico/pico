@@ -204,4 +204,34 @@ export default [
       title: "fails schema SQL outside migrations/",
     },
   },
+  {
+    id: "schema SQL: a backtick-quoted name is not a name",
+    file: "scripts/check-layout.ts",
+    find: "|\\\\?\\x60[^\\x60\\n]+\\x60",
+    replace: "",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "fails schema SQL outside migrations/",
+    },
+  },
+  {
+    id: "schema SQL: a backtick escaped in a template is not a quote",
+    file: "scripts/check-layout.ts",
+    find: "|\\\\?\\x60[^",
+    replace: "|\\x60[^",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "fails schema SQL outside migrations/",
+    },
+  },
+  {
+    id: "schema SQL: a single-quoted name is not a name",
+    file: "scripts/check-layout.ts",
+    find: "|\\\\?'[^'\\n]+'",
+    replace: "",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "fails schema SQL outside migrations/",
+    },
+  },
 ];

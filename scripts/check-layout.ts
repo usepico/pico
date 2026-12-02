@@ -26,7 +26,7 @@ const catchAllNames = new Set([
   "misc.ts",
 ]);
 
-const sqlName = String.raw`(?:[\w$]+|"[^"\n]+"|\[[^\]\n]+\]|\$\{[^}\n]+\})`;
+const sqlName = String.raw`(?:[\w$]+|"[^"\n]+"|\[[^\]\n]+\]|\\?\x60[^\x60\n]+\x60|\\?'[^'\n]+'|\$\{[^}\n]+\})`;
 const afterSqlName = String.raw`(?:[(;'"\x60]|(?:ON|AS|USING|ADD|RENAME|DROP|ALTER|BEFORE|AFTER|INSTEAD|INSERT|UPDATE|DELETE|CASCADE|RESTRICT)\b)`;
 const schemaSql = new RegExp(
   String.raw`\b(?:CREATE\s+(?:(?:TEMP|TEMPORARY|UNIQUE|VIRTUAL)\s+)?|ALTER\s+|DROP\s+)(?:TABLE|INDEX|TRIGGER|VIEW)` +

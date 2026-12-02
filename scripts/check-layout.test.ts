@@ -44,7 +44,7 @@ describe("schema SQL", () => {
     ]);
   });
 
-  it("passes schema SQL under migrations/ and in test code, and queries anywhere", () => {
+  it("passes schema SQL under migrations/ and in test code, and comments and queries anywhere", () => {
     const create = "export const up = `CREATE TABLE sessions (id TEXT PRIMARY KEY) STRICT`;\n";
     expect(
       check({
@@ -53,6 +53,8 @@ describe("schema SQL", () => {
         "packages/core/test/schema.ts": create,
         "packages/core/src/store.ts":
           "export const read = `SELECT seq FROM entries WHERE kind = 'input' ORDER BY seq`;\n",
+        "packages/core/src/rows.ts":
+          "// CREATE TABLE statements belong in migrations\n/* DROP INDEX by_seq */\nexport const a = 1;\n",
       }),
     ).toEqual([]);
   });
@@ -65,6 +67,7 @@ describe("owned imports", () => {
         "packages/core/src/store.ts": `import * as Migrator from "effect/sql/Migrator";
 export { make } from "effect/sql/Migrator";
 export const later = () => import("effect/sql/Migrator");
+export const quoted = () => import(\`effect/sql/Migrator\`);
 `,
         "packages/core/src/layer.ts": `import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";\n`,
         "packages/core/src/reader.ts": `import { layer, type SqliteClientConfig } from "@effect/sql-sqlite-bun/SqliteClient";\n`,
@@ -75,6 +78,7 @@ export const later = () => import("effect/sql/Migrator");
       "packages/core/src/store.ts:1 imports effect/sql/Migrator, which only migrate.ts or files under migrations/ may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
       "packages/core/src/store.ts:2 imports effect/sql/Migrator, which only migrate.ts or files under migrations/ may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
       "packages/core/src/store.ts:3 imports effect/sql/Migrator, which only migrate.ts or files under migrations/ may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
+      "packages/core/src/store.ts:4 imports effect/sql/Migrator, which only migrate.ts or files under migrations/ may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
     ]);
   });
 
@@ -87,6 +91,7 @@ export const later = () => import("effect/sql/Migrator");
         "packages/core/src/layer.ts": `import type * as Migrator from "effect/sql/Migrator";
 import { type SqliteClientConfig } from "@effect/sql-sqlite-bun/SqliteClient";
 export type { MigrationError } from "effect/sql/Migrator";
+export { type Migration, type ResolvedMigration } from "effect/sql/Migrator";
 `,
         "packages/core/src/pico-db.test.ts": `import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";\n`,
         "packages/core/test/open.ts": `import * as Migrator from "effect/sql/Migrator";\n`,

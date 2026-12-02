@@ -1,0 +1,65 @@
+export default [
+  {
+    id: "export lists: a stale list passes",
+    file: "scripts/export-lists.ts",
+    find: "if (list === committed) return [];",
+    replace: "if (list !== undefined) return [];",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "fails a list that is stale or missing",
+    },
+  },
+  {
+    id: "export lists: export * from a dependency is skipped",
+    file: "scripts/export-lists.ts",
+    find: `if (!source.startsWith("."))
+        throw new Unlisted(`,
+    replace: `if (!source.startsWith(".")) continue;
+      if (false)
+        throw new Unlisted(`,
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "fails an entry whose names it cannot know instead of skipping them",
+    },
+  },
+  {
+    id: "export lists: a type-only re-export of a value is unmarked",
+    file: "scripts/export-lists.ts",
+    find: 'const only = typeOnly || specifier.exportKind === "type";',
+    replace: "const only = typeOnly;",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "passes a list that names each export of each entry with its kind",
+    },
+  },
+  {
+    id: "export lists: a list for a package without exports passes",
+    file: "scripts/export-lists.ts",
+    find: "if (list === committed) return [];",
+    replace: "if (list === committed || list === undefined) return [];",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "fails a list kept for a package without exports",
+    },
+  },
+  {
+    id: "export lists: export type * keeps values",
+    file: "scripts/export-lists.ts",
+    find: "exported.set(name, { kinds: entry.kinds, typeOnly: typeOnly || entry.typeOnly });",
+    replace: "exported.set(name, entry);",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "marks a name type-only when export type *",
+    },
+  },
+  {
+    id: "export lists: a dependency's type re-export is unmarked",
+    file: "scripts/export-lists.ts",
+    find: "kinds.some((kind) => !typeKinds.has(kind))",
+    replace: 'kinds.some((kind) => !typeKinds.has(kind) && !kind.startsWith("from "))',
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "marks a name type-only when export type *",
+    },
+  },
+];

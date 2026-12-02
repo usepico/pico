@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import * as Schema from "effect/Schema";
 
 export type ExportTarget =
@@ -53,6 +53,7 @@ export const picoName = (specifier: string): string | undefined =>
 
 export type Published = {
   readonly name: string | undefined;
+  readonly entries: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly subpaths: ReadonlySet<string>;
   readonly files: ReadonlySet<string>;
 };
@@ -73,6 +74,7 @@ export const publishedIn = (root: string): ((pkg: string) => Published) => {
     );
     const published = {
       name: manifest.name,
+      entries: new Map(entries),
       subpaths: new Set(
         entries.flatMap(([subpath, targets]) => (targets.length > 0 ? [subpath] : [])),
       ),
@@ -80,5 +82,26 @@ export const publishedIn = (root: string): ((pkg: string) => Published) => {
     };
     publishedCache.set(pkg, published);
     return published;
+  };
+};
+
+export const importResolver = (
+  root: string,
+  packages: ReadonlyArray<string>,
+): ((from: string, specifier: string) => string | undefined) => {
+  const real = realpathSync(root);
+  const published = packages.map(publishedIn(real));
+  return (from, specifier) => {
+    if (specifier.startsWith(".")) {
+      try {
+        return relative(real, realpathSync(Bun.resolveSync(specifier, join(real, dirname(from)))));
+      } catch {
+        return undefined;
+      }
+    }
+    const pkg = published.find(
+      ({ name }) => name !== undefined && (specifier === name || specifier.startsWith(`${name}/`)),
+    );
+    return pkg?.entries.get(`.${specifier.slice(pkg.name?.length)}`)?.[0];
   };
 };

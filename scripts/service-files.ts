@@ -6,6 +6,8 @@ export interface Parsed {
   readonly ast: ParseResult<File>;
 }
 
+export type Resolve = (from: string, specifier: string) => string | undefined;
+
 const implementers: Readonly<Record<string, ReadonlySet<string>>> = {
   "effect/Context": new Set(["make", "add"]),
   "effect/Layer": new Set(["effect", "succeed", "sync"]),
@@ -19,43 +21,83 @@ const kebab = (name: string): string =>
 
 const stem = (path: string): string => (path.split("/").at(-1) ?? "").replace(/\.tsx?$/u, "");
 
-interface Imports {
-  readonly namespaces: ReadonlyMap<string, string>;
-  readonly named: ReadonlyMap<string, { readonly module: string; readonly name: string }>;
+const nameOf = (node: Node): string =>
+  node.type === "Identifier" ? node.name : node.type === "StringLiteral" ? node.value : "";
+
+interface Binding {
+  readonly module: string;
+  readonly name: string;
+}
+type Export = Binding | { readonly local: string };
+
+interface Module {
+  readonly path: string;
+  readonly ast: ParseResult<File>;
+  readonly imports: ReadonlyMap<string, Binding>;
+  readonly exports: ReadonlyMap<string, Export>;
+  readonly exportAll: ReadonlyArray<string>;
 }
 
-const importsOf = ({ ast }: Parsed): Imports => {
-  const namespaces = new Map<string, string>();
-  const named = new Map<string, { readonly module: string; readonly name: string }>();
+const moduleOf = ({ path, ast }: Parsed): Module => {
+  const imports = new Map<string, Binding>();
+  const exports = new Map<string, Export>();
+  const exportAll: string[] = [];
   for (const statement of ast.program.body) {
-    if (statement.type !== "ImportDeclaration" || statement.importKind === "type") continue;
-    for (const specifier of statement.specifiers) {
-      if (specifier.type === "ImportNamespaceSpecifier")
-        namespaces.set(specifier.local.name, statement.source.value);
-      else if (specifier.type === "ImportSpecifier" && specifier.importKind !== "type")
-        named.set(specifier.local.name, {
+    if (statement.type === "ImportDeclaration" && statement.importKind !== "type")
+      for (const specifier of statement.specifiers) {
+        if (specifier.type === "ImportSpecifier" && specifier.importKind === "type") continue;
+        imports.set(specifier.local.name, {
           module: statement.source.value,
           name:
-            specifier.imported.type === "Identifier"
-              ? specifier.imported.name
-              : specifier.imported.value,
+            specifier.type === "ImportSpecifier"
+              ? nameOf(specifier.imported)
+              : specifier.type === "ImportNamespaceSpecifier"
+                ? "*"
+                : "default",
         });
+      }
+    else if (statement.type === "ExportAllDeclaration") exportAll.push(statement.source.value);
+    else if (statement.type === "ExportNamedDeclaration") {
+      const { declaration } = statement;
+      if (declaration?.type === "ClassDeclaration" || declaration?.type === "FunctionDeclaration")
+        if (declaration.id) exports.set(declaration.id.name, { local: declaration.id.name });
+      if (declaration?.type === "VariableDeclaration")
+        for (const { id } of declaration.declarations)
+          if (id.type === "Identifier") exports.set(id.name, { local: id.name });
+      const source = statement.source?.value;
+      for (const specifier of statement.specifiers) {
+        const exported = nameOf(specifier.exported);
+        if (specifier.type === "ExportNamespaceSpecifier" && source !== undefined)
+          exports.set(exported, { module: source, name: "*" });
+        else if (specifier.type === "ExportSpecifier")
+          exports.set(
+            exported,
+            source === undefined
+              ? { local: specifier.local.name }
+              : { module: source, name: specifier.local.name },
+          );
+      }
     }
   }
-  return { namespaces, named };
+  return { path, ast, imports, exports, exportAll };
 };
 
 // The module and export a callee names, as in Layer.effect or an imported effect.
-const calleeOf = (callee: Node, { namespaces, named }: Imports) => {
-  if (callee.type === "Identifier") return named.get(callee.name);
+const calleeOf = (callee: Node, { imports }: Module): Binding | undefined => {
+  if (callee.type === "Identifier") {
+    const named = imports.get(callee.name);
+    return named?.name === "*" ? undefined : named;
+  }
   if (
     callee.type === "MemberExpression" &&
     !callee.computed &&
     callee.object.type === "Identifier" &&
     callee.property.type === "Identifier"
   ) {
-    const module = namespaces.get(callee.object.name);
-    return module === undefined ? undefined : { module, name: callee.property.name };
+    const namespace = imports.get(callee.object.name);
+    return namespace?.name === "*"
+      ? { module: namespace.module, name: callee.property.name }
+      : undefined;
   }
   return undefined;
 };
@@ -67,11 +109,11 @@ interface Site {
   readonly form: string;
 }
 
-const declarations = (file: Parsed, imports: Imports): ReadonlyArray<Site> => {
+const declarations = (module: Module): ReadonlyArray<Site> => {
   const found: Site[] = [];
-  traverse(file.ast.program, (node, ancestors) => {
+  traverse(module.ast.program, (node, ancestors) => {
     if (node.type !== "CallExpression") return;
-    const callee = calleeOf(node.callee, imports);
+    const callee = calleeOf(node.callee, module);
     if (callee?.module !== "effect/Context" || callee.name !== "Service") return;
     const [self] = node.typeParameters?.params ?? [];
     const holder = ancestors.at(-1)?.node;
@@ -84,61 +126,105 @@ const declarations = (file: Parsed, imports: Imports): ReadonlyArray<Site> => {
           ? holder.id.name
           : undefined;
     if (name !== undefined)
-      found.push({ name, path: file.path, line: node.loc?.start.line ?? 1, form: "Service" });
+      found.push({ name, path: module.path, line: node.loc?.start.line ?? 1, form: "Service" });
   });
   return found;
 };
 
-const implementations = (
-  file: Parsed,
-  imports: Imports,
-  services: ReadonlySet<string>,
-): ReadonlyArray<Site> => {
+type ServiceAt = (module: Module, node: Node) => Site | undefined;
+
+const serviceResolver = (
+  modules: ReadonlyMap<string, Module>,
+  declared: ReadonlyArray<Site>,
+  resolve: Resolve,
+): ServiceAt => {
+  const services = new Map(declared.map((site) => [`${site.path}#${site.name}`, site] as const));
+  const target = (from: string, specifier: string): Module | undefined => {
+    const path = resolve(from, specifier);
+    return path === undefined ? undefined : modules.get(path);
+  };
+  const bound = (from: Module, { module, name }: Binding, seen: ReadonlySet<string>) => {
+    const next = target(from.path, module);
+    return next === undefined || name === "*" ? undefined : exported(next, name, seen);
+  };
+  const local = (module: Module, name: string, seen: ReadonlySet<string>): Site | undefined => {
+    const binding = module.imports.get(name);
+    return binding === undefined
+      ? services.get(`${module.path}#${name}`)
+      : bound(module, binding, seen);
+  };
+  const exported = (module: Module, name: string, seen: ReadonlySet<string>): Site | undefined => {
+    const key = `${module.path}#${name}`;
+    if (seen.has(key)) return undefined;
+    const within = new Set([...seen, key]);
+    const entry = module.exports.get(name);
+    if (entry !== undefined)
+      return "local" in entry ? local(module, entry.local, within) : bound(module, entry, within);
+    for (const source of module.exportAll) {
+      const next = target(module.path, source);
+      const found = next === undefined ? undefined : exported(next, name, within);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  };
+  return (module, node) => {
+    if (node.type === "Identifier") return local(module, node.name, new Set());
+    if (
+      node.type !== "MemberExpression" ||
+      node.computed ||
+      node.object.type !== "Identifier" ||
+      node.property.type !== "Identifier"
+    )
+      return undefined;
+    const namespace = module.imports.get(node.object.name);
+    if (namespace?.name !== "*") return undefined;
+    const next = target(module.path, namespace.module);
+    return next === undefined ? undefined : exported(next, node.property.name, new Set());
+  };
+};
+
+const sourceText = (node: Node): string =>
+  node.type === "Identifier"
+    ? node.name
+    : node.type === "MemberExpression"
+      ? `${sourceText(node.object)}.${sourceText(node.property)}`
+      : "";
+
+const implementations = (module: Module, serviceAt: ServiceAt): ReadonlyArray<Site> => {
   const found: Site[] = [];
-  traverse(file.ast.program, (node) => {
+  const add = (service: Site | undefined, line: number, form: string) => {
+    if (service !== undefined) found.push({ name: service.name, path: module.path, line, form });
+  };
+  traverse(module.ast.program, (node) => {
     if (node.type !== "CallExpression") return;
     const line = node.loc?.start.line ?? 1;
     const { callee } = node;
     if (
       callee.type === "MemberExpression" &&
-      callee.object.type === "Identifier" &&
-      services.has(callee.object.name) &&
+      !callee.computed &&
       callee.property.type === "Identifier" &&
       callee.property.name === "of"
     ) {
-      found.push({
-        name: callee.object.name,
-        path: file.path,
-        line,
-        form: `${callee.object.name}.of`,
-      });
+      add(serviceAt(module, callee.object), line, `${sourceText(callee.object)}.of`);
       return;
     }
-    const named = calleeOf(callee, imports);
+    const named = calleeOf(callee, module);
     const [first] = node.arguments;
-    if (
-      named !== undefined &&
-      implementers[named.module]?.has(named.name) === true &&
-      first?.type === "Identifier" &&
-      services.has(first.name)
-    )
-      found.push({
-        name: first.name,
-        path: file.path,
-        line,
-        form: `${named.module.split("/").at(-1)}.${named.name}`,
-      });
+    if (named === undefined || first === undefined) return;
+    if (implementers[named.module]?.has(named.name) === true)
+      add(serviceAt(module, first), line, `${named.module.split("/").at(-1)}.${named.name}`);
   });
   return found;
 };
 
-export const serviceProblems = (files: ReadonlyArray<Parsed>): ReadonlyArray<string> => {
-  const scanned = files.map((file) => ({ file, imports: importsOf(file) }));
-  const declared = scanned.flatMap(({ file, imports }) => declarations(file, imports));
-  const services = new Set(declared.map(({ name }) => name));
-  const implemented = scanned.flatMap(({ file, imports }) =>
-    implementations(file, imports, services),
-  );
+export const serviceProblems = (
+  files: ReadonlyArray<Parsed>,
+  resolve: Resolve,
+): ReadonlyArray<string> => {
+  const modules = new Map(files.map((file) => [file.path, moduleOf(file)] as const));
+  const declared = [...modules.values()].flatMap(declarations);
+  const serviceAt = serviceResolver(modules, declared, resolve);
+  const implemented = [...modules.values()].flatMap((module) => implementations(module, serviceAt));
   return [
     ...declared
       .filter(({ name, path }) => stem(path) !== kebab(name))

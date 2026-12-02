@@ -2,10 +2,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { parse } from "@babel/parser";
-import { traverseFast } from "@babel/types";
 import { exportListProblems } from "./export-lists.ts";
-import { codeLines, lineCapProblem } from "./line-caps.ts";
-import { decodeManifest, type ExportTarget } from "./package-exports.ts";
+import { codeLines, lineCapProblem, withoutComments } from "./line-caps.ts";
+import { reachesIn } from "./module-reaches.ts";
+import { decodeManifest, type ExportTarget, importResolver } from "./package-exports.ts";
 import { type Parsed, serviceProblems } from "./service-files.ts";
 
 const ownedImports: ReadonlyArray<{
@@ -42,48 +42,27 @@ const owns = (owner: string, path: string): boolean =>
 
 const lineAt = (text: string, index: number): number => text.slice(0, index).split("\n").length;
 
-const schemaSqlProblems = (path: string, text: string): ReadonlyArray<string> =>
+const schemaSqlProblems = (path: string, code: string): ReadonlyArray<string> =>
   segments(path).includes("migrations")
     ? []
-    : [...text.matchAll(schemaSql)].map(
+    : [...code.matchAll(schemaSql)].map(
         (match) =>
-          `${path}:${lineAt(text, match.index)} has schema SQL (${match[0].replace(/\s+/gu, " ")}); write it in a migration under a migrations/ directory.`,
+          `${path}:${lineAt(code, match.index)} has schema SQL (${match[0].replace(/\s+/gu, " ")}); write it in a migration under a migrations/ directory.`,
       );
 
-const ownedImportProblems = ({ path, ast }: Parsed): ReadonlyArray<string> => {
-  const problems: string[] = [];
-  const check = (specifier: string, line: number) => {
+const ownedImportProblems = ({ path, ast }: Parsed): ReadonlyArray<string> =>
+  reachesIn(ast).flatMap(({ specifier, line, typeOnly }) => {
     const row = ownedImports.find(
       ({ module }) => specifier === module || specifier.startsWith(`${module}/`),
     );
-    if (row === undefined || row.owners.some((owner) => owns(owner, path))) return;
+    if (typeOnly || row === undefined || row.owners.some((owner) => owns(owner, path))) return [];
     const owners = row.owners.map((owner) =>
       owner.endsWith("/") ? `files under ${owner}` : owner,
     );
-    problems.push(
+    return [
       `${path}:${line} imports ${specifier}, which only ${owners.join(" or ")} may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).`,
-    );
-  };
-  traverseFast(ast.program, (node) => {
-    const line = node.loc?.start.line ?? 1;
-    if (node.type === "ImportDeclaration") {
-      const values = node.specifiers.filter(
-        (specifier) => specifier.type !== "ImportSpecifier" || specifier.importKind !== "type",
-      );
-      if (node.importKind !== "type" && (node.specifiers.length === 0 || values.length > 0))
-        check(node.source.value, line);
-    } else if (
-      (node.type === "ExportNamedDeclaration" || node.type === "ExportAllDeclaration") &&
-      node.source !== null &&
-      node.source !== undefined &&
-      node.exportKind !== "type"
-    )
-      check(node.source.value, line);
-    else if (node.type === "ImportExpression" && node.source.type === "StringLiteral")
-      check(node.source.value, line);
+    ];
   });
-  return problems;
-};
 
 const patternsIn = (target: ExportTarget): ReadonlyArray<string> =>
   target === null
@@ -127,17 +106,23 @@ export const checkLayout = (root: string, files: ReadonlyArray<string>): Readonl
       plugins: path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
       createImportExpressions: true,
     });
-    const capped = lineCapProblem(path, codeLines(text, ast), test);
+    const code = withoutComments(text, ast);
+    const capped = lineCapProblem(path, codeLines(code), test);
     if (capped !== undefined) problems.push(capped);
     if (test) continue;
     if (catchAllNames.has(basename(path)))
       problems.push(
         `${path}: a file named ${basename(path)} collects unrelated definitions; move each definition to the file of the concept it describes (AGENTS.md "Code layout").`,
       );
-    problems.push(...schemaSqlProblems(path, text), ...ownedImportProblems({ path, ast }));
+    problems.push(...schemaSqlProblems(path, code), ...ownedImportProblems({ path, ast }));
     parsed.push({ path, ast });
   }
-  return [...problems, ...serviceProblems(parsed), ...exportListProblems(root)];
+  const packages = files.filter((path) => basename(path) === "package.json").map(dirname);
+  return [
+    ...problems,
+    ...serviceProblems(parsed, importResolver(root, packages)),
+    ...exportListProblems(root),
+  ];
 };
 
 if (import.meta.main) {

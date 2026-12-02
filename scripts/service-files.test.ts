@@ -13,7 +13,7 @@ afterEach(() => {
 const check = (files: Record<string, string>) => {
   const root = mkdtempSync(join(tmpdir(), "service-files-"));
   roots.push(root);
-  const all = { "package.json": `{ "workspaces": ["packages/*"] }`, ...files };
+  const all = { "package.json": "{}", ...files };
   for (const [path, text] of Object.entries(all)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -35,6 +35,12 @@ export class Sessions extends EffectContext.Service<Sessions, { readonly exists:
 const transcript = `import * as Context from "effect/Context";
 export class Transcript extends Context.Service<Transcript, { readonly read: number }>()("Transcript") {}
 `;
+const api = {
+  "packages/plugin-api/package.json": `{ "name": "@pico/plugin-api", "exports": { ".": "./src/index.ts" } }`,
+  "packages/plugin-api/src/index.ts": `export { Sessions } from "./sessions.ts";\nexport * from "./transcript.ts";\n`,
+  "packages/plugin-api/src/sessions.ts": sessions,
+  "packages/plugin-api/src/transcript.ts": transcript,
+};
 
 it("fails each service declared outside the file named for it, in class, const and function form", () => {
   expect(
@@ -79,8 +85,7 @@ export class Store extends Context.Service<Store>()("@pico/core/Store", { make: 
 it("fails a service implemented outside the file named for it, as 9b611b3's core layer.ts did", () => {
   expect(
     check({
-      "packages/plugin-api/src/sessions.ts": sessions,
-      "packages/plugin-api/src/transcript.ts": transcript,
+      ...api,
       "packages/core/src/layer.ts": `import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { effect } from "effect/Layer";
@@ -110,8 +115,7 @@ export const transcript = effect(Transcript, Effect.succeed({ read: 1 }));
 it("passes each service implemented in a file named for it, as 624370b's core sessions.ts and transcript.ts do", () => {
   expect(
     check({
-      "packages/plugin-api/src/sessions.ts": sessions,
-      "packages/plugin-api/src/transcript.ts": transcript,
+      ...api,
       "packages/core/src/sessions.ts": `import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Sessions } from "@pico/plugin-api";
@@ -133,7 +137,7 @@ export const layer = Layer.mergeAll(sessions, transcript);
 it("lets test code declare and implement services anywhere", () => {
   expect(
     check({
-      "packages/plugin-api/src/sessions.ts": sessions,
+      ...api,
       "packages/plugin-api/src/services.test.ts": `import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import { Sessions } from "@pico/plugin-api";
@@ -142,6 +146,44 @@ export const core = Layer.succeed(Sessions, Sessions.of({ exists: true }));
 `,
       "packages/core/test/fake.ts": `import { Sessions } from "@pico/plugin-api";
 export const fake = Sessions.of({ exists: false });
+`,
+    }),
+  ).toEqual([]);
+});
+
+it("follows an alias, a namespace import and re-exports to the service an implementation names", () => {
+  const layer = "packages/core/src/layer.ts";
+  expect(
+    check({
+      ...api,
+      "packages/core/src/api.ts": `export * from "@pico/plugin-api";\n`,
+      [layer]: `import * as Layer from "effect/Layer";
+import { Sessions as SessionService } from "./api.ts";
+import * as Api from "@pico/plugin-api";
+export const sessions = Layer.succeed(SessionService, SessionService.of({ exists: true }));
+export const transcript = Layer.succeed(Api.Transcript, Api.Transcript.of({ read: 1 }));
+`,
+    }),
+  ).toEqual([
+    implemented(layer, 4, "Sessions", "Layer.succeed", "sessions.ts"),
+    implemented(layer, 4, "Sessions", "SessionService.of", "sessions.ts"),
+    implemented(layer, 5, "Transcript", "Layer.succeed", "transcript.ts"),
+    implemented(layer, 5, "Transcript", "Api.Transcript.of", "transcript.ts"),
+  ]);
+});
+
+it("passes an object that shares a service's name but is not the service", () => {
+  expect(
+    check({
+      ...api,
+      "packages/core/src/count.ts": `const Sessions = { of: (n: number) => n };
+export const three = Sessions.of(3);
+`,
+      "packages/core/src/tally.ts": `export const Transcript = { of: (n: number) => n };\n`,
+      "packages/core/src/total.ts": `import * as Layer from "effect/Layer";
+import { Transcript } from "./tally.ts";
+export const four = Transcript.of(4);
+export const layer = Layer.succeed(Transcript, 4);
 `,
     }),
   ).toEqual([]);

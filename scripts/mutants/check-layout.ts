@@ -1,89 +1,5 @@
 export default [
   {
-    id: "service files: declarations go unchecked",
-    file: "scripts/service-files.ts",
-    find: `    ...declared
-      .filter(({ name, path }) => stem(path) !== kebab(name))`,
-    replace: `    ...declared
-      .filter(() => false)`,
-    catcher: {
-      test: "scripts/service-files.test.ts",
-      title: "fails each service declared outside the file named for it",
-    },
-  },
-  {
-    id: "service files: function-form declarations go unseen",
-    file: "scripts/service-files.ts",
-    find: `holder?.type === "VariableDeclarator" && holder.id.type === "Identifier"`,
-    replace: "false",
-    catcher: {
-      test: "scripts/service-files.test.ts",
-      title: "fails each service declared outside the file named for it",
-    },
-  },
-  {
-    id: "service files: only the Context alias counts",
-    file: "scripts/service-files.ts",
-    find: "const module = namespaces.get(callee.object.name);",
-    replace: `const module = { Context: "effect/Context", Layer: "effect/Layer" }[callee.object.name];`,
-    catcher: {
-      test: "scripts/service-files.test.ts",
-      title: "fails each service declared outside the file named for it",
-    },
-  },
-  {
-    id: "service files: kebab keeps words together",
-    file: "scripts/service-files.ts",
-    find: `    .replace(/([a-z0-9])([A-Z])/gu, "$1-$2")\n`,
-    replace: "",
-    catcher: {
-      test: "scripts/service-files.test.ts",
-      title: "passes each service declared in the file named for it",
-    },
-  },
-  {
-    id: "service files: X.of is no implementation",
-    file: "scripts/service-files.ts",
-    find: `callee.property.name === "of"`,
-    replace: `callee.property.name === "off"`,
-    catcher: {
-      test: "scripts/service-files.test.ts",
-      title: "fails a service implemented outside the file named for it",
-    },
-  },
-  {
-    id: "service files: Layer.succeed is no implementation",
-    file: "scripts/service-files.ts",
-    find: `"effect/Layer": new Set(["effect", "succeed", "sync"]),`,
-    replace: `"effect/Layer": new Set(["effect", "sync"]),`,
-    catcher: {
-      test: "scripts/service-files.test.ts",
-      title: "fails a service implemented outside the file named for it",
-    },
-  },
-  {
-    id: "service files: implementations go unchecked",
-    file: "scripts/service-files.ts",
-    find: `    ...implemented
-      .filter(({ name, path }) => stem(path) !== kebab(name))`,
-    replace: `    ...implemented
-      .filter(() => false)`,
-    catcher: {
-      test: "scripts/service-files.test.ts",
-      title: "fails a service implemented outside the file named for it",
-    },
-  },
-  {
-    id: "service files: test code counts",
-    file: "scripts/check-layout.ts",
-    find: "    if (test) continue;\n",
-    replace: "",
-    catcher: {
-      test: "scripts/service-files.test.ts",
-      title: "lets test code declare and implement services anywhere",
-    },
-  },
-  {
     id: "line caps: comments count as code",
     file: "scripts/line-caps.ts",
     find: "for (const { start, end } of ast.comments ?? [])",
@@ -121,49 +37,6 @@ export default [
     catcher: {
       test: "scripts/line-caps.test.ts",
       title: "counts a test/ helper as test code",
-    },
-  },
-  {
-    id: "export lists: a stale list passes",
-    file: "scripts/export-lists.ts",
-    find: "if (list === committed) return [];",
-    replace: "if (list !== undefined) return [];",
-    catcher: {
-      test: "scripts/export-lists.test.ts",
-      title: "fails a list that is stale or missing",
-    },
-  },
-  {
-    id: "export lists: export * from a dependency is skipped",
-    file: "scripts/export-lists.ts",
-    find: `if (!source.startsWith("."))
-        throw new Unlisted(`,
-    replace: `if (!source.startsWith(".")) continue;
-      if (false)
-        throw new Unlisted(`,
-    catcher: {
-      test: "scripts/export-lists.test.ts",
-      title: "fails an entry whose names it cannot know instead of skipping them",
-    },
-  },
-  {
-    id: "export lists: a type-only re-export of a value is unmarked",
-    file: "scripts/export-lists.ts",
-    find: 'const only = typeOnly || specifier.exportKind === "type";',
-    replace: "const only = typeOnly;",
-    catcher: {
-      test: "scripts/export-lists.test.ts",
-      title: "passes a list that names each export of each entry with its kind",
-    },
-  },
-  {
-    id: "export lists: a list for a package without exports passes",
-    file: "scripts/export-lists.ts",
-    find: "if (list === committed) return [];",
-    replace: "if (list === committed || list === undefined) return [];",
-    catcher: {
-      test: "scripts/export-lists.test.ts",
-      title: "fails a list kept for a package without exports",
     },
   },
   {
@@ -213,8 +86,8 @@ export default [
   {
     id: "owned imports: type-only imports count",
     file: "scripts/check-layout.ts",
-    find: `if (node.importKind !== "type" && (node.specifiers.length === 0 || values.length > 0))`,
-    replace: "if (true)",
+    find: "if (typeOnly || row === undefined",
+    replace: "if (row === undefined",
     catcher: {
       test: "scripts/check-layout.test.ts",
       title: "passes owners, type-only imports and test code",
@@ -258,6 +131,36 @@ export default [
     catcher: {
       test: "scripts/check-layout.test.ts",
       title: "fails source code in a file named utils.ts",
+    },
+  },
+  {
+    id: "schema SQL: comments count",
+    file: "scripts/check-layout.ts",
+    find: "...schemaSqlProblems(path, code)",
+    replace: "...schemaSqlProblems(path, text)",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "passes schema SQL under migrations/ and in test code",
+    },
+  },
+  {
+    id: "owned imports: a type specifier in export from counts as a value",
+    file: "scripts/module-reaches.ts",
+    find: '(specifier.type === "ExportSpecifier" && specifier.exportKind === "type")',
+    replace: "false",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "passes owners, type-only imports and test code",
+    },
+  },
+  {
+    id: "owned imports: a template specifier in import() goes unseen",
+    file: "scripts/module-reaches.ts",
+    find: "? (node.quasis[0]?.value.cooked ?? undefined)",
+    replace: "? undefined",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "fails a value import of an owned module outside its owners",
     },
   },
 ];

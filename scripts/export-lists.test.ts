@@ -64,6 +64,22 @@ it("passes a list that names each export of each entry with its kind, following 
   expect(check({ ...api, "packages/api/exports.txt": list })).toEqual([]);
 });
 
+it("marks a name type-only when export type * or a dependency's type re-export brings it", () => {
+  expect(
+    check({
+      ...api,
+      "packages/api/src/index.ts": `${api["packages/api/src/index.ts"]}export type * from "./t.ts";
+export { type Schema } from "effect/Schema";
+`,
+      "packages/api/src/t.ts": `export const T = 1;\nexport interface U {}\n`,
+      "packages/api/exports.txt": list.replace(
+        ". Shape interface\n",
+        ". Schema type-only from effect/Schema\n. Shape interface\n. T type-only const\n. U interface\n",
+      ),
+    }),
+  ).toEqual([]);
+});
+
 it("fails a list that is stale or missing, and names the command that writes it", () => {
   expect(
     check({ ...api, "packages/api/exports.txt": list.replace(". run function\n", "") }),

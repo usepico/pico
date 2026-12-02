@@ -3,15 +3,15 @@ import type { File } from "@babel/types";
 
 export const caps = { source: 300, test: 600 } as const;
 
-export const codeLines = (text: string, ast: ParseResult<File>): number => {
+export const withoutComments = (text: string, ast: ParseResult<File>): string => {
   const chars = text.split("");
   for (const { start, end } of ast.comments ?? [])
     for (let at = start ?? 0; at < (end ?? 0); at++) if (chars[at] !== "\n") chars[at] = " ";
-  return chars
-    .join("")
-    .split("\n")
-    .filter((line) => line.trim() !== "").length;
+  return chars.join("");
 };
+
+export const codeLines = (code: string): number =>
+  code.split("\n").filter((line) => line.trim() !== "").length;
 
 const testSteps = `Shrink it in this order, in its own commit:
 1. Delete a test whose behavior another test already pins.

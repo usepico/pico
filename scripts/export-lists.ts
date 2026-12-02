@@ -15,10 +15,10 @@ interface Export {
   readonly typeOnly: boolean;
 }
 
-const valueKinds = new Set(["class", "const", "enum", "function", "let", "namespace", "var"]);
+const typeKinds = new Set(["interface", "type"]);
 
 const describe = ({ kinds, typeOnly }: Export): string =>
-  `${typeOnly && kinds.some((kind) => valueKinds.has(kind)) ? "type-only " : ""}${kinds.toSorted().join("+")}`;
+  `${typeOnly && kinds.some((kind) => !typeKinds.has(kind)) ? "type-only " : ""}${kinds.toSorted().join("+")}`;
 
 const declared = (node: Node): ReadonlyArray<readonly [string, string]> => {
   switch (node.type) {
@@ -129,8 +129,10 @@ const moduleExports = (
         throw new Unlisted(
           `${file} has export * from ${source}, whose names this list cannot know; re-export each name by name`,
         );
+      const typeOnly = statement.exportKind === "type";
       for (const [name, entry] of moduleExports(root, resolve(source), within))
-        if (name !== "default") exported.set(name, entry);
+        if (name !== "default")
+          exported.set(name, { kinds: entry.kinds, typeOnly: typeOnly || entry.typeOnly });
     } else if (statement.type === "ExportDefaultDeclaration") {
       const kinds = declared(statement.declaration).map(([, kind]) => kind);
       exported.set("default", { kinds: kinds.length > 0 ? kinds : ["value"], typeOnly: false });

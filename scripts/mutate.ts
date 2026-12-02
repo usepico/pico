@@ -2,13 +2,13 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type Catcher, typecheckVerdict, type Verdict, vitestVerdict } from "./mutate-catchers.ts";
+import { catalogGlobs, type Change, gate, gatedExitCode, renderGated } from "./mutate-changed.ts";
 import {
   type Applied,
   check,
   decodeCatalog,
   exitCode,
   type Mutant,
-  type Report,
   render,
   restore,
   run,
@@ -16,28 +16,90 @@ import {
 } from "./mutate-runner.ts";
 
 const root = dirname(import.meta.dirname);
-const usage = "usage: bun run mutate [area...] [--only <id>] [--check]";
+const usage =
+  "usage: bun run mutate [area...] [--only <id>] [--check], or bun run mutate --changed <base>";
 
-const catalogGlobs = ["packages/*/test/mutants/*.ts", "scripts/mutants/*.ts"];
 const areaOf = (file: string): string =>
   file.startsWith("scripts/") ? "scripts" : (file.split("/")[1] ?? file);
 
-const loadCatalogs = async (): Promise<ReadonlyMap<string, ReadonlyArray<Mutant>>> => {
+interface Catalog {
+  readonly file: string;
+  readonly area: string;
+  readonly entries: unknown;
+  readonly mutants: ReadonlyArray<Mutant>;
+}
+
+const loadCatalogs = async (): Promise<ReadonlyArray<Catalog>> => {
   const files = catalogGlobs
     .flatMap((pattern) => [...new Bun.Glob(pattern).scanSync({ cwd: root })])
     .toSorted();
-  const areas = new Map<string, Mutant[]>();
+  const catalogs: Catalog[] = [];
   for (const file of files) {
     const area = areaOf(file);
     const module: { readonly default?: unknown } = await import(join(root, file));
     try {
-      areas.set(area, [...(areas.get(area) ?? []), ...decodeCatalog(area, module.default)]);
+      catalogs.push({
+        file,
+        area,
+        entries: module.default,
+        mutants: decodeCatalog(area, module.default),
+      });
     } catch (error) {
       console.error(`mutate: ${file} is not a mutant catalog: ${String(error)}`);
       process.exit(2);
     }
   }
-  return areas;
+  return catalogs;
+};
+
+const git = (...args: ReadonlyArray<string>): string => {
+  const result = Bun.spawnSync(["git", ...args], { cwd: root });
+  if (result.exitCode === 0) return result.stdout.toString();
+  console.error(`mutate: git ${args.join(" ")} failed: ${result.stderr.toString().trim()}`);
+  return process.exit(2);
+};
+
+const changeSince = async (base: string, catalogs: ReadonlyArray<Catalog>): Promise<Change> => {
+  const since = git("merge-base", base, "HEAD").trim();
+  const diff = git(
+    "diff",
+    "-M",
+    "-U0",
+    "--no-prefix",
+    "--no-color",
+    "--no-ext-diff",
+    since,
+    "HEAD",
+    "--",
+  );
+  const files = catalogs.map(({ file }) => file);
+  const atBase = new Set(git("ls-tree", "-r", "--name-only", since, "--", ...files).split("\n"));
+  const texts = files.map((file) =>
+    atBase.has(file) ? git("show", `${since}:${file}`) : undefined,
+  );
+  const dir = mkdtempSync(join(tmpdir(), "pico-mutate-base-"));
+  const defaultExport = async (text: string | undefined, index: number): Promise<unknown> => {
+    if (text === undefined) return undefined;
+    const copy = join(dir, `${index}.ts`);
+    writeFileSync(copy, text);
+    const module: { readonly default?: unknown } = await import(copy);
+    return module.default;
+  };
+  try {
+    const bases = await Promise.all(texts.map(defaultExport));
+    return {
+      base,
+      diff,
+      read: (path) => readFileSync(join(root, path), "utf8"),
+      catalogs: catalogs.map(({ area, entries }, index) => ({
+        area,
+        head: entries,
+        base: bases[index],
+      })),
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 let current: Bun.Subprocess | undefined;
@@ -108,41 +170,9 @@ const workspace = (scratch: string): Workspace => ({
   now: () => performance.now(),
 });
 
-if (import.meta.main) {
-  const args = process.argv.slice(2);
-  const options = { areas: [] as string[], only: undefined as string | undefined, check: false };
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i] ?? "";
-    if (arg === "--check") options.check = true;
-    else if (arg === "--only" && args[i + 1] !== undefined) options.only = args[++i];
-    else if (arg.startsWith("-")) {
-      console.error(usage);
-      process.exit(2);
-    } else options.areas.push(arg);
-  }
-  const catalogs = await loadCatalogs();
-  const unknown = options.areas.filter((area) => !catalogs.has(area));
-  if (unknown.length > 0) {
-    console.error(
-      `mutate: no catalog for ${unknown.join(", ")}; areas: ${[...catalogs.keys()].join(", ")}`,
-    );
-    process.exit(2);
-  }
-  const mutants = [...catalogs]
-    .filter(([area]) => options.areas.length === 0 || options.areas.includes(area))
-    .flatMap(([, ofArea]) => ofArea)
-    .filter((mutant) => options.only === undefined || mutant.id === options.only);
-  if (mutants.length === 0) {
-    console.error(
-      `mutate: no mutant ${options.only === undefined ? "selected" : `has the id ${options.only}`}`,
-    );
-    process.exit(2);
-  }
-  const print = (report: Report): never => {
-    for (const line of render(report)) (exitCode(report) === 0 ? console.log : console.error)(line);
-    return process.exit(exitCode(report));
-  };
-  if (options.check) print(check(mutants, files));
+const mutating = async <T>(
+  work: (space: Workspace, applied: Applied) => Promise<T>,
+): Promise<T> => {
   const scratch = mkdtempSync(join(tmpdir(), "pico-mutate-"));
   const applied: Applied = new Map();
   const stop = (signal: NodeJS.Signals) => {
@@ -158,8 +188,68 @@ if (import.meta.main) {
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  const report = await run(mutants, workspace(scratch), applied).finally(() =>
+  return await work(workspace(scratch), applied).finally(() =>
     rmSync(scratch, { recursive: true, force: true }),
   );
-  print(report);
+};
+
+const print = (lines: ReadonlyArray<string>, code: 0 | 1): never => {
+  for (const line of lines) (code === 0 ? console.log : console.error)(line);
+  return process.exit(code);
+};
+
+if (import.meta.main) {
+  const args = process.argv.slice(2);
+  const options = {
+    areas: [] as string[],
+    only: undefined as string | undefined,
+    check: false,
+    changed: undefined as string | undefined,
+  };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? "";
+    if (arg === "--check") options.check = true;
+    else if (arg === "--only" && args[i + 1] !== undefined) options.only = args[++i];
+    else if (arg === "--changed" && args[i + 1] !== undefined) options.changed = args[++i];
+    else if (arg.startsWith("-")) {
+      console.error(usage);
+      process.exit(2);
+    } else options.areas.push(arg);
+  }
+  const { changed } = options;
+  if (
+    changed !== undefined &&
+    (options.areas.length > 0 || options.only !== undefined || options.check)
+  ) {
+    console.error(usage);
+    process.exit(2);
+  }
+  const catalogs = await loadCatalogs();
+  if (changed !== undefined) {
+    const change = await changeSince(changed, catalogs);
+    const gated = await mutating((space, applied) => gate(change, space, applied));
+    print(renderGated(gated), gatedExitCode(gated));
+  }
+  const areas = new Set(catalogs.map(({ area }) => area));
+  const unknown = options.areas.filter((area) => !areas.has(area));
+  if (unknown.length > 0) {
+    console.error(`mutate: no catalog for ${unknown.join(", ")}; areas: ${[...areas].join(", ")}`);
+    process.exit(2);
+  }
+  const mutants = catalogs
+    .filter(({ area }) => options.areas.length === 0 || options.areas.includes(area))
+    .flatMap((catalog) => catalog.mutants)
+    .filter((mutant) => options.only === undefined || mutant.id === options.only);
+  if (mutants.length === 0) {
+    console.error(
+      `mutate: no mutant ${options.only === undefined ? "selected" : `has the id ${options.only}`}`,
+    );
+    process.exit(2);
+  }
+  if (options.check) {
+    const report = check(mutants, files);
+    print(render(report), exitCode(report));
+  }
+  const report = await mutating((space, applied) => run(mutants, space, applied));
+  print(render(report), exitCode(report));
 }

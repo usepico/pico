@@ -24,12 +24,21 @@ test-tiers = ["package.json", "bun.lock", "vitest.config.ts", "**/*.test.{ts,tsx
 oxlint-rules = [".oxlintrc.json", "bun.lock"]
 # runs effect-tsgo with tsconfig.base.json and tsconfig.json
 typecheck-rules = ["tsconfig.base.json", "tsconfig.json", "bun.lock"]
+# runs scripts/mutate.ts --changed with git and vitest in a repo of its own
+mutate-cli = [
+  "scripts/mutate.ts",
+  "scripts/mutate-runner.ts",
+  "scripts/mutate-catchers.ts",
+  "scripts/mutate-changed.ts",
+  "bun.lock",
+]
 
 [tests]
 "*" = ["fmt:check", "lint", "typecheck", "test:all"]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
+mutate-cli = ["test:all scripts/mutate-cli.test.ts"]
 
 [groups]
 pr = { type = "touched" }

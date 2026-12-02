@@ -151,7 +151,7 @@ export default [
     file: "package.json",
     find: '"bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:mutants"',
     replace:
-      '"bun run lint:oxlint; bun run lint:deps; bun run lint:tiers; bun run lint:layout; bun run lint:mutants"',
+      '"s=0; for check in lint:oxlint lint:deps lint:tiers lint:layout lint:mutants; do bun run --silent $check || s=1; done; exit $s"',
     catcher: {
       test: "scripts/lint-script.test.ts",
       title: "runs and names each of two failing checks in different positions",

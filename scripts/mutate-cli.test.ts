@@ -49,18 +49,42 @@ const commit = (root: string, files: Readonly<Record<string, string>>): string =
   return git(root, "rev-parse", "HEAD");
 };
 
+const vitestCaches = [".vite", ".vitest-cache"];
+
+const modulesWithOwnCaches = (): string => {
+  const modules = mkdtempSync(join(tmpdir(), "mutate-cli-modules-"));
+  roots.push(modules);
+  for (const name of readdirSync(join(repo, "node_modules")))
+    if (!vitestCaches.includes(name))
+      symlinkSync(join(repo, "node_modules", name), join(modules, name));
+  for (const cache of vitestCaches) {
+    mkdirSync(join(modules, cache));
+    writeFileSync(join(modules, cache, "outer"), "");
+  }
+  return modules;
+};
+
+const cacheFiles = (modules: string): readonly string[] =>
+  vitestCaches
+    .flatMap((cache) =>
+      readdirSync(join(modules, cache), { encoding: "utf8", recursive: true }).map((file) =>
+        join(cache, file),
+      ),
+    )
+    .toSorted();
+
 // A repo with the mutate levers as they are in this checkout, so a run there runs this code.
-const fixture = (files: Readonly<Record<string, string>>) => {
+const fixture = (files: Readonly<Record<string, string>>, modules = join(repo, "node_modules")) => {
   const root = mkdtempSync(join(tmpdir(), "mutate-cli-"));
   roots.push(root);
   mkdirSync(join(root, "scripts"));
   for (const lever of levers)
     copyFileSync(join(repo, "scripts", lever), join(root, "scripts", lever));
-  symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
+  symlinkSync(modules, join(root, "node_modules"));
   git(root, "init", "-q");
   const base = commit(root, {
     ".gitignore": "node_modules\n",
-    // Off: the outer run keeps its vitest caches in this node_modules, and a lockfile mismatch clears them.
+    // Off: a run without the repo's lockfile clears the outer run's fs module cache in node_modules, and adds its results there.
     "package.json":
       '{ "type": "module", "scripts": { "test:all": "bun --bun run vitest run --no-fsModuleCache --no-cache" } }\n',
     ...files,
@@ -155,6 +179,30 @@ describe("bun run mutate --changed", () => {
       stderr: "",
       left: [],
     });
+  }, 30_000);
+
+  it("runs vitest without writing to the vitest caches in the node_modules it links", () => {
+    const modules = modulesWithOwnCaches();
+    const { root, base } = fixture(
+      {
+        "scripts/greet.ts": greet,
+        "scripts/greet.test.ts": greetTest,
+        "scripts/mutants/greet.ts": catalog([]),
+      },
+      modules,
+    );
+    commit(root, {
+      "scripts/greet.ts": shout,
+      "scripts/mutants/greet.ts": catalog([
+        mutant("shout keeps the case", "toUpperCase()", "toLowerCase()", "shouts"),
+      ]),
+    });
+    const { code, stdout } = mutate(root, "--changed", base);
+    expect([code, stdout.at(-2), cacheFiles(modules)]).toStrictEqual([
+      0,
+      "all 1 mutants caught",
+      [".vite/outer", ".vitest-cache/outer"],
+    ]);
   }, 30_000);
 
   it("names each source file that gained code whatever git would quote in its name, content git calls binary among them, and reads a catalog so named at base", () => {

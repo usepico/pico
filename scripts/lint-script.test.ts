@@ -18,6 +18,7 @@ afterEach(() => {
 
 const lines = (text: string, pattern: RegExp): ReadonlyArray<string> =>
   text.split("\n").flatMap((line) => pattern.exec(line)?.slice(1, 2) ?? []);
+const failure = /fail|exit(?:ed)? (?:with )?code [1-9]/iu;
 
 const lint = (failing: ReadonlyArray<string>) => {
   const root = mkdtempSync(join(tmpdir(), "lint-script-"));
@@ -37,11 +38,14 @@ const lint = (failing: ReadonlyArray<string>) => {
     encoding: "utf8",
     env: { ...process.env, NO_COLOR: "1" },
   });
+  const output = `${result.stdout}\n${result.stderr}`.split("\n");
   return {
     passed: result.status === 0,
     ran: lines(result.stdout, /\bran (lint:\S+)$/u),
     said: lines(result.stderr, /\b(lint:\S+) found a problem$/u),
-    failed: lines(result.stderr, /^(lint:\S+)\s+\| Exited with code [1-9]\d*$/u),
+    failed: checks.filter((name) =>
+      output.some((line) => line.includes(name) && failure.test(line)),
+    ),
   };
 };
 

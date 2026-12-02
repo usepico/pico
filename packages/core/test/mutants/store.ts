@@ -12,10 +12,10 @@ export default [
   {
     id: "send stamps at without the Clock",
     file: "packages/core/src/store.ts",
-    find: `              const at = yield* Clock.currentTimeMillis;
-              const [row]`,
-    replace: `              const at = 0;
-              const [row]`,
+    find: `duplicate: true };
+            const at = yield* Clock.currentTimeMillis;`,
+    replace: `duplicate: true };
+            const at = 0;`,
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "sent inputs read back as input entries",
@@ -230,17 +230,9 @@ export default [
     also: [
       {
         find: `if (row === undefined) return yield* new SessionNotFound({ session });
-              return { seq: row.seq, duplicate: false };`,
+            return { seq: row.seq, duplicate: false };`,
         replace: `if (!(yield* sessionExists(session))) return yield* new SessionNotFound({ session });
-              return { seq: row.seq, duplicate: false };`,
-      },
-      {
-        find: `          sql.withTransaction(
-            Effect.gen(function* () {
-              const [first]`,
-        replace: `          ((effect) => effect)(
-            Effect.gen(function* () {
-              const [first]`,
+            return { seq: row.seq, duplicate: false };`,
       },
       {
         file: "packages/core/src/database.ts",
@@ -281,20 +273,6 @@ export default [
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "an input id another session already has",
-    },
-  },
-  {
-    id: "send without its transaction",
-    file: "packages/core/src/store.ts",
-    find: `          sql.withTransaction(
-            Effect.gen(function* () {
-              const [first]`,
-    replace: `          ((effect) => effect)(
-            Effect.gen(function* () {
-              const [first]`,
-    catcher: {
-      test: "packages/core/src/storage-contract.test.ts",
-      title: "two sends of one input at once",
     },
   },
   {

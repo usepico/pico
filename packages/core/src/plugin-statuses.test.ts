@@ -95,7 +95,9 @@ const settles = <A, E>(effect: Effect.Effect<A, E>) =>
     return yield* Fiber.join(waiting);
   });
 
-// A fiber pauses every MaxOpsBeforeYield operations, so a sweep of it pauses the load at each step around a setup.
+// A fiber pauses every MaxOpsBeforeYield operations counted from its last resume, so a sweep of
+// it pauses the load at each step around a setup. B's setup yields, so the load resumes right
+// before it forks A's setup, whatever work the load does before its plugins.
 const runsOnPastInterrupt = (opsBeforeYield: number, beforeInterrupt: Effect.Effect<void>) =>
   Effect.gen(function* () {
     const log = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -104,7 +106,9 @@ const runsOnPastInterrupt = (opsBeforeYield: number, beforeInterrupt: Effect.Eff
     const ended = yield* Deferred.make<void>();
     const loading = yield* Effect.forkChild(
       statuses([
+        Plugin.define(B, { setup: () => Effect.yieldNow }),
         traced(A, log, {
+          requires: [B],
           after: Deferred.succeed(started, undefined).pipe(
             Effect.andThen(Deferred.await(resume)),
             Effect.andThen(append(log, "ran on")),

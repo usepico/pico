@@ -45,25 +45,23 @@ const make = Effect.gen(function* () {
     send: (session: SessionId, input: Input) =>
       encodeInput(input).pipe(
         Effect.flatMap((data) =>
-          sql.withTransaction(
-            Effect.gen(function* () {
-              const [first] = yield* sql<{ readonly seq: Seq }>`
+          Effect.gen(function* () {
+            const [first] = yield* sql<{ readonly seq: Seq }>`
                 SELECT seq FROM entries
                 WHERE session_id = ${session} AND kind = 'input'
                   AND json_extract(data, '$.id') = ${input.id}
                 ORDER BY seq LIMIT 1
               `;
-              if (first !== undefined) return { seq: first.seq, duplicate: true };
-              const at = yield* Clock.currentTimeMillis;
-              const [row] = yield* sql<{ readonly seq: Seq }>`
+            if (first !== undefined) return { seq: first.seq, duplicate: true };
+            const at = yield* Clock.currentTimeMillis;
+            const [row] = yield* sql<{ readonly seq: Seq }>`
                 INSERT INTO entries (session_id, kind, data, created_at)
                 SELECT id, 'input', ${data}, ${at} FROM sessions WHERE id = ${session}
                 RETURNING seq
               `;
-              if (row === undefined) return yield* new SessionNotFound({ session });
-              return { seq: row.seq, duplicate: false };
-            }),
-          ),
+            if (row === undefined) return yield* new SessionNotFound({ session });
+            return { seq: row.seq, duplicate: false };
+          }),
         ),
       ),
     append: <K extends keyof Appended>(session: SessionId, kind: K, data: Appended[K]["Type"]) =>

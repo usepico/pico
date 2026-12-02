@@ -520,7 +520,7 @@ const run = (id: SessionId) =>
 - `changed` 表示 apply 这条 entry 时，有 plugin 改了 `model`、`system`、`actions` 或 `messages`。core 只看对象是不是同一个，不做深比较。
 - `seen` 由 core 在发出请求前记下（`CachedSession.lastSeq`），不靠 provider 填。
 - `end` 是 run 结束的唯一出口。它先给最后一条 `Reply` 里还没有结果的调用各补一条 `interrupted` 结果，再写 run-end，然后看有没有等着的 input。所以任何一条结束的路，都不会留下没有结果的调用。
-- **provider 注册**：provider plugin 在 setup 里用 `Providers.register(name, provider)` 登记自己。`Providers.call` 选名字等于 `context.model.provider` 的那个 provider。两个开着的 plugin 登记同一个名字，加载失败（`DuplicateProvider`），和 action 重名一样。plugin 最后没有开着，它登记的 provider 也不算。
+- **provider 注册**：provider plugin 在 setup 里用 `Providers.register(name, provider)` 登记自己。`Providers.call` 选名字等于 `context.model.provider` 的那个 provider。两个开着的 plugin 登记同一个名字，加载失败（`DuplicateProvider`），和 action 重名一样。plugin 最后没有开着，它登记的 provider 也不算。plugin 不能调用 provider：`Providers` 只在 setup 里有，handler 拿不到它。循环以外要调用模型（比如 compaction 生成摘要），走 models plugin 的 action。
 
 ```ts
 declare const Providers: {
@@ -549,7 +549,7 @@ type ProviderResult = Omit<ModelResult, "model" | "seen">; // Reply | Error; the
   - `Transient`（限流、5xx、网络）：等一段时间后重试。provider 给了 `after` 就按它等。
   - 其他情况：run 以 `Failed` 结束。
 - **没有模型**：`context.model` 为空（比如 models plugin 关着，或者这个 session 没选过模型），run 以 `Failed` 结束。
-- **停滞上限**：从上一次进展（一条 `Reply` 或一条 action-result）算起，`resume` 和 `Error` 合计到 5 条，run 以 `Failed` 结束。这一条替代旧版的三个上限：临时错误重试、错误 hook 重试和崩溃恢复次数。
+- **停滞上限**：从上一次进展（一条 `Reply` 或一条 action-result）和这个 run 的 run-start 中较晚的那一条算起，`resume` 和 `Error` 合计到 5 条，run 以 `Failed` 结束。`resume` 接着跑同一个 run，不清零这个计数。所以停滞过一次的 session，下一个 run 仍会调用模型。这一条替代旧版的三个上限：临时错误重试、错误 hook 重试和崩溃恢复次数。
 
 ## 10. Hook
 
@@ -1388,3 +1388,4 @@ declare const Transcript: {
 - supervisor 自己没在跑或者崩溃时：cli 怎么启动它，留下的 daemon 和控制 socket 怎么处理。移植 supervisor 时再定。
 - daemon 怎么把启动诊断（config 出错的行、被关掉的 plugin 和原因）交给 supervisor，让 `pico daemon status` 在 daemon 起不来时也能显示。
 - 各 plugin 的库里存哪些数据，有的数据也许可以不存。移植各 plugin 时再定。
+- `models_complete` 在 pico/models 里，只能用 pico/models 自己登记的 provider。所以用第三方 provider 的 session 能跑，但 compaction 和标题生成会失败。以后的做法有两种：在 handler 的服务里加 `Providers.find`（一条绕过 `action.call` 的第二条路），或者由 pico/models 独占一个 provider 名字，各家后端放在它里面。第一个第三方 provider plugin 出现时再定。

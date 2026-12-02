@@ -33,6 +33,8 @@ mutate-cli = [
   "scripts/mutate-changed.ts",
   "bun.lock",
 ]
+# runs the lint script with each lint: check replaced by a stub
+lint-script = ["package.json", "bun.lock"]
 
 [tests]
 "*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate --changed {base}"]
@@ -40,6 +42,7 @@ test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutate-cli = ["test:all scripts/mutate-cli.test.ts"]
+lint-script = ["test:all scripts/lint-script.test.ts"]
 
 [groups]
 pr = { type = "touched" }

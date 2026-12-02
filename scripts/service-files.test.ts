@@ -260,3 +260,31 @@ export const real = () => Sessions.of({ exists: true });
     }),
   ).toEqual([implemented(count, 35, "Sessions", "Sessions.of", "sessions.ts")]);
 });
+
+it("passes a parameter that shadows the Service factory or the Layer and Context namespaces, and fails the imports beside it", () => {
+  const build = "packages/core/src/build.ts";
+  expect(
+    check({
+      ...api,
+      [build]: `import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+import { Service } from "effect/Context";
+import { Sessions } from "@pico/plugin-api";
+export const label = (Service: (key: string) => string) => {
+  const Label = Service("x");
+  return Label;
+};
+export const wrap = (Layer: { succeed: Function }, Context: { make: Function }) => [
+  Layer.succeed(Sessions, {}),
+  Context.make(Sessions, {}),
+];
+export const Notes = Service<{ readonly n: number }>("Notes");
+export const real = Layer.succeed(Sessions, Sessions.of({ exists: true }));
+`,
+    }),
+  ).toEqual([
+    declared(build, 13, "Notes", "notes.ts"),
+    implemented(build, 14, "Sessions", "Layer.succeed", "sessions.ts"),
+    implemented(build, 14, "Sessions", "Sessions.of", "sessions.ts"),
+  ]);
+});

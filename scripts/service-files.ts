@@ -93,7 +93,13 @@ const moduleOf = ({ path, ast }: Parsed): Module => {
 };
 
 // The module and export a callee names, as in Layer.effect or an imported effect.
-const calleeOf = (callee: Node, { imports }: Module): Binding | undefined => {
+const calleeOf = (
+  callee: Node,
+  { imports }: Module,
+  ancestors: TraversalAncestors,
+): Binding | undefined => {
+  const head = callee.type === "MemberExpression" ? callee.object : callee;
+  if (head.type === "Identifier" && shadowed(head.name, ancestors)) return undefined;
   if (callee.type === "Identifier") {
     const named = imports.get(callee.name);
     return named?.name === "*" ? undefined : named;
@@ -123,7 +129,7 @@ const declarations = (module: Module): ReadonlyArray<Site> => {
   const found: Site[] = [];
   traverse(module.ast.program, (node, ancestors) => {
     if (node.type !== "CallExpression") return;
-    const callee = calleeOf(node.callee, module);
+    const callee = calleeOf(node.callee, module, ancestors);
     if (callee?.module !== "effect/Context" || callee.name !== "Service") return;
     const [self] = node.typeParameters?.params ?? [];
     const holder = ancestors.at(-1)?.node;
@@ -220,7 +226,7 @@ const implementations = (module: Module, serviceAt: ServiceAt): ReadonlyArray<Si
       add(serviceAt(module, callee.object, ancestors), line, `${sourceText(callee.object)}.of`);
       return;
     }
-    const named = calleeOf(callee, module);
+    const named = calleeOf(callee, module, ancestors);
     const [first] = node.arguments;
     if (named === undefined || first === undefined) return;
     if (implementers[named.module]?.has(named.name) === true)

@@ -188,4 +188,15 @@ export default [
       title: "fails a service implemented outside the file named for it",
     },
   },
+  {
+    id: "service files: a parameter named like the Service factory or a Layer namespace still names it",
+    file: "scripts/service-files.ts",
+    find: 'if (head.type === "Identifier" && shadowed(head.name, ancestors)) return undefined;',
+    replace: "void head;",
+    catcher: {
+      test: "scripts/service-files.test.ts",
+      title:
+        "passes a parameter that shadows the Service factory or the Layer and Context namespaces",
+    },
+  },
 ];

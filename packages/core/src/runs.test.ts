@@ -285,9 +285,10 @@ describe("Sessions.send", () => {
         const other = yield* Effect.forkChild(Sessions.send(s2, input("M1", "And the scanner?")));
         for (let polls = 0; polls < 100 && other.pollUnsafe() === undefined; polls++)
           yield* Effect.yieldNow;
-        expect(other.pollUnsafe()).toBeDefined();
+        const passed = other.pollUnsafe() !== undefined;
         yield* Deferred.succeed(release, undefined);
         yield* Fiber.join(holding);
+        expect(passed).toBe(true);
         return {
           first: yield* transcriptOnce(s1, settled),
           second: yield* transcriptOnce(s2, settled),

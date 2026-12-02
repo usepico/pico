@@ -25,13 +25,16 @@ describe("schema SQL", () => {
   it("fails schema SQL outside migrations/, as 9b611b3's core store.ts had", () => {
     expect(
       check({
-        "packages/core/src/store.ts": `export const make = (sql: any) => [
+        "packages/core/src/store.ts": `export const make = (sql: any, name: string) => [
   sql\`CREATE TABLE sessions (id TEXT PRIMARY KEY) STRICT\`,
   sql\`create unique index by_id on sessions (id)\`,
   sql\`ALTER TABLE sessions ADD COLUMN cwd TEXT\`,
   sql\`DROP
     VIEW recent\`,
   sql\`CREATE TEMP TRIGGER t AFTER INSERT ON sessions BEGIN SELECT 1; END\`,
+  sql\`create table entries (seq INTEGER)\`,
+  sql\`create table if not exists main."entries" (seq INTEGER)\`,
+  sql\`DROP TABLE IF EXISTS \${name};\`,
 ];
 `,
       }),
@@ -41,10 +44,13 @@ describe("schema SQL", () => {
       "packages/core/src/store.ts:4 has schema SQL (ALTER TABLE); write it in a migration under a migrations/ directory.",
       "packages/core/src/store.ts:5 has schema SQL (DROP VIEW); write it in a migration under a migrations/ directory.",
       "packages/core/src/store.ts:7 has schema SQL (CREATE TEMP TRIGGER); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:8 has schema SQL (create table); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:9 has schema SQL (create table); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:10 has schema SQL (DROP TABLE); write it in a migration under a migrations/ directory.",
     ]);
   });
 
-  it("passes schema SQL under migrations/ and in test code, and comments and queries anywhere", () => {
+  it("passes schema SQL under migrations/ and in test code, and comments, queries and UI text anywhere", () => {
     const create = "export const up = `CREATE TABLE sessions (id TEXT PRIMARY KEY) STRICT`;\n";
     expect(
       check({
@@ -54,7 +60,9 @@ describe("schema SQL", () => {
         "packages/core/src/store.ts":
           "export const read = `SELECT seq FROM entries WHERE kind = 'input' ORDER BY seq`;\n",
         "packages/core/src/rows.ts":
-          "// CREATE TABLE statements belong in migrations\n/* DROP INDEX by_seq */\nexport const a = 1;\n",
+          "// CREATE TABLE notes (id TEXT) belongs in a migration\n/* DROP INDEX by_seq; */\nexport const a = 1;\n",
+        "packages/core/src/labels.ts":
+          'export const labels = ["Create view", "Drop index", "create table of contents", "alter table"];\n',
       }),
     ).toEqual([]);
   });

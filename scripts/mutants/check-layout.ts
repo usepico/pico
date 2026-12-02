@@ -54,8 +54,8 @@ export default [
   {
     id: "schema SQL: lowercase passes",
     file: "scripts/check-layout.ts",
-    find: "(?:TABLE|INDEX|TRIGGER|VIEW)\\b/giu;",
-    replace: "(?:TABLE|INDEX|TRIGGER|VIEW)\\b/gu;",
+    find: '  "giu",\n);',
+    replace: '  "gu",\n);',
     catcher: {
       test: "scripts/check-layout.test.ts",
       title: "fails schema SQL outside migrations/",
@@ -161,6 +161,47 @@ export default [
     catcher: {
       test: "scripts/check-layout.test.ts",
       title: "fails a value import of an owned module outside its owners",
+    },
+  },
+  {
+    id: "schema SQL: any word after the keyword counts as a name",
+    file: "scripts/check-layout.ts",
+    find: "(?:\\.${sqlName})?\\s*${afterSqlName})`",
+    replace: "(?:\\.${sqlName})?)`",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title:
+        "passes schema SQL under migrations/ and in test code, and comments, queries and UI text anywhere",
+    },
+  },
+  {
+    id: "schema SQL: IF NOT EXISTS hides the name",
+    file: "scripts/check-layout.ts",
+    find: "(?:IF\\s+(?:NOT\\s+)?EXISTS\\s+)?",
+    replace: "",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "fails schema SQL outside migrations/",
+    },
+  },
+  {
+    id: "schema SQL: a quoted name is not a name",
+    file: "scripts/check-layout.ts",
+    find: '|"[^"\\n]+"',
+    replace: "",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "fails schema SQL outside migrations/",
+    },
+  },
+  {
+    id: "schema SQL: an interpolated name is not a name",
+    file: "scripts/check-layout.ts",
+    find: "|\\$\\{[^}\\n]+\\}",
+    replace: "",
+    catcher: {
+      test: "scripts/check-layout.test.ts",
+      title: "fails schema SQL outside migrations/",
     },
   },
 ];

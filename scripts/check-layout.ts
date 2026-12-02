@@ -26,8 +26,13 @@ const catchAllNames = new Set([
   "misc.ts",
 ]);
 
-const schemaSql =
-  /\b(?:CREATE\s+(?:(?:TEMP|TEMPORARY|UNIQUE|VIRTUAL)\s+)?|ALTER\s+|DROP\s+)(?:TABLE|INDEX|TRIGGER|VIEW)\b/giu;
+const sqlName = String.raw`(?:[\w$]+|"[^"\n]+"|\[[^\]\n]+\]|\$\{[^}\n]+\})`;
+const afterSqlName = String.raw`(?:[(;'"\x60]|(?:ON|AS|USING|ADD|RENAME|DROP|ALTER|BEFORE|AFTER|INSTEAD|INSERT|UPDATE|DELETE|CASCADE|RESTRICT)\b)`;
+const schemaSql = new RegExp(
+  String.raw`\b(?:CREATE\s+(?:(?:TEMP|TEMPORARY|UNIQUE|VIRTUAL)\s+)?|ALTER\s+|DROP\s+)(?:TABLE|INDEX|TRIGGER|VIEW)` +
+    String.raw`(?=\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?${sqlName}(?:\.${sqlName})?\s*${afterSqlName})`,
+  "giu",
+);
 
 const sourceFile = /\.tsx?$/u;
 const isTestCode = (path: string): boolean =>

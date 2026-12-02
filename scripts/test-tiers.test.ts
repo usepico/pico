@@ -58,19 +58,20 @@ const modulesWithOwnCaches = (): string => {
       symlinkSync(join(repo, "node_modules", name), join(modules, name));
   for (const cache of vitestCaches) {
     mkdirSync(join(modules, cache));
-    writeFileSync(join(modules, cache, "outer"), "");
+    writeFileSync(join(modules, cache, "outer"), `outer ${cache}`);
   }
   return modules;
 };
 
-const cacheFiles = (modules: string): readonly string[] =>
-  vitestCaches
-    .flatMap((cache) =>
-      readdirSync(join(modules, cache), { encoding: "utf8", recursive: true }).map((file) =>
-        join(cache, file),
-      ),
-    )
-    .toSorted();
+const cacheFiles = (modules: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    vitestCaches.flatMap((cache) =>
+      readdirSync(join(modules, cache), { recursive: true, withFileTypes: true }).map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [relative(modules, path), entry.isFile() ? readFileSync(path, "utf8") : "directory"];
+      }),
+    ),
+  );
 
 it("runs every test file but the large ones from test:all, which filters nothing", () => {
   const { scripts } = decodeManifest(readFileSync(join(repo, "package.json"), "utf8"));
@@ -107,7 +108,7 @@ it("lists without writing to the vitest caches in the node_modules it links", ()
   writeFileSync(join(root, "a.test.ts"), "export {};\n");
   expect([listTests(root), cacheFiles(modules)]).toEqual([
     ["a.test.ts"],
-    [".vite/outer", ".vitest-cache/outer"],
+    { ".vite/outer": "outer .vite", ".vitest-cache/outer": "outer .vitest-cache" },
   ]);
 }, 60_000);
 

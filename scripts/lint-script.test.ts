@@ -18,33 +18,51 @@ afterEach(() => {
 
 const lines = (text: string, pattern: RegExp): ReadonlyArray<string> =>
   text.split("\n").flatMap((line) => pattern.exec(line)?.slice(1, 2) ?? []);
-const failure = /fail|exit(?:ed)? (?:with )?code [1-9]/iu;
+const problem = "found a problem";
 
-const lint = (failing: ReadonlyArray<string>) => {
+const run = (failing: ReadonlyArray<string>) => {
   const root = mkdtempSync(join(tmpdir(), "lint-script-"));
   roots.push(root);
   const stubs = checks.map((name) => [
     name,
     failing.includes(name)
-      ? `echo ran ${name}; echo ${name} found a problem >&2; exit 1`
+      ? `echo ran ${name}; echo ${name} ${problem} >&2; exit 1`
       : `echo ran ${name}`,
   ]);
   writeFileSync(
     join(root, "package.json"),
     JSON.stringify({ scripts: { lint: scripts.lint, ...Object.fromEntries(stubs) } }),
   );
-  const result = spawnSync(process.execPath, ["run", "lint"], {
+  return spawnSync(process.execPath, ["run", "lint"], {
     cwd: root,
     encoding: "utf8",
     env: { ...process.env, NO_COLOR: "1" },
   });
-  const output = `${result.stdout}\n${result.stderr}`.split("\n");
+};
+
+const duration = /\d+(?:\.\d+)?m?s\b/gu;
+const linesAbout = (output: string, name: string): ReadonlyArray<string> =>
+  output
+    .split("\n")
+    .filter((line) => line.includes(name) && !line.includes(problem))
+    .map((line) => line.replaceAll(duration, "<duration>"));
+
+const saidOnlyWhenFailing = (output: string, passingOutput: string) =>
+  checks.filter((name) => {
+    const usual = new Set(linesAbout(passingOutput, name));
+    return linesAbout(output, name).some((line) => !usual.has(line));
+  });
+
+const lint = (failing: ReadonlyArray<string>) => {
+  const result = run(failing);
+  const passing = run([]);
   return {
     passed: result.status === 0,
     ran: lines(result.stdout, /\bran (lint:\S+)$/u),
     said: lines(result.stderr, /\b(lint:\S+) found a problem$/u),
-    failed: checks.filter((name) =>
-      output.some((line) => line.includes(name) && failure.test(line)),
+    failed: saidOnlyWhenFailing(
+      `${result.stdout}\n${result.stderr}`,
+      `${passing.stdout}\n${passing.stderr}`,
     ),
   };
 };

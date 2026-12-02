@@ -5,12 +5,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -59,19 +60,20 @@ const modulesWithOwnCaches = (): string => {
       symlinkSync(join(repo, "node_modules", name), join(modules, name));
   for (const cache of vitestCaches) {
     mkdirSync(join(modules, cache));
-    writeFileSync(join(modules, cache, "outer"), "");
+    writeFileSync(join(modules, cache, "outer"), `outer ${cache}`);
   }
   return modules;
 };
 
-const cacheFiles = (modules: string): readonly string[] =>
-  vitestCaches
-    .flatMap((cache) =>
-      readdirSync(join(modules, cache), { encoding: "utf8", recursive: true }).map((file) =>
-        join(cache, file),
-      ),
-    )
-    .toSorted();
+const cacheFiles = (modules: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    vitestCaches.flatMap((cache) =>
+      readdirSync(join(modules, cache), { recursive: true, withFileTypes: true }).map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [relative(modules, path), entry.isFile() ? readFileSync(path, "utf8") : "directory"];
+      }),
+    ),
+  );
 
 // A repo with the mutate levers as they are in this checkout, so a run there runs this code.
 const fixture = (files: Readonly<Record<string, string>>, modules = join(repo, "node_modules")) => {
@@ -201,7 +203,7 @@ describe("bun run mutate --changed", () => {
     expect([code, stdout.at(-2), cacheFiles(modules)]).toStrictEqual([
       0,
       "all 1 mutants caught",
-      [".vite/outer", ".vitest-cache/outer"],
+      { ".vite/outer": "outer .vite", ".vitest-cache/outer": "outer .vitest-cache" },
     ]);
   }, 30_000);
 

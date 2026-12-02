@@ -13,6 +13,7 @@ class Unlisted extends Error {}
 interface Export {
   readonly kinds: ReadonlyArray<string>;
   readonly typeOnly: boolean;
+  readonly origin: string;
 }
 
 const typeKinds = new Set(["interface", "type"]);
@@ -88,20 +89,27 @@ const moduleExports = (
     }
   };
   const reexport = (source: string, name: string, typeOnly: boolean): Export => {
-    if (!source.startsWith(".")) return { kinds: [`from ${source}`], typeOnly };
+    if (!source.startsWith("."))
+      return { kinds: [`from ${source}`], typeOnly, origin: `${source}#${name}` };
     const target = resolve(source);
-    if (name === "*") return { kinds: ["namespace"], typeOnly };
+    if (name === "*") return { kinds: ["namespace"], typeOnly, origin: `${target}#*` };
     const found = moduleExports(root, target, within).get(name);
     if (found === undefined)
       throw new Unlisted(`${file} re-exports ${name}, which ${target} does not export`);
-    return { kinds: found.kinds, typeOnly: typeOnly || found.typeOnly };
+    return { ...found, typeOnly: typeOnly || found.typeOnly };
   };
   const exported = new Map<string, Export>();
+  const starred = new Map<string, Export>();
+  const ambiguous = new Set<string>();
   for (const statement of body) {
     if (statement.type === "ExportNamedDeclaration") {
       const typeOnly = statement.exportKind === "type";
       for (const [name] of statement.declaration ? declared(statement.declaration) : [])
-        exported.set(name, { kinds: locals.get(name) ?? [], typeOnly: false });
+        exported.set(name, {
+          kinds: locals.get(name) ?? [],
+          typeOnly: false,
+          origin: `${file}#${name}`,
+        });
       for (const specifier of statement.specifiers) {
         const name = nameOf(specifier.exported);
         const source = statement.source?.value;
@@ -117,7 +125,8 @@ const moduleExports = (
           const imported = imports.get(local);
           const kinds = locals.get(local);
           if (source !== undefined) exported.set(name, reexport(source, local, only));
-          else if (kinds !== undefined) exported.set(name, { kinds, typeOnly: only });
+          else if (kinds !== undefined)
+            exported.set(name, { kinds, typeOnly: only, origin: `${file}#${local}` });
           else if (imported !== undefined)
             exported.set(name, reexport(imported.source, imported.name, only));
           else throw new Unlisted(`${file} exports ${local}, which it never declares`);
@@ -130,12 +139,22 @@ const moduleExports = (
           `${file} has export * from ${source}, whose names this list cannot know; re-export each name by name`,
         );
       const typeOnly = statement.exportKind === "type";
-      for (const [name, entry] of moduleExports(root, resolve(source), within))
-        if (name !== "default")
-          exported.set(name, { kinds: entry.kinds, typeOnly: typeOnly || entry.typeOnly });
+      for (const [name, entry] of moduleExports(root, resolve(source), within)) {
+        if (name === "default") continue;
+        const before = starred.get(name);
+        if (before !== undefined && before.origin !== entry.origin) ambiguous.add(name);
+        starred.set(name, {
+          ...entry,
+          typeOnly: (typeOnly || entry.typeOnly) && (before?.typeOnly ?? true),
+        });
+      }
     } else if (statement.type === "ExportDefaultDeclaration") {
       const kinds = declared(statement.declaration).map(([, kind]) => kind);
-      exported.set("default", { kinds: kinds.length > 0 ? kinds : ["value"], typeOnly: false });
+      exported.set("default", {
+        kinds: kinds.length > 0 ? kinds : ["value"],
+        typeOnly: false,
+        origin: `${file}#default`,
+      });
     } else if (
       statement.type === "TSExportAssignment" ||
       statement.type === "TSNamespaceExportDeclaration" ||
@@ -143,6 +162,8 @@ const moduleExports = (
     )
       throw new Unlisted(`${file} has a ${statement.type}, which this list cannot read`);
   }
+  for (const [name, entry] of starred)
+    if (!exported.has(name) && !ambiguous.has(name)) exported.set(name, entry);
   return exported;
 };
 

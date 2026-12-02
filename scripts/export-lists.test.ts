@@ -80,6 +80,20 @@ export { type Schema } from "effect/Schema";
   ).toEqual([]);
 });
 
+it("resolves star exports as modules do: an explicit export wins, and two that bind a name differently export none", () => {
+  expect(
+    check({
+      ...api,
+      "packages/api/src/index.ts": `${api["packages/api/src/index.ts"]}export * from "./d.ts";
+export * from "./e.ts";
+`,
+      "packages/api/src/d.ts": `export type local = string;\nexport * from "./a.ts";\nexport const dup = 1;\n`,
+      "packages/api/src/e.ts": `export { a } from "./a.ts";\nexport type * from "./a.ts";\nexport const dup = 2;\n`,
+      "packages/api/exports.txt": list,
+    }),
+  ).toEqual([]);
+});
+
 it("fails a list that is stale or missing, and names the command that writes it", () => {
   expect(
     check({ ...api, "packages/api/exports.txt": list.replace(". run function\n", "") }),

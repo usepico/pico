@@ -45,8 +45,8 @@ export default [
   {
     id: "export lists: export type * keeps values",
     file: "scripts/export-lists.ts",
-    find: "exported.set(name, { kinds: entry.kinds, typeOnly: typeOnly || entry.typeOnly });",
-    replace: "exported.set(name, entry);",
+    find: "typeOnly: (typeOnly || entry.typeOnly) &&",
+    replace: "typeOnly: entry.typeOnly &&",
     catcher: {
       test: "scripts/export-lists.test.ts",
       title: "marks a name type-only when export type *",
@@ -70,6 +70,46 @@ export default [
     catcher: {
       test: "scripts/export-lists.test.ts",
       title: "fails a list that is stale or missing",
+    },
+  },
+  {
+    id: "export lists: export * overrides an explicit export",
+    file: "scripts/export-lists.ts",
+    find: "if (!exported.has(name) && !ambiguous.has(name)) exported.set(name, entry);",
+    replace: "if (!ambiguous.has(name)) exported.set(name, entry);",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "resolves star exports as modules do",
+    },
+  },
+  {
+    id: "export lists: two stars that bind a name differently still export it",
+    file: "scripts/export-lists.ts",
+    find: "if (before !== undefined && before.origin !== entry.origin) ambiguous.add(name);",
+    replace: "void before;",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "resolves star exports as modules do",
+    },
+  },
+  {
+    id: "export lists: a re-export is its own binding",
+    file: "scripts/export-lists.ts",
+    find: "return { ...found, typeOnly: typeOnly || found.typeOnly };",
+    replace: "return { ...found, typeOnly: typeOnly || found.typeOnly, origin: file };",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "resolves star exports as modules do",
+    },
+  },
+  {
+    id: "export lists: export type * of a binding a star also brings as a value makes it type-only",
+    file: "scripts/export-lists.ts",
+    find: "&& (before?.typeOnly ?? true),",
+    replace: ",",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "resolves star exports as modules do",
     },
   },
 ];

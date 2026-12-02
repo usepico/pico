@@ -246,4 +246,14 @@ export default [
       title: "fails production code anywhere that reaches the testing entry",
     },
   },
+  {
+    id: "test-import rule: an exports entry's target goes unchecked",
+    file: "scripts/test-import-rules.ts",
+    find: "return packages.publishedBy(named.root).entries.get(`.${specifier.slice(name.length)}`) ?? [];",
+    replace: "return [];",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails production code that reaches src/testing/ through another exports entry",
+    },
+  },
 ];

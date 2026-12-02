@@ -178,6 +178,31 @@ describe("test imports", () => {
     ]);
   });
 
+  it("fails production code that reaches src/testing/ through another exports entry, and lets a test", () => {
+    expect(
+      check({
+        ...core,
+        "packages/plugin-api/package.json": {
+          name: "@pico/plugin-api",
+          exports: {
+            ".": "./src/index.ts",
+            "./testing": "./src/testing/index.ts",
+            "./fixture": { import: "./src/testing/index.ts" },
+          },
+        },
+        "packages/plugin-api/src/index.ts": "export {};\n",
+        "packages/plugin-api/src/testing/index.ts": "export const S1 = {};\n",
+        "packages/core/src/loop.ts":
+          'import "@pico/plugin-api/fixture";\nimport "@pico/plugin-api";\n',
+        "packages/core/src/loop.test.ts": 'import "@pico/plugin-api/fixture";\n',
+        "scripts/report.ts": 'import "@pico/plugin-api/fixture";\n',
+      }),
+    ).toEqual([
+      testImport("packages/core/src/loop.ts", 1, "@pico/plugin-api/fixture"),
+      testImport("scripts/report.ts", 1, "@pico/plugin-api/fixture"),
+    ]);
+  });
+
   it("lets a package import itself by its package.json name, and still fails another app importing it", () => {
     expect(
       check({

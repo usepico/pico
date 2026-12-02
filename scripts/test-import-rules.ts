@@ -67,6 +67,18 @@ export const testImportProblem = <P extends Owned>(
   return `${resolved} is not an exports target of ${own?.root ?? "a package"} (${testImportRule})`;
 };
 
+const reachedFiles = <P extends Owned>(
+  packages: Packages<P>,
+  file: string,
+  specifier: string,
+): ReadonlyArray<string> => {
+  if (specifier.startsWith(".")) return [packages.resolveRelative(file, specifier)];
+  const name = picoName(specifier);
+  const named = name === undefined ? undefined : packages.packageNamed(name, undefined);
+  if (name === undefined || named === undefined) return [];
+  return packages.publishedBy(named.root).entries.get(`.${specifier.slice(name.length)}`) ?? [];
+};
+
 export const packageCodeProblem = <P extends Owned>(
   packages: Packages<P>,
   file: string,
@@ -74,16 +86,16 @@ export const packageCodeProblem = <P extends Owned>(
 ): string | undefined => {
   if (specifier === testingEntry)
     return `only test code imports ${testingEntry} (${testImportRule})`;
-  if (!specifier.startsWith(".")) return undefined;
-  const resolved = packages.resolveRelative(file, specifier);
-  const target = packages.packageOfPath(resolved);
-  if (underTest(resolved, target))
-    return `${resolved} is under a package's test/ (${testImportRule})`;
-  if (
-    target !== undefined &&
-    inside(resolved, testingDir(target)) &&
-    !inside(file, testingDir(target))
-  )
-    return `${resolved} is under ${testingDir(target)}/, which only test code imports (${testImportRule})`;
+  for (const resolved of reachedFiles(packages, file, specifier)) {
+    const target = packages.packageOfPath(resolved);
+    if (underTest(resolved, target))
+      return `${resolved} is under a package's test/ (${testImportRule})`;
+    if (
+      target !== undefined &&
+      inside(resolved, testingDir(target)) &&
+      !inside(file, testingDir(target))
+    )
+      return `${resolved} is under ${testingDir(target)}/, which only test code imports (${testImportRule})`;
+  }
   return undefined;
 };

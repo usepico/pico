@@ -1,11 +1,12 @@
 export { Json } from "effect/Schema";
-export { Action, type ActionSpec } from "./action.ts";
+export { Action, type ActionSpec, type AnyAction } from "./action.ts";
 export { Actions } from "./actions.ts";
 export { ActionFailed, type Call, type Caller, type CallOptions, Outcome } from "./call.ts";
 export { CallPart, Part, Text, Thinking } from "./content.ts";
 export { type Context, Message } from "./context.ts";
 export { Delegate } from "./delegate.ts";
 export { ActionResult, Entry, ModelResult, RunEnd } from "./entry.ts";
+export type { HandlerServices } from "./handler-services.ts";
 export {
   type ActionCallHandler,
   type ContextHook,

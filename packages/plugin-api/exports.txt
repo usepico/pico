@@ -6,6 +6,7 @@
 . ActionResult const+type
 . ActionSpec interface
 . Actions class
+. AnyAction interface
 . Call interface
 . CallFacts interface
 . CallId const+type
@@ -18,6 +19,7 @@
 . Delegate class
 . Entry const+type
 . HandlerOptions interface
+. HandlerServices type
 . Hook const
 . HookDef interface
 . Hooks class

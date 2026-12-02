@@ -224,7 +224,7 @@ describe("Core.layer", () => {
         "Hooks.on arrives with the first plugin-defined hook",
       ]);
       expect(yield* settled(Actions.call(Delegating.actions.run, {}))).toBe(
-        "Failed: Delegate.call arrives with the loop PR",
+        "Failed: Delegate.call arrives with the Delegate PR",
       );
     }).pipe(Effect.provide(probe({ plugins: [delegating], requires: [Delegating] }))),
   );

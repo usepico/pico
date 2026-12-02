@@ -137,7 +137,7 @@ export default [
   {
     id: "Delegate.call answers nothing",
     file: "packages/core/src/delegate.ts",
-    find: 'Effect.die("Delegate.call arrives with the loop PR")',
+    find: 'Effect.die("Delegate.call arrives with the Delegate PR")',
     replace: 'Effect.succeed({ outcome: { _tag: "Success", output: null }, text: "" })',
     catcher: { test: load, title: "services that later PRs implement" },
   },

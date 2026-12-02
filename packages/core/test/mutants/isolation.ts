@@ -44,4 +44,11 @@ export default [
     replace: "Effect.provideContext(owner.services)",
     catcher: { test: tests, title },
   },
+  {
+    id: "plugin code sees the host's Providers",
+    file: "packages/core/src/own-services.ts",
+    find: "  PluginData,\n  Providers,\n  Sessions,\n  Transcript,\n);",
+    replace: "  PluginData,\n  Sessions,\n  Transcript,\n);",
+    catcher: { test: tests, title },
+  },
 ];

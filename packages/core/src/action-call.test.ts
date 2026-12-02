@@ -147,7 +147,7 @@ describe("action.call handlers", () => {
     }),
   );
 
-  it.effect("that fail or die count as Continue and are logged", () =>
+  it.effect("that fail, die or interrupt themselves count as Continue and are logged", () =>
     warnings((logs) =>
       withCount(
         () =>
@@ -156,11 +156,12 @@ describe("action.call handlers", () => {
               text: "git status",
               runs: 1,
             });
-            expect(logs).toStrictEqual(["Warn", "Warn"]);
+            expect(logs).toStrictEqual(["Warn", "Warn", "Warn"]);
           }),
         [
           handlers(A, [{ handler: () => Effect.fail("the review service is down") }]),
           handlers(B, [{ handler: () => Effect.die(new Error("the review plugin broke")) }]),
+          handlers(C, [{ handler: () => Effect.interrupt }]),
         ],
       ),
     ),

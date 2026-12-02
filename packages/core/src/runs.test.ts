@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Scheduler from "effect/Scheduler";
@@ -119,6 +120,16 @@ const settled = (entries: ReadonlyArray<Entry>) => {
   );
 };
 
+const withMillis = (real: Clock.Clock, currentTimeMillis: Effect.Effect<number>): Clock.Clock => ({
+  currentTimeMillisUnsafe: () => real.currentTimeMillisUnsafe(),
+  currentTimeMillis,
+  currentTimeNanosUnsafe: () => real.currentTimeNanosUnsafe(),
+  currentTimeNanos: real.currentTimeNanos,
+  monotonicTimeNanosUnsafe: () => real.monotonicTimeNanosUnsafe(),
+  monotonicTimeNanos: real.monotonicTimeNanos,
+  sleep: (duration) => real.sleep(duration),
+});
+
 const runStartsBetweenRunEnds = (entries: ReadonlyArray<Entry>) => {
   let open = false;
   for (const entry of entries) {
@@ -218,6 +229,74 @@ describe("Sessions.send", () => {
       ]);
     }),
   );
+
+  it.effect(
+    "interrupted at any step writes its input only with a run, so a retry of the input settles",
+    () =>
+      Effect.gen(function* () {
+        let returned = false;
+        for (let steps = 0; !returned; steps++) {
+          const { layer } = yield* conversation([reply(text("Yes."))]);
+          const stepping = Layer.provide(layer, Layer.succeed(Scheduler.MaxOpsBeforeYield, 1));
+          const entries = yield* Effect.gen(function* () {
+            yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            const sending = yield* Effect.forkChild(
+              Sessions.send(s1, input("N1", "Is the printer back?")),
+            );
+            yield* Effect.repeat(Effect.yieldNow, { times: steps });
+            yield* Fiber.interrupt(sending);
+            returned = Exit.isSuccess(yield* Fiber.await(sending));
+            yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+            return yield* transcriptOnce(s1, settled);
+          }).pipe(Effect.provide(stepping));
+          expect(linesOf(entries)).toStrictEqual([
+            "input Is the printer back?",
+            "run-start",
+            "Reply Yes.",
+            "run-end Done",
+          ]);
+        }
+      }),
+  );
+
+  it.effect("to one session goes through while a send to another session holds its lock", () =>
+    Effect.gen(function* () {
+      const s2 = sessionId("S2");
+      const { layer } = yield* conversation([reply(text("Yes.")), reply(text("Yes."))]);
+      const reached = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const real = yield* Clock.Clock;
+      const paused = withMillis(
+        real,
+        Deferred.succeed(reached, undefined).pipe(
+          Effect.andThen(Deferred.await(release)),
+          Effect.andThen(real.currentTimeMillis),
+        ),
+      );
+      const { first, second } = yield* Effect.gen(function* () {
+        yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+        yield* Sessions.create({ id: s2, cwd: "/work/S2" });
+        const holding = yield* Effect.forkChild(
+          Sessions.send(s1, input("N1", "Is the printer back?")).pipe(
+            Effect.provideService(Clock.Clock, paused),
+          ),
+        );
+        yield* Deferred.await(reached);
+        const other = yield* Effect.forkChild(Sessions.send(s2, input("M1", "And the scanner?")));
+        for (let polls = 0; polls < 100 && other.pollUnsafe() === undefined; polls++)
+          yield* Effect.yieldNow;
+        expect(other.pollUnsafe()).toBeDefined();
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(holding);
+        return {
+          first: yield* transcriptOnce(s1, settled),
+          second: yield* transcriptOnce(s2, settled),
+        };
+      }).pipe(Effect.provide(layer));
+      expect(linesOf(first).slice(0, 2)).toStrictEqual(["input Is the printer back?", "run-start"]);
+      expect(linesOf(second).slice(0, 2)).toStrictEqual(["input And the scanner?", "run-start"]);
+    }),
+  );
 });
 
 describe("a call in a Reply", () => {
@@ -266,6 +345,36 @@ describe("a call in a Reply", () => {
           "tools_whoami",
         ]);
       }),
+  );
+
+  it.effect("whose handler interrupts itself gets an interrupted result, and the run goes on", () =>
+    Effect.gen(function* () {
+      const Queue = Plugin.api("test/queue", {
+        actions: {
+          stop: Action.command({
+            description: "Stop the print queue.",
+            expose: "eager",
+            input: Schema.Struct({}),
+            output: Schema.Struct({}),
+          }),
+        },
+      });
+      const queue = Plugin.define(Queue, {
+        setup: () => Effect.succeed({ stop: { run: () => Effect.interrupt } }),
+      });
+      const { layer } = yield* conversation(
+        [reply(call("c1", "queue_stop", {})), reply(text("The queue stopped."))],
+        [queue],
+      );
+      expect(linesOf(yield* firstRun.pipe(Effect.provide(layer)))).toStrictEqual([
+        "input Is the printer back?",
+        "run-start",
+        "Reply c1:queue_stop",
+        "result c1 interrupted: queue_stop was interrupted",
+        "Reply The queue stopped.",
+        "run-end Done",
+      ]);
+    }),
   );
 });
 
@@ -385,8 +494,8 @@ describe("a run that stops on an error inside the loop", () => {
           expect(lines[4]).toBe("Reply c2:tools_whoami c3:tools_gauge c4:tools_whoami");
           expect(lines[5]).toMatch(/^result c2 \{"id":"c2"/u);
           expect(lines.slice(6, 8)).toStrictEqual([
-            "result c3 interrupted: the run ended before this call ran",
-            "result c4 interrupted: the run ended before this call ran",
+            "result c3 interrupted: the run ended before this call's result was written",
+            "result c4 interrupted: the run ended before this call's result was written",
           ]);
           expect(lines[8]).toMatch(/^run-end Failed: ./u);
           expect(lines).toHaveLength(9);
@@ -462,30 +571,30 @@ const shutdown = (
 describe("closing the core layer", () => {
   it.effect("interrupts a call still running and writes nothing for it", () =>
     Effect.gen(function* () {
-      expect(yield* shutdown((close) => Effect.andThen(close, Effect.never))).toStrictEqual([
-        "input Print a test page.",
-        "run-start",
-        "Reply c1:slow_print",
-      ]);
+      const stopped = yield* Deferred.make<void>();
+      expect(
+        yield* shutdown((close) =>
+          Effect.andThen(close, Effect.never).pipe(
+            Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+          ),
+        ),
+      ).toStrictEqual(["input Print a test page.", "run-start", "Reply c1:slow_print"]);
+      expect(yield* Deferred.isDone(stopped)).toBe(true);
     }),
   );
 
   it.effect("while a returned call's result is written still writes it, and nothing after it", () =>
     Effect.gen(function* () {
       let returned = false;
-      const tripwire = (close: Effect.Effect<void>, real: Clock.Clock): Clock.Clock => ({
-        currentTimeMillisUnsafe: () => real.currentTimeMillisUnsafe(),
-        currentTimeMillis: Effect.suspend(() => {
-          if (!returned) return real.currentTimeMillis;
-          returned = false;
-          return Effect.andThen(close, real.currentTimeMillis);
-        }),
-        currentTimeNanosUnsafe: () => real.currentTimeNanosUnsafe(),
-        currentTimeNanos: real.currentTimeNanos,
-        monotonicTimeNanosUnsafe: () => real.monotonicTimeNanosUnsafe(),
-        monotonicTimeNanos: real.monotonicTimeNanos,
-        sleep: (duration) => real.sleep(duration),
-      });
+      const tripwire = (close: Effect.Effect<void>, real: Clock.Clock): Clock.Clock =>
+        withMillis(
+          real,
+          Effect.suspend(() => {
+            if (!returned) return real.currentTimeMillis;
+            returned = false;
+            return Effect.andThen(close, real.currentTimeMillis);
+          }),
+        );
       expect(
         yield* shutdown(
           () =>

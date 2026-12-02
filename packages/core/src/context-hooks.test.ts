@@ -188,7 +188,7 @@ const initOnly = (init: ContextHook["init"]): ContextHook => ({
 
 describe("a context hook that fails", () => {
   it.effect(
-    "by failing, dying or running past the core's 10 seconds leaves the Context it was given, and is logged",
+    "by failing, dying, interrupting itself or running past the core's 10 seconds leaves the Context it was given, and is logged",
     () =>
       warnings((logs) =>
         Effect.gen(function* () {
@@ -197,6 +197,7 @@ describe("a context hook that fails", () => {
           const stuck = yield* Deferred.make<void>();
           const D = Plugin.api("test/d", {});
           const F = Plugin.api("test/f", {});
+          const I = Plugin.api("test/i", {});
           const T = Plugin.api("test/t", {});
           const plugins = [
             provider.plugin,
@@ -219,6 +220,12 @@ describe("a context hook that fails", () => {
                       ? Effect.fail("the image store is down")
                       : Effect.succeed(context),
                 }),
+            }),
+            Plugin.define(I, {
+              setup: () =>
+                Hooks.context(
+                  initOnly((context) => Effect.as(Effect.interrupt, withSystem(context, "i"))),
+                ),
             }),
             Plugin.define(T, {
               setup: () =>
@@ -247,6 +254,7 @@ describe("a context hook that fails", () => {
           expect(logs).toStrictEqual([
             "the context.init hook of test/d failed, so the Context keeps what it had before it",
             "the context.init hook of test/f failed, so the Context keeps what it had before it",
+            "the context.init hook of test/i failed, so the Context keeps what it had before it",
             "the context.init hook of test/t failed, so the Context keeps what it had before it",
             "the context.entry hook of test/f failed, so the Context keeps what it had before it",
           ]);
@@ -366,5 +374,65 @@ describe("Sessions.send inside a context hook", () => {
         expect(linesOf(inbox).slice(0, 1)).toStrictEqual(["input A note"]);
         expect(inbox.filter((entry) => entry.kind === "input")).toHaveLength(1);
       }),
+  );
+
+  it.effect("goes through from work the hook started once the hook has returned", () =>
+    Effect.gen(function* () {
+      const provider = yield* scripted();
+      yield* provider.answer(reply(text("Noted.")));
+      const go = yield* Deferred.make<void>();
+      const sent = yield* Deferred.make<void>();
+      const Later = Plugin.api("test/later", {
+        actions: {
+          later: Action.command({
+            description: "Send a note to the inbox once the printer is back.",
+            input: Schema.Struct({}),
+            output: Schema.Struct({}),
+          }),
+        },
+      });
+      const later = Plugin.define(Later, {
+        setup: () =>
+          Effect.succeed({
+            later: {
+              run: () =>
+                Effect.as(
+                  Effect.forkDetach(
+                    Deferred.await(go).pipe(
+                      Effect.andThen(Sessions.send(s2, input("M3", "The printer is back"))),
+                      Effect.exit,
+                      Effect.andThen(Deferred.succeed(sent, undefined)),
+                    ),
+                  ),
+                  {},
+                ),
+            },
+          }),
+      });
+      let started = false;
+      const starter = Plugin.define(A, {
+        requires: [Later],
+        setup: () =>
+          Hooks.context(
+            initOnly((context) => {
+              if (started) return Effect.succeed(context);
+              started = true;
+              return Effect.as(Actions.call(Later.actions.later, {}), context);
+            }),
+          ),
+      });
+      const inbox = yield* Effect.gen(function* () {
+        yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+        yield* Sessions.create({ id: s2, cwd: "/work/inbox" });
+        yield* Sessions.send(s1, input("N1", "Tell my inbox when the printer is back."));
+        yield* transcriptOnce(s1, runEnds(1));
+        yield* Deferred.succeed(go, undefined);
+        yield* Deferred.await(sent);
+        return yield* Transcript.read(s2);
+      }).pipe(
+        Effect.provide(probe({ plugins: [provider.plugin, models(model, s1), later, starter] })),
+      );
+      expect(linesOf(inbox).slice(0, 1)).toStrictEqual(["input The printer is back"]);
+    }),
   );
 });

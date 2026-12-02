@@ -36,34 +36,44 @@ export default [
   {
     id: "a failing context hook fails the load of the session",
     file: "packages/core/src/context-hooks.ts",
-    find: "    Effect.catch(keep),\n",
-    replace: "",
-    catcher: { test: hooks, title: "by failing, dying or running past" },
+    find: "      Effect.catchCause(keep),\n",
+    replace: `      Effect.catchCause((cause) =>
+        cause.reasons.some((reason) => reason._tag === "Fail")
+          ? Effect.failCause(cause)
+          : keep(cause),
+      ),
+`,
+    catcher: { test: hooks, title: "by failing, dying, interrupting itself or running past" },
   },
   {
     id: "a context hook that dies fails the load of the session",
     file: "packages/core/src/context-hooks.ts",
-    find: "    Effect.catchDefect(keep),\n",
-    replace: "",
-    catcher: { test: hooks, title: "by failing, dying or running past" },
+    find: "      Effect.catchCause(keep),\n",
+    replace: `      Effect.catchCause((cause) =>
+        cause.reasons.some((reason) => reason._tag === "Die")
+          ? Effect.failCause(cause)
+          : keep(cause),
+      ),
+`,
+    catcher: { test: hooks, title: "by failing, dying, interrupting itself or running past" },
   },
   {
     id: "a context hook's failure is not logged",
     file: "packages/core/src/context-hooks.ts",
-    find: "    Effect.logWarning(\n      `the context.${step} hook",
-    replace: "    Effect.logDebug(\n      `the context.${step} hook",
-    catcher: { test: hooks, title: "by failing, dying or running past" },
+    find: "      Effect.logWarning(\n        `the context.${step} hook",
+    replace: "      Effect.logDebug(\n        `the context.${step} hook",
+    catcher: { test: hooks, title: "by failing, dying, interrupting itself or running past" },
   },
   {
     id: "a context hook runs without a timeout",
     file: "packages/core/src/context-hooks.ts",
-    find: `    Effect.timeoutOrElse({
-      duration: timeout,
-      orElse: () => Effect.fail(\`it ran longer than \${Duration.format(timeout)}\`),
-    }),
+    find: `      Effect.timeoutOrElse({
+        duration: timeout,
+        orElse: () => Effect.fail(\`it ran longer than \${Duration.format(timeout)}\`),
+      }),
 `,
     replace: "",
-    catcher: { test: hooks, title: "by failing, dying or running past" },
+    catcher: { test: hooks, title: "by failing, dying, interrupting itself or running past" },
   },
   {
     id: "a context hook's declared timeout is ignored",
@@ -75,7 +85,7 @@ export default [
   {
     id: "a context hook may send",
     file: "packages/core/src/context-hooks.ts",
-    find: "    Effect.provideService(InContextHook, true),\n",
+    find: "      Effect.provideService(InContextHook, marker),\n",
     replace: "",
     catcher: { test: hooks, title: "dies, also through an action the hook calls" },
   },
@@ -89,7 +99,7 @@ export default [
   {
     id: "Sessions.send inside a context hook is allowed",
     file: "packages/core/src/sessions.ts",
-    find: "          if (yield* InContextHook)\n",
+    find: "          if ((yield* InContextHook).running)\n",
     replace: "          if (false)\n",
     catcher: { test: hooks, title: "dies, also through an action the hook calls" },
   },
@@ -227,5 +237,27 @@ export default [
     find: "Effect.try(() => render(decoded)).pipe(",
     replace: "Effect.sync(() => render(decoded)).pipe(",
     catcher: { test: conversion, title: "turns inputs into user messages" },
+  },
+  {
+    id: "a context hook that interrupts itself fails the load of the session",
+    file: "packages/core/src/context-hooks.ts",
+    find: "      Effect.catchCause(keep),\n",
+    replace: `      Effect.catchCause((cause) =>
+        cause.reasons.some((reason) => reason._tag === "Interrupt")
+          ? Effect.failCause(cause)
+          : keep(cause),
+      ),
+`,
+    catcher: { test: hooks, title: "by failing, dying, interrupting itself or running past" },
+  },
+  {
+    id: "a context hook's mark outlives the hook",
+    file: "packages/core/src/context-hooks.ts",
+    find: "      Effect.ensuring(Effect.sync(() => (marker.running = false))),\n",
+    replace: "",
+    catcher: {
+      test: hooks,
+      title: "goes through from work the hook started once the hook has returned",
+    },
   },
 ];

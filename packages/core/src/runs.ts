@@ -1,7 +1,6 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as FiberSet from "effect/FiberSet";
-import * as Semaphore from "effect/Semaphore";
 import type { Caller, Context, ModelRef, RunEnd, Seq, SessionId } from "@pico/plugin-api";
 import type { ActionsState } from "./actions.ts";
 import { callsOf } from "./core-apply.ts";
@@ -14,6 +13,7 @@ import { retryOf } from "./retry.ts";
 import { hasWaitingInput, unansweredCalls } from "./run-entries.ts";
 import type { Input } from "./rows.ts";
 import { contextBuilder } from "./session-context.ts";
+import { sessionLocks } from "./session-locks.ts";
 import type { Store } from "./store.ts";
 
 const failed = (error: string): RunEnd => ({ _tag: "Failed", error });
@@ -27,18 +27,11 @@ const changed = (sent: Context, applied: Context): boolean =>
   sent.actions !== applied.actions ||
   sent.messages !== applied.messages;
 
-const unlessInterrupted =
-  <A>(handle: (cause: Cause.Cause<unknown>) => Effect.Effect<A>) =>
-  <E>(effect: Effect.Effect<A, E>): Effect.Effect<A> =>
-    Effect.catchCause(effect, (cause) =>
-      Cause.hasInterruptsOnly(cause) ? Effect.interrupt : handle(cause),
-    );
-
 export const runs = (store: Store["Service"], state: Pick<ActionsState, "registry" | "startup">) =>
   Effect.gen(function* () {
     const core = yield* Effect.context<never>();
     const fibers = yield* FiberSet.make<void>();
-    const lock = yield* Semaphore.make(1);
+    const locked = sessionLocks();
     const running = new Set<SessionId>();
     const prepared = yield* Effect.cached(
       Effect.map(state.startup.started, (started) => ({
@@ -100,9 +93,10 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
           yield* store.append(session, "action-result", {
             _tag: "Direct",
             call,
-            outcome: failure("interrupted", "the run ended before this call ran"),
+            outcome: failure("interrupted", "the run ended before this call's result was written"),
           });
-        return yield* lock.withPermit(
+        return yield* locked(
+          session,
           Effect.gen(function* () {
             yield* store.append(session, "run-end", runEnd);
             if (hasWaitingInput(runStart, yield* store.read(session, { after: runStart })))
@@ -118,7 +112,7 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
         let runStart: Seq | undefined = first;
         while (runStart !== undefined) {
           const runEnd = yield* run(session).pipe(
-            unlessInterrupted((cause) =>
+            Effect.catchCause((cause) =>
               Effect.logError("the run stopped on an error", cause).pipe(
                 Effect.as(
                   failed(
@@ -133,7 +127,7 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
           runStart = yield* end(session, runStart, runEnd);
         }
       }).pipe(
-        unlessInterrupted((cause) =>
+        Effect.catchCause((cause) =>
           Effect.logError(
             "the run could not end, so this session starts no run until pico restarts",
             cause,
@@ -143,20 +137,23 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
       );
 
     const send = (session: SessionId, input: Input) =>
-      lock.withPermit(
-        Effect.gen(function* () {
-          const sent = yield* store.send(session, input);
-          if (sent.duplicate || running.has(session)) return sent.seq;
-          const runStart = yield* store.append(session, "run-start", {});
-          running.add(session);
-          yield* FiberSet.run(fibers, { startImmediately: false })(
-            Effect.updateContext<void, never, never, never>(
-              runsOf(session, runStart.seq),
-              () => core,
-            ),
-          );
-          return sent.seq;
-        }),
+      locked(
+        session,
+        Effect.uninterruptible(
+          Effect.gen(function* () {
+            const sent = yield* store.send(session, input);
+            if (sent.duplicate || running.has(session)) return sent.seq;
+            const runStart = yield* store.append(session, "run-start", {});
+            running.add(session);
+            yield* FiberSet.run(fibers, { startImmediately: false })(
+              Effect.updateContext<void, never, never, never>(
+                runsOf(session, runStart.seq),
+                () => core,
+              ),
+            );
+            return sent.seq;
+          }),
+        ),
       );
 
     return { send };

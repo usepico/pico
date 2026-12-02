@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as EffectContext from "effect/Context";
 import * as Effect from "effect/Effect";
 import {
@@ -56,16 +57,21 @@ export const callProvider = (
 ): Effect.Effect<ProviderResult> =>
   Effect.suspend(() => registration.provider.call(context)).pipe(
     withOwnServices(registration.services),
-    Effect.catchDefect((defect) =>
-      Effect.logError(`the provider ${registration.name} died`, defect).pipe(
+    Effect.catchCause((cause) => {
+      const defect = Cause.squash(cause);
+      return Effect.logError(`the provider ${registration.name} returned no result`, cause).pipe(
         Effect.annotateLogs({ plugin: registration.owner }),
         Effect.as({
           _tag: "Error",
           error: {
             _tag: "Rejected",
-            message: defect instanceof Error ? defect.message : String(defect),
+            message: Cause.hasInterruptsOnly(cause)
+              ? `the provider ${registration.name} was interrupted`
+              : defect instanceof Error
+                ? defect.message
+                : String(defect),
           },
         } satisfies ProviderResult),
-      ),
-    ),
+      );
+    }),
   );

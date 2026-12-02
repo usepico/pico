@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import type * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -78,9 +79,12 @@ const execute = (
       SchemaError: (error) =>
         logged(call, entry, error, `${call.action} returned output its schema rejects`),
     }),
-    Effect.catchDefect((defect) =>
-      logged(call, entry, defect, defect instanceof Error ? defect.message : String(defect)),
-    ),
+    Effect.catchCause((cause) => {
+      if (Cause.hasInterruptsOnly(cause))
+        return Effect.succeed(failure("interrupted", `${call.action} was interrupted`));
+      const defect = Cause.squash(cause);
+      return logged(call, entry, cause, defect instanceof Error ? defect.message : String(defect));
+    }),
     Effect.provideService(CallChain, link),
   );
 

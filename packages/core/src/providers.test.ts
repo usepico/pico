@@ -116,7 +116,34 @@ describe("a provider", () => {
           seen: entries[1]?.seq,
           error: { _tag: "Rejected", message: "socket hang up" },
         });
-        expect(logs).toStrictEqual(["the provider scripted died"]);
+        expect(logs).toStrictEqual(["the provider scripted returned no result"]);
+      }),
+    ),
+  );
+
+  it.effect("that interrupts itself gives an Error Rejected entry, and a log", () =>
+    errorLogs((logs) =>
+      Effect.gen(function* () {
+        const provider = yield* scripted();
+        yield* provider.answer(Effect.interrupt, reply(text("Yes.")));
+        const { entries, next } = yield* Effect.gen(function* () {
+          const entries = yield* firstRun;
+          yield* Sessions.send(s1, input("N2", "And now?"));
+          return { entries, next: yield* transcriptOnce(s1, runEnds(2)) };
+        }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models()] })));
+        expect(linesOf(entries)).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "Error Rejected",
+          "run-end Failed: the provider scripted was interrupted",
+        ]);
+        expect(linesOf(next).slice(4)).toStrictEqual([
+          "input And now?",
+          "run-start",
+          "Reply Yes.",
+          "run-end Done",
+        ]);
+        expect(logs).toStrictEqual(["the provider scripted returned no result"]);
       }),
     ),
   );

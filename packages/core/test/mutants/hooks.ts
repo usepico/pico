@@ -31,15 +31,31 @@ export default [
   {
     id: "a failing handler fails the call",
     file: "packages/core/src/action-call.ts",
-    find: "    Effect.catch(skip),\n",
-    replace: "    Effect.catch((error) => Effect.succeed(Decision.block(String(error)))),\n",
+    find: "    Effect.catchCause(skip),\n",
+    replace: `    Effect.catchCause((cause) =>
+      cause.reasons.some((reason) => reason._tag === "Fail") ? Effect.failCause(cause) : skip(cause),
+    ),
+`,
     catcher: { test: hooks, title: "count as Continue and are logged" },
   },
   {
     id: "a handler that dies fails the call",
     file: "packages/core/src/action-call.ts",
-    find: "    Effect.catchDefect(skip),\n",
-    replace: "",
+    find: "    Effect.catchCause(skip),\n",
+    replace: `    Effect.catchCause((cause) =>
+      cause.reasons.some((reason) => reason._tag === "Die") ? Effect.failCause(cause) : skip(cause),
+    ),
+`,
+    catcher: { test: hooks, title: "count as Continue and are logged" },
+  },
+  {
+    id: "a handler that interrupts itself interrupts the call",
+    file: "packages/core/src/action-call.ts",
+    find: "    Effect.catchCause(skip),\n",
+    replace: `    Effect.catchCause((cause) =>
+      cause.reasons.some((reason) => reason._tag === "Interrupt") ? Effect.failCause(cause) : skip(cause),
+    ),
+`,
     catcher: { test: hooks, title: "count as Continue and are logged" },
   },
   {

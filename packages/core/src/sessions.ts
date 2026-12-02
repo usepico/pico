@@ -17,13 +17,13 @@ export const sessionsFor = (
         store.createSession(session).pipe(Effect.catchTag("SqlError", Effect.die)),
       send: (session, input) =>
         Effect.gen(function* () {
-          if (yield* InContextHook)
+          if ((yield* InContextHook).running)
             return yield* Effect.die(
               `${from} sent an input from inside a context hook; a context hook cannot append to pico.db, so send it outside the hook`,
             );
           return yield* runs.send(session, { ...input, from });
         }).pipe(Effect.catchTag(["SqlError", "SchemaError"], Effect.die)),
-      interrupt: () => Effect.die("Sessions.interrupt arrives with the loop PR"),
+      interrupt: () => Effect.die("Sessions.interrupt arrives with the recovery PR"),
       delete: (session) => Effect.orDie(store.deleteSession(session)),
       exists: (session) => Effect.orDie(store.sessionExists(session)),
       cached: Effect.die("Sessions.cached arrives with the CachedSession PR"),

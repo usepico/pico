@@ -95,8 +95,10 @@ export default [
   {
     id: "an error inside the loop leaves the run without a run-end",
     file: "packages/core/src/runs.ts",
-    find: "Cause.hasInterruptsOnly(cause) ? Effect.interrupt : handle(cause),",
-    replace: "Effect.failCause(cause),",
+    find: `            Effect.catchCause((cause) =>
+              Effect.logError("the run stopped on an error", cause)`,
+    replace: `            Effect.tapCause((cause) =>
+              Effect.logError("the run stopped on an error", cause)`,
     catcher: { test: runs, title: "ends Failed when the provider's result does not encode" },
   },
   {
@@ -109,27 +111,29 @@ export default [
   {
     id: "a duplicate input starts a run",
     file: "packages/core/src/runs.ts",
-    find: "          if (sent.duplicate || running.has(session)) return sent.seq;",
-    replace: "          if (running.has(session)) return sent.seq;",
+    find: "if (sent.duplicate || running.has(session)) return sent.seq;",
+    replace: "if (running.has(session)) return sent.seq;",
     catcher: { test: runs, title: "returns its first seq and starts no run" },
   },
   {
     id: "two sends at once start two runs",
     file: "packages/core/src/runs.ts",
     find: `    const send = (session: SessionId, input: Input) =>
-      lock.withPermit(`,
+      locked(
+        session,`,
     replace: `    const send = (session: SessionId, input: Input) =>
-      (<A, E>(effect: Effect.Effect<A, E>) => effect)(`,
+      (<A, E>(_: SessionId, effect: Effect.Effect<A, E>) => effect)(
+        session,`,
     catcher: { test: runs, title: "wakes one run for two inputs sent at once" },
   },
   {
     id: "a run fiber keeps its sender's services",
     file: "packages/core/src/runs.ts",
-    find: `            Effect.updateContext<void, never, never, never>(
-              runsOf(session, runStart.seq),
-              () => core,
-            ),`,
-    replace: "            runsOf(session, runStart.seq),",
+    find: `              Effect.updateContext<void, never, never, never>(
+                runsOf(session, runStart.seq),
+                () => core,
+              ),`,
+    replace: "              runsOf(session, runStart.seq),",
     catcher: { test: runs, title: "starts a call chain of its own" },
   },
   {
@@ -255,8 +259,9 @@ export default [
   {
     id: "a provider that dies stops the run",
     file: "packages/core/src/providers.ts",
-    find: "    Effect.catchDefect((defect) =>\n",
-    replace: '    Effect.catchTag("Nothing", (defect: unknown) =>\n',
+    find: "      const defect = Cause.squash(cause);\n      return Effect.logError(",
+    replace:
+      "      if (Cause.hasDies(cause)) return Effect.failCause(cause);\n      const defect = Cause.squash(cause);\n      return Effect.logError(",
 
     catcher: { test: providers, title: "that dies gives an Error Rejected entry" },
   },
@@ -309,5 +314,69 @@ export default [
     find: '  "run-end": cases["run-end"].fields.data,',
     replace: '  "run-end": cases["model-result"].fields.data,',
     catcher: { test: providers, title: "ends Failed with no model selected" },
+  },
+  {
+    id: "a provider that interrupts itself stops the run",
+    file: "packages/core/src/providers.ts",
+    find: "      const defect = Cause.squash(cause);\n      return Effect.logError(",
+    replace:
+      "      if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);\n      const defect = Cause.squash(cause);\n      return Effect.logError(",
+    catcher: { test: providers, title: "that interrupts itself gives an Error Rejected entry" },
+  },
+  {
+    id: "an interrupted provider's Error carries no message of its own",
+    file: "packages/core/src/providers.ts",
+    find: "            message: Cause.hasInterruptsOnly(cause)\n",
+    replace: "            message: false\n",
+    catcher: { test: providers, title: "that interrupts itself gives an Error Rejected entry" },
+  },
+  {
+    id: "a model-called handler that interrupts itself stops the run",
+    file: "packages/core/src/invoke.ts",
+    find: `      if (Cause.hasInterruptsOnly(cause))
+        return Effect.succeed(failure("interrupted", \`\${call.action} was interrupted\`));`,
+    replace: "      if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);",
+    catcher: { test: runs, title: "whose handler interrupts itself gets an interrupted result" },
+  },
+  {
+    id: "an interrupted send can leave its input without a run",
+    file: "packages/core/src/runs.ts",
+    find: "        Effect.uninterruptible(\n          Effect.gen(function* () {\n            const sent",
+    replace:
+      "        Effect.interruptible(\n          Effect.gen(function* () {\n            const sent",
+    catcher: { test: runs, title: "interrupted at any step writes its input only with a run" },
+  },
+  {
+    id: "an interrupt can land between an input and its run-start",
+    file: "packages/core/src/runs.ts",
+    find: "            if (sent.duplicate || running.has(session)) return sent.seq;\n",
+    replace:
+      "            yield* Effect.interruptible(Effect.void);\n            if (sent.duplicate || running.has(session)) return sent.seq;\n",
+    catcher: { test: runs, title: "interrupted at any step writes its input only with a run" },
+  },
+  {
+    id: "an interrupt can land between a run-start and its run",
+    file: "packages/core/src/runs.ts",
+    find: '            const runStart = yield* store.append(session, "run-start", {});\n',
+    replace:
+      '            const runStart = yield* store.append(session, "run-start", {});\n            yield* Effect.interruptible(Effect.void);\n',
+    catcher: { test: runs, title: "interrupted at any step writes its input only with a run" },
+  },
+  {
+    id: "every session shares one lock",
+    file: "packages/core/src/session-locks.ts",
+    find: "held.get(session) ??",
+    replace: "held.values().next().value ??",
+    catcher: {
+      test: runs,
+      title: "to one session goes through while a send to another session holds",
+    },
+  },
+  {
+    id: "a run fiber outlives the core layer",
+    file: "packages/core/src/runs.ts",
+    find: "            yield* FiberSet.run(fibers, { startImmediately: false })(",
+    replace: "            yield* Effect.forkDetach({ startImmediately: false })(",
+    catcher: { test: runs, title: "interrupts a call still running and writes nothing for it" },
   },
 ];

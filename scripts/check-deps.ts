@@ -177,7 +177,6 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
             },
       );
     }
-    if (own === undefined && !isTest) continue;
     for (const reach of reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))) {
       const layerWhy =
         own !== undefined && !(testCode && reach.specifier === testingEntry)

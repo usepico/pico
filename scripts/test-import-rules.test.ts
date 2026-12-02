@@ -153,6 +153,31 @@ describe("test imports", () => {
     ]);
   });
 
+  it("fails production code anywhere that reaches the testing entry by name or a file under src/testing/ by path", () => {
+    expect(
+      check({
+        ...core,
+        "packages/plugin-api/package.json": {
+          name: "@pico/plugin-api",
+          exports: { ".": "./src/index.ts", "./testing": "./src/testing/index.ts" },
+        },
+        "packages/plugin-api/src/entry.ts": "export {};\n",
+        "packages/plugin-api/src/testing/index.ts": 'export { S1 } from "./s1.ts";\n',
+        "packages/plugin-api/src/testing/s1.ts": 'import "../entry.ts";\nexport const S1 = {};\n',
+        "packages/plugin-api/src/feature.ts":
+          'import "./testing/index.ts";\nimport "./testing/s1.ts";\nimport "./entry.ts";\n',
+        "scripts/report.ts":
+          'import "@pico/plugin-api/testing";\nimport "../packages/plugin-api/src/testing/s1.ts";\n',
+        "scripts/report.test.ts": 'import "./report.ts";\n',
+      }),
+    ).toEqual([
+      testImport("packages/plugin-api/src/feature.ts", 1, "./testing/index.ts"),
+      testImport("packages/plugin-api/src/feature.ts", 2, "./testing/s1.ts"),
+      testImport("scripts/report.ts", 1, "@pico/plugin-api/testing"),
+      testImport("scripts/report.ts", 2, "../packages/plugin-api/src/testing/s1.ts"),
+    ]);
+  });
+
   it("lets a package import itself by its package.json name, and still fails another app importing it", () => {
     expect(
       check({

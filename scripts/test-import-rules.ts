@@ -22,6 +22,8 @@ const inside = (path: string, dir: string): boolean => path.startsWith(dir + "/"
 const underTest = (path: string, pkg: Owned | undefined): boolean =>
   pkg !== undefined && inside(path, `${pkg.root}/test`);
 
+const testingDir = (pkg: Owned): string => `${pkg.root}/src/testing`;
+
 export const isHelper = (path: string, pkg: Owned | undefined): boolean =>
   underTest(path, pkg) && sourceFile.test(path) && !testFile.test(path);
 
@@ -74,7 +76,14 @@ export const packageCodeProblem = <P extends Owned>(
     return `only test code imports ${testingEntry} (${testImportRule})`;
   if (!specifier.startsWith(".")) return undefined;
   const resolved = packages.resolveRelative(file, specifier);
-  if (underTest(resolved, packages.packageOfPath(resolved)))
+  const target = packages.packageOfPath(resolved);
+  if (underTest(resolved, target))
     return `${resolved} is under a package's test/ (${testImportRule})`;
+  if (
+    target !== undefined &&
+    inside(resolved, testingDir(target)) &&
+    !inside(file, testingDir(target))
+  )
+    return `${resolved} is under ${testingDir(target)}/, which only test code imports (${testImportRule})`;
   return undefined;
 };

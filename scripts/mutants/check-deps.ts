@@ -131,10 +131,8 @@ export default [
   {
     id: "package code may import a helper",
     file: "scripts/test-import-rules.ts",
-    find: `  if (underTest(resolved, packages.packageOfPath(resolved)))
-`,
-    replace: `  if (false)
-`,
+    find: "  if (underTest(resolved, target))\n",
+    replace: "  if (false)\n",
     catcher: {
       test: "scripts/test-import-rules.test.ts",
       title: "fails package code that imports a helper",
@@ -191,10 +189,8 @@ export default [
   {
     id: "package code may import a file under test/ that is not a helper",
     file: "scripts/test-import-rules.ts",
-    find: `  if (underTest(resolved, packages.packageOfPath(resolved)))
-`,
-    replace: `  if (isHelper(resolved, packages.packageOfPath(resolved)))
-`,
+    find: "  if (underTest(resolved, target))\n",
+    replace: "  if (isHelper(resolved, target))\n",
     catcher: {
       test: "scripts/test-import-rules.test.ts",
       title: "fails package code that imports any file under a package's test/",
@@ -218,6 +214,36 @@ export default [
     catcher: {
       test: "scripts/test-import-rules.test.ts",
       title: "lets an app's test import @pico/plugin-api/testing, which the app's code may not",
+    },
+  },
+  {
+    id: "test-import rule: scripts' own code goes unchecked",
+    file: "scripts/check-deps.ts",
+    find: "    for (const reach of reaches(",
+    replace: "    if (own === undefined && !isTest) continue;\n    for (const reach of reaches(",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails production code anywhere that reaches the testing entry",
+    },
+  },
+  {
+    id: "test-import rule: package code may import a file under src/testing/",
+    file: "scripts/test-import-rules.ts",
+    find: "inside(resolved, testingDir(target)) &&",
+    replace: "false &&",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails production code anywhere that reaches the testing entry",
+    },
+  },
+  {
+    id: "test-import rule: files under src/testing/ may not import each other",
+    file: "scripts/test-import-rules.ts",
+    find: "!inside(file, testingDir(target))",
+    replace: "true",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails production code anywhere that reaches the testing entry",
     },
   },
 ];

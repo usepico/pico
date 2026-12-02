@@ -1,4 +1,6 @@
 const runs = "packages/core/src/runs.test.ts";
+const sessionsSend = "packages/core/src/sessions-send.test.ts";
+const replyCalls = "packages/core/src/reply-calls.test.ts";
 const retry = "packages/core/src/retry.test.ts";
 const providers = "packages/core/src/providers.test.ts";
 const conversion = "packages/core/src/core-apply.test.ts";
@@ -30,7 +32,7 @@ export default [
     file: "packages/core/src/runs.ts",
     find: 'const by: Caller = { _tag: "Model", reply: entry.seq, seen: sent.lastSeq };',
     replace: 'const by: Caller = { _tag: "Model", reply: entry.seq, seen: entry.seq };',
-    catcher: { test: runs, title: "runs with by and root Model" },
+    catcher: { test: replyCalls, title: "runs with by and root Model" },
   },
   {
     id: "changed compares the whole Context",
@@ -88,7 +90,7 @@ export default [
     find: "            if (hasWaitingInput(runStart, yield* store.read(session, { after: runStart })))",
     replace: "            if (false)",
     catcher: {
-      test: runs,
+      test: sessionsSend,
       title: "starts the next run for an input that arrives while a run ends",
     },
   },
@@ -113,7 +115,7 @@ export default [
     file: "packages/core/src/runs.ts",
     find: "if (sent.duplicate || running.has(session)) return sent.seq;",
     replace: "if (running.has(session)) return sent.seq;",
-    catcher: { test: runs, title: "returns its first seq and starts no run" },
+    catcher: { test: sessionsSend, title: "returns its first seq and starts no run" },
   },
   {
     id: "two sends at once start two runs",
@@ -124,7 +126,7 @@ export default [
     replace: `    const send = (session: SessionId, input: Input) =>
       (<A, E>(_: SessionId, effect: Effect.Effect<A, E>) => effect)(
         session,`,
-    catcher: { test: runs, title: "wakes one run for two inputs sent at once" },
+    catcher: { test: sessionsSend, title: "wakes one run for two inputs sent at once" },
   },
   {
     id: "a run fiber keeps its sender's services",
@@ -218,7 +220,7 @@ export default [
     file: "packages/core/src/named-call.ts",
     find: "    if (!offered.some((spec) => spec.name === part.action))\n",
     replace: "    if (false)\n",
-    catcher: { test: runs, title: "gets invalid when it names an unknown action" },
+    catcher: { test: replyCalls, title: "gets invalid when it names an unknown action" },
   },
   {
     id: "a model call's root is the plugin that defines the action",
@@ -226,14 +228,14 @@ export default [
     find: "const call: Call = { id: part.id, action: part.action, session, by, root: by };",
     replace:
       'const call: Call = { id: part.id, action: part.action, session, by, root: { _tag: "Plugin", id: entry.action.plugin } };',
-    catcher: { test: runs, title: "runs with by and root Model" },
+    catcher: { test: replyCalls, title: "runs with by and root Model" },
   },
   {
     id: "a model call skips the action.call handlers",
     file: "packages/core/src/named-call.ts",
     find: "invoke(entry, actionCall, { call, link, input: part.input, options: undefined }),",
     replace: "invoke(entry, [], { call, link, input: part.input, options: undefined }),",
-    catcher: { test: runs, title: "is decided by them, and they see root Model" },
+    catcher: { test: replyCalls, title: "is decided by them, and they see root Model" },
   },
   {
     id: "two plugins may register one provider name",
@@ -284,7 +286,7 @@ export default [
     file: "packages/core/src/call-chain.ts",
     find: "    depth: 1,\n    parent: undefined,",
     replace: "    depth: 17,\n    parent: undefined,",
-    catcher: { test: runs, title: "runs with by and root Model" },
+    catcher: { test: replyCalls, title: "runs with by and root Model" },
   },
   {
     id: "a handler can reach Providers",
@@ -336,7 +338,10 @@ export default [
     find: `      if (Cause.hasInterruptsOnly(cause))
         return Effect.succeed(failure("interrupted", \`\${call.action} was interrupted\`));`,
     replace: "      if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);",
-    catcher: { test: runs, title: "whose handler interrupts itself gets an interrupted result" },
+    catcher: {
+      test: replyCalls,
+      title: "whose handler interrupts itself gets an interrupted result",
+    },
   },
   {
     id: "an interrupted send can leave its input without a run",
@@ -344,7 +349,10 @@ export default [
     find: "        Effect.uninterruptible(\n          Effect.gen(function* () {\n            const sent",
     replace:
       "        Effect.interruptible(\n          Effect.gen(function* () {\n            const sent",
-    catcher: { test: runs, title: "interrupted at any step writes its input only with a run" },
+    catcher: {
+      test: sessionsSend,
+      title: "interrupted at any step writes its input only with a run",
+    },
   },
   {
     id: "an interrupt can land between an input and its run-start",
@@ -352,7 +360,10 @@ export default [
     find: "            if (sent.duplicate || running.has(session)) return sent.seq;\n",
     replace:
       "            yield* Effect.interruptible(Effect.void);\n            if (sent.duplicate || running.has(session)) return sent.seq;\n",
-    catcher: { test: runs, title: "interrupted at any step writes its input only with a run" },
+    catcher: {
+      test: sessionsSend,
+      title: "interrupted at any step writes its input only with a run",
+    },
   },
   {
     id: "an interrupt can land between a run-start and its run",
@@ -360,7 +371,10 @@ export default [
     find: '            const runStart = yield* store.append(session, "run-start", {});\n',
     replace:
       '            const runStart = yield* store.append(session, "run-start", {});\n            yield* Effect.interruptible(Effect.void);\n',
-    catcher: { test: runs, title: "interrupted at any step writes its input only with a run" },
+    catcher: {
+      test: sessionsSend,
+      title: "interrupted at any step writes its input only with a run",
+    },
   },
   {
     id: "every session shares one lock",
@@ -368,7 +382,7 @@ export default [
     find: "held.get(session) ??",
     replace: "held.values().next().value ??",
     catcher: {
-      test: runs,
+      test: sessionsSend,
       title: "to one session goes through while a send to another session holds",
     },
   },

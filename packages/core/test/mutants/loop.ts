@@ -130,7 +130,7 @@ export default [
               () => core,
             ),`,
     replace: "            runsOf(session, runStart.seq),",
-    catcher: { test: runs, title: "while a returned call's result is written still writes it" },
+    catcher: { test: runs, title: "starts a call chain of its own" },
   },
   {
     id: "end fills the calls of the first Reply",
@@ -172,7 +172,7 @@ export default [
     file: "packages/core/src/retry.ts",
     find: 'if (changed) return stalls >= stallCap ? stalled : { _tag: "Now" };',
     replace: 'if (changed) return { _tag: "Now" };',
-    catcher: { test: retry, title: "retries at once with the changed Context" },
+    catcher: { test: retry, title: "still stops at the stall cap" },
   },
   {
     id: "a changed non-Transient Error ends the run",
@@ -229,7 +229,7 @@ export default [
     file: "packages/core/src/named-call.ts",
     find: "invoke(entry, actionCall, { call, link, input: part.input, options: undefined }),",
     replace: "invoke(entry, [], { call, link, input: part.input, options: undefined }),",
-    catcher: { test: runs, title: "gets invalid when it names an unknown action" },
+    catcher: { test: runs, title: "is decided by them, and they see root Model" },
   },
   {
     id: "two plugins may register one provider name",
@@ -273,5 +273,41 @@ export default [
     find: 'hook: Schema.Literals(["action.call", "context"]),',
     replace: 'hook: Schema.Literal("action.call"),',
     catcher: { typecheck: "packages/core" },
+  },
+  {
+    id: "a model call starts deeper than the chain allows",
+    file: "packages/core/src/call-chain.ts",
+    find: "    depth: 1,\n    parent: undefined,",
+    replace: "    depth: 17,\n    parent: undefined,",
+    catcher: { test: runs, title: "runs with by and root Model" },
+  },
+  {
+    id: "a handler can reach Providers",
+    file: "packages/core/src/load.ts",
+    find: "        sessionsFor(store, plugin.id, runs),\n",
+    replace:
+      "        sessionsFor(store, plugin.id, runs),\n        providersFor(plugin.id, startup.register.provider, () => services),\n",
+    catcher: { test: providers, title: "has no Providers service" },
+  },
+  {
+    id: "setup cannot reach Providers at runtime",
+    file: "packages/core/src/load.ts",
+    find: "        providersFor(plugin.id, startup.register.provider, () => services),\n",
+    replace: "",
+    catcher: { test: providers, title: "gets the model calls whose Context names it" },
+  },
+  {
+    id: "an action handler has no render",
+    file: "packages/core/src/plugin.ts",
+    find: "  readonly render?: (output: unknown) => string;\n",
+    replace: "",
+    catcher: { typecheck: "packages/core" },
+  },
+  {
+    id: "a run-end is written with the run-start schema",
+    file: "packages/core/src/rows.ts",
+    find: '  "run-end": cases["run-end"].fields.data,',
+    replace: '  "run-end": cases["run-start"].fields.data,',
+    catcher: { test: providers, title: "ends Failed with no model selected" },
   },
 ];

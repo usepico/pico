@@ -8,14 +8,24 @@ import * as Logger from "effect/Logger";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { Action, type Entry, Hooks, Plugin, Sessions, Transcript } from "@pico/plugin-api";
+import {
+  Action,
+  Actions,
+  Decision,
+  type Entry,
+  Hooks,
+  Plugin,
+  Sessions,
+  Transcript,
+} from "@pico/plugin-api";
 import { input, sessionId, tempFile } from "../test/fixtures.ts";
-import { Echo, echo } from "../test/plugins.ts";
+import { type CallView, Echo, echo, Seen, seen } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 import {
   call,
   type Answer,
   linesOf,
+  model,
   models,
   reply,
   runEnds,
@@ -259,6 +269,89 @@ describe("a call in a Reply", () => {
   );
 });
 
+describe("a call in a Reply, under action.call handlers", () => {
+  it.effect("is decided by them, and they see root Model", () =>
+    Effect.gen(function* () {
+      const Guard = Plugin.api("test/guard", {});
+      const guard = Plugin.define(Guard, {
+        setup: () =>
+          Hooks.actionCall.on({ _tag: "Eq", target: "/root/_tag", is: "Model" }, () =>
+            Effect.succeed(Decision.block("models may not ask who they are")),
+          ),
+      });
+      const { layer } = yield* conversation(
+        [reply(call("c1", "tools_whoami", {})), reply(text("Done."))],
+        [tools, guard],
+      );
+      const entries = yield* firstRun.pipe(Effect.provide(layer));
+      expect(linesOf(entries)[3]).toBe("result c1 denied: models may not ask who they are");
+    }),
+  );
+});
+
+describe("a run woken from inside a call", () => {
+  it.effect("starts a call chain of its own, apart from the call that woke it", () =>
+    Effect.gen(function* () {
+      const s2 = sessionId("S2");
+      const views: Array<CallView> = [];
+      const hookRan = yield* Deferred.make<void>();
+      const Waker = Plugin.api("test/waker", {
+        actions: {
+          wake: Action.command({
+            description: "Wake the other session.",
+            expose: "eager",
+            input: Schema.Struct({}),
+            output: Schema.Struct({}),
+          }),
+        },
+      });
+      const waker = Plugin.define(Waker, {
+        setup: () =>
+          Effect.succeed({
+            wake: {
+              run: () =>
+                Sessions.send(s2, input("M1", "Check the scanner.")).pipe(
+                  Effect.andThen(Deferred.await(hookRan)),
+                  Effect.as({}),
+                  Effect.orDie,
+                ),
+            },
+          }),
+      });
+      const Watcher = Plugin.api("test/watcher", {});
+      const watcher = Plugin.define(Watcher, {
+        requires: [Seen],
+        setup: () =>
+          Hooks.context({
+            init: (context) =>
+              context.session.id !== s2
+                ? Effect.succeed(context)
+                : Actions.call(Seen.actions.seen, {}).pipe(
+                    Effect.tap((view) => Effect.sync(() => views.push(view))),
+                    Effect.andThen(Deferred.succeed(hookRan, undefined)),
+                    Effect.as(context),
+                  ),
+            entry: (context) => Effect.succeed(context),
+          }),
+      });
+      const provider = yield* scripted();
+      yield* provider.answer(reply(call("c1", "waker_wake", {})), reply(text("Done.")));
+      yield* Effect.gen(function* () {
+        yield* Sessions.create({ id: s2, cwd: "/work/S2" });
+        yield* firstRun;
+      }).pipe(
+        Effect.provide(
+          probe({ plugins: [provider.plugin, models(model, s1), seen, waker, watcher] }),
+        ),
+      );
+      const watching = { _tag: "Plugin", id: "test/watcher" };
+      expect(views.map(({ by, root, parent }) => ({ by, root, parent }))).toStrictEqual([
+        { by: watching, root: watching, parent: undefined },
+      ]);
+    }),
+  );
+});
+
 const errors = <A, E, R>(body: (logs: ReadonlyArray<string>) => Effect.Effect<A, E, R>) => {
   const logs: string[] = [];
   const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
@@ -274,10 +367,11 @@ describe("a run that stops on an error inside the loop", () => {
       errors((logs) =>
         Effect.gen(function* () {
           const { layer } = yield* conversation([
+            reply(call("c1", "tools_whoami", {})),
             reply(
-              call("c1", "tools_whoami", {}),
-              call("c2", "tools_gauge", {}),
-              call("c3", "tools_whoami", {}),
+              call("c2", "tools_whoami", {}),
+              call("c3", "tools_gauge", {}),
+              call("c4", "tools_whoami", {}),
             ),
           ]);
           const entries = yield* firstRun.pipe(Effect.provide(layer));
@@ -285,15 +379,17 @@ describe("a run that stops on an error inside the loop", () => {
           expect(lines.slice(0, 3)).toStrictEqual([
             "input Is the printer back?",
             "run-start",
-            "Reply c1:tools_whoami c2:tools_gauge c3:tools_whoami",
+            "Reply c1:tools_whoami",
           ]);
           expect(lines[3]).toMatch(/^result c1 \{"id":"c1"/u);
-          expect(lines.slice(4, 6)).toStrictEqual([
-            "result c2 interrupted: the run ended before this call ran",
+          expect(lines[4]).toBe("Reply c2:tools_whoami c3:tools_gauge c4:tools_whoami");
+          expect(lines[5]).toMatch(/^result c2 \{"id":"c2"/u);
+          expect(lines.slice(6, 8)).toStrictEqual([
             "result c3 interrupted: the run ended before this call ran",
+            "result c4 interrupted: the run ended before this call ran",
           ]);
-          expect(lines[6]).toMatch(/^run-end Failed: ./u);
-          expect(lines).toHaveLength(7);
+          expect(lines[8]).toMatch(/^run-end Failed: ./u);
+          expect(lines).toHaveLength(9);
           expect(logs).toStrictEqual(["the run stopped on an error"]);
         }),
       ),

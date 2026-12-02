@@ -4,7 +4,17 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
-import { Actions, Lifecycle, Plugin, type Provider, Providers, Sessions } from "@pico/plugin-api";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import {
+  Action,
+  Actions,
+  Lifecycle,
+  Plugin,
+  type Provider,
+  Providers,
+  Sessions,
+} from "@pico/plugin-api";
 import { input, sessionId } from "../test/fixtures.ts";
 import { Seen, seen } from "../test/plugins.ts";
 import { loadFailure, probe, statusesOf } from "../test/probe.ts";
@@ -109,6 +119,39 @@ describe("a provider", () => {
         expect(logs).toStrictEqual(["the provider scripted died"]);
       }),
     ),
+  );
+});
+
+describe("an action handler", () => {
+  it.effect("has no Providers service, so a plugin cannot call or register a provider", () =>
+    Effect.gen(function* () {
+      const Peek = Plugin.api("test/peek", {
+        actions: {
+          providers: Action.query({
+            description: "Say whether this handler can reach Providers.",
+            input: Schema.Struct({}),
+            output: Schema.Struct({ reachable: Schema.Boolean }),
+          }),
+        },
+      });
+      const peek = Plugin.define(Peek, {
+        setup: () =>
+          Effect.succeed({
+            providers: {
+              run: () =>
+                Effect.map(Effect.serviceOption(Providers), (found) => ({
+                  reachable: Option.isSome(found),
+                })),
+            },
+          }),
+      });
+      const provider = yield* scripted();
+      expect(
+        yield* Actions.call(Peek.actions.providers, {}).pipe(
+          Effect.provide(probe({ plugins: [provider.plugin, peek], requires: [Peek] })),
+        ),
+      ).toStrictEqual({ reachable: false });
+    }),
   );
 });
 

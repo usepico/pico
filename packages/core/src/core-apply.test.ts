@@ -140,6 +140,12 @@ describe("an empty Context", () => {
               input: Schema.Struct({ id: Schema.String }),
               output: Schema.Struct({}),
             }),
+            audit: Action.query({
+              description: "Audit zeta.",
+              expose: "eager",
+              input: Schema.Struct({ since: Schema.String }),
+              output: Schema.Struct({}),
+            }),
           },
         });
         const Alpha = Plugin.api("test/alpha", {
@@ -179,7 +185,11 @@ describe("an empty Context", () => {
                 provider.plugin,
                 models(),
                 Plugin.define(Zeta, {
-                  setup: () => Effect.succeed({ run: { run: () => Effect.succeed({}) } }),
+                  setup: () =>
+                    Effect.succeed({
+                      run: { run: () => Effect.succeed({}) },
+                      audit: { run: () => Effect.succeed({}) },
+                    }),
                 }),
                 Plugin.define(Hidden, {
                   setup: () => Effect.succeed({ peek: { run: () => Effect.succeed({}) } }),
@@ -218,6 +228,12 @@ describe("an empty Context", () => {
                 description: "Find alphas.",
                 expose: "deferred",
                 input: object({ query: { type: "string" }, tag: { type: "string" } }, ["query"]),
+              },
+              {
+                name: "zeta_audit",
+                description: "Audit zeta.",
+                expose: "eager",
+                input: object({ since: { type: "string" } }, ["since"]),
               },
               {
                 name: "zeta_run",

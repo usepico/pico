@@ -18,7 +18,7 @@ export const retryOf = (error: ModelError, changed: boolean, stalls: number): Re
     _tag: "After",
     delay:
       error.after === undefined
-        ? Duration.seconds(2 * 2 ** (stalls - 1))
+        ? Duration.min(Duration.seconds(2 * 2 ** (stalls - 1)), Duration.seconds(30))
         : Duration.millis(error.after),
   };
 };

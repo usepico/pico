@@ -119,6 +119,23 @@ describe("an Error whose apply changed the request", () => {
     }),
   );
 
+  it.effect("still stops at the stall cap", () =>
+    Effect.gen(function* () {
+      const overflow = error({ _tag: "Overflow", message: "prompt is too long" });
+      const { provider, layer } = yield* session(Array(6).fill(overflow), [
+        reacting((context) => ({ ...context, messages: [...context.messages] })),
+      ]);
+      const entries = yield* Effect.andThen(start, transcriptOnce(s1, runEnds(1))).pipe(
+        Effect.provide(layer),
+      );
+      expect(linesOf(entries).slice(2)).toStrictEqual([
+        ...Array(5).fill("Error Overflow"),
+        "run-end Failed: no progress after 5 attempts",
+      ]);
+      expect(provider.received).toHaveLength(5);
+    }),
+  );
+
   it.effect(
     "counts only model, system, actions and messages, so a state change alone ends the run",
     () =>

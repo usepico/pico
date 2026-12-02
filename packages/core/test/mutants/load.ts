@@ -18,13 +18,6 @@ export default [
     catcher: { test: load, title: "checks the set before any setup runs" },
   },
   {
-    id: "a plugin whose requirement is not enabled loads",
-    file: "packages/core/src/plugin-set.ts",
-    find: "      if (missing !== undefined)\n",
-    replace: "      if (false)\n",
-    catcher: { test: load, title: "checks the set before any setup runs" },
-  },
-  {
     id: "setups ignore requires",
     file: "packages/core/src/plugin-set.ts",
     find: "sorted.filter((other) => plugin.requires.includes(other.id))",
@@ -57,21 +50,7 @@ export default [
     file: "packages/core/src/load.ts",
     find: 'const own = yield* Scope.fork(setups, "sequential");',
     replace: 'const own = yield* Scope.make("sequential");',
-    catcher: { test: load, title: "after closing the setups that ran" },
-  },
-  {
-    id: "a failed setup fails the layer with its own error",
-    file: "packages/core/src/load.ts",
-    find: "        Effect.mapError((error) => setupFailed(plugin.id, error)),\n",
-    replace: "",
-    catcher: { test: load, title: "after closing the setups that ran" },
-  },
-  {
-    id: "a setup that dies kills the layer",
-    file: "packages/core/src/load.ts",
-    find: "        Effect.catchDefect((defect) => Effect.fail(setupFailed(plugin.id, defect))),\n",
-    replace: "",
-    catcher: { test: load, title: "fails with SetupFailed when a setup dies" },
+    catcher: { test: load, title: "as soon as its setup fails" },
   },
   {
     id: "a failed load leaves waiting calls waiting",
@@ -97,9 +76,9 @@ export default [
   {
     id: "a setup's own call waits for startup",
     file: "packages/core/src/startup.ts",
-    find: "fiber === loader",
+    find: "fiber === setupFiber",
     replace: "fiber === -1",
-    catcher: { test: load, title: "fails the load when a setup calls an action" },
+    catcher: { test: load, title: "turns a plugin Off when its setup calls an action" },
   },
   {
     id: "a call that waits for startup is not logged",
@@ -111,8 +90,8 @@ export default [
   {
     id: "the log of a waiting call names no setup",
     file: "packages/core/src/load.ts",
-    find: "startup.setUp(plugin.id, plugin.setup)",
-    replace: "plugin.setup",
+    find: "yield* startup\n        .setUp(plugin.id, plugin.setup)\n",
+    replace: "yield* plugin.setup\n",
     catcher: { test: load, title: waitLog },
   },
   {
@@ -151,10 +130,10 @@ export default [
     catcher: { test: load, title: "whose message names the plugins and the reason" },
   },
   {
-    id: "MissingRequirement's message swaps the plugins",
+    id: "RequiresCycle's message leaves out the way back",
     file: "packages/core/src/load-failed.ts",
-    find: "`${this.plugin} requires ${this.requires}, which is not enabled`",
-    replace: "`${this.requires} requires ${this.plugin}, which is not enabled`",
+    find: '[...this.plugins, this.plugins[0]].join(" requires ")',
+    replace: 'this.plugins.join(" requires ")',
     catcher: { test: load, title: "whose message names the plugins and the reason" },
   },
   {

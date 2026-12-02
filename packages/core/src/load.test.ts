@@ -25,7 +25,7 @@ import {
   type Rule,
 } from "@pico/plugin-api";
 import { Echo, echo, settled } from "../test/plugins.ts";
-import { loadFailure, probe } from "../test/probe.ts";
+import { loadFailure, probe, statusesOf } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
@@ -77,53 +77,40 @@ describe("Core.layer", () => {
       }),
   );
 
-  it.effect("fails with SetupFailed when a setup fails, after closing the setups that ran", () =>
-    Effect.gen(function* () {
-      const log = yield* Ref.make<ReadonlyArray<string>>([]);
-      expect(
-        yield* loadFailure({
-          plugins: [
-            traced(A, log),
-            traced(B, log, { after: Effect.fail("the config server is unreachable") }),
-            traced(C, log),
-          ],
-        }),
-      ).toStrictEqual({
-        _tag: "SetupFailed",
-        plugin: "test/b",
-        error: "the config server is unreachable",
-      });
-      expect(yield* Ref.get(log)).toStrictEqual([
-        "setup test/a",
-        "setup test/b",
-        "close test/b",
-        "close test/a",
-      ]);
-    }),
-  );
-
-  it.effect("fails with SetupFailed when a setup dies", () =>
-    Effect.gen(function* () {
-      const log = yield* Ref.make<ReadonlyArray<string>>([]);
-      expect(
-        yield* loadFailure({
-          plugins: [traced(A, log, { after: Effect.die(new Error("the cache is corrupt")) })],
-        }),
-      ).toStrictEqual({
-        _tag: "SetupFailed",
-        plugin: "test/a",
-        error: new Error("the cache is corrupt"),
-      });
-    }),
+  it.effect(
+    "closes a plugin's scope as soon as its setup fails, then sets up the rest and closes them in reverse",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        yield* loaded([
+          traced(A, log),
+          traced(B, log, { after: Effect.fail("the config server is unreachable") }),
+          traced(C, log),
+        ]);
+        expect(yield* Ref.get(log)).toStrictEqual([
+          "setup test/a",
+          "setup test/b",
+          "close test/b",
+          "setup test/c",
+          "close test/c",
+          "close test/a",
+        ]);
+      }),
   );
 
   it.effect("fails with a LoadFailed whose message names the plugins and the reason", () =>
     Effect.gen(function* () {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
       const error = yield* Effect.flip(
-        Effect.scoped(Layer.build(probe({ plugins: [traced(A, log, { requires: [C] })] }))),
+        Effect.scoped(
+          Layer.build(
+            probe({
+              plugins: [traced(A, log, { requires: [B] }), traced(B, log, { requires: [A] })],
+            }),
+          ),
+        ),
       );
-      expect(error.message).toBe("test/a requires test/c, which is not enabled");
+      expect(error.message).toBe("requires form a cycle: test/a requires test/b requires test/a");
     }),
   );
 
@@ -143,11 +130,6 @@ describe("Core.layer", () => {
         _tag: "DuplicateAction",
         action: "shared_run",
         plugins: ["test/a", "test/b"],
-      });
-      expect(yield* loadFailure({ plugins: [traced(A, log, { requires: [C] })] })).toStrictEqual({
-        _tag: "MissingRequirement",
-        plugin: "test/a",
-        requires: "test/c",
       });
       expect(
         yield* loadFailure({
@@ -269,11 +251,11 @@ describe("Core.layer", () => {
   );
 
   it.effect(
-    "fails the load when a setup calls an action, since the call would wait on that setup",
+    "turns a plugin Off when its setup calls an action, since the call would wait on that setup",
     () =>
       Effect.gen(function* () {
-        expect(
-          yield* loadFailure({
+        const loading = yield* Effect.forkChild(
+          statusesOf({
             plugins: [
               echo,
               Plugin.define(A, {
@@ -282,11 +264,15 @@ describe("Core.layer", () => {
               }),
             ],
           }),
-        ).toStrictEqual({
-          _tag: "SetupFailed",
-          plugin: "test/a",
-          error:
-            "test/a called echo_echo during its setup; a call waits for startup to finish, and startup waits for this setup",
+        );
+        yield* TestClock.adjust("1 minute");
+        expect((yield* Fiber.join(loading))["test/a"]).toStrictEqual({
+          _tag: "Off",
+          reason: {
+            _tag: "SetupFailed",
+            message:
+              "test/a called echo_echo during its setup; a call waits for startup to finish, and startup waits for this setup",
+          },
         });
       }),
   );
@@ -303,11 +289,17 @@ describe("Core.layer", () => {
             ),
           ),
       });
-      const broken = Plugin.define(B, {
-        requires: [A],
-        setup: () => Effect.fail("the config server is unreachable"),
+      const contradictory = Plugin.define(B, {
+        setup: () =>
+          Hooks.actionCall.on(
+            { _tag: "Exists", target: "/action" },
+            (_call, input) => Effect.succeed(Decision.continue(input)),
+            { before: "*", after: "*" },
+          ),
       });
-      yield* loadFailure({ plugins: [echo, early, broken] });
+      expect(yield* loadFailure({ plugins: [echo, early, contradictory] })).toMatchObject({
+        _tag: "HookOrder",
+      });
       const waited = yield* Effect.forkChild(
         Effect.timeoutOption(Deferred.await(result), "1 second"),
       );
@@ -332,7 +324,7 @@ describe("Core.layer", () => {
     }).pipe(Effect.provide(probe({}))),
   );
 
-  it.effect("fails with SetupFailed when a setup registers a rule that does not decode", () =>
+  it.effect("turns a plugin Off when its setup registers a rule that does not decode", () =>
     Effect.gen(function* () {
       const guard = (rule: Rule) =>
         Plugin.define(C, {
@@ -349,12 +341,13 @@ describe("Core.layer", () => {
         { _tag: "Some", target: "/input/tags", rule: { _tag: "Exists", target: "label" } },
       ];
       expect(
-        yield* Effect.forEach(broken, (rule) => loadFailure({ plugins: [guard(rule)] })),
+        yield* Effect.forEach(broken, (rule) =>
+          Effect.map(statusesOf({ plugins: [guard(rule)] }), (statuses) => statuses["test/c"]),
+        ),
       ).toStrictEqual(
         ['at ["regex"]', 'at ["target"]', 'at ["rule"]["target"]'].map((path) => ({
-          _tag: "SetupFailed",
-          plugin: "test/c",
-          error: expect.stringContaining(path),
+          _tag: "Off",
+          reason: { _tag: "SetupFailed", message: expect.stringContaining(path) },
         })),
       );
     }),

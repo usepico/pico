@@ -24,18 +24,6 @@ export class DuplicateAction extends Schema.TaggedError<
   }
 }
 
-export class MissingRequirement extends Schema.TaggedError<
-  MissingRequirement,
-  { readonly brand: unique symbol }
->()("MissingRequirement", {
-  plugin: PluginId,
-  requires: PluginId,
-}) {
-  override get message() {
-    return `${this.plugin} requires ${this.requires}, which is not enabled`;
-  }
-}
-
 export class RequiresCycle extends Schema.TaggedError<
   RequiresCycle,
   { readonly brand: unique symbol }
@@ -44,18 +32,6 @@ export class RequiresCycle extends Schema.TaggedError<
 }) {
   override get message() {
     return `requires form a cycle: ${[...this.plugins, this.plugins[0]].join(" requires ")}`;
-  }
-}
-
-export class SetupFailed extends Schema.TaggedError<
-  SetupFailed,
-  { readonly brand: unique symbol }
->()("SetupFailed", {
-  plugin: PluginId,
-  error: Schema.Defect(),
-}) {
-  override get message() {
-    return `${this.plugin} failed its setup: ${this.error instanceof Error ? this.error.message : String(this.error)}`;
   }
 }
 
@@ -77,14 +53,7 @@ export class HookOrder extends Schema.TaggedError<HookOrder, { readonly brand: u
 export class LoadFailed extends Schema.TaggedError<LoadFailed, { readonly brand: unique symbol }>()(
   "LoadFailed",
   {
-    reason: Schema.Union([
-      DuplicatePlugin,
-      DuplicateAction,
-      MissingRequirement,
-      RequiresCycle,
-      SetupFailed,
-      HookOrder,
-    ]),
+    reason: Schema.Union([DuplicatePlugin, DuplicateAction, RequiresCycle, HookOrder]),
   },
 ) {
   override get message() {

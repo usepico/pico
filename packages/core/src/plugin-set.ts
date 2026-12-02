@@ -1,12 +1,6 @@
 import * as Effect from "effect/Effect";
 import type { ActionName, PluginId } from "@pico/plugin-api";
-import {
-  DuplicateAction,
-  DuplicatePlugin,
-  LoadFailed,
-  MissingRequirement,
-  RequiresCycle,
-} from "./load-failed.ts";
+import { DuplicateAction, DuplicatePlugin, LoadFailed, RequiresCycle } from "./load-failed.ts";
 import type { Plugin } from "./plugin.ts";
 import { topoSort } from "./topo-sort.ts";
 
@@ -34,13 +28,6 @@ export const setupOrder = (
         owners.set(name, plugin.id);
       }
     const sorted = plugins.toSorted(byId);
-    for (const plugin of sorted) {
-      const missing = plugin.requires.find((id) => !ids.has(id));
-      if (missing !== undefined)
-        return yield* new LoadFailed({
-          reason: new MissingRequirement({ plugin: plugin.id, requires: missing }),
-        });
-    }
     const result = topoSort(sorted, (plugin) =>
       sorted.filter((other) => plugin.requires.includes(other.id)),
     );

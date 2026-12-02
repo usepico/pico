@@ -1,0 +1,242 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
+import * as Core from "@pico/core";
+import { Action, Actions, Decision, Hooks, Plugin } from "@pico/plugin-api";
+import { Echo, echo, settled } from "../test/plugins.ts";
+import { probe } from "../test/probe.ts";
+
+const A = Plugin.api("test/a", {});
+const B = Plugin.api("test/b", {});
+const C = Plugin.api("test/c", {});
+const D = Plugin.api("test/d", {});
+const E = Plugin.api("test/e", {});
+
+type Api = typeof A | typeof B | typeof C | typeof D | typeof E;
+type Log = Ref.Ref<ReadonlyArray<string>>;
+type Definition = Parameters<typeof Core.layer>[0]["plugins"][number]["definition"];
+type Dependencies = NonNullable<Parameters<typeof Plugin.define>[1]["requires"]>;
+
+const append = (log: Log, line: string) => Ref.update(log, (lines) => [...lines, line]);
+
+const traced = (
+  api: Api,
+  log: Log,
+  options: {
+    readonly requires?: Dependencies;
+    readonly optional?: Dependencies;
+    readonly after?: Effect.Effect<void, unknown, Scope.Scope>;
+  } = {},
+) =>
+  Plugin.define(api, {
+    requires: options.requires ?? [],
+    optional: options.optional ?? [],
+    setup: () => Effect.andThen(append(log, `setup ${api.id}`), options.after ?? Effect.void),
+  });
+
+const statuses = (plugins: ReadonlyArray<Definition>) =>
+  Effect.scoped(
+    Effect.map(
+      Layer.build(
+        Core.layer({
+          database: ":memory:",
+          plugins: plugins.map((definition) => ({ definition, settings: {} })),
+        }),
+      ),
+      (context) => Object.fromEntries(Context.get(context, Core.PluginStatuses)),
+    ),
+  );
+
+const warned = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
+  const warnings: unknown[] = [];
+  const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
+    if (logLevel === "Warn") warnings.push(message);
+  });
+  return { warnings, effect: Effect.provide(effect, Logger.layer([collector])) };
+};
+
+const failed = (message: string) => ({
+  _tag: "Off",
+  reason: { _tag: "SetupFailed", message },
+});
+
+const chain = (log: Log) => [
+  traced(A, log, { requires: [B, D, E] }),
+  traced(B, log, { requires: [C] }),
+  traced(C, log, { after: Effect.fail("the config server is unreachable") }),
+  traced(D, log, { after: Effect.die(new Error("the cache is corrupt")) }),
+  traced(E, log, { optional: [C] }),
+];
+
+const Doomed = Plugin.api("test/doomed", {
+  actions: {
+    run: Action.command({
+      description: "Run.",
+      input: Schema.Struct({}),
+      output: Schema.Struct({}),
+    }),
+  },
+});
+
+const doomed = Plugin.define(Doomed, {
+  setup: () =>
+    Hooks.actionCall
+      .on(
+        { _tag: "Eq", target: "/action", is: "echo_echo" },
+        () => Effect.succeed(Decision.block("test/doomed blocks every echo")),
+        { after: "*" },
+      )
+      .pipe(Effect.andThen(Effect.fail("the config server is unreachable"))),
+});
+
+describe("Core.PluginStatuses", () => {
+  it.effect("turns a plugin Off when its setup fails or dies, and sets up the others", () =>
+    Effect.gen(function* () {
+      const log = yield* Ref.make<ReadonlyArray<string>>([]);
+      expect(
+        yield* statuses([
+          traced(A, log, { after: Effect.fail("the config server is unreachable") }),
+          traced(B, log, { after: Effect.die(new Error("the cache is corrupt")) }),
+          traced(C, log),
+        ]),
+      ).toStrictEqual({
+        "test/a": failed("the config server is unreachable"),
+        "test/b": failed("the cache is corrupt"),
+        "test/c": { _tag: "On" },
+      });
+    }),
+  );
+
+  it.effect(
+    "gives a setup 1 minute, then turns its plugin Off, closes its scope and sets up the rest",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const { warnings, effect } = warned(
+          statuses([
+            traced(A, log, {
+              after: Effect.andThen(
+                Effect.addFinalizer(() => append(log, "close test/a")),
+                Effect.never,
+              ),
+            }),
+            traced(B, log),
+          ]),
+        );
+        const loading = yield* Effect.forkChild(effect);
+        yield* TestClock.adjust(Duration.subtract(Duration.minutes(1), Duration.millis(1)));
+        expect(loading.pollUnsafe()).toBeUndefined();
+        yield* TestClock.adjust(Duration.millis(1));
+        expect(yield* Fiber.join(loading)).toStrictEqual({
+          "test/a": { _tag: "Off", reason: { _tag: "SetupTimedOut", after: Duration.minutes(1) } },
+          "test/b": { _tag: "On" },
+        });
+        expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "close test/a", "setup test/b"]);
+        expect(warnings).toStrictEqual([["test/a is off: its setup ran longer than 1m"]]);
+      }),
+  );
+
+  it.effect(
+    "drops what an Off plugin registered, so its action.call handlers never run and an optional dependent finds none of its actions",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* settled(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe("succeeded");
+        expect(Option.isNone(yield* Actions.find(Doomed.actions.run))).toBe(true);
+        expect(yield* settled(Actions.call(Doomed.actions.run, {}))).toBe(
+          "invalid: test/doomed is not loaded, so doomed_run cannot run",
+        );
+      }).pipe(
+        Effect.provide(probe({ plugins: [echo, doomed], requires: [Echo], optional: [Doomed] })),
+      ),
+  );
+
+  it.effect(
+    "turns Off each plugin that requires an Off plugin without running its setup, naming only its direct requirements that are Off, and keeps On a plugin that lists one as optional",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        expect(yield* statuses(chain(log))).toStrictEqual({
+          "test/a": { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/b", "test/d"] } },
+          "test/b": { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/c"] } },
+          "test/c": failed("the config server is unreachable"),
+          "test/d": failed("the cache is corrupt"),
+          "test/e": { _tag: "On" },
+        });
+        expect(yield* Ref.get(log)).toStrictEqual(["setup test/c", "setup test/d", "setup test/e"]);
+      }),
+  );
+
+  it.effect(
+    "turns Off a plugin whose requirement is not enabled, and the plugins that require it, and loads the rest",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const Missing = Plugin.api("test/missing", {});
+        const { warnings, effect } = warned(
+          statuses([
+            traced(A, log, { requires: [Missing] }),
+            traced(B, log, { requires: [A] }),
+            traced(C, log),
+          ]),
+        );
+        expect(yield* effect).toStrictEqual({
+          "test/a": { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/missing"] } },
+          "test/b": { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/a"] } },
+          "test/c": { _tag: "On" },
+        });
+        expect(yield* Ref.get(log)).toStrictEqual(["setup test/c"]);
+        expect(warnings).toStrictEqual([
+          ["test/a is off: it requires test/missing, which is not on"],
+          ["test/b is off: it requires test/a, which is not on"],
+        ]);
+      }),
+  );
+
+  it.effect("logs one warning per Off plugin, naming the plugin and its reason", () =>
+    Effect.gen(function* () {
+      const log = yield* Ref.make<ReadonlyArray<string>>([]);
+      const { warnings, effect } = warned(statuses(chain(log)));
+      yield* effect;
+      expect(warnings).toStrictEqual([
+        ["test/c is off: its setup failed: the config server is unreachable"],
+        ["test/b is off: it requires test/c, which is not on"],
+        ["test/d is off: its setup failed: the cache is corrupt"],
+        ["test/a is off: it requires test/b and test/d, which are not on"],
+      ]);
+    }),
+  );
+
+  it.effect(
+    "lets find offer an optional plugin whose setup has not run yet, whose calls fail as invalid once it is Off",
+    () =>
+      Effect.gen(function* () {
+        const found = yield* Deferred.make<Option.Option<Effect.Effect<string>>>();
+        const finder = Plugin.define(A, {
+          optional: [Doomed],
+          setup: () =>
+            Effect.flatMap(Actions.find(Doomed.actions.run), (run) =>
+              Deferred.succeed(
+                found,
+                Option.map(run, (call) => settled(call({}))),
+              ),
+            ),
+        });
+        yield* statuses([doomed, finder]);
+        const call = yield* Deferred.await(found);
+        expect(Option.isSome(call)).toBe(true);
+        expect(yield* Option.getOrThrow(call)).toBe(
+          "invalid: test/doomed is not loaded, so doomed_run cannot run",
+        );
+      }),
+  );
+});

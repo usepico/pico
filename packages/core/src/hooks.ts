@@ -2,11 +2,11 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type HandlerServices, Hooks, type PluginId, Rule } from "@pico/plugin-api";
-import type { Startup } from "./startup.ts";
+import type { Registration } from "./action-call.ts";
 
 export const hooksFor = (
   owner: PluginId,
-  startup: Startup,
+  register: (registration: Registration) => Effect.Effect<void>,
   services: () => Context.Context<HandlerServices>,
 ): Context.Context<Hooks> =>
   Context.make(
@@ -22,7 +22,7 @@ export const hooksFor = (
               ),
             ),
             Effect.flatMap((decoded) =>
-              startup.register({
+              register({
                 owner,
                 rule: decoded,
                 handler,

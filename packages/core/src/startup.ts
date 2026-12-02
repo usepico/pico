@@ -20,7 +20,7 @@ export interface Startup {
 }
 
 export const startup: Effect.Effect<Startup> = Effect.gen(function* () {
-  const loader = yield* Effect.fiberId;
+  let setupFiber: number | undefined;
   const registrations: Registration[] = [];
   const started = yield* Deferred.make<ReadonlyArray<Registration>>();
   let latest: PluginId | undefined;
@@ -33,8 +33,9 @@ export const startup: Effect.Effect<Startup> = Effect.gen(function* () {
     );
   return {
     setUp: (plugin, setup) =>
-      Effect.suspend(() => {
+      Effect.flatMap(Effect.fiberId, (fiber) => {
         latest = plugin;
+        setupFiber = fiber;
         return setup;
       }),
     register: (registration) =>
@@ -55,7 +56,7 @@ export const startup: Effect.Effect<Startup> = Effect.gen(function* () {
       Deferred.isDoneUnsafe(started)
         ? Deferred.await(started)
         : Effect.flatMap(Effect.fiberId, (fiber) =>
-            fiber === loader
+            fiber === setupFiber
               ? Effect.die(
                   `${caller} called ${action} during its setup; a call waits for startup to finish, and startup waits for this setup`,
                 )

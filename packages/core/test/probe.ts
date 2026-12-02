@@ -1,4 +1,4 @@
-import type * as Context from "effect/Context";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -29,7 +29,7 @@ export const probe = (options: {
       });
       const plugins = [...(options.plugins ?? []), definition];
       return Layer.effectContext(Deferred.await(captured)).pipe(
-        Layer.provide(
+        Layer.provideMerge(
           Core.layer({
             database: options.database ?? ":memory:",
             plugins: plugins.map((plugin) => ({ definition: plugin, settings: {} })),
@@ -47,4 +47,11 @@ export const loadFailure = (options: Parameters<typeof probe>[0]) =>
       onFailure: (error) =>
         error instanceof Core.LoadFailed ? Object.fromEntries(Object.entries(error.reason)) : error,
     }),
+  );
+
+export const statusesOf = (options: Parameters<typeof probe>[0]) =>
+  Effect.scoped(
+    Effect.map(Layer.build(probe(options)), (context) =>
+      Object.fromEntries(Context.get(context, Core.PluginStatuses)),
+    ),
   );

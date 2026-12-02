@@ -112,4 +112,14 @@ export default [
       title: "resolves star exports as modules do",
     },
   },
+  {
+    id: "export lists: a named default export is a binding of its own",
+    file: "scripts/export-lists.ts",
+    find: 'origin: `${file}#${local ?? "default"}`,',
+    replace: "origin: `${file}#default`,",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "resolves star exports as modules do",
+    },
+  },
 ];

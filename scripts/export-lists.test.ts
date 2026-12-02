@@ -86,10 +86,18 @@ it("resolves star exports as modules do: an explicit export wins, and two that b
       ...api,
       "packages/api/src/index.ts": `${api["packages/api/src/index.ts"]}export * from "./d.ts";
 export * from "./e.ts";
+export * from "./w1.ts";
+export * from "./w2.ts";
 `,
+      "packages/api/src/thing.ts": `export default class Thing {}\nexport { Thing };\n`,
+      "packages/api/src/w1.ts": `export { default as Shared } from "./thing.ts";\n`,
+      "packages/api/src/w2.ts": `export { Thing as Shared } from "./thing.ts";\n`,
       "packages/api/src/d.ts": `export type local = string;\nexport * from "./a.ts";\nexport const dup = 1;\n`,
       "packages/api/src/e.ts": `export { a } from "./a.ts";\nexport type * from "./a.ts";\nexport const dup = 2;\n`,
-      "packages/api/exports.txt": list,
+      "packages/api/exports.txt": list.replace(
+        ". Shape interface\n",
+        ". Shape interface\n. Shared class\n",
+      ),
     }),
   ).toEqual([]);
 });

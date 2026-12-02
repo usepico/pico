@@ -149,11 +149,13 @@ const moduleExports = (
         });
       }
     } else if (statement.type === "ExportDefaultDeclaration") {
-      const kinds = declared(statement.declaration).map(([, kind]) => kind);
+      const { declaration } = statement;
+      const named = declared(declaration);
+      const local = declaration.type === "Identifier" ? declaration.name : named[0]?.[0];
       exported.set("default", {
-        kinds: kinds.length > 0 ? kinds : ["value"],
+        kinds: named.length > 0 ? named.map(([, kind]) => kind) : ["value"],
         typeOnly: false,
-        origin: `${file}#default`,
+        origin: `${file}#${local ?? "default"}`,
       });
     } else if (
       statement.type === "TSExportAssignment" ||

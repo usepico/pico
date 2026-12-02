@@ -17,6 +17,7 @@
 . ContextHook interface
 . Decision const+type
 . Delegate class
+. Denied class
 . Entry const+type
 . HandlerOptions interface
 . HandlerServices type
@@ -24,6 +25,7 @@
 . HookDef interface
 . Hooks class
 . InputId const+type
+. Invalid class
 . Json from effect/Schema
 . Keys class
 . Message const+type
@@ -46,6 +48,7 @@
 . Sessions class
 . Text const+type
 . Thinking const+type
+. Timeout class
 . Transcript class
 . Usage const+type
 ./testing S1 const

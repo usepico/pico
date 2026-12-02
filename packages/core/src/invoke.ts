@@ -73,7 +73,7 @@ const execute = (
     return { _tag: "Success", output: encoded } satisfies Outcome;
   }).pipe(
     Effect.catchTags({
-      ActionFailed: (error) => Effect.succeed(failure("failed", error.message)),
+      ActionFailed: (error) => Effect.succeed(failure("failed", error.reason.message)),
       SchemaError: (error) =>
         logged(call, entry, error, `${call.action} returned output its schema rejects`),
     }),

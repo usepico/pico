@@ -188,10 +188,14 @@ describe("an action.call rule", () => {
         Actions.call(Cases.actions.check, {
           case: index,
           ...(each.value === undefined ? {} : { value: each.value }),
-        }).pipe(Effect.catchTag("ActionFailed", (error) => Effect.succeed(error.message))),
+        }).pipe(
+          Effect.catchTag("ActionFailed", (error) =>
+            Effect.succeed(`${error.reason._tag}: ${error.reason.message}`),
+          ),
+        ),
       );
       expect(results).toStrictEqual(
-        matching.map((each) => (each.matches ? `denied: ${each.title}` : "allowed")),
+        matching.map((each) => (each.matches ? `Denied: ${each.title}` : "allowed")),
       );
     }).pipe(
       Effect.provide(
@@ -217,14 +221,16 @@ describe("an action.call rule", () => {
       const s1 = sessionId("S1");
       const check = (session: boolean) =>
         Actions.call(Cases.actions.check, { case: 0 }, session ? { session: s1 } : {}).pipe(
-          Effect.catchTag("ActionFailed", (error) => Effect.succeed(error.message)),
+          Effect.catchTag("ActionFailed", (error) =>
+            Effect.succeed(`${error.reason._tag}: ${error.reason.message}`),
+          ),
         );
       expect([yield* check(false), yield* check(true)]).toStrictEqual([
         "allowed",
-        "denied: session",
+        "Denied: session",
       ]);
       expect(yield* settled(Actions.call(Cases.actions.nested, { case: 1 }))).toBe(
-        "denied: parent",
+        "Failed: parent",
       );
     }).pipe(
       Effect.provide(

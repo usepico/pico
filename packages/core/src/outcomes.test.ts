@@ -39,6 +39,11 @@ const Work = Plugin.api("test/work", {
       input: Schema.Struct({ text: Schema.NonEmptyString }),
       output: Schema.Struct({ text: Schema.String }),
     }),
+    relay: Action.command({
+      description: "Add the note through work_note and let its failure through.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Struct({ text: Schema.String }),
+    }),
     session: Action.query({
       description: "Needs a session.",
       session: true,
@@ -70,10 +75,11 @@ const sleep = ({ seconds }: { readonly seconds: number }) =>
 const work = Plugin.define(Work, {
   setup: () =>
     Effect.succeed({
-      fail: { run: () => Effect.fail(new ActionFailed({ message: "the printer is offline" })) },
+      fail: { run: () => Effect.fail(ActionFailed.failed("the printer is offline")) },
       crash: { run: () => Effect.die(new Error("the spool file is corrupt")) },
       odd: { run: () => Effect.succeed(1.5) },
       note: { run: (input) => Effect.succeed(input) },
+      relay: { run: (input) => Actions.call(Work.actions.note, input) },
       session: { run: (_input, call) => Effect.succeed(call.session) },
       sleep: { run: sleep },
       fixed: { run: sleep },
@@ -98,7 +104,10 @@ const withWork = <A, E>(
 ) => Effect.provide(body, probe({ plugins: [work, ...plugins], requires: [Work] }));
 
 const failure = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
-  Effect.match(effect, { onSuccess: () => "succeeded", onFailure: (error) => error.message });
+  Effect.match(effect, {
+    onSuccess: () => "succeeded",
+    onFailure: (error) => `${error.reason._tag}: ${error.reason.message}`,
+  });
 
 interface Logged {
   readonly level: string;
@@ -123,10 +132,81 @@ const timesOut = (call: Effect.Effect<unknown, ActionFailed, Actions>, after: Du
   });
 
 describe("an action call's outcome", () => {
+  it.effect(
+    "reaches a typed caller as an ActionFailed whose reason Effect.catchReason matches",
+    () =>
+      withWork(
+        Effect.gen(function* () {
+          const failed = yield* Actions.call(Work.actions.fail, {}).pipe(
+            Effect.catchReason("ActionFailed", "Failed", (reason) =>
+              Effect.succeed(reason.message),
+            ),
+          );
+          const invalid = yield* Actions.call(Work.actions.note, { text: "" }).pipe(
+            Effect.catchReason("ActionFailed", "Invalid", (reason) =>
+              Effect.succeed(reason.message),
+            ),
+          );
+          const denied = yield* Actions.call(Work.actions.note, { text: "blocked" }).pipe(
+            Effect.catchReason("ActionFailed", "Denied", (reason) =>
+              Effect.succeed(reason.message),
+            ),
+          );
+          const late = yield* Effect.forkChild(
+            Actions.call(Work.actions.fixed, { seconds: 60 }).pipe(
+              Effect.catchReason("ActionFailed", "Timeout", (reason) =>
+                Effect.succeed(reason.message),
+              ),
+            ),
+          );
+          yield* TestClock.adjust("2 seconds");
+          expect([failed, invalid, denied, yield* Fiber.join(late)]).toStrictEqual([
+            "the printer is offline",
+            expect.stringMatching(/^work_note rejects its input: /u),
+            "Notes are paused.",
+            "work_fixed ran longer than 2s; it may or may not have taken effect",
+          ]);
+          const error = yield* Effect.flip(Actions.call(Work.actions.fail, {}));
+          expect(error.message).toBe(error.reason.message);
+        }),
+        [
+          hook({ _tag: "Eq", target: "/input/text", is: "blocked" }, () =>
+            Effect.succeed(Decision.block("Notes are paused.")),
+          ),
+        ],
+      ),
+  );
+
+  it.effect(
+    "is failed with the callee's message when a handler lets a callee's ActionFailed through",
+    () =>
+      withWork(
+        Effect.gen(function* () {
+          expect(yield* failure(Actions.call(Work.actions.relay, { text: "blocked" }))).toBe(
+            "Failed: Notes are paused.",
+          );
+        }),
+        [
+          hook(
+            {
+              _tag: "And",
+              rules: [
+                { _tag: "Eq", target: "/action", is: "work_note" },
+                { _tag: "Eq", target: "/input/text", is: "blocked" },
+              ],
+            },
+            () => Effect.succeed(Decision.block("Notes are paused.")),
+          ),
+        ],
+      ),
+  );
+
   it.effect("is failed with the handler's own message when it fails with ActionFailed", () =>
     withWork(
       Effect.gen(function* () {
-        expect(yield* failure(Actions.call(Work.actions.fail, {}))).toBe("the printer is offline");
+        expect(yield* failure(Actions.call(Work.actions.fail, {}))).toBe(
+          "Failed: the printer is offline",
+        );
       }),
     ),
   );
@@ -136,7 +216,7 @@ describe("an action call's outcome", () => {
       withWork(
         Effect.gen(function* () {
           expect(yield* failure(Actions.call(Work.actions.crash, {}))).toBe(
-            "the spool file is corrupt",
+            "Failed: the spool file is corrupt",
           );
           expect(logs.map(({ level }) => level)).toStrictEqual(["Error"]);
         }),
@@ -149,7 +229,7 @@ describe("an action call's outcome", () => {
       withWork(
         Effect.gen(function* () {
           expect(yield* failure(Actions.call(Work.actions.odd, {}))).toBe(
-            "work_odd returned output its schema rejects",
+            "Failed: work_odd returned output its schema rejects",
           );
           expect(logs.map(({ level }) => level)).toStrictEqual(["Error"]);
         }),
@@ -161,7 +241,7 @@ describe("an action call's outcome", () => {
     withWork(
       Effect.gen(function* () {
         expect(yield* failure(Actions.call(Work.actions.note, { text: "Hi" }))).toBe(
-          "denied: notes are paused",
+          "Denied: notes are paused",
         );
       }),
       [
@@ -176,7 +256,7 @@ describe("an action call's outcome", () => {
     withWork(
       Effect.gen(function* () {
         expect(yield* failure(Actions.call(Work.actions.note, { text: "Hi" }))).toMatch(
-          /^invalid: work_note rejects its input: /u,
+          /^Invalid: work_note rejects its input: /u,
         );
       }),
       [
@@ -192,7 +272,7 @@ describe("an action call's outcome", () => {
       Effect.gen(function* () {
         const input = { text: "Hi", tag: "urgent" };
         expect(yield* failure(Actions.call(Work.actions.note, input))).toMatch(
-          /^invalid: work_note rejects its input: /u,
+          /^Invalid: work_note rejects its input: /u,
         );
       }),
     ),
@@ -206,7 +286,7 @@ describe("an action call's outcome", () => {
         yield* withWork(
           Effect.gen(function* () {
             expect(yield* failure(Actions.call(Work.actions.note, { text: "" }))).toMatch(
-              /^invalid: work_note rejects its input: /u,
+              /^Invalid: work_note rejects its input: /u,
             );
             expect(seen).toStrictEqual([{ text: "" }]);
           }),
@@ -243,7 +323,7 @@ describe("an action call's outcome", () => {
       withWork(
         Effect.gen(function* () {
           expect(yield* failure(Actions.call(Work.actions.note, { text: "" }))).toBe(
-            "denied: a note needs text",
+            "Denied: a note needs text",
           );
         }),
         [
@@ -259,7 +339,7 @@ describe("an action call's outcome", () => {
       Effect.gen(function* () {
         // @ts-expect-error: the type requires a session for an action that declares session: true
         const call = Actions.call(Work.actions.session, {});
-        expect(yield* failure(call)).toBe("invalid: work_session needs a session");
+        expect(yield* failure(call)).toBe("Invalid: work_session needs a session");
         const s1 = sessionId("S1");
         expect(yield* Actions.call(Work.actions.session, {}, { session: s1 })).toBe(s1);
       }),
@@ -273,7 +353,7 @@ describe("an action call's outcome", () => {
           yield* timesOut(Actions.call(Work.actions.sleep, { seconds: 3600 }), "10 minutes"),
         ).toStrictEqual({
           early: undefined,
-          message: "timeout: work_sleep ran longer than 10m; it may or may not have taken effect",
+          message: "Timeout: work_sleep ran longer than 10m; it may or may not have taken effect",
         });
       }),
     ),
@@ -286,7 +366,7 @@ describe("an action call's outcome", () => {
           yield* timesOut(Actions.call(Work.actions.fixed, { seconds: 60 }), "2 seconds"),
         ).toStrictEqual({
           early: undefined,
-          message: "timeout: work_fixed ran longer than 2s; it may or may not have taken effect",
+          message: "Timeout: work_fixed ran longer than 2s; it may or may not have taken effect",
         });
       }),
     ),
@@ -298,7 +378,7 @@ describe("an action call's outcome", () => {
         const call = Actions.call(Work.actions.measured, { seconds: 60, limit: 5 });
         expect(yield* timesOut(call, "5 seconds")).toStrictEqual({
           early: undefined,
-          message: "timeout: work_measured ran longer than 5s; it may or may not have taken effect",
+          message: "Timeout: work_measured ran longer than 5s; it may or may not have taken effect",
         });
       }),
     ),
@@ -314,7 +394,7 @@ describe("an action call's outcome", () => {
         );
         expect(yield* timesOut(shorter, "1 second")).toStrictEqual({
           early: undefined,
-          message: "timeout: work_fixed ran longer than 1s; it may or may not have taken effect",
+          message: "Timeout: work_fixed ran longer than 1s; it may or may not have taken effect",
         });
         const longer = Actions.call(
           Work.actions.measured,

@@ -175,7 +175,7 @@ describe("Core.layer", () => {
             );
             yield* TestClock.adjust("1 second");
             yield* Fiber.join(loading);
-            expect(yield* Deferred.await(result)).toBe("denied: the guard set up after the call");
+            expect(yield* Deferred.await(result)).toBe("Denied: the guard set up after the call");
           }),
         );
       }),
@@ -372,7 +372,7 @@ describe("Core.layer", () => {
         "Hooks.on arrives with the first plugin-defined hook",
       ]);
       expect(yield* settled(Actions.call(Delegating.actions.run, {}))).toBe(
-        "Delegate.call arrives with the loop PR",
+        "Failed: Delegate.call arrives with the loop PR",
       );
     }).pipe(Effect.provide(probe({ plugins: [delegating], requires: [Delegating] }))),
   );

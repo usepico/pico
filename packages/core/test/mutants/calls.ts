@@ -4,6 +4,7 @@ const view = "gives each handler its call";
 const depth = "runs a chain of 16 nested calls";
 const sameName = "never runs another plugin's action of the same name";
 const encoded = "even before the call's input is encoded";
+const reasons = "reaches a typed caller as an ActionFailed whose reason";
 
 export default [
   {
@@ -52,11 +53,46 @@ export default [
     },
   },
   {
-    id: "a typed caller sees every code in the message",
+    id: "a failed call reaches its typed caller as Invalid",
     file: "packages/core/src/actions.ts",
-    find: 'code === "failed" ? message : `${code}: ${message}`',
-    replace: "`${code}: ${message}`",
-    catcher: { test: outcomes, title: "is failed with the handler's own message" },
+    find: "failed: (message) => ActionFailed.failed(message),",
+    replace: "failed: (message) => new ActionFailed({ reason: new Invalid({ message }) }),",
+    catcher: { test: outcomes, title: reasons },
+  },
+  {
+    id: "an invalid call reaches its typed caller as Denied",
+    file: "packages/core/src/actions.ts",
+    find: "invalid: (message) => new ActionFailed({ reason: new Invalid({ message }) }),",
+    replace: "invalid: (message) => new ActionFailed({ reason: new Denied({ message }) }),",
+    catcher: { test: outcomes, title: reasons },
+  },
+  {
+    id: "a denied call reaches its typed caller as Invalid",
+    file: "packages/core/src/actions.ts",
+    find: "denied: (message) => new ActionFailed({ reason: new Denied({ message }) }),",
+    replace: "denied: (message) => new ActionFailed({ reason: new Invalid({ message }) }),",
+    catcher: { test: outcomes, title: reasons },
+  },
+  {
+    id: "a call that timed out reaches its typed caller as Invalid",
+    file: "packages/core/src/actions.ts",
+    find: "timeout: (message) => new ActionFailed({ reason: new Timeout({ message }) }),",
+    replace: "timeout: (message) => new ActionFailed({ reason: new Invalid({ message }) }),",
+    catcher: { test: outcomes, title: reasons },
+  },
+  {
+    id: "an interrupted call reaches its typed caller as ActionFailed",
+    file: "packages/core/src/actions.ts",
+    find: "            ? Effect.interrupt\n",
+    replace: "            ? Effect.fail(ActionFailed.failed(outcome.message))\n",
+    catcher: { test: actions, title: "interrupting its caller" },
+  },
+  {
+    id: "a handler's ActionFailed keeps the callee's Denied",
+    file: "packages/core/src/invoke.ts",
+    find: 'failure("failed", error.reason.message)',
+    replace: 'failure(error.reason._tag === "Denied" ? "denied" : "failed", error.reason.message)',
+    catcher: { test: outcomes, title: "lets a callee's ActionFailed through" },
   },
   {
     id: "typed input reaches the handlers unencoded",
@@ -256,8 +292,8 @@ export default [
   {
     id: "ActionFailed gives invalid",
     file: "packages/core/src/invoke.ts",
-    find: 'ActionFailed: (error) => Effect.succeed(failure("failed", error.message)),',
-    replace: 'ActionFailed: (error) => Effect.succeed(failure("invalid", error.message)),',
+    find: 'ActionFailed: (error) => Effect.succeed(failure("failed", error.reason.message)),',
+    replace: 'ActionFailed: (error) => Effect.succeed(failure("invalid", error.reason.message)),',
     catcher: { test: outcomes, title: "is failed with the handler's own message" },
   },
   {

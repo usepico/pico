@@ -22,7 +22,7 @@ const cancelJob = (
 ): Effect.Effect<JobView, ActionFailed> => {
   const job = db.jobs.find((each) => each.session === session && each.id === id);
   return job === undefined
-    ? Effect.fail(new ActionFailed({ message: `no job ${id} in this session` }))
+    ? Effect.fail(ActionFailed.failed(`no job ${id} in this session`))
     : Effect.succeed(job);
 };
 

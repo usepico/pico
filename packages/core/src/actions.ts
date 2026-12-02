@@ -11,8 +11,11 @@ import {
   type Call,
   type Caller,
   type CallOptions,
+  Denied,
+  Invalid,
   PluginId,
   type SessionId,
+  Timeout,
 } from "@pico/plugin-api";
 import { linked, type NextCall } from "./call-chain.ts";
 import { type Code, failure, invoke, type Registered } from "./invoke.ts";
@@ -38,8 +41,12 @@ export interface ActionsState {
 
 type Options = (CallOptions & { readonly session?: SessionId }) | undefined;
 
-const failed = (code: Code, message: string) =>
-  new ActionFailed({ message: code === "failed" ? message : `${code}: ${message}` });
+const failures = {
+  failed: (message) => ActionFailed.failed(message),
+  invalid: (message) => new ActionFailed({ reason: new Invalid({ message }) }),
+  denied: (message) => new ActionFailed({ reason: new Denied({ message }) }),
+  timeout: (message) => new ActionFailed({ reason: new Timeout({ message }) }),
+} satisfies Record<Exclude<Code, "interrupted">, (message: string) => ActionFailed>;
 
 export const actionsFor = (
   caller: PluginId,
@@ -92,9 +99,11 @@ export const actionsFor = (
     declare(action).pipe(
       Effect.andThen(run(action, input, options)),
       Effect.flatMap((outcome) =>
-        outcome._tag === "Failure"
-          ? Effect.fail(failed(outcome.code, outcome.message))
-          : Effect.orDie(Schema.decodeEffect(action.output)(outcome.output)),
+        outcome._tag === "Success"
+          ? Effect.orDie(Schema.decodeEffect(action.output)(outcome.output))
+          : outcome.code === "interrupted"
+            ? Effect.interrupt
+            : Effect.fail(failures[outcome.code](outcome.message)),
       ),
     );
   return Context.make(

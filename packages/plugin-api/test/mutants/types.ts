@@ -378,4 +378,35 @@ export default [
     replace: " | PluginData",
     catcher: { typecheck: "packages/plugin-api/test" },
   },
+  {
+    id: "(reason) interruption is a reason of ActionFailed [an Interrupted reason]",
+    file: "packages/plugin-api/src/call.ts",
+    find: "  reason: Schema.Union([Failed, Invalid, Denied, Timeout]),",
+    replace:
+      '  reason: Schema.Union([Failed, Invalid, Denied, Timeout, Schema.TaggedStruct("Interrupted", { message: Schema.String })]),',
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "// @ts-expect-error (reason) interruption is not a reason of ActionFailed",
+    },
+  },
+  {
+    id: "ActionFailed.failed gives the Invalid reason",
+    file: "packages/plugin-api/src/call.ts",
+    find: "    return new ActionFailed({ reason: new Failed({ message }) });",
+    replace: "    return new ActionFailed({ reason: new Invalid({ message }) });",
+    catcher: {
+      test: "packages/core/src/outcomes.test.ts",
+      title: "reaches a typed caller as an ActionFailed whose reason",
+    },
+  },
+  {
+    id: "ActionFailed's message is not its reason's",
+    file: "packages/plugin-api/src/call.ts",
+    find: "    return this.reason.message;",
+    replace: '    return "";',
+    catcher: {
+      test: "packages/core/src/outcomes.test.ts",
+      title: "reaches a typed caller as an ActionFailed whose reason",
+    },
+  },
 ];

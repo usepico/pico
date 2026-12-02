@@ -343,3 +343,8 @@ export const looseParent = () =>
 export const looseNotFound = () =>
   // @ts-expect-error (error) SessionNotFound.session is a SessionId
   new SessionNotFound({ session: "S1" });
+
+export const interruptedReason = Actions.call(Notes.actions.add, { text: "buy milk" }).pipe(
+  // @ts-expect-error (reason) interruption is not a reason of ActionFailed
+  Effect.catchReason("ActionFailed", "Interrupted", () => Effect.succeed({ count: 0 })),
+);

@@ -13,6 +13,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
 import {
   Action,
+  type ActionFailed,
   Actions,
   Decision,
   Hooks,
@@ -123,7 +124,7 @@ describe("Actions.call", () => {
           expect(yield* Actions.call(Nest.actions.nest, { left: 15 })).toBe("bottom");
           expect(yield* Ref.get(decided)).toBe(16);
           expect(yield* Actions.call(Nest.actions.nest, { left: 16 })).toBe(
-            "invalid: nest_nest would make the call chain longer than 16",
+            "Invalid: nest_nest would make the call chain longer than 16",
           );
           expect(yield* Ref.get(decided)).toBe(32);
         }).pipe(Effect.provide(probe({ plugins: [nest, counter(decided)], requires: [Nest] })));
@@ -159,7 +160,9 @@ describe("Actions.call", () => {
             plunge: {
               run: ({ left }: { readonly left: number }) =>
                 Actions.call(Plunge.actions.plunge, { left: left - 1 }).pipe(
-                  Effect.catchTag("ActionFailed", (error) => Effect.succeed(error.message)),
+                  Effect.catchTag("ActionFailed", (error) =>
+                    Effect.succeed(`${error.reason._tag}: ${error.reason.message}`),
+                  ),
                 ),
             },
           }),
@@ -170,7 +173,7 @@ describe("Actions.call", () => {
             Actions.call(Plunge.actions.plunge, { left: 16 }),
             Effect.as(Deferred.await(encoded), "call 17 encoded its input"),
           ),
-        ).toBe("invalid: plunge_plunge would make the call chain longer than 16");
+        ).toBe("Invalid: plunge_plunge would make the call chain longer than 16");
       }).pipe(Effect.provide(probe({ plugins: [plunge], requires: [Plunge] })));
     }),
   );
@@ -196,7 +199,7 @@ describe("Actions.call", () => {
       Effect.gen(function* () {
         expect(Option.isNone(yield* Actions.find(Echo.actions.echo))).toBe(true);
         expect(yield* settled(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
-          "invalid: test/echo is not loaded, so echo_echo cannot run",
+          "Invalid: test/echo is not loaded, so echo_echo cannot run",
         );
       }).pipe(Effect.provide(probe({ optional: [Echo] }))),
   );
@@ -221,7 +224,7 @@ describe("Actions.call", () => {
         yield* Effect.gen(function* () {
           expect(Option.isNone(yield* Actions.find(Absent.actions.run))).toBe(true);
           expect(yield* settled(Actions.call(Absent.actions.run, {}))).toBe(
-            "invalid: test/absent is not loaded, so shared_run cannot run",
+            "Invalid: test/absent is not loaded, so shared_run cannot run",
           );
           expect(yield* Ref.get(ran)).toBe(0);
         }).pipe(Effect.provide(probe({ plugins: [present], optional: [Absent] })));
@@ -239,7 +242,7 @@ describe("Actions.call", () => {
   it.effect("skips a plugin's own action.call handlers for the calls that plugin makes", () =>
     Effect.gen(function* () {
       expect(yield* settled(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
-        "denied: echo is guarded",
+        "Denied: echo is guarded",
       );
       expect(yield* Actions.call(Guard.actions.echo, { text: "Hi" })).toStrictEqual({
         text: "Hi",
@@ -283,7 +286,7 @@ describe("Actions.call", () => {
         const outer = yield* Effect.forkChild(settled(Actions.call(Wait.actions.inner, {})));
         yield* TestClock.adjust("1 second");
         expect(yield* Fiber.join(outer)).toBe(
-          "timeout: wait_inner ran longer than 1s; it may or may not have taken effect",
+          "Timeout: wait_inner ran longer than 1s; it may or may not have taken effect",
         );
         yield* TestClock.adjust("1 hour");
         expect(yield* Ref.get(finished)).toBe(false);
@@ -292,23 +295,21 @@ describe("Actions.call", () => {
   );
 
   it.effect(
-    "ends a call made by work its parent forked when the parent ends, with interrupted",
+    "ends a call made by work its parent forked when the parent ends, interrupting its caller",
     () =>
       Effect.gen(function* () {
         const finished = yield* Ref.make(false);
-        const result = yield* Deferred.make<string>();
-        const forked = settled(Actions.call(Wait.actions.slow, {})).pipe(
-          Effect.flatMap((message) => Deferred.succeed(result, message)),
+        const result = yield* Deferred.make<Exit.Exit<unknown, ActionFailed>>();
+        const forked = Effect.exit(Actions.call(Wait.actions.slow, {})).pipe(
+          Effect.flatMap((exit) => Deferred.succeed(result, exit)),
         );
         yield* Effect.gen(function* () {
           const outer = yield* Effect.forkChild(settled(Actions.call(Wait.actions.fork, {})));
           yield* TestClock.adjust("1 second");
           expect(yield* Fiber.join(outer)).toBe(
-            "timeout: wait_fork ran longer than 1s; it may or may not have taken effect",
+            "Timeout: wait_fork ran longer than 1s; it may or may not have taken effect",
           );
-          expect(yield* Deferred.await(result)).toBe(
-            "interrupted: wait_slow ended with its parent call p1",
-          );
+          expect(interruptedOnly(yield* Deferred.await(result))).toBe(true);
           yield* TestClock.adjust("1 hour");
           expect(yield* Ref.get(finished)).toBe(false);
         }).pipe(Effect.provide(probe({ plugins: [wait(finished, forked)], requires: [Wait] })));
@@ -321,7 +322,7 @@ describe("Actions.call", () => {
       Effect.gen(function* () {
         const encoding = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
-        const result = yield* Deferred.make<string>();
+        const result = yield* Deferred.make<Exit.Exit<unknown, ActionFailed>>();
         const ran = yield* Ref.make(0);
         const Lag = Plugin.api("test/lag", {
           actions: {
@@ -362,8 +363,8 @@ describe("Actions.call", () => {
               start: {
                 run: () =>
                   Effect.forkDetach(
-                    settled(Actions.call(Lag.actions.slow, { text: "Hi" })).pipe(
-                      Effect.flatMap((message) => Deferred.succeed(result, message)),
+                    Effect.exit(Actions.call(Lag.actions.slow, { text: "Hi" })).pipe(
+                      Effect.flatMap((exit) => Deferred.succeed(result, exit)),
                     ),
                   ).pipe(Effect.andThen(Deferred.await(encoding)), Effect.as({})),
               },
@@ -372,9 +373,7 @@ describe("Actions.call", () => {
         yield* Effect.gen(function* () {
           yield* Actions.call(Lag.actions.start, {});
           yield* Deferred.succeed(release, undefined);
-          expect(yield* Deferred.await(result)).toBe(
-            "interrupted: lag_slow ended with its parent call p1",
-          );
+          expect(interruptedOnly(yield* Deferred.await(result))).toBe(true);
           expect(yield* Ref.get(ran)).toBe(0);
         }).pipe(Effect.provide(probe({ plugins: [lag], requires: [Lag] })));
       }),
@@ -390,6 +389,9 @@ describe("Actions.call", () => {
     }).pipe(Effect.provide(probe({ plugins: [sender], requires: [Sender] }))),
   );
 });
+
+const interruptedOnly = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause);
 
 const defectOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.map(Effect.exit(effect), (exit) =>
@@ -436,7 +438,9 @@ const nest = Plugin.define(Nest, {
           left === 0
             ? Effect.succeed("bottom")
             : Actions.call(Nest.actions.nest, { left: left - 1 }).pipe(
-                Effect.catchTag("ActionFailed", (error) => Effect.succeed(error.message)),
+                Effect.catchTag("ActionFailed", (error) =>
+                  Effect.succeed(`${error.reason._tag}: ${error.reason.message}`),
+                ),
               ),
       },
     }),

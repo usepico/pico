@@ -153,7 +153,7 @@ describe("Core.PluginStatuses", () => {
         expect(yield* settled(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe("succeeded");
         expect(Option.isNone(yield* Actions.find(Doomed.actions.run))).toBe(true);
         expect(yield* settled(Actions.call(Doomed.actions.run, {}))).toBe(
-          "invalid: test/doomed is not loaded, so doomed_run cannot run",
+          "Invalid: test/doomed is not loaded, so doomed_run cannot run",
         );
       }).pipe(
         Effect.provide(probe({ plugins: [echo, doomed], requires: [Echo], optional: [Doomed] })),
@@ -235,7 +235,7 @@ describe("Core.PluginStatuses", () => {
         const call = yield* Deferred.await(found);
         expect(Option.isSome(call)).toBe(true);
         expect(yield* Option.getOrThrow(call)).toBe(
-          "invalid: test/doomed is not loaded, so doomed_run cannot run",
+          "Invalid: test/doomed is not loaded, so doomed_run cannot run",
         );
       }),
   );

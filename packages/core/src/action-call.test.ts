@@ -79,7 +79,7 @@ describe("action.call handlers", () => {
             Effect.gen(function* () {
               expect(
                 yield* settled(Actions.call(Count.actions.count, { text: "git status" })),
-              ).toBe("denied: no pushes");
+              ).toBe("Denied: no pushes");
               expect(yield* Ref.get(log)).toStrictEqual(['b saw {"text":"git push"}']);
               expect(yield* Ref.get(runs)).toBe(0);
             }),
@@ -193,7 +193,7 @@ describe("action.call handlers", () => {
             settled(Actions.call(Count.actions.count, { text: "git status" })),
           );
           yield* TestClock.adjust("20 seconds");
-          expect(yield* Fiber.join(fiber)).toBe("denied: the review took 20 seconds");
+          expect(yield* Fiber.join(fiber)).toBe("Denied: the review took 20 seconds");
         }),
       [
         handlers(A, [

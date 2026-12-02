@@ -87,4 +87,7 @@ export const recording =
     );
 
 export const settled = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
-  Effect.match(effect, { onSuccess: () => "succeeded", onFailure: (error) => error.message });
+  Effect.match(effect, {
+    onSuccess: () => "succeeded",
+    onFailure: (error) => `${error.reason._tag}: ${error.reason.message}`,
+  });

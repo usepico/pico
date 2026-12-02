@@ -1,15 +1,26 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Database } from "bun:sqlite";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Ref from "effect/Ref";
 import * as Scheduler from "effect/Scheduler";
 import { type Entry, Sessions, Transcript } from "@pico/plugin-api";
 import { conversation, firstRun, s1 } from "../test/conversation.ts";
-import { input, sessionId, withMillis } from "../test/fixtures.ts";
-import { linesOf, reply, text, transcriptOnce } from "../test/scripted.ts";
+import { input, sessionId, tempFile, withMillis } from "../test/fixtures.ts";
+import { probe } from "../test/probe.ts";
+import {
+  linesOf,
+  models,
+  reply,
+  runEnds,
+  scripted,
+  text,
+  transcriptOnce,
+} from "../test/scripted.ts";
 
 const settled = (entries: ReadonlyArray<Entry>) => {
   const last = entries.at(-1);
@@ -150,42 +161,84 @@ describe("Sessions.send", () => {
       }),
   );
 
-  it.effect("to one session goes through while a send to another session holds its lock", () =>
+  it.effect("whose run-start fails to write keeps no input, so a retry of the input runs", () =>
+    Effect.gen(function* () {
+      const database = yield* tempFile;
+      const provider = yield* scripted();
+      yield* provider.answer(reply(text("Yes.")));
+      const { failed, entries } = yield* Effect.gen(function* () {
+        yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+        const raw = new Database(database);
+        raw.run(`
+          CREATE TRIGGER no_run_start BEFORE INSERT ON entries WHEN NEW.kind = 'run-start'
+          BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END
+        `);
+        const failed = yield* Effect.exit(Sessions.send(s1, input("N1", "Is the printer back?")));
+        expect(yield* Transcript.read(s1)).toStrictEqual([]);
+        raw.run("DROP TRIGGER no_run_start");
+        raw.close();
+        yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+        return { failed, entries: yield* transcriptOnce(s1, runEnds(1)) };
+      }).pipe(Effect.provide(probe({ database, plugins: [provider.plugin, models()] })));
+      expect(Exit.isFailure(failed)).toBe(true);
+      expect(linesOf(entries)).toStrictEqual([
+        "input Is the printer back?",
+        "run-start",
+        "Reply Yes.",
+        "run-end Done",
+      ]);
+    }),
+  );
+
+  it.effect("to one session goes through while a run of another session holds its lock", () =>
     Effect.gen(function* () {
       const s2 = sessionId("S2");
-      const { layer } = yield* conversation([reply(text("Yes.")), reply(text("Yes."))]);
       const reached = yield* Deferred.make<void>();
       const release = yield* Deferred.make<void>();
+      const sinceReply = yield* Ref.make<number | undefined>(undefined);
+      const { layer } = yield* conversation([
+        Effect.as(Ref.set(sinceReply, 0), reply(text("Yes."))),
+        reply(text("Yes.")),
+      ]);
       const real = yield* Clock.Clock;
-      const paused = withMillis(
+      const atRunEnd = withMillis(
         real,
-        Deferred.succeed(reached, undefined).pipe(
-          Effect.andThen(Deferred.await(release)),
+        Ref.updateAndGet(sinceReply, (n) => (n === undefined ? n : n + 1)).pipe(
+          Effect.flatMap((n) =>
+            n === 2
+              ? Deferred.succeed(reached, undefined).pipe(Effect.andThen(Deferred.await(release)))
+              : Effect.void,
+          ),
           Effect.andThen(real.currentTimeMillis),
         ),
       );
       const { first, second } = yield* Effect.gen(function* () {
         yield* Sessions.create({ id: s1, cwd: "/work/S1" });
         yield* Sessions.create({ id: s2, cwd: "/work/S2" });
-        const holding = yield* Effect.forkChild(
-          Sessions.send(s1, input("N1", "Is the printer back?")).pipe(
-            Effect.provideService(Clock.Clock, paused),
-          ),
-        );
+        yield* Sessions.send(s1, input("N1", "Is the printer back?"));
         yield* Deferred.await(reached);
+        expect(linesOf(yield* Transcript.read(s1))).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "Reply Yes.",
+        ]);
         const other = yield* Effect.forkChild(Sessions.send(s2, input("M1", "And the scanner?")));
         for (let polls = 0; polls < 100 && other.pollUnsafe() === undefined; polls++)
           yield* Effect.yieldNow;
         const passed = other.pollUnsafe() !== undefined;
         yield* Deferred.succeed(release, undefined);
-        yield* Fiber.join(holding);
         expect(passed).toBe(true);
         return {
           first: yield* transcriptOnce(s1, settled),
           second: yield* transcriptOnce(s2, settled),
         };
-      }).pipe(Effect.provide(layer));
-      expect(linesOf(first).slice(0, 2)).toStrictEqual(["input Is the printer back?", "run-start"]);
+      }).pipe(Effect.provide(Layer.provide(layer, Layer.succeed(Clock.Clock, atRunEnd))));
+      expect(linesOf(first)).toStrictEqual([
+        "input Is the printer back?",
+        "run-start",
+        "Reply Yes.",
+        "run-end Done",
+      ]);
       expect(linesOf(second).slice(0, 2)).toStrictEqual(["input And the scanner?", "run-start"]);
     }),
   );

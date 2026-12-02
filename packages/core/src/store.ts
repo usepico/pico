@@ -42,6 +42,7 @@ const make = Effect.gen(function* () {
         }),
       ),
     sessionExists,
+    transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => sql.withTransaction(effect),
     send: (session: SessionId, input: Input) =>
       encodeInput(input).pipe(
         Effect.flatMap((data) =>

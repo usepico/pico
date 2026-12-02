@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Action, Decision, Hooks, Plugin } from "@pico/plugin-api";
 import { conversation, firstRun, s1, tools } from "../test/conversation.ts";
-import { Echo, echo } from "../test/plugins.ts";
+import { Echo, echo, handlers } from "../test/plugins.ts";
 import { call, linesOf, reply, text } from "../test/scripted.ts";
 
 const Profile = Plugin.api("test/profile", {});
@@ -114,6 +115,48 @@ describe("a call in a Reply, under action.call handlers", () => {
       );
       const entries = yield* firstRun.pipe(Effect.provide(layer));
       expect(linesOf(entries)[3]).toBe("result c1 denied: models may not ask who they are");
+    }),
+  );
+
+  it.effect("is not run when one of them interrupts itself, and gets an interrupted result", () =>
+    Effect.gen(function* () {
+      const purges = yield* Ref.make(0);
+      const Queue = Plugin.api("test/queue", {
+        actions: {
+          purge: Action.command({
+            description: "Purge the print queue.",
+            expose: "eager",
+            input: Schema.Struct({}),
+            output: Schema.Struct({}),
+          }),
+        },
+      });
+      const queue = Plugin.define(Queue, {
+        setup: () =>
+          Effect.succeed({
+            purge: {
+              run: () =>
+                Effect.as(
+                  Ref.update(purges, (n) => n + 1),
+                  {},
+                ),
+            },
+          }),
+      });
+      const guard = handlers(Plugin.api("test/guard", {}), [{ handler: () => Effect.interrupt }]);
+      const { layer } = yield* conversation(
+        [reply(call("c1", "queue_purge", {})), reply(text("The queue stays."))],
+        [queue, guard],
+      );
+      expect(linesOf(yield* firstRun.pipe(Effect.provide(layer)))).toStrictEqual([
+        "input Is the printer back?",
+        "run-start",
+        "Reply c1:queue_purge",
+        "result c1 interrupted: queue_purge was interrupted",
+        "Reply The queue stays.",
+        "run-end Done",
+      ]);
+      expect(yield* Ref.get(purges)).toBe(0);
     }),
   );
 });

@@ -141,17 +141,24 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
         session,
         Effect.uninterruptible(
           Effect.gen(function* () {
-            const sent = yield* store.send(session, input);
-            if (sent.duplicate || running.has(session)) return sent.seq;
-            const runStart = yield* store.append(session, "run-start", {});
+            const { seq, runStart } = yield* store.transaction(
+              Effect.gen(function* () {
+                const sent = yield* store.send(session, input);
+                if (sent.duplicate || running.has(session))
+                  return { seq: sent.seq, runStart: undefined };
+                const runStart = yield* store.append(session, "run-start", {});
+                return { seq: sent.seq, runStart: runStart.seq };
+              }),
+            );
+            if (runStart === undefined) return seq;
             running.add(session);
             yield* FiberSet.run(fibers, { startImmediately: false })(
               Effect.updateContext<void, never, never, never>(
-                runsOf(session, runStart.seq),
+                runsOf(session, runStart),
                 () => core,
               ),
             );
-            return sent.seq;
+            return seq;
           }),
         ),
       );

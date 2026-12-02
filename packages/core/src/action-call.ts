@@ -1,4 +1,3 @@
-import type * as Cause from "effect/Cause";
 import type * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -43,10 +42,10 @@ const ask = (
   action: AnyAction,
   input: Schema.Json,
 ): Effect.Effect<Decision> => {
-  const skip = (cause: Cause.Cause<unknown>) =>
+  const skip = (error: unknown) =>
     Effect.logWarning(
       `an action.call handler of ${registration.owner} failed, so ${call.action} continues`,
-      cause,
+      error,
     ).pipe(
       Effect.annotateLogs({ plugin: registration.owner, call: call.id }),
       Effect.as(Decision.continue(input)),
@@ -64,7 +63,8 @@ const ask = (
           )
         : Effect.succeed(Decision.continue(input)),
     ),
-    Effect.catchCause(skip),
+    Effect.catch(skip),
+    Effect.catchDefect(skip),
   );
 };
 

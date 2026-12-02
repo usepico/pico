@@ -113,8 +113,8 @@ export default [
   {
     id: "a duplicate input starts a run",
     file: "packages/core/src/runs.ts",
-    find: "if (sent.duplicate || running.has(session)) return sent.seq;",
-    replace: "if (running.has(session)) return sent.seq;",
+    find: "if (sent.duplicate || running.has(session))",
+    replace: "if (running.has(session))",
     catcher: { test: sessionsSend, title: "returns its first seq and starts no run" },
   },
   {
@@ -132,10 +132,10 @@ export default [
     id: "a run fiber keeps its sender's services",
     file: "packages/core/src/runs.ts",
     find: `              Effect.updateContext<void, never, never, never>(
-                runsOf(session, runStart.seq),
+                runsOf(session, runStart),
                 () => core,
               ),`,
-    replace: "              runsOf(session, runStart.seq),",
+    replace: "              runsOf(session, runStart),",
     catcher: { test: runs, title: "starts a call chain of its own" },
   },
   {
@@ -346,20 +346,9 @@ export default [
   {
     id: "an interrupted send can leave its input without a run",
     file: "packages/core/src/runs.ts",
-    find: "        Effect.uninterruptible(\n          Effect.gen(function* () {\n            const sent",
+    find: "        Effect.uninterruptible(\n          Effect.gen(function* () {\n            const { seq",
     replace:
-      "        Effect.interruptible(\n          Effect.gen(function* () {\n            const sent",
-    catcher: {
-      test: sessionsSend,
-      title: "interrupted at any step writes its input only with a run",
-    },
-  },
-  {
-    id: "an interrupt can land between an input and its run-start",
-    file: "packages/core/src/runs.ts",
-    find: "            if (sent.duplicate || running.has(session)) return sent.seq;\n",
-    replace:
-      "            yield* Effect.interruptible(Effect.void);\n            if (sent.duplicate || running.has(session)) return sent.seq;\n",
+      "        Effect.interruptible(\n          Effect.gen(function* () {\n            const { seq",
     catcher: {
       test: sessionsSend,
       title: "interrupted at any step writes its input only with a run",
@@ -368,13 +357,20 @@ export default [
   {
     id: "an interrupt can land between a run-start and its run",
     file: "packages/core/src/runs.ts",
-    find: '            const runStart = yield* store.append(session, "run-start", {});\n',
+    find: "            if (runStart === undefined) return seq;\n",
     replace:
-      '            const runStart = yield* store.append(session, "run-start", {});\n            yield* Effect.interruptible(Effect.void);\n',
+      "            if (runStart === undefined) return seq;\n            yield* Effect.interruptible(Effect.void);\n",
     catcher: {
       test: sessionsSend,
       title: "interrupted at any step writes its input only with a run",
     },
+  },
+  {
+    id: "an input commits without its run-start",
+    file: "packages/core/src/runs.ts",
+    find: "const { seq, runStart } = yield* store.transaction(",
+    replace: "const { seq, runStart } = yield* Effect.suspend(() =>",
+    catcher: { test: sessionsSend, title: "whose run-start fails to write keeps no input" },
   },
   {
     id: "every session shares one lock",
@@ -383,7 +379,7 @@ export default [
     replace: "held.values().next().value ??",
     catcher: {
       test: sessionsSend,
-      title: "to one session goes through while a send to another session holds",
+      title: "to one session goes through while a run of another session holds its lock",
     },
   },
   {

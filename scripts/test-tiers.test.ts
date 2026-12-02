@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -34,9 +35,9 @@ const run = (command: string, args: readonly string[], cwd = repo): string => {
 
 const listTests = (cwd: string): readonly string[] => {
   const real = realpathSync(cwd);
-  return decodeListed(
-    run(process.execPath, ["--bun", "run", "vitest", "list", "--filesOnly", "--json"], cwd),
-  )
+  // Off: a run without the repo's lockfile clears the outer run's fs module cache in node_modules.
+  const list = ["--bun", "run", "vitest", "list", "--filesOnly", "--json", "--no-fsModuleCache"];
+  return decodeListed(run(process.execPath, list, cwd))
     .map(({ file }) => relative(real, file))
     .toSorted();
 };
@@ -46,6 +47,31 @@ const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
+
+const vitestCaches = [".vite", ".vitest-cache"];
+
+const modulesWithOwnCaches = (): string => {
+  const modules = mkdtempSync(join(tmpdir(), "test-tiers-modules-"));
+  roots.push(modules);
+  for (const name of readdirSync(join(repo, "node_modules")))
+    if (!vitestCaches.includes(name))
+      symlinkSync(join(repo, "node_modules", name), join(modules, name));
+  for (const cache of vitestCaches) {
+    mkdirSync(join(modules, cache));
+    writeFileSync(join(modules, cache, "outer"), `outer ${cache}`);
+  }
+  return modules;
+};
+
+const cacheFiles = (modules: string): Readonly<Record<string, string>> =>
+  Object.fromEntries(
+    vitestCaches.flatMap((cache) =>
+      readdirSync(join(modules, cache), { recursive: true, withFileTypes: true }).map((entry) => {
+        const path = join(entry.parentPath, entry.name);
+        return [relative(modules, path), entry.isFile() ? readFileSync(path, "utf8") : "directory"];
+      }),
+    ),
+  );
 
 it("runs every test file but the large ones from test:all, which filters nothing", () => {
   const { scripts } = decodeManifest(readFileSync(join(repo, "package.json"), "utf8"));
@@ -71,6 +97,19 @@ it("collects .test.ts and .test.tsx files and leaves .large.test files out", () 
   for (const file of ["a.test.ts", "b.test.tsx", "c.large.test.ts", "d.large.test.tsx", "e.ts"])
     writeFileSync(join(root, "src", file), "export {};\n");
   expect(listTests(root)).toEqual(["src/a.test.ts", "src/b.test.tsx"]);
+}, 60_000);
+
+it("lists without writing to the vitest caches in the node_modules it links", () => {
+  const modules = modulesWithOwnCaches();
+  const root = mkdtempSync(join(tmpdir(), "test-tiers-"));
+  roots.push(root);
+  writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
+  symlinkSync(modules, join(root, "node_modules"));
+  writeFileSync(join(root, "a.test.ts"), "export {};\n");
+  expect([listTests(root), cacheFiles(modules)]).toEqual([
+    ["a.test.ts"],
+    { ".vite/outer": "outer .vite", ".vitest-cache/outer": "outer .vitest-cache" },
+  ]);
 }, 60_000);
 
 it("selects the collection check on any change to what vitest collects", () => {

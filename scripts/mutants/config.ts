@@ -126,4 +126,75 @@ export default [
       title: "fails an import cycle at run time and passes one made only of type imports",
     },
   },
+  {
+    id: "lint: stops at the first failing check",
+    file: "package.json",
+    find: '"bun run --sequential --no-exit-on-error lint:oxlint',
+    replace: '"bun run --sequential lint:oxlint',
+    catcher: {
+      test: "scripts/lint-script.test.ts",
+      title: "fails naming a failing check, and still runs the checks after it",
+    },
+  },
+  {
+    id: "lint: passes when a check fails",
+    file: "package.json",
+    find: 'lint:layout lint:mutants",',
+    replace: 'lint:layout lint:mutants || true",',
+    catcher: {
+      test: "scripts/lint-script.test.ts",
+      title: "fails naming a failing check, and still runs the checks after it",
+    },
+  },
+  {
+    id: "lint: names no failed check",
+    file: "package.json",
+    find: '"bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:mutants"',
+    replace:
+      '"s=0; for check in lint:oxlint lint:deps lint:tiers lint:layout lint:mutants; do bun run --silent $check || s=1; done; exit $s"',
+    catcher: {
+      test: "scripts/lint-script.test.ts",
+      title: "runs and names each of two failing checks in different positions",
+    },
+  },
+  {
+    id: "lint: fails when every check passes",
+    file: "package.json",
+    find: 'lint:layout lint:mutants",',
+    replace: 'lint:layout lint:mutants && false",',
+    catcher: {
+      test: "scripts/lint-script.test.ts",
+      title: "runs every lint: check in order and passes when none fails",
+    },
+  },
+  {
+    id: "lint: skips a check",
+    file: "package.json",
+    find: "lint:deps lint:tiers lint:layout",
+    replace: "lint:deps lint:layout",
+    catcher: {
+      test: "scripts/lint-script.test.ts",
+      title: "runs every lint: check in order and passes when none fails",
+    },
+  },
+  {
+    id: "lint: runs the checks out of order",
+    file: "package.json",
+    find: "lint:oxlint lint:deps",
+    replace: "lint:deps lint:oxlint",
+    catcher: {
+      test: "scripts/lint-script.test.ts",
+      title: "runs every lint: check in order and passes when none fails",
+    },
+  },
+  {
+    id: "lint: a check runs nothing",
+    file: "package.json",
+    find: '"lint:deps": "bun scripts/check-deps.ts"',
+    replace: '"lint:deps": "true"',
+    catcher: {
+      test: "scripts/lint-script.test.ts",
+      title: "runs every lint: check in order and passes when none fails",
+    },
+  },
 ];

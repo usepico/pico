@@ -28,7 +28,9 @@ const run = (enabled: ReadonlyArray<Enabled>, startup: Startup) =>
     const registry = new Map<ActionName, Registered>();
     const state = {
       registry,
-      owners: new Map(order.flatMap((plugin) => plugin.actions.map((a) => [a.name, a.plugin]))),
+      owners: new Map(
+        order.flatMap((plugin) => plugin.actions.map((action) => [action.name, action.plugin])),
+      ),
       startup,
       next: callIds(),
     };

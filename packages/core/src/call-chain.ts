@@ -48,8 +48,7 @@ export const linked = (
   call: Effect.Effect<Outcome>,
 ): Effect.Effect<Outcome> => {
   const { parent } = link;
-  // raceFirst starts its effects in order, and a call can end its parent synchronously, so the
-  // watcher must wait on the parent before the call starts.
+  // A v4 Deferred wakes its waiters synchronously, so the watcher must start before the call.
   const bounded =
     parent === undefined
       ? call

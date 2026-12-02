@@ -21,7 +21,7 @@ import {
   Transcript,
 } from "@pico/plugin-api";
 import { sessionId, ulid } from "../test/fixtures.ts";
-import { Echo, echo, failureOf, plugin, Seen, seen, settled, viewOf } from "../test/plugins.ts";
+import { Echo, echo, plugin, Seen, seen, settled, viewOf } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 
 const probeId = plugin("test/probe");
@@ -149,7 +149,7 @@ describe("Actions.call", () => {
     () =>
       Effect.gen(function* () {
         expect(Option.isNone(yield* Actions.find(Echo.actions.echo))).toBe(true);
-        expect(yield* failureOf(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
+        expect(yield* settled(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
           "invalid: test/echo is not loaded, so echo_echo cannot run",
         );
       }).pipe(Effect.provide(probe({ optional: [Echo] }))),
@@ -165,7 +165,7 @@ describe("Actions.call", () => {
 
   it.effect("skips a plugin's own action.call handlers for the calls that plugin makes", () =>
     Effect.gen(function* () {
-      expect(yield* failureOf(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
+      expect(yield* settled(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
         "denied: echo is guarded",
       );
       expect(yield* Actions.call(Guard.actions.echo, { text: "Hi" })).toStrictEqual({
@@ -207,7 +207,7 @@ describe("Actions.call", () => {
     Effect.gen(function* () {
       const finished = yield* Ref.make(false);
       yield* Effect.gen(function* () {
-        const outer = yield* Effect.forkChild(failureOf(Actions.call(Wait.actions.inner, {})));
+        const outer = yield* Effect.forkChild(settled(Actions.call(Wait.actions.inner, {})));
         yield* TestClock.adjust("1 second");
         expect(yield* Fiber.join(outer)).toBe(
           "timeout: wait_inner ran longer than 1s; it may or may not have taken effect",
@@ -228,7 +228,7 @@ describe("Actions.call", () => {
           Effect.flatMap((message) => Deferred.succeed(result, message)),
         );
         yield* Effect.gen(function* () {
-          const outer = yield* Effect.forkChild(failureOf(Actions.call(Wait.actions.fork, {})));
+          const outer = yield* Effect.forkChild(settled(Actions.call(Wait.actions.fork, {})));
           yield* TestClock.adjust("1 second");
           expect(yield* Fiber.join(outer)).toBe(
             "timeout: wait_fork ran longer than 1s; it may or may not have taken effect",

@@ -86,8 +86,5 @@ export const recording =
       Decision.continue(input),
     );
 
-export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
-  Effect.map(Effect.flip(effect), (error) => error.message);
-
 export const settled = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
   Effect.match(effect, { onSuccess: () => "succeeded", onFailure: (error) => error.message });

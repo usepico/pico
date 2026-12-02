@@ -98,7 +98,7 @@ const withWork = <A, E>(
 ) => Effect.provide(body, probe({ plugins: [work, ...plugins], requires: [Work] }));
 
 const failure = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
-  Effect.map(Effect.flip(effect), (error) => error.message);
+  Effect.match(effect, { onSuccess: () => "succeeded", onFailure: (error) => error.message });
 
 interface Logged {
   readonly level: string;

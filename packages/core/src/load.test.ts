@@ -20,7 +20,7 @@ import {
   Plugin,
   PluginData,
 } from "@pico/plugin-api";
-import { Echo, echo, failureOf, settled } from "../test/plugins.ts";
+import { Echo, echo, settled } from "../test/plugins.ts";
 import { loadFailure, probe } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
@@ -277,7 +277,7 @@ describe("Core.layer", () => {
         "Hooks.run arrives with the first plugin-defined hook",
         "Hooks.on arrives with the first plugin-defined hook",
       ]);
-      expect(yield* failureOf(Actions.call(Delegating.actions.run, {}))).toBe(
+      expect(yield* settled(Actions.call(Delegating.actions.run, {}))).toBe(
         "Delegate.call arrives with the loop PR",
       );
     }).pipe(Effect.provide(probe({ plugins: [delegating], requires: [Delegating] }))),

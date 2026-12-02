@@ -142,6 +142,12 @@ const matching: ReadonlyArray<{
   },
   { title: "an array index", rule: eq(value("/1"), "x"), value: ["w", "x"], matches: true },
   {
+    title: "the length of an array",
+    rule: { _tag: "Exists", target: value("/length") },
+    value: ["w", "x"],
+    matches: false,
+  },
+  {
     title: "an index past the end",
     rule: { _tag: "Exists", target: value("/2") },
     value: ["w", "x"],

@@ -114,6 +114,16 @@ describe("Core.layer", () => {
     }),
   );
 
+  it.effect("fails with a LoadFailed whose message names the plugins and the reason", () =>
+    Effect.gen(function* () {
+      const log = yield* Ref.make<ReadonlyArray<string>>([]);
+      const error = yield* Effect.flip(
+        Effect.scoped(Layer.build(probe({ plugins: [traced(A, log, { requires: [C] })] }))),
+      );
+      expect(error.message).toBe("test/a requires test/c, which is not enabled");
+    }),
+  );
+
   it.effect("checks the set before any setup runs", () =>
     Effect.gen(function* () {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -139,12 +149,12 @@ describe("Core.layer", () => {
       expect(
         yield* loadFailure({
           plugins: [
-            traced(C, log),
             traced(A, log, { requires: [B] }),
-            traced(B, log, { requires: [A] }),
+            traced(B, log, { requires: [C] }),
+            traced(C, log, { requires: [B] }),
           ],
         }),
-      ).toStrictEqual({ _tag: "RequiresCycle", plugins: ["test/a", "test/b"] });
+      ).toStrictEqual({ _tag: "RequiresCycle", plugins: ["test/b", "test/c"] });
       expect(yield* Ref.get(log)).toStrictEqual([]);
     }),
   );

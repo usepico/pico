@@ -85,13 +85,7 @@ export const actionsFor = (
   const call = <D extends AnyAction>(action: D, input: D["input"]["Type"], options: Options) =>
     declare(action).pipe(
       Effect.andThen(run(action, input, options)),
-      Effect.flatMap((output) =>
-        Schema.decodeEffect(action.output)(output).pipe(
-          Effect.mapError((error) =>
-            failed("failed", `${action.name} returned output its schema rejects: ${error.message}`),
-          ),
-        ),
-      ),
+      Effect.flatMap((output) => Effect.orDie(Schema.decodeEffect(action.output)(output))),
     );
   return Context.make(
     Actions,

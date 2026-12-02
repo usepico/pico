@@ -1,0 +1,242 @@
+const actions = "packages/core/src/actions.test.ts";
+const outcomes = "packages/core/src/outcomes.test.ts";
+const view = "gives each handler its call";
+const depth = "runs a chain of 16 nested calls";
+
+export default [
+  {
+    id: "a call to an undeclared plugin runs",
+    file: "packages/core/src/actions.ts",
+    find: "    declared.has(action.plugin)\n",
+    replace: "    true\n",
+    catcher: { test: actions, title: "dies with UndeclaredDependency" },
+  },
+  {
+    id: "find offers an action of a plugin that is not loaded",
+    file: "packages/core/src/actions.ts",
+    find: "          state.loaded.has(action.plugin)\n",
+    replace: "          true\n",
+    catcher: {
+      test: actions,
+      title: "fails with invalid for an optional plugin that is not loaded",
+    },
+  },
+  {
+    id: "a call to a plugin that is not loaded fails as failed",
+    file: "packages/core/src/actions.ts",
+    find: `        return yield* failed(
+          "invalid",
+          \`\${action.plugin} is not loaded`,
+    replace: `        return yield* failed(
+          "failed",
+          \`\${action.plugin} is not loaded`,
+    catcher: {
+      test: actions,
+      title: "fails with invalid for an optional plugin that is not loaded",
+    },
+  },
+  {
+    id: "a typed caller sees every code in the message",
+    file: "packages/core/src/actions.ts",
+    find: 'code === "failed" ? message : `${code}: ${message}`',
+    replace: "`${code}: ${message}`",
+    catcher: { test: outcomes, title: "is failed with the handler's own message" },
+  },
+  {
+    id: "typed input reaches the handlers unencoded",
+    file: "packages/core/src/actions.ts",
+    find: "const encoded = yield* Effect.result(Schema.encodeUnknownEffect(action.input)(input));",
+    replace: "const encoded = yield* Effect.result(Effect.succeed(input as Schema.Json));",
+    catcher: { test: outcomes, title: "before any action.call handler runs, when the typed input" },
+  },
+  {
+    id: "a call records no session",
+    file: "packages/core/src/actions.ts",
+    find: "        session: options?.session,\n",
+    replace: "        session: undefined,\n",
+    catcher: { test: actions, title: "records the plugin whose handler sends an input" },
+  },
+  {
+    id: "top-level call ids start with c",
+    file: "packages/core/src/call-chain.ts",
+    find: "CallId.make(`p${++last}`)",
+    replace: "CallId.make(`c${++last}`)",
+    catcher: { test: actions, title: view },
+  },
+  {
+    id: "a child id does not start with its parent's",
+    file: "packages/core/src/call-chain.ts",
+    find: "CallId.make(`${parent.id}/${++parent.children}`)",
+    replace: "CallId.make(`${parent.id}.${++parent.children}`)",
+    catcher: { test: actions, title: view },
+  },
+  {
+    id: "a child's root is its own caller",
+    file: "packages/core/src/call-chain.ts",
+    find: "            root: parent.root,\n",
+    replace: "            root: by,\n",
+    catcher: { test: actions, title: view },
+  },
+  {
+    id: "a call after its parent ended still counts as its child",
+    file: "packages/core/src/call-chain.ts",
+    find: "link === undefined || Deferred.isDoneUnsafe(link.ended) ? undefined : link",
+    replace: "link",
+    catcher: { test: actions, title: "background work that outlived its parent" },
+  },
+  {
+    id: "the chain allows 17 calls",
+    file: "packages/core/src/invoke.ts",
+    find: "if (link.depth > depthLimit)",
+    replace: "if (link.depth > depthLimit + 1)",
+    catcher: { test: actions, title: depth },
+  },
+  {
+    id: "the depth limit applies after the action.call handlers decide",
+    file: "packages/core/src/invoke.ts",
+    find: `  if (link.depth > depthLimit)
+    return Effect.succeed(`,
+    replace: `  if (false)
+    return Effect.succeed(`,
+    also: [
+      {
+        find: `    if (decision._tag === "Block") return failure("denied", decision.message);
+`,
+        replace: `    if (decision._tag === "Block") return failure("denied", decision.message);
+    if (link.depth > depthLimit)
+      return failure("invalid", \`\${call.action} would make the call chain longer than \${depthLimit}\`);
+`,
+      },
+    ],
+    catcher: { test: actions, title: depth },
+  },
+  {
+    id: "a session action runs without a session",
+    file: "packages/core/src/invoke.ts",
+    find: "if (entry.action.session && call.session === undefined)",
+    replace: "if (false)",
+    catcher: { test: outcomes, title: "needs a session when the call carries none" },
+  },
+  {
+    id: "a Block fails as failed",
+    file: "packages/core/src/invoke.ts",
+    find: 'return failure("denied", decision.message);',
+    replace: 'return failure("failed", decision.message);',
+    catcher: { test: outcomes, title: "is denied with the message" },
+  },
+  {
+    id: "the handler gets the input from before the action.call handlers",
+    file: "packages/core/src/invoke.ts",
+    find: "Schema.decodeEffect(action.input)(decision.input,",
+    replace: "Schema.decodeEffect(action.input)(input,",
+    catcher: {
+      test: "packages/core/src/action-call.test.ts",
+      title: "all continuing run the action once",
+    },
+  },
+  {
+    id: "extra input fields are dropped",
+    file: "packages/core/src/invoke.ts",
+    find: '{ onExcessProperty: "error" }',
+    replace: '{ onExcessProperty: "ignore" }',
+    catcher: { test: outcomes, title: "has a field the schema lacks" },
+  },
+  {
+    id: "the action's timeout wins over the caller's",
+    file: "packages/core/src/invoke.ts",
+    find: "options?.timeout ?? action.timeout ??",
+    replace: "action.timeout ?? options?.timeout ??",
+    catcher: { test: outcomes, title: "after the caller's timeout" },
+  },
+  {
+    id: "the action's fixed timeout is ignored",
+    file: "packages/core/src/invoke.ts",
+    find: "options?.timeout ?? action.timeout ??",
+    replace: "options?.timeout ??",
+    catcher: { test: outcomes, title: "after the action's fixed timeout" },
+  },
+  {
+    id: "the timeout an action computes from its input is ignored",
+    file: "packages/core/src/invoke.ts",
+    find: "handler.timeout?.(decoded.success) ?? actionTimeout",
+    replace: "actionTimeout",
+    catcher: { test: outcomes, title: "computes from its input" },
+  },
+  {
+    id: "the core's action timeout is 5 minutes",
+    file: "packages/core/src/invoke.ts",
+    find: "const actionTimeout = Duration.minutes(10);",
+    replace: "const actionTimeout = Duration.minutes(5);",
+    catcher: { test: outcomes, title: "after the core's 10 minutes" },
+  },
+  {
+    id: "the action's timeout covers the action.call handlers",
+    file: "packages/core/src/invoke.ts",
+    find: "  const run = execute(entry, handlers, request);",
+    replace: `  const run = execute(entry, handlers, request).pipe(
+    Effect.timeoutOrElse({
+      duration: request.options?.timeout ?? entry.action.timeout ?? actionTimeout,
+      orElse: () => Effect.succeed(failure("timeout", "the call ran too long")),
+    }),
+  );`,
+    catcher: { test: outcomes, title: "starts the action's timeout after" },
+  },
+  {
+    id: "a timeout fails as failed",
+    file: "packages/core/src/invoke.ts",
+    find: `      return failure(
+        "timeout",`,
+    replace: `      return failure(
+        "failed",`,
+    catcher: { test: outcomes, title: "after the action's fixed timeout" },
+  },
+  {
+    id: "ActionFailed gives invalid",
+    file: "packages/core/src/invoke.ts",
+    find: 'ActionFailed: (error) => Effect.succeed(failure("failed", error.message)),',
+    replace: 'ActionFailed: (error) => Effect.succeed(failure("invalid", error.message)),',
+    catcher: { test: outcomes, title: "is failed with the handler's own message" },
+  },
+  {
+    id: "a defect is not logged",
+    file: "packages/core/src/invoke.ts",
+    find: "  Effect.logError(`${call.action} failed`, cause).pipe(",
+    replace: "  Effect.void.pipe(",
+    catcher: { test: outcomes, title: "is failed when the handler dies" },
+  },
+  {
+    id: "output skips its schema",
+    file: "packages/core/src/invoke.ts",
+    find: "const encoded = yield* Schema.encodeUnknownEffect(action.output)(output.value);",
+    replace: "const encoded = output.value as Schema.Json;",
+    catcher: { test: outcomes, title: "returns output its schema rejects" },
+  },
+  {
+    id: "a handler runs with its caller's services",
+    file: "packages/core/src/invoke.ts",
+    find: "      .pipe(Effect.provideContext(entry.services), Effect.timeoutOption(timeout));",
+    replace: "      .pipe(Effect.timeoutOption(timeout)) as never;",
+    catcher: { test: actions, title: "records the plugin whose handler sends an input" },
+  },
+  {
+    id: "a handler's calls are not its children",
+    file: "packages/core/src/invoke.ts",
+    find: "    Effect.provideService(CallChain, link),\n",
+    replace: "",
+    catcher: { test: actions, title: view },
+  },
+  {
+    id: "a call never ends for its children",
+    file: "packages/core/src/invoke.ts",
+    find: "    Effect.ensuring(Deferred.succeed(link.ended, undefined)),\n",
+    replace: "",
+    catcher: { test: actions, title: "background work that outlived its parent" },
+  },
+  {
+    id: "a child outlives its parent",
+    file: "packages/core/src/invoke.ts",
+    find: "  return parent === undefined\n    ? run\n",
+    replace: "  return parent === undefined || true\n    ? run\n",
+    catcher: { test: actions, title: "ends a call made by work its parent forked" },
+  },
+];

@@ -3,7 +3,7 @@ export default [
     id: "send records another sender",
     file: "packages/core/src/sessions.ts",
     find: ".send(session, { ...input, from })",
-    replace: '.send(session, { ...input, from: PluginId.make("pico/chat") })',
+    replace: '.send(session, { ...input, from: "test/other" as typeof from })',
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "sent inputs read back as input entries",
@@ -52,6 +52,16 @@ export default [
     find: 'Effect.catchTag(["SqlError", "SchemaError"], Effect.die)',
     replace: 'Effect.catchTag("SqlError", Effect.die)',
     catcher: { typecheck: "packages/core" },
+  },
+  {
+    id: "Transcript.read ignores its options",
+    file: "packages/core/src/transcript.ts",
+    find: "store.read(session, options)",
+    replace: "store.read(session)",
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "read returns the entries after a seq",
+    },
   },
   {
     id: "read leaves data as JSON text",

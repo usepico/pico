@@ -10,9 +10,10 @@ import * as Core from "@pico/core";
 import { Entry, InputId, SessionExists, SessionId, Sessions, Transcript } from "@pico/plugin-api";
 import { S1 } from "@pico/plugin-api/testing";
 import { t0, ulid, sessionId, input, inputEntry, tempFile } from "../test/fixtures.ts";
+import { probe } from "../test/probe.ts";
 
 const withCore = <A, E>(file: string, body: Effect.Effect<A, E, Sessions | Transcript>) =>
-  Effect.provide(body, Core.layer({ database: file }));
+  Effect.provide(body, probe({ database: file }));
 
 const defectOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.catchDefect(Effect.as(effect, undefined), Effect.succeed);
@@ -406,7 +407,7 @@ describe("pico.db", () => {
                 seq: sent,
                 session_id: s1,
                 kind: "input",
-                data: `{"id":"${ulid("N1")}","from":"pico/core","text":"Is the printer back?"}`,
+                data: `{"id":"${ulid("N1")}","from":"test/probe","text":"Is the printer back?"}`,
                 created_at: t0 + 5000,
               },
             ],

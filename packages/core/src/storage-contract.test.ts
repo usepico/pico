@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
-import * as Core from "@pico/core";
 import {
   ParentNotFound,
   SessionExists,
@@ -12,6 +11,7 @@ import {
   Transcript,
 } from "@pico/plugin-api";
 import { t0, sessionId, input, inputEntry, tempFile } from "../test/fixtures.ts";
+import { probe } from "../test/probe.ts";
 
 const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknown>) =>
   describe(name, () => {
@@ -257,5 +257,5 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
 
 contract(
   "Core.layer over a pico.db file",
-  Layer.unwrap(Effect.map(tempFile, (database) => Core.layer({ database }))),
+  Layer.unwrap(Effect.map(tempFile, (database) => probe({ database }))),
 );

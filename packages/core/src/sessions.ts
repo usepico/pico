@@ -1,14 +1,11 @@
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import { PluginId, Sessions } from "@pico/plugin-api";
-import { Store } from "./store.ts";
+import { type PluginId, Sessions } from "@pico/plugin-api";
+import type { Store } from "./store.ts";
 
-// TODO: fill `from` with the calling plugin's id once the host tells the core which plugin calls.
-const from = PluginId.make("pico/core");
-
-export const sessions = Layer.effect(
-  Sessions,
-  Effect.map(Store, (store) =>
+export const sessionsFor = (store: Store["Service"], from: PluginId): Context.Context<Sessions> =>
+  Context.make(
+    Sessions,
     Sessions.of({
       create: (session) =>
         store.createSession(session).pipe(Effect.catchTag("SqlError", Effect.die)),
@@ -22,5 +19,4 @@ export const sessions = Layer.effect(
       cached: Effect.die("Sessions.cached arrives with the CachedSession PR"),
       evict: () => Effect.die("Sessions.evict arrives with the CachedSession PR"),
     }),
-  ),
-);
+  );

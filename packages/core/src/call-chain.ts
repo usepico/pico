@@ -3,7 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { type ActionName, CallId, type Caller, type Outcome } from "@pico/plugin-api";
 
-export const depthLimit = 16;
+const depthLimit = 16;
 
 export interface Link {
   readonly id: CallId;
@@ -48,17 +48,25 @@ export const linked = (
   call: Effect.Effect<Outcome>,
 ): Effect.Effect<Outcome> => {
   const { parent } = link;
+  const admitted =
+    link.depth > depthLimit
+      ? Effect.succeed({
+          _tag: "Failure",
+          code: "invalid",
+          message: `${action} would make the call chain longer than ${depthLimit}`,
+        } satisfies Outcome)
+      : call;
   // A v4 Deferred wakes its waiters synchronously, so the watcher must start before the call.
   const bounded =
     parent === undefined
-      ? call
+      ? admitted
       : Effect.raceFirst(
           Effect.as(Deferred.await(parent.ended), {
             _tag: "Failure",
             code: "interrupted",
             message: `${action} ended with its parent call ${parent.id}`,
           } satisfies Outcome),
-          call,
+          admitted,
         );
   return Effect.ensuring(bounded, Deferred.succeed(link.ended, undefined));
 };

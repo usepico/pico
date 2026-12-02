@@ -13,7 +13,7 @@ import type {
   Outcome,
 } from "@pico/plugin-api";
 import { decide, type Registration } from "./action-call.ts";
-import { CallChain, depthLimit, type Link } from "./call-chain.ts";
+import { CallChain, type Link } from "./call-chain.ts";
 import type { ActionHandler } from "./plugin.ts";
 
 export interface Registered {
@@ -88,11 +88,7 @@ export const invoke = (
   handlers: ReadonlyArray<Registration>,
   request: Request,
 ): Effect.Effect<Outcome> => {
-  const { call, link } = request;
-  if (link.depth > depthLimit)
-    return Effect.succeed(
-      failure("invalid", `${call.action} would make the call chain longer than ${depthLimit}`),
-    );
+  const { call } = request;
   if (entry.action.session && call.session === undefined)
     return Effect.succeed(failure("invalid", `${call.action} needs a session`));
   return execute(entry, handlers, request);

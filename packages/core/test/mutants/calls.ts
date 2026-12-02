@@ -131,29 +131,47 @@ export default [
   },
   {
     id: "the chain allows 17 calls",
-    file: "packages/core/src/invoke.ts",
-    find: "if (link.depth > depthLimit)",
-    replace: "if (link.depth > depthLimit + 1)",
+    file: "packages/core/src/call-chain.ts",
+    find: "link.depth > depthLimit",
+    replace: "link.depth > depthLimit + 1",
     catcher: { test: actions, title: depth },
   },
   {
     id: "the depth limit applies after the action.call handlers decide",
-    file: "packages/core/src/invoke.ts",
-    find: `  if (link.depth > depthLimit)
-    return Effect.succeed(`,
-    replace: `  if (false)
-    return Effect.succeed(`,
+    file: "packages/core/src/call-chain.ts",
+    find: "    link.depth > depthLimit\n      ? Effect.succeed({",
+    replace: "    false\n      ? Effect.succeed({",
     also: [
       {
+        file: "packages/core/src/invoke.ts",
         find: `    if (decision._tag === "Block") return failure("denied", decision.message);
 `,
         replace: `    if (decision._tag === "Block") return failure("denied", decision.message);
-    if (link.depth > depthLimit)
-      return failure("invalid", \`\${call.action} would make the call chain longer than \${depthLimit}\`);
+    if (link.depth > 16)
+      return failure("invalid", \`\${call.action} would make the call chain longer than 16\`);
 `,
       },
     ],
     catcher: { test: actions, title: depth },
+  },
+  {
+    id: "the depth limit applies after the input is encoded",
+    file: "packages/core/src/call-chain.ts",
+    find: "    link.depth > depthLimit\n      ? Effect.succeed({",
+    replace: "    false\n      ? Effect.succeed({",
+    also: [
+      {
+        file: "packages/core/src/invoke.ts",
+        find: "  const { call } = request;\n",
+        replace: `  const { call } = request;
+  if (request.link.depth > 16)
+    return Effect.succeed(
+      failure("invalid", \`\${call.action} would make the call chain longer than 16\`),
+    );
+`,
+      },
+    ],
+    catcher: { test: actions, title: "gives the 17th call invalid before it encodes its input" },
   },
   {
     id: "a session action runs without a session",
@@ -280,18 +298,18 @@ export default [
   {
     id: "a child outlives its parent",
     file: "packages/core/src/call-chain.ts",
-    find: "    parent === undefined\n      ? call\n",
-    replace: "    parent === undefined || true\n      ? call\n",
+    find: "    parent === undefined\n      ? admitted\n",
+    replace: "    parent === undefined || true\n      ? admitted\n",
     catcher: { test: actions, title: "ends a call made by work its parent forked" },
   },
   {
     id: "a call starts before it watches its parent",
     file: "packages/core/src/call-chain.ts",
     find: "      : Effect.raceFirst(\n          Effect.as(",
-    replace: "      : Effect.raceFirst(\n          call,\n          Effect.as(",
+    replace: "      : Effect.raceFirst(\n          admitted,\n          Effect.as(",
     also: [
       {
-        find: "          } satisfies Outcome),\n          call,\n        );",
+        find: "          } satisfies Outcome),\n          admitted,\n        );",
         replace: "          } satisfies Outcome),\n        );",
       },
     ],

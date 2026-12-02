@@ -130,6 +130,51 @@ describe("Actions.call", () => {
       }),
   );
 
+  it.effect("gives the 17th call invalid before it encodes its input", () =>
+    Effect.gen(function* () {
+      const encoded = yield* Deferred.make<void>();
+      const Plunge = Plugin.api("test/plunge", {
+        actions: {
+          plunge: Action.query({
+            description: "Call itself `left` more times; encoding a left of 0 never ends.",
+            input: Schema.Struct({
+              left: Schema.Int.pipe(
+                Schema.decodeTo(Schema.Int, {
+                  decode: SchemaGetter.passthrough(),
+                  encode: SchemaGetter.transformEffect((left: number) =>
+                    left === 0
+                      ? Deferred.succeed(encoded, undefined).pipe(Effect.andThen(Effect.never))
+                      : Effect.succeed(left),
+                  ),
+                }),
+              ),
+            }),
+            output: Schema.String,
+          }),
+        },
+      });
+      const plunge = Plugin.define(Plunge, {
+        setup: () =>
+          Effect.succeed({
+            plunge: {
+              run: ({ left }: { readonly left: number }) =>
+                Actions.call(Plunge.actions.plunge, { left: left - 1 }).pipe(
+                  Effect.catchTag("ActionFailed", (error) => Effect.succeed(error.message)),
+                ),
+            },
+          }),
+      });
+      yield* Effect.gen(function* () {
+        expect(
+          yield* Effect.raceFirst(
+            Actions.call(Plunge.actions.plunge, { left: 16 }),
+            Effect.as(Deferred.await(encoded), "call 17 encoded its input"),
+          ),
+        ).toBe("invalid: plunge_plunge would make the call chain longer than 16");
+      }).pipe(Effect.provide(probe({ plugins: [plunge], requires: [Plunge] })));
+    }),
+  );
+
   it.effect(
     "dies with UndeclaredDependency when the target is in neither requires nor optional",
     () =>

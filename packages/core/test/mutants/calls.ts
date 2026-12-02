@@ -95,6 +95,22 @@ export default [
     catcher: { test: outcomes, title: "lets a callee's ActionFailed through" },
   },
   {
+    id: "a handler's ActionFailed keeps the callee's Invalid",
+    file: "packages/core/src/invoke.ts",
+    find: 'failure("failed", error.reason.message)',
+    replace:
+      'failure(error.reason._tag === "Invalid" ? "invalid" : "failed", error.reason.message)',
+    catcher: { test: outcomes, title: "lets a callee's ActionFailed through" },
+  },
+  {
+    id: "a handler's ActionFailed keeps the callee's Timeout",
+    file: "packages/core/src/invoke.ts",
+    find: 'failure("failed", error.reason.message)',
+    replace:
+      'failure(error.reason._tag === "Timeout" ? "timeout" : "failed", error.reason.message)',
+    catcher: { test: outcomes, title: "lets a callee's ActionFailed through" },
+  },
+  {
     id: "typed input reaches the handlers unencoded",
     file: "packages/core/src/actions.ts",
     find: `            Schema.encodeUnknownEffect(action.input)(input, {

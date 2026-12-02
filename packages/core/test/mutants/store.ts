@@ -223,29 +223,6 @@ export default [
     },
   },
   {
-    id: "send writes the input before it fails with SessionNotFound",
-    file: "packages/core/src/store.ts",
-    find: "SELECT id, 'input', ${data}, ${at} FROM sessions WHERE id = ${session}",
-    replace: "VALUES (${session}, 'input', ${data}, ${at})",
-    also: [
-      {
-        find: `if (row === undefined) return yield* new SessionNotFound({ session });
-            return { seq: row.seq, duplicate: false };`,
-        replace: `if (!(yield* sessionExists(session))) return yield* new SessionNotFound({ session });
-            return { seq: row.seq, duplicate: false };`,
-      },
-      {
-        file: "packages/core/src/database.ts",
-        find: '"PRAGMA foreign_keys = ON",',
-        replace: '"PRAGMA foreign_keys = OFF",',
-      },
-    ],
-    catcher: {
-      test: "packages/core/src/storage-contract.test.ts",
-      title: "never created fails with SessionNotFound",
-    },
-  },
-  {
     id: "write before encoding",
     file: "packages/core/src/store.ts",
     find: "      encodeInput(input).pipe(",

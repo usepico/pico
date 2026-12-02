@@ -118,14 +118,10 @@ export default [
     catcher: { test: sessionsSend, title: "returns its first seq and starts no run" },
   },
   {
-    id: "two sends at once start two runs",
+    id: "a send to a session with a run starts another run",
     file: "packages/core/src/runs.ts",
-    find: `    const send = (session: SessionId, input: Input) =>
-      locked(
-        session,`,
-    replace: `    const send = (session: SessionId, input: Input) =>
-      (<A, E>(_: SessionId, effect: Effect.Effect<A, E>) => effect)(
-        session,`,
+    find: "if (sent.duplicate || running.has(session))",
+    replace: "if (sent.duplicate)",
     catcher: { test: sessionsSend, title: "wakes one run for two inputs sent at once" },
   },
   {

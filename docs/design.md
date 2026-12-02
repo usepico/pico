@@ -935,15 +935,18 @@ type Caller =
   | { _tag: "Plugin"; id: PluginId }
   | { _tag: "Client" };
 
-// a handler fails with this; its outcome code is always "failed"
+// a typed caller gets this for a Failure outcome, one reason per code; "interrupted" interrupts the caller instead
+// a handler fails with ActionFailed.failed(message); whatever reason it raises, its outcome code is "failed"
 declare class ActionFailed {
-  readonly message: string;
+  readonly reason: Failed | Invalid | Denied | Timeout; // each a TaggedError with a message
+  readonly message: string; // the reason's message
+  static failed(message: string): ActionFailed;
 }
 ```
 
 core 把结果统一成 `Outcome`（第 6 节）。每种 `code` 各有一个来源：
 
-- **`failed`**：handler 自己失败（`ActionFailed`），或者崩了。handler 只能产生这一种 code，其他几种都来自 core 或 hook。
+- **`failed`**：handler 自己失败（`ActionFailed`），或者崩了。handler 只能产生这一种 code：它抛出的 `ActionFailed` 不管带哪种 reason，比如原样传出下游调用的 `Denied`，都记成 `failed`，消息不变。其他几种都来自 core 或 hook。
 - **`invalid`**：action 名字不存在、没有提供给模型、input 不合 schema，或者缺 session。
 - **`denied`**：`action.call` 的 handler 返回 `Block`，比如权限检查。
 - **`interrupted`**：调用被中断，比如 run 被中断，或者 daemon 崩溃、重启后恢复时补写。
@@ -1181,6 +1184,7 @@ flowchart TD
 - **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，设置页提示“重启后生效”。
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
 - **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
+- **某个 plugin 的 setup 失败，或者超过 1 分钟**：core 只关掉这个 plugin，依赖它的 plugin 跟着关。`requires` 里的 plugin 没有加载时，也这样关掉这个 plugin 和依赖它的 plugin。原因同样显示在 `pico daemon status` 和 UI 里。
 - **整个 `pico.toml` 解析不了**：daemon 以 config 错误码退出，supervisor 不重试，`pico daemon status` 显示出错的行。
 
 ## 16. RPC

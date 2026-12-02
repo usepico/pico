@@ -184,4 +184,34 @@ export default [
       title: "reads only code, not the JSON",
     },
   },
+  {
+    id: "tier rules: a start in a reached module names no layout fix",
+    file: "scripts/check-test-tiers.ts",
+    find: '  own.has(signal.where)\n    ? ""',
+    replace: '  true\n    ? ""',
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "follows relative imports into helpers under a test/ dir and into repo modules",
+    },
+  },
+  {
+    id: "tier rules: a start in a test/ helper names the layout fix",
+    file: "scripts/check-test-tiers.ts",
+    find: '  own.has(signal.where)\n    ? ""',
+    replace: '  false\n    ? ""',
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "follows relative imports into helpers under a test/ dir and into repo modules",
+    },
+  },
+  {
+    id: "tier rules: a browser module's layout fix says process",
+    file: "scripts/check-test-tiers.ts",
+    find: 'moveOut(own, browser, "browser")',
+    replace: 'moveOut(own, browser, "process")',
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "follows a repo module's imports to the module that starts a process or a browser",
+    },
+  },
 ];

@@ -43,8 +43,8 @@ const medium = (
   },
 });
 
-const unregistered = (test: string, what: string) =>
-  `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".`;
+const unregistered = (test: string, what: string, reached?: string) =>
+  `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".${reached === undefined ? "" : ` If the test never runs that code, move the code it uses out of ${reached} into its own module that starts no process (one concept per file, AGENTS.md "Code layout").`}`;
 
 it("passes plain tests, large browser tests and registered spawning tests", () => {
   const check = tree({
@@ -73,7 +73,11 @@ it("follows relative imports into helpers under a test/ dir and into repo module
       /^apps\/a\/test\/page\.test\.ts starts a browser or Electron \(imports @pico\/plugin-browser in apps\/a\/test\/browser-harness\.ts\)/u,
     ),
     unregistered("apps/a/test/cli.test.ts", "uses Bun.spawn in apps/a/test/run.ts"),
-    unregistered("apps/a/src/product.test.ts", "uses Bun.spawn in apps/a/src/product.ts"),
+    unregistered(
+      "apps/a/src/product.test.ts",
+      "uses Bun.spawn in apps/a/src/product.ts",
+      "apps/a/src/product.ts",
+    ),
   ]);
 });
 
@@ -90,8 +94,9 @@ it("follows a repo module's imports to the module that starts a process or a bro
     unregistered(
       "packages/a/src/run.test.ts",
       "imports node:child_process in packages/a/src/spawn.ts",
+      "packages/a/src/spawn.ts",
     ),
-    `packages/a/src/page.test.ts starts a browser or Electron (imports playwright in packages/a/src/browser.ts): rename it to packages/a/src/page.large.test.ts, which only a large command in .shipyard/tests.toml runs. See AGENTS.md "Tests".`,
+    `packages/a/src/page.test.ts starts a browser or Electron (imports playwright in packages/a/src/browser.ts): rename it to packages/a/src/page.large.test.ts, which only a large command in .shipyard/tests.toml runs. See AGENTS.md "Tests". If the test never runs that code, move the code it uses out of packages/a/src/browser.ts into its own module that starts no browser (one concept per file, AGENTS.md "Code layout").`,
   ]);
 });
 
@@ -119,7 +124,11 @@ it("follows a side-effect import that a reached module writes", () => {
     "scripts/init.ts": `Bun.spawnSync(["true"]);\n`,
   });
   expect(check()).toEqual([
-    unregistered("scripts/setup.test.ts", "uses Bun.spawnSync in scripts/init.ts"),
+    unregistered(
+      "scripts/setup.test.ts",
+      "uses Bun.spawnSync in scripts/init.ts",
+      "scripts/init.ts",
+    ),
   ]);
 });
 
@@ -132,8 +141,16 @@ it("follows a live import or re-export of a module that the main block also impo
     "scripts/init.ts": `export const init = () => 1;\nexport const start = () => Bun.spawnSync(["true"]);\n`,
   });
   expect(check()).toEqual([
-    unregistered("scripts/load.test.ts", "uses Bun.spawnSync in scripts/init.ts"),
-    unregistered("scripts/relay.test.ts", "uses Bun.spawnSync in scripts/init.ts"),
+    unregistered(
+      "scripts/load.test.ts",
+      "uses Bun.spawnSync in scripts/init.ts",
+      "scripts/init.ts",
+    ),
+    unregistered(
+      "scripts/relay.test.ts",
+      "uses Bun.spawnSync in scripts/init.ts",
+      "scripts/init.ts",
+    ),
   ]);
 });
 

@@ -16,6 +16,7 @@ import {
   describeSignal,
   firstSignal,
   type Reading,
+  type Signal,
   type Source,
   sourceReader,
 } from "./tier-source.ts";
@@ -75,6 +76,11 @@ const modules = (
   return [...seen.values()];
 };
 
+const moveOut = (own: ReadonlyMap<string, Source>, signal: Signal, start: string): string =>
+  own.has(signal.where)
+    ? ""
+    : ` If the test never runs that code, move the code it uses out of ${signal.where} into its own module that starts no ${start} (one concept per file, AGENTS.md "Code layout").`;
+
 export const checkTestTiers = (
   root: string,
   files: readonly string[],
@@ -93,7 +99,7 @@ export const checkTestTiers = (
     if (browser !== undefined && !largeFile.test(test)) {
       const large = test.replace(/\.test\.(tsx?)$/u, ".large.test.$1");
       problems.push(
-        `${test} starts a browser or Electron (${describeSignal(test, browser)}): rename it to ${large}, which only a large command in ${declarationFile} runs. See AGENTS.md "Tests".`,
+        `${test} starts a browser or Electron (${describeSignal(test, browser)}): rename it to ${large}, which only a large command in ${declarationFile} runs. See AGENTS.md "Tests".${moveOut(own, browser, "browser")}`,
       );
       continue;
     }
@@ -101,7 +107,7 @@ export const checkTestTiers = (
     const spawn = firstSignal(reached, spawnUse);
     if (spawn !== undefined && !medium.has(test)) {
       problems.push(
-        `${test} spawns a process (${describeSignal(test, spawn)}): add it to a [tests] entry of the ${suiteCommand} command in ${declarationFile}, under a component whose globs are the code it spawns. See AGENTS.md "Tests".`,
+        `${test} spawns a process (${describeSignal(test, spawn)}): add it to a [tests] entry of the ${suiteCommand} command in ${declarationFile}, under a component whose globs are the code it spawns. See AGENTS.md "Tests".${moveOut(own, spawn, "process")}`,
       );
       continue;
     }

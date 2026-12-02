@@ -188,3 +188,75 @@ export const layer = Layer.succeed(Transcript, 4);
     }),
   ).toEqual([]);
 });
+
+it("follows a namespace re-export and a default export to the service an implementation names", () => {
+  const layer = "packages/core/src/layer.ts";
+  expect(
+    check({
+      ...api,
+      "packages/plugin-api/src/delegate.ts": `import * as Context from "effect/Context";
+export default class Delegate extends Context.Service<Delegate, { readonly id: string }>()("Delegate") {}
+`,
+      "packages/core/src/api.ts": `export * as services from "@pico/plugin-api";\n`,
+      "packages/core/src/main-transcript.ts": `import { Transcript } from "@pico/plugin-api";\nexport default Transcript;\n`,
+      [layer]: `import * as Layer from "effect/Layer";
+import { services } from "./api.ts";
+import MainTranscript from "./main-transcript.ts";
+import Helper from "../../plugin-api/src/delegate.ts";
+export const sessions = Layer.succeed(services.Sessions, {});
+export const transcript = Layer.succeed(MainTranscript, MainTranscript.of({ read: 1 }));
+export const delegate = Layer.succeed(Helper, { id: "d" });
+`,
+    }),
+  ).toEqual([
+    implemented(layer, 5, "Sessions", "Layer.succeed", "sessions.ts"),
+    implemented(layer, 6, "Transcript", "Layer.succeed", "transcript.ts"),
+    implemented(layer, 6, "Transcript", "MainTranscript.of", "transcript.ts"),
+    implemented(layer, 7, "Delegate", "Layer.succeed", "delegate.ts"),
+  ]);
+});
+
+it("passes a parameter or local that shadows an imported service's name, and fails the import beside it", () => {
+  const count = "packages/core/src/count.ts";
+  expect(
+    check({
+      ...api,
+      [count]: `import { Sessions } from "@pico/plugin-api";
+type Counter = { readonly of: (n: number) => number };
+export function byParameter(Sessions: Counter) {
+  return Sessions.of(3);
+}
+export const byPattern = ({ Sessions }: { readonly Sessions: Counter }) => Sessions.of(4);
+export const byLocal = () => {
+  const Sessions = { of: (n: number) => n };
+  return Sessions.of(5);
+};
+export const byCatch = () => {
+  try {
+    return 0;
+  } catch (Sessions: any) {
+    return Sessions.of(6);
+  }
+};
+export const bySwitch = (n: number) => {
+  switch (n) {
+    case 1:
+      const Sessions = { of: (k: number) => k };
+      return Sessions.of(7);
+  }
+};
+export const byLoop = (list: ReadonlyArray<Counter>) => {
+  for (const Sessions of list) Sessions.of(8);
+  for (let Sessions = list[0]; Sessions !== undefined; ) return Sessions.of(9);
+};
+export class ByStaticBlock {
+  static {
+    const Sessions = { of: (n: number) => n };
+    Sessions.of(10);
+  }
+}
+export const real = () => Sessions.of({ exists: true });
+`,
+    }),
+  ).toEqual([implemented(count, 35, "Sessions", "Sessions.of", "sessions.ts")]);
+});

@@ -1,5 +1,6 @@
 import type { ParseResult } from "@babel/parser";
-import { type File, type Node, traverse } from "@babel/types";
+import { type File, type Node, type TraversalAncestors, traverse } from "@babel/types";
+import { shadowed } from "./lexical-scope.ts";
 
 export interface Parsed {
   readonly path: string;
@@ -57,7 +58,16 @@ const moduleOf = ({ path, ast }: Parsed): Module => {
         });
       }
     else if (statement.type === "ExportAllDeclaration") exportAll.push(statement.source.value);
-    else if (statement.type === "ExportNamedDeclaration") {
+    else if (statement.type === "ExportDefaultDeclaration") {
+      const { declaration } = statement;
+      const local =
+        declaration.type === "Identifier"
+          ? declaration.name
+          : declaration.type === "ClassDeclaration"
+            ? declaration.id?.name
+            : undefined;
+      if (local !== undefined) exports.set("default", { local });
+    } else if (statement.type === "ExportNamedDeclaration") {
       const { declaration } = statement;
       if (declaration?.type === "ClassDeclaration" || declaration?.type === "FunctionDeclaration")
         if (declaration.id) exports.set(declaration.id.name, { local: declaration.id.name });
@@ -131,7 +141,8 @@ const declarations = (module: Module): ReadonlyArray<Site> => {
   return found;
 };
 
-type ServiceAt = (module: Module, node: Node) => Site | undefined;
+type ServiceAt = (module: Module, node: Node, ancestors: TraversalAncestors) => Site | undefined;
+type Value = { readonly service: Site } | { readonly namespace: Module } | undefined;
 
 const serviceResolver = (
   modules: ReadonlyMap<string, Module>,
@@ -143,17 +154,18 @@ const serviceResolver = (
     const path = resolve(from, specifier);
     return path === undefined ? undefined : modules.get(path);
   };
-  const bound = (from: Module, { module, name }: Binding, seen: ReadonlySet<string>) => {
+  const bound = (from: Module, { module, name }: Binding, seen: ReadonlySet<string>): Value => {
     const next = target(from.path, module);
-    return next === undefined || name === "*" ? undefined : exported(next, name, seen);
+    if (next === undefined) return undefined;
+    return name === "*" ? { namespace: next } : exported(next, name, seen);
   };
-  const local = (module: Module, name: string, seen: ReadonlySet<string>): Site | undefined => {
+  const local = (module: Module, name: string, seen: ReadonlySet<string>): Value => {
     const binding = module.imports.get(name);
-    return binding === undefined
-      ? services.get(`${module.path}#${name}`)
-      : bound(module, binding, seen);
+    if (binding !== undefined) return bound(module, binding, seen);
+    const service = services.get(`${module.path}#${name}`);
+    return service === undefined ? undefined : { service };
   };
-  const exported = (module: Module, name: string, seen: ReadonlySet<string>): Site | undefined => {
+  const exported = (module: Module, name: string, seen: ReadonlySet<string>): Value => {
     const key = `${module.path}#${name}`;
     if (seen.has(key)) return undefined;
     const within = new Set([...seen, key]);
@@ -167,19 +179,19 @@ const serviceResolver = (
     }
     return undefined;
   };
-  return (module, node) => {
-    if (node.type === "Identifier") return local(module, node.name, new Set());
-    if (
-      node.type !== "MemberExpression" ||
-      node.computed ||
-      node.object.type !== "Identifier" ||
-      node.property.type !== "Identifier"
-    )
+  const valueAt = (module: Module, node: Node, ancestors: TraversalAncestors): Value => {
+    if (node.type === "Identifier")
+      return shadowed(node.name, ancestors) ? undefined : local(module, node.name, new Set());
+    if (node.type !== "MemberExpression" || node.computed || node.property.type !== "Identifier")
       return undefined;
-    const namespace = module.imports.get(node.object.name);
-    if (namespace?.name !== "*") return undefined;
-    const next = target(module.path, namespace.module);
-    return next === undefined ? undefined : exported(next, node.property.name, new Set());
+    const object = valueAt(module, node.object, ancestors);
+    return object !== undefined && "namespace" in object
+      ? exported(object.namespace, node.property.name, new Set())
+      : undefined;
+  };
+  return (module, node, ancestors) => {
+    const value = valueAt(module, node, ancestors);
+    return value !== undefined && "service" in value ? value.service : undefined;
   };
 };
 
@@ -195,7 +207,7 @@ const implementations = (module: Module, serviceAt: ServiceAt): ReadonlyArray<Si
   const add = (service: Site | undefined, line: number, form: string) => {
     if (service !== undefined) found.push({ name: service.name, path: module.path, line, form });
   };
-  traverse(module.ast.program, (node) => {
+  traverse(module.ast.program, (node, ancestors) => {
     if (node.type !== "CallExpression") return;
     const line = node.loc?.start.line ?? 1;
     const { callee } = node;
@@ -205,14 +217,18 @@ const implementations = (module: Module, serviceAt: ServiceAt): ReadonlyArray<Si
       callee.property.type === "Identifier" &&
       callee.property.name === "of"
     ) {
-      add(serviceAt(module, callee.object), line, `${sourceText(callee.object)}.of`);
+      add(serviceAt(module, callee.object, ancestors), line, `${sourceText(callee.object)}.of`);
       return;
     }
     const named = calleeOf(callee, module);
     const [first] = node.arguments;
     if (named === undefined || first === undefined) return;
     if (implementers[named.module]?.has(named.name) === true)
-      add(serviceAt(module, first), line, `${named.module.split("/").at(-1)}.${named.name}`);
+      add(
+        serviceAt(module, first, ancestors),
+        line,
+        `${named.module.split("/").at(-1)}.${named.name}`,
+      );
   });
   return found;
 };

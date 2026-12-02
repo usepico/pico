@@ -87,8 +87,8 @@ export default [
   {
     id: "service files: imports are not followed",
     file: "scripts/service-files.ts",
-    find: ": bound(module, binding, seen);",
-    replace: ": undefined;",
+    find: "if (binding !== undefined) return bound(module, binding, seen);",
+    replace: "if (binding !== undefined) return undefined;",
     catcher: {
       test: "scripts/service-files.test.ts",
       title: "follows an alias, a namespace import and re-exports",
@@ -97,8 +97,8 @@ export default [
   {
     id: "service files: a namespace member names no service",
     file: "scripts/service-files.ts",
-    find: 'if (namespace?.name !== "*") return undefined;',
-    replace: "return undefined;",
+    find: 'return name === "*" ? { namespace: next } : exported(next, name, seen);',
+    replace: 'return name === "*" ? undefined : exported(next, name, seen);',
     catcher: {
       test: "scripts/service-files.test.ts",
       title: "follows an alias, a namespace import and re-exports",
@@ -117,8 +117,8 @@ export default [
   {
     id: "service files: any binding with a service's name is the service",
     file: "scripts/service-files.ts",
-    find: "? services.get(`${module.path}#${name}`)",
-    replace: "? [...services.values()].find((site) => site.name === name)",
+    find: "const service = services.get(`${module.path}#${name}`);",
+    replace: "const service = [...services.values()].find((site) => site.name === name);",
     catcher: {
       test: "scripts/service-files.test.ts",
       title: "passes an object that shares a service's name",
@@ -132,6 +132,50 @@ export default [
     catcher: {
       test: "scripts/service-files.test.ts",
       title: "fails a service implemented outside the file named for it",
+    },
+  },
+  {
+    id: "service files: export * as is not followed",
+    file: "scripts/service-files.ts",
+    find: 'exports.set(exported, { module: source, name: "*" });',
+    replace: "void source;",
+    catcher: {
+      test: "scripts/service-files.test.ts",
+      title:
+        "follows a namespace re-export and a default export to the service an implementation names",
+    },
+  },
+  {
+    id: "service files: a default export is not followed",
+    file: "scripts/service-files.ts",
+    find: 'if (local !== undefined) exports.set("default", { local });',
+    replace: "void local;",
+    catcher: {
+      test: "scripts/service-files.test.ts",
+      title:
+        "follows a namespace re-export and a default export to the service an implementation names",
+    },
+  },
+  {
+    id: "service files: a default-exported class is not followed",
+    file: "scripts/service-files.ts",
+    find: "? declaration.id?.name",
+    replace: "? undefined",
+    catcher: {
+      test: "scripts/service-files.test.ts",
+      title:
+        "follows a namespace re-export and a default export to the service an implementation names",
+    },
+  },
+  {
+    id: "service files: a shadowed name is the import",
+    file: "scripts/service-files.ts",
+    find: "return shadowed(node.name, ancestors) ? undefined : local(module, node.name, new Set());",
+    replace: "return local(module, node.name, new Set());",
+    catcher: {
+      test: "scripts/service-files.test.ts",
+      title:
+        "passes a parameter or local that shadows an imported service's name, and fails the import beside it",
     },
   },
 ];

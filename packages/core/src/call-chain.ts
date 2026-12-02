@@ -42,6 +42,16 @@ export const callIds = (): NextCall => {
     });
 };
 
+export const rootLink = (id: CallId, by: Caller): Effect.Effect<Link> =>
+  Effect.map(Deferred.make<void>(), (ended) => ({
+    id,
+    root: by,
+    depth: 1,
+    parent: undefined,
+    ended,
+    children: 0,
+  }));
+
 export const linked = (
   link: Link,
   action: ActionName,

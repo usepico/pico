@@ -229,9 +229,10 @@ export default [
     replace: "VALUES (${session}, 'input', ${data}, ${at})",
     also: [
       {
-        find: "if (row === undefined) return yield* new SessionNotFound({ session });",
-        replace:
-          "if (!(yield* sessionExists(session))) return yield* new SessionNotFound({ session });",
+        find: `if (row === undefined) return yield* new SessionNotFound({ session });
+              return { seq: row.seq, duplicate: false };`,
+        replace: `if (!(yield* sessionExists(session))) return yield* new SessionNotFound({ session });
+              return { seq: row.seq, duplicate: false };`,
       },
       {
         find: `          sql.withTransaction(
@@ -265,7 +266,7 @@ export default [
   {
     id: "skip the idempotency lookup",
     file: "packages/core/src/store.ts",
-    find: "if (first !== undefined) return first.seq;",
+    find: "if (first !== undefined) return { seq: first.seq, duplicate: true };",
     replace: "",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",

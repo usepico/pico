@@ -35,6 +35,7 @@ export interface ActionHandler {
     input: unknown,
     call: Call,
   ) => Effect.Effect<unknown, ActionFailed, HandlerServices | Delegate>;
+  readonly render?: (output: unknown) => string;
   readonly timeout?: (input: unknown) => Duration.Duration;
 }
 

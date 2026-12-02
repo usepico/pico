@@ -68,15 +68,15 @@ export default [
   {
     id: "a handler registered after startup is accepted",
     file: "packages/core/src/startup.ts",
-    find: "        if (order !== undefined)\n",
-    replace: "        if (false)\n",
+    find: "      if (started !== undefined)\n",
+    replace: "      if (false)\n",
     catcher: { test: load, title: "rejects an action.call handler registered after startup" },
   },
   {
     id: "startup keeps the registration order",
     file: "packages/core/src/startup.ts",
-    find: "Effect.suspend(() => hookOrder(registrations.splice(0).filter(({ owner }) => on(owner))))",
-    replace: "Effect.sync(() => registrations.splice(0).filter(({ owner }) => on(owner)))",
+    find: 'actionCall: yield* hookOrder("action.call", kept(collected.actionCall)),',
+    replace: "actionCall: kept(collected.actionCall),",
     catcher: { test: "packages/core/src/hook-order.test.ts", title: "is by plugin id" },
   },
   {
@@ -139,13 +139,6 @@ export default [
     file: "packages/core/src/delegate.ts",
     find: 'Effect.die("Delegate.call arrives with the loop PR")',
     replace: 'Effect.succeed({ outcome: { _tag: "Success", output: null }, text: "" })',
-    catcher: { test: load, title: "services that later PRs implement" },
-  },
-  {
-    id: "Hooks.context does nothing",
-    file: "packages/core/src/hooks.ts",
-    find: 'Effect.die("Hooks.context arrives with the Context PR")',
-    replace: "Effect.void",
     catcher: { test: load, title: "services that later PRs implement" },
   },
 ];

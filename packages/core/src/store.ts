@@ -2,15 +2,19 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
+  type Context as SessionContext,
   ParentNotFound,
   type Seq,
   SessionExists,
   type SessionId,
   SessionNotFound,
 } from "@pico/plugin-api";
-import { decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
+import { appended, decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
+
+type Appended = typeof appended;
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -49,7 +53,7 @@ const make = Effect.gen(function* () {
                   AND json_extract(data, '$.id') = ${input.id}
                 ORDER BY seq LIMIT 1
               `;
-              if (first !== undefined) return first.seq;
+              if (first !== undefined) return { seq: first.seq, duplicate: true };
               const at = yield* Clock.currentTimeMillis;
               const [row] = yield* sql<{ readonly seq: Seq }>`
                 INSERT INTO entries (session_id, kind, data, created_at)
@@ -57,10 +61,35 @@ const make = Effect.gen(function* () {
                 RETURNING seq
               `;
               if (row === undefined) return yield* new SessionNotFound({ session });
-              return row.seq;
+              return { seq: row.seq, duplicate: false };
             }),
           ),
         ),
+      ),
+    append: <K extends keyof Appended>(session: SessionId, kind: K, data: Appended[K]["Type"]) =>
+      Schema.encodeEffect(Schema.fromJsonString(appended[kind]))(data).pipe(
+        Effect.flatMap((json) =>
+          Effect.gen(function* () {
+            const at = yield* Clock.currentTimeMillis;
+            const [row] = yield* sql<{ readonly seq: Seq }>`
+              INSERT INTO entries (session_id, kind, data, created_at)
+              SELECT id, ${kind}, ${json}, ${at} FROM sessions WHERE id = ${session}
+              RETURNING seq
+            `;
+            if (row === undefined) return yield* new SessionNotFound({ session });
+            return { seq: row.seq, session, at, kind, data };
+          }),
+        ),
+      ),
+    session: (session: SessionId) =>
+      Effect.map(
+        sql<{ readonly parent: SessionId | null; readonly cwd: string }>`
+          SELECT parent_id AS parent, cwd FROM sessions WHERE id = ${session}
+        `,
+        ([row]): SessionContext["session"] | undefined =>
+          row === undefined
+            ? undefined
+            : { id: session, ...(row.parent === null ? {} : { parent: row.parent }), cwd: row.cwd },
       ),
     read: (session: SessionId, options?: { readonly after?: Seq; readonly limit?: number }) =>
       sql<Row>`

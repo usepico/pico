@@ -11,12 +11,20 @@ class CorruptEntry extends Schema.TaggedError<CorruptEntry, { readonly brand: un
   },
 ) {}
 
-const InputData = Schema.fromJsonString(
-  Entry.pipe(Schema.toTaggedUnion("kind")).cases.input.fields.data,
-);
+const cases = Entry.pipe(Schema.toTaggedUnion("kind")).cases;
+
+const InputData = Schema.fromJsonString(cases.input.fields.data);
 export type Input = typeof InputData.Type;
 
 export const encodeInput = Schema.encodeEffect(InputData);
+
+export const appended = {
+  "run-start": cases["run-start"].fields.data,
+  "model-result": cases["model-result"].fields.data,
+  "action-result": cases["action-result"].fields.data,
+  "run-end": cases["run-end"].fields.data,
+} as const;
+
 const decodeJson = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown));
 const decodeEntry = Schema.decodeUnknownEffect(Entry);
 

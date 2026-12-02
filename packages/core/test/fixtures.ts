@@ -23,6 +23,9 @@ export const inputEntry = (
   data: { ...input(tag, text), from: sentBy },
 });
 
+export const inputsOf = (entries: ReadonlyArray<Entry>) =>
+  entries.filter((entry) => entry.kind === "input");
+
 export const tempFile = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   return `${yield* fs.makeTempDirectoryScoped()}/pico.db`;

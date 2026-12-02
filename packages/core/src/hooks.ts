@@ -2,17 +2,18 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type HandlerServices, Hooks, type PluginId, Rule } from "@pico/plugin-api";
-import type { Registration } from "./action-call.ts";
+import type { Startup } from "./startup.ts";
 
 export const hooksFor = (
   owner: PluginId,
-  register: (registration: Registration) => Effect.Effect<void>,
+  register: Startup["register"],
   services: () => Context.Context<HandlerServices>,
 ): Context.Context<Hooks> =>
   Context.make(
     Hooks,
     Hooks.of({
-      context: () => Effect.die("Hooks.context arrives with the Context PR"),
+      context: (hook, options) =>
+        register.context({ owner, hook, options: options ?? {}, services: services() }),
       actionCall: {
         on: (rule, handler, options) =>
           Schema.decodeEffect(Rule)(rule).pipe(
@@ -22,7 +23,7 @@ export const hooksFor = (
               ),
             ),
             Effect.flatMap((decoded) =>
-              register({
+              register.actionCall({
                 owner,
                 rule: decoded,
                 handler,

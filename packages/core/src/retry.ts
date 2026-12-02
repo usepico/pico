@@ -1,0 +1,24 @@
+import * as Duration from "effect/Duration";
+import type { ModelError } from "@pico/plugin-api";
+
+const stallCap = 5;
+
+export type Retry =
+  | { readonly _tag: "Now" }
+  | { readonly _tag: "After"; readonly delay: Duration.Duration }
+  | { readonly _tag: "Stop"; readonly error: string };
+
+const stalled: Retry = { _tag: "Stop", error: `no progress after ${stallCap} attempts` };
+
+export const retryOf = (error: ModelError, changed: boolean, stalls: number): Retry => {
+  if (changed) return stalls >= stallCap ? stalled : { _tag: "Now" };
+  if (error._tag !== "Transient") return { _tag: "Stop", error: error.message };
+  if (stalls >= stallCap) return stalled;
+  return {
+    _tag: "After",
+    delay:
+      error.after === undefined
+        ? Duration.seconds(2 * 2 ** (stalls - 1))
+        : Duration.millis(error.after),
+  };
+};

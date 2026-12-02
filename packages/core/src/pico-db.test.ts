@@ -9,11 +9,12 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
 import { Entry, InputId, SessionExists, SessionId, Sessions, Transcript } from "@pico/plugin-api";
 import { S1 } from "@pico/plugin-api/testing";
-import { t0, ulid, sessionId, input, inputEntry, tempFile } from "../test/fixtures.ts";
+import { t0, ulid, sessionId, input, inputEntry, inputsOf, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
+import { held } from "../test/scripted.ts";
 
 const withCore = <A, E>(file: string, body: Effect.Effect<A, E, Sessions | Transcript>) =>
-  Effect.provide(body, probe({ database: file }));
+  Effect.provide(body, probe({ database: file, plugins: held }));
 
 const defectOf = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.catchDefect(Effect.as(effect, undefined), Effect.succeed);
@@ -260,6 +261,7 @@ describe("pico.db", () => {
           expect(yield* Transcript.read(s1)).toStrictEqual([
             { seq: 0, session: s1, at: t0, kind: "run-start", data: {} },
             inputEntry(sent, s1, 0, "N1", "Hi"),
+            { seq: sent + 1, session: s1, at: 0, kind: "run-start", data: {} },
           ]);
         }),
       );
@@ -285,7 +287,7 @@ describe("pico.db", () => {
                 db.run("CREATE INDEX by_data ON entries (session_id, kind, data, created_at)"),
               { readonly: false },
             );
-            expect(yield* Transcript.read(s1)).toStrictEqual(
+            expect(inputsOf(yield* Transcript.read(s1))).toStrictEqual(
               seqs.map((seq, i) => inputEntry(seq, s1, 0, tags[i] ?? "", "Hi")),
             );
           }),
@@ -408,6 +410,13 @@ describe("pico.db", () => {
                 session_id: s1,
                 kind: "input",
                 data: `{"id":"${ulid("N1")}","from":"test/probe","text":"Is the printer back?"}`,
+                created_at: t0 + 5000,
+              },
+              {
+                seq: sent + 1,
+                session_id: s1,
+                kind: "run-start",
+                data: "{}",
                 created_at: t0 + 5000,
               },
             ],

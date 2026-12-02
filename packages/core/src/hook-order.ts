@@ -21,15 +21,15 @@ const groupOf = ({ before, after }: HandlerOptions): number =>
 const listed = (list: HandlerOptions["before"], plugin: PluginId): boolean =>
   Array.isArray(list) && list.includes(plugin);
 
-const failed = (conflict: "cycle" | "group", plugins: ReadonlyArray<PluginId>) =>
-  new LoadFailed({
-    reason: new HookOrder({ hook: "action.call", conflict, plugins: [...new Set(plugins)] }),
-  });
-
 export const hookOrder = <H extends Placed>(
+  hook: HookOrder["hook"],
   handlers: ReadonlyArray<H>,
 ): Effect.Effect<ReadonlyArray<H>, LoadFailed> =>
   Effect.gen(function* () {
+    const failed = (conflict: HookOrder["conflict"], plugins: ReadonlyArray<PluginId>) =>
+      new LoadFailed({
+        reason: new HookOrder({ hook, conflict, plugins: [...new Set(plugins)] }),
+      });
     const nodes: ReadonlyArray<Node<H>> = handlers
       .map((handler, index) => ({
         handler,

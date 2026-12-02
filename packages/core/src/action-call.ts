@@ -13,6 +13,7 @@ import {
   type PluginId,
   type Rule,
 } from "@pico/plugin-api";
+import { withOwnServices } from "./own-services.ts";
 import { matches } from "./rule-match.ts";
 
 export interface Registration {
@@ -55,7 +56,7 @@ const ask = (
     Effect.flatMap((matched) =>
       matched
         ? registration.handler(call, input).pipe(
-            Effect.provideContext(registration.services),
+            withOwnServices(registration.services),
             Effect.timeoutOrElse({
               duration: timeout,
               orElse: () => Effect.fail(`it ran longer than ${Duration.format(timeout)}`),

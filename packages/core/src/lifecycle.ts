@@ -2,6 +2,8 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import { type HandlerServices, Lifecycle, type PluginId } from "@pico/plugin-api";
+import { CallChain } from "./call-chain.ts";
+import { withOwnServices } from "./own-services.ts";
 
 type Work = Effect.Effect<void, unknown, HandlerServices>;
 
@@ -21,7 +23,8 @@ const run = (owner: Owner, work: Work) =>
   Effect.asVoid(
     Effect.forkIn(
       work.pipe(
-        Effect.provideContext(owner.services),
+        withOwnServices(owner.services),
+        Effect.provideService(CallChain, undefined),
         Effect.catchCause((cause) =>
           Effect.logWarning(`an afterStartup work of ${owner.id} failed`, cause).pipe(
             Effect.annotateLogs({ plugin: owner.id }),
@@ -50,7 +53,9 @@ export const works = (): Works => {
       ),
     start: Effect.suspend(() => {
       started = true;
-      return Effect.forEach(held, ({ owner, work }) => run(owner, work), { discard: true });
+      return Effect.forEach(held.splice(0), ({ owner, work }) => run(owner, work), {
+        discard: true,
+      });
     }),
   };
 };

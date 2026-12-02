@@ -14,6 +14,7 @@ import type {
 } from "@pico/plugin-api";
 import { decide, type Registration } from "./action-call.ts";
 import { CallChain, type Link } from "./call-chain.ts";
+import { withOwnServices } from "./own-services.ts";
 import type { ActionHandler } from "./plugin.ts";
 
 export interface Registered {
@@ -63,7 +64,7 @@ const execute = (
       options?.timeout ?? action.timeout ?? handler.timeout?.(decoded.success) ?? actionTimeout;
     const output = yield* handler
       .run(decoded.success, call)
-      .pipe(Effect.provideContext(entry.services), Effect.timeoutOption(timeout));
+      .pipe(withOwnServices(entry.services), Effect.timeoutOption(timeout));
     if (Option.isNone(output))
       return failure(
         "timeout",

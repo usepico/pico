@@ -313,7 +313,7 @@ export default [
   {
     id: "a handler runs with its caller's services",
     file: "packages/core/src/invoke.ts",
-    find: "      .pipe(Effect.provideContext(entry.services), Effect.timeoutOption(timeout));",
+    find: "      .pipe(withOwnServices(entry.services), Effect.timeoutOption(timeout));",
     replace: "      .pipe(Effect.timeoutOption(timeout)) as never;",
     catcher: { test: actions, title: "records the plugin whose handler sends an input" },
   },

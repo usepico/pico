@@ -9,10 +9,12 @@ import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
 import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
-import { Actions, type HandlerServices, Lifecycle, Plugin } from "@pico/plugin-api";
-import { Echo, echo } from "../test/plugins.ts";
+import { Action, Actions, type HandlerServices, Lifecycle, Plugin } from "@pico/plugin-api";
+import { type CallView, Echo, echo, plugin, Seen, viewOf } from "../test/plugins.ts";
+import { probe } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
@@ -34,6 +36,52 @@ const loaded = (plugins: ReadonlyArray<Definition>) =>
     }),
   );
 
+const Later = Plugin.api("test/later", {
+  actions: {
+    start: Action.command({
+      description: "Record a work that calls hold, and return once hold runs.",
+      input: Schema.Struct({}),
+      output: Schema.Struct({}),
+    }),
+    hold: Action.query({
+      description: "Wait until the test releases it, then return the call.",
+      input: Schema.Struct({}),
+      output: Seen.actions.seen.output,
+    }),
+  },
+});
+
+const later = (
+  holding: Deferred.Deferred<void>,
+  release: Deferred.Deferred<void>,
+  result: Deferred.Deferred<CallView>,
+) =>
+  Plugin.define(Later, {
+    setup: () =>
+      Effect.gen(function* () {
+        const lifecycle = yield* Lifecycle;
+        return {
+          start: {
+            run: () =>
+              lifecycle
+                .afterStartup(
+                  Effect.flatMap(Actions.call(Later.actions.hold, {}), (view) =>
+                    Deferred.succeed(result, view),
+                  ),
+                )
+                .pipe(Effect.andThen(Deferred.await(holding)), Effect.as({})),
+          },
+          hold: {
+            run: (_input, call) =>
+              Deferred.succeed(holding, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.as(viewOf(call)),
+              ),
+          },
+        };
+      }),
+  });
+
 const within = <A, E>(deferred: Deferred.Deferred<A, E>) =>
   Effect.gen(function* () {
     const waiting = yield* Effect.forkChild(
@@ -47,6 +95,8 @@ describe("Lifecycle.afterStartup", () => {
   it.effect("runs its work after every setup returned, even when a later setup waits", () =>
     Effect.gen(function* () {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
+      const waiting = yield* Deferred.make<void>();
+      const gate = yield* Deferred.make<void>();
       const done = yield* Deferred.make<void>();
       const loading = yield* Effect.forkChild(
         Effect.scoped(
@@ -62,16 +112,27 @@ describe("Lifecycle.afterStartup", () => {
                   ),
               }),
               Plugin.define(B, {
-                setup: () => Effect.andThen(Effect.sleep("1 second"), append(log, "setup test/b")),
+                setup: () =>
+                  append(log, "setup test/b starts").pipe(
+                    Effect.andThen(Deferred.succeed(waiting, undefined)),
+                    Effect.andThen(Deferred.await(gate)),
+                    Effect.andThen(append(log, "setup test/b returns")),
+                  ),
               }),
             ]);
             return yield* within(done);
           }),
         ),
       );
-      yield* TestClock.adjust("1 second");
+      yield* Deferred.await(waiting);
+      yield* Deferred.succeed(gate, undefined);
       expect(yield* Fiber.join(loading)).toStrictEqual(Option.some(undefined));
-      expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "setup test/b", "work test/a"]);
+      expect(yield* Ref.get(log)).toStrictEqual([
+        "setup test/a",
+        "setup test/b starts",
+        "setup test/b returns",
+        "work test/a",
+      ]);
     }),
   );
 
@@ -218,6 +279,34 @@ describe("Lifecycle.afterStartup", () => {
             expect(yield* within(done)).toStrictEqual(Option.some(undefined));
           }),
         );
+      }),
+  );
+
+  it.effect(
+    "starts a work recorded inside a handler as a call of its own, which that handler's return does not end",
+    () =>
+      Effect.gen(function* () {
+        const holding = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const result = yield* Deferred.make<CallView>();
+        const warnings: Array<unknown> = [];
+        const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
+          if (logLevel === "Warn") warnings.push(message);
+        });
+        yield* Effect.gen(function* () {
+          yield* Actions.call(Later.actions.start, {});
+          yield* Deferred.succeed(release, undefined);
+          expect(yield* within(result)).toStrictEqual(
+            Option.some({ id: "p2", by: plugin("test/later"), root: plugin("test/later") }),
+          );
+        }).pipe(
+          Effect.provide(
+            probe({ plugins: [later(holding, release, result)], requires: [Later] }).pipe(
+              Layer.provide(Logger.layer([collector])),
+            ),
+          ),
+        );
+        expect(warnings).toStrictEqual([]);
       }),
   );
 

@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import type { ActionName, HandlerServices, PluginId, SetupServices } from "@pico/plugin-api";
@@ -14,6 +15,7 @@ import { hooksFor } from "./hooks.ts";
 import type { Registered } from "./invoke.ts";
 import { keys } from "./keys.ts";
 import { works as makeWorks } from "./lifecycle.ts";
+import { withOwnServices } from "./own-services.ts";
 import { pluginData } from "./plugin-data.ts";
 import { type Enabled, enter } from "./plugin.ts";
 import { setupOrder } from "./plugin-set.ts";
@@ -24,6 +26,9 @@ import { Store } from "./store.ts";
 import { transcriptOf } from "./transcript.ts";
 
 const setupTimeout = Duration.minutes(1);
+
+const closed = (scope: Scope.Closeable, exit: Exit.Exit<unknown, unknown>) =>
+  Scope.close(scope, exit).pipe(withOwnServices(Context.empty()));
 
 export const load = (enabled: ReadonlyArray<Enabled>) =>
   Effect.gen(function* () {
@@ -41,7 +46,23 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         Effect.annotateLogs({ plugin }),
         Effect.andThen(Effect.sync(() => statuses.set(plugin, { _tag: "Off", reason }))),
       );
-    const setups = yield* Scope.fork(yield* Effect.scope, "sequential");
+    const stop = (
+      plugin: PluginId,
+      scope: Scope.Closeable,
+      exit: Exit.Exit<unknown, unknown>,
+      reason: OffReason,
+    ) =>
+      Effect.andThen(
+        off(plugin, reason),
+        closed(scope, exit).pipe(
+          Effect.catchDefect((defect) =>
+            Effect.logWarning(`the cleanup of ${plugin} failed`, defect).pipe(
+              Effect.annotateLogs({ plugin }),
+            ),
+          ),
+        ),
+      );
+    const setups = yield* Effect.acquireRelease(Scope.make("sequential"), closed);
     for (const plugin of order) {
       const notOn = plugin.requires.filter((id) => !on(id));
       if (Arr.isReadonlyArrayNonEmpty(notOn)) {
@@ -65,29 +86,33 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         keys,
         pluginData,
       );
-      const exit = yield* plugin.setup.pipe(
-        Effect.provideContext(setupServices),
-        Scope.provide(own),
-        Effect.timeoutOption(setupTimeout),
-        Effect.exit,
+      const fiber = yield* Effect.forkDetach(
+        plugin.setup.pipe(Scope.provide(own), withOwnServices(setupServices)),
       );
-      if (Exit.isFailure(exit) || Option.isNone(exit.value)) {
-        yield* Scope.close(own, exit);
-        yield* off(
-          plugin.id,
-          Exit.isFailure(exit)
-            ? {
-                _tag: "SetupFailed",
-                message: Cause.prettyErrors(exit.cause)
-                  .map((error) => error.message)
-                  .join("; "),
-              }
-            : { _tag: "SetupTimedOut", after: setupTimeout },
-        );
+      const ended = yield* Fiber.await(fiber).pipe(
+        Effect.timeoutOption(setupTimeout),
+        Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),
+      );
+      if (Option.isNone(ended)) {
+        fiber.interruptUnsafe();
+        yield* stop(plugin.id, own, Exit.interrupt(), {
+          _tag: "SetupTimedOut",
+          after: setupTimeout,
+        });
+        continue;
+      }
+      const exit = ended.value;
+      if (Exit.isFailure(exit)) {
+        yield* stop(plugin.id, own, exit, {
+          _tag: "SetupFailed",
+          message: Cause.prettyErrors(exit.cause)
+            .map((error) => error.message)
+            .join("; "),
+        });
         continue;
       }
       statuses.set(plugin.id, { _tag: "On" });
-      for (const { action, handler } of exit.value.value)
+      for (const { action, handler } of exit.value)
         registry.set(action.name, {
           action,
           handler,

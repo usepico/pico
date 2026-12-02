@@ -1,7 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
@@ -60,10 +63,29 @@ const statuses = (plugins: ReadonlyArray<Definition>) =>
 const warned = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
   const warnings: unknown[] = [];
   const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
-    if (logLevel === "Warn") warnings.push(message);
+    if (logLevel === "Warn")
+      warnings.push(
+        Array.isArray(message)
+          ? message.map((part) => (part instanceof Error ? part.message : part))
+          : message,
+      );
   });
   return { warnings, effect: Effect.provide(effect, Logger.layer([collector])) };
 };
+
+const ending = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isSuccess(exit)
+    ? "success"
+    : Cause.hasInterruptsOnly(exit.cause)
+      ? "an interruption"
+      : "a failure";
+
+const settles = <A, E>(effect: Effect.Effect<A, E>) =>
+  Effect.gen(function* () {
+    const waiting = yield* Effect.forkChild(Effect.timeoutOption(effect, "1 second"));
+    yield* TestClock.adjust("1 second");
+    return yield* Fiber.join(waiting);
+  });
 
 const failed = (message: string) => ({
   _tag: "Off",
@@ -126,8 +148,8 @@ describe("Core.PluginStatuses", () => {
           statuses([
             traced(A, log, {
               after: Effect.andThen(
-                Effect.addFinalizer(() => append(log, "close test/a")),
-                Effect.never,
+                Effect.addFinalizer((exit) => append(log, `close test/a after ${ending(exit)}`)),
+                Effect.onInterrupt(Effect.never, () => append(log, "interrupt test/a")),
               ),
             }),
             traced(B, log),
@@ -141,8 +163,102 @@ describe("Core.PluginStatuses", () => {
           "test/a": { _tag: "Off", reason: { _tag: "SetupTimedOut", after: Duration.minutes(1) } },
           "test/b": { _tag: "On" },
         });
-        expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "close test/a", "setup test/b"]);
+        expect(yield* Ref.get(log)).toStrictEqual([
+          "setup test/a",
+          "interrupt test/a",
+          "close test/a after an interruption",
+          "setup test/b",
+        ]);
         expect(warnings).toStrictEqual([["test/a is off: its setup ran longer than 1m"]]);
+      }),
+  );
+
+  it.effect(
+    "gives up at 1 minute on a setup that cannot be interrupted, sets up the rest, and releases what that setup acquires later",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const opened = yield* Deferred.make<void>();
+        const released = yield* Deferred.make<void>();
+        const loading = yield* Effect.forkChild(
+          statuses([
+            traced(A, log, {
+              after: Effect.acquireRelease(Deferred.await(opened), () =>
+                Effect.andThen(
+                  append(log, "release test/a"),
+                  Deferred.succeed(released, undefined),
+                ),
+              ),
+            }),
+            traced(B, log),
+          ]),
+        );
+        yield* TestClock.adjust("1 minute");
+        expect(yield* settles(Fiber.join(loading))).toStrictEqual(
+          Option.some({
+            "test/a": {
+              _tag: "Off",
+              reason: { _tag: "SetupTimedOut", after: Duration.minutes(1) },
+            },
+            "test/b": { _tag: "On" },
+          }),
+        );
+        yield* Deferred.succeed(opened, undefined);
+        expect(yield* settles(Deferred.await(released))).toStrictEqual(Option.some(undefined));
+        expect(yield* Ref.get(log)).toStrictEqual([
+          "setup test/a",
+          "setup test/b",
+          "release test/a",
+        ]);
+      }),
+  );
+
+  it.effect("interrupts a setup that is still running when the layer build is interrupted", () =>
+    Effect.gen(function* () {
+      const log = yield* Ref.make<ReadonlyArray<string>>([]);
+      const started = yield* Deferred.make<void>();
+      const interrupted = yield* Deferred.make<void>();
+      const loading = yield* Effect.forkChild(
+        statuses([
+          traced(A, log, {
+            after: Deferred.succeed(started, undefined).pipe(
+              Effect.andThen(Effect.never),
+              Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+            ),
+          }),
+        ]),
+      );
+      yield* Deferred.await(started);
+      yield* Fiber.interrupt(loading);
+      expect(yield* settles(Deferred.await(interrupted))).toStrictEqual(Option.some(undefined));
+    }),
+  );
+
+  it.effect(
+    "keeps loading when the cleanup of a failed setup dies, and warns naming the plugin",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const { warnings, effect } = warned(
+          statuses([
+            traced(A, log, {
+              after: Effect.andThen(
+                Effect.addFinalizer(() => Effect.die(new Error("the lock file is gone"))),
+                Effect.fail("the config server is unreachable"),
+              ),
+            }),
+            traced(B, log),
+          ]),
+        );
+        expect(yield* effect).toStrictEqual({
+          "test/a": failed("the config server is unreachable"),
+          "test/b": { _tag: "On" },
+        });
+        expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "setup test/b"]);
+        expect(warnings).toStrictEqual([
+          ["test/a is off: its setup failed: the config server is unreachable"],
+          ["the cleanup of test/a failed", "the lock file is gone"],
+        ]);
       }),
   );
 

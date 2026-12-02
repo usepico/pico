@@ -20,7 +20,7 @@ export default [
   {
     id: "an afterStartup work runs without its plugin's handler services",
     file: lifecycle,
-    find: "        Effect.provideContext(owner.services),\n",
+    find: "        withOwnServices(owner.services),\n",
     replace: "",
     catcher: { test: tests, title: "gives its work the plugin's handler services" },
   },
@@ -48,8 +48,8 @@ export default [
   {
     id: "an Off plugin's scope stays open for its works",
     file: "packages/core/src/load.ts",
-    find: "        yield* Scope.close(own, exit);\n",
-    replace: "        yield* Effect.void;\n",
+    find: "        closed(scope, exit).pipe(\n",
+    replace: "        Effect.void.pipe(\n",
     catcher: { test: tests, title: "never runs the work of a plugin that ends Off" },
   },
   {
@@ -65,5 +65,12 @@ export default [
     find: "    Effect.forkIn(\n",
     replace: "    ((self: Effect.Effect<void>, _scope: unknown) => Effect.forkDetach(self))(\n",
     catcher: { test: tests, title: "interrupts its work when the layer closes" },
+  },
+  {
+    id: "an afterStartup work started in a handler runs as that call's child",
+    file: lifecycle,
+    find: "        Effect.provideService(CallChain, undefined),\n",
+    replace: "",
+    catcher: { test: tests, title: "starts a work recorded inside a handler as a call of its own" },
   },
 ];

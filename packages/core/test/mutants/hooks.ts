@@ -68,7 +68,7 @@ export default [
   {
     id: "an action.call handler runs with the caller's services",
     file: "packages/core/src/action-call.ts",
-    find: "            Effect.provideContext(registration.services),\n",
+    find: "            withOwnServices(registration.services),\n",
     replace: "",
     catcher: {
       test: "packages/core/src/actions.test.ts",

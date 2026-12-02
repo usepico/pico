@@ -34,7 +34,7 @@ const touched = (nameStatus: string): ReadonlyArray<Touched> => {
   while (fields.length > 1) {
     const [status = "", path = ""] = fields.splice(0, 2);
     if (status.startsWith("R")) files.push({ from: path, to: fields.shift() ?? "" });
-    else if (status === "A") files.push({ from: undefined, to: path });
+    else if (status === "A" || status === "T") files.push({ from: undefined, to: path });
     else if (status !== "D") files.push({ from: path, to: path });
   }
   return files;

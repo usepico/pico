@@ -68,6 +68,7 @@ const changeSince = async (base: string): Promise<Change> => {
     atBase.has(file) ? git("show", `${since}:${file}`) : undefined,
   );
   const dir = mkdtempSync(join(tmpdir(), "pico-mutate-base-"));
+  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));
   const defaultExport = async (text: string | undefined, index: number): Promise<unknown> => {
     if (text === undefined) return undefined;
     const copy = join(dir, `${index}.ts`);
@@ -75,31 +76,28 @@ const changeSince = async (base: string): Promise<Change> => {
     const module: { readonly default?: unknown } = await import(copy);
     return module.default;
   };
-  try {
-    const bases = await Promise.all(texts.map(defaultExport));
-    return {
-      base,
-      nameStatus,
-      patch: (from, to) =>
-        git(
-          "diff",
-          "-U0",
-          "--text",
-          "--no-color",
-          "--no-ext-diff",
-          `${since}:${from}`,
-          `HEAD:${to}`,
-        ),
-      read: (path) => readFileSync(join(root, path), "utf8"),
-      catalogs: catalogs.map(({ area, entries }, index) => ({
-        area,
-        head: entries,
-        base: bases[index],
-      })),
-    };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const bases = await Promise.all(texts.map(defaultExport));
+  return {
+    base,
+    nameStatus,
+    patch: (from, to) =>
+      git(
+        "diff",
+        "-U0",
+        "--text",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        `${since}:${from}`,
+        `HEAD:${to}`,
+      ),
+    read: (path) => git("cat-file", "blob", `HEAD:${path}`),
+    catalogs: catalogs.map(({ area, entries }, index) => ({
+      area,
+      head: entries,
+      base: bases[index],
+    })),
+  };
 };
 
 let current: Bun.Subprocess | undefined;

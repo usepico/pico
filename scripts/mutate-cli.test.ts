@@ -1,6 +1,7 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -10,6 +11,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 
 const repo = join(import.meta.dirname, "..");
@@ -194,6 +196,47 @@ describe("bun run mutate --changed", () => {
     });
   });
 
+  it("names each source file whose committed content gained code: a symlink pointed at another file, a file that replaced a submodule, and a file whose diff driver hides its text", () => {
+    const { root, base: first } = fixture({
+      ".gitattributes": "scripts/hidden.ts diff=hide\n",
+      "outside/one.ts": "// a value\nexport const value = 1;\n",
+      "outside/two.ts": "// a value\nexport const value = 2;\n",
+      "scripts/hidden.ts": "export const a = 1;\n",
+    });
+    git(root, "config", "diff.hide.textconv", "true");
+    symlinkSync("../outside/one.ts", join(root, "scripts/value.ts"));
+    git(root, "update-index", "--add", "--cacheinfo", `160000,${first},scripts/sub.ts`);
+    git(root, "add", "scripts/value.ts");
+    git(root, "commit", "-qm", "base", "--no-verify");
+    const base = git(root, "rev-parse", "HEAD");
+    rmSync(join(root, "scripts/value.ts"));
+    symlinkSync("../outside/two.ts", join(root, "scripts/value.ts"));
+    commit(root, {
+      "scripts/hidden.ts": "export const a = 1;\nexport const b = 2;\n",
+      "scripts/sub.ts": "export const sub = 2;\n",
+    });
+    expect(mutate(root, "--changed", base)).toStrictEqual({
+      code: 1,
+      stdout: [
+        `mutate --changed ${base}: 3 changed source files, 0 added or changed mutants`,
+        "scripts/hidden.ts",
+        "  no added or changed mutant",
+        "scripts/sub.ts",
+        "  no added or changed mutant",
+        "scripts/value.ts",
+        expect.stringMatching(
+          /^ {2}could not parse \(SyntaxError: .+\), so every added non-blank line counts as code$/u,
+        ),
+        "  no added or changed mutant",
+        "",
+      ],
+      stderr: expect.stringContaining(
+        "3 source files gained code that no added or changed mutant points at:\n  scripts/hidden.ts\n  scripts/sub.ts\n  scripts/value.ts\n",
+      ),
+      left: [],
+    });
+  });
+
   it("refuses a tree with changes before it runs a catalog in it", () => {
     const { root, base } = fixture({ "scripts/mutants/greet.ts": catalog([]) });
     writeFileSync(
@@ -209,6 +252,34 @@ describe("bun run mutate --changed", () => {
       left: [],
     });
   });
+
+  it("removes its temporary dirs when stopped while it reads a catalog at base", async () => {
+    const signals = mkdtempSync(join(tmpdir(), "mutate-cli-signal-"));
+    roots.push(signals);
+    const reading = join(signals, "reading");
+    const { root, base } = fixture({
+      "scripts/mutants/greet.ts": `await Bun.write(${JSON.stringify(reading)}, "");\nawait new Promise((resolve) => setTimeout(resolve, 60_000));\n${catalog([])}`,
+    });
+    commit(root, { "scripts/mutants/greet.ts": catalog([]) });
+    const scratch = mkdtempSync(join(tmpdir(), "mutate-cli-tmp-"));
+    roots.push(scratch);
+    const child = spawn(process.execPath, ["scripts/mutate.ts", "--changed", base], {
+      cwd: root,
+      env: { ...process.env, NO_COLOR: "1", TMPDIR: scratch },
+    });
+    let stderr = "";
+    child.stderr.on("data", (chunk) => (stderr += String(chunk)));
+    const exited = new Promise((resolve) => child.on("exit", resolve));
+    while (!existsSync(reading) && child.exitCode === null) await sleep(20);
+    const before = readdirSync(scratch).map((name) => name.replace(/-[^-]+$/u, ""));
+    child.kill("SIGTERM");
+    expect([await exited, stderr, before.toSorted(), readdirSync(scratch)]).toStrictEqual([
+      1,
+      "mutate: stopped by SIGTERM; restored every mutated file\n",
+      ["pico-mutate", "pico-mutate-base"],
+      [],
+    ]);
+  }, 30_000);
 
   it("compares against the commit where HEAD left the base, so changes made on the base since then are not the PR's", () => {
     const { root, base } = fixture({

@@ -23,8 +23,8 @@ export default [
   {
     id: "--changed reads no catalog at base",
     file: "scripts/mutate.ts",
-    find: "        base: bases[index],",
-    replace: "        base: undefined,",
+    find: "      base: bases[index],",
+    replace: "      base: undefined,",
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "fails naming a file whose code changed when its only mutant is unchanged since base",
@@ -53,8 +53,8 @@ export default [
   {
     id: "--changed counts context lines as added",
     file: "scripts/mutate.ts",
-    find: '          "-U0",\n',
-    replace: '          "-U3",\n',
+    find: '        "-U0",\n',
+    replace: '        "-U3",\n',
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "fails naming a file whose code changed when its only mutant is unchanged since base",
@@ -63,11 +63,31 @@ export default [
   {
     id: "--changed reads no file at HEAD",
     file: "scripts/mutate.ts",
-    find: 'read: (path) => readFileSync(join(root, path), "utf8"),',
+    find: 'read: (path) => git("cat-file", "blob", `HEAD:${path}`),',
     replace: 'read: () => "",',
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "fails naming a file whose code changed when its only mutant is unchanged since base",
+    },
+  },
+  {
+    id: "--changed reads a source file through its symlink",
+    file: "scripts/mutate.ts",
+    find: 'read: (path) => git("cat-file", "blob", `HEAD:${path}`),',
+    replace: 'read: (path) => readFileSync(join(root, path), "utf8"),',
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "names each source file whose committed content gained code",
+    },
+  },
+  {
+    id: "--changed diffs a file through its diff driver",
+    file: "scripts/mutate.ts",
+    find: '        "--no-textconv",\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "names each source file whose committed content gained code",
     },
   },
   {
@@ -144,7 +164,7 @@ export default [
   {
     id: "--changed skips a file git calls binary",
     file: "scripts/mutate.ts",
-    find: '          "--text",\n',
+    find: '        "--text",\n',
     replace: "",
     catcher: {
       test: "scripts/mutate-cli.test.ts",
@@ -179,6 +199,16 @@ export default [
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "exits 2 with git's error when the base names no commit",
+    },
+  },
+  {
+    id: "--changed leaves its base catalog copies behind when stopped",
+    file: "scripts/mutate.ts",
+    find: '  process.on("exit", () => rmSync(dir, { recursive: true, force: true }));\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "removes its temporary dirs when stopped while it reads a catalog at base",
     },
   },
 ];

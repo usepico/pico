@@ -176,6 +176,16 @@ export default [
     },
   },
   {
+    id: "a type change reads as an edit of the old file",
+    file: "scripts/mutate-changed.ts",
+    find: 'status === "A" || status === "T"',
+    replace: 'status === "A"',
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "names each source file whose committed content gained code",
+    },
+  },
+  {
     id: "an added file gains no line",
     file: "scripts/mutate-changed.ts",
     find: 'from === undefined\n        ? text.split("\\n").map((_, index) => index + 1)\n        : addedLines(change.patch(from, path))',

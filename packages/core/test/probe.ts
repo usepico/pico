@@ -8,7 +8,7 @@ import { type HandlerServices, Plugin } from "@pico/plugin-api";
 type Definition = Parameters<typeof Core.layer>[0]["plugins"][number]["definition"];
 type Dependencies = NonNullable<Parameters<typeof Plugin.define>[1]["requires"]>;
 
-export const Probe = Plugin.api("test/probe", {});
+const Probe = Plugin.api("test/probe", {});
 
 export const probe = (options: {
   readonly database?: string;

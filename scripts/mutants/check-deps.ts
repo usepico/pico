@@ -44,8 +44,8 @@ export default [
   {
     id: "test-import rule: testing entry in any layer",
     file: "scripts/check-deps.ts",
-    find: "if (own !== undefined && !(testCode && reach.specifier === testingEntry))",
-    replace: "if (own !== undefined)",
+    find: "own !== undefined && !(testCode && reach.specifier === testingEntry)",
+    replace: "own !== undefined",
     catcher: {
       test: "scripts/test-import-rules.test.ts",
       title: "lets an app's test import @pico/plugin-api/testing, which the app's code may not",
@@ -198,6 +198,26 @@ export default [
     catcher: {
       test: "scripts/test-import-rules.test.ts",
       title: "fails package code that imports any file under a package's test/",
+    },
+  },
+  {
+    id: "package code may import @pico/plugin-api/testing",
+    file: "scripts/test-import-rules.ts",
+    find: "if (specifier === testingEntry)\n",
+    replace: "if (false)\n",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails package code, plugin-api's own included, that imports @pico/plugin-api/testing",
+    },
+  },
+  {
+    id: "a testing import the layer table forbids is reported twice",
+    file: "scripts/check-deps.ts",
+    find: "reach.specifier === testingEntry && layerWhy !== undefined",
+    replace: "false",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "lets an app's test import @pico/plugin-api/testing, which the app's code may not",
     },
   },
 ];

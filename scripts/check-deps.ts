@@ -130,40 +130,23 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       message: `${file}:${line} imports ${specifier}: ${why}`,
     });
 
-  const checkLayer = (file: string, own: Package, reach: Reach) => {
-    const { specifier } = reach;
+  const layerProblem = (file: string, own: Package, specifier: string): string | undefined => {
     const name = picoName(specifier);
-    if (name === undefined && !specifier.startsWith(".")) return;
+    if (name === undefined && !specifier.startsWith(".")) return undefined;
     const target =
       name !== undefined
         ? packageNamed(name, own)
         : packageOfPath(resolveRelative(file, specifier));
-    if (target === undefined) {
-      const why =
-        name === undefined
-          ? `it leaves ${own.root} for a path no layer owns (${layerRule})`
-          : `${name} belongs to no layer (${layerRule})`;
-      report("layer", file, reach, why);
-      return;
-    }
-    if (target.root === own.root) return;
-    if (!layers[own.layer].imports.includes(target.layer)) {
-      report(
-        "layer",
-        file,
-        reach,
-        `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`,
-      );
-      return;
-    }
-    if (target.layer === "plugin" && specifier !== `${target.name}/api`) {
-      report(
-        "layer",
-        file,
-        reach,
-        `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`,
-      );
-    }
+    if (target === undefined)
+      return name === undefined
+        ? `it leaves ${own.root} for a path no layer owns (${layerRule})`
+        : `${name} belongs to no layer (${layerRule})`;
+    if (target.root === own.root) return undefined;
+    if (!layers[own.layer].imports.includes(target.layer))
+      return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
+    if (target.layer === "plugin" && specifier !== `${target.name}/api`)
+      return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
+    return undefined;
   };
 
   const packages: Packages<Package> = { publishedBy, packageNamed, packageOfPath, resolveRelative };
@@ -196,11 +179,16 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     }
     if (own === undefined && !isTest) continue;
     for (const reach of reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))) {
-      if (own !== undefined && !(testCode && reach.specifier === testingEntry))
-        checkLayer(file, own, reach);
+      const layerWhy =
+        own !== undefined && !(testCode && reach.specifier === testingEntry)
+          ? layerProblem(file, own, reach.specifier)
+          : undefined;
+      if (layerWhy !== undefined) report("layer", file, reach, layerWhy);
       const why = testCode
         ? testImportProblem(packages, file, own, reach.specifier)
-        : packageCodeProblem(packages, file, reach.specifier);
+        : reach.specifier === testingEntry && layerWhy !== undefined
+          ? undefined
+          : packageCodeProblem(packages, file, reach.specifier);
       if (why !== undefined) report("testImport", file, reach, why);
     }
   }

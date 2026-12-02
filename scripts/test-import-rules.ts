@@ -70,6 +70,8 @@ export const packageCodeProblem = <P extends Owned>(
   file: string,
   specifier: string,
 ): string | undefined => {
+  if (specifier === testingEntry)
+    return `only test code imports ${testingEntry} (${testImportRule})`;
   if (!specifier.startsWith(".")) return undefined;
   const resolved = packages.resolveRelative(file, specifier);
   if (underTest(resolved, packages.packageOfPath(resolved)))

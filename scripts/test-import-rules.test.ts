@@ -134,6 +134,25 @@ describe("test imports", () => {
     ).toEqual([layer("apps/daemon/src/main.ts", 1, "@pico/plugin-api/testing")]);
   });
 
+  it("fails package code, plugin-api's own included, that imports @pico/plugin-api/testing", () => {
+    const files = {
+      ...core,
+      "packages/core/src/loop.ts": 'import "@pico/plugin-api/testing";\n',
+      "packages/core/src/loop.test.ts": 'import "@pico/plugin-api/testing";\n',
+      "packages/plugin-api/src/index.ts": 'import "@pico/plugin-api/testing";\n',
+      "packages/plugin-api/test/clock.ts": 'import "@pico/plugin-api/testing";\n',
+    };
+    expect(check(files)).toEqual([
+      testImport("packages/core/src/loop.ts", 1, "@pico/plugin-api/testing"),
+      testImport("packages/plugin-api/src/index.ts", 1, "@pico/plugin-api/testing"),
+    ]);
+    expect(checkDeps(roots.at(-1) ?? "", ["packages/core/src/loop.ts"])).toEqual([
+      expect.objectContaining({
+        message: `packages/core/src/loop.ts:1 imports @pico/plugin-api/testing: only test code imports @pico/plugin-api/testing (a test imports only the public entries (package.json exports) of what it tests, @pico/plugin-api/testing, and the test helpers under its own package's test/, which import the same; package code imports no file under a package's test/; AGENTS.md "Tests")`,
+      }),
+    ]);
+  });
+
   it("lets a package import itself by its package.json name, and still fails another app importing it", () => {
     expect(
       check({

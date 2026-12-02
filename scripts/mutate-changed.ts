@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { parse } from "@babel/parser";
+import { type ParserPlugin, parse } from "@babel/parser";
 import {
   type Applied,
   decodeCatalog,
@@ -13,7 +13,7 @@ import {
 
 export const catalogGlobs = ["packages/*/test/mutants/*.ts", "scripts/mutants/*.ts"];
 
-const sourceFile = /^(?:packages\/[^/]+\/src|scripts)\/.+\.tsx?$/u;
+const sourceFile = /^(?:packages\/[^/]+\/src|scripts)\/.+\.tsx?$/su;
 const testFile = /\.test\.tsx?$/u;
 const helperDir = /(?:^|\/)test\//u;
 
@@ -23,31 +23,45 @@ const isSource = (path: string): boolean =>
   !helperDir.test(path) &&
   !catalogGlobs.some((glob) => new Bun.Glob(glob).match(path));
 
-const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u;
+interface Touched {
+  readonly from: string | undefined;
+  readonly to: string;
+}
 
-const addedLines = (diff: string): ReadonlyMap<string, ReadonlyArray<number>> => {
-  const added = new Map<string, number[]>();
-  let file: string | undefined;
-  let header = false;
-  for (const line of diff.split("\n")) {
-    if (line.startsWith("diff --git ")) header = true;
-    else if (header && line.startsWith("+++ ")) file = line.slice(4);
-    else if (line.startsWith("@@")) {
-      header = false;
-      const [, start, count = "1"] = hunk.exec(line) ?? [];
-      if (file === undefined || start === undefined) continue;
-      const lines = Array.from({ length: Number(count) }, (_, index) => Number(start) + index);
-      added.set(file, [...(added.get(file) ?? []), ...lines]);
-    }
+const touched = (nameStatus: string): ReadonlyArray<Touched> => {
+  const fields = nameStatus.split("\0");
+  const files: Touched[] = [];
+  while (fields.length > 1) {
+    const [status = "", path = ""] = fields.splice(0, 2);
+    if (status.startsWith("R")) files.push({ from: path, to: fields.shift() ?? "" });
+    else if (status === "A") files.push({ from: undefined, to: path });
+    else if (status !== "D") files.push({ from: path, to: path });
   }
-  return added;
+  return files;
 };
 
-const runtimeLines = (path: string, text: string): ReadonlySet<number> => {
-  const ast = parse(text, {
-    sourceType: "module",
-    plugins: path.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
+const hunk = /^@@ -\S+ \+(\d+)(?:,(\d+))? @@/u;
+
+const addedLines = (patch: string): ReadonlyArray<number> =>
+  patch.split("\n").flatMap((line) => {
+    const [, start, count = "1"] = hunk.exec(line) ?? [];
+    if (start === undefined) return [];
+    return Array.from({ length: Number(count) }, (_, index) => Number(start) + index);
   });
+
+const plugins = (path: string): ParserPlugin[] => [
+  "typescript",
+  "decorators",
+  "decoratorAutoAccessors",
+  "deferredImportEvaluation",
+  ...(path.endsWith(".tsx") ? (["jsx"] as const) : []),
+];
+
+const nonBlank = (text: string): ReadonlySet<number> =>
+  new Set(text.split("\n").flatMap((line, index) => (line.trim() === "" ? [] : [index + 1])));
+
+const codeLines = (path: string, text: string): ReadonlySet<number> => {
+  const ast = parse(text, { sourceType: "module", plugins: plugins(path) });
   const quiet = [
     ...(ast.comments ?? []),
     ...ast.program.body.filter(
@@ -60,19 +74,35 @@ const runtimeLines = (path: string, text: string): ReadonlySet<number> => {
   const chars = text.split("");
   for (const { start, end } of quiet)
     for (let at = start ?? 0; at < (end ?? 0); at++) if (chars[at] !== "\n") chars[at] = " ";
-  return new Set(
-    chars
-      .join("")
-      .split("\n")
-      .flatMap((line, index) => (line.trim() === "" ? [] : [index + 1])),
-  );
+  return nonBlank(chars.join(""));
 };
 
-const changedSources = (diff: string, read: (path: string) => string): ReadonlyArray<string> =>
-  [...addedLines(diff)].flatMap(([path, lines]) => {
+interface Source {
+  readonly path: string;
+  readonly unparsed: string | undefined;
+}
+
+const classify = (
+  path: string,
+  text: string,
+): { readonly code: ReadonlySet<number>; readonly unparsed: string | undefined } => {
+  try {
+    return { code: codeLines(path, text), unparsed: undefined };
+  } catch (error) {
+    return { code: nonBlank(text), unparsed: String(error) };
+  }
+};
+
+const changedSources = (change: Change): ReadonlyArray<Source> =>
+  touched(change.nameStatus).flatMap(({ from, to: path }) => {
     if (!isSource(path)) return [];
-    const runtime = runtimeLines(path, read(path));
-    return lines.some((line) => runtime.has(line)) ? [path] : [];
+    const text = change.read(path);
+    const added =
+      from === undefined
+        ? text.split("\n").map((_, index) => index + 1)
+        : addedLines(change.patch(from, path));
+    const { code, unparsed } = classify(path, text);
+    return added.some((line) => code.has(line)) ? [{ path, unparsed }] : [];
   });
 
 export interface CatalogAt {
@@ -91,7 +121,8 @@ const addedMutants = ({ area, head, base }: CatalogAt): ReadonlyArray<Mutant> =>
 
 export interface Change {
   readonly base: string;
-  readonly diff: string;
+  readonly nameStatus: string;
+  readonly patch: (from: string, to: string) => string;
   readonly read: (path: string) => string;
   readonly catalogs: ReadonlyArray<CatalogAt>;
 }
@@ -106,24 +137,29 @@ export type Gated =
     };
 
 export const gate = async (
-  change: Change,
+  load: () => Promise<Change>,
   workspace: Workspace,
   applied: Applied = new Map(),
 ): Promise<Gated> => {
   const changes = await workspace.changes();
   if (changes.length > 0)
     return { kind: "dirty", files: changes.map(({ status, path }) => `${status} ${path}`) };
-  const sources = changedSources(change.diff, change.read);
+  const change = await load();
+  const sources = changedSources(change);
   const mutants = change.catalogs.flatMap(addedMutants);
   if (sources.length === 0 && mutants.length === 0) return { kind: "nothing" };
   workspace.log(
     `mutate --changed ${change.base}: ${sources.length} changed source files, ${mutants.length} added or changed mutants`,
   );
   const uncovered: string[] = [];
-  for (const path of sources) {
+  for (const { path, unparsed } of sources) {
     const ids = mutants.filter(({ edits: [first] }) => first?.file === path).map(({ id }) => id);
     if (ids.length === 0) uncovered.push(path);
     workspace.log(path);
+    if (unparsed !== undefined)
+      workspace.log(
+        `  could not parse (${unparsed}), so every added non-blank line counts as code`,
+      );
     for (const line of ids.length > 0 ? ids : ["no added or changed mutant"])
       workspace.log(`  ${line}`);
   }

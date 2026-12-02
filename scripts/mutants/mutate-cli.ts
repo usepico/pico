@@ -43,8 +43,8 @@ export default [
   {
     id: "--changed finds no renames",
     file: "scripts/mutate.ts",
-    find: '    "-M",\n',
-    replace: '    "--no-renames",\n',
+    find: '"--name-status", "-M"',
+    replace: '"--name-status", "--no-renames"',
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "fails naming a file whose code changed when its only mutant is unchanged since base",
@@ -53,8 +53,8 @@ export default [
   {
     id: "--changed counts context lines as added",
     file: "scripts/mutate.ts",
-    find: '    "-U0",\n',
-    replace: '    "-U3",\n',
+    find: '          "-U0",\n',
+    replace: '          "-U3",\n',
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "fails naming a file whose code changed when its only mutant is unchanged since base",
@@ -83,8 +83,9 @@ export default [
   {
     id: "--changed runs no added mutant",
     file: "scripts/mutate.ts",
-    find: "gate(change, space, applied)",
-    replace: "gate({ ...change, catalogs: [] }, space, applied)",
+    find: "gate(() => changeSince(changed), space, applied)",
+    replace:
+      "gate(async () => ({ ...(await changeSince(changed)), catalogs: [] }), space, applied)",
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "runs the mutant added for a changed file, beside a catalog new at head",
@@ -118,6 +119,66 @@ export default [
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "compares against the commit where HEAD left the base",
+    },
+  },
+  {
+    id: "--changed reads git's file list as lines",
+    file: "scripts/mutate.ts",
+    find: '"diff", "-z", "--name-status"',
+    replace: '"diff", "--name-status"',
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "fails naming a file whose code changed when its only mutant is unchanged since base",
+    },
+  },
+  {
+    id: "--changed reads the base tree as lines",
+    file: "scripts/mutate.ts",
+    find: '"ls-tree", "-r", "-z"',
+    replace: '"ls-tree", "-r"',
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "names each source file that gained code whatever git would quote in its name",
+    },
+  },
+  {
+    id: "--changed skips a file git calls binary",
+    file: "scripts/mutate.ts",
+    find: '          "--text",\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "names each source file that gained code whatever git would quote in its name",
+    },
+  },
+  {
+    id: "--changed diffs a renamed file from its new path",
+    file: "scripts/mutate.ts",
+    find: "`${since}:${from}`",
+    replace: "`${since}:${to}`",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "fails naming a file whose code changed when its only mutant is unchanged since base",
+    },
+  },
+  {
+    id: "--changed runs a catalog before it refuses a dirty tree",
+    file: "scripts/mutate.ts",
+    find: "gate(() => changeSince(changed), space, applied)",
+    replace: "changeSince(changed).then((change) => gate(async () => change, space, applied))",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "refuses a tree with changes before it runs a catalog in it",
+    },
+  },
+  {
+    id: "mutate leaves its scratch dir behind",
+    file: "scripts/mutate.ts",
+    find: '  process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "exits 2 with git's error when the base names no commit",
     },
   },
 ];

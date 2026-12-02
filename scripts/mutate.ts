@@ -59,22 +59,12 @@ const git = (...args: ReadonlyArray<string>): string => {
   return process.exit(2);
 };
 
-const changeSince = async (base: string, catalogs: ReadonlyArray<Catalog>): Promise<Change> => {
+const changeSince = async (base: string): Promise<Change> => {
+  const catalogs = await loadCatalogs();
   const since = git("merge-base", base, "HEAD").trim();
-  const diff = git(
-    "diff",
-    "-M",
-    "-U0",
-    "--no-prefix",
-    "--no-color",
-    "--no-ext-diff",
-    since,
-    "HEAD",
-    "--",
-  );
-  const files = catalogs.map(({ file }) => file);
-  const atBase = new Set(git("ls-tree", "-r", "--name-only", since, "--", ...files).split("\n"));
-  const texts = files.map((file) =>
+  const nameStatus = git("diff", "-z", "--name-status", "-M", since, "HEAD");
+  const atBase = new Set(git("ls-tree", "-r", "-z", "--name-only", since).split("\0"));
+  const texts = catalogs.map(({ file }) =>
     atBase.has(file) ? git("show", `${since}:${file}`) : undefined,
   );
   const dir = mkdtempSync(join(tmpdir(), "pico-mutate-base-"));
@@ -89,7 +79,17 @@ const changeSince = async (base: string, catalogs: ReadonlyArray<Catalog>): Prom
     const bases = await Promise.all(texts.map(defaultExport));
     return {
       base,
-      diff,
+      nameStatus,
+      patch: (from, to) =>
+        git(
+          "diff",
+          "-U0",
+          "--text",
+          "--no-color",
+          "--no-ext-diff",
+          `${since}:${from}`,
+          `HEAD:${to}`,
+        ),
       read: (path) => readFileSync(join(root, path), "utf8"),
       catalogs: catalogs.map(({ area, entries }, index) => ({
         area,
@@ -174,11 +174,11 @@ const mutating = async <T>(
   work: (space: Workspace, applied: Applied) => Promise<T>,
 ): Promise<T> => {
   const scratch = mkdtempSync(join(tmpdir(), "pico-mutate-"));
+  process.on("exit", () => rmSync(scratch, { recursive: true, force: true }));
   const applied: Applied = new Map();
   const stop = (signal: NodeJS.Signals) => {
     current?.kill();
     const left = restore(applied, files);
-    rmSync(scratch, { recursive: true, force: true });
     console.error(
       left.length === 0
         ? `mutate: stopped by ${signal}; restored every mutated file`
@@ -188,9 +188,7 @@ const mutating = async <T>(
   };
   process.on("SIGINT", stop);
   process.on("SIGTERM", stop);
-  return await work(workspace(scratch), applied).finally(() =>
-    rmSync(scratch, { recursive: true, force: true }),
-  );
+  return await work(workspace(scratch), applied);
 };
 
 const print = (lines: ReadonlyArray<string>, code: 0 | 1): never => {
@@ -224,12 +222,13 @@ if (import.meta.main) {
     console.error(usage);
     process.exit(2);
   }
-  const catalogs = await loadCatalogs();
   if (changed !== undefined) {
-    const change = await changeSince(changed, catalogs);
-    const gated = await mutating((space, applied) => gate(change, space, applied));
+    const gated = await mutating((space, applied) =>
+      gate(() => changeSince(changed), space, applied),
+    );
     print(renderGated(gated), gatedExitCode(gated));
   }
+  const catalogs = await loadCatalogs();
   const areas = new Set(catalogs.map(({ area }) => area));
   const unknown = options.areas.filter((area) => !areas.has(area));
   if (unknown.length > 0) {

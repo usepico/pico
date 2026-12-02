@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -57,12 +65,19 @@ const fixture = (files: Readonly<Record<string, string>>) => {
 };
 
 const mutate = (root: string, ...args: ReadonlyArray<string>) => {
+  const scratch = mkdtempSync(join(tmpdir(), "mutate-cli-tmp-"));
+  roots.push(scratch);
   const result = spawnSync(process.execPath, ["scripts/mutate.ts", ...args], {
     cwd: root,
     encoding: "utf8",
-    env: { ...process.env, NO_COLOR: "1" },
+    env: { ...process.env, NO_COLOR: "1", TMPDIR: scratch },
   });
-  return { code: result.status, stdout: result.stdout.split("\n"), stderr: result.stderr };
+  return {
+    code: result.status,
+    stdout: result.stdout.split("\n"),
+    stderr: result.stderr,
+    left: readdirSync(scratch),
+  };
 };
 
 const greet = "export const greet = (name: string) => `hello ${name}`;\n";
@@ -103,6 +118,7 @@ describe("bun run mutate --changed", () => {
       stderr: expect.stringMatching(
         /^mutate --changed: 1 source files gained code that no added or changed mutant points at:\n {2}scripts\/greet.ts\nAdd a mutant /u,
       ),
+      left: [],
     });
   });
 
@@ -133,8 +149,66 @@ describe("bun run mutate --changed", () => {
         "",
       ],
       stderr: "",
+      left: [],
     });
   }, 30_000);
+
+  it("names each source file that gained code whatever git would quote in its name, content git calls binary among them, and reads a catalog so named at base", () => {
+    // In git's byte order, the order its diff lists them in.
+    const odd = [
+      "scripts/a b.ts",
+      "scripts/café.ts",
+      "scripts/new\nline.ts",
+      "scripts/nul.ts",
+      'scripts/quo"te.ts',
+      "scripts/tab\there.ts",
+    ];
+    const before = (path: string) =>
+      path === "scripts/nul.ts" ? 'export const nul = "\0";\n' : "export const a = 1;\n";
+    const { root, base } = fixture({
+      ...Object.fromEntries(odd.map((path) => [path, before(path)])),
+      "scripts/mutants/café.ts": catalog([
+        '{ id: "café keeps a", file: "scripts/café.ts", find: "1", replace: "2", catcher: { test: "scripts/café.test.ts", title: "a" } }',
+      ]),
+    });
+    commit(
+      root,
+      Object.fromEntries(odd.map((path) => [path, `${before(path)}export const b = 2;\n`])),
+    );
+    const { stdout, ...rest } = mutate(root, "--changed", base);
+    expect({ ...rest, stdout: stdout.join("\n") }).toStrictEqual({
+      code: 1,
+      stdout: [
+        `mutate --changed ${base}: 6 changed source files, 0 added or changed mutants`,
+        ...odd.flatMap((path) => [path, "  no added or changed mutant"]),
+        "",
+      ].join("\n"),
+      stderr: expect.stringContaining(
+        [
+          "mutate --changed: 6 source files gained code that no added or changed mutant points at:",
+          ...odd.map((path) => `  ${path}`),
+          "Add a mutant ",
+        ].join("\n"),
+      ),
+      left: [],
+    });
+  });
+
+  it("refuses a tree with changes before it runs a catalog in it", () => {
+    const { root, base } = fixture({ "scripts/mutants/greet.ts": catalog([]) });
+    writeFileSync(
+      join(root, "scripts/mutants/greet.ts"),
+      `throw new Error("a catalog ran");\n${catalog([])}`,
+    );
+    expect(mutate(root, "--changed", base)).toStrictEqual({
+      code: 1,
+      stdout: [""],
+      stderr: expect.stringMatching(
+        /^mutate: the working tree has changes, .*\n {2} M scripts\/mutants\/greet.ts\n/u,
+      ),
+      left: [],
+    });
+  });
 
   it("compares against the commit where HEAD left the base, so changes made on the base since then are not the PR's", () => {
     const { root, base } = fixture({
@@ -152,6 +226,7 @@ describe("bun run mutate --changed", () => {
         "",
       ],
       stderr: "",
+      left: [],
     });
   });
 
@@ -162,6 +237,7 @@ describe("bun run mutate --changed", () => {
         code: 2,
         stdout: [""],
         stderr: expect.stringMatching(/^usage: .*--changed <base>\n$/u),
+        left: [],
       });
   });
 
@@ -171,6 +247,7 @@ describe("bun run mutate --changed", () => {
       code: 2,
       stdout: [""],
       stderr: expect.stringMatching(/^mutate: git .* failed: fatal: .*no-such-base/u),
+      left: [],
     });
   });
 });

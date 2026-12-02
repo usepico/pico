@@ -38,8 +38,14 @@ const workspace = (dirty: ReadonlyArray<string> = []) => {
   return { space, lines };
 };
 
-const patch = (path: string, hunks: string): string =>
-  `diff --git ${path} ${path}\nindex 1111111..2222222 100644\n--- ${path}\n+++ ${path}\n${hunks}\n`;
+const patch = (hunks: string): string =>
+  `diff --git a/1111111 b/2222222\nindex 1111111..2222222 100644\n--- a/1111111\n+++ b/2222222\n${hunks}\n`;
+
+const statuses = (...entries: ReadonlyArray<ReadonlyArray<string>>): string =>
+  entries.flatMap((fields) => fields.map((field) => `${field}\0`)).join("");
+
+const added = (...paths: ReadonlyArray<string>): string =>
+  statuses(...paths.map((path) => ["A", path]));
 
 const entry = (id: string, file: string, find: string, title = "pins the tree") => ({
   id,
@@ -50,18 +56,24 @@ const entry = (id: string, file: string, find: string, title = "pins the tree") 
 });
 
 const check = async (
-  diff: string,
+  nameStatus: string,
   files: Readonly<Record<string, string>>,
+  patches: Readonly<Record<string, string>> = {},
   catalogs: ReadonlyArray<CatalogAt> = [],
 ) => {
   const { space, lines } = workspace();
   const gated = await gate(
-    {
+    async () => ({
       base: "abc1234",
-      diff,
-      read: (path) => files[path] ?? "",
+      nameStatus,
+      patch: (_, to) => patches[to] ?? "",
+      read: (path) => {
+        const text = files[path];
+        if (text === undefined) throw new Error(`${path} is not at HEAD`);
+        return text;
+      },
       catalogs,
-    },
+    }),
     space,
   );
   return { gated, lines, exit: gatedExitCode(gated), rendered: renderGated(gated) };
@@ -93,34 +105,57 @@ export * from "./farewell.ts";
 
 export const hello = (name: Name) => greet(name);
 `;
-    const added = hello
+    const lines = hello
       .split("\n")
       .slice(0, 10)
       .map((line) => `+${line}`)
       .join("\n");
-    const result = await check(patch("scripts/hello.ts", `@@ -0,0 +1,10 @@\n${added}`), {
-      "scripts/hello.ts": hello,
-    });
+    const result = await check(
+      statuses(["M", "scripts/hello.ts"]),
+      { "scripts/hello.ts": hello },
+      { "scripts/hello.ts": patch(`@@ -0,0 +1,10 @@\n${lines}`) },
+    );
+    expect(result).toStrictEqual(nothing);
+  });
+
+  it("reads decorators, accessor fields, import defer and JSX as the TypeScript compiler does", async () => {
+    const sealed = `import defer * as names from "./names.ts";
+// Greets in the reader's language.
+const sealed = <T,>(value: T) => value;
+@sealed
+export class Greeter {
+  accessor name = names.first;
+}
+`;
+    const view = "// Shows a name.\nexport const View = (name: string) => <p>{name}</p>;\n";
+    const result = await check(
+      statuses(["M", "scripts/sealed.ts"], ["M", "packages/demo/src/view.tsx"]),
+      { "scripts/sealed.ts": sealed, "packages/demo/src/view.tsx": view },
+      {
+        "scripts/sealed.ts": patch("@@ -0,0 +1,2 @@\n+import defer …\n+// Greets …"),
+        "packages/demo/src/view.tsx": patch("@@ -0,0 +1 @@\n+// Shows a name."),
+      },
+    );
     expect(result).toStrictEqual(nothing);
   });
 
   it("says there is nothing to check when a change renames a file or only deletes lines", async () => {
-    const diff = `diff --git scripts/old.ts scripts/new.ts
-similarity index 100%
-rename from scripts/old.ts
-rename to scripts/new.ts
-${patch("scripts/greet.ts", "@@ -2 +1,0 @@ export const greet = (name: string) => `hello ${name}`;\n-export const shout = (name: string) => greet(name).toUpperCase();")}diff --git scripts/gone.ts scripts/gone.ts
-deleted file mode 100644
-index d471050..0000000
---- scripts/gone.ts
-+++ /dev/null
-@@ -1 +0,0 @@
--export const gone = 1;
-`;
-    const result = await check(diff, {
-      "scripts/new.ts": "export const old = 1;\n",
-      "scripts/greet.ts": head["scripts/greet.ts"] ?? "",
-    });
+    const result = await check(
+      statuses(
+        ["R100", "scripts/old.ts", "scripts/new.ts"],
+        ["R087", "scripts/hi.ts", "scripts/greet.ts"],
+        ["D", "scripts/gone.ts"],
+      ),
+      {
+        "scripts/new.ts": "export const old = 1;\n",
+        "scripts/greet.ts": head["scripts/greet.ts"] ?? "",
+      },
+      {
+        "scripts/greet.ts": patch(
+          "@@ -2 +1,0 @@ export const greet = (name: string) => `hello ${name}`;\n-export const shout = (name: string) => greet(name).toUpperCase();",
+        ),
+      },
+    );
     expect(result).toStrictEqual(nothing);
   });
 
@@ -132,42 +167,67 @@ index d471050..0000000
         "export const View = (name: string) => <p title={name}>hi</p>; // greets\n",
       "scripts/banner.ts":
         '/*\n++ hi\n */\nexport const banner = "hi";\nexport const loud = banner.toUpperCase();\n',
+      'scripts/a "new"\n\tcafé.ts': "\n// Says hi.\nexport const hi = 1;\n",
     };
-    const diff = [
-      patch(
-        "scripts/greet.ts",
-        "@@ -1,0 +2 @@\n+export const shout = (name: string) => greet(name).toUpperCase();",
+    const result = await check(
+      statuses(
+        ["R091", "scripts/hello.ts", "scripts/greet.ts"],
+        ["M", "packages/demo/src/name.ts"],
+        ["M", "packages/demo/src/view.tsx"],
+        ["M", "scripts/banner.ts"],
+        ["A", 'scripts/a "new"\n\tcafé.ts'],
       ),
-      patch("packages/demo/src/name.ts", "@@ -0,0 +1 @@\n+export type Name = string;"),
-      patch(
-        "packages/demo/src/view.tsx",
-        "@@ -1 +1 @@\n-export const View = (name: string) => <p title={name}>hi</p>;\n+export const View = (name: string) => <p title={name}>hi</p>; // greets",
-      ),
-      patch(
-        "scripts/banner.ts",
-        '@@ -1,0 +2 @@\n+++ hi\n@@ -3,0 +5 @@ export const banner = "hi";\n+export const loud = banner.toUpperCase();',
-      ),
-    ].join("");
-    const result = await check(diff, files);
-    const uncovered = [
-      "scripts/greet.ts",
-      "packages/demo/src/name.ts",
-      "packages/demo/src/view.tsx",
-      "scripts/banner.ts",
-    ];
+      files,
+      {
+        "scripts/greet.ts": patch(
+          "@@ -1,0 +2 @@\n+export const shout = (name: string) => greet(name).toUpperCase();",
+        ),
+        "packages/demo/src/name.ts": patch("@@ -0,0 +1 @@\n+export type Name = string;"),
+        "packages/demo/src/view.tsx": patch(
+          "@@ -1 +1 @@\n-export const View = (name: string) => <p title={name}>hi</p>;\n+export const View = (name: string) => <p title={name}>hi</p>; // greets",
+        ),
+        "scripts/banner.ts": patch(
+          '@@ -1,0 +2 @@\n+++ hi\n@@ -3,0 +5 @@ export const banner = "hi";\n+export const loud = banner.toUpperCase();',
+        ),
+      },
+    );
+    const uncovered = Object.keys(files);
     expect(result).toStrictEqual({
       gated: { kind: "checked", uncovered, report: undefined },
       lines: [
-        "mutate --changed abc1234: 4 changed source files, 0 added or changed mutants",
+        "mutate --changed abc1234: 5 changed source files, 0 added or changed mutants",
         ...uncovered.flatMap((path) => [path, "  no added or changed mutant"]),
       ],
       exit: 1,
       rendered: [
-        "mutate --changed: 4 source files gained code that no added or changed mutant points at:",
+        "mutate --changed: 5 source files gained code that no added or changed mutant points at:",
         ...uncovered.map((path) => `  ${path}`),
         instruction,
       ],
     });
+  });
+
+  it("counts every added non-blank line as code in a file the parser cannot read, says so, and leaves out such a file when its change adds no such line", async () => {
+    const odd = "// Says hi.\nexport const odd = ;\n\n";
+    const { lines, exit } = await check(
+      statuses(["M", "scripts/odd.ts"], ["M", "scripts/odder.ts"]),
+      { "scripts/odd.ts": odd, "scripts/odder.ts": odd },
+      {
+        "scripts/odd.ts": patch("@@ -0,0 +1 @@\n+// Says hi."),
+        "scripts/odder.ts": patch("@@ -3 +2,0 @@\n-export const gone = 1;\n@@ -3,0 +3 @@\n+"),
+      },
+    );
+    expect([lines, exit]).toStrictEqual([
+      [
+        "mutate --changed abc1234: 1 changed source files, 0 added or changed mutants",
+        "scripts/odd.ts",
+        expect.stringMatching(
+          /^ {2}could not parse \(SyntaxError: .+\), so every added non-blank line counts as code$/u,
+        ),
+        "  no added or changed mutant",
+      ],
+      1,
+    ]);
   });
 
   it("leaves test files, test helpers and mutant catalogs out of the source files", async () => {
@@ -185,7 +245,7 @@ index d471050..0000000
       "scripts/greet.ts",
     ];
     const { gated } = await check(
-      paths.map((path) => patch(path, `@@ -0,0 +1 @@\n+${code.trim()}`)).join(""),
+      added(...paths),
       Object.fromEntries(paths.map((path) => [path, code])),
     );
     expect(gated).toStrictEqual({
@@ -199,18 +259,20 @@ index d471050..0000000
     const unchanged = entry("hello unchanged", "scripts/hello.ts", "greet;");
     const before = entry("greet changed", "scripts/greet.ts", "hello ${name}");
     const after = { ...before, replace: "${name}" };
-    const added = {
+    const fresh = {
       ...entry("wave added", "scripts/wave.ts", "bye ${name}"),
       also: [{ file: "scripts/hello.ts", find: "greet;", replace: "wave;" }],
     };
-    const fresh = entry("greet in a new catalog", "scripts/greet.ts", "(name: string)");
-    const diff = ["scripts/greet.ts", "scripts/wave.ts", "scripts/hello.ts"]
-      .map((path) => patch(path, `@@ -0,0 +1 @@\n+${head[path]?.trim()}`))
-      .join("");
-    const { gated, lines, exit } = await check(diff, head, [
-      { area: "scripts", base: [unchanged, before], head: [unchanged, after, added] },
-      { area: "scripts", base: undefined, head: [fresh] },
-    ]);
+    const created = entry("greet in a new catalog", "scripts/greet.ts", "(name: string)");
+    const { gated, lines, exit } = await check(
+      added("scripts/greet.ts", "scripts/wave.ts", "scripts/hello.ts"),
+      head,
+      {},
+      [
+        { area: "scripts", base: [unchanged, before], head: [unchanged, after, fresh] },
+        { area: "scripts", base: undefined, head: [created] },
+      ],
+    );
     expect([gated, lines, exit]).toStrictEqual([
       {
         kind: "checked",
@@ -244,16 +306,14 @@ index d471050..0000000
   });
 
   it("passes when every changed source file has an added mutant and its catcher catches it", async () => {
-    const { gated, exit, rendered } = await check(
-      patch("scripts/wave.ts", `@@ -0,0 +1 @@\n+${head["scripts/wave.ts"]?.trim()}`),
-      head,
-      [{ area: "scripts", base: [], head: [entry("wave", "scripts/wave.ts", "bye")] }],
-    );
+    const { gated, exit, rendered } = await check(added("scripts/wave.ts"), head, {}, [
+      { area: "scripts", base: [], head: [entry("wave", "scripts/wave.ts", "bye")] },
+    ]);
     expect([gated.kind, exit, rendered]).toStrictEqual(["checked", 0, ["all 1 mutants caught"]]);
   });
 
   it("fails on an added mutant its catcher does not catch, though no source file changed", async () => {
-    const { gated, exit, rendered } = await check("", head, [
+    const { gated, exit, rendered } = await check("", head, {}, [
       {
         area: "scripts",
         base: [],
@@ -270,21 +330,13 @@ index d471050..0000000
     ]);
   });
 
-  it("refuses a tree with changes before it reads a file", async () => {
-    const { space, lines } = workspace(["scripts/greet.ts"]);
-    const gated = await gate(
-      {
-        base: "abc1234",
-        diff: patch("scripts/greet.ts", "@@ -0,0 +1 @@\n+export const greet = 1;"),
-        read: () => {
-          throw new Error("read a file of a dirty tree");
-        },
-        catalogs: [],
-      },
-      space,
-    );
+  it("refuses a tree with changes before it loads the change", async () => {
+    const { space, lines } = workspace(["scripts/mutants/greet.ts"]);
+    const gated = await gate(async () => {
+      throw new Error("loaded the change of a dirty tree");
+    }, space);
     expect([gated, gatedExitCode(gated), renderGated(gated)[0], lines]).toStrictEqual([
-      { kind: "dirty", files: [" M scripts/greet.ts"] },
+      { kind: "dirty", files: [" M scripts/mutants/greet.ts"] },
       1,
       expect.stringContaining("the working tree has changes"),
       [],

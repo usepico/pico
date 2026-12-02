@@ -127,3 +127,14 @@ export const area = require("effect/sql");
     "src/store.ts:9 typescript(no-require-imports)",
   ]);
 }, 30_000);
+
+it("fails an import cycle at run time and passes one made only of type imports", () => {
+  expect(
+    lint({
+      "src/loop.ts": `import { tools } from "./tools.ts";\nexport const loop = () => tools;\n`,
+      "src/tools.ts": `import { loop } from "./loop.ts";\nexport const tools = () => loop;\n`,
+      "src/action.ts": `import type { Actions } from "./actions.ts";\nexport type Action = { readonly all: Actions };\n`,
+      "src/actions.ts": `import type { Action } from "./action.ts";\nexport type Actions = ReadonlyArray<Action>;\n`,
+    }),
+  ).toEqual(["src/loop.ts:1 import(no-cycle)", "src/tools.ts:1 import(no-cycle)"]);
+}, 30_000);

@@ -104,4 +104,26 @@ export default [
       title: "selects the collection check on any change to what vitest collects",
     },
   },
+  {
+    id: "runtime import cycles pass",
+    file: ".oxlintrc.json",
+    find: `"import/no-cycle": [
+      "error",`,
+    replace: `"import/no-cycle": [
+      "off",`,
+    catcher: {
+      test: "scripts/oxlint-rules.test.ts",
+      title: "fails an import cycle at run time and passes one made only of type imports",
+    },
+  },
+  {
+    id: "type-only import cycles fail",
+    file: ".oxlintrc.json",
+    find: '"ignoreTypes": true',
+    replace: '"ignoreTypes": false',
+    catcher: {
+      test: "scripts/oxlint-rules.test.ts",
+      title: "fails an import cycle at run time and passes one made only of type imports",
+    },
+  },
 ];

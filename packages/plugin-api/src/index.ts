@@ -1,8 +1,10 @@
 export { Json } from "effect/Schema";
 export { Action, type ActionSpec } from "./action.ts";
+export { Actions } from "./actions.ts";
 export { ActionFailed, type Call, type Caller, type CallOptions, Outcome } from "./call.ts";
 export { CallPart, Part, Text, Thinking } from "./content.ts";
 export { type Context, Message } from "./context.ts";
+export { Delegate } from "./delegate.ts";
 export { ActionResult, Entry, ModelResult, RunEnd } from "./entry.ts";
 export {
   type ActionCallHandler,
@@ -14,17 +16,10 @@ export {
   Hooks,
 } from "./hooks.ts";
 export { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts";
+export { Keys } from "./keys.ts";
 export { ModelError, ModelRef, Usage } from "./model.ts";
+export { PluginData } from "./plugin-data.ts";
 export { Plugin } from "./plugin.ts";
 export { type CallFacts, Pointer, Rule } from "./rule.ts";
-export {
-  Actions,
-  Delegate,
-  Keys,
-  ParentNotFound,
-  PluginData,
-  SessionExists,
-  SessionNotFound,
-  Sessions,
-  Transcript,
-} from "./services.ts";
+export { ParentNotFound, SessionExists, SessionNotFound, Sessions } from "./sessions.ts";
+export { Transcript } from "./transcript.ts";

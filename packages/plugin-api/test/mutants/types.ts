@@ -72,7 +72,7 @@ export default [
   },
   {
     id: "(d) Actions.call without session [options always optional]",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/actions.ts",
     find: "  ? [options: CallOptions & { readonly session: SessionId }]",
     replace: "  ? [options?: CallOptions & { readonly session?: SessionId }]",
     catcher: {
@@ -85,7 +85,7 @@ export default [
   },
   {
     id: "(d, widened) Actions.call on a boolean session [only a literal true needs a session]",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/actions.ts",
     find: 'type CallArgs<D extends AnyAction> = true extends D["session"]',
     replace: 'type CallArgs<D extends AnyAction> = D["session"] extends true',
     catcher: {
@@ -95,7 +95,7 @@ export default [
   },
   {
     id: "(F3) wrong input to a found action [the found function takes any action's input]",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/actions.ts",
     find: "  readonly find: <D extends AnyAction>(action: D) => Effect.Effect<Option.Option<CallAction<D>>>;",
     replace:
       "  readonly find: <D extends AnyAction>(action: D) => Effect.Effect<Option.Option<CallAction<AnyAction>>>;",
@@ -296,7 +296,7 @@ export default [
   },
   {
     id: "(F1) a follow handler requires Delegate [follow handlers get Delegate too]",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/transcript.ts",
     find: "    handler: (entry: Entry) => Effect.Effect<void, never, HandlerServices>,",
     replace:
       "    handler: (entry: Entry) => Effect.Effect<void, never, HandlerServices | Delegate>,",
@@ -307,7 +307,7 @@ export default [
   },
   {
     id: "(F1) a follow handler leaves a failure unhandled [follow handlers may fail]",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/transcript.ts",
     find: "    handler: (entry: Entry) => Effect.Effect<void, never, HandlerServices>,",
     replace: "    handler: (entry: Entry) => Effect.Effect<void, unknown, HandlerServices>,",
     catcher: {
@@ -360,5 +360,22 @@ export default [
       typecheck: "packages/plugin-api/test/misuses.ts",
       line: "// @ts-expect-error (extra, union) one member of the result has a handler for an undeclared action",
     },
+  },
+  {
+    id: "(K) Keys.changed with a string key [keys become numbers]",
+    file: "packages/plugin-api/src/keys.ts",
+    find: "  readonly changed: (key: string) => Effect.Effect<void>;",
+    replace: "  readonly changed: (key: number) => Effect.Effect<void>;",
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: 'yield* Keys.changed("reports");',
+    },
+  },
+  {
+    id: "(H) a handler uses Keys [handlers get no Keys]",
+    file: "packages/plugin-api/src/handler-services.ts",
+    find: " | Keys | PluginData",
+    replace: " | PluginData",
+    catcher: { typecheck: "packages/plugin-api/test" },
   },
 ];

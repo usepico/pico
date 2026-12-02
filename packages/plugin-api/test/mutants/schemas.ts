@@ -245,9 +245,19 @@ import * as SchemaGetter from "effect/SchemaGetter";`,
   },
   {
     id: "PluginData.dir is empty",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/plugin-data.ts",
     find: "  static readonly dir = PluginData.useSync((data) => data.dir);",
     replace: '  static readonly dir = PluginData.useSync(() => "");',
+    catcher: {
+      test: "packages/plugin-api/src/services.test.ts",
+      title: "answer through the implementations",
+    },
+  },
+  {
+    id: "the static Delegate.call runs another action",
+    file: "packages/plugin-api/src/delegate.ts",
+    find: "Delegate.use((delegate) => delegate.call(...args));",
+    replace: 'Delegate.use((delegate) => delegate.call("read", ...args.slice(1)));',
     catcher: {
       test: "packages/plugin-api/src/services.test.ts",
       title: "answer through the implementations",

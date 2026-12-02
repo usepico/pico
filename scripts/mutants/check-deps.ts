@@ -12,17 +12,17 @@ export default [
   },
   {
     id: "test-import rule",
-    file: "scripts/check-deps.ts",
-    find: "if (own !== undefined && publishedBy(own.root).files.has(resolved)) return;",
-    replace: "return;",
+    file: "scripts/test-import-rules.ts",
+    find: "if (own !== undefined && packages.publishedBy(own.root).files.has(resolved)) return undefined;",
+    replace: "return undefined;",
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "fails a test that imports a file its package does not export",
     },
   },
   {
     id: "layer table: require calls",
-    file: "scripts/check-deps.ts",
+    file: "scripts/module-reaches.ts",
     find: "if (isLoader(node.callee) && node.arguments[0] !== undefined)",
     replace: "if (false && node.arguments[0] !== undefined)",
     catcher: {
@@ -44,26 +44,26 @@ export default [
   {
     id: "test-import rule: testing entry in any layer",
     file: "scripts/check-deps.ts",
-    find: "if (own !== undefined && !(testCode && reach.specifier === testingEntry))",
-    replace: "if (own !== undefined)",
+    find: "own !== undefined && !(testCode && reach.specifier === testingEntry)",
+    replace: "own !== undefined",
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "lets an app's test import @pico/plugin-api/testing, which the app's code may not",
     },
   },
   {
     id: "test-import rule: conditional exports",
-    file: "scripts/check-deps.ts",
+    file: "scripts/package-exports.ts",
     find: ": Object.values(target).flatMap(targetFiles);",
     replace: ": [];",
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "reads exports entries that hold conditions or fallbacks",
     },
   },
   {
     id: 'layer table: computed module["require"]',
-    file: "scripts/check-deps.ts",
+    file: "scripts/module-reaches.ts",
     find: "? staticString(callee.property)",
     replace: "? undefined",
     catcher: {
@@ -88,31 +88,31 @@ export default [
     find: "own !== undefined && publishedBy(own.root).name === name ? own : packageOfName(name)",
     replace: "packageOfName(name)",
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title:
         "lets a package import itself by its package.json name, and still fails another app importing it",
     },
   },
   {
     id: "the rule before helpers: a test imports no helper",
-    file: "scripts/check-deps.ts",
-    find: `    if (isHelper(resolved, own)) return;
+    file: "scripts/test-import-rules.ts",
+    find: `  if (isHelper(resolved, own)) return undefined;
 `,
     replace: "",
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "lets a test import its own package's helpers",
     },
   },
   {
     id: "a test may import any file of its own package",
-    file: "scripts/check-deps.ts",
-    find: `    if (isHelper(resolved, own)) return;
+    file: "scripts/test-import-rules.ts",
+    find: `  if (isHelper(resolved, own)) return undefined;
 `,
-    replace: `    if (own !== undefined && inside(resolved, own.root)) return;
+    replace: `  if (own !== undefined && inside(resolved, own.root)) return undefined;
 `,
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "still fails a test that imports a src file its package does not export",
     },
   },
@@ -124,80 +124,136 @@ export default [
     replace: `    const testCode = isTest;
 `,
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "fails a helper that imports a src file its package does not export",
     },
   },
   {
     id: "package code may import a helper",
-    file: "scripts/check-deps.ts",
-    find: `        if (underTest(resolved, packageOfPath(resolved)))
-`,
-    replace: `        if (false)
-`,
+    file: "scripts/test-import-rules.ts",
+    find: "  if (underTest(resolved, target))\n",
+    replace: "  if (false)\n",
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "fails package code that imports a helper",
     },
   },
   {
     id: "a test may import any package's helper",
-    file: "scripts/check-deps.ts",
-    find: `    if (isHelper(resolved, own)) return;
+    file: "scripts/test-import-rules.ts",
+    find: `  if (isHelper(resolved, own)) return undefined;
 `,
-    replace: `    if (isHelper(resolved, packageOfPath(resolved))) return;
+    replace: `  if (isHelper(resolved, packages.packageOfPath(resolved))) return undefined;
 `,
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "fails a test that imports another package's helper",
     },
   },
   {
     id: "exports may hold a helper",
-    file: "scripts/check-deps.ts",
-    find: `        if (underTest(target, own))
+    file: "scripts/test-import-rules.ts",
+    find: `    if (underTest(target, own))
 `,
-    replace: `        if (false)
+    replace: `    if (false)
 `,
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "fails a helper that its package exports",
     },
   },
   {
-    id: "the exports check goes back to scanned helpers only",
-    file: "scripts/check-deps.ts",
-    find: `        if (underTest(target, own))
+    id: "the exports check goes back to helpers only",
+    file: "scripts/test-import-rules.ts",
+    find: `    if (underTest(target, own))
 `,
-    replace: `        if (isHelper(target, own) && files.includes(target))
+    replace: `    if (isHelper(target, own))
 `,
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "fails every exports target under its package's test/, a helper or not",
     },
   },
   {
     id: "helper classification ignores the extension",
-    file: "scripts/check-deps.ts",
+    file: "scripts/test-import-rules.ts",
     find: `  underTest(path, pkg) && sourceFile.test(path) && !testFile.test(path);
 `,
     replace: `  underTest(path, pkg) && !testFile.test(path);
 `,
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "fails a test that imports a JavaScript file under its package's test/",
     },
   },
   {
     id: "package code may import a file under test/ that is not a helper",
-    file: "scripts/check-deps.ts",
-    find: `        if (underTest(resolved, packageOfPath(resolved)))
-`,
-    replace: `        if (isHelper(resolved, packageOfPath(resolved)))
-`,
+    file: "scripts/test-import-rules.ts",
+    find: "  if (underTest(resolved, target))\n",
+    replace: "  if (isHelper(resolved, target))\n",
     catcher: {
-      test: "scripts/check-deps.test.ts",
+      test: "scripts/test-import-rules.test.ts",
       title: "fails package code that imports any file under a package's test/",
+    },
+  },
+  {
+    id: "package code may import @pico/plugin-api/testing",
+    file: "scripts/test-import-rules.ts",
+    find: "if (specifier === testingEntry)\n",
+    replace: "if (false)\n",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails package code, plugin-api's own included, that imports @pico/plugin-api/testing",
+    },
+  },
+  {
+    id: "a testing import the layer table forbids is reported twice",
+    file: "scripts/check-deps.ts",
+    find: "reach.specifier === testingEntry && layerWhy !== undefined",
+    replace: "false",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "lets an app's test import @pico/plugin-api/testing, which the app's code may not",
+    },
+  },
+  {
+    id: "test-import rule: scripts' own code goes unchecked",
+    file: "scripts/check-deps.ts",
+    find: "    for (const reach of reaches(",
+    replace: "    if (own === undefined && !isTest) continue;\n    for (const reach of reaches(",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails production code anywhere that reaches the testing entry",
+    },
+  },
+  {
+    id: "test-import rule: package code may import a file under src/testing/",
+    file: "scripts/test-import-rules.ts",
+    find: "inside(resolved, testingDir(target)) &&",
+    replace: "false &&",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails production code anywhere that reaches the testing entry",
+    },
+  },
+  {
+    id: "test-import rule: files under src/testing/ may not import each other",
+    file: "scripts/test-import-rules.ts",
+    find: "!inside(file, testingDir(target))",
+    replace: "true",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails production code anywhere that reaches the testing entry",
+    },
+  },
+  {
+    id: "test-import rule: an exports entry's target goes unchecked",
+    file: "scripts/test-import-rules.ts",
+    find: "return packages.publishedBy(named.root).entries.get(`.${specifier.slice(name.length)}`) ?? [];",
+    replace: "return [];",
+    catcher: {
+      test: "scripts/test-import-rules.test.ts",
+      title: "fails production code that reaches src/testing/ through another exports entry",
     },
   },
 ];

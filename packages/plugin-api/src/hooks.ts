@@ -5,9 +5,9 @@ import type * as Schema from "effect/Schema";
 import type { Call, CallOptions } from "./call.ts";
 import type { Context } from "./context.ts";
 import type { Entry } from "./entry.ts";
+import type { HandlerServices } from "./handler-services.ts";
 import type { PluginId } from "./ids.ts";
 import type { Rule } from "./rule.ts";
-import type { HandlerServices } from "./services.ts";
 
 export interface ContextHook {
   readonly init: (context: Context) => Effect.Effect<Context, unknown, HandlerServices>;

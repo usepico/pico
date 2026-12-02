@@ -1,7 +1,7 @@
 export default [
   {
     id: "Sessions.create no longer fails with ParentNotFound",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "}) => Effect.Effect<void, SessionExists | ParentNotFound>;",
     replace: "}) => Effect.Effect<void, SessionExists>;",
     catcher: {
@@ -11,7 +11,7 @@ export default [
   },
   {
     id: "Sessions.create no longer fails with SessionExists",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "}) => Effect.Effect<void, SessionExists | ParentNotFound>;",
     replace: "}) => Effect.Effect<void, ParentNotFound>;",
     catcher: {
@@ -21,9 +21,10 @@ export default [
   },
   {
     id: "Sessions.create may also fail with ActionFailed",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "}) => Effect.Effect<void, SessionExists | ParentNotFound>;",
-    replace: "}) => Effect.Effect<void, SessionExists | ParentNotFound | ActionFailed>;",
+    replace:
+      '}) => Effect.Effect<void, SessionExists | ParentNotFound | import("./call.ts").ActionFailed>;',
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: "export const createErrors: Types.Equals<",
@@ -31,7 +32,7 @@ export default [
   },
   {
     id: "Sessions.send no longer fails with SessionNotFound",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: ") => Effect.Effect<Seq, SessionNotFound>;",
     replace: ") => Effect.Effect<Seq>;",
     catcher: {
@@ -41,9 +42,9 @@ export default [
   },
   {
     id: "Sessions.send may also fail with ActionFailed",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: ") => Effect.Effect<Seq, SessionNotFound>;",
-    replace: ") => Effect.Effect<Seq, SessionNotFound | ActionFailed>;",
+    replace: ') => Effect.Effect<Seq, SessionNotFound | import("./call.ts").ActionFailed>;',
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: "export const sendErrors: Types.Equals<",
@@ -51,7 +52,7 @@ export default [
   },
   {
     id: "SessionExists has another tag",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: '>()("SessionExists", {',
     replace: '>()("SessionTaken", {',
     catcher: {
@@ -61,7 +62,7 @@ export default [
   },
   {
     id: "ParentNotFound has another tag",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: '>()("ParentNotFound", {',
     replace: '>()("ParentMissing", {',
     catcher: {
@@ -71,7 +72,7 @@ export default [
   },
   {
     id: "SessionNotFound has another tag",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: '>()("SessionNotFound", {',
     replace: '>()("SessionMissing", {',
     catcher: {
@@ -81,7 +82,7 @@ export default [
   },
   {
     id: "ParentNotFound.parent is named parentId",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("ParentNotFound", {
   session: SessionId,
   parent: SessionId,`,
@@ -95,7 +96,7 @@ export default [
   },
   {
     id: "the static Sessions.send turns its error into a defect",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "Sessions.use((sessions) => sessions.send(...args));",
     replace: "Sessions.use((sessions) => Effect.orDie(sessions.send(...args)));",
     also: [
@@ -111,7 +112,7 @@ export default [
   },
   {
     id: "the static Sessions.create turns ParentNotFound into SessionExists",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "Sessions.use((sessions) => sessions.create(...args));",
     replace:
       'Sessions.use((sessions) => sessions.create(...args).pipe(Effect.mapError((error) => error._tag === "ParentNotFound" ? new SessionExists({ session: error.session }) : error)));',
@@ -128,7 +129,7 @@ export default [
   },
   {
     id: "the static Sessions.create swaps ParentNotFound's session and parent",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "Sessions.use((sessions) => sessions.create(...args));",
     replace:
       'Sessions.use((sessions) => sessions.create(...args).pipe(Effect.mapError((error) => error._tag === "ParentNotFound" ? new ParentNotFound({ session: error.parent, parent: error.session }) : error)));',
@@ -145,7 +146,7 @@ export default [
   },
   {
     id: "SessionExists.session decodes any string",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("SessionExists", {
   session: SessionId,`,
     replace: `>()("SessionExists", {
@@ -157,7 +158,7 @@ export default [
   },
   {
     id: "ParentNotFound.session decodes any string",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("ParentNotFound", {
   session: SessionId,`,
     replace: `>()("ParentNotFound", {
@@ -169,7 +170,7 @@ export default [
   },
   {
     id: "ParentNotFound.parent decodes any string",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("ParentNotFound", {
   session: SessionId,
   parent: SessionId,`,
@@ -183,7 +184,7 @@ export default [
   },
   {
     id: "SessionNotFound.session decodes any string",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("SessionNotFound", {
   session: SessionId,`,
     replace: `>()("SessionNotFound", {
@@ -195,7 +196,7 @@ export default [
   },
   {
     id: "SessionExists.session is a SessionId or an InputId",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("SessionExists", {
   session: SessionId,`,
     replace: `>()("SessionExists", {
@@ -213,7 +214,7 @@ export default [
   },
   {
     id: "ParentNotFound.session is a SessionId or an InputId",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("ParentNotFound", {
   session: SessionId,`,
     replace: `>()("ParentNotFound", {
@@ -231,7 +232,7 @@ export default [
   },
   {
     id: "ParentNotFound.parent is a SessionId or an InputId",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("ParentNotFound", {
   session: SessionId,
   parent: SessionId,`,
@@ -251,7 +252,7 @@ export default [
   },
   {
     id: "SessionNotFound.session is a SessionId or an InputId",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: `>()("SessionNotFound", {
   session: SessionId,`,
     replace: `>()("SessionNotFound", {
@@ -269,7 +270,7 @@ export default [
   },
   {
     id: "Sessions.create may also fail with a look-alike SessionExists",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "}) => Effect.Effect<void, SessionExists | ParentNotFound>;",
     replace:
       '}) => Effect.Effect<void, SessionExists | ParentNotFound | { readonly _tag: "SessionExists"; readonly session: string }>;',
@@ -280,7 +281,7 @@ export default [
   },
   {
     id: "Sessions.create may also fail with a look-alike ParentNotFound",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "}) => Effect.Effect<void, SessionExists | ParentNotFound>;",
     replace:
       '}) => Effect.Effect<void, SessionExists | ParentNotFound | { readonly _tag: "ParentNotFound"; readonly session: string; readonly parent: string }>;',
@@ -291,7 +292,7 @@ export default [
   },
   {
     id: "Sessions.send may also fail with a look-alike SessionNotFound",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: ") => Effect.Effect<Seq, SessionNotFound>;",
     replace:
       ') => Effect.Effect<Seq, SessionNotFound | { readonly _tag: "SessionNotFound"; readonly session: string }>;',
@@ -302,7 +303,7 @@ export default [
   },
   {
     id: "only the static Sessions.create may also fail with a look-alike SessionExists",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "Sessions.use((sessions) => sessions.create(...args));",
     replace:
       'Sessions.use((sessions) => sessions.create(...args) as Effect.Effect<void, SessionExists | ParentNotFound | { readonly _tag: "SessionExists"; readonly session: string }>);',
@@ -313,7 +314,7 @@ export default [
   },
   {
     id: "only the static Sessions.send may also fail with a look-alike SessionNotFound",
-    file: "packages/plugin-api/src/services.ts",
+    file: "packages/plugin-api/src/sessions.ts",
     find: "Sessions.use((sessions) => sessions.send(...args));",
     replace:
       'Sessions.use((sessions) => sessions.send(...args) as Effect.Effect<Seq, SessionNotFound | { readonly _tag: "SessionNotFound"; readonly session: string }>);',
@@ -325,17 +326,15 @@ export default [
   {
     id: "the entry does not export SessionNotFound",
     file: "packages/plugin-api/src/index.ts",
-    find: `  SessionNotFound,
-`,
-    replace: "",
+    find: "SessionExists, SessionNotFound, Sessions }",
+    replace: "SessionExists, Sessions }",
     catcher: { typecheck: "packages/plugin-api/src/services.test.ts", line: "SessionNotFound," },
   },
   {
     id: "the entry does not export ParentNotFound",
     file: "packages/plugin-api/src/index.ts",
-    find: `  ParentNotFound,
-`,
-    replace: "",
+    find: "export { ParentNotFound, SessionExists,",
+    replace: "export { SessionExists,",
     catcher: { typecheck: "packages/plugin-api/src/services.test.ts", line: "ParentNotFound," },
   },
 ];

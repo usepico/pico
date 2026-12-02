@@ -2,10 +2,10 @@ import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
+import type { HandlerServices } from "./handler-services.ts";
 import type { HookDef, UnboundHook } from "./hooks.ts";
 import { DefinedActionName, PluginId } from "./ids.ts";
 import { type Checked, type Invalid, type IsKebab, type IsPluginId, Kebab } from "./names.ts";
-import type { HandlerServices } from "./services.ts";
 
 interface AnyPluginApi {
   readonly id: PluginId;

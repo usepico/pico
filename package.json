@@ -19,9 +19,10 @@
   },
   "type": "module",
   "scripts": {
+    "exports": "bun scripts/export-lists.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "lint": "oxlint && bun scripts/check-deps.ts && bun scripts/check-test-tiers.ts && bun scripts/mutate.ts --check",
+    "lint": "oxlint && bun scripts/check-deps.ts && bun scripts/check-test-tiers.ts && bun scripts/check-layout.ts && bun scripts/mutate.ts --check",
     "mutate": "bun scripts/mutate.ts",
     "split-proof": "bun scripts/split-proof.ts",
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",

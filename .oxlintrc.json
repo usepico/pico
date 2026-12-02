@@ -24,6 +24,12 @@
     ],
     "typescript/no-non-null-assertion": "error",
     "typescript/no-require-imports": "error",
+    "import/no-cycle": [
+      "error",
+      {
+        "ignoreTypes": true
+      }
+    ],
     "eslint/no-restricted-imports": [
       "error",
       {

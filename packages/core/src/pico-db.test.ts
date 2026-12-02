@@ -7,7 +7,8 @@ import * as Schema from "effect/Schema";
 import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
-import { Entry, InputId, SessionExists, Sessions, Transcript } from "@pico/plugin-api";
+import { Entry, InputId, SessionExists, SessionId, Sessions, Transcript } from "@pico/plugin-api";
+import { S1 } from "@pico/plugin-api/testing";
 import { t0, ulid, sessionId, input, inputEntry, tempFile } from "../test/fixtures.ts";
 
 const withCore = <A, E>(file: string, body: Effect.Effect<A, E, Sessions | Transcript>) =>
@@ -73,110 +74,8 @@ const plant = (file: string, rows: ReadonlyArray<RawRow>) =>
     { readonly: false },
   );
 
-const encodeEntry = Schema.encodeSync(Entry);
 const decodeEntry = Schema.decodeUnknownSync(Entry);
-const rawRow = (entry: Entry): RawRow => {
-  const encoded = encodeEntry(entry);
-  return { ...encoded, data: JSON.stringify(encoded.data) };
-};
-
-const model = { provider: "anthropic", model: "claude-sonnet-4.5", effort: "high" };
-const usage = { input: 12, output: 240, cacheRead: 18000, cacheWrite: 900 };
-const reply = (seen: number, content: ReadonlyArray<unknown>) => ({
-  _tag: "Reply",
-  model,
-  seen,
-  content,
-  stop: "end",
-  usage,
-});
-
-const s1Rows: ReadonlyArray<readonly [kind: string, data: unknown]> = [
-  ["input", { id: ulid("N1"), from: "pico/chat", text: "The office printer stopped. Why?" }],
-  ["run-start", {}],
-  [
-    "model-result",
-    reply(1002, [
-      { type: "thinking", text: "Check the print queue first." },
-      { type: "call", id: "c1", action: "bash", input: { command: "lpstat -p" } },
-    ]),
-  ],
-  [
-    "action-result",
-    {
-      _tag: "Direct",
-      call: "c1",
-      outcome: {
-        _tag: "Success",
-        output: { exitCode: 0, stdout: "printer Office_Laser disabled - unable to connect" },
-      },
-    },
-  ],
-  ["model-result", reply(1004, [{ type: "text", text: "The queue disabled the printer." }])],
-  ["run-end", { _tag: "Done" }],
-  ["input", { id: ulid("N2"), from: "pico/chat", text: "Here is its admin page. Fix it." }],
-  ["run-start", {}],
-  [
-    "model-result",
-    reply(1008, [
-      {
-        type: "call",
-        id: "c2",
-        action: "repl",
-        input: { code: "await pico.call('read', {path: 'cups.log'})" },
-      },
-    ]),
-  ],
-  [
-    "action-result",
-    {
-      _tag: "Nested",
-      call: "c2/1",
-      parent: "c2",
-      action: "read",
-      input: { path: "cups.log" },
-      outcome: { _tag: "Success", output: { text: "connection refused", lines: 1 } },
-    },
-  ],
-  [
-    "action-result",
-    {
-      _tag: "Direct",
-      call: "c2",
-      outcome: { _tag: "Success", output: { stdout: "connection refused" } },
-    },
-  ],
-  [
-    "model-result",
-    {
-      _tag: "Error",
-      model,
-      seen: 1011,
-      error: { _tag: "Transient", message: "429 Too Many Requests", after: 2000 },
-    },
-  ],
-  [
-    "model-result",
-    reply(1012, [
-      { type: "call", id: "c3", action: "bash", input: { command: "cupsenable Office_Laser" } },
-    ]),
-  ],
-  ["resume", {}],
-  [
-    "action-result",
-    {
-      _tag: "Direct",
-      call: "c3",
-      outcome: {
-        _tag: "Failure",
-        code: "interrupted",
-        message: "pico restarted while this ran; it may or may not have taken effect",
-      },
-    },
-  ],
-  ["model-result", reply(1015, [{ type: "text", text: "The printer refuses connections." }])],
-  ["run-end", { _tag: "Done" }],
-];
+const parseJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
 describe("pico.db", () => {
   it.effect(
@@ -289,10 +188,15 @@ describe("pico.db", () => {
   it.effect("rows of every entry kind that another connection wrote read back decoded", () =>
     Effect.gen(function* () {
       const file = yield* tempFile;
-      const s1 = sessionId("S1");
-      const entries = s1Rows.map(([kind, data], i) =>
-        decodeEntry({ seq: 1001 + i, session: s1, at: t0 + i * 1000, kind, data }),
-      );
+      const s1 = SessionId.make(S1.session.id);
+      const rows = S1.entries.map(({ seq, kind, data }, i) => ({
+        seq,
+        session: s1,
+        at: t0 + i * 1000,
+        kind,
+        data,
+      }));
+      const entries = rows.map((row) => decodeEntry({ ...row, data: parseJson(row.data) }));
       expect(entries.map((entry) => entry.kind)).toStrictEqual([
         "input",
         "run-start",
@@ -315,8 +219,8 @@ describe("pico.db", () => {
       const read = yield* withCore(
         file,
         Effect.gen(function* () {
-          yield* Sessions.create({ id: s1, cwd: "/home/ada/.pico/work/S1" });
-          plant(file, entries.map(rawRow));
+          yield* Sessions.create({ id: s1, cwd: S1.session.cwd });
+          plant(file, rows);
           return yield* Transcript.read(s1);
         }),
       );

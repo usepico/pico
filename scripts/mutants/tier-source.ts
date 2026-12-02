@@ -32,8 +32,8 @@ export default [
   {
     id: "tier rules: imports only dead code used do not count",
     file: "scripts/tier-source.ts",
-    find: "!onlyBare(specifier) || written.has(specifier)",
-    replace: "true",
+    find: 'imports: reading === "test" ? scanned : liveImports(scanned, bare, writtenBare(text, jsx)),',
+    replace: "imports: scanned,",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
       title: "skips a reached module's import.meta.main block and the imports only that block uses",
@@ -85,31 +85,32 @@ export default [
   {
     id: "tier rules: a written side-effect import counts as dead",
     file: "scripts/tier-source.ts",
-    find: "!onlyBare(specifier) || written.has(specifier)",
-    replace: "!onlyBare(specifier)",
+    find: "if (!written.has(specifier)) dead.set(",
+    replace: "if (written.size >= 0) dead.set(",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
       title: "follows a side-effect import that a reached module writes",
     },
   },
   {
-    id: "tier rules: a marker name as a key counts",
+    id: "tier rules: a marker name written in code counts as a global",
     file: "scripts/tier-source.ts",
-    find: "if (!free || declared.has(node.name))",
-    replace: "if (declared.has(node.name))",
+    find: "transpiler.transformSync(unmarked(text))",
+    replace: "transpiler.transformSync(text)",
     catcher: {
       test: "scripts/process-starts.test.ts",
-      title: "ignores the tier check's marker names written as keys",
+      title:
+        "ignores names that contain a marker name, and sees a real spawn beside a binding named like one",
     },
   },
   {
-    id: "tier rules: a marker name as a binding counts",
+    id: "tier rules: a dead bare import drops every import of its module",
     file: "scripts/tier-source.ts",
-    find: "if (!free || declared.has(node.name))",
-    replace: "if (!free)",
+    find: "if (left > 0) dead.set(specifier, left - 1);",
+    replace: "void left;",
     catcher: {
-      test: "scripts/process-starts.test.ts",
-      title: "ignores the tier check's marker names written as keys",
+      test: "scripts/check-test-tiers.test.ts",
+      title: "follows a live import or re-export of a module that the main block also imports",
     },
   },
 ];

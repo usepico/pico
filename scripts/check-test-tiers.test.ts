@@ -123,6 +123,20 @@ it("follows a side-effect import that a reached module writes", () => {
   ]);
 });
 
+it("follows a live import or re-export of a module that the main block also imports", () => {
+  const check = tree({
+    "scripts/load.test.ts": `import { load } from "./load.ts";\n`,
+    "scripts/load.ts": `import { init } from "./init.ts";\nexport const load = () => import("./init.ts");\nif (import.meta.main) init();\n`,
+    "scripts/relay.test.ts": `import { start } from "./relay.ts";\n`,
+    "scripts/relay.ts": `import { init } from "./init.ts";\nexport { start } from "./init.ts";\nif (import.meta.main) init();\n`,
+    "scripts/init.ts": `export const init = () => 1;\nexport const start = () => Bun.spawnSync(["true"]);\n`,
+  });
+  expect(check()).toEqual([
+    unregistered("scripts/load.test.ts", "uses Bun.spawnSync in scripts/init.ts"),
+    unregistered("scripts/relay.test.ts", "uses Bun.spawnSync in scripts/init.ts"),
+  ]);
+});
+
 it("reads only code, not the JSON or other files a test or a reached module imports", () => {
   const check = tree({
     "packages/a/src/config.test.ts": `import { value } from "./config.ts";\nimport fixture from "../test/fixture.json";\n`,
@@ -148,8 +162,19 @@ it("counts only code in a reached module, not names in strings, templates, regex
       "`;",
       `export const rules = [modules, markers, value, shell, snippet];`,
     ].join("\n"),
+    "scripts/launcher.test.ts": `import { run } from "./launcher.ts";\n`,
+    "scripts/launcher.ts": [
+      `import { spawn } from "node:child_process";`,
+      `export const usage = 'spawn("chromium")';`,
+      "export const pattern = /spawn`chromium`/u;",
+      `export const run = () => spawn("true");`,
+    ].join("\n"),
   });
-  expect(check()).toEqual([]);
+  expect(
+    check(
+      medium({ launcher: { tests: ["scripts/launcher.test.ts"], globs: ["scripts/launcher.ts"] } }),
+    ),
+  ).toEqual([]);
 });
 
 it.each([

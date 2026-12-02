@@ -1,5 +1,5 @@
 import { parse } from "@babel/parser";
-import { type Identifier, isBinding, isReferenced, traverse } from "@babel/types";
+import { traverse } from "@babel/types";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,7 +28,9 @@ const globalNames = new Map(
     .toReversed()
     .map(([name, marker]) => [marker, name]),
 );
-const markerNames = new Set(globalNames.keys());
+// Bun's define replaces only reads of the real global, so once no written name holds a marker, every
+// marker in the output is such a read.
+const unmarked = (text: string) => text.split("__tiers_").join("__tiers$");
 
 export type Source = {
   readonly path: string;
@@ -59,31 +61,36 @@ const blankLiterals = (code: string) => {
   const blank = (start: number, end: number) => {
     for (let i = start; i < end; i++) if (chars[i] !== "\n") chars[i] = " ";
   };
-  const bare = new Set<string>();
-  const bound = new Set<string>();
-  const markers: { readonly node: Identifier; readonly free: boolean }[] = [];
-  const declared = new Set<string>();
+  const bare: string[] = [];
   const ast = parse(code, { sourceType: "module", createImportExpressions: true });
   traverse(ast.program, (node, ancestors) => {
     const parent = ancestors.at(-1);
     const start = node.start ?? 0;
     const end = node.end ?? 0;
-    if (node.type === "ImportDeclaration")
-      (node.specifiers.length === 0 ? bare : bound).add(node.source.value);
-    else if (node.type === "Identifier" && markerNames.has(node.name) && parent !== undefined) {
-      const grandparent = ancestors.at(-2)?.node;
-      if (isBinding(node, parent.node, grandparent)) declared.add(node.name);
-      markers.push({ node, free: isReferenced(node, parent.node, grandparent) });
-    } else if (node.type === "StringLiteral" || node.type === "DirectiveLiteral") {
+    if (node.type === "ImportDeclaration" && node.specifiers.length === 0)
+      bare.push(node.source.value);
+    else if (node.type === "StringLiteral" || node.type === "DirectiveLiteral") {
       if (parent?.key !== "source") blank(start + 1, end - 1);
     } else if (node.type === "TemplateElement") blank(start, end);
     else if (node.type === "RegExpLiteral") blank(start + 1, start + 1 + node.pattern.length);
   });
-  for (const { node, free } of markers)
-    if (!free || declared.has(node.name)) blank(node.start ?? 0, node.end ?? 0);
-  // Bun leaves an import bare (`import "x"`) once dead-code elimination removes the code that used it.
-  const onlyBare = (specifier: string) => bare.has(specifier) && !bound.has(specifier);
-  return { code: chars.join(""), onlyBare };
+  return { code: chars.join(""), bare };
+};
+
+// Bun leaves an import bare (`import "x"`) once dead-code elimination removes the code that used it.
+const liveImports = (
+  scanned: readonly string[],
+  bare: readonly string[],
+  written: ReadonlySet<string>,
+): readonly string[] => {
+  const dead = new Map<string, number>();
+  for (const specifier of bare)
+    if (!written.has(specifier)) dead.set(specifier, (dead.get(specifier) ?? 0) + 1);
+  return scanned.filter((specifier) => {
+    const left = dead.get(specifier) ?? 0;
+    if (left > 0) dead.set(specifier, left - 1);
+    return left === 0;
+  });
 };
 
 const writtenBare = (text: string, jsx: boolean): ReadonlySet<string> =>
@@ -149,21 +156,17 @@ export const sourceReader = (root: string): ((path: string, reading: Reading) =>
     const text = readFileSync(join(root, path), "utf8");
     const jsx = path.endsWith("x");
     const transpiler = transpilers[reading][jsx ? "tsx" : "ts"];
-    const codeWithLiterals = transpiler.transformSync(text);
-    const { code, onlyBare } = blankLiterals(codeWithLiterals);
+    const codeWithLiterals = transpiler.transformSync(unmarked(text));
+    const { code, bare } = blankLiterals(codeWithLiterals);
     const scanned = transpiler
       .scanImports(reading === "test" ? text : codeWithLiterals)
       .map((entry) => entry.path);
-    const written = reading === "test" ? new Set<string>() : writtenBare(text, jsx);
     const source = {
       path,
       text,
       code,
       codeWithLiterals,
-      imports:
-        reading === "test"
-          ? scanned
-          : scanned.filter((specifier) => !onlyBare(specifier) || written.has(specifier)),
+      imports: reading === "test" ? scanned : liveImports(scanned, bare, writtenBare(text, jsx)),
     };
     cache.set(key, source);
     return source;

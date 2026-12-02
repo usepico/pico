@@ -109,6 +109,23 @@ it("ignores the tier check's marker names written as keys, member names or bindi
   expect(check()).toEqual([]);
 });
 
+it("ignores names that contain a marker name, and sees a real spawn beside a binding named like one", () => {
+  const check = tree({
+    "scripts/longer.test.ts": [
+      `const counts = { __tiers_spawn__count: 5 };`,
+      `const __tiers_bun__count = 1;`,
+      `export const n = counts.__tiers_spawn__count + __tiers_bun__count;`,
+      `export const __tiers_sleep__total = n;`,
+    ].join("\n"),
+    "scripts/beside.test.ts": [
+      `const wrap = (__tiers_spawnSync__: number) => __tiers_spawnSync__ + 1;`,
+      `wrap(1);`,
+      `Bun.spawnSync(["true"]);`,
+    ].join("\n"),
+  });
+  expect(check()).toEqual([unregistered("scripts/beside.test.ts", "uses Bun.spawnSync")]);
+});
+
 const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 it.each([

@@ -6,6 +6,7 @@ const dropped = "drops what an Off plugin registered";
 const requires = "turns Off each plugin that requires an Off plugin";
 const warnings = "logs one warning per Off plugin";
 const cleanup = "keeps loading when the cleanup of a failed setup dies";
+const late = "warns naming the plugin when a setup it gave up on at the deadline fails later";
 
 export default [
   {
@@ -166,17 +167,39 @@ export default [
     catcher: { test: statuses, title: "when the layer build is interrupted" },
   },
   {
-    id: "a dying cleanup of a failed setup fails the layer",
+    id: "a cleanup warning keeps only the first defect, and a finalizer's interruption escapes it",
     file: load,
-    find: "Effect.catchDefect((defect) =>",
-    replace: "Effect.tapDefect((defect) =>",
+    find: "Effect.catchCause((cause) => warn(plugin, `the cleanup of ${plugin} failed`, cause))",
+    replace:
+      "Effect.catchDefect((defect) => warn(plugin, `the cleanup of ${plugin} failed`, Cause.die(defect)))",
     catcher: { test: statuses, title: cleanup },
   },
   {
-    id: "a dying cleanup is logged below Warn",
+    id: "a failed cleanup is logged below Warn",
     file: load,
-    find: "Effect.logWarning(`the cleanup of ${plugin} failed`, defect)",
-    replace: "Effect.logDebug(`the cleanup of ${plugin} failed`, defect)",
+    find: "  Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));",
+    replace: "  Effect.logDebug(message, cause).pipe(Effect.annotateLogs({ plugin }));",
     catcher: { test: statuses, title: cleanup },
+  },
+  {
+    id: "the load waits for the cleanup of a plugin that ends Off",
+    file: load,
+    find: "        detached(\n          closed(scope, exit).pipe(",
+    replace: "        Effect.asVoid(\n          closed(scope, exit).pipe(",
+    catcher: { test: statuses, title: "moves on without waiting for the cleanup" },
+  },
+  {
+    id: "a setup that fails after its deadline goes unreported",
+    file: load,
+    find: "              ? warn(plugin.id, `the setup of ${plugin.id} failed after its deadline`, late.cause)",
+    replace: "              ? Effect.void",
+    catcher: { test: statuses, title: late },
+  },
+  {
+    id: "the interruption of a setup given up on at its deadline is reported",
+    file: load,
+    find: "Exit.isFailure(late) && !Cause.hasInterruptsOnly(late.cause)",
+    replace: "Exit.isFailure(late)",
+    catcher: { test: statuses, title: timeout },
   },
 ];

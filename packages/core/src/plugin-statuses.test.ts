@@ -60,15 +60,22 @@ const statuses = (plugins: ReadonlyArray<Definition>) =>
     ),
   );
 
+const reasons = (cause: Cause.Cause<unknown>) =>
+  cause.reasons.map((reason) =>
+    reason._tag === "Interrupt"
+      ? "an interruption"
+      : reason._tag === "Die"
+        ? reason.defect instanceof Error
+          ? reason.defect.message
+          : String(reason.defect)
+        : String(reason.error),
+  );
+
 const warned = <A, E, R>(effect: Effect.Effect<A, E, R>) => {
   const warnings: unknown[] = [];
-  const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
+  const collector = Logger.make<unknown, void>(({ logLevel, message, cause }) => {
     if (logLevel === "Warn")
-      warnings.push(
-        Array.isArray(message)
-          ? message.map((part) => (part instanceof Error ? part.message : part))
-          : message,
-      );
+      warnings.push([...(Array.isArray(message) ? message : [message]), ...reasons(cause)]);
   });
   return { warnings, effect: Effect.provide(effect, Logger.layer([collector])) };
 };
@@ -235,29 +242,122 @@ describe("Core.PluginStatuses", () => {
   );
 
   it.effect(
-    "keeps loading when the cleanup of a failed setup dies, and warns naming the plugin",
+    "moves on without waiting for the cleanup of a setup that timed out or failed, even when a scoped child of it cannot be interrupted",
     () =>
       Effect.gen(function* () {
         const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const stuck = Effect.gen(function* () {
+          const entered = yield* Deferred.make<void>();
+          yield* Effect.forkScoped(
+            Effect.uninterruptible(
+              Effect.andThen(Deferred.succeed(entered, undefined), Effect.never),
+            ),
+          );
+          yield* Deferred.await(entered);
+        });
+        const loading = yield* Effect.forkDetach(
+          statuses([
+            traced(A, log, { after: Effect.andThen(stuck, Effect.never) }),
+            traced(B, log, {
+              after: Effect.andThen(stuck, Effect.fail("the config server is unreachable")),
+            }),
+            traced(C, log),
+          ]),
+        );
+        yield* TestClock.adjust("1 minute");
+        expect(yield* settles(Fiber.join(loading))).toStrictEqual(
+          Option.some({
+            "test/a": {
+              _tag: "Off",
+              reason: { _tag: "SetupTimedOut", after: Duration.minutes(1) },
+            },
+            "test/b": failed("the config server is unreachable"),
+            "test/c": { _tag: "On" },
+          }),
+        );
+        expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "setup test/b", "setup test/c"]);
+      }),
+  );
+
+  it.effect(
+    "warns naming the plugin when a setup it gave up on at the deadline fails later, its late cleanup included",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const opened = yield* Deferred.make<void>();
+        const released = yield* Deferred.make<void>();
         const { warnings, effect } = warned(
           statuses([
             traced(A, log, {
-              after: Effect.andThen(
-                Effect.addFinalizer(() => Effect.die(new Error("the lock file is gone"))),
-                Effect.fail("the config server is unreachable"),
+              after: Effect.acquireRelease(Deferred.await(opened), () =>
+                Effect.andThen(
+                  Deferred.succeed(released, undefined),
+                  Effect.die(new Error("the socket would not close")),
+                ),
               ),
             }),
             traced(B, log),
           ]),
         );
+        const loading = yield* Effect.forkChild(effect);
+        yield* TestClock.adjust("1 minute");
+        expect(yield* settles(Fiber.join(loading))).toStrictEqual(
+          Option.some({
+            "test/a": {
+              _tag: "Off",
+              reason: { _tag: "SetupTimedOut", after: Duration.minutes(1) },
+            },
+            "test/b": { _tag: "On" },
+          }),
+        );
+        yield* Deferred.succeed(opened, undefined);
+        expect(yield* settles(Deferred.await(released))).toStrictEqual(Option.some(undefined));
+        expect(warnings).toStrictEqual([
+          ["test/a is off: its setup ran longer than 1m"],
+          [
+            "the setup of test/a failed after its deadline",
+            "the socket would not close",
+            "an interruption",
+          ],
+        ]);
+      }),
+  );
+
+  it.effect(
+    "keeps loading when the cleanup of a failed setup dies or interrupts itself, and warns once with its whole cause, naming the plugin",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const failing = (...finalizers: ReadonlyArray<Effect.Effect<void>>) =>
+          Effect.andThen(
+            Effect.forEach(finalizers, (finalizer) => Effect.addFinalizer(() => finalizer), {
+              discard: true,
+            }),
+            Effect.fail("the config server is unreachable"),
+          );
+        const { warnings, effect } = warned(
+          statuses([
+            traced(A, log, {
+              after: failing(
+                Effect.die(new Error("the lock file is gone")),
+                Effect.die(new Error("the socket is gone")),
+              ),
+            }),
+            traced(B, log, { after: failing(Effect.interrupt) }),
+            traced(C, log),
+          ]),
+        );
         expect(yield* effect).toStrictEqual({
           "test/a": failed("the config server is unreachable"),
-          "test/b": { _tag: "On" },
+          "test/b": failed("the config server is unreachable"),
+          "test/c": { _tag: "On" },
         });
-        expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "setup test/b"]);
+        expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "setup test/b", "setup test/c"]);
         expect(warnings).toStrictEqual([
           ["test/a is off: its setup failed: the config server is unreachable"],
-          ["the cleanup of test/a failed", "the lock file is gone"],
+          ["the cleanup of test/a failed", "the socket is gone", "the lock file is gone"],
+          ["test/b is off: its setup failed: the config server is unreachable"],
+          ["the cleanup of test/b failed", "an interruption"],
         ]);
       }),
   );

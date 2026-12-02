@@ -30,6 +30,12 @@ const setupTimeout = Duration.minutes(1);
 const closed = (scope: Scope.Closeable, exit: Exit.Exit<unknown, unknown>) =>
   Scope.close(scope, exit).pipe(withOwnServices(Context.empty()));
 
+const warn = (plugin: PluginId, message: string, cause: Cause.Cause<unknown>) =>
+  Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));
+
+const detached = <A, E>(effect: Effect.Effect<A, E>) =>
+  Effect.asVoid(Effect.forkDetach(effect, { startImmediately: true }));
+
 export const load = (enabled: ReadonlyArray<Enabled>) =>
   Effect.gen(function* () {
     const order = yield* setupOrder(enabled.map(enter));
@@ -54,11 +60,9 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
     ) =>
       Effect.andThen(
         off(plugin, reason),
-        closed(scope, exit).pipe(
-          Effect.catchDefect((defect) =>
-            Effect.logWarning(`the cleanup of ${plugin} failed`, defect).pipe(
-              Effect.annotateLogs({ plugin }),
-            ),
+        detached(
+          closed(scope, exit).pipe(
+            Effect.catchCause((cause) => warn(plugin, `the cleanup of ${plugin} failed`, cause)),
           ),
         ),
       );
@@ -99,6 +103,13 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
           _tag: "SetupTimedOut",
           after: setupTimeout,
         });
+        yield* detached(
+          Effect.flatMap(Fiber.await(fiber), (late) =>
+            Exit.isFailure(late) && !Cause.hasInterruptsOnly(late.cause)
+              ? warn(plugin.id, `the setup of ${plugin.id} failed after its deadline`, late.cause)
+              : Effect.void,
+          ),
+        );
         continue;
       }
       const exit = ended.value;

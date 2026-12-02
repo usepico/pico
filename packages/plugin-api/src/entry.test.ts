@@ -1,3 +1,4 @@
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
@@ -15,22 +16,17 @@ const row = (seq: number, kind: string, data: unknown) => ({
   data,
 });
 
-const variant = (entry: Entry): string => {
-  switch (entry.kind) {
-    case "input":
-    case "run-start":
-    case "resume":
-      return `${entry.seq} ${entry.kind}`;
-    case "run-end":
-      return `${entry.seq} ${entry.kind} ${entry.data._tag}`;
-    case "model-result":
-      return entry.data._tag === "Error"
-        ? `${entry.seq} ${entry.kind} Error ${entry.data.error._tag}`
-        : `${entry.seq} ${entry.kind} ${entry.data._tag}`;
-    case "action-result":
-      return `${entry.seq} ${entry.kind} ${entry.data._tag} ${entry.data.outcome._tag}`;
-  }
-};
+const tag = (value: unknown): ReadonlyArray<string> =>
+  Predicate.hasProperty(value, "_tag") && Predicate.isString(value._tag) ? [value._tag] : [];
+
+const variant = ({ seq, kind, data }: Entry): string =>
+  [
+    seq,
+    kind,
+    ...tag(data),
+    ...tag("error" in data ? data.error : undefined),
+    ...tag("outcome" in data ? data.outcome : undefined),
+  ].join(" ");
 
 const decode = Schema.decodeUnknownResult(Entry);
 

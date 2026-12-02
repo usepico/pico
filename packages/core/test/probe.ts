@@ -42,8 +42,9 @@ export const probe = (options: {
 export const loadFailure = (options: Parameters<typeof probe>[0]) =>
   Layer.build(probe(options)).pipe(
     Effect.scoped,
-    Effect.flip,
-    Effect.map((error) =>
-      error instanceof Core.LoadFailed ? Object.fromEntries(Object.entries(error.reason)) : error,
-    ),
+    Effect.match({
+      onSuccess: () => "loaded",
+      onFailure: (error) =>
+        error instanceof Core.LoadFailed ? Object.fromEntries(Object.entries(error.reason)) : error,
+    }),
   );

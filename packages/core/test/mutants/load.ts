@@ -75,8 +75,8 @@ export default [
   {
     id: "startup keeps the registration order",
     file: "packages/core/src/startup.ts",
-    find: "Effect.suspend(() => hookOrder(registrations.filter(({ owner }) => on(owner))))",
-    replace: "Effect.sync(() => registrations.filter(({ owner }) => on(owner)))",
+    find: "Effect.suspend(() => hookOrder(registrations.splice(0).filter(({ owner }) => on(owner))))",
+    replace: "Effect.sync(() => registrations.splice(0).filter(({ owner }) => on(owner)))",
     catcher: { test: "packages/core/src/hook-order.test.ts", title: "is by plugin id" },
   },
   {

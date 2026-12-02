@@ -28,7 +28,7 @@ export const startup = (): Startup => {
       }),
     finish: (on) =>
       Effect.map(
-        Effect.suspend(() => hookOrder(registrations.filter(({ owner }) => on(owner)))),
+        Effect.suspend(() => hookOrder(registrations.splice(0).filter(({ owner }) => on(owner)))),
         (ordered) => {
           order = ordered;
         },

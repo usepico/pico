@@ -53,8 +53,8 @@ export default [
   {
     id: "an Off plugin's action.call handlers decide calls",
     file: "packages/core/src/startup.ts",
-    find: "registrations.filter(({ owner }) => on(owner))",
-    replace: "registrations.filter(() => true)",
+    find: "registrations.splice(0).filter(({ owner }) => on(owner))",
+    replace: "registrations.splice(0).filter(() => true)",
     catcher: { test: statuses, title: dropped },
   },
   {
@@ -123,8 +123,8 @@ export default [
   {
     id: "an On plugin's action.call handlers are dropped",
     file: "packages/core/src/startup.ts",
-    find: "registrations.filter(({ owner }) => on(owner))",
-    replace: "registrations.filter(() => false)",
+    find: "registrations.splice(0).filter(({ owner }) => on(owner))",
+    replace: "registrations.splice(0).filter(() => false)",
     catcher: { test: "packages/core/src/action-call.test.ts", title: "the first Block wins" },
   },
   {

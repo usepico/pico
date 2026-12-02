@@ -84,10 +84,10 @@ it("fails a list that is stale or missing, and names the command that writes it"
   expect(
     check({ ...api, "packages/api/exports.txt": list.replace(". run function\n", "") }),
   ).toEqual([
-    "packages/api/exports.txt is stale; run bun run exports and commit the list with the change to packages/api's exports.",
+    "packages/api/exports.txt is stale; run bun run exports and commit the list with the change to the exports of packages/api.",
   ]);
   expect(check(api)).toEqual([
-    "packages/api/exports.txt is missing; run bun run exports and commit the list with the change to packages/api's exports.",
+    "packages/api/exports.txt is missing; run bun run exports and commit the list with the change to the exports of packages/api.",
   ]);
 });
 

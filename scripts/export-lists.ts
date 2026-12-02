@@ -205,7 +205,7 @@ export const exportListProblems = (root: string): ReadonlyArray<string> =>
       return [
         list === undefined
           ? `${path} lists exports, but ${pkg}/package.json has no "exports"; run ${command} to remove it.`
-          : `${path} is ${committed === undefined ? "missing" : "stale"}; run ${command} and commit the list with the change to ${pkg}'s exports.`,
+          : `${path} is ${committed === undefined ? "missing" : "stale"}; run ${command} and commit the list with the change to the exports of ${pkg}.`,
       ];
     } catch (error) {
       if (!(error instanceof Unlisted)) throw error;

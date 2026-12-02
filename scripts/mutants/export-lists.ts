@@ -62,4 +62,14 @@ export default [
       title: "marks a name type-only when export type *",
     },
   },
+  {
+    id: "export lists: the stale message names the package as a possessive",
+    file: "scripts/export-lists.ts",
+    find: "the change to the exports of ${pkg}.",
+    replace: "the change to ${pkg}'s exports.",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "fails a list that is stale or missing",
+    },
+  },
 ];

@@ -39,4 +39,15 @@ export default [
       line: '    Providers.register("echoing", {',
     },
   },
+  {
+    id: "a handler can register and reach a provider",
+    file: "packages/plugin-api/src/handler-services.ts",
+    find: "export type HandlerServices = Sessions | Transcript | Actions | Keys | PluginData | Hooks;",
+    replace:
+      'export type HandlerServices = Sessions | Transcript | Actions | Keys | PluginData | Hooks | import("./providers.ts").Providers;',
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "// @ts-expect-error (handler) a handler cannot register or reach a provider",
+    },
+  },
 ];

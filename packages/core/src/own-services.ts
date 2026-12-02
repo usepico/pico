@@ -7,7 +7,6 @@ import {
   Keys,
   Lifecycle,
   PluginData,
-  Providers,
   Sessions,
   Transcript,
 } from "@pico/plugin-api";
@@ -19,7 +18,6 @@ const withoutPluginServices = Context.omit(
   Keys,
   Lifecycle,
   PluginData,
-  Providers,
   Sessions,
   Transcript,
 );

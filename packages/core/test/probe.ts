@@ -3,7 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Core from "@pico/core";
-import { type HandlerServices, Plugin } from "@pico/plugin-api";
+import { type HandlerServices, Lifecycle, Plugin } from "@pico/plugin-api";
 
 type Definition = Parameters<typeof Core.layer>[0]["plugins"][number]["definition"];
 type Dependencies = NonNullable<Parameters<typeof Plugin.define>[1]["requires"]>;
@@ -23,8 +23,10 @@ export const probe = (options: {
         requires: options.requires ?? [],
         optional: options.optional ?? [],
         setup: () =>
-          Effect.flatMap(Effect.context<HandlerServices>(), (services) =>
-            Deferred.succeed(captured, services),
+          Lifecycle.afterStartup(
+            Effect.flatMap(Effect.context<HandlerServices>(), (services) =>
+              Deferred.succeed(captured, services),
+            ),
           ),
       });
       const plugins = [...(options.plugins ?? []), definition];

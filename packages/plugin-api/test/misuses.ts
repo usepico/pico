@@ -9,6 +9,7 @@ import {
   Delegate,
   Hook,
   Hooks,
+  Lifecycle,
   ParentNotFound,
   Plugin,
   type Rule,
@@ -373,3 +374,7 @@ export const setupFinalizerCalls = Plugin.define(Early, {
   setup: () => Effect.addFinalizer(() => Effect.ignore(addMilk)),
 });
 // @effect-diagnostics missingEffectContext:error
+export const afterStartupCalls = Plugin.define(Early, {
+  requires: [Notes],
+  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),
+});

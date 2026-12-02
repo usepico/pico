@@ -27,6 +27,7 @@ export {
 } from "./hooks.ts";
 export { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts";
 export { Keys } from "./keys.ts";
+export { Lifecycle } from "./lifecycle.ts";
 export { ModelError, ModelRef, Usage } from "./model.ts";
 export { PluginData } from "./plugin-data.ts";
 export { Plugin } from "./plugin.ts";

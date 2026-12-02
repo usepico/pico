@@ -412,8 +412,9 @@ export default [
   {
     id: "(setup) a setup reaches every handler service [SetupServices widens to HandlerServices]",
     file: "packages/plugin-api/src/setup-services.ts",
-    find: "export type SetupServices = PluginData | Hooks | Transcript | Keys;",
-    replace: 'export type SetupServices = import("./handler-services.ts").HandlerServices;',
+    find: "export type SetupServices = PluginData | Hooks | Transcript | Keys | Lifecycle;",
+    replace:
+      'export type SetupServices = import("./handler-services.ts").HandlerServices | Lifecycle;',
     catcher: {
       typecheck: "packages/plugin-api/test/misuses.ts",
       line: [
@@ -422,6 +423,40 @@ export default [
         "// @ts-expect-error (setup, sessions) a setup cannot reach sessions",
         "// @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action",
       ],
+    },
+  },
+  {
+    id: "(lifecycle) afterStartup work gets only setup services [no actions after startup]",
+    file: "packages/plugin-api/src/lifecycle.ts",
+    find: "    work: Effect.Effect<void, unknown, HandlerServices>,\n",
+    replace:
+      '    work: Effect.Effect<void, unknown, import("./setup-services.ts").SetupServices>,\n',
+    also: [
+      {
+        find: "(work: Effect.Effect<void, unknown, HandlerServices>) =>",
+        replace:
+          '(work: Effect.Effect<void, unknown, import("./setup-services.ts").SetupServices>) =>',
+      },
+    ],
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),",
+    },
+  },
+  {
+    id: "(lifecycle) afterStartup work cannot fail [error never]",
+    file: "packages/plugin-api/src/lifecycle.ts",
+    find: "    work: Effect.Effect<void, unknown, HandlerServices>,\n",
+    replace: "    work: Effect.Effect<void, never, HandlerServices>,\n",
+    also: [
+      {
+        find: "(work: Effect.Effect<void, unknown, HandlerServices>) =>",
+        replace: "(work: Effect.Effect<void, never, HandlerServices>) =>",
+      },
+    ],
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),",
     },
   },
 ];

@@ -13,6 +13,7 @@ import { delegate } from "./delegate.ts";
 import { hooksFor } from "./hooks.ts";
 import type { Registered } from "./invoke.ts";
 import { keys } from "./keys.ts";
+import { works as makeWorks } from "./lifecycle.ts";
 import { pluginData } from "./plugin-data.ts";
 import { type Enabled, enter } from "./plugin.ts";
 import { setupOrder } from "./plugin-set.ts";
@@ -33,6 +34,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
     const statuses = new Map<PluginId, PluginStatus>();
     const on = (plugin: PluginId) => statuses.get(plugin)?._tag === "On";
     const startup = makeStartup();
+    const works = makeWorks();
     const state = { registry, startup, next: callIds() };
     const off = (plugin: PluginId, reason: OffReason) =>
       Effect.logWarning(`${plugin} is off: ${offMessage(reason)}`).pipe(
@@ -59,6 +61,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
       const setupServices: Context.Context<SetupServices> = Context.mergeAll(
         transcript,
         hooks,
+        works.lifecycleFor({ id: plugin.id, scope: own, services }),
         keys,
         pluginData,
       );
@@ -92,5 +95,6 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         });
     }
     yield* startup.finish(on);
+    yield* works.start;
     return statuses;
   });

@@ -28,6 +28,7 @@
 . Invalid class
 . Json from effect/Schema
 . Keys class
+. Lifecycle class
 . Message const+type
 . ModelError const+type
 . ModelRef const+type

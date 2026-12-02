@@ -60,7 +60,9 @@ const fixture = (files: Readonly<Record<string, string>>) => {
   git(root, "init", "-q");
   const base = commit(root, {
     ".gitignore": "node_modules\n",
-    "package.json": '{ "type": "module", "scripts": { "test:all": "bun --bun run vitest run" } }\n',
+    // Off: the outer run keeps its vitest caches in this node_modules, and a lockfile mismatch clears them.
+    "package.json":
+      '{ "type": "module", "scripts": { "test:all": "bun --bun run vitest run --no-fsModuleCache --no-cache" } }\n',
     ...files,
   });
   return { root, base };

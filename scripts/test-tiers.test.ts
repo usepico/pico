@@ -32,11 +32,13 @@ const run = (command: string, args: readonly string[], cwd = repo): string => {
   return result.stdout;
 };
 
+// Off: the outer run keeps its vitest caches in this node_modules, and a lockfile mismatch clears them.
+const noCaches = ["--no-fsModuleCache", "--no-cache"];
+
 const listTests = (cwd: string): readonly string[] => {
   const real = realpathSync(cwd);
-  return decodeListed(
-    run(process.execPath, ["--bun", "run", "vitest", "list", "--filesOnly", "--json"], cwd),
-  )
+  const list = ["--bun", "run", "vitest", "list", "--filesOnly", "--json", ...noCaches];
+  return decodeListed(run(process.execPath, list, cwd))
     .map(({ file }) => relative(real, file))
     .toSorted();
 };

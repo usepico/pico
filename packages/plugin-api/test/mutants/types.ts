@@ -412,7 +412,7 @@ export default [
   {
     id: "(setup) a setup reaches every handler service [SetupServices widens to HandlerServices]",
     file: "packages/plugin-api/src/setup-services.ts",
-    find: "export type SetupServices = PluginData | Hooks | Transcript | Keys | Lifecycle;",
+    find: "export type SetupServices = PluginData | Hooks | Providers | Transcript | Keys | Lifecycle;",
     replace:
       'export type SetupServices = import("./handler-services.ts").HandlerServices | Lifecycle;',
     catcher: {

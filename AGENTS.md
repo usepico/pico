@@ -51,6 +51,11 @@ Otherwise, propose the wording in your reply.
 
 A plugin's own terms and rules live in its `AGENTS.md`. Read it before you change that plugin.
 
+## Code layout
+
+Each file holds one concept and is named for it; a definition lives with the concept it describes.
+`bun run lint` enforces the mechanical part. Reviewers check that each new definition sits with its concept.
+
 ## Effect
 
 Run `bun run vendor:effect` (idempotent), then read `repos/effect/LLMS.md` before writing Effect

@@ -19,6 +19,7 @@ const ExportTarget: Schema.Codec<ExportTarget> = Schema.Union([
 const Manifest = Schema.Struct({
   name: Schema.optional(Schema.String),
   exports: Schema.optional(ExportTarget),
+  imports: Schema.optional(Schema.Unknown),
 });
 type Manifest = typeof Manifest.Type;
 export const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(Manifest));

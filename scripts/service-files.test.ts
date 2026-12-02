@@ -1,0 +1,148 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, expect, it } from "vitest";
+import { checkLayout } from "./check-layout.ts";
+
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+const check = (files: Record<string, string>) => {
+  const root = mkdtempSync(join(tmpdir(), "service-files-"));
+  roots.push(root);
+  const all = { "package.json": `{ "workspaces": ["packages/*"] }`, ...files };
+  for (const [path, text] of Object.entries(all)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return checkLayout(root, Object.keys(all));
+};
+
+const declared = (path: string, line: number, name: string, file: string) =>
+  `${path}:${line} declares the service ${name}; move it to ${file}, the file named for it. Each file holds one concept and is named for it (AGENTS.md "Code layout").`;
+
+const implemented = (path: string, line: number, name: string, form: string, file: string) =>
+  `${path}:${line} implements the service ${name} with ${form}; implement it only in a file named ${file}, as packages/core/src/sessions.ts implements Sessions (AGENTS.md "Code layout").`;
+
+const sessions = `import * as EffectContext from "effect/Context";
+export class Sessions extends EffectContext.Service<Sessions, { readonly exists: boolean }>()(
+  "@pico/plugin-api/Sessions",
+) {}
+`;
+const transcript = `import * as Context from "effect/Context";
+export class Transcript extends Context.Service<Transcript, { readonly read: number }>()("Transcript") {}
+`;
+
+it("fails each service declared outside the file named for it, in class, const and function form", () => {
+  expect(
+    check({
+      "packages/plugin-api/src/services.ts": `import * as EffectContext from "effect/Context";
+export class Sessions extends EffectContext.Service<Sessions, {}>()("Sessions") {}
+const HooksService = EffectContext.Service<Hooks, {}>()("Hooks");
+export class Hooks extends HooksService {}
+`,
+      "packages/plugin-api/src/time.ts": `import { Service } from "effect/Context";
+export const PluginData = Service<{ readonly dir: string }>("PluginData");
+`,
+    }),
+  ).toEqual([
+    declared("packages/plugin-api/src/services.ts", 2, "Sessions", "sessions.ts"),
+    declared("packages/plugin-api/src/services.ts", 3, "Hooks", "hooks.ts"),
+    declared("packages/plugin-api/src/time.ts", 2, "PluginData", "plugin-data.ts"),
+  ]);
+});
+
+it("passes each service declared in the file named for it, in class, const and function form", () => {
+  expect(
+    check({
+      "packages/plugin-api/src/sessions.ts": sessions,
+      "packages/plugin-api/src/hooks.ts": `import * as EffectContext from "effect/Context";
+const HooksService = EffectContext.Service<Hooks, {}>()("Hooks");
+export class Hooks extends HooksService {}
+`,
+      "packages/plugin-api/src/plugin-data.ts": `import * as Context from "effect/Context";
+export const PluginData = Context.Service<{ readonly dir: string }>("PluginData");
+`,
+      "packages/core/src/store.ts": `import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+export class Store extends Context.Service<Store>()("@pico/core/Store", { make: 1 }) {
+  static readonly layer = Layer.effect(this, this.make);
+}
+`,
+    }),
+  ).toEqual([]);
+});
+
+it("fails a service implemented outside the file named for it, as 9b611b3's core layer.ts did", () => {
+  expect(
+    check({
+      "packages/plugin-api/src/sessions.ts": sessions,
+      "packages/plugin-api/src/transcript.ts": transcript,
+      "packages/core/src/layer.ts": `import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import { effect } from "effect/Layer";
+import * as Layer from "effect/Layer";
+import { Sessions, Transcript } from "@pico/plugin-api";
+export const layer = Layer.effectContext(
+  Effect.succeed(
+    Context.make(Sessions, Sessions.of({ exists: true })).pipe(
+      Context.add(Transcript, Transcript.of({ read: 1 })),
+    ),
+  ),
+);
+export const sessions = Layer.succeed(Sessions, { exists: true });
+export const transcript = effect(Transcript, Effect.succeed({ read: 1 }));
+`,
+    }),
+  ).toEqual([
+    implemented("packages/core/src/layer.ts", 8, "Sessions", "Context.make", "sessions.ts"),
+    implemented("packages/core/src/layer.ts", 8, "Sessions", "Sessions.of", "sessions.ts"),
+    implemented("packages/core/src/layer.ts", 9, "Transcript", "Context.add", "transcript.ts"),
+    implemented("packages/core/src/layer.ts", 9, "Transcript", "Transcript.of", "transcript.ts"),
+    implemented("packages/core/src/layer.ts", 13, "Sessions", "Layer.succeed", "sessions.ts"),
+    implemented("packages/core/src/layer.ts", 14, "Transcript", "Layer.effect", "transcript.ts"),
+  ]);
+});
+
+it("passes each service implemented in a file named for it, as 624370b's core sessions.ts and transcript.ts do", () => {
+  expect(
+    check({
+      "packages/plugin-api/src/sessions.ts": sessions,
+      "packages/plugin-api/src/transcript.ts": transcript,
+      "packages/core/src/sessions.ts": `import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { Sessions } from "@pico/plugin-api";
+export const sessions = Layer.effect(Sessions, Effect.succeed(Sessions.of({ exists: true })));
+`,
+      "packages/core/src/transcript.ts": `import * as Layer from "effect/Layer";
+import { Transcript } from "@pico/plugin-api";
+export const transcript = Layer.succeed(Transcript, Transcript.of({ read: 1 }));
+`,
+      "packages/core/src/layer.ts": `import * as Layer from "effect/Layer";
+import { sessions } from "./sessions.ts";
+import { transcript } from "./transcript.ts";
+export const layer = Layer.mergeAll(sessions, transcript);
+`,
+    }),
+  ).toEqual([]);
+});
+
+it("lets test code declare and implement services anywhere", () => {
+  expect(
+    check({
+      "packages/plugin-api/src/sessions.ts": sessions,
+      "packages/plugin-api/src/services.test.ts": `import * as Context from "effect/Context";
+import * as Layer from "effect/Layer";
+import { Sessions } from "@pico/plugin-api";
+class Clock extends Context.Service<Clock, {}>()("Clock") {}
+export const core = Layer.succeed(Sessions, Sessions.of({ exists: true }));
+`,
+      "packages/core/test/fake.ts": `import { Sessions } from "@pico/plugin-api";
+export const fake = Sessions.of({ exists: false });
+`,
+    }),
+  ).toEqual([]);
+});

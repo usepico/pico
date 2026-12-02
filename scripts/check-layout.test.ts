@@ -1,0 +1,138 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { checkLayout } from "./check-layout.ts";
+
+const roots: string[] = [];
+
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+const check = (files: Record<string, string>) => {
+  const root = mkdtempSync(join(tmpdir(), "check-layout-"));
+  roots.push(root);
+  const all = { "package.json": `{ "workspaces": ["packages/*"] }`, ...files };
+  for (const [path, text] of Object.entries(all)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return checkLayout(root, Object.keys(all));
+};
+
+describe("schema SQL", () => {
+  it("fails schema SQL outside migrations/, as 9b611b3's core store.ts had", () => {
+    expect(
+      check({
+        "packages/core/src/store.ts": `export const make = (sql: any) => [
+  sql\`CREATE TABLE sessions (id TEXT PRIMARY KEY) STRICT\`,
+  sql\`create unique index by_id on sessions (id)\`,
+  sql\`ALTER TABLE sessions ADD COLUMN cwd TEXT\`,
+  sql\`DROP
+    VIEW recent\`,
+  sql\`CREATE TEMP TRIGGER t AFTER INSERT ON sessions BEGIN SELECT 1; END\`,
+];
+`,
+      }),
+    ).toEqual([
+      "packages/core/src/store.ts:2 has schema SQL (CREATE TABLE); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:3 has schema SQL (create unique index); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:4 has schema SQL (ALTER TABLE); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:5 has schema SQL (DROP VIEW); write it in a migration under a migrations/ directory.",
+      "packages/core/src/store.ts:7 has schema SQL (CREATE TEMP TRIGGER); write it in a migration under a migrations/ directory.",
+    ]);
+  });
+
+  it("passes schema SQL under migrations/ and in test code, and queries anywhere", () => {
+    const create = "export const up = `CREATE TABLE sessions (id TEXT PRIMARY KEY) STRICT`;\n";
+    expect(
+      check({
+        "packages/core/src/migrations/0001-transcript.ts": create,
+        "packages/core/src/pico-db.test.ts": create,
+        "packages/core/test/schema.ts": create,
+        "packages/core/src/store.ts":
+          "export const read = `SELECT seq FROM entries WHERE kind = 'input' ORDER BY seq`;\n",
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("owned imports", () => {
+  it("fails a value import of an owned module outside its owners, as 9b611b3's core store.ts and layer.ts had", () => {
+    expect(
+      check({
+        "packages/core/src/store.ts": `import * as Migrator from "effect/sql/Migrator";
+export { make } from "effect/sql/Migrator";
+export const later = () => import("effect/sql/Migrator");
+`,
+        "packages/core/src/layer.ts": `import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";\n`,
+        "packages/core/src/reader.ts": `import { layer, type SqliteClientConfig } from "@effect/sql-sqlite-bun/SqliteClient";\n`,
+      }),
+    ).toEqual([
+      "packages/core/src/layer.ts:1 imports @effect/sql-sqlite-bun/SqliteClient, which only database.ts may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
+      "packages/core/src/reader.ts:1 imports @effect/sql-sqlite-bun/SqliteClient, which only database.ts may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
+      "packages/core/src/store.ts:1 imports effect/sql/Migrator, which only migrate.ts or files under migrations/ may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
+      "packages/core/src/store.ts:2 imports effect/sql/Migrator, which only migrate.ts or files under migrations/ may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
+      "packages/core/src/store.ts:3 imports effect/sql/Migrator, which only migrate.ts or files under migrations/ may import as a value; move this code there, or import its types only (the owner table in scripts/check-layout.ts).",
+    ]);
+  });
+
+  it("passes owners, type-only imports and test code, as 624370b's core does", () => {
+    expect(
+      check({
+        "packages/core/src/migrate.ts": `import * as Migrator from "effect/sql/Migrator";\n`,
+        "packages/core/src/migrations/0001-transcript.ts": `import * as Migrator from "effect/sql/Migrator";\n`,
+        "packages/core/src/database.ts": `import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";\n`,
+        "packages/core/src/layer.ts": `import type * as Migrator from "effect/sql/Migrator";
+import { type SqliteClientConfig } from "@effect/sql-sqlite-bun/SqliteClient";
+export type { MigrationError } from "effect/sql/Migrator";
+`,
+        "packages/core/src/pico-db.test.ts": `import * as SqliteClient from "@effect/sql-sqlite-bun/SqliteClient";\n`,
+        "packages/core/test/open.ts": `import * as Migrator from "effect/sql/Migrator";\n`,
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("package.json", () => {
+  it("fails an imports field and a pattern in an exports key or target", () => {
+    expect(
+      check({
+        "apps/daemon/package.json": `{ "name": "@pico/daemon", "imports": { "#store": "./src/store.ts" } }`,
+        "apps/desktop/package.json": `{ "name": "@pico/desktop", "exports": { ".": "./src/main.ts", "./*": "./src/*.ts" } }`,
+        "apps/web/package.json": `{ "name": "@pico/web", "exports": { "./internal": { "import": ["./src/*.ts"] } } }`,
+        "apps/cli/package.json": `{ "name": "@pico/cli", "exports": { ".": { "import": "./src/main.ts" } } }`,
+      }),
+    ).toEqual([
+      'apps/daemon/package.json has an "imports" field, whose #names reach files around the package\'s exports; import each file by a relative path or through an exports entry.',
+      "apps/desktop/package.json exports the pattern ./*, which publishes every file it matches, so a test can import what the package never meant to export; list each entry by name.",
+      "apps/desktop/package.json exports the pattern ./src/*.ts, which publishes every file it matches, so a test can import what the package never meant to export; list each entry by name.",
+      "apps/web/package.json exports the pattern ./src/*.ts, which publishes every file it matches, so a test can import what the package never meant to export; list each entry by name.",
+    ]);
+  });
+});
+
+describe("file names", () => {
+  it.each(["errors.ts", "utils.ts", "helpers.ts", "types.ts", "common.ts", "shared.ts", "misc.ts"])(
+    "fails source code in a file named %s",
+    (name) => {
+      expect(check({ [`packages/core/src/${name}`]: "export const a = 1;\n" })).toEqual([
+        `packages/core/src/${name}: a file named ${name} collects unrelated definitions; move each definition to the file of the concept it describes (AGENTS.md "Code layout").`,
+      ]);
+    },
+  );
+
+  it("passes those names for test helpers and test files, and names that only contain them", () => {
+    expect(
+      check({
+        "packages/core/test/helpers.ts": "export const a = 1;\n",
+        "packages/core/src/types.test.ts": "export const a = 1;\n",
+        "packages/core/src/error-codes.ts": "export const a = 1;\n",
+        "scripts/mutants/types.ts": "export default [];\n",
+      }),
+    ).toEqual([
+      'scripts/mutants/types.ts: a file named types.ts collects unrelated definitions; move each definition to the file of the concept it describes (AGENTS.md "Code layout").',
+    ]);
+  });
+});

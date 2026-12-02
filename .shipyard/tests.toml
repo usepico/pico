@@ -15,6 +15,7 @@ run = ["bun", "install", "--frozen-lockfile"]
 lint = ["bun", "run", "lint"]
 typecheck = ["bun", "run", "typecheck"]
 "test:all" = ["bun", "run", "test:all"]
+mutate = ["bun", "run", "mutate"]
 
 # A medium test's component lists the code the test spawns, which no import reaches.
 [components]
@@ -34,7 +35,7 @@ mutate-cli = [
 ]
 
 [tests]
-"*" = ["fmt:check", "lint", "typecheck", "test:all"]
+"*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate --changed {base}"]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]

@@ -7,6 +7,7 @@ const requires = "turns Off each plugin that requires an Off plugin";
 const warnings = "logs one warning per Off plugin";
 const cleanup = "keeps loading when the cleanup of a failed setup dies";
 const late = "warns naming the plugin when a setup it gave up on at the deadline fails later";
+const pauses = "wherever the scheduler pauses the load";
 
 export default [
   {
@@ -145,15 +146,15 @@ export default [
   {
     id: "a timed-out setup keeps running",
     file: load,
-    find: "        fiber.interruptUnsafe();\n",
-    replace: "",
+    find: "        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),\n",
+    replace: "        () => Effect.void,\n",
     catcher: { test: statuses, title: timeout },
   },
   {
     id: "the setup deadline waits for the setup to stop",
     file: load,
-    find: "        fiber.interruptUnsafe();\n",
-    replace: "        yield* Fiber.interrupt(fiber);\n",
+    find: "        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),\n",
+    replace: "        (fiber) => Fiber.interrupt(fiber),\n",
     catcher: {
       test: statuses,
       title: "gives up at 1 minute on a setup that cannot be interrupted",
@@ -162,9 +163,39 @@ export default [
   {
     id: "an interrupted layer build leaves its setup running",
     file: load,
-    find: "        Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),\n",
-    replace: "",
-    catcher: { test: statuses, title: "when the layer build is interrupted" },
+    find: "        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),\n",
+    replace:
+      "        (fiber, exit) => (Exit.isSuccess(exit) ? Effect.sync(() => fiber.interruptUnsafe()) : Effect.void),\n",
+    catcher: { test: statuses, title: pauses },
+  },
+  {
+    id: "a setup is forked a step before the release that interrupts it is in place",
+    file: load,
+    find: "Effect.acquireUseRelease(",
+    replace:
+      "((acquire: Effect.Effect<Fiber.Fiber<unknown, unknown>>, use: (fiber: Fiber.Fiber<unknown, unknown>) => Effect.Effect<never>, release: (fiber: Fiber.Fiber<unknown, unknown>) => Effect.Effect<void>) => Effect.flatMap(acquire, (fiber) => Effect.onExit(use(fiber), () => release(fiber))))(",
+    catcher: { test: statuses, title: pauses },
+  },
+  {
+    id: "a timed-out setup is interrupted a step after the load handles its deadline",
+    file: load,
+    find: "        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),\n",
+    replace:
+      "        (fiber, exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.sync(() => fiber.interruptUnsafe())),\n",
+    also: [
+      {
+        find: "      if (Option.isNone(ended)) {\n",
+        replace: "      if (Option.isNone(ended)) {\n        fiber.interruptUnsafe();\n",
+      },
+    ],
+    catcher: { test: statuses, title: "right after the deadline" },
+  },
+  {
+    id: "a setup inherits the uninterruptible step that forks it",
+    file: load,
+    find: "withOwnServices(setupServices))),\n",
+    replace: 'withOwnServices(setupServices)), { uninterruptible: "inherit" }),\n',
+    catcher: { test: statuses, title: pauses },
   },
   {
     id: "a cleanup warning keeps only the first defect, and a finalizer's interruption escapes it",

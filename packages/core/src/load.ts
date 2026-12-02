@@ -90,15 +90,16 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         keys,
         pluginData,
       );
-      const fiber = yield* Effect.forkDetach(
-        plugin.setup.pipe(Scope.provide(own), withOwnServices(setupServices)),
-      );
-      const ended = yield* Fiber.await(fiber).pipe(
-        Effect.timeoutOption(setupTimeout),
-        Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),
+      const { fiber, ended } = yield* Effect.acquireUseRelease(
+        Effect.forkDetach(plugin.setup.pipe(Scope.provide(own), withOwnServices(setupServices))),
+        (fiber) =>
+          Effect.map(Effect.timeoutOption(Fiber.await(fiber), setupTimeout), (ended) => ({
+            fiber,
+            ended,
+          })),
+        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),
       );
       if (Option.isNone(ended)) {
-        fiber.interruptUnsafe();
         yield* stop(plugin.id, own, Exit.interrupt(), {
           _tag: "SetupTimedOut",
           after: setupTimeout,

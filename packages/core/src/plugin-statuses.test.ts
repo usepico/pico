@@ -10,6 +10,7 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
+import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
@@ -92,6 +93,38 @@ const settles = <A, E>(effect: Effect.Effect<A, E>) =>
     const waiting = yield* Effect.forkChild(Effect.timeoutOption(effect, "1 second"));
     yield* TestClock.adjust("1 second");
     return yield* Fiber.join(waiting);
+  });
+
+// A fiber pauses every MaxOpsBeforeYield operations, so a sweep of it pauses the load at each step around a setup.
+const runsOnPastInterrupt = (opsBeforeYield: number, beforeInterrupt: Effect.Effect<void>) =>
+  Effect.gen(function* () {
+    const log = yield* Ref.make<ReadonlyArray<string>>([]);
+    const started = yield* Deferred.make<void>();
+    const resume = yield* Deferred.make<void>();
+    const ended = yield* Deferred.make<void>();
+    const loading = yield* Effect.forkChild(
+      statuses([
+        traced(A, log, {
+          after: Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Deferred.await(resume)),
+            Effect.andThen(append(log, "ran on")),
+            Effect.ensuring(Deferred.succeed(ended, undefined)),
+          ),
+        }),
+      ]).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, opsBeforeYield)),
+    );
+    yield* Deferred.await(started);
+    yield* beforeInterrupt;
+    yield* Fiber.interrupt(loading);
+    yield* Deferred.succeed(resume, undefined);
+    yield* Deferred.await(ended);
+    return (yield* Ref.get(log)).includes("ran on");
+  });
+
+const deadlineThen = (yields: number) =>
+  Effect.gen(function* () {
+    yield* TestClock.adjust("1 minute");
+    for (let step = 0; step < yields; step++) yield* Effect.yieldNow;
   });
 
 const failed = (message: string) => ({
@@ -220,25 +253,28 @@ describe("Core.PluginStatuses", () => {
       }),
   );
 
-  it.effect("interrupts a setup that is still running when the layer build is interrupted", () =>
-    Effect.gen(function* () {
-      const log = yield* Ref.make<ReadonlyArray<string>>([]);
-      const started = yield* Deferred.make<void>();
-      const interrupted = yield* Deferred.make<void>();
-      const loading = yield* Effect.forkChild(
-        statuses([
-          traced(A, log, {
-            after: Deferred.succeed(started, undefined).pipe(
-              Effect.andThen(Effect.never),
-              Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
-            ),
-          }),
-        ]),
-      );
-      yield* Deferred.await(started);
-      yield* Fiber.interrupt(loading);
-      expect(yield* settles(Deferred.await(interrupted))).toStrictEqual(Option.some(undefined));
-    }),
+  it.effect(
+    "interrupts a setup that is still running when the layer build is interrupted, wherever the scheduler pauses the load",
+    () =>
+      Effect.gen(function* () {
+        const left: number[] = [];
+        for (let ops = 1; ops <= 64; ops++)
+          if (yield* runsOnPastInterrupt(ops, Effect.void)) left.push(ops);
+        expect(left).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
+    "interrupts a setup at its deadline even when the layer build is interrupted right after the deadline",
+    () =>
+      Effect.gen(function* () {
+        const left: string[] = [];
+        for (let yields = 0; yields < 8; yields++)
+          for (let ops = 1; ops <= 32; ops++)
+            if (yield* runsOnPastInterrupt(ops, deadlineThen(yields)))
+              left.push(`${ops} ops, ${yields} yields`);
+        expect(left).toStrictEqual([]);
+      }),
   );
 
   it.effect(

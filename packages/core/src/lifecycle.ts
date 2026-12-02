@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
@@ -25,10 +26,12 @@ const run = (owner: Owner, work: Work) =>
       work.pipe(
         withOwnServices(owner.services),
         Effect.provideService(CallChain, undefined),
-        Effect.catchCause((cause) =>
-          Effect.logWarning(`an afterStartup work of ${owner.id} failed`, cause).pipe(
-            Effect.annotateLogs({ plugin: owner.id }),
-          ),
+        Effect.catchCauseIf(
+          (cause) => !Cause.hasInterruptsOnly(cause),
+          (cause) =>
+            Effect.logWarning(`an afterStartup work of ${owner.id} failed`, cause).pipe(
+              Effect.annotateLogs({ plugin: owner.id }),
+            ),
         ),
       ),
       owner.scope,

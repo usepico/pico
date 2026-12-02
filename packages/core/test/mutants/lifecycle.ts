@@ -27,8 +27,15 @@ export default [
   {
     id: "a work's typed failure escapes",
     file: lifecycle,
-    find: "        Effect.catchCause((cause) =>",
-    replace: "        Effect.catchDefect((cause) =>",
+    find: "(cause) => !Cause.hasInterruptsOnly(cause),",
+    replace: "(cause) => Cause.hasDies(cause),",
+    catcher: { test: tests, title: fails },
+  },
+  {
+    id: "a work that interrupts itself is logged as failed",
+    file: lifecycle,
+    find: "(cause) => !Cause.hasInterruptsOnly(cause),",
+    replace: "() => true,",
     catcher: { test: tests, title: fails },
   },
   {

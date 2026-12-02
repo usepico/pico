@@ -160,7 +160,7 @@ describe("Lifecycle.afterStartup", () => {
   );
 
   it.effect(
-    "logs a warning naming the plugin when its work fails or dies, and leaves the plugin On",
+    "logs a warning naming the plugin when its work fails or dies, not when it interrupts itself, and leaves the plugin On",
     () =>
       Effect.gen(function* () {
         const done = yield* Deferred.make<void>();
@@ -181,6 +181,7 @@ describe("Lifecycle.afterStartup", () => {
                   Effect.all([
                     Lifecycle.afterStartup(Effect.fail("the feed is down")),
                     Lifecycle.afterStartup(Effect.die(new Error("the index is corrupt"))),
+                    Lifecycle.afterStartup(Effect.interrupt),
                     Lifecycle.afterStartup(Deferred.succeed(done, undefined)),
                   ]),
               }),

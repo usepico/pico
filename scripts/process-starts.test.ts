@@ -97,6 +97,18 @@ it("ignores spawn calls in strings and comments, and other Bun properties", () =
   expect(check()).toEqual([]);
 });
 
+it("ignores the tier check's marker names written as keys, member names or bindings", () => {
+  const check = tree({
+    "scripts/keys.test.ts": [
+      `const counts = { __tiers_spawn__: 5, __tiers_bun__: 1, __tiers_setTimeout__: 2 };`,
+      `export const n = counts.__tiers_spawnSync__;`,
+      `export class Box { __tiers_shell__ = 1; }`,
+      `export const wait = (__tiers_sleep__: number) => __tiers_sleep__ + n;`,
+    ].join("\n"),
+  });
+  expect(check()).toEqual([]);
+});
+
 const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 it.each([

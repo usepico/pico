@@ -21,6 +21,7 @@ import {
 } from "./tier-source.ts";
 
 const helperDir = /(?:^|\/)test\//u;
+const codeFile = /\.[cm]?[jt]sx?$/u;
 type Reader = (path: string, reading: Reading) => Source;
 
 const resolveSpecifier = (specifier: string, dir: string): string | undefined => {
@@ -36,7 +37,7 @@ const localPath = (root: string, from: string, specifier: string): string | unde
   const resolved = resolveSpecifier(specifier, join(root, dirname(from)));
   if (resolved === undefined) return undefined;
   const path = relative(root, resolved);
-  return path.startsWith("..") || testFile.test(path) ? undefined : path;
+  return path.startsWith("..") || testFile.test(path) || !codeFile.test(path) ? undefined : path;
 };
 
 // A test's own file plus every helper under a test/ dir it reaches through relative imports.

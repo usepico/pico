@@ -112,6 +112,28 @@ it("skips a reached module's import.meta.main block and the imports only that bl
   expect(check()).toEqual([]);
 });
 
+it("follows a side-effect import that a reached module writes", () => {
+  const check = tree({
+    "scripts/setup.test.ts": `import { ready } from "./setup.ts";\n`,
+    "scripts/setup.ts": `import "./init.ts";\nexport const ready = true;\n`,
+    "scripts/init.ts": `Bun.spawnSync(["true"]);\n`,
+  });
+  expect(check()).toEqual([
+    unregistered("scripts/setup.test.ts", "uses Bun.spawnSync in scripts/init.ts"),
+  ]);
+});
+
+it("reads only code, not the JSON or other files a test or a reached module imports", () => {
+  const check = tree({
+    "packages/a/src/config.test.ts": `import { value } from "./config.ts";\nimport fixture from "../test/fixture.json";\n`,
+    "packages/a/test/fixture.json": `{"value":1}\n`,
+    "packages/a/src/config.ts": `import data from "./data.json";\nimport "./style.css";\nexport const value = data.value;\n`,
+    "packages/a/src/data.json": `{"value":1}\n`,
+    "packages/a/src/style.css": `body { color: red; }\n`,
+  });
+  expect(check()).toEqual([]);
+});
+
 it("counts only code in a reached module, not names in strings, templates, regexes or comments", () => {
   const check = tree({
     "scripts/rules.test.ts": `import { rules } from "./rules.ts";\n`,

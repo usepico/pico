@@ -1,5 +1,5 @@
 import { parse } from "@babel/parser";
-import { type Node, traverseFast } from "@babel/types";
+import { type Identifier, isBinding, isReferenced, traverse } from "@babel/types";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -28,6 +28,7 @@ const globalNames = new Map(
     .toReversed()
     .map(([name, marker]) => [marker, name]),
 );
+const markerNames = new Set(globalNames.keys());
 
 export type Source = {
   readonly path: string;
@@ -53,39 +54,51 @@ const transpilers = {
   module: { ts: transpiler("ts", "module"), tsx: transpiler("tsx", "module") },
 };
 
-const specifierOf = (node: Node): Node | undefined =>
-  node.type === "ImportDeclaration" ||
-  node.type === "ExportAllDeclaration" ||
-  node.type === "ExportNamedDeclaration" ||
-  node.type === "ImportExpression"
-    ? (node.source ?? undefined)
-    : undefined;
-
 const blankLiterals = (code: string) => {
   const chars = code.split("");
   const blank = (start: number, end: number) => {
     for (let i = start; i < end; i++) if (chars[i] !== "\n") chars[i] = " ";
   };
-  const specifiers = new Set<Node>();
   const bare = new Set<string>();
   const bound = new Set<string>();
+  const markers: { readonly node: Identifier; readonly free: boolean }[] = [];
+  const declared = new Set<string>();
   const ast = parse(code, { sourceType: "module", createImportExpressions: true });
-  traverseFast(ast.program, (node) => {
-    const specifier = specifierOf(node);
-    if (specifier !== undefined) specifiers.add(specifier);
-    if (node.type === "ImportDeclaration")
-      (node.specifiers.length === 0 ? bare : bound).add(node.source.value);
+  traverse(ast.program, (node, ancestors) => {
+    const parent = ancestors.at(-1);
     const start = node.start ?? 0;
     const end = node.end ?? 0;
-    if (node.type === "StringLiteral" || node.type === "DirectiveLiteral") {
-      if (!specifiers.has(node)) blank(start + 1, end - 1);
+    if (node.type === "ImportDeclaration")
+      (node.specifiers.length === 0 ? bare : bound).add(node.source.value);
+    else if (node.type === "Identifier" && markerNames.has(node.name) && parent !== undefined) {
+      const grandparent = ancestors.at(-2)?.node;
+      if (isBinding(node, parent.node, grandparent)) declared.add(node.name);
+      markers.push({ node, free: isReferenced(node, parent.node, grandparent) });
+    } else if (node.type === "StringLiteral" || node.type === "DirectiveLiteral") {
+      if (parent?.key !== "source") blank(start + 1, end - 1);
     } else if (node.type === "TemplateElement") blank(start, end);
     else if (node.type === "RegExpLiteral") blank(start + 1, start + 1 + node.pattern.length);
   });
+  for (const { node, free } of markers)
+    if (!free || declared.has(node.name)) blank(node.start ?? 0, node.end ?? 0);
   // Bun leaves an import bare (`import "x"`) once dead-code elimination removes the code that used it.
   const onlyBare = (specifier: string) => bare.has(specifier) && !bound.has(specifier);
   return { code: chars.join(""), onlyBare };
 };
+
+const writtenBare = (text: string, jsx: boolean): ReadonlySet<string> =>
+  new Set(
+    parse(text, {
+      sourceType: "module",
+      plugins: jsx ? ["typescript", "jsx"] : ["typescript"],
+    }).program.body.flatMap((statement) =>
+      statement.type === "ImportDeclaration" &&
+      statement.importKind !== "type" &&
+      statement.specifiers.length === 0
+        ? [statement.source.value]
+        : [],
+    ),
+  );
 
 const importStatement = /^import\s+([^;]+?)\s+from\s*"([^"]+)"/gmu;
 
@@ -134,9 +147,14 @@ export const sourceReader = (root: string): ((path: string, reading: Reading) =>
     const cached = cache.get(key);
     if (cached !== undefined) return cached;
     const text = readFileSync(join(root, path), "utf8");
-    const transpiler = transpilers[reading][path.endsWith(".tsx") ? "tsx" : "ts"];
+    const jsx = path.endsWith("x");
+    const transpiler = transpilers[reading][jsx ? "tsx" : "ts"];
     const codeWithLiterals = transpiler.transformSync(text);
     const { code, onlyBare } = blankLiterals(codeWithLiterals);
+    const scanned = transpiler
+      .scanImports(reading === "test" ? text : codeWithLiterals)
+      .map((entry) => entry.path);
+    const written = reading === "test" ? new Set<string>() : writtenBare(text, jsx);
     const source = {
       path,
       text,
@@ -144,11 +162,8 @@ export const sourceReader = (root: string): ((path: string, reading: Reading) =>
       codeWithLiterals,
       imports:
         reading === "test"
-          ? transpiler.scanImports(text).map((entry) => entry.path)
-          : transpiler
-              .scanImports(codeWithLiterals)
-              .map((entry) => entry.path)
-              .filter((specifier) => !onlyBare(specifier)),
+          ? scanned
+          : scanned.filter((specifier) => !onlyBare(specifier) || written.has(specifier)),
     };
     cache.set(key, source);
     return source;

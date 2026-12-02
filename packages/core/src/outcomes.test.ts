@@ -44,6 +44,11 @@ const Work = Plugin.api("test/work", {
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Struct({ text: Schema.String }),
     }),
+    "relay-fixed": Action.command({
+      description: "Run work_fixed with the input it got and let its failure through.",
+      input: Schema.Struct({ seconds: Schema.Finite }),
+      output: Schema.Struct({}),
+    }),
     session: Action.query({
       description: "Needs a session.",
       session: true,
@@ -80,6 +85,7 @@ const work = Plugin.define(Work, {
       odd: { run: () => Effect.succeed(1.5) },
       note: { run: (input) => Effect.succeed(input) },
       relay: { run: (input) => Actions.call(Work.actions.note, input) },
+      "relay-fixed": { run: (input) => Actions.call(Work.actions.fixed, input) },
       session: { run: (_input, call) => Effect.succeed(call.session) },
       sleep: { run: sleep },
       fixed: { run: sleep },
@@ -178,13 +184,23 @@ describe("an action call's outcome", () => {
   );
 
   it.effect(
-    "is failed with the callee's message when a handler lets a callee's ActionFailed through",
+    "is failed with the callee's message when a handler lets a callee's ActionFailed through, whatever its reason",
     () =>
       withWork(
         Effect.gen(function* () {
-          expect(yield* failure(Actions.call(Work.actions.relay, { text: "blocked" }))).toBe(
-            "Failed: Notes are paused.",
+          const late = yield* Effect.forkChild(
+            failure(Actions.call(Work.actions["relay-fixed"], { seconds: 60 })),
           );
+          yield* TestClock.adjust("2 seconds");
+          expect([
+            yield* failure(Actions.call(Work.actions.relay, { text: "blocked" })),
+            yield* failure(Actions.call(Work.actions.relay, { text: "" })),
+            yield* Fiber.join(late),
+          ]).toStrictEqual([
+            "Failed: Notes are paused.",
+            expect.stringMatching(/^Failed: work_note rejects its input: /u),
+            "Failed: work_fixed ran longer than 2s; it may or may not have taken effect",
+          ]);
         }),
         [
           hook(

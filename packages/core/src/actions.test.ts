@@ -12,7 +12,6 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
 import {
   Action,
-  ActionFailed,
   Actions,
   Decision,
   Hooks,
@@ -22,7 +21,7 @@ import {
   Transcript,
 } from "@pico/plugin-api";
 import { sessionId, ulid } from "../test/fixtures.ts";
-import { Echo, echo, plugin, Seen, seen, viewOf } from "../test/plugins.ts";
+import { Echo, echo, failureOf, plugin, Seen, seen, settled, viewOf } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 
 const probeId = plugin("test/probe");
@@ -150,10 +149,8 @@ describe("Actions.call", () => {
     () =>
       Effect.gen(function* () {
         expect(Option.isNone(yield* Actions.find(Echo.actions.echo))).toBe(true);
-        expect(yield* Effect.flip(Actions.call(Echo.actions.echo, { text: "Hi" }))).toStrictEqual(
-          new ActionFailed({
-            message: "invalid: test/echo is not loaded, so echo_echo cannot run",
-          }),
+        expect(yield* failureOf(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
+          "invalid: test/echo is not loaded, so echo_echo cannot run",
         );
       }).pipe(Effect.provide(probe({ optional: [Echo] }))),
   );
@@ -168,8 +165,8 @@ describe("Actions.call", () => {
 
   it.effect("skips a plugin's own action.call handlers for the calls that plugin makes", () =>
     Effect.gen(function* () {
-      expect(yield* Effect.flip(Actions.call(Echo.actions.echo, { text: "Hi" }))).toStrictEqual(
-        new ActionFailed({ message: "denied: echo is guarded" }),
+      expect(yield* failureOf(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
+        "denied: echo is guarded",
       );
       expect(yield* Actions.call(Guard.actions.echo, { text: "Hi" })).toStrictEqual({
         text: "Hi",
@@ -210,9 +207,9 @@ describe("Actions.call", () => {
     Effect.gen(function* () {
       const finished = yield* Ref.make(false);
       yield* Effect.gen(function* () {
-        const outer = yield* Effect.forkChild(Effect.flip(Actions.call(Wait.actions.inner, {})));
+        const outer = yield* Effect.forkChild(failureOf(Actions.call(Wait.actions.inner, {})));
         yield* TestClock.adjust("1 second");
-        expect((yield* Fiber.join(outer)).message).toBe(
+        expect(yield* Fiber.join(outer)).toBe(
           "timeout: wait_inner ran longer than 1s; it may or may not have taken effect",
         );
         yield* TestClock.adjust("1 hour");
@@ -226,19 +223,18 @@ describe("Actions.call", () => {
     () =>
       Effect.gen(function* () {
         const finished = yield* Ref.make(false);
-        const result = yield* Deferred.make<Exit.Exit<unknown, ActionFailed>>();
-        const forked = Actions.call(Wait.actions.slow, {}).pipe(
-          Effect.exit,
-          Effect.flatMap((exit) => Deferred.succeed(result, exit)),
+        const result = yield* Deferred.make<string>();
+        const forked = settled(Actions.call(Wait.actions.slow, {})).pipe(
+          Effect.flatMap((message) => Deferred.succeed(result, message)),
         );
         yield* Effect.gen(function* () {
-          const outer = yield* Effect.forkChild(Effect.flip(Actions.call(Wait.actions.fork, {})));
+          const outer = yield* Effect.forkChild(failureOf(Actions.call(Wait.actions.fork, {})));
           yield* TestClock.adjust("1 second");
-          expect((yield* Fiber.join(outer)).message).toMatch(/^timeout: /u);
-          expect(yield* Deferred.await(result)).toStrictEqual(
-            Exit.fail(
-              new ActionFailed({ message: "interrupted: wait_slow ended with its parent call p1" }),
-            ),
+          expect(yield* Fiber.join(outer)).toBe(
+            "timeout: wait_fork ran longer than 1s; it may or may not have taken effect",
+          );
+          expect(yield* Deferred.await(result)).toBe(
+            "interrupted: wait_slow ended with its parent call p1",
           );
           yield* TestClock.adjust("1 hour");
           expect(yield* Ref.get(finished)).toBe(false);

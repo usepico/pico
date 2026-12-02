@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Action, ActionFailed, Actions, Decision, Plugin, type Rule } from "@pico/plugin-api";
+import { Action, Actions, Decision, Plugin, type Rule } from "@pico/plugin-api";
 import { sessionId } from "../test/fixtures.ts";
-import { handlers } from "../test/plugins.ts";
+import { failureOf, handlers } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 
 const Cases = Plugin.api("test/cases", {
@@ -223,8 +223,8 @@ describe("an action.call rule", () => {
         "allowed",
         "denied: session",
       ]);
-      expect(yield* Effect.flip(Actions.call(Cases.actions.nested, { case: 1 }))).toStrictEqual(
-        new ActionFailed({ message: "denied: parent" }),
+      expect(yield* failureOf(Actions.call(Cases.actions.nested, { case: 1 }))).toBe(
+        "denied: parent",
       );
     }).pipe(
       Effect.provide(

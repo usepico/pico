@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import {
   Action,
   type ActionCallHandler,
+  type ActionFailed,
   type Call,
   Decision,
   type HandlerOptions,
@@ -84,3 +85,9 @@ export const recording =
       Ref.update(log, (tags) => [...tags, tag]),
       Decision.continue(input),
     );
+
+export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
+  Effect.map(Effect.flip(effect), (error) => error.message);
+
+export const settled = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
+  Effect.match(effect, { onSuccess: () => "succeeded", onFailure: (error) => error.message });

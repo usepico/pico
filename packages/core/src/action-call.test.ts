@@ -6,8 +6,8 @@ import * as Logger from "effect/Logger";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { Action, ActionFailed, Actions, Decision, Plugin } from "@pico/plugin-api";
-import { handlers, recording } from "../test/plugins.ts";
+import { Action, Actions, Decision, Plugin } from "@pico/plugin-api";
+import { failureOf, handlers, recording } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 
 const Count = Plugin.api("test/count", {
@@ -64,8 +64,8 @@ describe("action.call handlers", () => {
           (runs) =>
             Effect.gen(function* () {
               expect(
-                yield* Effect.flip(Actions.call(Count.actions.count, { text: "git status" })),
-              ).toStrictEqual(new ActionFailed({ message: "denied: no pushes" }));
+                yield* failureOf(Actions.call(Count.actions.count, { text: "git status" })),
+              ).toBe("denied: no pushes");
               expect(yield* Ref.get(log)).toStrictEqual(['b saw {"text":"git push"}']);
               expect(yield* Ref.get(runs)).toBe(0);
             }),
@@ -161,12 +161,10 @@ describe("action.call handlers", () => {
       () =>
         Effect.gen(function* () {
           const fiber = yield* Effect.forkChild(
-            Effect.flip(Actions.call(Count.actions.count, { text: "git status" })),
+            failureOf(Actions.call(Count.actions.count, { text: "git status" })),
           );
           yield* TestClock.adjust("20 seconds");
-          expect(yield* Fiber.join(fiber)).toStrictEqual(
-            new ActionFailed({ message: "denied: the review took 20 seconds" }),
-          );
+          expect(yield* Fiber.join(fiber)).toBe("denied: the review took 20 seconds");
         }),
       [
         handlers(A, [

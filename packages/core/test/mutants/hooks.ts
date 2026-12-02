@@ -32,7 +32,7 @@ export default [
     id: "a failing handler fails the call",
     file: "packages/core/src/action-call.ts",
     find: "    Effect.catch(skip),\n",
-    replace: "    Effect.catch((error) => Effect.die(error)),\n",
+    replace: "    Effect.catch((error) => Effect.succeed(Decision.block(String(error)))),\n",
     catcher: { test: hooks, title: "count as Continue and are logged" },
   },
   {

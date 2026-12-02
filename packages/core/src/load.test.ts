@@ -11,7 +11,6 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import {
   Action,
-  ActionFailed,
   Actions,
   Decision,
   Delegate,
@@ -21,7 +20,7 @@ import {
   Plugin,
   PluginData,
 } from "@pico/plugin-api";
-import { Echo, echo } from "../test/plugins.ts";
+import { Echo, echo, failureOf, settled } from "../test/plugins.ts";
 import { loadFailure, probe } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
@@ -163,21 +162,19 @@ describe("Core.layer", () => {
     "holds a call made before startup finished until every setup ran, so a guard set up later sees it",
     () =>
       Effect.gen(function* () {
-        const ready = yield* Deferred.make<void>();
-        const result = yield* Deferred.make<Exit.Exit<unknown, ActionFailed>>();
+        const result = yield* Deferred.make<string>();
         const early = Plugin.define(A, {
           requires: [Echo],
           setup: () =>
             Effect.forkScoped(
-              Deferred.succeed(ready, undefined).pipe(
-                Effect.andThen(Effect.exit(Actions.call(Echo.actions.echo, { text: "Hi" }))),
-                Effect.flatMap((exit) => Deferred.succeed(result, exit)),
+              settled(Actions.call(Echo.actions.echo, { text: "Hi" })).pipe(
+                Effect.flatMap((message) => Deferred.succeed(result, message)),
               ),
             ),
         });
         const guard = Plugin.define(Plugin.api("test/z", {}), {
           setup: () =>
-            Deferred.await(ready).pipe(
+            Effect.sleep("1 second").pipe(
               Effect.andThen(
                 Hooks.actionCall.on({ _tag: "Eq", target: "/action", is: "echo_echo" }, () =>
                   Effect.succeed(Decision.block("the guard set up after the call")),
@@ -187,10 +184,12 @@ describe("Core.layer", () => {
         });
         yield* Effect.scoped(
           Effect.gen(function* () {
-            yield* Layer.build(probe({ plugins: [echo, early, guard] }));
-            expect(yield* Deferred.await(result)).toStrictEqual(
-              Exit.fail(new ActionFailed({ message: "denied: the guard set up after the call" })),
+            const loading = yield* Effect.forkChild(
+              Layer.build(probe({ plugins: [echo, early, guard] })),
             );
+            yield* TestClock.adjust("1 second");
+            yield* Fiber.join(loading);
+            expect(yield* Deferred.await(result)).toBe("denied: the guard set up after the call");
           }),
         );
       }),
@@ -221,7 +220,7 @@ describe("Core.layer", () => {
 
   it.effect("ends a call waiting for startup when the load fails", () =>
     Effect.gen(function* () {
-      const result = yield* Deferred.make<Exit.Exit<unknown, ActionFailed>>();
+      const result = yield* Deferred.make<Exit.Exit<unknown, unknown>>();
       const early = Plugin.define(A, {
         requires: [Echo],
         setup: () =>
@@ -278,8 +277,8 @@ describe("Core.layer", () => {
         "Hooks.run arrives with the first plugin-defined hook",
         "Hooks.on arrives with the first plugin-defined hook",
       ]);
-      expect(yield* Effect.flip(Actions.call(Delegating.actions.run, {}))).toStrictEqual(
-        new ActionFailed({ message: "Delegate.call arrives with the loop PR" }),
+      expect(yield* failureOf(Actions.call(Delegating.actions.run, {}))).toBe(
+        "Delegate.call arrives with the loop PR",
       );
     }).pipe(Effect.provide(probe({ plugins: [delegating], requires: [Delegating] }))),
   );

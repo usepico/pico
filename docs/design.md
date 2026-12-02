@@ -1101,7 +1101,7 @@ declare const Sessions: {
 1015  action-result  {"_tag":"Direct","call":"c3","outcome":{"_tag":"Failure","code":"interrupted","message":"pico restarted while this ran; it may or may not have taken effect"}}
 ```
 
-1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。plugin 在 setup 里从自己的库恢复状态，guard 在这里注册规则。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
+1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。setup 只做四件事：打开自己的数据并恢复状态，注册 hook（guard 在这里注册规则），用 `Lifecycle.afterStartup` 登记启动后才跑的工作，返回 handler。setup 不能调用 action，也不能发 input：它拿不到 `Actions` 和 `Sessions`，类型和运行时都是这样。需要调用 action 的后台工作，用 `Lifecycle.afterStartup` 登记，所有 setup 都返回以后才开始。释放资源用 Scope 的 finalizer，关机时按 setup 的反序执行，依赖别人的 plugin 先关。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
 2. core 找出最后一条 run-start 之后没有 run-end 的 session，按第 3 到 5 步接着跑。没有 run 在跑、但有等着的 input 的 session（第 9 节），直接开始一个 run。后一种是 input 写进去以后、run-start 写进去之前崩溃的情况。
 3. 对每个这样的 session，先追加一条 `resume`。停滞计数到 5，就结束这个 run（`Failed`）。结束时和其他结束一样，先给没有结果的调用补 `interrupted`（第 9 节的 `end`）。
 4. 最后一条 `Reply` 里还有没有结果的调用时，逐个给它们一条结果，全部有了结果才调用模型。调用是串行执行的，所以只有第一个可能已经开始：
@@ -1130,7 +1130,7 @@ declare const Sessions: {
 
 - plugin 在 manifest 的 `requires` 里声明依赖。类型从对方的 `/api` 入口导入，这个入口只放数据。
 - 调用别的 plugin 的 action 是硬依赖。core 在调用时检查：对方不在 `requires` 里，这次调用作为缺陷失败（`UndeclaredDependency`）。
-- 可选的依赖写在 manifest 的 `optional` 里，用 `Actions.find(def)` 调用，对方没开时返回 None。对方关掉，不会连带关掉自己。
+- 可选的依赖写在 manifest 的 `optional` 里，用 `Actions.find(def)` 调用，对方没开时返回 None。`Actions.find` 在 handler 或 `afterStartup` 的工作里调用，不在 setup 里调用。对方关掉，不会连带关掉自己。
 - 监听别的 plugin 定义的 hook，只需要 import 它的 `/api`，不算依赖。对方被关掉，这个 hook 就不再触发。
 - 调用时仍然用 schema 校验 input 和 output。
 - 启用哪些 plugin，由 config 在启动时一次算出来：哪些开着，哪些关着、为什么关（比如“需要 X”“设置不合 schema”）。一个 daemon 进程里这组 plugin 不变。关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。

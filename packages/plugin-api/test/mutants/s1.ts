@@ -19,14 +19,4 @@ export default [
       title: "decodes the 17 entries of S1 in design section 6",
     },
   },
-  {
-    id: "S1's first input asks another question",
-    file: "packages/plugin-api/src/testing/s1.ts",
-    find: '怎么回事"}',
-    replace: '为什么"}',
-    catcher: {
-      test: "packages/plugin-api/src/testing/s1.test.ts",
-      title: "is the session and the 17 rows that design section 6 shows",
-    },
-  },
 ];

@@ -22,6 +22,7 @@ import {
   Keys,
   Plugin,
   PluginData,
+  type Rule,
 } from "@pico/plugin-api";
 import { Echo, echo, settled } from "../test/plugins.ts";
 import { loadFailure, probe } from "../test/probe.ts";
@@ -329,6 +330,34 @@ describe("Core.layer", () => {
         "test/probe registered an action.call handler after startup finished; register hooks in setup",
       );
     }).pipe(Effect.provide(probe({}))),
+  );
+
+  it.effect("fails with SetupFailed when a setup registers a rule that does not decode", () =>
+    Effect.gen(function* () {
+      const guard = (rule: Rule) =>
+        Plugin.define(C, {
+          setup: () =>
+            Hooks.actionCall.on(
+              rule,
+              () => Effect.succeed(Decision.block("Notes stay unchanged today.")),
+              { after: "*" },
+            ),
+        });
+      const broken: ReadonlyArray<Rule> = [
+        { _tag: "Regex", target: "/action", regex: "notes_(" },
+        { _tag: "Eq", target: "action", is: "notes_add" },
+        { _tag: "Some", target: "/input/tags", rule: { _tag: "Exists", target: "label" } },
+      ];
+      expect(
+        yield* Effect.forEach(broken, (rule) => loadFailure({ plugins: [guard(rule)] })),
+      ).toStrictEqual(
+        ['at ["regex"]', 'at ["target"]', 'at ["rule"]["target"]'].map((path) => ({
+          _tag: "SetupFailed",
+          plugin: "test/c",
+          error: expect.stringContaining(path),
+        })),
+      );
+    }),
   );
 
   it.effect("gives plugins services that later PRs implement as defects naming that PR", () =>

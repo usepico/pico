@@ -165,6 +165,16 @@ export default [
     catcher: { test: rules, title: weir },
   },
   {
+    id: "a rule is registered without decoding",
+    file: "packages/core/src/hooks.ts",
+    find: "Schema.decodeEffect(Rule)(rule).pipe(",
+    replace: "Effect.succeed(rule).pipe(",
+    catcher: {
+      test: "packages/core/src/load.test.ts",
+      title: "registers a rule that does not decode",
+    },
+  },
+  {
     id: "handlers ignore their own options",
     file: "packages/core/src/hooks.ts",
     find: "options: options ?? {}",

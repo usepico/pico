@@ -147,7 +147,7 @@ describe("action.call handlers", () => {
     }),
   );
 
-  it.effect("that fail, die or carry a rule that throws count as Continue and are logged", () =>
+  it.effect("that fail or die count as Continue and are logged", () =>
     warnings((logs) =>
       withCount(
         () =>
@@ -156,17 +156,11 @@ describe("action.call handlers", () => {
               text: "git status",
               runs: 1,
             });
-            expect(logs).toStrictEqual(["Warn", "Warn", "Warn"]);
+            expect(logs).toStrictEqual(["Warn", "Warn"]);
           }),
         [
           handlers(A, [{ handler: () => Effect.fail("the review service is down") }]),
           handlers(B, [{ handler: () => Effect.die(new Error("the review plugin broke")) }]),
-          handlers(C, [
-            {
-              rule: { _tag: "Regex", target: "/action", regex: "(" },
-              handler: () => Effect.succeed(Decision.block("never reached")),
-            },
-          ]),
         ],
       ),
     ),

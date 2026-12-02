@@ -1,6 +1,5 @@
 const load = "packages/core/src/load.test.ts";
 const order = "sets plugins up one at a time";
-const waitLog = "logs a call that waits for startup";
 
 export default [
   {
@@ -53,46 +52,11 @@ export default [
     catcher: { test: load, title: "as soon as its setup fails" },
   },
   {
-    id: "a failed load leaves waiting calls waiting",
-    file: "packages/core/src/load.ts",
-    find: "Effect.onError(run(enabled, startup), () => startup.abort)",
-    replace: "run(enabled, startup)",
-    catcher: { test: load, title: "ends a call waiting for startup when the load fails" },
-  },
-  {
     id: "handlers run without Delegate",
     file: "packages/core/src/load.ts",
     find: "services: Context.merge(services, delegate),",
     replace: "services,",
     catcher: { test: load, title: "services that later PRs implement" },
-  },
-  {
-    id: "a call before startup runs at once",
-    file: "packages/core/src/startup.ts",
-    find: "      Effect.andThen(Deferred.await(started)),",
-    replace: "      Effect.andThen(Effect.succeed(registrations)),",
-    catcher: { test: load, title: "so a guard set up later sees it" },
-  },
-  {
-    id: "a setup's own call waits for startup",
-    file: "packages/core/src/startup.ts",
-    find: "fiber === setupFiber",
-    replace: "fiber === -1",
-    catcher: { test: load, title: "turns a plugin Off when its setup calls an action" },
-  },
-  {
-    id: "a call that waits for startup is not logged",
-    file: "packages/core/src/startup.ts",
-    find: "              : waits(caller, action),",
-    replace: "              : Deferred.await(started),",
-    catcher: { test: load, title: waitLog },
-  },
-  {
-    id: "the log of a waiting call names no setup",
-    file: "packages/core/src/load.ts",
-    find: "yield* startup\n        .setUp(plugin.id, plugin.setup)\n",
-    replace: "yield* plugin.setup\n",
-    catcher: { test: load, title: waitLog },
   },
   {
     id: "every setup gets empty settings",
@@ -104,15 +68,15 @@ export default [
   {
     id: "a handler registered after startup is accepted",
     file: "packages/core/src/startup.ts",
-    find: "        if (Deferred.isDoneUnsafe(started))\n",
+    find: "        if (order !== undefined)\n",
     replace: "        if (false)\n",
     catcher: { test: load, title: "rejects an action.call handler registered after startup" },
   },
   {
     id: "startup keeps the registration order",
     file: "packages/core/src/startup.ts",
-    find: "Effect.suspend(() => hookOrder(registrations))",
-    replace: "Effect.sync(() => registrations)",
+    find: "Effect.suspend(() => hookOrder(registrations.filter(({ owner }) => on(owner))))",
+    replace: "Effect.sync(() => registrations.filter(({ owner }) => on(owner)))",
     catcher: { test: "packages/core/src/hook-order.test.ts", title: "is by plugin id" },
   },
   {

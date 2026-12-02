@@ -50,35 +50,11 @@ export default [
     catcher: { test: statuses, title: timeout },
   },
   {
-    id: "an action.call registration applies before its plugin's setup succeeds",
-    file: load,
-    find: "hooksFor(plugin.id, register, () => services)",
-    replace: "hooksFor(plugin.id, startup.register, () => services)",
+    id: "an Off plugin's action.call handlers decide calls",
+    file: "packages/core/src/startup.ts",
+    find: "registrations.filter(({ owner }) => on(owner))",
+    replace: "registrations.filter(() => true)",
     catcher: { test: statuses, title: dropped },
-  },
-  {
-    id: "an On plugin's registrations from its setup are dropped",
-    file: load,
-    find: "      yield* Effect.forEach(held, startup.register);\n",
-    replace: "",
-    catcher: { test: "packages/core/src/action-call.test.ts", title: "the first Block wins" },
-  },
-  {
-    id: "find offers an Off plugin's actions",
-    file: "packages/core/src/actions.ts",
-    find: '          state.statuses.get(action.plugin)?._tag !== "Off"\n',
-    replace: "          true\n",
-    catcher: { test: statuses, title: dropped },
-  },
-  {
-    id: "find offers only plugins that are already On",
-    file: "packages/core/src/actions.ts",
-    find: 'state.statuses.get(action.plugin)?._tag !== "Off"',
-    replace: 'state.statuses.get(action.plugin)?._tag === "On"',
-    catcher: {
-      test: statuses,
-      title: "lets find offer an optional plugin whose setup has not run",
-    },
   },
   {
     id: "a plugin whose requirement is Off sets up",
@@ -90,8 +66,8 @@ export default [
   {
     id: "a plugin whose requirement is not enabled sets up",
     file: load,
-    find: 'statuses.get(id)?._tag !== "On"',
-    replace: 'statuses.get(id)?._tag === "Off"',
+    find: "plugin.requires.filter((id) => !on(id))",
+    replace: 'plugin.requires.filter((id) => statuses.get(id)?._tag === "Off")',
     catcher: { test: statuses, title: "turns Off a plugin whose requirement is not enabled" },
   },
   {
@@ -142,5 +118,19 @@ export default [
     find: 'reason.plugins.length === 1 ? "is" : "are"',
     replace: '"is"',
     catcher: { test: statuses, title: warnings },
+  },
+  {
+    id: "an On plugin's action.call handlers are dropped",
+    file: "packages/core/src/startup.ts",
+    find: "registrations.filter(({ owner }) => on(owner))",
+    replace: "registrations.filter(() => false)",
+    catcher: { test: "packages/core/src/action-call.test.ts", title: "the first Block wins" },
+  },
+  {
+    id: "a setup gets its plugin's handler services",
+    file: load,
+    find: "        Effect.provideContext(setupServices),\n",
+    replace: "        Effect.provideContext(Context.merge(setupServices, services)),\n",
+    catcher: { test: statuses, title: "reaches past its types for Actions or Sessions" },
   },
 ];

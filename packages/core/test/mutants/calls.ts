@@ -17,8 +17,8 @@ export default [
   {
     id: "find offers an action of a plugin that is not loaded",
     file: "packages/core/src/actions.ts",
-    find: "          state.owners.get(action.name) === action.plugin &&\n",
-    replace: "          true &&\n",
+    find: "state.registry.get(action.name)?.action.plugin === action.plugin",
+    replace: "true",
     catcher: {
       test: actions,
       title: "fails with invalid for an optional plugin that is not loaded",
@@ -27,8 +27,8 @@ export default [
   {
     id: "find offers another plugin's action of the same name",
     file: "packages/core/src/actions.ts",
-    find: "          state.owners.get(action.name) === action.plugin &&\n",
-    replace: "          state.owners.has(action.name) &&\n",
+    find: "state.registry.get(action.name)?.action.plugin === action.plugin",
+    replace: "state.registry.has(action.name)",
     catcher: { test: actions, title: sameName },
   },
   {

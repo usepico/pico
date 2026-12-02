@@ -46,6 +46,7 @@
 . SessionId const+type
 . SessionNotFound class
 . Sessions class
+. SetupServices type
 . Text const+type
 . Thinking const+type
 . Timeout class

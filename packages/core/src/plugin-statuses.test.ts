@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -12,7 +11,8 @@ import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
-import { Action, Actions, Decision, Hooks, Plugin } from "@pico/plugin-api";
+import { Action, Actions, Decision, Hooks, Plugin, Sessions } from "@pico/plugin-api";
+import { sessionId } from "../test/fixtures.ts";
 import { Echo, echo, settled } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 
@@ -202,6 +202,33 @@ describe("Core.PluginStatuses", () => {
       }),
   );
 
+  it.effect(
+    "turns Off a plugin whose setup reaches past its types for Actions or Sessions, and the plugins that require it",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const bypass = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+          effect as unknown as Effect.Effect<void>;
+        expect(
+          yield* statuses([
+            echo,
+            Plugin.define(A, {
+              requires: [Echo],
+              setup: () => bypass(Actions.call(Echo.actions.echo, { text: "Hi" })),
+            }),
+            Plugin.define(B, { setup: () => bypass(Sessions.exists(sessionId("S1"))) }),
+            traced(C, log, { requires: [A] }),
+          ]),
+        ).toStrictEqual({
+          "test/echo": { _tag: "On" },
+          "test/a": failed("Service not found: @pico/plugin-api/Actions"),
+          "test/b": failed("Service not found: @pico/plugin-api/Sessions"),
+          "test/c": { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/a"] } },
+        });
+        expect(yield* Ref.get(log)).toStrictEqual([]);
+      }),
+  );
+
   it.effect("logs one warning per Off plugin, naming the plugin and its reason", () =>
     Effect.gen(function* () {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -214,29 +241,5 @@ describe("Core.PluginStatuses", () => {
         ["test/a is off: it requires test/b and test/d, which are not on"],
       ]);
     }),
-  );
-
-  it.effect(
-    "lets find offer an optional plugin whose setup has not run yet, whose calls fail as invalid once it is Off",
-    () =>
-      Effect.gen(function* () {
-        const found = yield* Deferred.make<Option.Option<Effect.Effect<string>>>();
-        const finder = Plugin.define(A, {
-          optional: [Doomed],
-          setup: () =>
-            Effect.flatMap(Actions.find(Doomed.actions.run), (run) =>
-              Deferred.succeed(
-                found,
-                Option.map(run, (call) => settled(call({}))),
-              ),
-            ),
-        });
-        yield* statuses([doomed, finder]);
-        const call = yield* Deferred.await(found);
-        expect(Option.isSome(call)).toBe(true);
-        expect(yield* Option.getOrThrow(call)).toBe(
-          "Invalid: test/doomed is not loaded, so doomed_run cannot run",
-        );
-      }),
   );
 });

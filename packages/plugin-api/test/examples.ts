@@ -138,18 +138,22 @@ export const reports = Plugin.define(Reports, {
   optional: [Job],
   setup: () =>
     Effect.gen(function* () {
-      const wait = yield* Actions.find(Job.actions.wait);
       yield* Transcript.follow(Seq.make(0), (entry) =>
-        entry.kind !== "run-end" || Option.isNone(wait)
+        entry.kind !== "run-end"
           ? Effect.void
-          : Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session })),
+          : Effect.gen(function* () {
+              const wait = yield* Actions.find(Job.actions.wait);
+              if (Option.isSome(wait))
+                yield* Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session }));
+              yield* Effect.ignore(
+                Sessions.send(parent, {
+                  id: InputId.make("01KDVDNAZVSC6CQYPYG41T2C9G"),
+                  text: "Report the jobs that ended.",
+                }),
+              );
+            }),
       );
-      const seq = yield* Sessions.send(parent, {
-        id: InputId.make("01KDVDNAZVSC6CQYPYG41T2C9G"),
-        text: "Report the jobs that ended.",
-      });
       yield* Keys.changed("reports");
-      return seq;
     }),
 });
 

@@ -409,4 +409,19 @@ export default [
       title: "reaches a typed caller as an ActionFailed whose reason",
     },
   },
+  {
+    id: "(setup) a setup reaches every handler service [SetupServices widens to HandlerServices]",
+    file: "packages/plugin-api/src/setup-services.ts",
+    find: "export type SetupServices = PluginData | Hooks | Transcript | Keys;",
+    replace: 'export type SetupServices = import("./handler-services.ts").HandlerServices;',
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: [
+        "// @ts-expect-error (setup) a setup cannot call an action",
+        "// @ts-expect-error (setup, forked) work a setup forks cannot call an action either",
+        "// @ts-expect-error (setup, sessions) a setup cannot reach sessions",
+        "// @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action",
+      ],
+    },
+  },
 ];

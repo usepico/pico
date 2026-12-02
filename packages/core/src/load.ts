@@ -6,8 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
-import type { ActionName, HandlerServices, PluginId } from "@pico/plugin-api";
-import type { Registration } from "./action-call.ts";
+import type { ActionName, HandlerServices, PluginId, SetupServices } from "@pico/plugin-api";
 import { actionsFor } from "./actions.ts";
 import { callIds } from "./call-chain.ts";
 import { delegate } from "./delegate.ts";
@@ -19,28 +18,22 @@ import { type Enabled, enter } from "./plugin.ts";
 import { setupOrder } from "./plugin-set.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
 import { sessionsFor } from "./sessions.ts";
-import { type Startup, startup as makeStartup } from "./startup.ts";
+import { startup as makeStartup } from "./startup.ts";
 import { Store } from "./store.ts";
 import { transcriptOf } from "./transcript.ts";
 
 const setupTimeout = Duration.minutes(1);
 
-const run = (enabled: ReadonlyArray<Enabled>, startup: Startup) =>
+export const load = (enabled: ReadonlyArray<Enabled>) =>
   Effect.gen(function* () {
     const order = yield* setupOrder(enabled.map(enter));
     const store = yield* Store;
     const transcript = transcriptOf(store);
     const registry = new Map<ActionName, Registered>();
     const statuses = new Map<PluginId, PluginStatus>();
-    const state = {
-      registry,
-      owners: new Map(
-        order.flatMap((plugin) => plugin.actions.map((action) => [action.name, action.plugin])),
-      ),
-      statuses,
-      startup,
-      next: callIds(),
-    };
+    const on = (plugin: PluginId) => statuses.get(plugin)?._tag === "On";
+    const startup = makeStartup();
+    const state = { registry, startup, next: callIds() };
     const off = (plugin: PluginId, reason: OffReason) =>
       Effect.logWarning(`${plugin} is off: ${offMessage(reason)}`).pipe(
         Effect.annotateLogs({ plugin }),
@@ -48,35 +41,33 @@ const run = (enabled: ReadonlyArray<Enabled>, startup: Startup) =>
       );
     const setups = yield* Scope.fork(yield* Effect.scope, "sequential");
     for (const plugin of order) {
-      const notOn = plugin.requires.filter((id) => statuses.get(id)?._tag !== "On");
+      const notOn = plugin.requires.filter((id) => !on(id));
       if (Arr.isReadonlyArrayNonEmpty(notOn)) {
         yield* off(plugin.id, { _tag: "Requires", plugins: notOn });
         continue;
       }
-      const held: Registration[] = [];
-      const register = (registration: Registration) =>
-        Effect.suspend(() => {
-          if (statuses.get(plugin.id)?._tag === "On") return startup.register(registration);
-          held.push(registration);
-          return Effect.void;
-        });
+      const own = yield* Scope.fork(setups, "sequential");
+      const hooks = hooksFor(plugin.id, startup.register, () => services);
       const services: Context.Context<HandlerServices> = Context.mergeAll(
         sessionsFor(store, plugin.id),
         transcript,
         actionsFor(plugin.id, plugin.declared, state),
-        hooksFor(plugin.id, register, () => services),
+        hooks,
         keys,
         pluginData,
       );
-      const own = yield* Scope.fork(setups, "sequential");
-      const exit = yield* startup
-        .setUp(plugin.id, plugin.setup)
-        .pipe(
-          Effect.provideContext(services),
-          Scope.provide(own),
-          Effect.timeoutOption(setupTimeout),
-          Effect.exit,
-        );
+      const setupServices: Context.Context<SetupServices> = Context.mergeAll(
+        transcript,
+        hooks,
+        keys,
+        pluginData,
+      );
+      const exit = yield* plugin.setup.pipe(
+        Effect.provideContext(setupServices),
+        Scope.provide(own),
+        Effect.timeoutOption(setupTimeout),
+        Effect.exit,
+      );
       if (Exit.isFailure(exit) || Option.isNone(exit.value)) {
         yield* Scope.close(own, exit);
         yield* off(
@@ -99,13 +90,7 @@ const run = (enabled: ReadonlyArray<Enabled>, startup: Startup) =>
           handler,
           services: Context.merge(services, delegate),
         });
-      yield* Effect.forEach(held, startup.register);
     }
-    yield* startup.finish;
+    yield* startup.finish(on);
     return statuses;
   });
-
-export const load = (enabled: ReadonlyArray<Enabled>) =>
-  Effect.flatMap(makeStartup, (startup) =>
-    Effect.onError(run(enabled, startup), () => startup.abort),
-  );

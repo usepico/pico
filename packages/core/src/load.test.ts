@@ -1,16 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
-import * as Option from "effect/Option";
-import * as References from "effect/References";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
 import {
   Action,
@@ -24,7 +18,7 @@ import {
   PluginData,
   type Rule,
 } from "@pico/plugin-api";
-import { Echo, echo, settled } from "../test/plugins.ts";
+import { settled } from "../test/plugins.ts";
 import { loadFailure, probe, statusesOf } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
@@ -144,86 +138,6 @@ describe("Core.layer", () => {
     }),
   );
 
-  it.effect(
-    "holds a call made before startup finished until every setup ran, so a guard set up later sees it",
-    () =>
-      Effect.gen(function* () {
-        const result = yield* Deferred.make<string>();
-        const early = Plugin.define(A, {
-          requires: [Echo],
-          setup: () =>
-            Effect.forkScoped(
-              settled(Actions.call(Echo.actions.echo, { text: "Hi" })).pipe(
-                Effect.flatMap((message) => Deferred.succeed(result, message)),
-              ),
-            ),
-        });
-        const guard = Plugin.define(Plugin.api("test/z", {}), {
-          setup: () =>
-            Effect.sleep("1 second").pipe(
-              Effect.andThen(
-                Hooks.actionCall.on({ _tag: "Eq", target: "/action", is: "echo_echo" }, () =>
-                  Effect.succeed(Decision.block("the guard set up after the call")),
-                ),
-              ),
-            ),
-        });
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const loading = yield* Effect.forkChild(
-              Layer.build(probe({ plugins: [echo, early, guard] })),
-            );
-            yield* TestClock.adjust("1 second");
-            yield* Fiber.join(loading);
-            expect(yield* Deferred.await(result)).toBe("Denied: the guard set up after the call");
-          }),
-        );
-      }),
-  );
-
-  it.effect(
-    "logs a call that waits for startup with its caller, its action and the setup that runs",
-    () =>
-      Effect.gen(function* () {
-        const go = yield* Deferred.make<void>();
-        const early = Plugin.define(A, {
-          requires: [Echo],
-          setup: () =>
-            Effect.forkScoped(
-              Deferred.await(go).pipe(
-                Effect.andThen(Actions.call(Echo.actions.echo, { text: "Hi" })),
-              ),
-            ),
-        });
-        const slow = Plugin.define(Plugin.api("test/z", {}), {
-          setup: () =>
-            Deferred.succeed(go, undefined).pipe(Effect.andThen(Effect.sleep("1 second"))),
-        });
-        const logs: Array<{ readonly level: string; readonly annotations: unknown }> = [];
-        const collector = Logger.make<unknown, void>(({ logLevel, fiber }) => {
-          logs.push({
-            level: logLevel,
-            annotations: fiber.getRef(References.CurrentLogAnnotations),
-          });
-        });
-        yield* Effect.scoped(
-          Effect.gen(function* () {
-            const loading = yield* Effect.forkChild(
-              Layer.build(probe({ plugins: [echo, early, slow] })),
-            );
-            yield* TestClock.adjust("1 second");
-            yield* Fiber.join(loading);
-          }),
-        ).pipe(Effect.provide(Logger.layer([collector])));
-        expect(logs).toStrictEqual([
-          {
-            level: "Info",
-            annotations: { plugin: "test/a", action: "echo_echo", setup: "test/z" },
-          },
-        ]);
-      }),
-  );
-
   it.effect("gives each setup the settings the host decoded for its plugin", () =>
     Effect.gen(function* () {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -247,66 +161,6 @@ describe("Core.layer", () => {
         ),
       );
       expect(yield* Ref.get(log)).toStrictEqual(["test/a Good morning", "test/b 3"]);
-    }),
-  );
-
-  it.effect(
-    "turns a plugin Off when its setup calls an action, since the call would wait on that setup",
-    () =>
-      Effect.gen(function* () {
-        const loading = yield* Effect.forkChild(
-          statusesOf({
-            plugins: [
-              echo,
-              Plugin.define(A, {
-                requires: [Echo],
-                setup: () => Actions.call(Echo.actions.echo, { text: "Hi" }),
-              }),
-            ],
-          }),
-        );
-        yield* TestClock.adjust("1 minute");
-        expect((yield* Fiber.join(loading))["test/a"]).toStrictEqual({
-          _tag: "Off",
-          reason: {
-            _tag: "SetupFailed",
-            message:
-              "test/a called echo_echo during its setup; a call waits for startup to finish, and startup waits for this setup",
-          },
-        });
-      }),
-  );
-
-  it.effect("ends a call waiting for startup when the load fails", () =>
-    Effect.gen(function* () {
-      const result = yield* Deferred.make<Exit.Exit<unknown, unknown>>();
-      const early = Plugin.define(A, {
-        requires: [Echo],
-        setup: () =>
-          Effect.forkDetach(
-            Effect.exit(Actions.call(Echo.actions.echo, { text: "Hi" })).pipe(
-              Effect.flatMap((exit) => Deferred.succeed(result, exit)),
-            ),
-          ),
-      });
-      const contradictory = Plugin.define(B, {
-        setup: () =>
-          Hooks.actionCall.on(
-            { _tag: "Exists", target: "/action" },
-            (_call, input) => Effect.succeed(Decision.continue(input)),
-            { before: "*", after: "*" },
-          ),
-      });
-      expect(yield* loadFailure({ plugins: [echo, early, contradictory] })).toMatchObject({
-        _tag: "HookOrder",
-      });
-      const waited = yield* Effect.forkChild(
-        Effect.timeoutOption(Deferred.await(result), "1 second"),
-      );
-      yield* TestClock.adjust("1 second");
-      expect(Option.map(yield* Fiber.join(waited), Exit.hasInterrupts)).toStrictEqual(
-        Option.some(true),
-      );
     }),
   );
 

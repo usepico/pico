@@ -19,7 +19,6 @@ import {
 } from "@pico/plugin-api";
 import { linked, type NextCall } from "./call-chain.ts";
 import { type Code, failure, invoke, type Registered } from "./invoke.ts";
-import type { PluginStatus } from "./plugin-statuses.ts";
 import type { Startup } from "./startup.ts";
 
 export class UndeclaredDependency extends Schema.TaggedError<
@@ -33,8 +32,6 @@ export class UndeclaredDependency extends Schema.TaggedError<
 
 export interface ActionsState {
   readonly registry: ReadonlyMap<ActionName, Registered>;
-  readonly owners: ReadonlyMap<ActionName, PluginId>;
-  readonly statuses: ReadonlyMap<PluginId, PluginStatus>;
   readonly startup: Startup;
   readonly next: NextCall;
 }
@@ -73,7 +70,7 @@ export const actionsFor = (
         link,
         action.name,
         Effect.gen(function* () {
-          const handlers = yield* state.startup.started(caller, action.name);
+          const handlers = yield* state.startup.handlers(caller, action.name);
           const entry = state.registry.get(action.name);
           if (entry === undefined || entry.action.plugin !== action.plugin)
             return failure(
@@ -112,8 +109,7 @@ export const actionsFor = (
       call: (action, input, ...options) => call(action, input, options[0]),
       find: (action) =>
         Effect.map(declare(action), () =>
-          state.owners.get(action.name) === action.plugin &&
-          state.statuses.get(action.plugin)?._tag !== "Off"
+          state.registry.get(action.name)?.action.plugin === action.plugin
             ? Option.some((input, ...options) => call(action, input, options[0]))
             : Option.none(),
         ),

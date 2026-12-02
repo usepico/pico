@@ -8,6 +8,7 @@ import type {
   Delegate,
   HandlerServices,
   PluginId,
+  SetupServices,
 } from "@pico/plugin-api";
 
 interface Dependency {
@@ -21,9 +22,7 @@ export interface Definition {
   };
   readonly requires: ReadonlyArray<Dependency>;
   readonly optional: ReadonlyArray<Dependency>;
-  readonly setup: (
-    settings: never,
-  ) => Effect.Effect<unknown, unknown, HandlerServices | Scope.Scope>;
+  readonly setup: (settings: never) => Effect.Effect<unknown, unknown, SetupServices | Scope.Scope>;
 }
 
 export interface Enabled {
@@ -47,7 +46,7 @@ export interface Plugin {
   readonly setup: Effect.Effect<
     ReadonlyArray<{ readonly action: AnyAction; readonly handler: ActionHandler }>,
     unknown,
-    HandlerServices | Scope.Scope
+    SetupServices | Scope.Scope
   >;
 }
 

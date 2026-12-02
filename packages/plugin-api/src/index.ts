@@ -32,4 +32,5 @@ export { PluginData } from "./plugin-data.ts";
 export { Plugin } from "./plugin.ts";
 export { type CallFacts, Pointer, Rule } from "./rule.ts";
 export { ParentNotFound, SessionExists, SessionNotFound, Sessions } from "./sessions.ts";
+export type { SetupServices } from "./setup-services.ts";
 export { Transcript } from "./transcript.ts";

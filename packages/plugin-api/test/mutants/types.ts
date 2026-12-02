@@ -459,4 +459,20 @@ export default [
       line: "  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),",
     },
   },
+  {
+    id: "(setup) setup's services are the handler services [define ignores SetupServices]",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: "  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope>;",
+    replace:
+      '  ) => Effect.Effect<Result, unknown, import("./handler-services.ts").HandlerServices | import("./lifecycle.ts").Lifecycle | Scope.Scope>;',
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: [
+        "// @ts-expect-error (setup) a setup cannot call an action",
+        "// @ts-expect-error (setup, forked) work a setup forks cannot call an action either",
+        "// @ts-expect-error (setup, sessions) a setup cannot reach sessions",
+        "// @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action",
+      ],
+    },
+  },
 ];

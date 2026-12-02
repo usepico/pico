@@ -137,24 +137,22 @@ const parent = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const reports = Plugin.define(Reports, {
   optional: [Job],
   setup: () =>
-    Effect.gen(function* () {
-      yield* Transcript.follow(Seq.make(0), (entry) =>
-        entry.kind !== "run-end"
-          ? Effect.void
-          : Effect.gen(function* () {
-              const wait = yield* Actions.find(Job.actions.wait);
-              if (Option.isSome(wait))
-                yield* Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session }));
-              yield* Effect.ignore(
-                Sessions.send(parent, {
-                  id: InputId.make("01KDVDNAZVSC6CQYPYG41T2C9G"),
-                  text: "Report the jobs that ended.",
-                }),
-              );
-            }),
-      );
-      yield* Keys.changed("reports");
-    }),
+    Transcript.follow(Seq.make(0), (entry) =>
+      entry.kind !== "run-end"
+        ? Effect.void
+        : Effect.gen(function* () {
+            const wait = yield* Actions.find(Job.actions.wait);
+            if (Option.isSome(wait))
+              yield* Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session }));
+            yield* Effect.ignore(
+              Sessions.send(parent, {
+                id: InputId.make("01KDVDNAZVSC6CQYPYG41T2C9G"),
+                text: "Report the jobs that ended.",
+              }),
+            );
+            yield* Keys.changed("reports");
+          }),
+    ),
 });
 
 const child = SessionId.make("01KDVDNAZWHS58S64A47AQ8QV6");

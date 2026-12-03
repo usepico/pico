@@ -8,7 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Scheduler from "effect/Scheduler";
 import { type Entry, Sessions, Transcript } from "@pico/plugin-api";
 import { conversation, firstRun, s1 } from "../test/conversation.ts";
-import { input, sessionId, tempFile } from "../test/fixtures.ts";
+import { input, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
 import {
   held,
@@ -178,7 +178,7 @@ describe("Sessions.send", () => {
   );
 
   it.effect(
-    "to a session whose run an earlier layer left open writes the input and starts no run",
+    "to a session whose run an earlier layer left open writes the input and starts no second run, so the resumed run answers it",
     () =>
       Effect.gen(function* () {
         const database = yield* tempFile;
@@ -186,28 +186,33 @@ describe("Sessions.send", () => {
           yield* Sessions.create({ id: s1, cwd: "/work/S1" });
           yield* Sessions.send(s1, input("N1", "Is the printer back?"));
         }).pipe(Effect.provide(probe({ database, plugins: held })));
-        const s2 = sessionId("S2");
+        const asked = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
         const provider = yield* scripted();
-        yield* provider.answer(reply(text("Yes.")), reply(text("Yes.")));
-        const { left, other } = yield* Effect.gen(function* () {
+        yield* provider.answer(
+          Deferred.succeed(asked, undefined).pipe(
+            Effect.andThen(Deferred.await(release)),
+            Effect.as(reply(text("Yes."))),
+          ),
+          reply(text("The scanner too.")),
+        );
+        const entries = yield* Effect.gen(function* () {
+          yield* Deferred.await(asked);
           yield* Sessions.send(s1, input("N2", "And the scanner?"));
-          yield* Sessions.create({ id: s2, cwd: "/work/S2" });
-          yield* Sessions.send(s2, input("M1", "Is the scanner back?"));
-          const other = yield* transcriptOnce(s2, settled);
-          return { left: yield* Transcript.read(s1), other };
+          yield* Deferred.succeed(release, undefined);
+          return yield* transcriptOnce(s1, settled);
         }).pipe(Effect.provide(probe({ database, plugins: [provider.plugin, models()] })));
-        expect(linesOf(left)).toStrictEqual([
+        expect(linesOf(entries)).toStrictEqual([
           "input Is the printer back?",
           "run-start",
+          "resume",
           "input And the scanner?",
-        ]);
-        expect(linesOf(other)).toStrictEqual([
-          "input Is the scanner back?",
-          "run-start",
           "Reply Yes.",
           "run-end Done",
+          "run-start",
+          "Reply The scanner too.",
+          "run-end Done",
         ]);
-        expect(provider.received.map((context) => context.session.id)).toStrictEqual([s2]);
       }),
   );
 
@@ -236,7 +241,7 @@ describe("Sessions.send", () => {
       Effect.gen(function* () {
         let returned = false;
         for (let steps = 0; !returned; steps++) {
-          const { layer } = yield* conversation([reply(text("Yes."))]);
+          const { layer, provider } = yield* conversation([reply(text("Yes."))]);
           const stepping = Layer.provide(layer, Layer.succeed(Scheduler.MaxOpsBeforeYield, 1));
           const entries = yield* Effect.gen(function* () {
             yield* Sessions.create({ id: s1, cwd: "/work/S1" });
@@ -248,13 +253,14 @@ describe("Sessions.send", () => {
             returned = Exit.isSuccess(yield* Fiber.await(sending));
             yield* Sessions.send(s1, input("N1", "Is the printer back?"));
             return yield* transcriptOnce(s1, settled);
-          }).pipe(Effect.provide(stepping));
+          }).pipe(Effect.provide(stepping), Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
           expect(linesOf(entries)).toStrictEqual([
             "input Is the printer back?",
             "run-start",
             "Reply Yes.",
             "run-end Done",
           ]);
+          expect(provider.received).toHaveLength(1);
         }
       }),
   );

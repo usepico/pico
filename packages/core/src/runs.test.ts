@@ -7,16 +7,9 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import {
-  Action,
-  Actions,
-  Hooks,
-  Plugin,
-  type ProviderResult,
-  Sessions,
-  Transcript,
-} from "@pico/plugin-api";
+import { Action, Actions, Hooks, Plugin, type ProviderResult, Sessions } from "@pico/plugin-api";
 import { conversation, errors, firstRun, s1, tools } from "../test/conversation.ts";
+import { transcriptIn } from "../test/file.ts";
 import { input, sessionId, tempFile, withMillis } from "../test/fixtures.ts";
 import { type CallView, Seen, seen } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
@@ -224,7 +217,7 @@ describe("the end of a run", () => {
             "Reply Yes.",
           ]);
           expect(logs).toStrictEqual([
-            "the run could not end, so it stays open in pico.db and this session starts no run until recovery",
+            "the run could not end, so it stays open in pico.db until an interrupt closes it or recovery resumes it",
           ]);
         }),
       ),
@@ -334,7 +327,7 @@ const shutdown = (
       yield* Sessions.send(s1, input("N1", "Print a test page."));
     }).pipe(Effect.provideContext(context));
     yield* Deferred.await(closed);
-    return linesOf(yield* Transcript.read(s1).pipe(Effect.provide(probe({ database }))));
+    return linesOf(transcriptIn(database, s1));
   });
 
 describe("closing the core layer", () => {

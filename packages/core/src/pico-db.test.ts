@@ -91,6 +91,7 @@ describe("pico.db", () => {
           Effect.gen(function* () {
             yield* Sessions.create({ id: s1, cwd: "/work/S1" });
             yield* Sessions.send(s1, input("N1", "Hi"));
+            yield* Sessions.interrupt(s1);
             return yield* Transcript.read(s1);
           }),
         );
@@ -108,6 +109,12 @@ describe("pico.db", () => {
               name: "entries",
               tbl_name: "entries",
               sql: "CREATE TABLE entries ( seq INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, kind TEXT NOT NULL, data TEXT NOT NULL, created_at INTEGER NOT NULL ) STRICT",
+            },
+            {
+              type: "index",
+              name: "entries_run_marks",
+              tbl_name: "entries",
+              sql: "CREATE INDEX entries_run_marks ON entries (session_id, seq) WHERE kind IN ('run-start', 'run-end')",
             },
             {
               type: "index",

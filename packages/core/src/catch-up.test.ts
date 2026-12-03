@@ -281,3 +281,71 @@ describe("a session evicted", () => {
       }),
   );
 });
+
+const interruptedCatchUp = (evictEachCall: boolean) =>
+  Effect.gen(function* () {
+    const provider = yield* scripted();
+    const counted = counting();
+    const stalled = yield* Deferred.make<void>();
+    const Stalling = Plugin.api("test/stalling", {});
+    const stalling = Plugin.define(Stalling, {
+      setup: () =>
+        Hooks.context({
+          init: (context) => Effect.succeed(context),
+          entry: (context, entry) =>
+            Effect.gen(function* () {
+              if (entry.kind !== "input" || entry.data.text !== "And the scanner?") return context;
+              if (yield* Deferred.succeed(stalled, undefined)) return yield* Effect.never;
+              return context;
+            }),
+        }),
+    });
+    const answer = (result: ProviderResult) =>
+      Effect.as(evictEachCall ? Sessions.evict([s1]) : Effect.void, result);
+    yield* provider.answer(answer(reply(text("Yes."))), answer(reply(text("Both are back."))));
+    const entries = yield* Effect.gen(function* () {
+      yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+      yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+      yield* transcriptOnce(s1, runEnds(1));
+      yield* Sessions.send(s1, input("N2", "And the scanner?"));
+      yield* Deferred.await(stalled);
+      yield* Sessions.interrupt(s1);
+      yield* Sessions.send(s1, input("N3", "Thanks."));
+      return yield* transcriptOnce(s1, runEnds(3));
+    }).pipe(
+      Effect.provide(probe({ plugins: [provider.plugin, models(), stalling, counted.plugin] })),
+    );
+    return { entries, received: provider.received, counted };
+  });
+
+describe("a catch-up interrupted while its hooks run", () => {
+  it.effect(
+    "applies that batch again at the next model call, giving the Context a fresh load gives",
+    () =>
+      Effect.gen(function* () {
+        const cached = yield* interruptedCatchUp(false);
+        const fresh = yield* interruptedCatchUp(true);
+        expect(linesOf(cached.entries)).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "Reply Yes.",
+          "run-end Done",
+          "input And the scanner?",
+          "run-start",
+          "run-end Interrupted",
+          "input Thanks.",
+          "run-start",
+          "Reply Both are back.",
+          "run-end Done",
+        ]);
+        const [, , , runEnd, n2] = cached.entries;
+        expect(cached.counted.entries.filter((seq) => seq === n2?.seq)).toHaveLength(2);
+        expect(cached.counted.entries.filter((seq) => seq === runEnd?.seq)).toHaveLength(2);
+        expect(cached.counted.inits).toStrictEqual([s1]);
+        expect(cached.received[1]).toStrictEqual(fresh.received[1]);
+        expect(cached.received[1]?.messages.map((message) => message.seq)).toStrictEqual(
+          [0, 2, 4, 7].map((at) => cached.entries[at]?.seq),
+        );
+      }),
+  );
+});

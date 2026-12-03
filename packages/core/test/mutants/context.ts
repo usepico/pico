@@ -192,8 +192,8 @@ export default [
   {
     id: "an Error is not a stall",
     file: "packages/core/src/core-apply.ts",
-    find: "return Effect.succeed({ ...built, lastSeq, stalls: built.stalls + 1 });",
-    replace: "return Effect.succeed({ ...built, lastSeq });",
+    find: 'if (result._tag === "Error")\n        return Effect.succeed({ ...built, lastSeq, stalls: built.stalls + 1 });',
+    replace: 'if (result._tag === "Error")\n        return Effect.succeed({ ...built, lastSeq });',
     catcher: { test: retry, title: "ends the run Failed at the fifth Error" },
   },
   {

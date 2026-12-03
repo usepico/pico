@@ -289,8 +289,8 @@ export default [
   {
     id: "read in descending seq order",
     file: "packages/core/src/store.ts",
-    find: "        ORDER BY seq\n        ${options?.limit",
-    replace: "        ORDER BY seq DESC\n        ${options?.limit",
+    find: "      ORDER BY seq\n      ${options?.limit",
+    replace: "      ORDER BY seq DESC\n      ${options?.limit",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "read returns the entries after a seq",
@@ -299,8 +299,8 @@ export default [
   {
     id: "read without ORDER BY",
     file: "packages/core/src/store.ts",
-    find: "        ORDER BY seq\n        ${options?.limit",
-    replace: "        ${options?.limit",
+    find: "      ORDER BY seq\n      ${options?.limit",
+    replace: "      ${options?.limit",
     catcher: {
       test: "packages/core/src/pico-db.test.ts",
       title: "another index of the file orders entries otherwise",

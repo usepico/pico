@@ -92,21 +92,13 @@ export default [
   {
     id: "a returned call's result is written interruptibly",
     file: "packages/core/src/runs.ts",
-    find: `            yield* Effect.uninterruptibleMask((restore) =>
-              restore(callByName(state, { session, part, by }, context.actions)).pipe(`,
-    replace: `            yield* ((restore: <A>(effect: A) => A) =>
-              restore(callByName(state, { session, part, by }, context.actions)).pipe(`,
+    find: "      Effect.uninterruptibleMask((restore) =>\n        restore(callByName(",
+    replace: "      ((restore: <A>(effect: A) => A) =>\n        restore(callByName(",
     also: [
       {
-        find: `                    outcome,
-                  }),
-                ),
-              ),
-            );`,
-        replace: `                    outcome,
-                  }),
-                ),
-              ))((effect) => effect);`,
+        find: "                outcome,\n              }),\n            ),\n          ),\n        ),\n      );",
+        replace:
+          "                outcome,\n              }),\n            ),\n          ),\n        ))((effect) => effect);",
       },
     ],
     catcher: { test: runs, title: "while a returned call's result is written still writes it" },
@@ -114,15 +106,15 @@ export default [
   {
     id: "end leaves unanswered calls without a result",
     file: "packages/core/src/runs.ts",
-    find: "        for (const call of unansweredCalls(yield* store.read(session, { after: runStart })))",
-    replace: "        for (const call of [])",
+    find: "        for (const part of unansweredCalls(tail))",
+    replace: "        for (const part of [] as ReadonlyArray<CallPart>)",
     catcher: { test: runs, title: "ends through end" },
   },
   {
     id: "end starts no run for a waiting input",
     file: "packages/core/src/runs.ts",
-    find: "            if (hasWaitingInput(runStart, yield* store.runMarks(session, runStart)))",
-    replace: "            if (false)",
+    find: "          if (!hasWaitingInput(run.runStart, yield* store.runMarks(run.session, run.runStart)))\n",
+    replace: "          if (true)\n",
     catcher: {
       test: sessionsSend,
       title: "starts the next run for an input that arrives while a run ends",
@@ -131,10 +123,8 @@ export default [
   {
     id: "an error inside the loop leaves the run without a run-end",
     file: "packages/core/src/runs.ts",
-    find: `            Effect.catchCause((cause) =>
-              Effect.logError("the run stopped on an error", cause)`,
-    replace: `            Effect.tapCause((cause) =>
-              Effect.logError("the run stopped on an error", cause)`,
+    find: "          Effect.catchCauseIf(\n            (cause) => !closedOnly(cause),",
+    replace: "          Effect.tapCauseIf(\n            (cause) => !closedOnly(cause),",
     catcher: { test: runs, title: "ends Failed when the provider's result does not encode" },
   },
   {
@@ -147,15 +137,15 @@ export default [
   {
     id: "a duplicate input starts a run",
     file: "packages/core/src/runs.ts",
-    find: "if (sent.duplicate || (yield* store.hasOpenRun(session)))",
-    replace: "if (yield* store.hasOpenRun(session))",
+    find: "if (sent.duplicate || (yield* store.openRun(session)) !== undefined) return sent.seq;",
+    replace: "if ((yield* store.openRun(session)) !== undefined) return sent.seq;",
     catcher: { test: sessionsSend, title: "returns its first seq and starts no run" },
   },
   {
     id: "send ignores the open run in pico.db",
     file: "packages/core/src/runs.ts",
-    find: "if (sent.duplicate || (yield* store.hasOpenRun(session)))",
-    replace: "if (sent.duplicate)",
+    find: "if (sent.duplicate || (yield* store.openRun(session)) !== undefined) return sent.seq;",
+    replace: "if (sent.duplicate) return sent.seq;",
     catcher: { test: sessionsSend, title: "whose run an earlier layer left open" },
   },
   {
@@ -182,8 +172,8 @@ export default [
   {
     id: "the waiting-input check reads the first model-result's seen",
     file: "packages/core/src/store.ts",
-    find: "kind = 'model-result'\n          ORDER BY seq DESC LIMIT 1\n",
-    replace: "kind = 'model-result'\n          ORDER BY seq LIMIT 1\n",
+    find: "seq > ${after} AND kind = 'model-result'\n          ORDER BY seq DESC LIMIT 1\n",
+    replace: "seq > ${after} AND kind = 'model-result'\n          ORDER BY seq LIMIT 1\n",
     catcher: { test: conversion, title: "starts no second run" },
   },
   {
@@ -200,22 +190,24 @@ export default [
   {
     id: "end writes its run-end apart from the next run-start",
     file: "packages/core/src/runs.ts",
-    find: "        return yield* store.transaction(\n",
-    replace: "        return yield* Effect.suspend(() =>\n",
+    find: "      guarded(\n        run,\n        Effect.gen(function* () {\n          yield* close(run, runEnd);",
+    replace:
+      "      Effect.andThen(\n        guarded(run, close(run, runEnd)),\n        Effect.gen(function* () {",
     catcher: { test: runs, title: "commits its run-end with the next run's run-start" },
   },
   {
     id: "end reads the waiting input before its transaction",
     file: "packages/core/src/runs.ts",
-    find: `        return yield* store.transaction(
-          Effect.gen(function* () {
-            yield* store.append(session, "run-end", runEnd);
-            if (hasWaitingInput(runStart, yield* store.runMarks(session, runStart)))`,
-    replace: `        const waiting = hasWaitingInput(runStart, yield* store.runMarks(session, runStart));
-        return yield* store.transaction(
-          Effect.gen(function* () {
-            yield* store.append(session, "run-end", runEnd);
-            if (waiting)`,
+    find: "      guarded(\n        run,\n        Effect.gen(function* () {\n          yield* close(run, runEnd);\n          if (!hasWaitingInput(run.runStart, yield* store.runMarks(run.session, run.runStart)))",
+    replace:
+      "      Effect.flatMap(store.runMarks(run.session, run.runStart), (marks) => guarded(\n        run,\n        Effect.gen(function* () {\n          yield* close(run, runEnd);\n          if (!hasWaitingInput(run.runStart, marks))",
+    also: [
+      {
+        find: "          yield* startRun({ session: run.session, runStart: next.seq });\n        }),\n      );",
+        replace:
+          "          yield* startRun({ session: run.session, runStart: next.seq });\n        }),\n      ));",
+      },
+    ],
     catcher: {
       test: sessionsSend,
       title: "starts the next run for an input that arrives while a run ends",
@@ -224,36 +216,29 @@ export default [
   {
     id: "send reads the open run before its transaction",
     file: "packages/core/src/runs.ts",
-    find: `          const { seq, runStart } = yield* store.transaction(
-            Effect.gen(function* () {
-              const sent = yield* store.send(session, input);
-              if (sent.duplicate || (yield* store.hasOpenRun(session)))`,
-    replace: `          const open = yield* store.hasOpenRun(session);
-          const { seq, runStart } = yield* store.transaction(
-            Effect.gen(function* () {
-              const sent = yield* store.send(session, input);
-              if (sent.duplicate || open)`,
+    find: "      store.transaction(\n        Effect.gen(function* () {\n          const sent = yield* store.send(session, input);\n          if (sent.duplicate || (yield* store.openRun(session)) !== undefined) return sent.seq;",
+    replace:
+      "      Effect.flatMap(store.openRun(session), (open) => store.transaction(\n        Effect.gen(function* () {\n          const sent = yield* store.send(session, input);\n          if (sent.duplicate || open !== undefined) return sent.seq;",
+    also: [
+      {
+        find: "          return sent.seq;\n        }),\n      );",
+        replace: "          return sent.seq;\n        }),\n      ));",
+      },
+    ],
     catcher: { test: sessionsSend, title: "wakes one run for two inputs sent at once" },
   },
   {
     id: "a run fiber keeps its sender's services",
     file: "packages/core/src/runs.ts",
-    find: "Effect.updateContext<void, never, never, never>(runsOf(session, runStart), () => core),",
-    replace: "runsOf(session, runStart),",
+    find: "        (effect) => Effect.updateContext<void, never, never, never>(effect, () => core),\n",
+    replace: "",
     catcher: { test: runs, title: "starts a call chain of its own" },
-  },
-  {
-    id: "end fills the calls of the first Reply",
-    file: "packages/core/src/run-entries.ts",
-    find: "  const at = entries.findLastIndex(",
-    replace: "  const at = entries.findIndex(",
-    catcher: { test: runs, title: "ends through end" },
   },
   {
     id: "end fills answered calls again",
     file: "packages/core/src/run-entries.ts",
-    find: "    .filter((call) => !answered.has(call));",
-    replace: "    .filter(() => true);",
+    find: "  return callsOf(reply.data).filter((call) => !answered.has(call.id));",
+    replace: "  return callsOf(reply.data).filter(() => true);",
     catcher: { test: runs, title: "ends through end" },
   },
   {
@@ -448,39 +433,17 @@ export default [
     },
   },
   {
-    id: "an interrupted send can leave its input without a run",
-    file: "packages/core/src/runs.ts",
-    find: "      Effect.uninterruptible(\n        Effect.gen(function* () {\n          const { seq",
-    replace:
-      "      Effect.interruptible(\n        Effect.gen(function* () {\n          const { seq",
-    catcher: {
-      test: sessionsSend,
-      title: "interrupted at any step writes its input only with a run",
-    },
-  },
-  {
-    id: "an interrupt can land between a run-start and its run",
-    file: "packages/core/src/runs.ts",
-    find: "          if (runStart === undefined) return seq;\n",
-    replace:
-      "          if (runStart === undefined) return seq;\n          yield* Effect.interruptible(Effect.void);\n",
-    catcher: {
-      test: sessionsSend,
-      title: "interrupted at any step writes its input only with a run",
-    },
-  },
-  {
     id: "an input commits without its run-start",
     file: "packages/core/src/runs.ts",
-    find: "const { seq, runStart } = yield* store.transaction(",
-    replace: "const { seq, runStart } = yield* Effect.suspend(() =>",
+    find: "    const send = (session: SessionId, input: Input) =>\n      store.transaction(",
+    replace: "    const send = (session: SessionId, input: Input) =>\n      Effect.suspend(() =>",
     catcher: { test: sessionsSend, title: "whose run-start fails to write keeps no input" },
   },
   {
     id: "a run fiber outlives the core layer",
-    file: "packages/core/src/runs.ts",
-    find: "          yield* FiberSet.run(fibers, { startImmediately: false })(",
-    replace: "          yield* Effect.forkDetach({ startImmediately: false })(",
+    file: "packages/core/src/run-fibers.ts",
+    find: "FiberMap.run(fibers, run, effect, { startImmediately: false })",
+    replace: "Effect.forkDetach(effect, { startImmediately: false })",
     catcher: { test: runs, title: "interrupts a call still running and writes nothing for it" },
   },
 ];

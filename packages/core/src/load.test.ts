@@ -8,9 +8,7 @@ import * as Schema from "effect/Schema";
 import * as Core from "@pico/core";
 import {
   Action,
-  Actions,
   Decision,
-  Delegate,
   Hook,
   Hooks,
   Keys,
@@ -18,7 +16,6 @@ import {
   PluginData,
   type Rule,
 } from "@pico/plugin-api";
-import { settled } from "../test/plugins.ts";
 import { loadFailure, probe, statusesOf } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
@@ -223,29 +220,8 @@ describe("Core.layer", () => {
         "Hooks.run arrives with the first plugin-defined hook",
         "Hooks.on arrives with the first plugin-defined hook",
       ]);
-      expect(yield* settled(Actions.call(Delegating.actions.run, {}))).toBe(
-        "Failed: Delegate.call arrives with the Delegate PR",
-      );
-    }).pipe(Effect.provide(probe({ plugins: [delegating], requires: [Delegating] }))),
+    }).pipe(Effect.provide(probe({}))),
   );
-});
-
-const Delegating = Plugin.api("test/delegating", {
-  actions: {
-    run: Action.command({
-      description: "Call an action by name through Delegate.",
-      delegates: true,
-      input: Schema.Struct({}),
-      output: Schema.Struct({}),
-    }),
-  },
-});
-
-const delegating = Plugin.define(Delegating, {
-  setup: () =>
-    Effect.succeed({
-      run: { run: () => Effect.as(Delegate.call("echo_echo", { text: "Hi" }), {}) },
-    }),
 });
 
 const sharedRun = Action.command({

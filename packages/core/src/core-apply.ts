@@ -1,14 +1,6 @@
 import * as Effect from "effect/Effect";
-import type {
-  ActionResult,
-  CallPart,
-  Entry,
-  Message,
-  ModelResult,
-  Outcome,
-  Seq,
-} from "@pico/plugin-api";
-import type { ResultText } from "./result-text.ts";
+import type { ActionResult, CallPart, Entry, Message, ModelResult, Seq } from "@pico/plugin-api";
+import { outcomeText, type ResultText } from "./result-text.ts";
 import type { Built } from "./session-context.ts";
 
 type Reply = Extract<ModelResult, { readonly _tag: "Reply" }>;
@@ -50,13 +42,8 @@ const withResult = (
   return [...messages.slice(0, at), result, ...messages.slice(at)];
 };
 
-const textOf = (outcome: Outcome, action: Parameters<ResultText>[0], text: ResultText) =>
-  outcome._tag === "Success"
-    ? text(action, outcome.output)
-    : Effect.succeed(`${outcome.code}: ${outcome.message}`);
-
 const answered = (built: Built, seq: Seq, result: Direct, text: ResultText) =>
-  Effect.map(textOf(result.outcome, built.reply?.calls.get(result.call), text), (body) => ({
+  Effect.map(outcomeText(text, built.reply?.calls.get(result.call), result.outcome), (body) => ({
     ...built,
     lastSeq: seq,
     stalls: 0,

@@ -1018,7 +1018,10 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
 ### 谁调用，记不记录
 
 - **模型**：`Reply` 里的一个 call。core 执行后追加一条 `Direct` 结果。
-- **repl 和 `action_run`**：声明了 `delegates: true` 的 action 拿到 `Delegate`，可以按名字调用：`Delegate.call("read", { path })`，返回 `{ outcome, text }`。名字是模型写的，所以 `by` 是 `Model`，结果作为 `Nested` 追加，`parent` 是外层的调用。
+- **repl 和 `action_run`**：声明了 `delegates: true` 的 action 的 handler 拿到 `Delegate`，可以按名字调用：`Delegate.call("read", { path })`，返回 `{ outcome, text }`。名字是模型写的，所以 `by` 和 `root` 都是外层调用的 `Model`（同一个 `reply` 和 `seen`），`parent` 是外层的调用，结果作为 `Nested` 追加。规则见下面的“Delegate”。
+  - 模型选定名字的调用，不管是 tool call、`action_run` 还是代码里的调用，都用同一个名字和同一份 input，走同一次查找和同一条执行路径，被调用的 action 得到同样的结果和同样的文字。模型没有第二种调用写法要学。
+  - 名字不存在时，消息后面附上最多 3 个最接近的、提供给模型的名字，比如 `unknown action web/fetch; closest offered: web_fetch`。比较前先把 `/`、`-` 这类分隔符都当成 `_`，去掉多出来的 plugin 前缀（`pico/session_spawn` 最接近 `session_spawn`）；没有足够接近的名字时不附。名字按这个规则写成 `_` 分隔以后超过 128 个字符，也不附：这样再长的名字也不会让比较占住 daemon。
+  - `action_run` 是 action-discovery 的普通 action，声明 `delegates: true`，core 和 provider 都不认识这个名字。只转发的委托 action（例如 `action_run`）声明 `timeout: Duration.infinity`：它自己不设上限，被调用的 action 按它自己的超时结束。
 - **plugin**：`Actions.call(Job.actions.cancel, { id }, { session })`，带类型，返回 output 或者 `ActionFailed`。action 声明了 `session: true` 时，类型要求调用方给 `session`。对方 plugin 必须在 `requires` 里。不写进 transcript。
 - **客户端**：RPC 的 `call` 和 `subscribe`（第 16 节），`by` 是 `Client`。不写进 transcript。
 
@@ -1055,6 +1058,39 @@ const timeoutOf = (options, declared, input, fallback) =>
 - **声明了 `delegates: true` 的 action 不能声明 `replaySafe`。** 重放会让它里面已经执行过的子调用再执行一次。崩溃时它照常得到 `interrupted`。
 - **调用链**：plugin 自己的 `action.call` handler 不处理它自己发起的调用。plugin 之间互相调用的深度上限是 16。父调用返回以后还在跑的后台工作没有 `parent`，`root` 是发起它的 plugin。子调用活不过父调用：父调用超时或者被中断，它里面的子调用跟着结束。所以 `Delegate.call` 给的超时比父调用剩下的时间长时，以父调用为准。
 - **`render` 只返回文字。** 要给模型看图片的 action（read、web fetch、浏览器截图）用 `call.id` 调用 `image_attach`，image plugin 在 apply 这条结果时把图片放进 result 消息。
+
+### Delegate
+
+core 执行一个声明了 `delegates: true` 的 action 时，为这一次调用建一个 `Delegate`，交给它的 handler。别的 handler、hook、setup、`afterStartup` 的工作和 `Transcript.follow` 的回调都拿不到 `Delegate`：类型里没有它，运行时强行取也是找不到服务。
+
+```ts
+// the handler of repl_run (delegates: true); the model called it as c2
+const run = ({ code }) =>
+  Effect.gen(function* () {
+    const { outcome, text } = yield* Delegate.call("read", { path: "cups.log" });
+    // appended: {"_tag":"Nested","call":"c2/1","parent":"c2","action":"read","input":{"path":"cups.log"},"outcome":…}
+    // text: what the model would read for this outcome as a Direct result
+  });
+```
+
+规则：
+
+- **只在模型发起的调用里能用。** 委托 action 被 plugin、客户端或 `afterStartup` 的工作调用时（包括 plugin 在模型发起的调用里面调用它），没有那次模型请求，也就没有提供给模型的 action 和要写的 run。它的 handler 照常执行，但每次 `Delegate.call` 都得到 `invalid`（`Delegate needs a call the model made`）：不跑 `action.call`，不执行子调用，也不写 entry。
+- **执行**：
+  1. 名字是空字符串，或者 input 不是 JSON，这次调用存不进 `pico.db`：得到 `invalid`，什么也不执行，不写 entry。input 只读一次，复制成普通的 JSON 再检查，之后的执行和记录都用这份副本，所以 Proxy 或 getter 第二次读到别的值也没有影响。读的时候抛错（比如 Proxy 的 trap 抛错）也算不是 JSON。
+  2. 子调用的 id 是 `<parent>/<n>`，比如 `c2/1`。`n` 和这个调用的其他子调用（handler 用 `Actions.call` 发起的调用）共用一个计数器，所以 id 不会重复，但可能跳号：handler 先发起一次 `Actions.call`，它的第一个 `Delegate.call` 就是 `c2/2`。
+  3. 先确认 run 还开着（第 9 节）。关了就得到 `interrupted`：不跑 `action.call`，不执行，不写 entry。
+  4. 名字不存在，是 `invalid`（`unknown action …`，附上最接近的名字，见上面的“谁调用，记不记录”，候选只有能从代码里调用的 action）。不在外层那次请求的 `context.actions` 里，是 `invalid`（`… was not offered to the model`）。提供给了模型、但自己也委托的 action，是 `invalid`（`… calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`），因为模型常常把 `action_run` 包进 repl 的代码里。这几种都不跑 `action.call`。
+  5. 之后和其他调用走同一条执行路径（`action.call`、解码 input、执行一次）。超时按上面的顺序取：`Delegate.call` 的 `CallOptions`，action 自己声明的，core 的 10 分钟；同时不超过父调用剩下的时间。
+- **记录**：
+  - 得到结果的 `Delegate.call` 都写一条 `Nested`，`invalid` 和 `denied` 也写，和 `Direct` 一样。只有结果是 `interrupted` 的不写：run 已经关了（上面第 3 步），子调用被父调用切断（见下一条），或者子调用的 handler 中断了自己。
+  - `Nested` 里的 `input` 是 `Delegate.call` 开始时那份 input 的副本。之后调用方改自己的对象，或者子调用的 handler 改它解码出来的 input，记录都不变。
+  - 写入和 `Direct` 结果走同一个写库检查（第 9 节）。子调用的 output 编码完以后，到结果写进 `pico.db` 为止，这一段不可中断，关机时也会写完（第 13 节）。output 编码可以被打断：关机时 output 还在编码的子调用，按还在跑的子调用处理，跟着父调用停下，不写 `Nested`。
+  - 写入被拒绝时（run 已经被中断，或者 session 已经被删除），什么也不写，`Delegate.call` 照样返回算出的结果和文字。
+  - `Delegate.call` 写完才返回，所以 handler 等过的子调用的 `Nested` 排在父调用的 `Direct` 前面。除此之外不保证顺序，也没有代码依赖顺序。
+- **父调用结束，子调用跟着结束。** 父调用返回、超时、被中断或者关机时还在跑的子调用，以及父调用结束以后才发起的 `Delegate.call`，结果都是 `interrupted`（`… ended with its parent call …`），不写 entry。父调用的 handler 一退出就算返回，不等 core 编码它的 output、写它的 `Direct`。从外面来的结束（超时到点、`Sessions.interrupt` 或 `delete`、关机）一到，父调用就算结束，不等它的 handler 清理完，所以 handler 在另一个 fiber 里发起的 `Delegate.call` 也在这一刻停下。handler 用 `Actions.call` 发起的调用不在这一刻停下：在另一个 fiber 里发起的，会跑过父调用的清理，到 handler 退出时才结束。handler 中断自己和返回一样，等它自己的清理跑完、handler 退出才算结束，这期间跑完的子调用照常写 `Nested`。handler 清理时用 `Actions.call` 发起的调用不会被切断：它们仍是这个调用的子调用，`parent` 和 root `Model` 不变，`action.call` 照样按 root `Model` 判断。core 分不清父调用是超时还是关机，而关机时只能写已经返回的调用的结果；父调用自己的 `Direct` 结果已经记下它是怎么结束的。所以子调用实际的期限是两者中较早的那个：先到它自己的超时，等它的 handler 清理完，结果是 `timeout`，写 `Nested`；它自己的超时已经到点、但清理完之前父调用先结束，或者先到父调用的期限，结果都是 `interrupted`，不写。
+- **返回的文字**：`text` 是模型把这个结果当作 `Direct` 结果时读到的文字：成功时是 action 的 `render`，没有就是 output 的 JSON；失败时是 `code: message`。repl 可以直接打印它。
+- **并行**：一个 handler 可以同时发起几个 `Delegate.call`，比如 repl 里的 `Promise.all`。每个都有自己的子调用 id 和自己的一条 `Nested`。
 
 ## 12. CachedSession
 
@@ -1143,10 +1179,11 @@ declare const Sessions: {
 - **stop 是 plugin 的操作**：它中断 run，再调用 job plugin 和 session plugin 的 action，取消 job、停掉子 session。core 只看到中断。
 - **删除 session**：`Sessions.delete` 在一个事务里删掉这个 session、它所有子 session 和它们的 entry，在同一个事务里把它们移出 `SessionCache`，并记下这些 session 的 run 的 fiber，这一步不可中断。提交以后，它只中断记下的这些 fiber，并等它们退出。旧 run 的 run-start 已经删掉，它们之后的写入都会被拒绝。删除一提交就用同一个 id 重建的 session，载入的是自己的记录，它的 run 也不在记下的 fiber 里，所以它只有自己的记录，模型也看不到旧 session 的内容，它的 run 不会被这次删除停掉。之后对被删 session 的 `send` 失败。plugin 数据怎么处理，见第 17 节。
 - **在自己的 run 里中断或删除自己**：在 session S 的 run 里执行的调用（action、它触发的 hook、provider，以及从它们分出去的 fiber）中断 S，或删除 S 或 S 的祖先，效果和你按停止一样：库里先关掉 run，这个调用自己的结果记成 `interrupted`（删除时这些行直接删掉）。这个调用从不中断、也不等自己所在的 run 的 fiber，所以不会卡住：它照常返回，run 在下一步之前（写库、载入 Context、调用模型或执行下一个调用）发现自己已经关了，安静退出。core 靠 run 的 fiber 上一个 core 私有的引用（session 和 run-start）认出这种调用；引用跟着从 run 分出去的 fiber 走，`afterStartup` 的工作不带它。plugin 把 run 里分出的工作放进自己的 scope 时，引用也跟着走：这样的工作在同一个 run 还开着时中断自己的 session，会被当作自己中断自己，run 的 fiber 不会被中断：正在进行的那一步（一次模型调用或一个调用）会做完，run 在下一步之前停下。
+  - 经 `Delegate` 发起的子调用这样关掉自己的 run 时，它的 `Nested` 写入被拒绝，`Delegate.call` 照样把结果交给 handler。同一个 handler 之后的 `Delegate.call` 发现 run 已经关了，得到 `interrupted`，什么也不执行（第 11 节“Delegate”）。
 
 **关机**：daemon 收到 supervisor 的 SIGTERM 时，不再开始新的工作，停掉所有 fiber，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
 
-- 关机时 run 只会写一种 entry：已经返回的调用的结果。模型直接发起的调用（`Direct`）和经 `Delegate` 发起的调用（`Nested`），从 handler 返回到结果写进 `pico.db` 这一段不可中断（第 9 节的 `uninterruptibleMask`），关机等它写完；run 在库里还开着，所以写入检查让它通过。除此之外不写任何 entry：不补 `interrupted`，也不写 run-end。这和中断不同。
+- 关机时 run 只会写一种 entry：已经返回、output 也编码完的调用的结果。模型直接发起的调用（`Direct`）和经 `Delegate` 发起的调用（`Nested`），从 output 编码完到结果写进 `pico.db` 这一段不可中断（第 9 节的 `uninterruptibleMask`），关机等它写完；run 在库里还开着，所以写入检查让它通过。output 编码可以被打断：关机时 output 还在编码的调用，按还在跑的调用处理。模型直接发起的这种调用不写 `Direct`，启动后按上面的恢复处理；还在跑的子调用，包括 output 还在编码的，跟着父调用停下，不写 `Nested`。除此之外不写任何 entry：不补 `interrupted`，也不写 run-end。这和中断不同。
 - plugin 在关机时（比如在它的 finalizer 里）发的 input 照样连同 run-start 写进去，但不再开始 run，由下次启动时的恢复接上。
 - plugin 和客户端发起的调用不写进 transcript，关机时直接中断。plugin 调用方跟着一起停下，客户端得到连接错误（第 16 节）。
 - 正在进行的模型调用直接放弃，启动后重新调用。文件没变时，重建出的 Context 字节相同，5 分钟内 prompt cache 照样能命中（推测，由字节确定推出）。

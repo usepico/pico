@@ -10,7 +10,7 @@ import * as Scope from "effect/Scope";
 import type { ActionName, HandlerServices, PluginId, SetupServices } from "@pico/plugin-api";
 import { actionsFor } from "./actions.ts";
 import { callIds } from "./call-chain.ts";
-import { delegate } from "./delegate.ts";
+import { delegates } from "./delegate.ts";
 import { hooksFor } from "./hooks.ts";
 import type { Registered } from "./invoke.ts";
 import { keys } from "./keys.ts";
@@ -70,6 +70,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
       );
     const setups = yield* Effect.acquireRelease(Scope.make("sequential"), closed);
     const runs = yield* makeRuns(store, state);
+    const delegate = delegates(store, state);
     for (const plugin of order) {
       const notOn = plugin.requires.filter((id) => !on(id));
       if (Arr.isReadonlyArrayNonEmpty(notOn)) {
@@ -128,12 +129,11 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         continue;
       }
       statuses.set(plugin.id, { _tag: "On" });
-      for (const { action, handler } of exit.value)
-        registry.set(action.name, {
-          action,
-          handler,
-          services: Context.merge(services, delegate),
-        });
+      for (const bound of exit.value)
+        registry.set(
+          bound.action.name,
+          bound.delegates ? { ...bound, services, delegate } : { ...bound, services },
+        );
     }
     yield* startup.finish(on);
     yield* runs.recovery;

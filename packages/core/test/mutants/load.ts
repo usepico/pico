@@ -52,13 +52,6 @@ export default [
     catcher: { test: load, title: "as soon as its setup fails" },
   },
   {
-    id: "handlers run without Delegate",
-    file: "packages/core/src/load.ts",
-    find: "services: Context.merge(services, delegate),",
-    replace: "services,",
-    catcher: { test: load, title: "services that later PRs implement" },
-  },
-  {
     id: "every setup gets empty settings",
     file: "packages/core/src/plugin.ts",
     find: "definition.setup(settings as never)",
@@ -132,13 +125,6 @@ export default [
     file: "packages/core/src/plugin-data.ts",
     find: 'throw new Error("PluginData.dir arrives with the PR where the host chooses the data root");',
     replace: 'return ".";',
-    catcher: { test: load, title: "services that later PRs implement" },
-  },
-  {
-    id: "Delegate.call answers nothing",
-    file: "packages/core/src/delegate.ts",
-    find: 'Effect.die("Delegate.call arrives with the Delegate PR")',
-    replace: 'Effect.succeed({ outcome: { _tag: "Success", output: null }, text: "" })',
     catcher: { test: load, title: "services that later PRs implement" },
   },
 ];

@@ -1,26 +1,58 @@
 import * as Effect from "effect/Effect";
-import type { ActionSpec, Call, Caller, CallPart, Outcome, SessionId } from "@pico/plugin-api";
+import * as Result from "effect/Result";
+import type { ActionName, ActionSpec, Call, Caller, CallPart, Outcome } from "@pico/plugin-api";
 import type { ActionsState } from "./actions.ts";
 import { linked, rootLink } from "./call-chain.ts";
-import { failure, invoke } from "./invoke.ts";
+import { closestNames } from "./closest-names.ts";
+import { failure, invoke, type Registered } from "./invoke.ts";
+import type { RunRef } from "./open-run.ts";
+
+export const offeredEntry = (
+  registry: ActionsState["registry"],
+  action: ActionName,
+  offered: ReadonlyArray<ActionSpec>,
+): Result.Result<Registered, Outcome> => {
+  const entry = registry.get(action);
+  if (entry === undefined) {
+    const closest = closestNames(
+      action,
+      offered.map(({ name }) => name),
+    );
+    return Result.fail(
+      failure(
+        "invalid",
+        closest.length === 0
+          ? `unknown action ${action}`
+          : `unknown action ${action}; closest offered: ${closest.join(", ")}`,
+      ),
+    );
+  }
+  if (!offered.some((spec) => spec.name === action))
+    return Result.fail(failure("invalid", `${action} was not offered to the model`));
+  return Result.succeed(entry);
+};
 
 export const callByName = (
   state: Pick<ActionsState, "registry" | "startup">,
-  request: { readonly session: SessionId; readonly part: CallPart; readonly by: Caller },
+  request: { readonly run: RunRef; readonly part: CallPart; readonly by: Caller },
   offered: ReadonlyArray<ActionSpec>,
 ): Effect.Effect<Outcome> =>
   Effect.gen(function* () {
-    const { session, part, by } = request;
-    const entry = state.registry.get(part.action);
-    if (entry === undefined) return failure("invalid", `unknown action ${part.action}`);
-    if (!offered.some((spec) => spec.name === part.action))
-      return failure("invalid", `${part.action} was not offered to the model`);
+    const { run, part, by } = request;
+    const chosen = offeredEntry(state.registry, part.action, offered);
+    if (Result.isFailure(chosen)) return chosen.failure;
     const { actionCall } = yield* state.startup.started;
     const link = yield* rootLink(part.id, by);
-    const call: Call = { id: part.id, action: part.action, session, by, root: by };
+    const call: Call = { id: part.id, action: part.action, session: run.session, by, root: by };
     return yield* linked(
       link,
       part.action,
-      invoke(entry, actionCall, { call, link, input: part.input, options: undefined }),
+      invoke(chosen.success, actionCall, {
+        call,
+        link,
+        input: part.input,
+        options: undefined,
+        asked: { run, offered },
+      }),
     );
   });

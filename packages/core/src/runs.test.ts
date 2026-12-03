@@ -1,18 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
-import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import { Action, Actions, Hooks, Plugin, type ProviderResult, Sessions } from "@pico/plugin-api";
 import { conversation, errors, firstRun, s1, tools } from "../test/conversation.ts";
-import { transcriptIn } from "../test/file.ts";
-import { input, sessionId, tempFile, withMillis } from "../test/fixtures.ts";
+import { input, sessionId, tempFile } from "../test/fixtures.ts";
 import { type CallView, Seen, seen } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
+import { closingClock, shutdown } from "../test/shutdown.ts";
 import {
   call,
   linesOf,
@@ -339,48 +335,28 @@ const Slow = Plugin.api("test/slow", {
   },
 });
 
-const shutdown = (
-  print: (close: Effect.Effect<void>) => Effect.Effect<{ readonly pages: number }>,
-  clock: (close: Effect.Effect<void>, real: Clock.Clock) => Clock.Clock = (_, real) => real,
-) =>
-  Effect.gen(function* () {
-    const database = yield* tempFile;
-    const provider = yield* scripted();
-    yield* provider.answer(reply(call("c1", "slow_print", {})), reply(text("Printed.")));
-    const scope = yield* Scope.make();
-    const closed = yield* Deferred.make<void>();
-    const close = Effect.asVoid(
-      Effect.forkDetach(
-        Scope.close(scope, Exit.void).pipe(Effect.andThen(Deferred.succeed(closed, undefined))),
-        { startImmediately: true },
-      ),
-    );
-    const slow = Plugin.define(Slow, {
-      setup: () => Effect.succeed({ print: { run: () => print(close) } }),
-    });
-    const real = yield* Clock.Clock;
-    const context = yield* Layer.buildWithScope(
-      probe({ database, plugins: [provider.plugin, models(), slow] }),
-      scope,
-    ).pipe(Effect.provideService(Clock.Clock, clock(close, real)));
-    yield* Effect.gen(function* () {
-      yield* Sessions.create({ id: s1, cwd: "/work/S1" });
-      yield* Sessions.send(s1, input("N1", "Print a test page."));
-    }).pipe(Effect.provideContext(context));
-    yield* Deferred.await(closed);
-    return linesOf(transcriptIn(database, s1));
-  });
+const slow = (print: Effect.Effect<{ readonly pages: number }>) =>
+  Plugin.define(Slow, { setup: () => Effect.succeed({ print: { run: () => print } }) });
+
+const printing = {
+  answers: [reply(call("c1", "slow_print", {})), reply(text("Printed."))],
+};
 
 describe("closing the core layer", () => {
   it.effect("interrupts a call still running and writes nothing for it", () =>
     Effect.gen(function* () {
       const stopped = yield* Deferred.make<void>();
       expect(
-        yield* shutdown((close) =>
-          Effect.andThen(close, Effect.never).pipe(
-            Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
-          ),
-        ),
+        yield* shutdown({
+          ...printing,
+          plugins: (close) => [
+            slow(
+              Effect.andThen(close, Effect.never).pipe(
+                Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+              ),
+            ),
+          ],
+        }),
       ).toStrictEqual(["input Print a test page.", "run-start", "Reply c1:slow_print"]);
       expect(yield* Deferred.isDone(stopped)).toBe(true);
     }),
@@ -389,24 +365,23 @@ describe("closing the core layer", () => {
   it.effect("while a returned call's result is written still writes it, and nothing after it", () =>
     Effect.gen(function* () {
       let returned = false;
-      const tripwire = (close: Effect.Effect<void>, real: Clock.Clock): Clock.Clock =>
-        withMillis(
-          real,
-          Effect.suspend(() => {
-            if (!returned) return real.currentTimeMillis;
-            returned = false;
-            return Effect.andThen(close, real.currentTimeMillis);
-          }),
-        );
       expect(
-        yield* shutdown(
-          () =>
-            Effect.sync(() => {
-              returned = true;
-              return { pages: 1 };
-            }),
-          tripwire,
-        ),
+        yield* shutdown({
+          ...printing,
+          plugins: () => [
+            slow(
+              Effect.sync(() => {
+                returned = true;
+                return { pages: 1 };
+              }),
+            ),
+          ],
+          clock: closingClock(() => {
+            const tripped = returned;
+            returned = false;
+            return tripped;
+          }),
+        }),
       ).toStrictEqual([
         "input Print a test page.",
         "run-start",

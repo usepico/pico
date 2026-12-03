@@ -1,27 +1,27 @@
 import * as Cause from "effect/Cause";
-import type * as Context from "effect/Context";
+import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import type {
-  AnyAction,
-  Call,
-  CallOptions,
+import {
+  type ActionSpec,
+  type Call,
+  type CallOptions,
   Delegate,
-  HandlerServices,
-  Outcome,
+  type HandlerServices,
+  type Outcome,
 } from "@pico/plugin-api";
 import { decide, type Registration } from "./action-call.ts";
-import { CallChain, type Link } from "./call-chain.ts";
+import { CallChain, type Link, timeLimited } from "./call-chain.ts";
+import type { RunRef } from "./open-run.ts";
 import { withOwnServices } from "./own-services.ts";
-import type { ActionHandler } from "./plugin.ts";
+import type { Bound } from "./plugin.ts";
 
-export interface Registered {
-  readonly action: AnyAction;
-  readonly handler: ActionHandler;
-  readonly services: Context.Context<HandlerServices | Delegate>;
+export interface Asked {
+  readonly run: RunRef;
+  readonly offered: ReadonlyArray<ActionSpec>;
 }
 
 export interface Request {
@@ -29,7 +29,15 @@ export interface Request {
   readonly link: Link;
   readonly input: Schema.Json;
   readonly options: CallOptions | undefined;
+  readonly asked?: Asked;
 }
+
+export type Registered = { readonly services: Context.Context<HandlerServices> } & (
+  | Extract<Bound, { readonly delegates: false }>
+  | (Extract<Bound, { readonly delegates: true }> & {
+      readonly delegate: (outer: Request) => Delegate["Service"];
+    })
+);
 
 export type Code = Extract<Outcome, { readonly _tag: "Failure" }>["code"];
 
@@ -47,12 +55,20 @@ const logged = (call: Call, entry: Registered, cause: unknown, message: string) 
     Effect.as(failure("failed", message)),
   );
 
+const running = (entry: Registered, request: Request, input: unknown) =>
+  entry.delegates
+    ? entry.handler
+        .run(input, request.call)
+        .pipe(withOwnServices(Context.add(entry.services, Delegate, entry.delegate(request))))
+    : entry.handler.run(input, request.call).pipe(withOwnServices(entry.services));
+
 const execute = (
   entry: Registered,
   handlers: ReadonlyArray<Registration>,
-  { call, link, input, options }: Request,
-): Effect.Effect<Outcome> =>
-  Effect.gen(function* () {
+  request: Request,
+): Effect.Effect<Outcome> => {
+  const { call, link, input, options } = request;
+  return Effect.gen(function* () {
     const { action, handler } = entry;
     const decision = yield* decide(handlers, call, action, input);
     if (decision._tag === "Block") return failure("denied", decision.message);
@@ -63,9 +79,7 @@ const execute = (
       return failure("invalid", `${call.action} rejects its input: ${decoded.failure.message}`);
     const timeout =
       options?.timeout ?? action.timeout ?? handler.timeout?.(decoded.success) ?? actionTimeout;
-    const output = yield* handler
-      .run(decoded.success, call)
-      .pipe(withOwnServices(entry.services), Effect.timeoutOption(timeout));
+    const output = yield* running(entry, request, decoded.success).pipe(timeLimited(link, timeout));
     if (Option.isNone(output))
       return failure(
         "timeout",
@@ -89,6 +103,7 @@ const execute = (
     }),
     Effect.provideService(CallChain, link),
   );
+};
 
 export const invoke = (
   entry: Registered,

@@ -69,7 +69,7 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
       Effect.andThen(
         open(run),
         Effect.uninterruptibleMask((restore) =>
-          restore(callByName(state, { session: run.session, part, by }, offered)).pipe(
+          restore(callByName(state, { run, part, by }, offered)).pipe(
             Effect.flatMap((outcome) =>
               guarded(
                 run,

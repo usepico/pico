@@ -11,6 +11,7 @@ import {
   Hooks,
   type ModelError,
   type ModelRef,
+  type Outcome,
   Plugin,
   type Provider,
   type ProviderResult,
@@ -93,6 +94,11 @@ export const reply = (...content: ReadonlyArray<Text | CallPart>): ProviderResul
 
 export const error = (failure: ModelError): ProviderResult => ({ _tag: "Error", error: failure });
 
+const jsonText = Schema.encodeSync(Schema.fromJsonString(Schema.Json));
+
+const outcomeLine = (outcome: Outcome): string =>
+  outcome._tag === "Success" ? jsonText(outcome.output) : `${outcome.code}: ${outcome.message}`;
+
 const lineOf = (entry: Entry): string => {
   switch (entry.kind) {
     case "input":
@@ -102,9 +108,9 @@ const lineOf = (entry: Entry): string => {
         ? `Error ${entry.data.error._tag}`
         : `Reply ${entry.data.content.map((part) => (part.type === "call" ? `${part.id}:${part.action}` : part.text)).join(" ")}`;
     case "action-result":
-      return entry.data.outcome._tag === "Success"
-        ? `result ${entry.data.call} ${Schema.encodeSync(Schema.fromJsonString(Schema.Json))(entry.data.outcome.output)}`
-        : `result ${entry.data.call} ${entry.data.outcome.code}: ${entry.data.outcome.message}`;
+      return entry.data._tag === "Direct"
+        ? `result ${entry.data.call} ${outcomeLine(entry.data.outcome)}`
+        : `nested ${entry.data.call} of ${entry.data.parent} ${entry.data.action} ${jsonText(entry.data.input)} => ${outcomeLine(entry.data.outcome)}`;
     case "run-end":
       return entry.data._tag === "Failed"
         ? `run-end Failed: ${entry.data.error}`

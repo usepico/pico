@@ -30,25 +30,26 @@ export interface Enabled {
   readonly settings: unknown;
 }
 
-export interface ActionHandler {
-  readonly run: (
-    input: unknown,
-    call: Call,
-  ) => Effect.Effect<unknown, ActionFailed, HandlerServices | Delegate>;
+export interface ActionHandler<R = HandlerServices> {
+  readonly run: (input: unknown, call: Call) => Effect.Effect<unknown, ActionFailed, R>;
   readonly render?: (output: unknown) => string;
   readonly timeout?: (input: unknown) => Duration.Duration;
 }
+
+export type Bound =
+  | { readonly action: AnyAction; readonly delegates: false; readonly handler: ActionHandler }
+  | {
+      readonly action: AnyAction;
+      readonly delegates: true;
+      readonly handler: ActionHandler<HandlerServices | Delegate>;
+    };
 
 export interface Plugin {
   readonly id: PluginId;
   readonly actions: ReadonlyArray<AnyAction>;
   readonly requires: ReadonlyArray<PluginId>;
   readonly declared: ReadonlySet<PluginId>;
-  readonly setup: Effect.Effect<
-    ReadonlyArray<{ readonly action: AnyAction; readonly handler: ActionHandler }>,
-    unknown,
-    SetupServices | Scope.Scope
-  >;
+  readonly setup: Effect.Effect<ReadonlyArray<Bound>, unknown, SetupServices | Scope.Scope>;
 }
 
 export const enter = ({ definition, settings }: Enabled): Plugin => {
@@ -60,14 +61,20 @@ export const enter = ({ definition, settings }: Enabled): Plugin => {
     requires,
     declared: new Set([id, ...requires, ...definition.optional.map((dependency) => dependency.id)]),
     // The host decoded settings with this plugin's own schema, and Plugin.define typed setup's
-    // result as one handler per action key.
+    // result as one handler per action key, which needs Delegate only when its action delegates.
     setup: Effect.map(
       Effect.suspend(() => definition.setup(settings as never)),
       (handlers) =>
-        Object.entries(actions).map(([key, action]) => ({
-          action,
-          handler: (handlers as Readonly<Record<string, unknown>>)[key] as ActionHandler,
-        })),
+        Object.entries(actions).map(([key, action]): Bound => {
+          const handler = (handlers as Readonly<Record<string, unknown>>)[key];
+          return action.delegates
+            ? {
+                action,
+                delegates: true,
+                handler: handler as ActionHandler<HandlerServices | Delegate>,
+              }
+            : { action, delegates: false, handler: handler as ActionHandler };
+        }),
     ),
   };
 };

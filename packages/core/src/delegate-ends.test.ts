@@ -143,6 +143,79 @@ describe("a delegated call's time", () => {
     }),
   );
 
+  it.effect("under a parent declared with no time limit is bounded only by its own timeout", () =>
+    Effect.gen(function* () {
+      const running = yield* Deferred.make<void>();
+      const Forward = Plugin.api("test/forward", {
+        actions: {
+          run: Action.command({
+            description: "Call one action by name and hand back what the model would read.",
+            expose: "eager",
+            delegates: true,
+            timeout: Duration.infinity,
+            input: Schema.Struct({ action: Schema.String }),
+            output: Schema.Struct({ text: Schema.String }),
+          }),
+        },
+      });
+      const forward = Plugin.define(Forward, {
+        setup: () =>
+          Effect.succeed({
+            run: {
+              run: ({ action }) =>
+                Effect.map(Delegate.call(action, {}), ({ text: body }) => ({ text: body })),
+            },
+          }),
+      });
+      const Long = Plugin.api("test/long", {
+        actions: {
+          wait: Action.command({
+            description: "Wait 20 minutes.",
+            expose: "eager",
+            timeout: Duration.minutes(30),
+            input: Schema.Struct({}),
+            output: Schema.Struct({}),
+          }),
+        },
+      });
+      const long = Plugin.define(Long, {
+        setup: () =>
+          Effect.succeed({
+            wait: {
+              run: () =>
+                Deferred.succeed(running, undefined).pipe(
+                  Effect.andThen(Effect.sleep(Duration.minutes(20))),
+                  Effect.as({}),
+                ),
+            },
+          }),
+      });
+      const loaded = yield* plugins(
+        [reply(call("c1", "forward_run", { action: "long_wait" })), reply(text("Done."))],
+        [forward, long],
+      );
+      const lines = yield* Effect.gen(function* () {
+        yield* started;
+        yield* Deferred.await(running);
+        yield* TestClock.adjust("10 minutes");
+        const atTen = linesOf(yield* Transcript.read(s1));
+        yield* TestClock.adjust("10 minutes");
+        return { atTen, done: linesOf(yield* transcriptOnce(s1, runEnds(1))) };
+      }).pipe(Effect.provide(probe({ plugins: loaded })));
+      const asked = ["input Print a test page.", "run-start", "Reply c1:forward_run"];
+      expect(lines).toStrictEqual({
+        atTen: asked,
+        done: [
+          ...asked,
+          "nested c1/1 of c1 long_wait {} => {}",
+          'result c1 {"text":"{}"}',
+          "Reply Done.",
+          "run-end Done",
+        ],
+      });
+    }),
+  );
+
   it.effect(
     "ends with its parent when the parent's timeout ends first, interrupting it and writing no row",
     () =>

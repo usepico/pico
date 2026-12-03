@@ -11,6 +11,7 @@ const parentReturns = "ends when its parent returns";
 const ownTimeout = "is its own timeout when that ends first";
 const fromInside = "from inside its own call still hands back its outcome";
 const parentEnds = "in a fiber of its own ends at its parent's";
+const unlimited = "under a parent declared with no time limit is bounded only by its own timeout";
 const kept = "records the input it was given, though the caller and the action change";
 const parity = "packages/core/src/named-call.test.ts";
 const sameText = "gives the same outcome and text from code as a tool call";
@@ -147,6 +148,13 @@ export default [
     find: ".pipe(timeLimited(link, timeout));",
     replace: ".pipe(Effect.timeoutOption(timeout));",
     catcher: { test: ends, title: `${parentEnds} timeout` },
+  },
+  {
+    id: "a call declared with no time limit gets the default timeout",
+    file: "packages/core/src/invoke.ts",
+    find: ".pipe(timeLimited(link, timeout));",
+    replace: ".pipe(timeLimited(link, Duration.isFinite(timeout) ? timeout : actionTimeout));",
+    catcher: { test: ends, title: unlimited },
   },
   {
     id: "a delegated call cut off by its parent writes a row",

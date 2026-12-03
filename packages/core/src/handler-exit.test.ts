@@ -8,7 +8,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as TestClock from "effect/testing/TestClock";
 import { Action, Delegate, Hooks, Plugin, Sessions, Transcript } from "@pico/plugin-api";
 import { s1 } from "../test/conversation.ts";
-import { leaver, session } from "../test/delegated.ts";
+import { leaver, noting, session } from "../test/delegated.ts";
 import { input } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
 import { type Answer, script } from "../test/script.ts";
@@ -262,30 +262,6 @@ describe("a delegated call in a fiber of its own", () => {
   );
 });
 
-const noting = (encoding: Effect.Effect<void>) => {
-  const Note = Schema.String.pipe(
-    Schema.decodeTo(
-      Schema.String,
-      SchemaTransformation.transformEffect({
-        decode: (note) => Effect.succeed(note),
-        encode: (note) => Effect.as(encoding, note),
-      }),
-    ),
-  );
-  const Notes = Plugin.api("test/notes", {
-    actions: {
-      print: Action.command({
-        description: "Print a test page and say how it went.",
-        expose: "eager",
-        output: Schema.Struct({ note: Note }),
-      }),
-    },
-  });
-  return Plugin.define(Notes, {
-    setup: () => Effect.succeed({ print: { run: () => Effect.succeed({ note: "printed" }) } }),
-  });
-};
-
 const Timed = Plugin.api("test/timed", {
   actions: {
     print: Action.command({
@@ -378,6 +354,64 @@ describe("closing the core layer as a call ends", () => {
         'result c1 {"note":"printed"}',
       ]);
     }),
+  );
+
+  it.effect(
+    "writes the result of a call whose output encoding opens an interruptible region as the close begins",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* shutdown({
+            answers: [reply(call("c1", "notes_print", {})), reply(text("Done."))],
+            plugins: (close) => [noting(Effect.interruptible(Effect.andThen(close, settle)))],
+          }),
+        ).toStrictEqual([
+          "input Print a test page.",
+          "run-start",
+          "Reply c1:notes_print",
+          'result c1 {"note":"printed"}',
+        ]);
+      }),
+  );
+
+  it.effect(
+    "writes the result of a call whose handler returned while a fiber it forked cleans up",
+    () =>
+      Effect.gen(function* () {
+        const Forks = Plugin.api("test/forks", {
+          actions: {
+            print: Action.command({
+              description: "Print a test page and leave a fiber watching the printer.",
+              expose: "eager",
+              output: Schema.Struct({}),
+            }),
+          },
+        });
+        const forks = (close: Effect.Effect<void>) =>
+          Plugin.define(Forks, {
+            setup: () =>
+              Effect.succeed({
+                print: {
+                  run: () =>
+                    Effect.forkChild(
+                      Effect.onInterrupt(Effect.never, () => Effect.andThen(close, settle)),
+                      { startImmediately: true },
+                    ).pipe(Effect.as({})),
+                },
+              }),
+          });
+        expect(
+          yield* shutdown({
+            answers: [reply(call("c1", "forks_print", {})), reply(text("Done."))],
+            plugins: (close) => [forks(close)],
+          }),
+        ).toStrictEqual([
+          "input Print a test page.",
+          "run-start",
+          "Reply c1:forks_print",
+          "result c1 {}",
+        ]);
+      }),
   );
 
   it.effect(

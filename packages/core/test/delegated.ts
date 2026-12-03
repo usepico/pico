@@ -2,6 +2,7 @@ import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Action, Delegate, type Entry, Plugin } from "@pico/plugin-api";
 import type { probe } from "./probe.ts";
 import type { Answer as Delegated } from "./script.ts";
@@ -53,3 +54,27 @@ export const leaver = (
         },
       }),
   });
+
+export const noting = (encoding: Effect.Effect<void>) => {
+  const Note = Schema.String.pipe(
+    Schema.decodeTo(
+      Schema.String,
+      SchemaTransformation.transformEffect({
+        decode: (note) => Effect.succeed(note),
+        encode: (note) => Effect.as(encoding, note),
+      }),
+    ),
+  );
+  const Notes = Plugin.api("test/notes", {
+    actions: {
+      print: Action.command({
+        description: "Print a test page and say how it went.",
+        expose: "eager",
+        output: Schema.Struct({ note: Note }),
+      }),
+    },
+  });
+  return Plugin.define(Notes, {
+    setup: () => Effect.succeed({ print: { run: () => Effect.succeed({ note: "printed" }) } }),
+  });
+};

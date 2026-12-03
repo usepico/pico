@@ -323,7 +323,7 @@ describe("the core's conversion", () => {
           [n1, assistant, ...answered],
           [n1, assistant, ...answered, final, user(seqOf(second, "input And now?"), "And now?")],
         ]);
-        expect(warnings).toStrictEqual(Array(3).fill("the render of notes_count threw"));
+        expect(warnings).toStrictEqual(["the render of notes_count threw"]);
       }).pipe(Effect.provide(Logger.layer([collector])));
     },
   );

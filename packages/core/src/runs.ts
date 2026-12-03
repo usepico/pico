@@ -13,9 +13,12 @@ import { retryOf } from "./retry.ts";
 import { hasWaitingInput, unansweredCalls } from "./run-entries.ts";
 import type { Input } from "./rows.ts";
 import { contextBuilder } from "./session-context.ts";
+import { sessionCache } from "./session-cache.ts";
 import type { Store } from "./store.ts";
 
 const failed = (error: string): RunEnd => ({ _tag: "Failed", error });
+
+const ended = (error: string) => ({ _tag: "Ended", runEnd: failed(error) }) as const;
 
 const hasModel = (context: Context): context is Context & { readonly model: ModelRef } =>
   context.model !== undefined;
@@ -29,7 +32,6 @@ const changed = (sent: Context, applied: Context): boolean =>
 export const runs = (store: Store["Service"], state: Pick<ActionsState, "registry" | "startup">) =>
   Effect.gen(function* () {
     const core = yield* Effect.context<never>();
-    const fibers = yield* FiberSet.make<void>();
     const prepared = yield* Effect.cached(
       Effect.map(state.startup.started, (started) => ({
         providers: started.providers,
@@ -41,35 +43,45 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
         ),
       })),
     );
+    const cache = yield* sessionCache(
+      store,
+      Effect.map(prepared, ({ builder }) => builder),
+    );
+    const fibers = yield* FiberSet.make<void>();
 
     const run = (session: SessionId) =>
       Effect.gen(function* () {
-        const { builder, providers } = yield* prepared;
+        const { providers } = yield* prepared;
         while (true) {
-          const sent = yield* builder.load(session);
-          const { context } = sent;
-          if (!hasModel(context)) return failed("no model selected");
-          const provider = providers.get(context.model.provider);
-          if (provider === undefined)
-            return failed(`no provider named ${context.model.provider} is registered`);
-          const result = yield* callProvider(provider, context);
-          const entry = yield* store.append(session, "model-result", {
-            ...result,
-            model: context.model,
-            seen: sent.lastSeq,
-          });
-          const arrived = (yield* store.read(session, { after: sent.lastSeq })).filter(
-            ({ seq }) => seq < entry.seq,
+          const step = yield* cache.use(session, ({ built: sent, through }) =>
+            Effect.gen(function* () {
+              const { context } = sent;
+              if (!hasModel(context)) return ended("no model selected");
+              const provider = providers.get(context.model.provider);
+              if (provider === undefined)
+                return ended(`no provider named ${context.model.provider} is registered`);
+              const result = yield* callProvider(provider, context);
+              const entry = yield* store.append(session, "model-result", {
+                ...result,
+                model: context.model,
+                seen: sent.lastSeq,
+              });
+              const { before, applied } = yield* through(entry.seq);
+              return {
+                _tag: "Called",
+                sent,
+                entry,
+                changed: changed(before.context, applied.context),
+                stalls: applied.stalls,
+              } as const;
+            }),
           );
-          const before = yield* Effect.reduce(arrived, () => sent, builder.apply);
-          const applied = yield* builder.apply(before, entry);
+          if (step._tag === "Ended") return step.runEnd;
+          const { sent, entry } = step;
+          const { context } = sent;
           const reply = entry.data;
           if (reply._tag === "Error") {
-            const retry = retryOf(
-              reply.error,
-              changed(before.context, applied.context),
-              applied.stalls,
-            );
+            const retry = retryOf(reply.error, step.changed, step.stalls);
             if (retry._tag === "Stop") return failed(retry.error);
             if (retry._tag === "After") yield* Effect.sleep(retry.delay);
             continue;
@@ -159,7 +171,7 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
         }),
       );
 
-    return { send };
+    return { send, cached: cache.cached, evict: cache.evict };
   });
 
 export type Runs = Effect.Success<ReturnType<typeof runs>>;

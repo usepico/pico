@@ -12,8 +12,13 @@ export default [
   {
     id: "Sessions.delete does nothing",
     file: "packages/core/src/sessions.ts",
-    find: "delete: (session) => Effect.orDie(store.deleteSession(session)),",
-    replace: "delete: () => Effect.void,",
+    find: `      delete: (session) =>
+        Effect.orDie(
+          Effect.uninterruptible(
+            Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),
+          ),
+        ),`,
+    replace: "      delete: () => Effect.void,",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "a created session exists",

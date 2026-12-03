@@ -392,14 +392,15 @@ flowchart TD
   R --> I[各 plugin context.init]
   I --> F[逐条 apply]
   F --> C[(Context)]
-  O -->|是| C
-  N[追加 entry] --> W[写 pico.db]
-  W --> E[按 seq 补 apply]
-  E --> C
+  O -->|是| E[读出 lastSeq 之后的 entry]
+  E --> A[按 seq 补 apply]
+  A --> C
+  N[追加 entry] --> W[只写 pico.db]
+  W -.->|下次取出时读到| E
 ```
 
 - **载入**：从 `pico.db` 读出这个 session 的全部 entry。先建一个空的 Context：`session` 来自 `sessions` 表，`actions` 是注册表里 `expose` 不是 `never` 的全部 action，按名字排序。然后按 hook 顺序跑每个 plugin 的 `context.init`，再按 seq 顺序对每条 entry 做一次 apply，记下最后 apply 的 seq（`lastSeq`）。
-- **追加**：只写进 `pico.db`，然后通知这个 CachedSession。CachedSession 按 seq 从 `pico.db` 读出 `lastSeq` 之后的 entry，逐条 apply。所以 apply 的顺序一定是提交的顺序；载入期间提交的 entry，载入结束后也会补上。追加的调用方可以等到自己那一条 apply 完再返回。
+- **追加**：只写进 `pico.db`。循环下一次取出这个 CachedSession 时，按 seq 从 `pico.db` 读出 `lastSeq` 之后的 entry，逐条 apply，然后才调用模型。所以 apply 的顺序一定是提交的顺序；载入期间提交的 entry，下一次取出时也会补上。持有 session 的那次模型调用，在释放前也这样补 apply 到它自己写的 model-result，用来判断 `changed`（第 9 节）。
 - **apply**：core 先把这条 entry 转换成消息，然后按 hook 顺序跑每个 plugin 的 `context.entry`。每个 plugin 拿到前一个 plugin 改完的 Context。
 
 ```ts
@@ -1058,7 +1059,8 @@ const timeoutOf = (options, declared, input, fallback) =>
 // core private: SessionCache is an RcMap<SessionId, CachedSession>
 interface CachedSession {
   context: Context;
-  lastSeq: Seq; // newest entry applied; after a commit, entries above it are read from pico.db and applied in order
+  lastSeq: Seq; // newest entry applied; at each acquire, entries above it are read from pico.db and applied in order
+  lastUsed: number; // Clock millis at the last release, or when its load started
   stalls: number; // resume and Error entries since the last progress
 }
 ```
@@ -1086,6 +1088,7 @@ declare const Sessions: {
 - **CachedSession 放在 `SessionCache` 里**，它是一个 `RcMap`。里面的东西都能从 `pico.db` 和 plugin 的库重新算出来，丢掉不会丢数据。
 - **只在模型调用期间持有。** 从调用模型到追加它的结果，core 持有这个 session，然后释放。空闲计时从释放时开始，所以它就是“距上一次模型调用的时间”。
 - **空闲 5 分钟后逐出。** 5 分钟是 core 里的常数，不做成 config。它和实测的 cache 时长一致：距上次调用不到 5 分钟，cache 命中率是 99.8%；5 到 10 分钟只有 4.9%（实测，Copilot）。
+- **`cached` 里的 `lastUsed`** 是这个 session 最后一次释放时 `Clock` 的毫秒时间戳，正在持有的 session 报上一次释放的时间，从没释放过的（包括正在载入的）报开始载入的时间；`cached` 读它时不取出 session，所以列出不会延长空闲计时。
 - **逐出以后，下次用到时重新载入**，读到最新的文件。这时 provider 的 cache 通常也已经冷了。
 - **daemon 重启时内存清空**，相当于全部逐出。一个 daemon 进程里的 plugin 不变（第 15 节），所以 CachedSession 不用记下载入时用了哪些 hook。
 - **plugin 可以逐出指定的 session**，比如换了模型、写了压缩摘要，或者想让 session 马上读到刚改的 `AGENTS.md`。
@@ -1102,7 +1105,7 @@ declare const Sessions: {
 
 - 一个 session 同一时间只有一个 run。什么时候开始和结束 run，见第 9 节。
 - hook 不能等待一个 run 结束，否则会死锁。想开始新的工作，就在 hook 之外调用 `Sessions.send`。
-- 对一个 CachedSession 的追加，由它按 seq 从 `pico.db` 补 apply（第 8 节）。
+- 追加只写 `pico.db`；循环下一次取出这个 CachedSession 时，按 seq 补 apply（第 8 节）。
 
 **崩溃和重启后的恢复**：持久的只有 `pico.db` 和 plugin 的库，内存里的都可以重建。重启走同一条路（见下面的“关机”）。S1 的 seq 1013 到 1015 就是一次恢复：
 
@@ -1129,7 +1132,7 @@ declare const Sessions: {
 - `Sessions.interrupt` 先中断 run 的 fiber，并等它退出。只有 run 的 fiber 会写模型结果和 action 结果，所以它退出以后不会再有晚到的结果。然后走第 9 节的 `end`：给最后一条 `Reply` 里没有结果的调用补 `interrupted`，追加 `run-end` `Interrupted`。
 - action 里分出去的工作随这次调用一起结束。要活得比调用更久，就做成 job。
 - **stop 是 plugin 的操作**：它中断 run，再调用 job plugin 和 session plugin 的 action，取消 job、停掉子 session。core 只看到中断。
-- **删除 session**：`Sessions.delete` 先中断这个 session 和它所有子 session 的 run，再在一个事务里删掉它们的行和 entry。之后对它们的 `send` 失败。plugin 数据怎么处理，见第 17 节。
+- **删除 session**：`Sessions.delete` 先中断这个 session 和它所有子 session 的 run，再在一个事务里删掉它们的行和 entry，并把它们移出 `SessionCache`。之后对它们的 `send` 失败。plugin 数据怎么处理，见第 17 节。
 
 **关机**：daemon 收到 supervisor 的 SIGTERM 时，不再开始新的工作，停掉所有 fiber，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
 

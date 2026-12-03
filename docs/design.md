@@ -540,7 +540,7 @@ type ProviderResult = Omit<ModelResult, "model" | "seen">; // Reply | Error; the
 
 - **唤醒**：唤醒 session 的唯一方式是追加一条 input。session 没有 run 在跑时，core 追加 run-start，开始一个 run。
 - **一个 session 同一时间只有一个 run。** 有没有 run 在跑，看 `pico.db` 里这个 session 最后一条 run-start 或 run-end 是哪一种（`entries_run_marks` 索引），内存里不另记。写 input、没有 run 在跑时写 run-start，这两件事在一个 `pico.db` 写事务里做；`end` 在另一个写事务里做（见上）。SQLite 同一时间只有一个写事务，所以两个同时到达的 input 只会开始一个 run，run 结束的那一刻到达的 input 也不会被漏掉。这两个事务只包住几次读写库，不包住 apply 和模型调用。上一个进程留下没结束的 run 时，`send` 只写 input，由启动时的恢复接上（第 13 节）。
-- **run 写库前确认自己还开着。** run 写的每一条 entry（model-result、模型发起的调用的 action-result、补的 `interrupted`、`resume`、run-end，以及 `end` 写的下一条 run-start），都在写它的那个事务里先确认：这个 session 最后一条 run-start 或 run-end，就是这个 run 的 run-start。确认不通过就什么也不写，这个 run 的 fiber 安静退出，不写 run-end。中断和删除靠这一条：它们先在库里关掉 run，之后到的写入都会被拒绝（第 13 节）。
+- **run 写库前确认自己还开着。** run 写的每一条 entry（model-result、模型发起的调用的 action-result、补的 `interrupted`、`resume`、run-end，以及 `end` 写的下一条 run-start），都在写它的那个事务里先确认：这个 session 最后一条 run-start 或 run-end，就是这个 run 的 run-start。确认不通过就什么也不写，这个 run 的 fiber 安静退出，不写 run-end。每次调用模型、每次执行一个调用之前，run 也这样确认一次，所以关掉的 run 不会再开始下一步：不再调用模型，也不再执行还没开始的调用。中断和删除靠这一条：它们先在库里关掉 run，之后到的写入都会被拒绝，之后的步骤也不会开始（第 13 节）。
 - **run 中途到达的 input**，进入下一次模型调用的 Context。它不打断正在跑的调用，也不跳过这次回复里还没执行的调用。这条 input 可能是补充、纠正，也可能是一件要一起做的新事，由模型判断。要停下正在做的事，用中断。
   - 模型要等手头的调用结束，才看到这条 input。要跑很久的工作交给 job，模型就能很快回来看新消息。
 - **等着的 input**：seq 比最后一条 run-start 大、也比这条 run-start 之后最后一条 model-result 的 `seen` 大（没有这样的 model-result 就不看这一条）、后面没有 `Interrupted` run-end 的 input，就是还没有模型看到、也没有被中断取消的 input。run-start 之前到达的 input，都算被这个 run 收下了，不管它有没有调用过模型。所以一个在调用模型前就失败的 run（比如没有模型），不会因为同一条 input 一直重开。run 以 `Done` 或 `Failed` 结束时还有等着的 input，core 马上开始下一个 run。比如最后一次模型调用进行中你又发了一条消息。被中断的 run 不再处理中断前到达的 input。
@@ -1109,6 +1109,7 @@ declare const Sessions: {
 - 一个 session 同一时间只有一个 run。什么时候开始和结束 run，见第 9 节。
 - hook 不能等待一个 run 结束，否则会死锁。想开始新的工作，就在 hook 之外调用 `Sessions.send`。
 - 追加只写 `pico.db`；循环下一次取出这个 CachedSession 时，按 seq 补 apply（第 8 节）。
+- 被关掉的 run 的 fiber 还没退出时（比如它的 hook 还在跑），它和下一个 run 用同一份 CachedSession。补 apply 的结果只有比缓存里的新（`lastSeq` 更大）才替换它，所以晚结束的旧 run 不会让缓存倒退，之后的模型调用也不会把已经 apply 过的 entry 再交给 hook 一遍。
 
 **崩溃和重启后的恢复**：持久的只有 `pico.db` 和 plugin 的库，内存里的都可以重建。重启走同一条路（见下面的“关机”）。S1 的 seq 1013 到 1015 就是一次恢复：
 
@@ -1120,7 +1121,7 @@ declare const Sessions: {
 ```
 
 1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。setup 只做五件事：打开自己的数据并恢复状态，注册 hook（guard 在这里注册规则），用 `Providers.register` 注册 provider，用 `Lifecycle.afterStartup` 登记启动后才跑的工作，返回 handler。setup 不能调用 action，也不能发 input：它拿不到 `Actions` 和 `Sessions`，类型和运行时都是这样。需要调用 action 的后台工作，用 `Lifecycle.afterStartup` 登记，所有 setup 都返回以后才开始。释放资源用 Scope 的 finalizer，关机时按 setup 的反序执行，依赖别人的 plugin 先关。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
-2. 所有 setup 返回以后，core 找出最后一条 run-start 之后没有 run-end 的 session，按第 3 到 5 步接着跑。各 session 同时恢复，互不等待，也和 `afterStartup` 的工作同时进行。不会有“没有 run 在跑、但有等着的 input”的 session：`send` 把 input 和 run-start 写在同一个事务里，`end` 在写 run-end 的同一个事务里检查等着的 input，中断又取消了它之前到达的 input（第 9 节）。所以崩溃只会留下没结束的 run，不会留下没人接的 input。
+2. 所有 setup 返回以后，core 在一个事务里找出最后一条 run-start 之后没有 run-end 的 session，按第 3 到 5 步接着跑。找的时候别的事务都提交不了，被接上的 run 也要等它找完才能写库，所以只会接上上一个进程留下的 run，不会接上恢复期间刚开始的 run（比如被接上的调用给一个还没找到的 session 发了 input）。各 session 同时恢复，互不等待，也和 `afterStartup` 的工作同时进行。不会有“没有 run 在跑、但有等着的 input”的 session：`send` 把 input 和 run-start 写在同一个事务里，`end` 在写 run-end 的同一个事务里检查等着的 input，中断又取消了它之前到达的 input（第 9 节）。所以崩溃只会留下没结束的 run，不会留下没人接的 input。
 3. 对每个这样的 session，先追加一条 `resume`。这条 `resume` 也算进停滞计数（第 9 节）；计数到 5，就结束这个 run（`Failed`）。结束时和其他结束一样，先给没有结果的调用补 `interrupted`（第 9 节的 `end`）。
 4. 最后一条 `Reply` 里还有没有结果的调用时，逐个给它们一条结果，全部有了结果才调用模型。调用是串行执行的，所以只有第一个可能已经开始：
    - 它是 query，或者是声明了 `replaySafe` 的 command：重新执行。能不能重放，按启动时注册表里的声明判断；plugin 升级恰好改了这个声明时，按新的声明处理。
@@ -1137,11 +1138,11 @@ declare const Sessions: {
   - run 的 fiber 被中断以后，它的写入都会被拒绝（第 9 节），所以晚到的模型结果和 action 结果都不会写进去，那个调用记成 `interrupted`。不理会中断的 action 可能和下一个 run 短暂重叠。
   - 中断一提交就落盘：之后崩溃，恢复也不会把这个 run 接着跑下去。
   - 没有 run 在跑时，中断什么也不做。库里开着、但已经没有 fiber 的 run（比如 `end` 写库失败留下的），中断照样能关掉，不用重启。
-  - run 的 fiber 在打开这个 run 的那个事务里登记，所以之后提交的中断或删除一定能找到它。
+  - run 的 fiber 在打开这个 run 的那个事务里登记，所以之后提交的中断或删除一定能找到它。这个事务回滚时（比如 `send` 被中断），登记的 fiber 在调用模型之前发现库里没有它的 run-start，安静退出；之后的 `send` 重用同一个 seq 时，新 run 的登记会中断它。
 - action 里分出去的工作随这次调用一起结束。要活得比调用更久，就做成 job。
 - **stop 是 plugin 的操作**：它中断 run，再调用 job plugin 和 session plugin 的 action，取消 job、停掉子 session。core 只看到中断。
-- **删除 session**：`Sessions.delete` 在一个事务里删掉这个 session、它所有子 session 和它们的 entry，并把它们移出 `SessionCache`，这一步不可中断。之后它才中断这些 session 的 run 的 fiber，并等它们退出。旧 run 的 run-start 已经删掉，它们之后的写入都会被拒绝，所以删除后马上用同一个 id 重建的 session 里只有它自己的记录。之后对被删 session 的 `send` 失败。plugin 数据怎么处理，见第 17 节。
-- **在自己的 run 里中断或删除自己**：在 session S 的 run 里执行的调用（action、它触发的 hook、provider，以及从它们分出去的 fiber）中断 S，或删除 S 或 S 的祖先，效果和你按停止一样：库里先关掉 run，这个调用自己的结果记成 `interrupted`（删除时这些行直接删掉）。这个调用从不中断、也不等自己所在的 run 的 fiber，所以不会卡住：它照常返回，run 在下一次写库时被拒绝，安静退出。core 靠 run 的 fiber 上一个 core 私有的引用（session 和 run-start）认出这种调用；引用跟着从 run 分出去的 fiber 走，`afterStartup` 的工作不带它。plugin 把 run 里分出的工作放进自己的 scope 时，引用也跟着走：这样的工作在同一个 run 还开着时中断自己的 session，会被当作自己中断自己，run 的 fiber 不会被中断，要到下一次写库才停。
+- **删除 session**：`Sessions.delete` 在一个事务里删掉这个 session、它所有子 session 和它们的 entry，在同一个事务里把它们移出 `SessionCache`，并记下这些 session 的 run 的 fiber，这一步不可中断。提交以后，它只中断记下的这些 fiber，并等它们退出。旧 run 的 run-start 已经删掉，它们之后的写入都会被拒绝。删除一提交就用同一个 id 重建的 session，载入的是自己的记录，它的 run 也不在记下的 fiber 里，所以它只有自己的记录，模型也看不到旧 session 的内容，它的 run 不会被这次删除停掉。之后对被删 session 的 `send` 失败。plugin 数据怎么处理，见第 17 节。
+- **在自己的 run 里中断或删除自己**：在 session S 的 run 里执行的调用（action、它触发的 hook、provider，以及从它们分出去的 fiber）中断 S，或删除 S 或 S 的祖先，效果和你按停止一样：库里先关掉 run，这个调用自己的结果记成 `interrupted`（删除时这些行直接删掉）。这个调用从不中断、也不等自己所在的 run 的 fiber，所以不会卡住：它照常返回，run 在下一步之前（写库、调用模型或执行下一个调用）发现自己已经关了，安静退出。core 靠 run 的 fiber 上一个 core 私有的引用（session 和 run-start）认出这种调用；引用跟着从 run 分出去的 fiber 走，`afterStartup` 的工作不带它。plugin 把 run 里分出的工作放进自己的 scope 时，引用也跟着走：这样的工作在同一个 run 还开着时中断自己的 session，会被当作自己中断自己，run 的 fiber 不会被中断：正在进行的那一步（一次模型调用或一个调用）会做完，run 在下一步之前停下。
 
 **关机**：daemon 收到 supervisor 的 SIGTERM 时，不再开始新的工作，停掉所有 fiber，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
 

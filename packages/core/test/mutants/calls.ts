@@ -358,8 +358,14 @@ export default [
   {
     id: "a call never ends for its children",
     file: "packages/core/src/call-chain.ts",
-    find: "  return Effect.ensuring(\n    bounded,\n    Effect.andThen(\n      Deferred.succeed(link.cutOff, undefined),\n      Deferred.succeed(link.returned, undefined),\n    ),\n  );",
+    find: "  return Effect.ensuring(bounded, Deferred.succeed(link.returned, undefined));",
     replace: "  return bounded;",
+    also: [
+      {
+        find: "          Effect.ensuring(\n            Effect.andThen(\n              Deferred.succeed(link.cutOff, undefined),\n              Deferred.succeed(link.returned, undefined),\n            ),\n          ),\n",
+        replace: "",
+      },
+    ],
     catcher: { test: actions, title: "background work that outlived its parent" },
   },
   {

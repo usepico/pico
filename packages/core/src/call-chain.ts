@@ -97,13 +97,7 @@ export const linked = (
           } satisfies Outcome),
           admitted,
         );
-  return Effect.ensuring(
-    bounded,
-    Effect.andThen(
-      Deferred.succeed(link.cutOff, undefined),
-      Deferred.succeed(link.returned, undefined),
-    ),
-  );
+  return Effect.ensuring(bounded, Deferred.succeed(link.returned, undefined));
 };
 
 // Effect runs a handler's finalizers before those around it, so the handler gets its own fiber.
@@ -119,6 +113,12 @@ export const timeLimited =
         return restore(Effect.timeoutOption(Fiber.join(fiber), timeout)).pipe(
           Effect.onInterrupt(() => end),
           Effect.tap((output) => (Option.isNone(output) ? end : Effect.void)),
+          Effect.ensuring(
+            Effect.andThen(
+              Deferred.succeed(link.cutOff, undefined),
+              Deferred.succeed(link.returned, undefined),
+            ),
+          ),
         );
       }),
     );

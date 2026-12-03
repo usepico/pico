@@ -1,14 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Database } from "bun:sqlite";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { Action, Actions, Hooks, Plugin, Sessions, Transcript } from "@pico/plugin-api";
-import { conversation, firstRun, s1 } from "../test/conversation.ts";
+import { conversation, errors, firstRun, s1, tools } from "../test/conversation.ts";
 import { input, sessionId, tempFile, withMillis } from "../test/fixtures.ts";
 import { type CallView, Seen, seen } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
@@ -79,29 +79,34 @@ describe("a run woken from inside a call", () => {
   );
 });
 
-const errors = <A, E, R>(body: (logs: ReadonlyArray<string>) => Effect.Effect<A, E, R>) => {
-  const logs: string[] = [];
-  const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
-    if (logLevel === "Error") logs.push(String(Array.isArray(message) ? message[0] : message));
-  });
-  return Effect.provide(body(logs), Logger.layer([collector]));
-};
-
 describe("a run that stops on an error inside the loop", () => {
   it.effect(
     "ends through end: every unanswered call of the last Reply gets interrupted, then run-end Failed",
     () =>
       errors((logs) =>
         Effect.gen(function* () {
-          const { layer } = yield* conversation([
+          const database = yield* tempFile;
+          const provider = yield* scripted();
+          yield* provider.answer(
             reply(call("c1", "tools_whoami", {})),
             reply(
               call("c2", "tools_whoami", {}),
-              call("c3", "tools_gauge", {}),
+              call("c3", "tools_whoami", {}),
               call("c4", "tools_whoami", {}),
             ),
-          ]);
-          const entries = yield* firstRun.pipe(Effect.provide(layer));
+          );
+          const entries = yield* Effect.gen(function* () {
+            const raw = new Database(database);
+            raw.run(`
+              CREATE TRIGGER no_c3 BEFORE INSERT ON entries
+              WHEN NEW.kind = 'action-result'
+                AND json_extract(NEW.data, '$.call') = 'c3'
+                AND json_extract(NEW.data, '$.outcome._tag') = 'Success'
+              BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END
+            `);
+            raw.close();
+            return yield* firstRun;
+          }).pipe(Effect.provide(probe({ database, plugins: [provider.plugin, models(), tools] })));
           const lines = linesOf(entries);
           expect(lines.slice(0, 3)).toStrictEqual([
             "input Is the printer back?",
@@ -109,7 +114,7 @@ describe("a run that stops on an error inside the loop", () => {
             "Reply c1:tools_whoami",
           ]);
           expect(lines[3]).toMatch(/^result c1 \{"id":"c1"/u);
-          expect(lines[4]).toBe("Reply c2:tools_whoami c3:tools_gauge c4:tools_whoami");
+          expect(lines[4]).toBe("Reply c2:tools_whoami c3:tools_whoami c4:tools_whoami");
           expect(lines[5]).toMatch(/^result c2 \{"id":"c2"/u);
           expect(lines.slice(6, 8)).toStrictEqual([
             "result c3 interrupted: the run ended before this call's result was written",

@@ -72,6 +72,8 @@ const execute = (
         `${call.action} ran longer than ${Duration.format(timeout)}; it may or may not have taken effect`,
       );
     const encoded = yield* Schema.encodeUnknownEffect(action.output)(output.value);
+    if (!Schema.is(Schema.Json)(encoded))
+      return yield* logged(call, entry, encoded, `${call.action} returned output that is not JSON`);
     return { _tag: "Success", output: encoded } satisfies Outcome;
   }).pipe(
     Effect.catchTags({

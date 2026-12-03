@@ -1,5 +1,6 @@
 const actions = "packages/core/src/actions.test.ts";
 const outcomes = "packages/core/src/outcomes.test.ts";
+const replyCalls = "packages/core/src/reply-calls.test.ts";
 const view = "gives each handler its call";
 const depth = "runs a chain of 16 nested calls";
 const sameName = "never runs another plugin's action of the same name";
@@ -325,6 +326,20 @@ export default [
     find: "const encoded = yield* Schema.encodeUnknownEffect(action.output)(output.value);",
     replace: "const encoded = output.value as Schema.Json;",
     catcher: { test: outcomes, title: "returns output its schema rejects" },
+  },
+  {
+    id: "output that is not JSON counts as a success",
+    file: "packages/core/src/invoke.ts",
+    find: "    if (!Schema.is(Schema.Json)(encoded))\n",
+    replace: "    if (false)\n",
+    catcher: { test: replyCalls, title: "whose output is not JSON gets failed" },
+  },
+  {
+    id: "output that is not JSON fails without a log",
+    file: "packages/core/src/invoke.ts",
+    find: "return yield* logged(call, entry, encoded, `${call.action} returned output that is not JSON`);",
+    replace: 'return failure("failed", `${call.action} returned output that is not JSON`);',
+    catcher: { test: replyCalls, title: "whose output is not JSON gets failed" },
   },
   {
     id: "a handler runs with its caller's services",

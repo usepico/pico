@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import { Action, Plugin, Sessions } from "@pico/plugin-api";
 import { input, sessionId } from "./fixtures.ts";
@@ -66,3 +67,11 @@ export const firstRun = Effect.gen(function* () {
   yield* Sessions.send(s1, input("N1", "Is the printer back?"));
   return yield* transcriptOnce(s1, runEnds(1));
 });
+
+export const errors = <A, E, R>(body: (logs: ReadonlyArray<string>) => Effect.Effect<A, E, R>) => {
+  const logs: string[] = [];
+  const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
+    if (logLevel === "Error") logs.push(String(Array.isArray(message) ? message[0] : message));
+  });
+  return Effect.provide(body(logs), Logger.layer([collector]));
+};

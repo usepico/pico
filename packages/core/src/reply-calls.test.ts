@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Action, Decision, Hooks, Plugin } from "@pico/plugin-api";
-import { conversation, firstRun, s1, tools } from "../test/conversation.ts";
+import { conversation, errors, firstRun, s1, tools } from "../test/conversation.ts";
 import { Echo, echo, handlers } from "../test/plugins.ts";
 import { call, linesOf, reply, text } from "../test/scripted.ts";
 
@@ -96,6 +96,27 @@ describe("a call in a Reply", () => {
         "run-end Done",
       ]);
     }),
+  );
+
+  it.effect("whose output is not JSON gets failed, logged, and the next call runs", () =>
+    errors((logs) =>
+      Effect.gen(function* () {
+        const { layer } = yield* conversation([
+          reply(call("c1", "tools_gauge", {}), call("c2", "tools_whoami", {})),
+          reply(text("The gauge reads nothing.")),
+        ]);
+        const lines = linesOf(yield* firstRun.pipe(Effect.provide(layer)));
+        expect(lines.slice(0, 4)).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "Reply c1:tools_gauge c2:tools_whoami",
+          "result c1 failed: tools_gauge returned output that is not JSON",
+        ]);
+        expect(lines[4]).toMatch(/^result c2 \{"id":"c2"/u);
+        expect(lines.slice(5)).toStrictEqual(["Reply The gauge reads nothing.", "run-end Done"]);
+        expect(logs).toStrictEqual(["tools_gauge failed"]);
+      }),
+    ),
   );
 });
 

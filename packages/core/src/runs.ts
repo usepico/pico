@@ -132,7 +132,7 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logError(
-            "the run could not end, so this session starts no run until pico restarts",
+            "the run could not end, so it stays open in pico.db and this session starts no run until recovery",
             cause,
           ),
         ),

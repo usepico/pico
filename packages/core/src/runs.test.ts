@@ -194,7 +194,7 @@ describe("the end of a run", () => {
             "Reply Yes.",
           ]);
           expect(logs).toStrictEqual([
-            "the run could not end, so this session starts no run until pico restarts",
+            "the run could not end, so it stays open in pico.db and this session starts no run until recovery",
           ]);
         }),
       ),

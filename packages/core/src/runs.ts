@@ -13,7 +13,6 @@ import { retryOf } from "./retry.ts";
 import { hasWaitingInput, unansweredCalls } from "./run-entries.ts";
 import type { Input } from "./rows.ts";
 import { contextBuilder } from "./session-context.ts";
-import { sessionLocks } from "./session-locks.ts";
 import type { Store } from "./store.ts";
 
 const failed = (error: string): RunEnd => ({ _tag: "Failed", error });
@@ -31,8 +30,6 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
   Effect.gen(function* () {
     const core = yield* Effect.context<never>();
     const fibers = yield* FiberSet.make<void>();
-    const locked = sessionLocks();
-    const running = new Set<SessionId>();
     const prepared = yield* Effect.cached(
       Effect.map(state.startup.started, (started) => ({
         providers: started.providers,
@@ -103,13 +100,11 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
             call,
             outcome: failure("interrupted", "the run ended before this call's result was written"),
           });
-        return yield* locked(
-          session,
+        return yield* store.transaction(
           Effect.gen(function* () {
             yield* store.append(session, "run-end", runEnd);
             if (hasWaitingInput(runStart, yield* store.read(session, { after: runStart })))
               return (yield* store.append(session, "run-start", {})).seq;
-            running.delete(session);
             return undefined;
           }),
         );
@@ -145,30 +140,23 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
       );
 
     const send = (session: SessionId, input: Input) =>
-      locked(
-        session,
-        Effect.uninterruptible(
-          Effect.gen(function* () {
-            const { seq, runStart } = yield* store.transaction(
-              Effect.gen(function* () {
-                const sent = yield* store.send(session, input);
-                if (sent.duplicate || running.has(session))
-                  return { seq: sent.seq, runStart: undefined };
-                const runStart = yield* store.append(session, "run-start", {});
-                return { seq: sent.seq, runStart: runStart.seq };
-              }),
-            );
-            if (runStart === undefined) return seq;
-            running.add(session);
-            yield* FiberSet.run(fibers, { startImmediately: false })(
-              Effect.updateContext<void, never, never, never>(
-                runsOf(session, runStart),
-                () => core,
-              ),
-            );
-            return seq;
-          }),
-        ),
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const { seq, runStart } = yield* store.transaction(
+            Effect.gen(function* () {
+              const sent = yield* store.send(session, input);
+              if (sent.duplicate || (yield* store.hasOpenRun(session)))
+                return { seq: sent.seq, runStart: undefined };
+              const runStart = yield* store.append(session, "run-start", {});
+              return { seq: sent.seq, runStart: runStart.seq };
+            }),
+          );
+          if (runStart === undefined) return seq;
+          yield* FiberSet.run(fibers, { startImmediately: false })(
+            Effect.updateContext<void, never, never, never>(runsOf(session, runStart), () => core),
+          );
+          return seq;
+        }),
       );
 
     return { send };

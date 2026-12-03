@@ -261,7 +261,6 @@ describe("pico.db", () => {
           expect(yield* Transcript.read(s1)).toStrictEqual([
             { seq: 0, session: s1, at: t0, kind: "run-start", data: {} },
             inputEntry(sent, s1, 0, "N1", "Hi"),
-            { seq: sent + 1, session: s1, at: 0, kind: "run-start", data: {} },
           ]);
         }),
       );

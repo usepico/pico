@@ -12,7 +12,16 @@ import { conversation, errors, firstRun, s1, tools } from "../test/conversation.
 import { input, sessionId, tempFile, withMillis } from "../test/fixtures.ts";
 import { type CallView, Seen, seen } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
-import { call, linesOf, model, models, reply, scripted, text } from "../test/scripted.ts";
+import {
+  call,
+  linesOf,
+  model,
+  models,
+  reply,
+  scripted,
+  text,
+  transcriptOnce,
+} from "../test/scripted.ts";
 
 const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
@@ -145,6 +154,50 @@ describe("a run that stops on an error inside the loop", () => {
         expect(logs).toStrictEqual(["the run stopped on an error"]);
       }),
     ),
+  );
+});
+
+describe("the end of a run", () => {
+  it.effect(
+    "commits its run-end with the next run's run-start, so a run-start that fails leaves no run-end",
+    () =>
+      errors((logs) =>
+        Effect.gen(function* () {
+          const database = yield* tempFile;
+          const asked = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
+          const provider = yield* scripted();
+          yield* provider.answer(
+            Deferred.succeed(asked, undefined).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.as(reply(text("Yes."))),
+            ),
+          );
+          const entries = yield* Effect.gen(function* () {
+            yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+            yield* Deferred.await(asked);
+            yield* Sessions.send(s1, input("N2", "And the scanner?"));
+            const raw = new Database(database);
+            raw.run(`
+              CREATE TRIGGER no_run_start BEFORE INSERT ON entries WHEN NEW.kind = 'run-start'
+              BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END
+            `);
+            raw.close();
+            yield* Deferred.succeed(release, undefined);
+            return yield* transcriptOnce(s1, () => logs.length > 0);
+          }).pipe(Effect.provide(probe({ database, plugins: [provider.plugin, models()] })));
+          expect(linesOf(entries)).toStrictEqual([
+            "input Is the printer back?",
+            "run-start",
+            "input And the scanner?",
+            "Reply Yes.",
+          ]);
+          expect(logs).toStrictEqual([
+            "the run could not end, so this session starts no run until pico restarts",
+          ]);
+        }),
+      ),
   );
 });
 

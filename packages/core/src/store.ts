@@ -90,6 +90,15 @@ const make = Effect.gen(function* () {
             ? undefined
             : { id: session, ...(row.parent === null ? {} : { parent: row.parent }), cwd: row.cwd },
       ),
+    hasOpenRun: (session: SessionId) =>
+      Effect.map(
+        sql<{ readonly kind: string }>`
+          SELECT kind FROM entries
+          WHERE session_id = ${session} AND kind IN ('run-start', 'run-end')
+          ORDER BY seq DESC LIMIT 1
+        `,
+        ([last]) => last?.kind === "run-start",
+      ),
     read: (session: SessionId, options?: { readonly after?: Seq; readonly limit?: number }) =>
       sql<Row>`
         SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries

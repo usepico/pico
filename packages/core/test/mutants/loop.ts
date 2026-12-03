@@ -137,25 +137,74 @@ export default [
   {
     id: "a duplicate input starts a run",
     file: "packages/core/src/runs.ts",
-    find: "if (sent.duplicate || running.has(session))",
-    replace: "if (running.has(session))",
+    find: "if (sent.duplicate || (yield* store.hasOpenRun(session)))",
+    replace: "if (yield* store.hasOpenRun(session))",
     catcher: { test: sessionsSend, title: "returns its first seq and starts no run" },
   },
   {
-    id: "a send to a session with a run starts another run",
+    id: "send ignores the open run in pico.db",
     file: "packages/core/src/runs.ts",
-    find: "if (sent.duplicate || running.has(session))",
+    find: "if (sent.duplicate || (yield* store.hasOpenRun(session)))",
     replace: "if (sent.duplicate)",
+    catcher: { test: sessionsSend, title: "whose run an earlier layer left open" },
+  },
+  {
+    id: "the open-run check reads the session's first run-start or run-end",
+    file: "packages/core/src/store.ts",
+    find: "          ORDER BY seq DESC LIMIT 1\n",
+    replace: "          ORDER BY seq LIMIT 1\n",
+    catcher: { test: sessionsSend, title: "sent once the run-end is in the transcript" },
+  },
+  {
+    id: "the open-run check ignores run-end",
+    file: "packages/core/src/store.ts",
+    find: "kind IN ('run-start', 'run-end')",
+    replace: "kind IN ('run-start')",
+    catcher: { test: sessionsSend, title: "sent once the run-end is in the transcript" },
+  },
+  {
+    id: "end writes its run-end apart from the next run-start",
+    file: "packages/core/src/runs.ts",
+    find: "        return yield* store.transaction(\n",
+    replace: "        return yield* Effect.suspend(() =>\n",
+    catcher: { test: runs, title: "commits its run-end with the next run's run-start" },
+  },
+  {
+    id: "end reads the waiting input before its transaction",
+    file: "packages/core/src/runs.ts",
+    find: `        return yield* store.transaction(
+          Effect.gen(function* () {
+            yield* store.append(session, "run-end", runEnd);
+            if (hasWaitingInput(runStart, yield* store.read(session, { after: runStart })))`,
+    replace: `        const waiting = hasWaitingInput(runStart, yield* store.read(session, { after: runStart }));
+        return yield* store.transaction(
+          Effect.gen(function* () {
+            yield* store.append(session, "run-end", runEnd);
+            if (waiting)`,
+    catcher: {
+      test: sessionsSend,
+      title: "starts the next run for an input that arrives while a run ends",
+    },
+  },
+  {
+    id: "send reads the open run before its transaction",
+    file: "packages/core/src/runs.ts",
+    find: `          const { seq, runStart } = yield* store.transaction(
+            Effect.gen(function* () {
+              const sent = yield* store.send(session, input);
+              if (sent.duplicate || (yield* store.hasOpenRun(session)))`,
+    replace: `          const open = yield* store.hasOpenRun(session);
+          const { seq, runStart } = yield* store.transaction(
+            Effect.gen(function* () {
+              const sent = yield* store.send(session, input);
+              if (sent.duplicate || open)`,
     catcher: { test: sessionsSend, title: "wakes one run for two inputs sent at once" },
   },
   {
     id: "a run fiber keeps its sender's services",
     file: "packages/core/src/runs.ts",
-    find: `              Effect.updateContext<void, never, never, never>(
-                runsOf(session, runStart),
-                () => core,
-              ),`,
-    replace: "              runsOf(session, runStart),",
+    find: "Effect.updateContext<void, never, never, never>(runsOf(session, runStart), () => core),",
+    replace: "runsOf(session, runStart),",
     catcher: { test: runs, title: "starts a call chain of its own" },
   },
   {
@@ -366,9 +415,9 @@ export default [
   {
     id: "an interrupted send can leave its input without a run",
     file: "packages/core/src/runs.ts",
-    find: "        Effect.uninterruptible(\n          Effect.gen(function* () {\n            const { seq",
+    find: "      Effect.uninterruptible(\n        Effect.gen(function* () {\n          const { seq",
     replace:
-      "        Effect.interruptible(\n          Effect.gen(function* () {\n            const { seq",
+      "      Effect.interruptible(\n        Effect.gen(function* () {\n          const { seq",
     catcher: {
       test: sessionsSend,
       title: "interrupted at any step writes its input only with a run",
@@ -377,9 +426,9 @@ export default [
   {
     id: "an interrupt can land between a run-start and its run",
     file: "packages/core/src/runs.ts",
-    find: "            if (runStart === undefined) return seq;\n",
+    find: "          if (runStart === undefined) return seq;\n",
     replace:
-      "            if (runStart === undefined) return seq;\n            yield* Effect.interruptible(Effect.void);\n",
+      "          if (runStart === undefined) return seq;\n          yield* Effect.interruptible(Effect.void);\n",
     catcher: {
       test: sessionsSend,
       title: "interrupted at any step writes its input only with a run",
@@ -393,20 +442,10 @@ export default [
     catcher: { test: sessionsSend, title: "whose run-start fails to write keeps no input" },
   },
   {
-    id: "every session shares one lock",
-    file: "packages/core/src/session-locks.ts",
-    find: "held.get(session) ??",
-    replace: "held.values().next().value ??",
-    catcher: {
-      test: sessionsSend,
-      title: "to one session goes through while a run of another session holds its lock",
-    },
-  },
-  {
     id: "a run fiber outlives the core layer",
     file: "packages/core/src/runs.ts",
-    find: "            yield* FiberSet.run(fibers, { startImmediately: false })(",
-    replace: "            yield* Effect.forkDetach({ startImmediately: false })(",
+    find: "          yield* FiberSet.run(fibers, { startImmediately: false })(",
+    replace: "          yield* Effect.forkDetach({ startImmediately: false })(",
     catcher: { test: runs, title: "interrupts a call still running and writes nothing for it" },
   },
 ];

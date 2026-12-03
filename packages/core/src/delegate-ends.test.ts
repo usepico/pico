@@ -367,6 +367,40 @@ describe("a delegated call's time", () => {
         expect(lines).toStrictEqual({ answer: cutOff, ...expected[end] });
       }),
   );
+
+  it.effect(
+    "in a fiber of its own runs on through its parent's cleanup when the parent's handler interrupts itself, and writes its row",
+    () =>
+      Effect.gen(function* () {
+        const running = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const left = yield* Deferred.make<Answer>();
+        const quits = Deferred.await(running).pipe(
+          Effect.andThen(Effect.interrupt),
+          Effect.onInterrupt(() =>
+            Deferred.succeed(release, undefined).pipe(Effect.andThen(Deferred.await(left))),
+          ),
+        );
+        const loaded = yield* plugins(
+          [reply(call("c1", "leaver_run", { action: "slow_wait" })), reply(text("Done."))],
+          [held(running, release), leaver(quits, Effect.void, left)],
+        );
+        const lines = yield* Effect.andThen(started, transcriptOnce(s1, runEnds(1))).pipe(
+          Effect.provide(probe({ plugins: loaded })),
+        );
+        expect(yield* Deferred.await(left)).toStrictEqual({
+          outcome: { _tag: "Success", output: {} },
+          text: "{}",
+        });
+        expect(linesOf(lines).slice(2)).toStrictEqual([
+          "Reply c1:leaver_run",
+          "nested c1/1 of c1 slow_wait {} => {}",
+          "result c1 interrupted: leaver_run was interrupted",
+          "Reply Done.",
+          "run-end Done",
+        ]);
+      }),
+  );
 });
 
 describe("a delegated call whose run closes", () => {

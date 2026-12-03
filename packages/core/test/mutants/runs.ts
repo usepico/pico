@@ -60,7 +60,7 @@ export default [
     file: "packages/core/src/runs.ts",
     find: "        Effect.gen(function* () {\n          const closed = yield* store.transaction(",
     replace:
-      "        Effect.gen(function* () {\n          yield* fibers.stop((run) => run.session === session);\n          const closed = yield* store.transaction(",
+      "        Effect.gen(function* () {\n          yield* fibers.stop(yield* fibers.of((run) => run.session === session));\n          const closed = yield* store.transaction(",
     catcher: { test: interrupt, title: closesFirst },
   },
   {
@@ -94,7 +94,7 @@ export default [
   {
     id: "a delete leaves the deleted sessions' runs going",
     file: "packages/core/src/runs.ts",
-    find: "          yield* fibers.stop((run) => deleted.has(run.session));\n",
+    find: "          yield* fibers.stop(targets);\n",
     replace: "",
     catcher: { test: remove, title: "returns once its run's fiber exits" },
   },
@@ -163,8 +163,20 @@ export default [
   {
     id: "recovery resumes one session at a time",
     file: "packages/core/src/runs.ts",
-    find: "        yield* fibers.start(run, lifetime(run, resumeRun));",
-    replace: "        yield* lifetime(run, resumeRun);",
+    find: "          yield* fibers.start(run, lifetime(run, resumeRun));",
+    replace: "          yield* fibers.start(run, one.withPermits(1)(lifetime(run, resumeRun)));",
+    also: [
+      {
+        find: "    const recovery = store.transaction(",
+        replace:
+          "    const one = yield* Semaphore.make(1);\n    const recovery = store.transaction(",
+      },
+      {
+        find: 'import * as Option from "effect/Option";',
+        replace:
+          'import * as Option from "effect/Option";\nimport * as Semaphore from "effect/Semaphore";',
+      },
+    ],
     catcher: { test: recovery, title: "resumes the sessions concurrently" },
   },
   {
@@ -274,6 +286,77 @@ export default [
     catcher: {
       test: "packages/core/src/runs.test.ts",
       title: "interrupts a call still running and writes nothing for it",
+    },
+  },
+  {
+    id: "a delete stops the runs of its sessions it finds after its commit",
+    file: "packages/core/src/runs.ts",
+    find: "              return yield* fibers.of((run) => deleted.has(run.session));\n            }),\n          );\n          yield* fibers.stop(targets);\n",
+    replace:
+      "              return deleted;\n            }),\n          );\n          yield* fibers.stop(yield* fibers.of((run) => targets.has(run.session)));\n",
+    catcher: { test: remove, title: "raced by a send to a child made again with its id" },
+  },
+  {
+    id: "a delete evicts after its commit",
+    file: "packages/core/src/runs.ts",
+    find: "              yield* cache.evict([...deleted]);\n              return yield* fibers.of((run) => deleted.has(run.session));\n            }),\n          );\n",
+    replace:
+      "              return { deleted, fibers: yield* fibers.of((run) => deleted.has(run.session)) };\n            }),\n          );\n          yield* cache.evict([...targets.deleted]);\n",
+    also: [
+      {
+        find: "          yield* fibers.stop(targets);\n",
+        replace: "          yield* fibers.stop(targets.fibers);\n",
+      },
+    ],
+    catcher: { test: remove, title: "raced by a send to a child made again with its id" },
+  },
+  {
+    id: "recovery scans outside a transaction",
+    file: "packages/core/src/runs.ts",
+    find: "    const recovery = store.transaction(",
+    replace: "    const recovery = (<A, E, R>(scan: Effect.Effect<A, E, R>) => scan)(",
+    catcher: { test: recovery, title: "resumes only the runs open when it started" },
+  },
+  {
+    id: "a run calls an action after its run closed",
+    file: "packages/core/src/runs.ts",
+    find: "      Effect.andThen(\n        open(run),\n        Effect.uninterruptibleMask(",
+    replace: "      Effect.andThen(\n        Effect.void,\n        Effect.uninterruptibleMask(",
+    catcher: {
+      test: interrupt,
+      title: "as it applies a Reply ends the run Interrupted before any",
+    },
+  },
+  {
+    id: "a run calls the model after its run closed",
+    file: "packages/core/src/runs.ts",
+    find: "              yield* open(run);\n",
+    replace: "",
+    catcher: {
+      test: interrupt,
+      title: "as it applies the run-start ends the run Interrupted before",
+    },
+  },
+  {
+    id: "end writes its interrupted results and run-end outside a transaction",
+    file: "packages/core/src/runs.ts",
+    find: "    const end = (run: RunRef, runEnd: RunEnd) =>\n      guarded(\n        run,",
+    replace:
+      "    const end = (run: RunRef, runEnd: RunEnd) =>\n      (<A, E>(run: RunRef, write: Effect.Effect<A, E>) => Effect.andThen(open(run), write))(\n        run,",
+    catcher: {
+      test: "packages/core/src/runs.test.ts",
+      title: "and whose run-end fails to write keeps none of the interrupted results",
+    },
+  },
+  {
+    id: "an interrupt writes its interrupted results and run-end outside a transaction",
+    file: "packages/core/src/runs.ts",
+    find: "          const closed = yield* store.transaction(\n            Effect.gen(function* () {\n              const runStart = yield* store.openRun(session);",
+    replace:
+      "          const closed = yield* (<A, E, R>(close: Effect.Effect<A, E, R>) => close)(\n            Effect.gen(function* () {\n              const runStart = yield* store.openRun(session);",
+    catcher: {
+      test: interrupt,
+      title: "whose run-end fails to write keeps none of its interrupted results",
     },
   },
 ];

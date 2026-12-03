@@ -97,9 +97,16 @@ export default [
   {
     id: "a catch-up keeps nothing it applied",
     file: "packages/core/src/session-cache.ts",
-    find: "        yield* Ref.set(cell, applied);\n",
+    find: "        yield* Ref.update(cell, (cached) => (applied.lastSeq > cached.lastSeq ? applied : cached));\n",
     replace: "",
     catcher: { test: catchUp, title: "applies each entry to each context.entry hook once" },
+  },
+  {
+    id: "a late catch-up replaces a newer cached Context",
+    file: "packages/core/src/session-cache.ts",
+    find: "        yield* Ref.update(cell, (cached) => (applied.lastSeq > cached.lastSeq ? applied : cached));\n",
+    replace: "        yield* Ref.set(cell, applied);\n",
+    catcher: { test: catchUp, title: "never moves the cached Context back" },
   },
   {
     id: "an acquire sends the Context of the last model call without the entries since",
@@ -138,6 +145,17 @@ export default [
     file: "packages/core/src/runs.ts",
     find: "    const remove = (session: SessionId) =>\n      Effect.uninterruptible(",
     replace: "    const remove = (session: SessionId) =>\n      Effect.interruptible(",
+    also: [
+      {
+        find: "              yield* cache.evict([...deleted]);\n              return yield* fibers.of((run) => deleted.has(run.session));\n            }),\n          );\n",
+        replace:
+          "              return { deleted, fibers: yield* fibers.of((run) => deleted.has(run.session)) };\n            }),\n          );\n          yield* cache.evict([...targets.deleted]);\n",
+      },
+      {
+        find: "          yield* fibers.stop(targets);\n",
+        replace: "          yield* fibers.stop(targets.fibers);\n",
+      },
+    ],
     catcher: { test: cache, title: "though the delete is interrupted right after it commits" },
   },
   {

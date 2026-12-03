@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
 import * as Scheduler from "effect/Scheduler";
@@ -34,6 +35,19 @@ import {
 const interrupted = "result c1 interrupted: the run ended before this call's result was written";
 
 const has = (line: string) => (entries: ReadonlyArray<Entry>) => linesOf(entries).includes(line);
+
+const Budget = Plugin.api("test/budget", {});
+const stopsAt = (kind: Entry["kind"]) =>
+  Plugin.define(Budget, {
+    setup: () =>
+      Hooks.context({
+        init: (context) => Effect.succeed(context),
+        entry: (context, entry) =>
+          entry.kind === kind
+            ? Effect.as(Sessions.interrupt(context.session.id), context)
+            : Effect.succeed(context),
+      }),
+  });
 
 describe("Sessions.interrupt", () => {
   it.effect(
@@ -122,6 +136,42 @@ describe("Sessions.interrupt", () => {
         ]);
       }),
     ),
+  );
+
+  it.effect(
+    "whose run-end fails to write keeps none of its interrupted results, and a later interrupt closes the run",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* tempFile;
+        const printing = yield* Deferred.make<void>();
+        const provider = yield* scripted();
+        yield* provider.answer(reply(call("c1", "printer_print", {})));
+        const stuck = printer({
+          print: Deferred.succeed(printing, undefined).pipe(Effect.andThen(Effect.never)),
+        });
+        const { failed, kept, closed } = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("N1", "Print a test page."));
+          yield* Deferred.await(printing);
+          const raw = new Database(database);
+          raw.run(`
+            CREATE TRIGGER no_run_end BEFORE INSERT ON entries WHEN NEW.kind = 'run-end'
+            BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END
+          `);
+          const failed = yield* Effect.exit(Sessions.interrupt(s1));
+          const kept = linesOf(yield* Transcript.read(s1));
+          raw.run("DROP TRIGGER no_run_end");
+          raw.close();
+          yield* Sessions.interrupt(s1);
+          return { failed, kept, closed: linesOf(yield* Transcript.read(s1)) };
+        }).pipe(Effect.provide(probe({ database, plugins: [provider.plugin, models(), stuck] })));
+        expect(Exit.isFailure(failed)).toBe(true);
+        const open = ["input Print a test page.", "run-start", "Reply c1:printer_print"];
+        expect({ kept, closed }).toStrictEqual({
+          kept: open,
+          closed: [...open, interrupted, "run-end Interrupted"],
+        });
+      }),
   );
 
   it.effect(
@@ -278,29 +328,77 @@ describe("Sessions.interrupt", () => {
     "called by a context hook of the run it targets ends the run Interrupted, and the run writes nothing more",
     () =>
       Effect.gen(function* () {
-        const Budget = Plugin.api("test/budget", {});
-        const budget = Plugin.define(Budget, {
-          setup: () =>
-            Hooks.context({
-              init: (context) => Effect.succeed(context),
-              entry: (context, entry) =>
-                entry.kind === "run-start"
-                  ? Effect.as(Sessions.interrupt(context.session.id), context)
-                  : Effect.succeed(context),
-            }),
-        });
         const entries = yield* Effect.gen(function* () {
           yield* Sessions.create({ id: s1, cwd: "/work/S1" });
           yield* Sessions.send(s1, input("N1", "Is the printer back?"));
           yield* transcriptOnce(s1, runEnds(1));
           yield* Effect.repeat(Effect.yieldNow, { times: 50 });
           return yield* Transcript.read(s1);
-        }).pipe(Effect.provide(probe({ plugins: [budget] })));
+        }).pipe(Effect.provide(probe({ plugins: [stopsAt("run-start")] })));
         expect(linesOf(entries)).toStrictEqual([
           "input Is the printer back?",
           "run-start",
           "run-end Interrupted",
         ]);
+      }),
+  );
+
+  it.effect(
+    "called by a context hook as it applies the run-start ends the run Interrupted before its model call, and the run writes nothing more",
+    () =>
+      Effect.gen(function* () {
+        const provider = yield* scripted();
+        yield* provider.answer(reply(text("Yes.")));
+        const entries = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+          yield* transcriptOnce(s1, runEnds(1));
+          yield* Effect.repeat(Effect.yieldNow, { times: 50 });
+          return yield* Transcript.read(s1);
+        }).pipe(
+          Effect.provide(probe({ plugins: [provider.plugin, models(), stopsAt("run-start")] })),
+        );
+        expect(linesOf(entries)).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "run-end Interrupted",
+        ]);
+        expect(provider.received).toHaveLength(0);
+      }),
+  );
+
+  it.effect(
+    "called by a context hook as it applies a Reply ends the run Interrupted before any of that Reply's calls runs",
+    () =>
+      Effect.gen(function* () {
+        const printed = yield* Ref.make(0);
+        const counted = printer({
+          print: Effect.as(
+            Ref.update(printed, (count) => count + 1),
+            { pages: 1 },
+          ),
+        });
+        const provider = yield* scripted();
+        yield* provider.answer(reply(call("c1", "printer_print", {})), reply(text("Printed.")));
+        const entries = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("N1", "Print a test page."));
+          yield* transcriptOnce(s1, runEnds(1));
+          yield* Effect.repeat(Effect.yieldNow, { times: 50 });
+          return yield* Transcript.read(s1);
+        }).pipe(
+          Effect.provide(
+            probe({ plugins: [provider.plugin, models(), counted, stopsAt("model-result")] }),
+          ),
+        );
+        expect(linesOf(entries)).toStrictEqual([
+          "input Print a test page.",
+          "run-start",
+          "Reply c1:printer_print",
+          interrupted,
+          "run-end Interrupted",
+        ]);
+        expect(yield* Ref.get(printed)).toBe(0);
       }),
   );
 

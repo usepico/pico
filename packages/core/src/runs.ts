@@ -15,7 +15,7 @@ import { callsOf } from "./core-apply.ts";
 import { failure } from "./invoke.ts";
 import { callByName } from "./named-call.ts";
 import { offeredActions } from "./offered-actions.ts";
-import { CurrentRun, RunClosed, type RunRef, sameRun, whileOpen } from "./open-run.ts";
+import { CurrentRun, RunClosed, type RunRef, sameRun, stillOpen, whileOpen } from "./open-run.ts";
 import { callProvider } from "./providers.ts";
 import { resultText } from "./result-text.ts";
 import { resume } from "./recovery.ts";
@@ -62,19 +62,23 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
       Effect.map(prepared, ({ builder }) => builder),
     );
     const fibers = yield* runFibers;
+    const open = stillOpen(store);
     const guarded = whileOpen(store);
 
     const answer = (run: RunRef, part: CallPart, by: Caller, offered: ReadonlyArray<ActionSpec>) =>
-      Effect.uninterruptibleMask((restore) =>
-        restore(callByName(state, { session: run.session, part, by }, offered)).pipe(
-          Effect.flatMap((outcome) =>
-            guarded(
-              run,
-              store.append(run.session, "action-result", {
-                _tag: "Direct",
-                call: part.id,
-                outcome,
-              }),
+      Effect.andThen(
+        open(run),
+        Effect.uninterruptibleMask((restore) =>
+          restore(callByName(state, { session: run.session, part, by }, offered)).pipe(
+            Effect.flatMap((outcome) =>
+              guarded(
+                run,
+                store.append(run.session, "action-result", {
+                  _tag: "Direct",
+                  call: part.id,
+                  outcome,
+                }),
+              ),
             ),
           ),
         ),
@@ -92,6 +96,7 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
               const provider = providers.get(context.model.provider);
               if (provider === undefined)
                 return ended(`no provider named ${context.model.provider} is registered`);
+              yield* open(run);
               const result = yield* callProvider(provider, context);
               const entry = yield* guarded(
                 run,
@@ -220,27 +225,35 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
               return run;
             }),
           );
-          if (closed !== undefined) yield* fibers.stop((run) => sameRun(run, closed));
+          if (closed !== undefined)
+            yield* fibers.stop(yield* fibers.of((run) => sameRun(run, closed)));
         }),
       );
 
     const remove = (session: SessionId) =>
       Effect.uninterruptible(
         Effect.gen(function* () {
-          const deleted = new Set(yield* store.deleteSession(session));
-          yield* cache.evict([...deleted]);
-          yield* fibers.stop((run) => deleted.has(run.session));
+          const targets = yield* store.transaction(
+            Effect.gen(function* () {
+              const deleted = new Set(yield* store.deleteSession(session));
+              yield* cache.evict([...deleted]);
+              return yield* fibers.of((run) => deleted.has(run.session));
+            }),
+          );
+          yield* fibers.stop(targets);
         }),
       );
 
-    const recovery = Effect.gen(function* () {
-      for (const session of yield* store.sessionIds) {
-        const runStart = yield* store.openRun(session);
-        if (runStart === undefined) continue;
-        const run = { session, runStart };
-        yield* fibers.start(run, lifetime(run, resumeRun));
-      }
-    });
+    const recovery = store.transaction(
+      Effect.gen(function* () {
+        for (const session of yield* store.sessionIds) {
+          const runStart = yield* store.openRun(session);
+          if (runStart === undefined) continue;
+          const run = { session, runStart };
+          yield* fibers.start(run, lifetime(run, resumeRun));
+        }
+      }),
+    );
 
     return { send, interrupt, remove, recovery, cached: cache.cached, evict: cache.evict };
   });

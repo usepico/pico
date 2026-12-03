@@ -349,3 +349,66 @@ describe("a catch-up interrupted while its hooks run", () => {
       }),
   );
 });
+
+describe("a run closed while its catch-up runs a hook", () => {
+  it.effect(
+    "never moves the cached Context back when that catch-up ends after a later run, so the next model call applies none of the later run's entries again",
+    () =>
+      Effect.gen(function* () {
+        const provider = yield* scripted();
+        const counted = counting();
+        const paused = yield* Deferred.make<void>();
+        const resume = yield* Deferred.make<void>();
+        const Pausing = Plugin.api("test/pausing", {});
+        const pausing = Plugin.define(Pausing, {
+          setup: () =>
+            Hooks.context({
+              init: (context) => Effect.succeed(context),
+              entry: (context, entry) =>
+                Effect.gen(function* () {
+                  if (entry.kind !== "model-result") return context;
+                  if (yield* Deferred.isDone(paused)) return context;
+                  yield* Sessions.interrupt(context.session.id);
+                  yield* Deferred.succeed(paused, undefined);
+                  yield* Deferred.await(resume);
+                  return context;
+                }),
+            }),
+        });
+        yield* provider.answer(
+          reply(text("First.")),
+          reply(text("Second.")),
+          reply(text("Third.")),
+        );
+        const entries = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("N1", "One."));
+          yield* Deferred.await(paused);
+          yield* Sessions.send(s1, input("N2", "Two."));
+          yield* transcriptOnce(s1, runEnds(2));
+          yield* Deferred.succeed(resume, undefined);
+          yield* Effect.repeat(Effect.yieldNow, { times: 50 });
+          yield* Sessions.send(s1, input("N3", "Three."));
+          return yield* transcriptOnce(s1, runEnds(3));
+        }).pipe(
+          Effect.provide(probe({ plugins: [provider.plugin, models(), pausing, counted.plugin] })),
+        );
+        expect(linesOf(entries)).toStrictEqual([
+          "input One.",
+          "run-start",
+          "Reply First.",
+          "run-end Interrupted",
+          "input Two.",
+          "run-start",
+          "Reply Second.",
+          "run-end Done",
+          "input Three.",
+          "run-start",
+          "Reply Third.",
+          "run-end Done",
+        ]);
+        const later = entries.slice(4, 8).map(({ seq }) => seq);
+        expect(counted.entries.filter((seq) => later.includes(seq))).toStrictEqual(later);
+      }),
+  );
+});

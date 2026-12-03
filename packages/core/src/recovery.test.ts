@@ -3,9 +3,10 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import type * as Context from "effect/Context";
 import {
+  Action,
   type Entry,
   type HandlerServices,
   Lifecycle,
@@ -313,6 +314,76 @@ describe("recovery of a run an earlier layer left open", () => {
         ["input Hi.", "run-start", "resume", "Reply Hello.", "run-end Done"],
       ]);
     }),
+  );
+
+  it.effect(
+    "resumes only the runs open when it started, wherever its scan is when a resumed call sends an input to a session it has not reached",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* tempFile;
+        const last = sessionId("Z0000");
+        const Relay = Plugin.api("test/relay", {
+          actions: {
+            tell: Action.command({
+              description: "Tell the last session that the page printed.",
+              expose: "eager",
+              replaySafe: true,
+              input: Schema.Struct({ tag: Schema.String }),
+              output: Schema.Struct({}),
+            }),
+          },
+        });
+        const relay = Plugin.define(Relay, {
+          setup: () =>
+            Effect.succeed({
+              tell: {
+                run: ({ tag }) =>
+                  Effect.as(Effect.orDie(Sessions.send(last, input(tag, "The page printed."))), {}),
+              },
+            }),
+        });
+        yield* created(database, [s1, last]);
+        const rounds = [];
+        for (let round = 0; round < 16; round++) {
+          yield* created(
+            database,
+            Array.from({ length: 20 }, (_, at) =>
+              sessionId(`H${String(round * 20 + at).padStart(4, "0")}`),
+            ),
+          );
+          append(database, s1, [
+            {
+              kind: "input",
+              data: { id: input(`N${round}`, "").id, from: "test/chat", text: "Tell them." },
+            },
+            { kind: "run-start", data: {} },
+            plantedReply({
+              type: "call",
+              id: "c1",
+              action: "relay_tell",
+              input: { tag: `M${round}` },
+            }),
+          ]);
+          const provider = yield* scripted();
+          yield* provider.answer(reply(text("Done.")), reply(text("Done.")));
+          const outcome = yield* Effect.gen(function* () {
+            yield* transcriptOnce(s1, runEnds(round + 1));
+            const lines = linesOf(yield* transcriptOnce(last, runEnds(round + 1)));
+            yield* Effect.repeat(Effect.yieldNow, { times: 50 });
+            return {
+              lines: lines.slice(round * 4),
+              asked: provider.received.map((context) => context.session.id).sort(),
+            };
+          }).pipe(Effect.provide(probe({ database, plugins: [provider.plugin, models(), relay] })));
+          rounds.push(outcome);
+        }
+        expect(rounds).toStrictEqual(
+          rounds.map(() => ({
+            lines: ["input The page printed.", "run-start", "Reply Done.", "run-end Done"],
+            asked: [s1, last],
+          })),
+        );
+      }),
   );
 
   it.effect(

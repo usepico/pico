@@ -92,13 +92,13 @@ export default [
   {
     id: "a returned call's result is written interruptibly",
     file: "packages/core/src/runs.ts",
-    find: "      Effect.uninterruptibleMask((restore) =>\n        restore(callByName(",
-    replace: "      ((restore: <A>(effect: A) => A) =>\n        restore(callByName(",
+    find: "        Effect.uninterruptibleMask((restore) =>\n          restore(callByName(",
+    replace: "        ((restore: <A>(effect: A) => A) =>\n          restore(callByName(",
     also: [
       {
-        find: "                outcome,\n              }),\n            ),\n          ),\n        ),\n      );",
+        find: "                  outcome,\n                }),\n              ),\n            ),\n          ),\n        ),\n      );",
         replace:
-          "                outcome,\n              }),\n            ),\n          ),\n        ))((effect) => effect);",
+          "                  outcome,\n                }),\n              ),\n            ),\n          ))((effect) => effect),\n      );",
       },
     ],
     catcher: { test: runs, title: "while a returned call's result is written still writes it" },

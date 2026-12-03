@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FiberSet from "effect/FiberSet";
 import * as Ref from "effect/Ref";
+import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import { Action, Plugin, Sessions, Transcript } from "@pico/plugin-api";
 import { s1 } from "../test/conversation.ts";
@@ -58,6 +59,54 @@ describe("Sessions.delete", () => {
         }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models(), slow] })));
         expect(linesOf(entries)).toStrictEqual(hello);
         expect(waited).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "of a session with many children, raced by a send to a child made again with its id, leaves that new run going, and its model call sees only the new session",
+    () =>
+      Effect.gen(function* () {
+        const parent = sessionId("P1");
+        const children = Array.from({ length: 200 }, (_, at) => sessionId(`C${at + 1000}`));
+        const remade = sessionId("C1199");
+        const deleted = yield* Deferred.make<void>();
+        const provider = yield* scripted();
+        yield* provider.answer(
+          reply(text("Old answer.")),
+          Effect.as(Deferred.await(deleted), reply(text("New answer."))),
+        );
+        const entries = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: parent, cwd: "/work/old" });
+          for (const child of children)
+            yield* Sessions.create({ id: child, parent, cwd: "/work/old" });
+          yield* Sessions.send(remade, input("N1", "Old private input."));
+          yield* transcriptOnce(remade, runEnds(1));
+          const deleting = yield* Effect.forkChild(
+            Sessions.delete(parent).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1)),
+          );
+          yield* Sessions.exists(remade).pipe(
+            Effect.tap(() => Effect.yieldNow),
+            Effect.repeat({ until: (exists) => !exists }),
+          );
+          yield* Sessions.create({ id: remade, cwd: "/work/new" });
+          yield* Sessions.send(remade, input("M1", "New input."));
+          yield* Fiber.join(deleting);
+          yield* Deferred.succeed(deleted, undefined);
+          return yield* transcriptOnce(remade, runEnds(1));
+        }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models()] })));
+        expect(linesOf(entries)).toStrictEqual([
+          "input New input.",
+          "run-start",
+          "Reply New answer.",
+          "run-end Done",
+        ]);
+        const [, sent] = provider.received;
+        expect({
+          cwd: sent?.session.cwd,
+          messages: sent?.messages.map((message) =>
+            message.parts.map((part) => (part.type === "text" ? part.text : part.type)).join(" "),
+          ),
+        }).toStrictEqual({ cwd: "/work/new", messages: ["New input."] });
       }),
   );
 

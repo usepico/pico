@@ -138,6 +138,47 @@ describe("a run that stops on an error inside the loop", () => {
       ),
   );
 
+  it.effect(
+    "and whose run-end fails to write keeps none of the interrupted results end wrote with it",
+    () =>
+      errors((logs) =>
+        Effect.gen(function* () {
+          const database = yield* tempFile;
+          const provider = yield* scripted();
+          yield* provider.answer(
+            reply(call("c1", "tools_whoami", {}), call("c2", "tools_whoami", {})),
+          );
+          const entries = yield* Effect.gen(function* () {
+            const raw = new Database(database);
+            raw.run(`
+              CREATE TRIGGER no_c1 BEFORE INSERT ON entries
+              WHEN NEW.kind = 'action-result'
+                AND json_extract(NEW.data, '$.call') = 'c1'
+                AND json_extract(NEW.data, '$.outcome._tag') = 'Success'
+              BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END
+            `);
+            raw.run(`
+              CREATE TRIGGER no_run_end BEFORE INSERT ON entries WHEN NEW.kind = 'run-end'
+              BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END
+            `);
+            raw.close();
+            yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+            return yield* transcriptOnce(s1, () => logs.length >= 2);
+          }).pipe(Effect.provide(probe({ database, plugins: [provider.plugin, models(), tools] })));
+          expect(linesOf(entries)).toStrictEqual([
+            "input Is the printer back?",
+            "run-start",
+            "Reply c1:tools_whoami c2:tools_whoami",
+          ]);
+          expect(logs).toStrictEqual([
+            "the run stopped on an error",
+            "the run could not end, so it stays open in pico.db until an interrupt closes it or recovery resumes it",
+          ]);
+        }),
+      ),
+  );
+
   it.effect("ends Failed when the provider's result does not encode, writing no model-result", () =>
     errors((logs) =>
       Effect.gen(function* () {

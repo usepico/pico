@@ -265,6 +265,38 @@ describe("Sessions.send", () => {
       }),
   );
 
+  it.effect("interrupted at any step calls the model only for an input it kept with a run", () =>
+    Effect.gen(function* () {
+      const outcomes = new Set<string>();
+      let returned = false;
+      for (let steps = 0; !returned; steps++) {
+        const provider = yield* scripted();
+        const outcome = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          const sending = yield* Effect.forkChild(
+            Sessions.send(s1, input("N1", "Is the printer back?")),
+          );
+          yield* Effect.repeat(Effect.yieldNow, { times: steps });
+          yield* Fiber.interrupt(sending);
+          returned = Exit.isSuccess(yield* Fiber.await(sending));
+          yield* Effect.repeat(Effect.yieldNow, { times: 200 });
+          const lines = linesOf(yield* Transcript.read(s1));
+          return `${lines.join(" | ")} => ${provider.received.length} model calls`;
+        }).pipe(
+          Effect.provide(probe({ plugins: [provider.plugin, models()] })),
+          Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+        );
+        outcomes.add(outcome);
+      }
+      const allowed = [
+        " => 0 model calls",
+        "input Is the printer back? | run-start => 1 model calls",
+      ];
+      expect([...outcomes].filter((outcome) => !allowed.includes(outcome))).toStrictEqual([]);
+      expect(outcomes).toContain(allowed[1]);
+    }),
+  );
+
   it.effect("whose run-start fails to write keeps no input, so a retry of the input runs", () =>
     Effect.gen(function* () {
       const database = yield* tempFile;

@@ -1020,7 +1020,7 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
 - **模型**：`Reply` 里的一个 call。core 执行后追加一条 `Direct` 结果。
 - **repl 和 `action_run`**：声明了 `delegates: true` 的 action 的 handler 拿到 `Delegate`，可以按名字调用：`Delegate.call("read", { path })`，返回 `{ outcome, text }`。名字是模型写的，所以 `by` 和 `root` 都是外层调用的 `Model`（同一个 `reply` 和 `seen`），`parent` 是外层的调用，结果作为 `Nested` 追加。规则见下面的“Delegate”。
   - 模型选定名字的调用，不管是 tool call、`action_run` 还是代码里的调用，都用同一个名字和同一份 input，走同一次查找和同一条执行路径，被调用的 action 得到同样的结果和同样的文字。模型没有第二种调用写法要学。
-  - 名字不存在时，消息后面附上最多 3 个最接近的、提供给模型的名字，比如 `unknown action web/fetch; closest offered: web_fetch`。比较前先把 `/`、`-` 这类分隔符都当成 `_`，去掉多出来的 plugin 前缀（`pico/session_spawn` 最接近 `session_spawn`）；没有足够接近的名字时不附。
+  - 名字不存在时，消息后面附上最多 3 个最接近的、提供给模型的名字，比如 `unknown action web/fetch; closest offered: web_fetch`。比较前先把 `/`、`-` 这类分隔符都当成 `_`，去掉多出来的 plugin 前缀（`pico/session_spawn` 最接近 `session_spawn`）；没有足够接近的名字时不附。名字按这个规则写成 `_` 分隔以后超过 128 个字符，也不附：这样再长的名字也不会让比较占住 daemon。
   - `action_run` 是 action-discovery 的普通 action，声明 `delegates: true`，core 和 provider 都不认识这个名字。只转发的委托 action（例如 `action_run`）声明 `timeout: Duration.infinity`：它自己不设上限，被调用的 action 按它自己的超时结束。
 - **plugin**：`Actions.call(Job.actions.cancel, { id }, { session })`，带类型，返回 output 或者 `ActionFailed`。action 声明了 `session: true` 时，类型要求调用方给 `session`。对方 plugin 必须在 `requires` 里。不写进 transcript。
 - **客户端**：RPC 的 `call` 和 `subscribe`（第 16 节），`by` 是 `Client`。不写进 transcript。

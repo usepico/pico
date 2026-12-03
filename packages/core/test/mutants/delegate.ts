@@ -355,6 +355,20 @@ export default [
     catcher: { test: replyCalls, title: closest },
   },
   {
+    id: "closest names have no length limit",
+    file: "packages/core/src/closest-names.ts",
+    find: "  if (length > longest) return [];\n",
+    replace: "",
+    catcher: { test: replyCalls, title: closest },
+  },
+  {
+    id: "closest names stop short of 128 characters",
+    file: "packages/core/src/closest-names.ts",
+    find: "  if (length > longest) return [];",
+    replace: "  if (length >= longest) return [];",
+    catcher: { test: replyCalls, title: closest },
+  },
+  {
     id: "a Nested row becomes a result message",
     file: "packages/core/src/core-apply.ts",
     find: '      return entry.data._tag === "Direct"\n        ? answered(built, lastSeq, entry.data, text)',

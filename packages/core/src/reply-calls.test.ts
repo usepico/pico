@@ -69,7 +69,7 @@ describe("a call in a Reply", () => {
   );
 
   it.effect(
-    "naming an unknown action gets up to three offered names closest to it, ignoring separators and a plugin prefix",
+    "naming an unknown action gets up to three offered names closest to it, ignoring separators and a plugin prefix, and none when it is longer than 128 characters",
     () =>
       Effect.gen(function* () {
         const action = Action.query({
@@ -85,6 +85,8 @@ describe("a call in a Reply", () => {
         const queues = Plugin.define(Queues, {
           setup: () => Effect.succeed({ a: read, b: read, c: read, x: read }),
         });
+        const within = `${"x".repeat(116)}/tools_gauge`;
+        const beyond = `${"x".repeat(117)}/tools_gauge`;
         const { layer } = yield* conversation(
           [
             reply(
@@ -94,19 +96,23 @@ describe("a call in a Reply", () => {
               call("c4", "tools-who", {}),
               call("c5", "queue/x", {}),
               call("c6", "printer_status", {}),
+              call("c7", within, {}),
+              call("c8", beyond, {}),
             ),
             reply(text("Done.")),
           ],
           [tools, echo, queues],
         );
         const entries = yield* firstRun.pipe(Effect.provide(layer));
-        expect(linesOf(entries).slice(3, 9)).toStrictEqual([
+        expect(linesOf(entries).slice(3, 11)).toStrictEqual([
           "result c1 invalid: unknown action tools/gauge; closest offered: tools_gauge",
           "result c2 invalid: unknown action pico/tools_whoami; closest offered: tools_whoami",
           "result c3 invalid: unknown action gauge; closest offered: tools_gauge",
           "result c4 invalid: unknown action tools-who; closest offered: tools_whoami",
           "result c5 invalid: unknown action queue/x; closest offered: queue_x, queue_a, queue_b",
           "result c6 invalid: unknown action printer_status",
+          `result c7 invalid: unknown action ${within}; closest offered: tools_gauge, queue_a, tools_whoami`,
+          `result c8 invalid: unknown action ${beyond}`,
         ]);
       }),
   );

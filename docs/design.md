@@ -1087,7 +1087,7 @@ declare const Sessions: {
 - **CachedSession 放在 `SessionCache` 里**，它是一个 `RcMap`。里面的东西都能从 `pico.db` 和 plugin 的库重新算出来，丢掉不会丢数据。
 - **只在模型调用期间持有。** 从调用模型到追加它的结果，core 持有这个 session，然后释放。空闲计时从释放时开始，所以它就是“距上一次模型调用的时间”。
 - **空闲 5 分钟后逐出。** 5 分钟是 core 里的常数，不做成 config。它和实测的 cache 时长一致：距上次调用不到 5 分钟，cache 命中率是 99.8%；5 到 10 分钟只有 4.9%（实测，Copilot）。
-- **`cached` 里的 `lastUsed`** 是这个 session 最后一次释放时 `Clock` 的毫秒时间戳，正在持有的 session 报上一次释放的时间，从没释放过的报载入的时间；`cached` 读它时不取出 session，所以列出不会延长空闲计时。
+- **`cached` 里的 `lastUsed`** 是这个 session 最后一次释放时 `Clock` 的毫秒时间戳，正在持有的 session 报上一次释放的时间，从没释放过的（包括正在载入的）报开始载入的时间；`cached` 读它时不取出 session，所以列出不会延长空闲计时。
 - **逐出以后，下次用到时重新载入**，读到最新的文件。这时 provider 的 cache 通常也已经冷了。
 - **daemon 重启时内存清空**，相当于全部逐出。一个 daemon 进程里的 plugin 不变（第 15 节），所以 CachedSession 不用记下载入时用了哪些 hook。
 - **plugin 可以逐出指定的 session**，比如换了模型、写了压缩摘要，或者想让 session 马上读到刚改的 `AGENTS.md`。

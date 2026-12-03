@@ -44,37 +44,45 @@ const runStartsBetweenRunEnds = (entries: ReadonlyArray<Entry>) => {
 };
 
 describe("Sessions.send", () => {
-  it.effect("wakes one run for two inputs sent at once, and returns before the run ends", () =>
-    Effect.gen(function* () {
-      const asked = yield* Deferred.make<void>();
-      const release = yield* Deferred.make<void>();
-      const { layer } = yield* conversation([
-        Deferred.succeed(asked, undefined).pipe(
-          Effect.andThen(Deferred.await(release)),
-          Effect.as(reply(text("Yes."))),
-        ),
-        reply(text("Still yes.")),
-      ]);
-      const { before, after } = yield* Effect.gen(function* () {
-        yield* Sessions.create({ id: s1, cwd: "/work/S1" });
-        const sent = yield* Effect.all(
-          [
-            Sessions.send(s1, input("N1", "Is the printer back?")),
-            Sessions.send(s1, input("N2", "And the scanner?")),
-          ],
-          { concurrency: "unbounded" },
-        ).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
-        yield* Deferred.await(asked);
-        const before = yield* Transcript.read(s1);
-        expect(
-          before.filter((entry) => entry.kind === "input").map((entry) => entry.seq),
-        ).toStrictEqual(sent.toSorted((a, b) => a - b));
-        yield* Deferred.succeed(release, undefined);
-        return { before, after: yield* transcriptOnce(s1, settled) };
-      }).pipe(Effect.provide(layer));
-      expect(before.filter((entry) => entry.kind === "run-start")).toHaveLength(1);
-      expect(runStartsBetweenRunEnds(after)).toBe(true);
-    }),
+  it.effect(
+    "wakes one run for two inputs sent at once, whatever step the first send is at, and returns before the run ends",
+    () =>
+      Effect.gen(function* () {
+        let afterFirst = false;
+        for (let delay = 0; !afterFirst; delay++) {
+          const asked = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
+          const { layer } = yield* conversation([
+            Deferred.succeed(asked, undefined).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.as(reply(text("Yes."))),
+            ),
+            reply(text("Still yes.")),
+          ]);
+          const { before, after } = yield* Effect.gen(function* () {
+            yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            let returned = false;
+            const first = yield* Effect.forkChild(
+              Sessions.send(s1, input("N1", "Is the printer back?")).pipe(
+                Effect.tap(() => Effect.sync(() => (returned = true))),
+              ),
+            );
+            yield* Effect.repeat(Effect.yieldNow, { times: delay });
+            afterFirst = returned;
+            const second = yield* Sessions.send(s1, input("N2", "And the scanner?"));
+            const sent = [yield* Fiber.join(first), second];
+            yield* Deferred.await(asked);
+            const before = yield* Transcript.read(s1);
+            expect(
+              before.filter((entry) => entry.kind === "input").map((entry) => entry.seq),
+            ).toStrictEqual(sent.toSorted((a, b) => a - b));
+            yield* Deferred.succeed(release, undefined);
+            return { before, after: yield* transcriptOnce(s1, settled) };
+          }).pipe(Effect.provide(layer), Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
+          expect(before.filter((entry) => entry.kind === "run-start")).toHaveLength(1);
+          expect(runStartsBetweenRunEnds(after)).toBe(true);
+        }
+      }),
   );
 
   it.effect(

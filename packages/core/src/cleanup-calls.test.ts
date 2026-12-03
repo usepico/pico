@@ -28,12 +28,10 @@ const Jobs = Plugin.api("test/jobs", {
   actions: {
     cancel: Action.command({
       description: "Cancel a print job.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     note: Action.command({
       description: "Note that a print job stopped.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -59,7 +57,6 @@ const Printer = Plugin.api("test/printer", {
       expose: "eager",
       delegates: true,
       timeout: Duration.minutes(1),
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },

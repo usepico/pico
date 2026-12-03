@@ -4,6 +4,7 @@ import type * as JsonSchema from "effect/JsonSchema";
 import type * as Schema from "effect/Schema";
 import type { ActionFailed, Call } from "./call.ts";
 import type { Delegate } from "./delegate.ts";
+import type { EmptyObject } from "./empty-object.ts";
 import type { HandlerServices } from "./handler-services.ts";
 import type { ActionName, PluginId } from "./ids.ts";
 import type { Checked, Invalid, IsActionName } from "./names.ts";
@@ -18,7 +19,7 @@ interface SpecFields {
   readonly session?: boolean;
   readonly name?: string;
   readonly timeout?: Duration.Duration;
-  readonly input: JsonCodec;
+  readonly input?: JsonCodec;
   readonly output: JsonCodec;
 }
 
@@ -58,6 +59,12 @@ type ReplayCheck<S> =
     ? { readonly replaySafe: Invalid<"no replaySafe on a command that may delegate"> }
     : unknown;
 
+type InputCheck<S> = S extends { readonly input: Schema.Struct<infer Fields> }
+  ? [keyof Fields] extends [never]
+    ? { readonly input: Invalid<"an empty Struct accepts any value; leave input out"> }
+    : unknown
+  : unknown;
+
 type AnySpec = QuerySpec | CommandSpec;
 
 export interface UnboundAction<K extends ActionKind = ActionKind, S extends AnySpec = AnySpec> {
@@ -87,7 +94,7 @@ export interface ActionDef<
   readonly name: Name & ActionName;
   readonly kind: K;
   readonly session: Field<S, "session", false>;
-  readonly input: S["input"];
+  readonly input: Field<S, "input", typeof EmptyObject>;
   readonly output: S["output"];
   readonly timeout: Field<S, "timeout", undefined>;
   readonly delegates: Field<S, "delegates", false>;
@@ -119,11 +126,13 @@ export interface Handler<D extends AnyAction> {
 }
 
 export const Action = {
-  query: <const S extends QuerySpec>(spec: S & NameCheck<S>): UnboundAction<"query", S> => ({
+  query: <const S extends QuerySpec>(
+    spec: S & NameCheck<S> & InputCheck<S>,
+  ): UnboundAction<"query", S> => ({
     kind: "query",
     spec,
   }),
   command: <const S extends CommandSpec>(
-    spec: S & NameCheck<S> & ReplayCheck<S>,
+    spec: S & NameCheck<S> & ReplayCheck<S> & InputCheck<S>,
   ): UnboundAction<"command", S> => ({ kind: "command", spec }),
 };

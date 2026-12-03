@@ -227,7 +227,6 @@ describe("Core.layer", () => {
 const sharedRun = Action.command({
   name: "shared_run",
   description: "Run.",
-  input: Schema.Struct({}),
   output: Schema.Struct({}),
 });
 const SharedA = Plugin.api("test/a", { actions: { run: sharedRun } });

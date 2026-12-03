@@ -21,17 +21,14 @@ const Work = Plugin.api("test/work", {
   actions: {
     fail: Action.command({
       description: "Fail with ActionFailed.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     crash: Action.command({
       description: "Die.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     odd: Action.query({
       description: "Return output its schema rejects.",
-      input: Schema.Struct({}),
       output: Schema.Int,
     }),
     note: Action.command({
@@ -52,7 +49,6 @@ const Work = Plugin.api("test/work", {
     session: Action.query({
       description: "Needs a session.",
       session: true,
-      input: Schema.Struct({}),
       output: Schema.String,
     }),
     sleep: Action.command({

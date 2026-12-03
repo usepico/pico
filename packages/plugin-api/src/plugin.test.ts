@@ -8,11 +8,11 @@ const Empty = Schema.Struct({});
 describe("Plugin.api", () => {
   it("names each action <name>_<key> and each hook <name>.<key>", () => {
     const Job = Plugin.api("pico/job", {
-      actions: { list: Action.query({ description: "List jobs.", input: Empty, output: Empty }) },
+      actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
     });
     const Automation = Plugin.api("pico/automation", {
       actions: {
-        "log-entries": Action.query({ description: "Log lines.", input: Empty, output: Empty }),
+        "log-entries": Action.query({ description: "Log lines.", output: Empty }),
       },
     });
     const Compaction = Plugin.api("pico/compaction", {
@@ -29,7 +29,6 @@ describe("Plugin.api", () => {
         read: Action.query({
           name: "read",
           description: "Read a file.",
-          input: Empty,
           output: Empty,
         }),
       },
@@ -40,14 +39,13 @@ describe("Plugin.api", () => {
   it("defaults an action to deferred, sessionless and not replay-safe", () => {
     const Job = Plugin.api("pico/job", {
       actions: {
-        list: Action.query({ description: "List jobs.", input: Empty, output: Empty }),
+        list: Action.query({ description: "List jobs.", output: Empty }),
         cancel: Action.command({
           description: "Cancel a job.",
           expose: "eager",
           session: true,
           replaySafe: true,
           timeout: Duration.minutes(1),
-          input: Empty,
           output: Empty,
         }),
       },
@@ -80,7 +78,7 @@ describe("Plugin.api", () => {
     expect(() => Plugin.api(id, {})).toThrow(/<scope>\/<name> in lowercase kebab/);
     expect(() =>
       Plugin.api("pico/automation", {
-        actions: { [key]: Action.query({ description: "x", input: Empty, output: Empty }) },
+        actions: { [key]: Action.query({ description: "x", output: Empty }) },
       }),
     ).toThrow(/lowercase kebab/);
     expect(() =>
@@ -88,7 +86,7 @@ describe("Plugin.api", () => {
     ).toThrow(/lowercase kebab/);
     expect(() =>
       Plugin.api("pico/job", {
-        actions: { list: Action.query({ name, description: "x", input: Empty, output: Empty }) },
+        actions: { list: Action.query({ name, description: "x", output: Empty }) },
       }),
     ).toThrow(/<kebab> or <kebab>_<kebab>/);
   });
@@ -98,11 +96,33 @@ describe("Plugin.api", () => {
       expect(() =>
         Plugin.api("pico/workspace", {
           actions: {
-            [key]: Action.query({ name: "read", description: "x", input: Empty, output: Empty }),
+            [key]: Action.query({ name: "read", description: "x", output: Empty }),
           },
         }),
       ).toThrow(/lowercase kebab/);
     }
+  });
+
+  it("rejects an input whose JSON Schema is not an object, so an action that takes none leaves input out", () => {
+    const loose: Schema.Codec<unknown, Schema.Json> = Empty;
+    const either = Schema.Union([
+      Schema.Struct({ id: Schema.String }),
+      Schema.Struct({ title: Schema.String }),
+    ]);
+    for (const input of [loose, Schema.String, either]) {
+      expect(() =>
+        Plugin.api("pico/job", {
+          actions: { list: Action.query({ description: "List jobs.", input, output: Empty }) },
+        }),
+      ).toThrow(
+        /job_list: its input must have "type": "object" at its JSON Schema root; leave input out for an action that takes none/,
+      );
+    }
+    expect(
+      Plugin.api("pico/job", {
+        actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
+      }).actions.list.name,
+    ).toBe("job_list");
   });
 
   it("rejects a command that is replay-safe and delegates", () => {
@@ -111,7 +131,6 @@ describe("Plugin.api", () => {
       delegates: true,
       // @ts-expect-error the compiler rejects it as well
       replaySafe: true,
-      input: Empty,
       output: Empty,
     });
     expect(() => Plugin.api("pico/repl", { actions: { run } })).toThrow(
@@ -120,7 +139,6 @@ describe("Plugin.api", () => {
     const safe = Action.command({
       description: "Run code that calls actions by name.",
       delegates: true,
-      input: Empty,
       output: Empty,
     });
     expect(Plugin.api("pico/repl", { actions: { run: safe } }).actions.run).toMatchObject({

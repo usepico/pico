@@ -58,8 +58,16 @@ describe("Entry", () => {
     );
   });
 
+  it("decodes run-start and resume only when their data is an empty object", () => {
+    for (const kind of ["run-start", "resume"]) {
+      expect(
+        [{}, "x", { x: 1 }].map((data) => Result.isSuccess(decode(row(1018, kind, data)))),
+      ).toStrictEqual([true, false, false]);
+    }
+  });
+
   it("rejects an unknown kind", () => {
-    expect(Result.isFailure(decode(row(1018, "note", { text: "hello" })))).toBe(true);
+    expect(Result.isFailure(decode(row(1018, "note", {})))).toBe(true);
   });
 
   it("rejects a Failure outcome with an unknown code", () => {

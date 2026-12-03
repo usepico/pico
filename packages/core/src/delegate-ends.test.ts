@@ -34,7 +34,6 @@ const Slow = Plugin.api("test/slow", {
     wait: Action.command({
       description: "Wait.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -141,7 +140,6 @@ describe("a delegated call's time", () => {
             description: "Wait 20 minutes.",
             expose: "eager",
             timeout: Duration.minutes(30),
-            input: Schema.Struct({}),
             output: Schema.Struct({}),
           }),
         },

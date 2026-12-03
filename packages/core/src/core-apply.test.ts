@@ -41,13 +41,11 @@ const NotesV1 = Plugin.api("test/notes", {
     }),
     list: Action.query({
       description: "List the notes.",
-      input: Schema.Struct({}),
       output: Schema.Array(Schema.String),
     }),
     count: Action.query({
       description: "Count the notes.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({ count: Schema.Int }),
     }),
   },
@@ -165,7 +163,6 @@ describe("an empty Context", () => {
             peek: Action.query({
               description: "Only for plugins.",
               expose: "never",
-              input: Schema.Struct({}),
               output: Schema.Struct({}),
             }),
           },
@@ -335,7 +332,6 @@ const Relay = Plugin.api("test/relay", {
       description: "Forward a follow-up to this session.",
       expose: "eager",
       session: true,
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },

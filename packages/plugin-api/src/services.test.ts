@@ -28,7 +28,6 @@ const Notes = Plugin.api("pico/notes", {
     count: Action.query({
       description: "Count the notes.",
       session: true,
-      input: Schema.Struct({}),
       output: Schema.Struct({ count: Schema.Int }),
     }),
   },

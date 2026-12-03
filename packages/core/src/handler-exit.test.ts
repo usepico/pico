@@ -20,7 +20,6 @@ const Tidy = Plugin.api("test/tidy", {
     wait: Action.command({
       description: "Wait until stopped, then tidy up for two seconds.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -125,7 +124,6 @@ const Held = Plugin.api("test/held", {
     wait: Action.command({
       description: "Wait until released.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -172,7 +170,6 @@ describe("a delegated call in a fiber of its own", () => {
             description: "Start a call by name, then return once it runs.",
             expose: "eager",
             delegates: true,
-            input: Schema.Struct({}),
             output: Schema.Struct({ note: Note }),
           }),
         },
@@ -280,7 +277,6 @@ const noting = (encoding: Effect.Effect<void>) => {
       print: Action.command({
         description: "Print a test page and say how it went.",
         expose: "eager",
-        input: Schema.Struct({}),
         output: Schema.Struct({ note: Note }),
       }),
     },
@@ -296,7 +292,6 @@ const Timed = Plugin.api("test/timed", {
       description: "Print a test page within a minute.",
       expose: "eager",
       timeout: Duration.minutes(1),
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -525,7 +520,6 @@ describe("a delegated call whose handler interrupts itself", () => {
           now: Action.command({
             description: "Give up at once.",
             expose: "eager",
-            input: Schema.Struct({}),
             output: Schema.Struct({}),
           }),
         },

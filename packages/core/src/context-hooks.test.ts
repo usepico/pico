@@ -295,7 +295,6 @@ const Sender = Plugin.api("test/sender", {
     send: Action.command({
       description: "Send a note to the inbox session.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -386,7 +385,6 @@ describe("Sessions.send inside a context hook", () => {
         actions: {
           later: Action.command({
             description: "Send a note to the inbox once the printer is back.",
-            input: Schema.Struct({}),
             output: Schema.Struct({}),
           }),
         },

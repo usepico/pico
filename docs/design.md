@@ -870,8 +870,7 @@ export const Job = Plugin.api("pico/job", {
       description: "List this session's jobs.",
       expose: "eager", // eager | deferred (default) | never
       session: true, // the call must carry a session
-      input: Schema.Struct({}),
-      output: Schema.Array(JobView),
+      output: Schema.Array(JobView), // no input: list takes none
     }),
     cancel: Action.command({
       description:
@@ -1047,6 +1046,8 @@ const timeoutOf = (options, declared, input, fallback) =>
 - **两种 action**：query 可以订阅、结果可以缓存、崩溃后可以重放。command 只能 `call`，只有声明了 `replaySafe` 才在崩溃后重放。
 - **分页读取**：`after`、`limit` 是 plugin 自己定义的 input 字段，core 不知道游标。带 `limit` 的分页 query 结果有上限，可以交给模型。
 - **多余的字段默认拒收**，调用得到 `invalid`。
+- **不收 input 的 action 不写 `input`。** 这时它的 input 是空的 JSON 对象：`{}` 以外的值，包括带字段的对象、字符串、数字和数组，都得到 `invalid`，handler 不执行。消息说出多出来的字段，比如 `job_list rejects its input: it takes no fields, and it got verbose`。提供给模型的 schema 是 `{"type":"object","additionalProperties":false}`。
+  - `input` 的 JSON Schema 根上必须是 `"type": "object"`，因为 provider 要求 tool 的参数是对象。`Plugin.api` 在定义时拒绝别的 input。写 `input: Schema.Struct({})` 编译就报错：空的 Struct 接受任何不是 `null` 的值，转成 JSON Schema 也不是对象。
 - **超时**：每次调用都有超时，按一条顺序取：调用方在 `CallOptions` 里给的；没给就用 action 自己声明的；都没有就用 core 的常数 10 分钟。
   - 超时只计 action 执行的时间，从 input 解码以后开始，到 handler 返回为止。`action.call` 做决定的时间，由每个 handler 自己的超时限制（第 10 节）。
   - 模型发起的调用没有 options，用 action 自己声明的。想让模型控制超时，action 就把它做成一个 input 字段，比如 `job_wait` 的 `seconds`。

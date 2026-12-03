@@ -34,7 +34,6 @@ const Notes = Plugin.api("pico/notes", {
     }),
     list: Action.query({
       description: "List the notes.",
-      input: Schema.Struct({}),
       output: Schema.Array(Note),
     }),
   },
@@ -97,6 +96,21 @@ export const misfedFind = Actions.find(Job.actions.wait).pipe(
   ),
 );
 
+export const blankInput = Action.command({
+  description: "Reset the printer.",
+  // @ts-expect-error (input) an empty Struct accepts any value; leave input out
+  input: Schema.Struct({}),
+  output: Schema.Struct({}),
+});
+
+const Nothing = Schema.Struct({});
+export const blankAlias = Action.query({
+  description: "Read the toner level.",
+  // @ts-expect-error (input, alias) an empty Struct behind a name accepts any value as well
+  input: Nothing,
+  output: Schema.Struct({ level: Schema.Int }),
+});
+
 export const Slow = Plugin.api("pico/slow", {
   actions: {
     crawl: Action.command({
@@ -124,7 +138,6 @@ export const replayedQuery = Action.query({
   description: "List the notes.",
   // @ts-expect-error (f) only a command declares replaySafe
   replaySafe: true,
-  input: Schema.Struct({}),
   output: Schema.Array(Note),
 });
 
@@ -155,7 +168,6 @@ const Maybe = Plugin.api("pico/maybe", {
     look: Action.query({
       description: "Look around.",
       session: maybe,
-      input: Schema.Struct({}),
       output: Note,
     }),
     crawl: Action.command({

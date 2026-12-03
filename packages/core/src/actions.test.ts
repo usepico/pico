@@ -32,12 +32,10 @@ const Relay = Plugin.api("test/relay", {
   actions: {
     relay: Action.command({
       description: "Call test/seen and return both calls.",
-      input: Schema.Struct({}),
       output: Schema.Struct({ outer: Schema.Json, inner: Schema.Json }),
     }),
     later: Action.command({
       description: "Start background work that calls test/seen after this call returns.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -345,7 +343,6 @@ describe("Actions.call", () => {
             }),
             start: Action.command({
               description: "Start a call to lag_slow and return while its input is encoding.",
-              input: Schema.Struct({}),
               output: Schema.Struct({}),
             }),
           },
@@ -403,7 +400,6 @@ const Present = Plugin.api("test/present", {
     run: Action.command({
       description: "Record that it ran.",
       name: "shared_run",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -414,7 +410,6 @@ const Absent = Plugin.api("test/absent", {
     run: Action.command({
       description: "An action of a plugin the test leaves out, named like test/present's.",
       name: "shared_run",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -482,19 +477,16 @@ const Wait = Plugin.api("test/wait", {
   actions: {
     slow: Action.command({
       description: "Take a minute.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     inner: Action.command({
       description: "Call wait_slow.",
       timeout: Duration.seconds(1),
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     fork: Action.command({
       description: "Fork work that calls wait_slow, then wait forever.",
       timeout: Duration.seconds(1),
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },

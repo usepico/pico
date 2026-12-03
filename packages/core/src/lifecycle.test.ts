@@ -40,12 +40,10 @@ const Later = Plugin.api("test/later", {
   actions: {
     start: Action.command({
       description: "Record a work that calls hold, and return once hold runs.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     hold: Action.query({
       description: "Wait until the test releases it, then return the call.",
-      input: Schema.Struct({}),
       output: Seen.actions.seen.output,
     }),
   },

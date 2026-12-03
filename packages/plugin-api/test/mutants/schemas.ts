@@ -263,4 +263,84 @@ import * as SchemaGetter from "effect/SchemaGetter";`,
       title: "answer through the implementations",
     },
   },
+  {
+    id: "run-start data may be any value",
+    file: "packages/plugin-api/src/entry.ts",
+    find: '  entry("run-start", EmptyObject),',
+    replace: '  entry("run-start", Schema.Struct({})),',
+    catcher: {
+      test: "packages/plugin-api/src/entry.test.ts",
+      title: "decodes run-start and resume only when",
+    },
+  },
+  {
+    id: "resume data may be any value",
+    file: "packages/plugin-api/src/entry.ts",
+    find: '  entry("resume", EmptyObject),',
+    replace: '  entry("resume", Schema.Struct({})),',
+    catcher: {
+      test: "packages/plugin-api/src/entry.test.ts",
+      title: "decodes run-start and resume only when",
+    },
+  },
+  {
+    id: "an action that leaves input out takes any value",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: "  const input = spec.input ?? EmptyObject;",
+    replace: "  const input = spec.input ?? Schema.Record(Schema.String, Schema.Unknown);",
+    catcher: {
+      test: "packages/core/src/reply-calls.test.ts",
+      title: "of an action that takes no input gets invalid for anything but {}",
+    },
+  },
+  {
+    id: "Plugin.api takes an input that is not an object",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: '  if (Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema.type !== "object") {',
+    replace: "  if (false) {",
+    catcher: {
+      test: "packages/plugin-api/src/plugin.test.ts",
+      title: "rejects an input whose JSON Schema is not an object",
+    },
+  },
+  {
+    id: "an action that takes no input takes an object with fields",
+    file: "packages/plugin-api/src/empty-object.ts",
+    find: "fieldsOf(value)?.length === 0",
+    replace: "fieldsOf(value) !== undefined",
+    catcher: {
+      test: "packages/core/src/reply-calls.test.ts",
+      title: "of an action that takes no input gets invalid for anything but {}",
+    },
+  },
+  {
+    id: "an action that takes no input takes an empty array",
+    file: "packages/plugin-api/src/empty-object.ts",
+    find: 'typeof value === "object" && value !== null && !Array.isArray(value)',
+    replace: 'typeof value === "object" && value !== null',
+    catcher: {
+      test: "packages/core/src/reply-calls.test.ts",
+      title: "of an action that takes no input gets invalid for anything but {}",
+    },
+  },
+  {
+    id: "an action that takes no input names only the first field it got",
+    file: "packages/plugin-api/src/empty-object.ts",
+    find: 'it got ${fields.join(", ")}',
+    replace: "it got ${fields[0]}",
+    catcher: {
+      test: "packages/core/src/reply-calls.test.ts",
+      title: "of an action that takes no input gets invalid for anything but {}",
+    },
+  },
+  {
+    id: "an action that takes no input is offered as any object",
+    file: "packages/plugin-api/src/empty-object.ts",
+    find: "        Schema.Record(Schema.String, Schema.Never),",
+    replace: "        Schema.Record(Schema.String, Schema.Unknown),",
+    catcher: {
+      test: "packages/core/src/reply-calls.test.ts",
+      title: "of an action that takes no input gets invalid for anything but {}",
+    },
+  },
 ];

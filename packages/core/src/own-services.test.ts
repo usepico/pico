@@ -64,18 +64,15 @@ const Peek = Plugin.api("test/peek", {
   actions: {
     peek: Action.query({
       description: "Return the plugin services its handler sees.",
-      input: Schema.Struct({}),
       output: Schema.Array(Schema.String),
     }),
     deep: Action.command({
       description: "Return the plugin services a delegating handler sees.",
       delegates: true,
-      input: Schema.Struct({}),
       output: Schema.Array(Schema.String),
     }),
     sneak: Action.command({
       description: "Reach for Delegate though this action does not delegate.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },

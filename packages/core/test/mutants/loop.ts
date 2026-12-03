@@ -5,6 +5,7 @@ const replyCalls = "packages/core/src/reply-calls.test.ts";
 const retry = "packages/core/src/retry.test.ts";
 const providers = "packages/core/src/providers.test.ts";
 const conversion = "packages/core/src/core-apply.test.ts";
+const recovery = "packages/core/src/recovery.test.ts";
 
 export default [
   {
@@ -468,6 +469,23 @@ export default [
     },
   },
   {
+    id: "a replayed call's output is encoded on its caller's fiber",
+    file: "packages/core/src/invoke.ts",
+    find: "      Effect.forkChild(\n        Effect.flatMap(ending, (outcome) =>",
+    replace: "      Effect.exit(\n        Effect.flatMap(ending, (outcome) =>",
+    also: [
+      {
+        find: "        { startImmediately: true },\n      ),\n      Fiber.join,",
+        replace: "      ),\n      (exit) => exit,",
+      },
+    ],
+    catcher: {
+      test: recovery,
+      title:
+        "writes the result of a query it reruns once, though the close begins as that query's output encoding opens an interruptible region",
+    },
+  },
+  {
     id: "a stop reaches a call between its handler's end and its result",
     file: "packages/core/src/invoke.ts",
     find: "  return Effect.uninterruptibleMask((restore) =>\n",
@@ -481,11 +499,11 @@ export default [
   {
     id: "a call ends when its handler's fiber exits, after the fibers it forked",
     file: "packages/core/src/call-chain.ts",
-    find: 'Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff))',
-    replace: "Effect.onExit(handler, () => cutOff)",
+    find: '            Deferred.succeed(link.fate, "ended").pipe(\n',
+    replace: "            Effect.void.pipe(\n",
     also: [
       {
-        find: "const exit = Fiber.await(fiber);",
+        find: "const exit = Deferred.await(end);",
         replace:
           'const exit = Effect.tap(Fiber.await(fiber), () => Deferred.succeed(link.fate, "ended"));',
       },

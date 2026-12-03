@@ -371,7 +371,7 @@ export default [
     replace: "  return bounded;",
     also: [
       {
-        find: "          Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n",
+        find: "            Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n",
         replace: "",
       },
     ],

@@ -18,6 +18,8 @@ const unlimited = "under a parent declared with no time limit is bounded only by
 const kept = "records the input it was given, though the caller and the action change";
 const plainInput = "reads input once as plain JSON";
 const cleanup = "calls actions as the call's children under root Model";
+const forkedCleanup =
+  "keeps its result, written once a fiber the handler forked has cleaned up past the timeout";
 const tidying = "is cut off by its parent, interrupted and without a row";
 const encoding = "ends when its parent's handler returns, before the parent's output is encoded";
 const parity = "packages/core/src/named-call.test.ts";
@@ -137,9 +139,9 @@ export default [
   {
     id: "an interrupted call ends its children only after its handler's cleanup",
     file: "packages/core/src/call-chain.ts",
-    find: "                  ? cutOff.pipe(\n                      Effect.andThen(Fiber.interrupt(fiber)),",
+    find: "                    ? cutOff.pipe(\n                        Effect.andThen(Fiber.interrupt(fiber)),",
     replace:
-      "                  ? Effect.void.pipe(\n                      Effect.andThen(Fiber.interrupt(fiber)),",
+      "                    ? Effect.void.pipe(\n                        Effect.andThen(Fiber.interrupt(fiber)),",
     catcher: { test: ends, title: `${parentEnds} interrupt` },
   },
   {
@@ -259,6 +261,20 @@ export default [
     catcher: { test: cleanupCalls, title: cleanup },
   },
   {
+    id: "a call's timeout races its handler's fiber, past the handler's end",
+    file: "packages/core/src/call-chain.ts",
+    find: "const exit = Deferred.await(end);",
+    replace: "const exit = Fiber.await(fiber);",
+    catcher: { test: cleanupCalls, title: forkedCleanup },
+  },
+  {
+    id: "a call goes on before the fibers its handler forked are cleaned up",
+    file: "packages/core/src/call-chain.ts",
+    find: "                ? Fiber.await(fiber)\n",
+    replace: "                ? Effect.void\n",
+    catcher: { test: cleanupCalls, title: forkedCleanup },
+  },
+  {
     id: "a plugin's calls end when their parent is cut off",
     file: "packages/core/src/call-chain.ts",
     find: "  endsWith: (parent: Link) => Deferred.Deferred<void> = (parent) => parent.returned,",
@@ -275,8 +291,8 @@ export default [
   {
     id: "a call that returns never cuts off its delegated calls",
     file: "packages/core/src/call-chain.ts",
-    find: 'Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff))',
-    replace: 'Effect.onExit(handler, () => Deferred.succeed(link.fate, "ended"))',
+    find: "              Effect.andThen(cutOff),\n              Effect.andThen(Deferred.succeed(end, exit)),\n",
+    replace: "              Effect.andThen(Deferred.succeed(end, exit)),\n",
     catcher: { test: handlerExit, title: encoding },
   },
   {
@@ -290,8 +306,8 @@ export default [
   {
     id: "a call's children outlive its handler until its fiber exits",
     file: "packages/core/src/call-chain.ts",
-    find: 'Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff))',
-    replace: 'Effect.onExit(handler, () => Deferred.succeed(link.fate, "ended"))',
+    find: "              Effect.andThen(cutOff),\n              Effect.andThen(Deferred.succeed(end, exit)),\n",
+    replace: "              Effect.andThen(Deferred.succeed(end, exit)),\n",
     also: [
       {
         find: "Effect.ensuring(Deferred.succeed(link.returned, undefined)),",
@@ -409,8 +425,8 @@ export default [
   {
     id: "a handler's exit does not decide its call",
     file: "packages/core/src/call-chain.ts",
-    find: 'Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff))',
-    replace: "Effect.onExit(handler, () => cutOff)",
+    find: '            Deferred.succeed(link.fate, "ended").pipe(\n',
+    replace: "            Effect.void.pipe(\n",
     catcher: {
       test: handlerExit,
       title:

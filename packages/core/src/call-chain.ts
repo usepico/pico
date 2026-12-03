@@ -124,34 +124,41 @@ export const timeLimited =
   (link: Link, timeout: Duration.Input, restore: Restore) =>
   <A, E>(handler: Effect.Effect<A, E>): Effect.Effect<Option.Option<Exit.Exit<A, E>>> => {
     const cutOff = Deferred.succeed(link.cutOff, undefined);
-    return Effect.flatMap(
-      Effect.forkChild(
-        Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff)),
-        { startImmediately: true },
-      ),
-      (fiber) => {
-        const unlessStopped = <B>(wait: Effect.Effect<B>, ended: Effect.Effect<B>) =>
-          restore(wait).pipe(
-            Effect.catchCause((stop) =>
-              Effect.flatMap(claim(link, "stopped"), (stopped) =>
-                stopped
-                  ? cutOff.pipe(
-                      Effect.andThen(Fiber.interrupt(fiber)),
-                      Effect.andThen(Effect.failCause(stop)),
-                    )
-                  : ended,
-              ),
+    return Effect.flatMap(Deferred.make<Exit.Exit<A, E>>(), (end) =>
+      Effect.flatMap(
+        Effect.forkChild(
+          Effect.onExit(handler, (exit) =>
+            Deferred.succeed(link.fate, "ended").pipe(
+              Effect.andThen(cutOff),
+              Effect.andThen(Deferred.succeed(end, exit)),
             ),
-          );
-        const exit = Fiber.await(fiber);
-        return unlessStopped(Effect.timeoutOption(exit, timeout), Effect.asSome(exit)).pipe(
-          Effect.tap((ended) =>
-            Option.isSome(ended)
-              ? Effect.void
-              : Effect.andThen(cutOff, unlessStopped(Fiber.interrupt(fiber), Effect.void)),
           ),
-          Effect.ensuring(Deferred.succeed(link.returned, undefined)),
-        );
-      },
+          { startImmediately: true },
+        ),
+        (fiber) => {
+          const unlessStopped = <B>(wait: Effect.Effect<B>, ended: Effect.Effect<B>) =>
+            restore(wait).pipe(
+              Effect.catchCause((stop) =>
+                Effect.flatMap(claim(link, "stopped"), (stopped) =>
+                  stopped
+                    ? cutOff.pipe(
+                        Effect.andThen(Fiber.interrupt(fiber)),
+                        Effect.andThen(Effect.failCause(stop)),
+                      )
+                    : ended,
+                ),
+              ),
+            );
+          const exit = Deferred.await(end);
+          return unlessStopped(Effect.timeoutOption(exit, timeout), Effect.asSome(exit)).pipe(
+            Effect.tap((ended) =>
+              Option.isSome(ended)
+                ? Fiber.await(fiber)
+                : Effect.andThen(cutOff, unlessStopped(Fiber.interrupt(fiber), Effect.void)),
+            ),
+            Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+          );
+        },
+      ),
     );
   };

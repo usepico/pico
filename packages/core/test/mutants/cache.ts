@@ -42,6 +42,20 @@ export default [
     },
   },
   {
+    id: "lastUsed is the time the model call began",
+    file: "packages/core/src/session-cache.ts",
+    find: `          yield* Effect.addFinalizer(() =>
+            Effect.flatMap(Clock.currentTimeMillis, (lastUsed) =>
+              Ref.update(cell, (cached) => ({ ...cached, lastUsed })),
+            ),
+          );`,
+    replace: `          const acquired = yield* Clock.currentTimeMillis;
+          yield* Effect.addFinalizer(() =>
+            Ref.update(cell, (cached) => ({ ...cached, lastUsed: acquired })),
+          );`,
+    catcher: { test: cache, title: "dates lastUsed to the end of a long model call" },
+  },
+  {
     id: "listing a session restarts its idle time",
     file: "packages/core/src/session-cache.ts",
     find: "({ id, cell }) => Effect.map(Ref.get(cell), ({ lastUsed }) => ({ id, lastUsed })),",

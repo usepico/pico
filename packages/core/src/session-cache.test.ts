@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -168,6 +169,41 @@ describe("the session cache", () => {
           unknown: [first, second],
           evicted: [second],
           idle: [second],
+          expired: [],
+        });
+      }),
+  );
+
+  it.effect(
+    "dates lastUsed to the end of a long model call and counts the 5 idle minutes from there",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(t0);
+        const provider = yield* scripted();
+        const answered = yield* Deferred.make<void>();
+        yield* provider.answer(Effect.as(Deferred.await(answered), reply(text("Yes."))));
+        const lists = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+          yield* until(
+            Effect.sync(() => provider.received.length),
+            (calls) => calls === 1,
+          );
+          yield* TestClock.adjust("4 minutes");
+          const during = yield* listed;
+          yield* Deferred.succeed(answered, undefined);
+          yield* transcriptOnce(s1, runEnds(1));
+          const released = yield* listed;
+          yield* TestClock.adjust("299 seconds");
+          const idle = yield* listed;
+          yield* TestClock.adjust("1 second");
+          return { during, released, idle, expired: yield* listed };
+        }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models()] })));
+        const released = [{ id: s1, lastUsed: t0 + 4 * minute }];
+        expect(lists).toStrictEqual({
+          during: [{ id: s1, lastUsed: t0 }],
+          released,
+          idle: released,
           expired: [],
         });
       }),

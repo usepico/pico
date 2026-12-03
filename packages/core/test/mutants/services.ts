@@ -12,12 +12,7 @@ export default [
   {
     id: "Sessions.delete does nothing",
     file: "packages/core/src/sessions.ts",
-    find: `      delete: (session) =>
-        Effect.orDie(
-          Effect.uninterruptible(
-            Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),
-          ),
-        ),`,
+    find: "      delete: (session) => Effect.orDie(runs.remove(session)),",
     replace: "      delete: () => Effect.void,",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",

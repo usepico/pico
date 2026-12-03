@@ -1,16 +1,27 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import * as FiberSet from "effect/FiberSet";
-import type { Caller, Context, ModelRef, RunEnd, Seq, SessionId } from "@pico/plugin-api";
+import * as Option from "effect/Option";
+import type {
+  ActionSpec,
+  Caller,
+  CallPart,
+  Context,
+  ModelRef,
+  RunEnd,
+  SessionId,
+} from "@pico/plugin-api";
 import type { ActionsState } from "./actions.ts";
 import { callsOf } from "./core-apply.ts";
 import { failure } from "./invoke.ts";
 import { callByName } from "./named-call.ts";
 import { offeredActions } from "./offered-actions.ts";
+import { CurrentRun, RunClosed, type RunRef, sameRun, stillOpen, whileOpen } from "./open-run.ts";
 import { callProvider } from "./providers.ts";
 import { resultText } from "./result-text.ts";
+import { resume } from "./recovery.ts";
 import { retryOf } from "./retry.ts";
 import { hasWaitingInput, unansweredCalls } from "./run-entries.ts";
+import { runFibers } from "./run-fibers.ts";
 import type { Input } from "./rows.ts";
 import { contextBuilder } from "./session-context.ts";
 import { sessionCache } from "./session-cache.ts";
@@ -28,6 +39,9 @@ const changed = (sent: Context, applied: Context): boolean =>
   sent.system !== applied.system ||
   sent.actions !== applied.actions ||
   sent.messages !== applied.messages;
+
+const closedOnly = (cause: Cause.Cause<unknown>): boolean =>
+  Option.exists(Cause.findErrorOption(cause), (error) => error instanceof RunClosed);
 
 export const runs = (store: Store["Service"], state: Pick<ActionsState, "registry" | "startup">) =>
   Effect.gen(function* () {
@@ -47,12 +61,35 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
       store,
       Effect.map(prepared, ({ builder }) => builder),
     );
-    const fibers = yield* FiberSet.make<void>();
+    const fibers = yield* runFibers;
+    const open = stillOpen(store);
+    const guarded = whileOpen(store);
 
-    const run = (session: SessionId) =>
+    const answer = (run: RunRef, part: CallPart, by: Caller, offered: ReadonlyArray<ActionSpec>) =>
+      Effect.andThen(
+        open(run),
+        Effect.uninterruptibleMask((restore) =>
+          restore(callByName(state, { session: run.session, part, by }, offered)).pipe(
+            Effect.flatMap((outcome) =>
+              guarded(
+                run,
+                store.append(run.session, "action-result", {
+                  _tag: "Direct",
+                  call: part.id,
+                  outcome,
+                }),
+              ),
+            ),
+          ),
+        ),
+      );
+
+    const loop = (run: RunRef) =>
       Effect.gen(function* () {
+        const { session } = run;
         const { providers } = yield* prepared;
         while (true) {
+          yield* open(run);
           const step = yield* cache.use(session, ({ built: sent, through }) =>
             Effect.gen(function* () {
               const { context } = sent;
@@ -60,12 +97,16 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
               const provider = providers.get(context.model.provider);
               if (provider === undefined)
                 return ended(`no provider named ${context.model.provider} is registered`);
+              yield* open(run);
               const result = yield* callProvider(provider, context);
-              const entry = yield* store.append(session, "model-result", {
-                ...result,
-                model: context.model,
-                seen: sent.lastSeq,
-              });
+              const entry = yield* guarded(
+                run,
+                store.append(session, "model-result", {
+                  ...result,
+                  model: context.model,
+                  seen: sent.lastSeq,
+                }),
+              );
               const { before, applied } = yield* through(entry.seq);
               return {
                 _tag: "Called",
@@ -89,45 +130,52 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
           const calls = callsOf(reply);
           if (calls.length === 0) return { _tag: "Done" } satisfies RunEnd;
           const by: Caller = { _tag: "Model", reply: entry.seq, seen: sent.lastSeq };
-          for (const part of calls)
-            yield* Effect.uninterruptibleMask((restore) =>
-              restore(callByName(state, { session, part, by }, context.actions)).pipe(
-                Effect.flatMap((outcome) =>
-                  store.append(session, "action-result", {
-                    _tag: "Direct",
-                    call: part.id,
-                    outcome,
-                  }),
-                ),
-              ),
-            );
+          for (const part of calls) yield* answer(run, part, by, context.actions);
         }
       });
 
-    const end = (session: SessionId, runStart: Seq, runEnd: RunEnd) =>
+    const resumeRun = resume(store, state.registry, {
+      guarded,
+      held: (session) => cache.use(session, ({ built }) => Effect.succeed(built)),
+      answer,
+      loop,
+    });
+
+    const close = (run: RunRef, runEnd: RunEnd) =>
       Effect.gen(function* () {
-        for (const call of unansweredCalls(yield* store.read(session, { after: runStart })))
-          yield* store.append(session, "action-result", {
+        const tail = yield* store.fromLastModelResult(run.session, run.runStart);
+        for (const part of unansweredCalls(tail))
+          yield* store.append(run.session, "action-result", {
             _tag: "Direct",
-            call,
+            call: part.id,
             outcome: failure("interrupted", "the run ended before this call's result was written"),
           });
-        return yield* store.transaction(
-          Effect.gen(function* () {
-            yield* store.append(session, "run-end", runEnd);
-            if (hasWaitingInput(runStart, yield* store.runMarks(session, runStart)))
-              return (yield* store.append(session, "run-start", {})).seq;
-            return undefined;
-          }),
-        );
+        yield* store.append(run.session, "run-end", runEnd);
       });
 
-    const runsOf = (session: SessionId, first: Seq) =>
+    const startRun = (run: RunRef) => fibers.start(run, lifetime(run, loop));
+
+    const end = (run: RunRef, runEnd: RunEnd) =>
+      guarded(
+        run,
+        Effect.gen(function* () {
+          yield* close(run, runEnd);
+          if (!hasWaitingInput(run.runStart, yield* store.runMarks(run.session, run.runStart)))
+            return;
+          const next = yield* store.append(run.session, "run-start", {});
+          yield* startRun({ session: run.session, runStart: next.seq });
+        }),
+      );
+
+    const lifetime = <E>(
+      run: RunRef,
+      body: (run: RunRef) => Effect.Effect<RunEnd, E>,
+    ): Effect.Effect<void> =>
       Effect.gen(function* () {
-        let runStart: Seq | undefined = first;
-        while (runStart !== undefined) {
-          const runEnd = yield* run(session).pipe(
-            Effect.catchCause((cause) =>
+        const runEnd = yield* body(run).pipe(
+          Effect.catchCauseIf(
+            (cause) => !closedOnly(cause),
+            (cause) =>
               Effect.logError("the run stopped on an error", cause).pipe(
                 Effect.as(
                   failed(
@@ -137,41 +185,78 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
                   ),
                 ),
               ),
-            ),
-          );
-          runStart = yield* end(session, runStart, runEnd);
-        }
+          ),
+        );
+        yield* end(run, runEnd);
       }).pipe(
+        Effect.catchTag("RunClosed", () =>
+          Effect.logDebug("the run is closed in pico.db, so it stops"),
+        ),
         Effect.catchCause((cause) =>
           Effect.logError(
-            "the run could not end, so it stays open in pico.db and this session starts no run until recovery",
+            "the run could not end, so it stays open in pico.db until an interrupt closes it or recovery resumes it",
             cause,
           ),
         ),
-        Effect.annotateLogs({ session }),
+        Effect.annotateLogs({ session: run.session }),
+        Effect.provideService(CurrentRun, run),
+        (effect) => Effect.updateContext<void, never, never, never>(effect, () => core),
       );
 
     const send = (session: SessionId, input: Input) =>
-      Effect.uninterruptible(
+      store.transaction(
         Effect.gen(function* () {
-          const { seq, runStart } = yield* store.transaction(
-            Effect.gen(function* () {
-              const sent = yield* store.send(session, input);
-              if (sent.duplicate || (yield* store.hasOpenRun(session)))
-                return { seq: sent.seq, runStart: undefined };
-              const runStart = yield* store.append(session, "run-start", {});
-              return { seq: sent.seq, runStart: runStart.seq };
-            }),
-          );
-          if (runStart === undefined) return seq;
-          yield* FiberSet.run(fibers, { startImmediately: false })(
-            Effect.updateContext<void, never, never, never>(runsOf(session, runStart), () => core),
-          );
-          return seq;
+          const sent = yield* store.send(session, input);
+          if (sent.duplicate || (yield* store.openRun(session)) !== undefined) return sent.seq;
+          const runStart = yield* store.append(session, "run-start", {});
+          yield* startRun({ session, runStart: runStart.seq });
+          return sent.seq;
         }),
       );
 
-    return { send, cached: cache.cached, evict: cache.evict };
+    const interrupt = (session: SessionId) =>
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const closed = yield* store.transaction(
+            Effect.gen(function* () {
+              const runStart = yield* store.openRun(session);
+              if (runStart === undefined) return undefined;
+              const run = { session, runStart };
+              yield* close(run, { _tag: "Interrupted" });
+              return run;
+            }),
+          );
+          if (closed !== undefined)
+            yield* fibers.stop(yield* fibers.of((run) => sameRun(run, closed)));
+        }),
+      );
+
+    const remove = (session: SessionId) =>
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          const targets = yield* store.transaction(
+            Effect.gen(function* () {
+              const deleted = new Set(yield* store.deleteSession(session));
+              yield* cache.evict([...deleted]);
+              return yield* fibers.of((run) => deleted.has(run.session));
+            }),
+          );
+          yield* fibers.stop(targets);
+        }),
+      );
+
+    const recovery = store.transaction(
+      Effect.gen(function* () {
+        for (const session of yield* store.sessionIds) {
+          const runStart = yield* store.openRun(session);
+          if (runStart === undefined) continue;
+          const run = { session, runStart };
+          yield* fibers.start(run, lifetime(run, resumeRun));
+        }
+      }),
+    );
+
+    return { send, interrupt, remove, recovery, cached: cache.cached, evict: cache.evict };
   });
 
 export type Runs = Effect.Success<ReturnType<typeof runs>>;

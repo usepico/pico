@@ -17,4 +17,6 @@ export default Effect.gen(function* () {
   created_at INTEGER NOT NULL
 ) STRICT`;
   yield* sql`CREATE INDEX entries_session_seq ON entries (session_id, seq)`;
+  yield* sql`CREATE INDEX entries_run_marks ON entries (session_id, seq)
+  WHERE kind IN ('run-start', 'run-end')`;
 });

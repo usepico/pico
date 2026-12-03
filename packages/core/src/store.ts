@@ -24,6 +24,18 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const sessionExists = (session: SessionId) =>
     Effect.map(sql`SELECT 1 FROM sessions WHERE id = ${session}`, (rows) => rows.length > 0);
+  const read = (
+    session: SessionId,
+    options?: { readonly after?: Seq; readonly from?: Seq; readonly limit?: number },
+  ) =>
+    sql<Row>`
+      SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries
+      WHERE session_id = ${session}
+      ${options?.after === undefined ? sql.literal("") : sql`AND seq > ${options.after}`}
+      ${options?.from === undefined ? sql.literal("") : sql`AND seq >= ${options.from}`}
+      ORDER BY seq
+      ${options?.limit === undefined ? sql.literal("") : sql`LIMIT ${options.limit}`}
+    `.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));
 
   return {
     createSession: (session: {
@@ -94,15 +106,18 @@ const make = Effect.gen(function* () {
             ? undefined
             : { id: session, ...(row.parent === null ? {} : { parent: row.parent }), cwd: row.cwd },
       ),
-    hasOpenRun: (session: SessionId) =>
+    openRun: (session: SessionId) =>
       Effect.map(
-        sql<{ readonly kind: string }>`
-          SELECT kind FROM entries
+        sql<{ readonly seq: Seq; readonly kind: string }>`
+          SELECT seq, kind FROM entries
           WHERE session_id = ${session} AND kind IN ('run-start', 'run-end')
           ORDER BY seq DESC LIMIT 1
         `,
-        ([last]) => last?.kind === "run-start",
+        ([last]): Seq | undefined => (last?.kind === "run-start" ? last.seq : undefined),
       ),
+    sessionIds: Effect.map(sql<{ readonly id: SessionId }>`SELECT id FROM sessions`, (rows) =>
+      rows.map(({ id }) => id),
+    ),
     runMarks: (session: SessionId, after: Seq) =>
       Effect.all({
         seen: sql<{ readonly data: string }>`
@@ -122,14 +137,16 @@ const make = Effect.gen(function* () {
           ORDER BY seq
         `.pipe(Effect.flatMap(decodeMarks)),
       }),
-    read: (session: SessionId, options?: { readonly after?: Seq; readonly limit?: number }) =>
-      sql<Row>`
-        SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries
-        WHERE session_id = ${session}
-        ${options?.after === undefined ? sql.literal("") : sql`AND seq > ${options.after}`}
-        ORDER BY seq
-        ${options?.limit === undefined ? sql.literal("") : sql`LIMIT ${options.limit}`}
-      `.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row)))),
+    read,
+    fromLastModelResult: (session: SessionId, runStart: Seq) =>
+      Effect.flatMap(
+        sql<{ readonly seq: Seq }>`
+          SELECT seq FROM entries
+          WHERE session_id = ${session} AND seq > ${runStart} AND kind = 'model-result'
+          ORDER BY seq DESC LIMIT 1
+        `,
+        ([last]) => (last === undefined ? Effect.succeed([]) : read(session, { from: last.seq })),
+      ),
     deleteSession: (session: SessionId) =>
       sql.withTransaction(
         Effect.gen(function* () {

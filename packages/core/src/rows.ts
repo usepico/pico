@@ -22,6 +22,7 @@ export const appended = {
   "run-start": cases["run-start"].fields.data,
   "model-result": cases["model-result"].fields.data,
   "action-result": cases["action-result"].fields.data,
+  resume: cases.resume.fields.data,
   "run-end": cases["run-end"].fields.data,
 } as const;
 

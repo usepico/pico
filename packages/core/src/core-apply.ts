@@ -108,6 +108,7 @@ export const coreApply = (built: Built, entry: Entry, text: ResultText): Effect.
         ? answered(built, lastSeq, entry.data, text)
         : Effect.succeed({ ...built, lastSeq, stalls: 0 });
     case "resume":
+      return Effect.succeed({ ...built, lastSeq, stalls: built.stalls + 1 });
     case "run-end":
       return Effect.succeed({ ...built, lastSeq });
   }

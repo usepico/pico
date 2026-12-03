@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import { type HandlerServices, Lifecycle, type PluginId } from "@pico/plugin-api";
 import { CallChain } from "./call-chain.ts";
+import { CurrentRun } from "./open-run.ts";
 import { withOwnServices } from "./own-services.ts";
 
 type Work = Effect.Effect<void, unknown, HandlerServices>;
@@ -26,6 +27,7 @@ const run = (owner: Owner, work: Work) =>
       work.pipe(
         withOwnServices(owner.services),
         Effect.provideService(CallChain, undefined),
+        Effect.provideService(CurrentRun, undefined),
         Effect.catchCauseIf(
           (cause) => !Cause.hasInterruptsOnly(cause),
           (cause) =>

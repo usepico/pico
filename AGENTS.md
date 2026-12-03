@@ -11,7 +11,8 @@ pico to that design from an empty tree. The previous pico lives in `5u4/pico`; c
 follows the design, and its old shape sets no precedent.
 
 When the work needs something the design leaves out or decides differently, stop and ask the user
-before you build it. Lay out the options with their costs and benefits, and recommend one.
+before you build it. Lay out the options with their costs and benefits, and recommend one. A PR
+that changes behavior the design states updates `docs/design.md` in the same PR.
 
 ## Protected files
 

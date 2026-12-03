@@ -46,7 +46,7 @@ export const sessionCache = (
         const before = yield* Effect.reduce(due.slice(0, -1), () => built, apply);
         const last = due.at(-1);
         const applied = last === undefined ? before : yield* apply(before, last);
-        yield* Ref.set(cell, applied);
+        yield* Ref.update(cell, (cached) => (applied.lastSeq > cached.lastSeq ? applied : cached));
         return { before, applied };
       });
 

@@ -15,6 +15,7 @@ const fromInside = "from inside its own call still hands back its outcome";
 const parentEnds = "in a fiber of its own ends at its parent's";
 const unlimited = "under a parent declared with no time limit is bounded only by its own timeout";
 const kept = "records the input it was given, though the caller and the action change";
+const plainInput = "reads input once as plain JSON";
 const cleanup = "calls actions as the call's children under root Model";
 const parity = "packages/core/src/named-call.test.ts";
 const sameText = "gives the same outcome and text from code as a tool call";
@@ -212,8 +213,8 @@ export default [
   {
     id: "Delegate passes on input that is not JSON",
     file: "packages/core/src/delegate.ts",
-    find: "          if (!isJson(input)) return",
-    replace: "          if (false) return",
+    find: "          if (Result.isFailure(copied) || !isJson(copied.success))\n",
+    replace: "          if (false)\n",
     catcher: { test: delegate, title: refused },
   },
   {
@@ -226,16 +227,30 @@ export default [
   {
     id: "a delegated call runs with the caller's object",
     file: "packages/core/src/delegate.ts",
-    find: "          const given = structuredClone(input);",
+    find: "          const given = structuredClone(recorded);",
     replace: "          const given = input;",
     catcher: { test: input, title: kept },
   },
   {
     id: "a delegated call runs with the object its row records",
     file: "packages/core/src/delegate.ts",
-    find: "          const given = structuredClone(input);",
+    find: "          const given = structuredClone(recorded);",
     replace: "          const given = recorded;",
     catcher: { test: input, title: kept },
+  },
+  {
+    id: "Delegate clones the object it was given",
+    file: "packages/core/src/delegate.ts",
+    find: "          const copied = Result.try(() => plainCopy(input));",
+    replace: "          const copied = Result.try(() => structuredClone(input));",
+    catcher: { test: input, title: plainInput },
+  },
+  {
+    id: "input that throws when read fails the delegating action",
+    file: "packages/core/src/delegate.ts",
+    find: "          const copied = Result.try(() => plainCopy(input));",
+    replace: "          const copied = Result.succeed(plainCopy(input));",
+    catcher: { test: input, title: plainInput },
   },
   {
     id: "a call's timeout or interrupt ends it for the calls its cleanup makes",

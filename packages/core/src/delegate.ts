@@ -15,6 +15,20 @@ type Answer = Effect.Success<ReturnType<Delegate["Service"]["call"]>>;
 const isActionName = Schema.is(ActionName);
 const isJson = Schema.is(Schema.Json);
 
+const plainCopy = (value: unknown, path: ReadonlyArray<object> = []): unknown => {
+  if (typeof value !== "object" || value === null) return value;
+  const prototype = Object.getPrototypeOf(value);
+  const walked =
+    Array.isArray(value) || prototype === null || Object.getPrototypeOf(prototype) === null;
+  if (!walked || path.includes(value)) return undefined;
+  const inner = [...path, value];
+  return Array.isArray(value)
+    ? Array.from({ length: value.length }, (_, index) => plainCopy(value[index], inner))
+    : Object.fromEntries(
+        Object.keys(value).map((key) => [key, plainCopy(Reflect.get(value, key), inner)]),
+      );
+};
+
 const cutOff = (outcome: Outcome): boolean =>
   outcome._tag === "Failure" && outcome.code === "interrupted";
 
@@ -86,9 +100,11 @@ export const delegates = (
       call: (action, input, options) =>
         Effect.gen(function* () {
           if (!isActionName(action)) return yield* refused("Delegate.call needs an action name");
-          if (!isJson(input)) return yield* refused(`${action} rejects its input: it is not JSON`);
-          const recorded = structuredClone(input);
-          const given = structuredClone(input);
+          const copied = Result.try(() => plainCopy(input));
+          if (Result.isFailure(copied) || !isJson(copied.success))
+            return yield* refused(`${action} rejects its input: it is not JSON`);
+          const recorded = copied.success;
+          const given = structuredClone(recorded);
           const link = yield* childOf(parent);
           const outcome = yield* Effect.uninterruptibleMask((restore) =>
             restore(

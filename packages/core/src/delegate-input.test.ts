@@ -2,12 +2,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Action, Delegate, Plugin } from "@pico/plugin-api";
 import { firstRun } from "../test/conversation.ts";
 import { delegated, session } from "../test/delegated.ts";
+import { echo } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
-import { call, reply, text } from "../test/scripted.ts";
+import { call, linesOf, reply, text } from "../test/scripted.ts";
 
 describe("Delegate.call in a call the model made", () => {
   it.effect(
@@ -89,6 +91,61 @@ describe("Delegate.call in a call the model made", () => {
             outcome: { _tag: "Success", output: { read: "first draft" } },
           },
         ]);
+      }),
+  );
+
+  it.effect(
+    "reads input once as plain JSON, so a Proxy over JSON runs as that JSON and one whose read throws gets invalid without a row",
+    () =>
+      Effect.gen(function* () {
+        const heard = yield* Ref.make<ReadonlyArray<string>>([]);
+        const locked = new Proxy(
+          { text: "hello" },
+          {
+            get: () => {
+              throw new Error("the note is locked");
+            },
+          },
+        );
+        const Proxied = Plugin.api("test/proxied", {
+          actions: {
+            run: Action.command({
+              description: "Call echo_echo with input behind a Proxy.",
+              expose: "eager",
+              delegates: true,
+              input: Schema.Struct({}),
+              output: Schema.Struct({}),
+            }),
+          },
+        });
+        const proxied = Plugin.define(Proxied, {
+          setup: () =>
+            Effect.succeed({
+              run: {
+                run: () =>
+                  Effect.forEach([new Proxy({ text: "hello" }, {}), locked], (given) =>
+                    Effect.flatMap(Delegate.call("echo_echo", given), ({ text: body }) =>
+                      Ref.update(heard, (all) => [...all, body]),
+                    ),
+                  ).pipe(Effect.as({})),
+              },
+            }),
+        });
+        const { plugins } = yield* session(
+          [reply(call("c1", "proxied_run", {})), reply(text("Done."))],
+          [echo, proxied],
+        );
+        const entries = yield* firstRun.pipe(Effect.provide(probe({ plugins })));
+        expect({ heard: yield* Ref.get(heard), lines: linesOf(entries).slice(2) }).toStrictEqual({
+          heard: ['{"text":"hello"}', "invalid: echo_echo rejects its input: it is not JSON"],
+          lines: [
+            "Reply c1:proxied_run",
+            'nested c1/1 of c1 echo_echo {"text":"hello"} => {"text":"hello"}',
+            "result c1 {}",
+            "Reply Done.",
+            "run-end Done",
+          ],
+        });
       }),
   );
 });

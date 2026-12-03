@@ -15,7 +15,7 @@ before you build it. Lay out the options with their costs and benefits, and reco
 
 ## Protected files
 
-Change `AGENTS.md`, `README.md`, and `docs/design.md` only when the user asks for that change.
+Change `AGENTS.md` and `README.md` only when the user asks for that change.
 Otherwise, propose the wording in your reply.
 
 ## Principles

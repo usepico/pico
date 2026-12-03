@@ -116,11 +116,13 @@ it("fails a small test that runs an Effect whose helper under a test/ dir sleeps
   ]);
 });
 
-it("passes TestClock sleeps, Effects run without waiting, real-time words in strings and comments, and medium tests that wait", () => {
+it("passes TestClock sleeps, Effects run without waiting, real-time words in strings, comments and type names, and medium tests that wait", () => {
   const check = tree({
     "packages/core/src/clock.test.ts": `import { it } from "@effect/vitest";\nimport * as Effect from "effect/Effect";\n// setTimeout(done, 10)\nit.effect("waits", () => Effect.sleep("10 millis"));\nexport const note = "Bun.sleep(10), Effect.runPromise and it.live are banned";\n`,
     "packages/core/src/sync.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\nit("adds", () => expect(Effect.runSync(Effect.succeed(1))).toBe(1));\n`,
     "packages/core/src/run.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\nimport * as Layer from "effect/Layer";\nimport * as ManagedRuntime from "effect/ManagedRuntime";\nimport * as Schedule from "effect/Schedule";\nconst runtime = ManagedRuntime.make(Layer.empty);\nit("answers", async () => {\n  expect(await Effect.runPromise(Effect.succeed(42))).toBe(42);\n  expect(await runtime.runPromise(Effect.retry(Effect.succeed(1), Schedule.recurs(2)))).toBe(1);\n});\n`,
+    "packages/core/src/types.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\nimport { sleep } from "effect/Effect";\ntype Times = { [sleep in "morning" | "evening"]: number };\ntype Box<sleep> = { readonly value: number };\nit("answers", async () => expect(await Effect.runPromise(Effect.succeed(1))).toBe(1));\n`,
+    "packages/core/src/heritage.test.ts": `import { expect, it } from "vitest";\nimport * as Effect from "effect/Effect";\ninterface Paused extends Effect.sleep {}\nclass Pause implements Effect.sleep {}\nit("answers", async () => expect(await Effect.runPromise(Effect.succeed(1))).toBe(1));\n`,
     "scripts/cli.test.ts": `Bun.spawnSync(["true"]);\nawait Bun.sleep(10);\n`,
     "scripts/cli.ts": "",
   });

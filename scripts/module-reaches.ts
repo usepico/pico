@@ -55,7 +55,7 @@ export const reachesIn = (ast: File): ReadonlyArray<Reach> => {
         reach(node, staticString(node.source));
         break;
       case "TSImportType":
-        reach(node, node.argument.value, true);
+        reach(node, node.source.value, true);
         break;
       case "TSImportEqualsDeclaration":
         if (node.moduleReference.type === "TSExternalModuleReference")

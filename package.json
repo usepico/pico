@@ -36,8 +36,8 @@
     "vendor:effect": "bun scripts/vendor-effect.ts"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.14",
-    "@babel/types": "7.29.14",
+    "@babel/parser": "8.1.5",
+    "@babel/types": "8.1.5",
     "@effect/tsgo": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",

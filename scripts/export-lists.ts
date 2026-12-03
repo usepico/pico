@@ -40,11 +40,14 @@ const declared = (node: Node): ReadonlyArray<readonly [string, string]> => {
     case "TSEnumDeclaration":
       return [[node.id.name, "enum"]];
     case "TSModuleDeclaration":
-      return node.id.type === "Identifier" ? [[node.id.name, "namespace"]] : [];
+      return node.id.type === "StringLiteral" ? [] : [[outermost(node.id), "namespace"]];
     default:
       return [];
   }
 };
+
+const outermost = (name: Node): string =>
+  name.type === "TSQualifiedName" ? outermost(name.left) : nameOf(name);
 
 const nameOf = (node: Node): string =>
   node.type === "Identifier" ? node.name : node.type === "StringLiteral" ? node.value : "";
@@ -103,6 +106,8 @@ const moduleExports = (
   const ambiguous = new Set<string>();
   for (const statement of body) {
     if (statement.type === "ExportNamedDeclaration") {
+      if (statement.declaration?.type === "TSImportEqualsDeclaration")
+        throw new Unlisted(`${file} has a TSImportEqualsDeclaration, which this list cannot read`);
       const typeOnly = statement.exportKind === "type";
       for (const [name] of statement.declaration ? declared(statement.declaration) : [])
         exported.set(name, {
@@ -121,7 +126,7 @@ const moduleExports = (
           );
         else {
           const only = typeOnly || specifier.exportKind === "type";
-          const local = specifier.local.name;
+          const local = nameOf(specifier.local);
           const imported = imports.get(local);
           const kinds = locals.get(local);
           if (source !== undefined) exported.set(name, reexport(source, local, only));
@@ -159,8 +164,7 @@ const moduleExports = (
       });
     } else if (
       statement.type === "TSExportAssignment" ||
-      statement.type === "TSNamespaceExportDeclaration" ||
-      (statement.type === "TSImportEqualsDeclaration" && statement.isExport)
+      statement.type === "TSNamespaceExportDeclaration"
     )
       throw new Unlisted(`${file} has a ${statement.type}, which this list cannot read`);
   }

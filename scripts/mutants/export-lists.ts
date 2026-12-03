@@ -122,4 +122,34 @@ export default [
       title: "resolves star exports as modules do",
     },
   },
+  {
+    id: "export lists: a re-export by a string name exports nothing",
+    file: "scripts/export-lists.ts",
+    find: "const local = nameOf(specifier.local);",
+    replace: 'const local = specifier.local.type === "Identifier" ? specifier.local.name : "";',
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "passes a list that names each export of each entry with its kind",
+    },
+  },
+  {
+    id: "export lists: a dotted namespace goes unlisted",
+    file: "scripts/export-lists.ts",
+    find: 'return node.id.type === "StringLiteral" ? [] : [[outermost(node.id), "namespace"]];',
+    replace: 'return node.id.type === "Identifier" ? [[node.id.name, "namespace"]] : [];',
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "passes a list that names each export of each entry with its kind",
+    },
+  },
+  {
+    id: "export lists: export import = is skipped",
+    file: "scripts/export-lists.ts",
+    find: 'if (statement.declaration?.type === "TSImportEqualsDeclaration")\n        throw new Unlisted(',
+    replace: "if (false)\n        throw new Unlisted(",
+    catcher: {
+      test: "scripts/export-lists.test.ts",
+      title: "fails an entry whose names it cannot know instead of skipping them",
+    },
+  },
 ];

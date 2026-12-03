@@ -256,4 +256,14 @@ export default [
       title: "fails production code that reaches src/testing/ through another exports entry",
     },
   },
+  {
+    id: "layer table: import types go unread",
+    file: "scripts/module-reaches.ts",
+    find: "reach(node, node.source.value, true);",
+    replace: "reach(node, undefined, true);",
+    catcher: {
+      test: "scripts/check-deps.test.ts",
+      title: "counts type-only imports, re-exports, dynamic imports, import types and loader calls",
+    },
+  },
 ];

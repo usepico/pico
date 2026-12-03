@@ -132,4 +132,14 @@ export default [
       title: "reports a test moved to another file as moved, even reformatted",
     },
   },
+  {
+    id: "a bigint literal in a test stops the proof",
+    file: "scripts/split-proof.ts",
+    find: '        : typeof child === "bigint"\n          ? `${child}n`\n          : child,',
+    replace: "        : child,",
+    catcher: {
+      test: "scripts/split-proof.test.ts",
+      title: "reports a test whose body changed as changed",
+    },
+  },
 ];

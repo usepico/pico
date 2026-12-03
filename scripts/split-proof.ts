@@ -52,7 +52,9 @@ const shapeOf = (value: unknown): string =>
       ? undefined
       : commented.has(key) && Array.isArray(child)
         ? directivesIn(child)
-        : child,
+        : typeof child === "bigint"
+          ? `${child}n`
+          : child,
   );
 
 const isNode = (value: unknown): value is Node =>

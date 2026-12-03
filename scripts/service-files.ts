@@ -83,8 +83,8 @@ const moduleOf = ({ path, ast }: Parsed): Module => {
           exports.set(
             exported,
             source === undefined
-              ? { local: specifier.local.name }
-              : { module: source, name: specifier.local.name },
+              ? { local: nameOf(specifier.local) }
+              : { module: source, name: nameOf(specifier.local) },
           );
       }
     }
@@ -131,7 +131,7 @@ const declarations = (module: Module): ReadonlyArray<Site> => {
     if (node.type !== "CallExpression") return;
     const callee = calleeOf(node.callee, module, ancestors);
     if (callee?.module !== "effect/Context" || callee.name !== "Service") return;
-    const [self] = node.typeParameters?.params ?? [];
+    const [self] = node.typeArguments?.params ?? [];
     const holder = ancestors.at(-1)?.node;
     const name =
       node.arguments.length === 0

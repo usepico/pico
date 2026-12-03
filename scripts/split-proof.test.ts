@@ -80,6 +80,21 @@ describe("split-proof", () => {
       ],
       exit: 1,
     });
+    const big = (total: string) =>
+      `it("totals in cents", () => expect(cents([1n])).toBe(${total}));\n`;
+    expect(
+      proof({ "src/cents.test.ts": big("100n") }, { "src/cents.test.ts": big("101n") }),
+    ).toStrictEqual({
+      changes: [
+        {
+          kind: "changed",
+          name: "totals in cents",
+          from: "src/cents.test.ts",
+          to: "src/cents.test.ts",
+        },
+      ],
+      exit: 1,
+    });
   });
 
   it("reports a removed test as removed and exits 1, and an added one as added with exit 0", () => {

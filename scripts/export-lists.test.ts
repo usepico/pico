@@ -26,6 +26,7 @@ const api = {
   "packages/api/src/index.ts": `export { Json } from "effect/Schema";
 export * from "./a.ts";
 export { b as renamed, type B } from "./b.ts";
+export { "b" as quoted } from "./b.ts";
 export * as ns from "./a.ts";
 import { c } from "./c.ts";
 export { c };
@@ -35,6 +36,9 @@ export function run() {}
 export interface Shape {}
 export enum Color {
   Red,
+}
+export namespace Outer.Inner {
+  export const deep = 1;
 }
 `,
   "packages/api/src/a.ts": `export const a = 1;\nexport class A {}\nexport default 1;\n`,
@@ -50,11 +54,13 @@ const list = `# bun run exports writes this list of the names each package.json 
 . Color enum
 . Json from effect/Schema
 . Outcome type-only const+type
+. Outer namespace
 . Shape interface
 . a const
 . c function
 . local const
 . ns namespace
+. quoted const
 . renamed const
 . run function
 ./testing S1 const
@@ -130,6 +136,15 @@ it("fails an entry whose names it cannot know instead of skipping them", () => {
     }),
   ).toEqual([
     "packages/api: bun run exports cannot list its exports: packages/api/src/testing.ts has export * from effect/Schema, whose names this list cannot know; re-export each name by name.",
+  ]);
+  expect(
+    check({
+      ...api,
+      "packages/api/src/testing.ts": `export import S1 = require("./s1.ts");\n`,
+      "packages/api/exports.txt": list,
+    }),
+  ).toEqual([
+    "packages/api: bun run exports cannot list its exports: packages/api/src/testing.ts has a TSImportEqualsDeclaration, which this list cannot read.",
   ]);
   expect(
     check({

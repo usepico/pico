@@ -113,6 +113,46 @@ export default [
     },
   },
   {
+    id: "real-time ban: a type parameter named like a wait counts as a wait",
+    file: "scripts/real-clock.ts",
+    find: '  "TSTypeParameter",\n',
+    replace: "",
+    catcher: {
+      test: "scripts/real-clock.test.ts",
+      title: "real-time words in strings, comments and type names",
+    },
+  },
+  {
+    id: "real-time ban: a mapped type's key named like a wait counts as a wait",
+    file: "scripts/real-clock.ts",
+    find: '  "TSMappedType",\n',
+    replace: "",
+    catcher: {
+      test: "scripts/real-clock.test.ts",
+      title: "real-time words in strings, comments and type names",
+    },
+  },
+  {
+    id: "real-time ban: an interface that extends a wait's name counts as a wait",
+    file: "scripts/real-clock.ts",
+    find: '  "TSInterfaceHeritage",\n',
+    replace: "",
+    catcher: {
+      test: "scripts/real-clock.test.ts",
+      title: "real-time words in strings, comments and type names",
+    },
+  },
+  {
+    id: "real-time ban: a class that implements a wait's name counts as a wait",
+    file: "scripts/real-clock.ts",
+    find: '  "TSClassImplements",\n',
+    replace: "",
+    catcher: {
+      test: "scripts/real-clock.test.ts",
+      title: "real-time words in strings, comments and type names",
+    },
+  },
+  {
     id: "declaration: a medium test may belong to two components",
     file: "scripts/test-declaration.ts",
     find: "if (components.length > 1)",

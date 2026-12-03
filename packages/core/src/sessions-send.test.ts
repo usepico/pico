@@ -262,21 +262,25 @@ describe("Sessions.send", () => {
     "interrupted at any step writes its input only with a run, so a retry of the input settles",
     () =>
       Effect.gen(function* () {
+        const outcomes = new Set<string>();
         let returned = false;
         for (let steps = 0; !returned; steps++) {
           const { layer, provider } = yield* conversation([reply(text("Yes."))]);
-          const stepping = Layer.provide(layer, Layer.succeed(Scheduler.MaxOpsBeforeYield, 1));
+          const watched = watch();
           const entries = yield* Effect.gen(function* () {
             yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            // Only the send yields after every operation, so each yield below moves it exactly one step.
             const sending = yield* Effect.forkChild(
-              Sessions.send(s1, input("N1", "Is the printer back?")),
+              Sessions.send(s1, input("N1", "Is the printer back?")).pipe(
+                Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+              ),
             );
             yield* Effect.repeat(Effect.yieldNow, { times: steps });
             yield* Fiber.interrupt(sending);
             returned = Exit.isSuccess(yield* Fiber.await(sending));
             yield* Sessions.send(s1, input("N1", "Is the printer back?"));
             return yield* transcriptOnce(s1, settled);
-          }).pipe(Effect.provide(stepping), Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
+          }).pipe(Effect.provide(layer), watched.observe);
           expect(linesOf(entries)).toStrictEqual([
             "input Is the printer back?",
             "run-start",
@@ -284,7 +288,11 @@ describe("Sessions.send", () => {
             "run-end Done",
           ]);
           expect(provider.received).toHaveLength(1);
+          outcomes.add(
+            `${returned ? "returned" : "interrupted"}${watched.seen.stops > 0 ? ", its run stopped" : ""}`,
+          );
         }
+        expect(outcomes).toContain("interrupted, its run stopped");
       }),
   );
 
@@ -299,8 +307,11 @@ describe("Sessions.send", () => {
           const watched = watch();
           const outcome = yield* Effect.gen(function* () {
             yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            // Only the send yields after every operation, so each yield below moves it exactly one step.
             const sending = yield* Effect.forkChild(
-              Sessions.send(s1, input("N1", "Is the printer back?")),
+              Sessions.send(s1, input("N1", "Is the printer back?")).pipe(
+                Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+              ),
             );
             yield* Effect.repeat(Effect.yieldNow, { times: steps });
             yield* Fiber.interrupt(sending);
@@ -315,7 +326,6 @@ describe("Sessions.send", () => {
           }).pipe(
             Effect.provide(probe({ plugins: [provider.plugin, models(), watched.plugin] })),
             watched.observe,
-            Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
           );
           outcomes.add(outcome);
         }

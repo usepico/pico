@@ -199,4 +199,26 @@ export default [
         "passes a parameter that shadows the Service factory or the Layer and Context namespaces",
     },
   },
+  {
+    id: "service files: a Service call's type arguments go unread, as under Babel 7's typeParameters",
+    file: "scripts/service-files.ts",
+    find: "const [self] = node.typeArguments?.params ?? [];",
+    replace: "const [self] = node.typeParameters?.params ?? [];",
+    catcher: {
+      test: "scripts/service-files.test.ts",
+      title: "fails each service declared outside the file named for it",
+    },
+  },
+  {
+    id: "service files: a re-export by a string name goes unfollowed",
+    file: "scripts/service-files.ts",
+    find: ": { module: source, name: nameOf(specifier.local) },",
+    replace:
+      ': { module: source, name: specifier.local.type === "Identifier" ? specifier.local.name : "" },',
+    catcher: {
+      test: "scripts/service-files.test.ts",
+      title:
+        "follows an alias, a namespace import and re-exports to the service an implementation names",
+    },
+  },
 ];

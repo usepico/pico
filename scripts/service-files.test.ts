@@ -157,18 +157,22 @@ it("follows an alias, a namespace import and re-exports to the service an implem
     check({
       ...api,
       "packages/core/src/api.ts": `export * from "@pico/plugin-api";\n`,
+      "packages/core/src/quoted.ts": `export { "Sessions" as Quoted } from "@pico/plugin-api";\n`,
       [layer]: `import * as Layer from "effect/Layer";
 import { Sessions as SessionService } from "./api.ts";
 import * as Api from "@pico/plugin-api";
+import { Quoted } from "./quoted.ts";
 export const sessions = Layer.succeed(SessionService, SessionService.of({ exists: true }));
 export const transcript = Layer.succeed(Api.Transcript, Api.Transcript.of({ read: 1 }));
+export const quoted = Layer.succeed(Quoted, { exists: false });
 `,
     }),
   ).toEqual([
-    implemented(layer, 4, "Sessions", "Layer.succeed", "sessions.ts"),
-    implemented(layer, 4, "Sessions", "SessionService.of", "sessions.ts"),
-    implemented(layer, 5, "Transcript", "Layer.succeed", "transcript.ts"),
-    implemented(layer, 5, "Transcript", "Api.Transcript.of", "transcript.ts"),
+    implemented(layer, 5, "Sessions", "Layer.succeed", "sessions.ts"),
+    implemented(layer, 5, "Sessions", "SessionService.of", "sessions.ts"),
+    implemented(layer, 6, "Transcript", "Layer.succeed", "transcript.ts"),
+    implemented(layer, 6, "Transcript", "Api.Transcript.of", "transcript.ts"),
+    implemented(layer, 7, "Sessions", "Layer.succeed", "sessions.ts"),
   ]);
 });
 

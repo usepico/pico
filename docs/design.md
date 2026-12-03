@@ -1297,7 +1297,7 @@ declare const Transcript: {
 ## 18. 客户端
 
 - **通用缓存**：外壳的客户端运行时替所有 plugin 缓存数据。query 的结果按 (action, input, session) 存，离线的 command 放进带幂等键的待发队列。打开页面先显示缓存，再由订阅更新。不用定时器轮询。
-- **Effect UI**：plugin UI 用 Effect UI（https://ui.effect.website），版本固定在某个 commit。不先写 React 版本。它的 Query 对应订阅 query。
+- **Effect UI**：plugin UI 用 Effect UI，也就是 effect 包里的 `effect/ui`（effect 4.2.0 起提供，标为 unstable），版本跟着 effect 走。不先写 React 版本。它的 Query 对应订阅 query。
 - **chat 是一个真正的 plugin**：数据只走 `call` 和 `subscribe`。space、归档、已读位置都是它的 action。
 - **外壳**只负责加载 plugin、导航、设置、配对。
 - **先做原型**：用 Effect UI 写 automation 面板，在桌面（Electron）和手机（native 宿主）上跑通，再写 chat。

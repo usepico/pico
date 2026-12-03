@@ -69,6 +69,14 @@ const calleePath = (node: Node): readonly string[] =>
         ? [...calleePath(node.object), propertyName(node) ?? ""]
         : [];
 
+// Babel 8 parses the type name these nodes hold as an Identifier or a MemberExpression, like a value.
+const typeNameHolders: ReadonlySet<string> = new Set([
+  "TSTypeParameter",
+  "TSMappedType",
+  "TSInterfaceHeritage",
+  "TSClassImplements",
+]);
+
 type EffectUse = { live?: string; runner?: string; wait?: string };
 
 const effectUses = new WeakMap<Source, EffectUse>();
@@ -129,6 +137,7 @@ const effectUse = (source: Source): EffectUse => {
     if (waits[module]?.has(name) === true && onRealClock(ancestors)) use.wait ??= label;
   };
   traverse(ast.program, (node, ancestors) => {
+    if (typeNameHolders.has(ancestors.at(-1)?.node.type ?? "")) return;
     if (node.type === "MemberExpression" && node.object.type === "Identifier") {
       const object = node.object.name;
       const property = propertyName(node);

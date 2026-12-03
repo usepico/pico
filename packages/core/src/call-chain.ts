@@ -1,6 +1,9 @@
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
 import { type ActionName, CallId, type Caller, type Outcome } from "@pico/plugin-api";
 
 const depthLimit = 16;
@@ -82,3 +85,17 @@ export const linked = (
         );
   return Effect.ensuring(bounded, Deferred.succeed(link.ended, undefined));
 };
+
+// Effect runs a handler's finalizers before those around it, so the handler gets its own fiber.
+export const timeLimited =
+  (link: Link, timeout: Duration.Input) =>
+  <A, E>(handler: Effect.Effect<A, E>): Effect.Effect<Option.Option<A>, E> =>
+    Effect.uninterruptibleMask((restore) =>
+      Effect.flatMap(Effect.forkChild(handler, { startImmediately: true }), (fiber) => {
+        const end = Effect.andThen(Deferred.succeed(link.ended, undefined), Fiber.interrupt(fiber));
+        return restore(Effect.timeoutOption(Fiber.join(fiber), timeout)).pipe(
+          Effect.onInterrupt(() => end),
+          Effect.tap((output) => (Option.isNone(output) ? end : Effect.void)),
+        );
+      }),
+    );

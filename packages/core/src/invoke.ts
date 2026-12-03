@@ -14,7 +14,7 @@ import {
   type Outcome,
 } from "@pico/plugin-api";
 import { decide, type Registration } from "./action-call.ts";
-import { CallChain, type Link } from "./call-chain.ts";
+import { CallChain, type Link, timeLimited } from "./call-chain.ts";
 import type { RunRef } from "./open-run.ts";
 import { withOwnServices } from "./own-services.ts";
 import type { Bound } from "./plugin.ts";
@@ -79,9 +79,7 @@ const execute = (
       return failure("invalid", `${call.action} rejects its input: ${decoded.failure.message}`);
     const timeout =
       options?.timeout ?? action.timeout ?? handler.timeout?.(decoded.success) ?? actionTimeout;
-    const output = yield* running(entry, request, decoded.success).pipe(
-      Effect.timeoutOption(timeout),
-    );
+    const output = yield* running(entry, request, decoded.success).pipe(timeLimited(link, timeout));
     if (Option.isNone(output))
       return failure(
         "timeout",

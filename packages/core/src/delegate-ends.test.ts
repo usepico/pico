@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Ref from "effect/Ref";
@@ -59,6 +60,7 @@ const Leaver = Plugin.api("test/leaver", {
       description: "Start a call by name and return before it ends.",
       expose: "eager",
       delegates: true,
+      timeout: Duration.minutes(1),
       input: Schema.Struct({ action: Schema.String }),
       output: Schema.Struct({}),
     }),
@@ -102,6 +104,18 @@ const started = Effect.gen(function* () {
 
 const waitStep = (seconds: number, limit: number) =>
   call("c1", "script_run", { steps: [{ action: "slow_wait", input: {}, seconds }], limit });
+
+const cutOff: Answer = {
+  outcome: {
+    _tag: "Failure",
+    code: "interrupted",
+    message: "slow_wait ended with its parent call c1",
+  },
+  text: "interrupted: slow_wait ended with its parent call c1",
+};
+
+const held = (running: Deferred.Deferred<void>, release: Deferred.Deferred<void>) =>
+  slow(Deferred.succeed(running, undefined).pipe(Effect.andThen(Deferred.await(release))));
 
 describe("a delegated call's time", () => {
   it.effect("is its own timeout when that ends first, and it then writes a timeout row", () =>
@@ -216,6 +230,69 @@ describe("a delegated call's time", () => {
         "run-end Done",
       ]);
     }),
+  );
+
+  it.effect.each(["timeout", "interrupt", "delete"] as const)(
+    "in a fiber of its own ends at its parent's %s, before the parent cleans up, interrupted and without a row",
+    (end) =>
+      Effect.gen(function* () {
+        const running = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const cleaning = yield* Deferred.make<void>();
+        const cleaned = yield* Deferred.make<void>();
+        const left = yield* Deferred.make<Answer>();
+        const lingers = Deferred.await(running).pipe(
+          Effect.andThen(Effect.never),
+          Effect.onInterrupt(() =>
+            Deferred.succeed(cleaning, undefined).pipe(Effect.andThen(Deferred.await(cleaned))),
+          ),
+        );
+        const loaded = yield* plugins(
+          [reply(call("c1", "leaver_run", { action: "slow_wait" })), reply(text("Done."))],
+          [held(running, release), leaver(lingers, Effect.void, left)],
+        );
+        const lines = yield* Effect.gen(function* () {
+          yield* started;
+          yield* Deferred.await(running);
+          const ending = yield* Effect.forkChild(
+            end === "timeout"
+              ? TestClock.adjust("1 minute")
+              : end === "interrupt"
+                ? Sessions.interrupt(s1)
+                : Sessions.delete(s1),
+          );
+          yield* Deferred.await(cleaning);
+          yield* Deferred.succeed(release, undefined);
+          const answer = yield* Deferred.await(left);
+          const during = linesOf(yield* Transcript.read(s1));
+          yield* Deferred.succeed(cleaned, undefined);
+          yield* Fiber.join(ending);
+          const after = linesOf(
+            end === "timeout" ? yield* transcriptOnce(s1, runEnds(1)) : yield* Transcript.read(s1),
+          );
+          return { answer, during, after };
+        }).pipe(Effect.provide(probe({ plugins: loaded })));
+        const asked = ["input Print a test page.", "run-start", "Reply c1:leaver_run"];
+        const closed = [
+          ...asked,
+          "result c1 interrupted: the run ended before this call's result was written",
+          "run-end Interrupted",
+        ];
+        const expected = {
+          timeout: {
+            during: asked,
+            after: [
+              ...asked,
+              "result c1 timeout: leaver_run ran longer than 1m; it may or may not have taken effect",
+              "Reply Done.",
+              "run-end Done",
+            ],
+          },
+          interrupt: { during: closed, after: closed },
+          delete: { during: [], after: [] },
+        };
+        expect(lines).toStrictEqual({ answer: cutOff, ...expected[end] });
+      }),
   );
 });
 
@@ -369,5 +446,33 @@ describe("closing the core layer during a delegated call", () => {
         "nested c1/1 of c1 slow_wait {} => {}",
       ]);
     }),
+  );
+
+  it.effect(
+    "ends a call in a fiber of its own before its parent cleans up, interrupted and without a row",
+    () =>
+      Effect.gen(function* () {
+        const running = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const left = yield* Deferred.make<Answer>();
+        const lingers = (close: Effect.Effect<void>) =>
+          Deferred.await(running).pipe(
+            Effect.andThen(close),
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() =>
+              Deferred.succeed(release, undefined).pipe(Effect.andThen(Deferred.await(left))),
+            ),
+          );
+        const lines = yield* shutdown({
+          answers: [reply(call("c1", "leaver_run", { action: "slow_wait" })), reply(text("Done."))],
+          plugins: (close) => [held(running, release), leaver(lingers(close), Effect.void, left)],
+        });
+        expect(yield* Deferred.await(left)).toStrictEqual(cutOff);
+        expect(lines).toStrictEqual([
+          "input Print a test page.",
+          "run-start",
+          "Reply c1:leaver_run",
+        ]);
+      }),
   );
 });

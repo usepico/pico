@@ -10,6 +10,7 @@ const plugin = "gives invalid without running anything or writing a row";
 const parentReturns = "ends when its parent returns";
 const ownTimeout = "is its own timeout when that ends first";
 const fromInside = "from inside its own call still hands back its outcome";
+const parentEnds = "in a fiber of its own ends at its parent's";
 const parity = "packages/core/src/named-call.test.ts";
 const sameText = "gives the same outcome and text from code as a tool call";
 const replyCalls = "packages/core/src/reply-calls.test.ts";
@@ -116,6 +117,35 @@ export default [
     find: "restore(linked(link, action, attempt(link, action, input, options)))",
     replace: "restore(attempt(link, action, input, options))",
     catcher: { test: ends, title: parentReturns },
+  },
+  {
+    id: "a call's timeout ends its children only after its handler's cleanup",
+    file: "packages/core/src/call-chain.ts",
+    find: "          Effect.tap((output) => (Option.isNone(output) ? end : Effect.void)),",
+    replace:
+      "          Effect.tap((output) => (Option.isNone(output) ? Fiber.interrupt(fiber) : Effect.void)),",
+    catcher: { test: ends, title: `${parentEnds} timeout` },
+  },
+  {
+    id: "an interrupted call ends its children only after its handler's cleanup",
+    file: "packages/core/src/call-chain.ts",
+    find: "          Effect.onInterrupt(() => end),",
+    replace: "          Effect.onInterrupt(() => Fiber.interrupt(fiber)),",
+    catcher: { test: ends, title: `${parentEnds} interrupt` },
+  },
+  {
+    id: "a timed-out handler is left running",
+    file: "packages/core/src/call-chain.ts",
+    find: "        const end = Effect.andThen(Deferred.succeed(link.ended, undefined), Fiber.interrupt(fiber));",
+    replace: "        const end = Deferred.succeed(link.ended, undefined);",
+    catcher: { test: ends, title: `${parentEnds} timeout` },
+  },
+  {
+    id: "a call's handler runs in its caller's fiber under a plain timeout",
+    file: "packages/core/src/invoke.ts",
+    find: ".pipe(timeLimited(link, timeout));",
+    replace: ".pipe(Effect.timeoutOption(timeout));",
+    catcher: { test: ends, title: `${parentEnds} timeout` },
   },
   {
     id: "a delegated call cut off by its parent writes a row",

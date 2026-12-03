@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import { Sessions } from "@pico/plugin-api";
@@ -32,9 +33,10 @@ export const shutdown = (options: {
   readonly answers: ReadonlyArray<Answer>;
   readonly plugins: (close: Effect.Effect<void>) => ReadonlyArray<Definition>;
   readonly clock?: (close: Effect.Effect<void>, real: Clock.Clock) => Clock.Clock;
+  readonly resuming?: string;
 }) =>
   Effect.gen(function* () {
-    const database = yield* tempFile;
+    const database = options.resuming ?? (yield* tempFile);
     const provider = yield* scripted();
     yield* provider.answer(...options.answers);
     const scope = yield* Scope.make();
@@ -47,14 +49,19 @@ export const shutdown = (options: {
     );
     const real = yield* Clock.Clock;
     const clock = options.clock?.(close, real) ?? real;
-    const context = yield* Layer.buildWithScope(
-      probe({ database, plugins: [provider.plugin, models(), ...options.plugins(close)] }),
-      scope,
-    ).pipe(Effect.provideService(Clock.Clock, clock));
-    yield* Effect.gen(function* () {
-      yield* Sessions.create({ id: s1, cwd: "/work/S1" });
-      yield* Sessions.send(s1, input("N1", "Print a test page."));
-    }).pipe(Effect.provideContext(context));
+    // Recovery resumes runs inside the build, so a resumed call can close the layer before it returns.
+    const building = yield* Effect.forkChild(
+      Layer.buildWithScope(
+        probe({ database, plugins: [provider.plugin, models(), ...options.plugins(close)] }),
+        scope,
+      ).pipe(Effect.provideService(Clock.Clock, clock)),
+      { startImmediately: true },
+    );
+    if (options.resuming === undefined)
+      yield* Effect.gen(function* () {
+        yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+        yield* Sessions.send(s1, input("N1", "Print a test page."));
+      }).pipe(Effect.provideContext(yield* Fiber.join(building)));
     yield* Deferred.await(closed);
     return linesOf(transcriptIn(database, s1));
   });

@@ -15,6 +15,7 @@ import {
   Sessions,
 } from "@pico/plugin-api";
 import { s1 } from "../test/conversation.ts";
+import { noting } from "../test/delegated.ts";
 import { append, transcriptIn } from "../test/file.ts";
 import { input, sessionId, tempFile } from "../test/fixtures.ts";
 import { printer } from "../test/printer.ts";
@@ -31,6 +32,7 @@ import {
   text,
   transcriptOnce,
 } from "../test/scripted.ts";
+import { shutdown } from "../test/shutdown.ts";
 
 type Definition = NonNullable<Parameters<typeof probe>[0]["plugins"]>[number];
 
@@ -298,6 +300,40 @@ describe("recovery of a run an earlier layer left open", () => {
         expect(outcomes).toStrictEqual([
           ["resume", "run-end Failed: no progress after 5 attempts"],
           ["Reply Ready.", "run-end Done"],
+        ]);
+      }),
+  );
+
+  it.effect(
+    "writes the result of a query it reruns once, though the close begins as that query's output encoding opens an interruptible region",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* tempFile;
+        yield* leftOpen(database, [
+          plantedReply({ type: "call", id: "c1", action: "notes_read", input: {} }),
+        ]);
+        expect(
+          yield* shutdown({
+            answers: [reply(text("Done."))],
+            plugins: (close) => [
+              noting(
+                Effect.interruptible(
+                  Effect.andThen(close, Effect.repeat(Effect.yieldNow, { times: 100 })),
+                ),
+              ),
+            ],
+            resuming: database,
+          }),
+        ).toStrictEqual([
+          "input Hi.",
+          "run-start",
+          "Reply Hello.",
+          "run-end Done",
+          "input Print a page.",
+          "run-start",
+          "Reply c1:notes_read",
+          "resume",
+          'result c1 {"note":"printed"}',
         ]);
       }),
   );

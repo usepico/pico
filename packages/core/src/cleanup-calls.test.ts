@@ -160,3 +160,60 @@ describe("the cleanup of a call cut off by its timeout or an interrupt", () => {
       }),
   );
 });
+
+const Watcher = Plugin.api("test/watcher", {
+  actions: {
+    print: Action.command({
+      description: "Print a test page within a second and leave a fiber watching the printer.",
+      expose: "eager",
+      timeout: Duration.seconds(1),
+      output: Schema.Struct({}),
+    }),
+  },
+});
+
+describe("a call whose handler returns within its timeout", () => {
+  it.effect(
+    "keeps its result, written once a fiber the handler forked has cleaned up past the timeout",
+    () =>
+      Effect.gen(function* () {
+        const cleaning = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const watcher = Plugin.define(Watcher, {
+          setup: () =>
+            Effect.succeed({
+              print: {
+                run: () =>
+                  Effect.forkChild(
+                    Effect.onInterrupt(Effect.never, () =>
+                      Deferred.succeed(cleaning, undefined).pipe(
+                        Effect.andThen(Deferred.await(release)),
+                      ),
+                    ),
+                    { startImmediately: true },
+                  ).pipe(Effect.as({})),
+              },
+            }),
+        });
+        const { plugins } = yield* session(
+          [reply(call("c1", "watcher_print", {})), reply(text("Done."))],
+          [watcher],
+        );
+        const lines = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("N1", "Print a test page."));
+          yield* Deferred.await(cleaning);
+          yield* TestClock.adjust("1 second");
+          yield* Effect.repeat(Effect.yieldNow, { times: 100 });
+          const cleaningUp = linesOf(yield* Transcript.read(s1));
+          yield* Deferred.succeed(release, undefined);
+          return { cleaningUp, done: linesOf(yield* transcriptOnce(s1, runEnds(1))) };
+        }).pipe(Effect.provide(probe({ plugins })));
+        const asked = ["input Print a test page.", "run-start", "Reply c1:watcher_print"];
+        expect(lines).toStrictEqual({
+          cleaningUp: asked,
+          done: [...asked, "result c1 {}", "Reply Done.", "run-end Done"],
+        });
+      }),
+  );
+});

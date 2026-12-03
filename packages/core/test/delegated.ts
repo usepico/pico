@@ -72,9 +72,15 @@ export const noting = (encoding: Effect.Effect<void>) => {
         expose: "eager",
         output: Schema.Struct({ note: Note }),
       }),
+      read: Action.query({
+        description: "Read the last note.",
+        expose: "eager",
+        output: Schema.Struct({ note: Note }),
+      }),
     },
   });
+  const printed = { run: () => Effect.succeed({ note: "printed" }) };
   return Plugin.define(Notes, {
-    setup: () => Effect.succeed({ print: { run: () => Effect.succeed({ note: "printed" }) } }),
+    setup: () => Effect.succeed({ print: printed, read: printed }),
   });
 };

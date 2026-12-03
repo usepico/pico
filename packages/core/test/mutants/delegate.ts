@@ -11,6 +11,7 @@ const parentReturns = "ends when its parent returns";
 const ownTimeout = "is its own timeout when that ends first";
 const fromInside = "from inside its own call still hands back its outcome";
 const parentEnds = "in a fiber of its own ends at its parent's";
+const kept = "records the input it was given, though the caller and the action change";
 const parity = "packages/core/src/named-call.test.ts";
 const sameText = "gives the same outcome and text from code as a tool call";
 const replyCalls = "packages/core/src/reply-calls.test.ts";
@@ -114,8 +115,8 @@ export default [
   {
     id: "a delegated call outlives its parent",
     file: "packages/core/src/delegate.ts",
-    find: "restore(linked(link, action, attempt(link, action, input, options)))",
-    replace: "restore(attempt(link, action, input, options))",
+    find: "restore(linked(link, action, attempt(link, action, given, options)))",
+    replace: "restore(attempt(link, action, given, options))",
     catcher: { test: ends, title: parentReturns },
   },
   {
@@ -183,9 +184,9 @@ export default [
     replace: "((restore: <A>(effect: A) => A) =>\n            restore(linked(",
     also: [
       {
-        find: "              Effect.tap((outcome) => record(link, action, input, outcome)),\n            ),\n          );",
+        find: "              Effect.tap((outcome) => record(link, action, recorded, outcome)),\n            ),\n          );",
         replace:
-          "              Effect.tap((outcome) => record(link, action, input, outcome)),\n            ))((effect) => effect);",
+          "              Effect.tap((outcome) => record(link, action, recorded, outcome)),\n            ))((effect) => effect);",
       },
     ],
     catcher: { test: ends, title: "still writes the row of a call that returned" },
@@ -203,6 +204,27 @@ export default [
     find: "          if (!isJson(input)) return",
     replace: "          if (false) return",
     catcher: { test: delegate, title: refused },
+  },
+  {
+    id: "a Nested row records the caller's object",
+    file: "packages/core/src/delegate.ts",
+    find: "record(link, action, recorded, outcome)",
+    replace: "record(link, action, input, outcome)",
+    catcher: { test: delegate, title: kept },
+  },
+  {
+    id: "a delegated call runs with the caller's object",
+    file: "packages/core/src/delegate.ts",
+    find: "          const given = structuredClone(input);",
+    replace: "          const given = input;",
+    catcher: { test: delegate, title: kept },
+  },
+  {
+    id: "a delegated call runs with the object its row records",
+    file: "packages/core/src/delegate.ts",
+    find: "          const given = structuredClone(input);",
+    replace: "          const given = recorded;",
+    catcher: { test: delegate, title: kept },
   },
   {
     id: "Delegate passes on an empty action name",

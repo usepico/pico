@@ -87,10 +87,12 @@ export const delegates = (
         Effect.gen(function* () {
           if (!isActionName(action)) return yield* refused("Delegate.call needs an action name");
           if (!isJson(input)) return yield* refused(`${action} rejects its input: it is not JSON`);
+          const recorded = structuredClone(input);
+          const given = structuredClone(input);
           const link = yield* childOf(parent);
           const outcome = yield* Effect.uninterruptibleMask((restore) =>
-            restore(linked(link, action, attempt(link, action, input, options))).pipe(
-              Effect.tap((outcome) => record(link, action, input, outcome)),
+            restore(linked(link, action, attempt(link, action, given, options))).pipe(
+              Effect.tap((outcome) => record(link, action, recorded, outcome)),
             ),
           );
           return yield* answer(action, outcome);

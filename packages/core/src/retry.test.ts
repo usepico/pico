@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Database } from "bun:sqlite";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
@@ -12,7 +13,7 @@ import {
   Seq,
   Sessions,
 } from "@pico/plugin-api";
-import { input, sessionId } from "../test/fixtures.ts";
+import { input, sentBy, sessionId, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
 import {
   call,
@@ -350,6 +351,27 @@ describe("the stall cap", () => {
   );
 });
 
+const userTexts = (context: Context) =>
+  context.messages.flatMap((message) =>
+    message.role === "user"
+      ? message.parts.flatMap((part) => (part.type === "text" ? [part.text] : []))
+      : [],
+  );
+
+const inputRightAfterFirstResult = (database: string, late: ReturnType<typeof input>) => {
+  const raw = new Database(database);
+  raw.run(
+    `CREATE TRIGGER input_right_after_first_result AFTER INSERT ON entries
+     WHEN NEW.kind = 'model-result'
+       AND NOT EXISTS (SELECT 1 FROM entries WHERE kind = 'input' AND json_extract(data, '$.id') = '${late.id}')
+     BEGIN
+       INSERT INTO entries (session_id, kind, data, created_at) VALUES (NEW.session_id, 'input',
+         json_object('id', '${late.id}', 'from', '${sentBy}', 'text', '${late.text}'), NEW.created_at);
+     END`,
+  );
+  raw.close();
+};
+
 describe("an Error that is neither changed nor Transient", () => {
   it.effect("ends the run Failed with its message", () =>
     Effect.gen(function* () {
@@ -388,5 +410,38 @@ describe("an Error that is neither changed nor Transient", () => {
         "run-end Done",
       ]);
     }),
+  );
+
+  it.effect(
+    "ends the run Failed though an input landed right after its result, which runs next",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* tempFile;
+        const provider = yield* scripted();
+        yield* provider.answer(
+          error({ _tag: "Overflow", message: "prompt is too long" }),
+          reply(text("Both are back.")),
+        );
+        const entries = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          inputRightAfterFirstResult(database, input("N2", "And the scanner?"));
+          yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+          return yield* transcriptOnce(s1, runEnds(2));
+        }).pipe(Effect.provide(probe({ database, plugins: [provider.plugin, models()] })));
+        expect(linesOf(entries)).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "Error Overflow",
+          "input And the scanner?",
+          "run-end Failed: prompt is too long",
+          "run-start",
+          "Reply Both are back.",
+          "run-end Done",
+        ]);
+        expect(provider.received.map(userTexts)).toStrictEqual([
+          ["Is the printer back?"],
+          ["Is the printer back?", "And the scanner?"],
+        ]);
+      }),
   );
 });

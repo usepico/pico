@@ -66,6 +66,16 @@ export default [
     },
   },
   {
+    id: "a model call counts an input committed after its result as its change",
+    file: "packages/core/src/session-cache.ts",
+    find: "through === undefined ? unapplied : unapplied.filter(({ seq }) => seq <= through)",
+    replace: "unapplied",
+    catcher: {
+      test: retry,
+      title: "ends the run Failed though an input landed right after its result",
+    },
+  },
+  {
     id: "changed ignores the messages",
     file: "packages/core/src/runs.ts",
     find: "  sent.actions !== applied.actions ||\n  sent.messages !== applied.messages;",

@@ -17,6 +17,7 @@ const unlimited = "under a parent declared with no time limit is bounded only by
 const kept = "records the input it was given, though the caller and the action change";
 const plainInput = "reads input once as plain JSON";
 const cleanup = "calls actions as the call's children under root Model";
+const tidying = "is cut off by its parent, interrupted and without a row";
 const parity = "packages/core/src/named-call.test.ts";
 const sameText = "gives the same outcome and text from code as a tool call";
 const replyCalls = "packages/core/src/reply-calls.test.ts";
@@ -280,6 +281,14 @@ export default [
     find: "      Deferred.succeed(link.cutOff, undefined),\n      Deferred.succeed(link.returned, undefined),",
     replace: "      Effect.void,\n      Deferred.succeed(link.returned, undefined),",
     catcher: { test: ends, title: parentReturns },
+  },
+  {
+    id: "a parent's end spares a child whose own timeout already fired",
+    file: "packages/core/src/call-chain.ts",
+    find: "          Effect.as(Deferred.await(endsWith(parent)), {",
+    replace:
+      "          Effect.as(Effect.andThen(Deferred.await(endsWith(parent)), Effect.suspend(() => (Deferred.isDoneUnsafe(link.cutOff) ? Effect.never : Effect.void))), {",
+    catcher: { test: cleanupCalls, title: tidying },
   },
   {
     id: "Delegate passes on an empty action name",

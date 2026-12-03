@@ -1078,7 +1078,7 @@ const run = ({ code }) =>
 - **只在模型发起的调用里能用。** 委托 action 被 plugin、客户端或 `afterStartup` 的工作调用时（包括 plugin 在模型发起的调用里面调用它），没有那次模型请求，也就没有提供给模型的 action 和要写的 run。它的 handler 照常执行，但每次 `Delegate.call` 都得到 `invalid`（`Delegate needs a call the model made`）：不跑 `action.call`，不执行子调用，也不写 entry。
 - **执行**：
   1. 名字是空字符串，或者 input 不是 JSON，这次调用存不进 `pico.db`：得到 `invalid`，什么也不执行，不写 entry。input 只读一次，复制成普通的 JSON 再检查，之后的执行和记录都用这份副本，所以 Proxy 或 getter 第二次读到别的值也没有影响。读的时候抛错（比如 Proxy 的 trap 抛错）也算不是 JSON。
-  2. 子调用的 id 是 `<parent>/<n>`，比如 `c2/1`，`n` 从 1 开始数。
+  2. 子调用的 id 是 `<parent>/<n>`，比如 `c2/1`。`n` 和这个调用的其他子调用（handler 用 `Actions.call` 发起的调用）共用一个计数器，所以 id 不会重复，但可能跳号：handler 先发起一次 `Actions.call`，它的第一个 `Delegate.call` 就是 `c2/2`。
   3. 先确认 run 还开着（第 9 节）。关了就得到 `interrupted`：不跑 `action.call`，不执行，不写 entry。
   4. 名字不存在，是 `invalid`（`unknown action …`，附上最接近的名字，见上面的“谁调用，记不记录”，候选只有能从代码里调用的 action）。不在外层那次请求的 `context.actions` 里，是 `invalid`（`… was not offered to the model`）。提供给了模型、但自己也委托的 action，是 `invalid`（`… calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`），因为模型常常把 `action_run` 包进 repl 的代码里。这几种都不跑 `action.call`。
   5. 之后和其他调用走同一条执行路径（`action.call`、解码 input、执行一次）。超时按上面的顺序取：`Delegate.call` 的 `CallOptions`，action 自己声明的，core 的 10 分钟；同时不超过父调用剩下的时间。
@@ -1088,7 +1088,7 @@ const run = ({ code }) =>
   - 写入和 `Direct` 结果走同一个写库检查（第 9 节）。从子调用的 handler 返回到写进 `pico.db` 这一段不可中断，关机时也会写完（第 13 节）。
   - 写入被拒绝时（run 已经被中断，或者 session 已经被删除），什么也不写，`Delegate.call` 照样返回算出的结果和文字。
   - `Delegate.call` 写完才返回，所以 handler 等过的子调用的 `Nested` 排在父调用的 `Direct` 前面。除此之外不保证顺序，也没有代码依赖顺序。
-- **父调用结束，子调用跟着结束。** 父调用返回、超时、被中断或者关机时还在跑的子调用，以及父调用结束以后才发起的 `Delegate.call`，结果都是 `interrupted`（`… ended with its parent call …`），不写 entry。从外面来的结束（超时到点、`Sessions.interrupt` 或 `delete`、关机）一到，父调用就算结束，不等它的 handler 清理完，所以 handler 在另一个 fiber 里发起的子调用也在这一刻停下。handler 中断自己和返回一样，等它自己的清理跑完、handler 退出才算结束，这期间跑完的子调用照常写 `Nested`。handler 清理时用 `Actions.call` 发起的调用不会被切断：它们仍是这个调用的子调用，`parent` 和 root `Model` 不变，`action.call` 照样按 root `Model` 判断。core 分不清父调用是超时还是关机，而关机时只能写已经返回的调用的结果；父调用自己的 `Direct` 结果已经记下它是怎么结束的。所以子调用实际的期限是两者中较早的那个：先到它自己的超时，结果是 `timeout`，写 `Nested`；先到父调用的期限，结果是 `interrupted`，不写。
+- **父调用结束，子调用跟着结束。** 父调用返回、超时、被中断或者关机时还在跑的子调用，以及父调用结束以后才发起的 `Delegate.call`，结果都是 `interrupted`（`… ended with its parent call …`），不写 entry。从外面来的结束（超时到点、`Sessions.interrupt` 或 `delete`、关机）一到，父调用就算结束，不等它的 handler 清理完，所以 handler 在另一个 fiber 里发起的 `Delegate.call` 也在这一刻停下。handler 用 `Actions.call` 发起的调用不在这一刻停下：在另一个 fiber 里发起的，会跑过父调用的清理，到 handler 退出时才结束。handler 中断自己和返回一样，等它自己的清理跑完、handler 退出才算结束，这期间跑完的子调用照常写 `Nested`。handler 清理时用 `Actions.call` 发起的调用不会被切断：它们仍是这个调用的子调用，`parent` 和 root `Model` 不变，`action.call` 照样按 root `Model` 判断。core 分不清父调用是超时还是关机，而关机时只能写已经返回的调用的结果；父调用自己的 `Direct` 结果已经记下它是怎么结束的。所以子调用实际的期限是两者中较早的那个：先到它自己的超时，结果是 `timeout`，写 `Nested`；先到父调用的期限，结果是 `interrupted`，不写。
 - **返回的文字**：`text` 是模型把这个结果当作 `Direct` 结果时读到的文字：成功时是 action 的 `render`，没有就是 output 的 JSON；失败时是 `code: message`。repl 可以直接打印它。
 - **并行**：一个 handler 可以同时发起几个 `Delegate.call`，比如 repl 里的 `Promise.all`。每个都有自己的子调用 id 和自己的一条 `Nested`。
 

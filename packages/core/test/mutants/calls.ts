@@ -171,8 +171,8 @@ export default [
   {
     id: "a child's root is its own caller",
     file: "packages/core/src/call-chain.ts",
-    find: "            root: parent.root,\n",
-    replace: "            root: by,\n",
+    find: "if (parent !== undefined) return yield* childOf(parent);",
+    replace: "if (parent !== undefined) return { ...(yield* childOf(parent)), root: by };",
     catcher: { test: actions, title: view },
   },
   {
@@ -344,8 +344,8 @@ export default [
   {
     id: "a handler runs with its caller's services",
     file: "packages/core/src/invoke.ts",
-    find: "      .pipe(withOwnServices(entry.services), Effect.timeoutOption(timeout));",
-    replace: "      .pipe(Effect.timeoutOption(timeout)) as never;",
+    find: ": entry.handler.run(input, request.call).pipe(withOwnServices(entry.services));",
+    replace: ": (entry.handler.run(input, request.call) as never);",
     catcher: { test: actions, title: "records the plugin whose handler sends an input" },
   },
   {

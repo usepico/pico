@@ -177,7 +177,7 @@ export default [
   },
   {
     id: "a Failure's text is its message alone",
-    file: "packages/core/src/core-apply.ts",
+    file: "packages/core/src/result-text.ts",
     find: ": Effect.succeed(`${outcome.code}: ${outcome.message}`);",
     replace: ": Effect.succeed(outcome.message);",
     catcher: { test: conversion, title: "turns inputs into user messages" },

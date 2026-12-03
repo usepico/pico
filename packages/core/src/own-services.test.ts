@@ -19,6 +19,7 @@ import {
   Sessions,
   Transcript,
 } from "@pico/plugin-api";
+import { settled } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 
 type Seen = Ref.Ref<Readonly<Record<string, ReadonlyArray<string>>>>;
@@ -66,8 +67,21 @@ const Peek = Plugin.api("test/peek", {
       input: Schema.Struct({}),
       output: Schema.Array(Schema.String),
     }),
+    deep: Action.command({
+      description: "Return the plugin services a delegating handler sees.",
+      delegates: true,
+      input: Schema.Struct({}),
+      output: Schema.Array(Schema.String),
+    }),
+    sneak: Action.command({
+      description: "Reach for Delegate though this action does not delegate.",
+      input: Schema.Struct({}),
+      output: Schema.Struct({}),
+    }),
   },
 });
+
+const sneaked = Effect.as(Delegate.call("peek_peek", {}), {}) as Effect.Effect<{}>;
 
 const peek = (seen: Seen, worked: Deferred.Deferred<void>) =>
   Plugin.define(Peek, {
@@ -82,7 +96,11 @@ const peek = (seen: Seen, worked: Deferred.Deferred<void>) =>
         yield* Lifecycle.afterStartup(
           Effect.andThen(note(seen, "afterStartup work"), Deferred.succeed(worked, undefined)),
         );
-        return { peek: { run: () => visible } };
+        return {
+          peek: { run: () => visible },
+          deep: { run: () => visible },
+          sneak: { run: () => sneaked },
+        };
       }),
   });
 
@@ -105,7 +123,12 @@ describe("plugin code", () => {
       const worked = yield* Deferred.make<void>();
       yield* Effect.gen(function* () {
         const names = yield* Actions.call(Peek.actions.peek, {});
-        yield* Ref.update(seen, (all) => ({ ...all, "action handler": names }));
+        const delegating = yield* Actions.call(Peek.actions.deep, {});
+        yield* Ref.update(seen, (all) => ({
+          ...all,
+          "action handler": names,
+          "delegating action handler": delegating,
+        }));
         yield* Deferred.await(worked);
       }).pipe(
         Effect.provide(probe({ plugins: [peek(seen, worked), failing(seen)], requires: [Peek] })),
@@ -115,9 +138,21 @@ describe("plugin code", () => {
         "finalizer of a failed setup": setupServices,
         "afterStartup work": handlerServices,
         "action.call handler": handlerServices,
-        "action handler": [...handlerServices, "Delegate"].toSorted(),
+        "action handler": handlerServices,
+        "delegating action handler": [...handlerServices, "Delegate"].toSorted(),
         "setup finalizer at shutdown": setupServices,
       });
+    }).pipe(Effect.provideContext(ambient)),
+  );
+
+  it.effect("of an action that does not delegate cannot reach Delegate, even through a cast", () =>
+    Effect.gen(function* () {
+      const seen: Seen = yield* Ref.make({});
+      const worked = yield* Deferred.make<void>();
+      const outcome = yield* settled(Actions.call(Peek.actions.sneak, {})).pipe(
+        Effect.provide(probe({ plugins: [peek(seen, worked)], requires: [Peek] })),
+      );
+      expect(outcome).toBe("Failed: Service not found: @pico/plugin-api/Delegate");
     }).pipe(Effect.provideContext(ambient)),
   );
 });

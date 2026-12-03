@@ -23,22 +23,24 @@ const live = (link: Link | undefined): Link | undefined =>
 
 export type NextCall = (by: Caller) => Effect.Effect<Link>;
 
+export const childOf = (parent: Link): Effect.Effect<Link> =>
+  Effect.map(Deferred.make<void>(), (ended) => ({
+    id: CallId.make(`${parent.id}/${++parent.children}`),
+    root: parent.root,
+    depth: parent.depth + 1,
+    parent,
+    ended,
+    children: 0,
+  }));
+
 export const callIds = (): NextCall => {
   let last = 0;
   return (by) =>
     Effect.gen(function* () {
       const parent = live(yield* CallChain);
+      if (parent !== undefined) return yield* childOf(parent);
       const ended = yield* Deferred.make<void>();
-      return parent === undefined
-        ? { id: CallId.make(`p${++last}`), root: by, depth: 1, parent, ended, children: 0 }
-        : {
-            id: CallId.make(`${parent.id}/${++parent.children}`),
-            root: parent.root,
-            depth: parent.depth + 1,
-            parent,
-            ended,
-            children: 0,
-          };
+      return { id: CallId.make(`p${++last}`), root: by, depth: 1, parent, ended, children: 0 };
     });
 };
 

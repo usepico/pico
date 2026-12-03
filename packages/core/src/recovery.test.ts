@@ -264,6 +264,44 @@ describe("recovery of a run an earlier layer left open", () => {
       }),
   );
 
+  it.effect(
+    "counts a Nested row as progress, so Errors before it do not count toward the stall cap",
+    () =>
+      Effect.gen(function* () {
+        const outcomes = [];
+        for (const nested of [false, true]) {
+          const database = yield* tempFile;
+          yield* leftOpen(database, [
+            ...Array.from({ length: 4 }, () => ({
+              kind: "model-result" as const,
+              data: { _tag: "Error", model, seen: 2, error: { _tag: "Transient", message: "429" } },
+            })),
+            ...(nested
+              ? [
+                  {
+                    kind: "action-result" as const,
+                    data: {
+                      _tag: "Nested",
+                      call: "c1/1",
+                      parent: "c1",
+                      action: "printer_status",
+                      input: {},
+                      outcome: { _tag: "Success", output: { ready: true } },
+                    },
+                  },
+                ]
+              : []),
+          ]);
+          const { lines } = yield* resumed(database, [reply(text("Ready."))]);
+          outcomes.push(lines.slice(-2));
+        }
+        expect(outcomes).toStrictEqual([
+          ["resume", "run-end Failed: no progress after 5 attempts"],
+          ["Reply Ready.", "run-end Done"],
+        ]);
+      }),
+  );
+
   it.effect("starts after every setup returned and resumes the sessions concurrently", () =>
     Effect.gen(function* () {
       const database = yield* tempFile;

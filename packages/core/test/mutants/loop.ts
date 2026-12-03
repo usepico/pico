@@ -307,23 +307,23 @@ export default [
   {
     id: "a name not offered to the model still runs",
     file: "packages/core/src/named-call.ts",
-    find: "    if (!offered.some((spec) => spec.name === part.action))\n",
-    replace: "    if (false)\n",
+    find: "  if (!offered.some((spec) => spec.name === action))\n",
+    replace: "  if (false)\n",
     catcher: { test: replyCalls, title: "gets invalid when it names an unknown action" },
   },
   {
     id: "a model call's root is the plugin that defines the action",
     file: "packages/core/src/named-call.ts",
-    find: "const call: Call = { id: part.id, action: part.action, session, by, root: by };",
+    find: "const call: Call = { id: part.id, action: part.action, session: run.session, by, root: by };",
     replace:
-      'const call: Call = { id: part.id, action: part.action, session, by, root: { _tag: "Plugin", id: entry.action.plugin } };',
+      'const call: Call = { id: part.id, action: part.action, session: run.session, by, root: { _tag: "Plugin", id: chosen.success.action.plugin } };',
     catcher: { test: replyCalls, title: "runs with by and root Model" },
   },
   {
     id: "a model call skips the action.call handlers",
     file: "packages/core/src/named-call.ts",
-    find: "invoke(entry, actionCall, { call, link, input: part.input, options: undefined }),",
-    replace: "invoke(entry, [], { call, link, input: part.input, options: undefined }),",
+    find: "invoke(chosen.success, actionCall, {",
+    replace: "invoke(chosen.success, [], {",
     catcher: { test: replyCalls, title: "is decided by them, and they see root Model" },
   },
   {

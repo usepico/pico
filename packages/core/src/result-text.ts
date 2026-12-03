@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import type { ActionName } from "@pico/plugin-api";
+import type { ActionName, Outcome } from "@pico/plugin-api";
 import type { Registered } from "./invoke.ts";
 
 export type ResultText = (
@@ -30,3 +30,12 @@ export const resultText =
       Effect.catchTag("SchemaError", () => Effect.succeed(jsonText(output))),
     );
   };
+
+export const outcomeText = (
+  text: ResultText,
+  action: ActionName | undefined,
+  outcome: Outcome,
+): Effect.Effect<string> =>
+  outcome._tag === "Success"
+    ? text(action, outcome.output)
+    : Effect.succeed(`${outcome.code}: ${outcome.message}`);

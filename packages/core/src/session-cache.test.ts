@@ -8,6 +8,7 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   Action,
   type Entry,
+  Hooks,
   Plugin,
   type ProviderResult,
   Seq,
@@ -18,6 +19,7 @@ import {
 import { errors } from "../test/conversation.ts";
 import { counting } from "../test/counting.ts";
 import { input, sessionId, t0, tempFile } from "../test/fixtures.ts";
+import { echo } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 import {
   call,
@@ -206,6 +208,58 @@ describe("the session cache", () => {
           idle: released,
           expired: [],
         });
+      }),
+  );
+
+  it.effect(
+    "lists a session while its load runs, dated to the load's start, so evicting every listed id makes the next model call load afresh",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(t0);
+        const provider = yield* scripted();
+        const counted = counting();
+        const loading = yield* Deferred.make<void>();
+        const loaded = yield* Deferred.make<void>();
+        const Gated = Plugin.api("test/gated", {});
+        const gated = Plugin.define(Gated, {
+          setup: () =>
+            Hooks.context({
+              init: (context) =>
+                Effect.gen(function* () {
+                  if (yield* Deferred.isDone(loaded)) return context;
+                  yield* Deferred.succeed(loading, undefined);
+                  yield* Deferred.await(loaded);
+                  return context;
+                }),
+              entry: (context) => Effect.succeed(context),
+            }),
+        });
+        yield* provider.answer(
+          reply(call("c1", "echo_echo", { text: "x" })),
+          reply(text("The printer is back.")),
+        );
+        const seen = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+          yield* Deferred.await(loading);
+          yield* TestClock.adjust("5 seconds");
+          const whileLoading = yield* listed;
+          yield* Sessions.evict(whileLoading.map(({ id }) => id));
+          yield* Deferred.succeed(loaded, undefined);
+          const entries = yield* transcriptOnce(s1, runEnds(1));
+          return { whileLoading, end: linesOf(entries).at(-1), after: yield* listed };
+        }).pipe(
+          Effect.provide(
+            probe({ plugins: [provider.plugin, models(), echo, gated, counted.plugin] }),
+          ),
+        );
+        expect(seen).toStrictEqual({
+          whileLoading: [{ id: s1, lastUsed: t0 }],
+          end: "run-end Done",
+          after: [{ id: s1, lastUsed: t0 + 5_000 }],
+        });
+        expect(provider.received).toHaveLength(2);
+        expect(counted.inits).toStrictEqual([s1, s1]);
       }),
   );
 

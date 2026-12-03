@@ -19,20 +19,18 @@ export default [
   {
     id: "a failed load stays cached",
     file: "packages/core/src/session-cache.ts",
-    find: `          const cell = yield* RcMap.get(cache, session).pipe(
+    find: `          const { built, lastUsed } = yield* RcMap.get(cache, session).pipe(
             // RcMap keeps a failed lookup for its idle time and returns that failure to later gets.
             Effect.onError(() => RcMap.invalidate(cache, session)),
           );`,
-    replace: "          const cell = yield* RcMap.get(cache, session);",
+    replace: "          const { built, lastUsed } = yield* RcMap.get(cache, session);",
     catcher: { test: cache, title: "keeps no failed load" },
   },
   {
     id: "lastUsed stays the load time",
     file: "packages/core/src/session-cache.ts",
     find: `          yield* Effect.addFinalizer(() =>
-            Effect.flatMap(Clock.currentTimeMillis, (lastUsed) =>
-              Ref.update(cell, (cached) => ({ ...cached, lastUsed })),
-            ),
+            Effect.flatMap(Clock.currentTimeMillis, (now) => Ref.set(lastUsed, now)),
           );
 `,
     replace: "",
@@ -45,22 +43,35 @@ export default [
     id: "lastUsed is the time the model call began",
     file: "packages/core/src/session-cache.ts",
     find: `          yield* Effect.addFinalizer(() =>
-            Effect.flatMap(Clock.currentTimeMillis, (lastUsed) =>
-              Ref.update(cell, (cached) => ({ ...cached, lastUsed })),
-            ),
+            Effect.flatMap(Clock.currentTimeMillis, (now) => Ref.set(lastUsed, now)),
           );`,
     replace: `          const acquired = yield* Clock.currentTimeMillis;
-          yield* Effect.addFinalizer(() =>
-            Ref.update(cell, (cached) => ({ ...cached, lastUsed: acquired })),
-          );`,
+          yield* Effect.addFinalizer(() => Ref.set(lastUsed, acquired));`,
     catcher: { test: cache, title: "dates lastUsed to the end of a long model call" },
+  },
+  {
+    id: "a session is listed only once its load ends",
+    file: "packages/core/src/session-cache.ts",
+    find: `          const lastUsed = yield* Ref.make(yield* Clock.currentTimeMillis);
+          dated.set(session, lastUsed);
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => dated.get(session) === lastUsed && dated.delete(session)),
+          );
+          const built = yield* Effect.flatMap(builder, ({ load }) => load(session));`,
+    replace: `          const built = yield* Effect.flatMap(builder, ({ load }) => load(session));
+          const lastUsed = yield* Ref.make(yield* Clock.currentTimeMillis);
+          dated.set(session, lastUsed);
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => dated.get(session) === lastUsed && dated.delete(session)),
+          );`,
+    catcher: { test: cache, title: "lists a session while its load runs" },
   },
   {
     id: "listing a session restarts its idle time",
     file: "packages/core/src/session-cache.ts",
-    find: "({ id, cell }) => Effect.map(Ref.get(cell), ({ lastUsed }) => ({ id, lastUsed })),",
+    find: "({ id, lastUsed }) => Effect.map(Ref.get(lastUsed), (time) => ({ id, lastUsed: time })),",
     replace:
-      "({ id, cell }) => Effect.andThen(RcMap.touch(cache, id), Effect.map(Ref.get(cell), ({ lastUsed }) => ({ id, lastUsed }))),",
+      "({ id, lastUsed }) => Effect.andThen(RcMap.touch(cache, id), Effect.map(Ref.get(lastUsed), (time) => ({ id, lastUsed: time }))),",
     catcher: {
       test: cache,
       title: "lists the cached sessions with the time of their last release",
@@ -70,7 +81,7 @@ export default [
     id: "cached lists a session evicted while its model call runs",
     file: "packages/core/src/session-cache.ts",
     find: "const cached = Effect.flatMap(RcMap.keys(cache), (ids) =>",
-    replace: "const cached = Effect.flatMap(Effect.sync(() => loaded.keys()), (ids) =>",
+    replace: "const cached = Effect.flatMap(Effect.sync(() => dated.keys()), (ids) =>",
     catcher: { test: catchUp, title: "while its model call runs lets the call finish" },
   },
   {
@@ -86,15 +97,15 @@ export default [
   {
     id: "a catch-up keeps nothing it applied",
     file: "packages/core/src/session-cache.ts",
-    find: "        yield* Ref.update(cell, (cached) => ({ ...cached, built: applied }));\n",
+    find: "        yield* Ref.set(cell, applied);\n",
     replace: "",
     catcher: { test: catchUp, title: "applies each entry to each context.entry hook once" },
   },
   {
     id: "an acquire sends the Context of the last model call without the entries since",
     file: "packages/core/src/session-cache.ts",
-    find: "          const { applied } = yield* advance(session, cell);",
-    replace: "          const { built: applied } = yield* Ref.get(cell);",
+    find: "          const { applied } = yield* advance(session, built);",
+    replace: "          const applied = yield* Ref.get(built);",
     catcher: {
       test: catchUp,
       title: "gives the provider on each call the Context a fresh load gives",

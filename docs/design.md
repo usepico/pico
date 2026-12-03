@@ -1019,6 +1019,8 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
 
 - **模型**：`Reply` 里的一个 call。core 执行后追加一条 `Direct` 结果。
 - **repl 和 `action_run`**：声明了 `delegates: true` 的 action 的 handler 拿到 `Delegate`，可以按名字调用：`Delegate.call("read", { path })`，返回 `{ outcome, text }`。名字是模型写的，所以 `by` 和 `root` 都是外层调用的 `Model`（同一个 `reply` 和 `seen`），`parent` 是外层的调用，结果作为 `Nested` 追加。规则见下面的“Delegate”。
+  - 模型选定名字的调用，不管是 tool call、`action_run` 还是代码里的调用，都用同一个名字和同一份 input，走同一次查找和同一条执行路径，得到同样的结果和同样的文字。模型没有第二种调用写法要学。
+  - 名字不存在时，消息后面附上最多 3 个最接近的、提供给模型的名字，比如 `unknown action web/fetch; closest offered: web_fetch`。比较前先把 `/`、`-` 这类分隔符都当成 `_`，去掉多出来的 plugin 前缀（`pico/session_spawn` 最接近 `session_spawn`）；没有足够接近的名字时不附。
 - **plugin**：`Actions.call(Job.actions.cancel, { id }, { session })`，带类型，返回 output 或者 `ActionFailed`。action 声明了 `session: true` 时，类型要求调用方给 `session`。对方 plugin 必须在 `requires` 里。不写进 transcript。
 - **客户端**：RPC 的 `call` 和 `subscribe`（第 16 节），`by` 是 `Client`。不写进 transcript。
 
@@ -1077,7 +1079,7 @@ const run = ({ code }) =>
   1. 名字是空字符串，或者 input 不是 JSON，这次调用存不进 `pico.db`：得到 `invalid`，什么也不执行，不写 entry。
   2. 子调用的 id 是 `<parent>/<n>`，比如 `c2/1`，`n` 从 1 开始数。
   3. 先确认 run 还开着（第 9 节）。关了就得到 `interrupted`：不跑 `action.call`，不执行，不写 entry。
-  4. 名字不存在，是 `invalid`（`unknown action …`）；不在外层那次请求的 `context.actions` 里，或者这个 action 自己也委托，是 `invalid`（`… was not offered to the model`）。这两种都不跑 `action.call`。
+  4. 名字不存在，是 `invalid`（`unknown action …`，附上最接近的名字，见上面的“谁调用，记不记录”，候选只有能从代码里调用的 action）。不在外层那次请求的 `context.actions` 里，是 `invalid`（`… was not offered to the model`）。提供给了模型、但自己也委托的 action，是 `invalid`（`… calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`），因为模型常常把 `action_run` 包进 repl 的代码里。这几种都不跑 `action.call`。
   5. 之后和其他调用走同一条执行路径（`action.call`、解码 input、执行一次）。超时按上面的顺序取：`Delegate.call` 的 `CallOptions`，action 自己声明的，core 的 10 分钟；同时不超过父调用剩下的时间。
 - **记录**：
   - 得到结果的 `Delegate.call` 都写一条 `Nested`，`invalid` 和 `denied` 也写，和 `Direct` 一样。只有结果是 `interrupted` 的不写：run 已经关了（上面第 3 步），子调用被父调用切断（见下一条），或者子调用的 handler 中断了自己。

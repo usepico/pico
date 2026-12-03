@@ -4,7 +4,7 @@ import type { ActionName, ActionSpec, Call, Caller, CallPart, Outcome } from "@p
 import type { ActionsState } from "./actions.ts";
 import { linked, rootLink } from "./call-chain.ts";
 import { closestNames } from "./closest-names.ts";
-import { failure, invoke, type Registered } from "./invoke.ts";
+import { failure, invoke, type Registered, settle, type Write } from "./invoke.ts";
 import type { RunRef } from "./open-run.ts";
 
 export const offeredEntry = (
@@ -32,27 +32,27 @@ export const offeredEntry = (
   return Result.succeed(entry);
 };
 
-export const callByName = (
+export const callByName = <E>(
   state: Pick<ActionsState, "registry" | "startup">,
   request: { readonly run: RunRef; readonly part: CallPart; readonly by: Caller },
   offered: ReadonlyArray<ActionSpec>,
-): Effect.Effect<Outcome> =>
+  write: Write<E>,
+): Effect.Effect<Outcome, E> =>
   Effect.gen(function* () {
     const { run, part, by } = request;
-    const chosen = offeredEntry(state.registry, part.action, offered);
-    if (Result.isFailure(chosen)) return chosen.failure;
-    const { actionCall } = yield* state.startup.started;
     const link = yield* rootLink(part.id, by);
+    const chosen = offeredEntry(state.registry, part.action, offered);
+    if (Result.isFailure(chosen)) return yield* settle(link, write, chosen.failure);
+    const { actionCall } = yield* state.startup.started;
     const call: Call = { id: part.id, action: part.action, session: run.session, by, root: by };
     return yield* linked(
       link,
       part.action,
-      invoke(chosen.success, actionCall, {
-        call,
-        link,
-        input: part.input,
-        options: undefined,
-        asked: { run, offered },
-      }),
+      invoke(
+        chosen.success,
+        actionCall,
+        { call, link, input: part.input, options: undefined, asked: { run, offered } },
+        write,
+      ),
     );
   });

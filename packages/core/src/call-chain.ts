@@ -2,6 +2,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import type * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import { type ActionName, CallId, type Caller, type Outcome } from "@pico/plugin-api";
@@ -15,8 +16,19 @@ export interface Link {
   readonly parent: Link | undefined;
   readonly returned: Deferred.Deferred<void>;
   readonly cutOff: Deferred.Deferred<void>;
+  readonly fate: Deferred.Deferred<Fate>;
   children: number;
 }
+
+type Fate = "ended" | "stopped";
+
+type Restore = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
+
+export const claim = (link: Link, fate: Fate): Effect.Effect<boolean> =>
+  Deferred.succeed(link.fate, fate).pipe(
+    Effect.andThen(Deferred.await(link.fate)),
+    Effect.map((decided) => decided === fate),
+  );
 
 export const CallChain = Context.Reference<Link | undefined>("@pico/core/CallChain", {
   defaultValue: () => undefined,
@@ -27,16 +39,19 @@ const live = (link: Link | undefined): Link | undefined =>
 
 export type NextCall = (by: Caller) => Effect.Effect<Link>;
 
-const ends = Effect.all({ returned: Deferred.make<void>(), cutOff: Deferred.make<void>() });
+const ends = Effect.all({
+  returned: Deferred.make<void>(),
+  cutOff: Deferred.make<void>(),
+  fate: Deferred.make<Fate>(),
+});
 
 export const childOf = (parent: Link): Effect.Effect<Link> =>
-  Effect.map(ends, ({ returned, cutOff }) => ({
+  Effect.map(ends, (deferreds) => ({
     id: CallId.make(`${parent.id}/${++parent.children}`),
     root: parent.root,
     depth: parent.depth + 1,
     parent,
-    returned,
-    cutOff,
+    ...deferreds,
     children: 0,
   }));
 
@@ -46,36 +61,33 @@ export const callIds = (): NextCall => {
     Effect.gen(function* () {
       const parent = live(yield* CallChain);
       if (parent !== undefined) return yield* childOf(parent);
-      const { returned, cutOff } = yield* ends;
       return {
         id: CallId.make(`p${++last}`),
         root: by,
         depth: 1,
         parent,
-        returned,
-        cutOff,
+        ...(yield* ends),
         children: 0,
       };
     });
 };
 
 export const rootLink = (id: CallId, by: Caller): Effect.Effect<Link> =>
-  Effect.map(ends, ({ returned, cutOff }) => ({
+  Effect.map(ends, (deferreds) => ({
     id,
     root: by,
     depth: 1,
     parent: undefined,
-    returned,
-    cutOff,
+    ...deferreds,
     children: 0,
   }));
 
-export const linked = (
+export const linked = <E>(
   link: Link,
   action: ActionName,
-  call: Effect.Effect<Outcome>,
+  call: Effect.Effect<Outcome, E>,
   endsWith: (parent: Link) => Deferred.Deferred<void> = (parent) => parent.returned,
-): Effect.Effect<Outcome> => {
+): Effect.Effect<Outcome, E> => {
   const { parent } = link;
   const admitted =
     link.depth > depthLimit
@@ -90,11 +102,18 @@ export const linked = (
     parent === undefined
       ? admitted
       : Effect.raceFirst(
-          Effect.as(Deferred.await(endsWith(parent)), {
-            _tag: "Failure",
-            code: "interrupted",
-            message: `${action} ended with its parent call ${parent.id}`,
-          } satisfies Outcome),
+          Deferred.await(endsWith(parent)).pipe(
+            Effect.andThen(claim(link, "stopped")),
+            Effect.flatMap((stopped) =>
+              stopped
+                ? Effect.succeed({
+                    _tag: "Failure",
+                    code: "interrupted",
+                    message: `${action} ended with its parent call ${parent.id}`,
+                  } satisfies Outcome)
+                : Effect.never,
+            ),
+          ),
           admitted,
         );
   return Effect.ensuring(bounded, Deferred.succeed(link.returned, undefined));
@@ -102,23 +121,38 @@ export const linked = (
 
 // Effect runs a handler's finalizers before those around it, so the handler gets its own fiber.
 export const timeLimited =
-  (link: Link, timeout: Duration.Input) =>
-  <A, E>(handler: Effect.Effect<A, E>): Effect.Effect<Option.Option<A>, E> =>
-    Effect.uninterruptibleMask((restore) =>
-      Effect.flatMap(Effect.forkChild(handler, { startImmediately: true }), (fiber) => {
-        const end = Effect.andThen(
-          Deferred.succeed(link.cutOff, undefined),
-          Fiber.interrupt(fiber),
-        );
-        return restore(Effect.timeoutOption(Fiber.join(fiber), timeout)).pipe(
-          Effect.onInterrupt(() => end),
-          Effect.tap((output) => (Option.isNone(output) ? end : Effect.void)),
-          Effect.ensuring(
-            Effect.andThen(
-              Deferred.succeed(link.cutOff, undefined),
-              Deferred.succeed(link.returned, undefined),
+  (link: Link, timeout: Duration.Input, restore: Restore) =>
+  <A, E>(handler: Effect.Effect<A, E>): Effect.Effect<Option.Option<Exit.Exit<A, E>>> =>
+    Effect.flatMap(
+      Effect.forkChild(
+        Effect.onExit(handler, () => Deferred.succeed(link.fate, "ended")),
+        {
+          startImmediately: true,
+        },
+      ),
+      (fiber) => {
+        const cutOff = Deferred.succeed(link.cutOff, undefined);
+        const unlessStopped = <B>(wait: Effect.Effect<B>, ended: Effect.Effect<B>) =>
+          restore(wait).pipe(
+            Effect.catchCause((stop) =>
+              Effect.flatMap(claim(link, "stopped"), (stopped) =>
+                stopped
+                  ? cutOff.pipe(
+                      Effect.andThen(Fiber.interrupt(fiber)),
+                      Effect.andThen(Effect.failCause(stop)),
+                    )
+                  : ended,
+              ),
             ),
+          );
+        const exit = Fiber.await(fiber);
+        return unlessStopped(Effect.timeoutOption(exit, timeout), Effect.asSome(exit)).pipe(
+          Effect.tap((ended) =>
+            Option.isSome(ended)
+              ? Effect.void
+              : Effect.andThen(cutOff, unlessStopped(Fiber.interrupt(fiber), Effect.void)),
           ),
+          Effect.ensuring(Effect.andThen(cutOff, Deferred.succeed(link.returned, undefined))),
         );
-      }),
+      },
     );

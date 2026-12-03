@@ -88,7 +88,12 @@ export const actionsFor = (
               "invalid",
               `${action.name} rejects its input: ${encoded.failure.message}`,
             );
-          return yield* invoke(entry, handlers, { call, link, input: encoded.success, options });
+          return yield* invoke(
+            entry,
+            handlers,
+            { call, link, input: encoded.success, options },
+            () => Effect.void,
+          );
         }),
       );
     });

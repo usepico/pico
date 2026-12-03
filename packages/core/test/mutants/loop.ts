@@ -1,4 +1,5 @@
 const runs = "packages/core/src/runs.test.ts";
+const handlerExit = "packages/core/src/handler-exit.test.ts";
 const sessionsSend = "packages/core/src/sessions-send.test.ts";
 const replyCalls = "packages/core/src/reply-calls.test.ts";
 const retry = "packages/core/src/retry.test.ts";
@@ -91,16 +92,10 @@ export default [
   },
   {
     id: "a returned call's result is written interruptibly",
-    file: "packages/core/src/runs.ts",
-    find: "        Effect.uninterruptibleMask((restore) =>\n          restore(callByName(",
-    replace: "        ((restore: <A>(effect: A) => A) =>\n          restore(callByName(",
-    also: [
-      {
-        find: "                  outcome,\n                }),\n              ),\n            ),\n          ),\n        ),\n      );",
-        replace:
-          "                  outcome,\n                }),\n              ),\n            ),\n          ))((effect) => effect),\n      );",
-      },
-    ],
+    file: "packages/core/src/invoke.ts",
+    find: "export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>\n  Effect.uninterruptible(",
+    replace:
+      "export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>\n  Effect.interruptible(",
     catcher: { test: runs, title: "while a returned call's result is written still writes it" },
   },
   {
@@ -322,8 +317,8 @@ export default [
   {
     id: "a model call skips the action.call handlers",
     file: "packages/core/src/named-call.ts",
-    find: "invoke(chosen.success, actionCall, {",
-    replace: "invoke(chosen.success, [], {",
+    find: "        chosen.success,\n        actionCall,\n",
+    replace: "        chosen.success,\n        [],\n",
     catcher: { test: replyCalls, title: "is decided by them, and they see root Model" },
   },
   {
@@ -424,9 +419,14 @@ export default [
   {
     id: "a model-called handler that interrupts itself stops the run",
     file: "packages/core/src/invoke.ts",
-    find: `      if (Cause.hasInterruptsOnly(cause))
-        return Effect.succeed(failure("interrupted", \`\${call.action} was interrupted\`));`,
-    replace: "      if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);",
+    find: "        return interrupted;\n",
+    replace: "        return yield* Effect.failCause(exit.value.cause);\n",
+    also: [
+      {
+        find: "if (Cause.hasInterruptsOnly(cause)) return Effect.as(restore(Effect.void), interrupted);",
+        replace: "if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);",
+      },
+    ],
     catcher: {
       test: replyCalls,
       title: "whose handler interrupts itself gets an interrupted result",
@@ -445,5 +445,54 @@ export default [
     find: "FiberMap.run(fibers, run, effect, { startImmediately: false })",
     replace: "Effect.forkDetach(effect, { startImmediately: false })",
     catcher: { test: runs, title: "interrupts a call still running and writes nothing for it" },
+  },
+  {
+    id: "a stop drops the result of a handler that already returned",
+    file: "packages/core/src/call-chain.ts",
+    find: 'Effect.flatMap(claim(link, "stopped"), (stopped) =>',
+    replace: "Effect.flatMap(Effect.succeed(true), (stopped) =>",
+    catcher: {
+      test: handlerExit,
+      title: "writes the result of a call whose handler returns after the close began",
+    },
+  },
+  {
+    id: "a returned call's output is encoded interruptibly",
+    file: "packages/core/src/invoke.ts",
+    find: "  return Effect.uninterruptibleMask((restore) =>\n",
+    replace:
+      "  return ((body: (restore: <B>(effect: B) => B) => Effect.Effect<Outcome, E>) =>\n    body((effect) => effect))((restore) =>\n",
+    catcher: {
+      test: handlerExit,
+      title: "writes the result of a call whose output is still encoding when the close began",
+    },
+  },
+  {
+    id: "a stop while a timed-out handler cleans up still writes its timeout",
+    file: "packages/core/src/call-chain.ts",
+    find: "unlessStopped(Fiber.interrupt(fiber), Effect.void)",
+    replace: "Fiber.interrupt(fiber)",
+    catcher: {
+      test: handlerExit,
+      title: "writes nothing for a timed-out call the close stops while its handler cleans up",
+    },
+  },
+  {
+    id: "a call stopped while its action.call handlers decide gets an interrupted result",
+    file: "packages/core/src/invoke.ts",
+    find: "return Effect.as(restore(Effect.void), interrupted);",
+    replace: "return Effect.succeed(interrupted);",
+    catcher: {
+      test: handlerExit,
+      title: "writes nothing for a call the close stops while its action.call handlers decide",
+    },
+  },
+  {
+    id: "a model call's result skips the run's write check",
+    file: "packages/core/src/runs.ts",
+    find: "        callByName(state, { run, part, by }, offered, (outcome) =>\n          guarded(\n",
+    replace:
+      "        callByName(state, { run, part, by }, offered, (outcome) =>\n          ((_run: unknown, write: Effect.Effect<unknown, unknown>) => write)(\n",
+    catcher: { test: handlerExit, title: "has only the result the interrupt leaves" },
   },
 ];

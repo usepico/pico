@@ -24,9 +24,12 @@ export const sessionsFor = (
           return yield* runs.send(session, { ...input, from });
         }).pipe(Effect.catchTag(["SqlError", "SchemaError"], Effect.die)),
       interrupt: () => Effect.die("Sessions.interrupt arrives with the recovery PR"),
-      delete: (session) => Effect.orDie(store.deleteSession(session)),
+      delete: (session) =>
+        Effect.orDie(
+          Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),
+        ),
       exists: (session) => Effect.orDie(store.sessionExists(session)),
-      cached: Effect.die("Sessions.cached arrives with the CachedSession PR"),
-      evict: () => Effect.die("Sessions.evict arrives with the CachedSession PR"),
+      cached: runs.cached,
+      evict: runs.evict,
     }),
   );

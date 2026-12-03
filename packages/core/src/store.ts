@@ -131,7 +131,20 @@ const make = Effect.gen(function* () {
         ${options?.limit === undefined ? sql.literal("") : sql`LIMIT ${options.limit}`}
       `.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row)))),
     deleteSession: (session: SessionId) =>
-      Effect.asVoid(sql`DELETE FROM sessions WHERE id = ${session}`),
+      sql.withTransaction(
+        Effect.gen(function* () {
+          const deleted = yield* sql<{ readonly id: SessionId }>`
+            WITH RECURSIVE tree(id) AS (
+              SELECT id FROM sessions WHERE id = ${session}
+              UNION ALL
+              SELECT sessions.id FROM sessions JOIN tree ON sessions.parent_id = tree.id
+            )
+            SELECT id FROM tree
+          `;
+          yield* sql`DELETE FROM sessions WHERE id = ${session}`;
+          return deleted.map(({ id }) => id);
+        }),
+      ),
   };
 });
 

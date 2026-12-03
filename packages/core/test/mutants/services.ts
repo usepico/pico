@@ -14,7 +14,9 @@ export default [
     file: "packages/core/src/sessions.ts",
     find: `      delete: (session) =>
         Effect.orDie(
-          Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),
+          Effect.uninterruptible(
+            Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),
+          ),
         ),`,
     replace: "      delete: () => Effect.void,",
     catcher: {

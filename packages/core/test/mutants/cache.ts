@@ -134,6 +134,16 @@ export default [
     catcher: { test: cache, title: "drops a deleted session and every child it deleted" },
   },
   {
+    id: "an interrupt between the delete's commit and its eviction leaves the sessions cached",
+    file: "packages/core/src/sessions.ts",
+    find: `          Effect.uninterruptible(
+            Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),
+          ),`,
+    replace:
+      "          Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),",
+    catcher: { test: cache, title: "though the delete is interrupted right after it commits" },
+  },
+  {
     id: "evict dies inside a context hook",
     file: "packages/core/src/sessions.ts",
     find: "      evict: runs.evict,",

@@ -3,6 +3,8 @@ import { Database } from "bun:sqlite";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import {
@@ -312,6 +314,38 @@ describe("the session cache", () => {
         after: lists.after.map(({ id }) => id),
       }).toStrictEqual({ before: [root, child, grandchild, other].toSorted(), after: [other] });
     }),
+  );
+
+  it.effect(
+    "drops a deleted session and its child though the delete is interrupted right after it commits",
+    () =>
+      Effect.gen(function* () {
+        const root = sessionId("R");
+        const child = sessionId("R1");
+        const provider = yield* scripted();
+        yield* provider.answer(reply(text("Yes.")), reply(text("Yes.")));
+        const outcome = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: root, cwd: "/w/r" });
+          yield* Sessions.create({ id: child, parent: root, cwd: "/w/r1" });
+          for (const session of [root, child]) yield* runOnce(session, "N1");
+          const before = yield* listed;
+          // bun:sqlite commits without yielding; one op per slice lets the interrupt land right after the commit.
+          const deleting = yield* Effect.forkChild(
+            Sessions.delete(root).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1)),
+          );
+          yield* Sessions.exists(root).pipe(
+            Effect.tap(() => Effect.yieldNow),
+            Effect.repeat({ until: (exists) => !exists }),
+          );
+          yield* Fiber.interrupt(deleting);
+          return {
+            before: before.map(({ id }) => id),
+            after: (yield* listed).map(({ id }) => id),
+            exists: [yield* Sessions.exists(root), yield* Sessions.exists(child)],
+          };
+        }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models()] })));
+        expect(outcome).toStrictEqual({ before: [root, child], after: [], exists: [false, false] });
+      }),
   );
 
   it.effect("keeps no failed load, so the next model call loads again", () =>

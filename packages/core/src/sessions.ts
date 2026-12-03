@@ -26,7 +26,9 @@ export const sessionsFor = (
       interrupt: () => Effect.die("Sessions.interrupt arrives with the recovery PR"),
       delete: (session) =>
         Effect.orDie(
-          Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),
+          Effect.uninterruptible(
+            Effect.flatMap(store.deleteSession(session), (deleted) => runs.evict(deleted)),
+          ),
         ),
       exists: (session) => Effect.orDie(store.sessionExists(session)),
       cached: runs.cached,

@@ -73,6 +73,20 @@ const start = Effect.gen(function* () {
 
 const settle = Effect.repeat(Effect.yieldNow, { times: 50 });
 
+const sendDuringFirstCall = (
+  provider: Effect.Success<ReturnType<typeof scripted>>,
+  ...answers: ReadonlyArray<ProviderResult>
+) =>
+  Effect.gen(function* () {
+    yield* start;
+    yield* Effect.yieldNow.pipe(
+      Effect.andThen(Effect.sync(() => provider.received.length)),
+      Effect.repeat({ until: (calls) => calls > 0, times: 1000 }),
+    );
+    yield* Sessions.send(s1, input("N2", "And the scanner?"));
+    yield* provider.answer(...answers);
+  });
+
 describe("an Error whose apply changed the request", () => {
   it.effect("retries at once with the changed Context, even when it is Transient", () =>
     Effect.gen(function* () {
@@ -157,6 +171,66 @@ describe("an Error whose apply changed the request", () => {
           "run-end Failed: prompt is too long",
         ]);
         expect(provider.received).toHaveLength(1);
+      }),
+  );
+
+  it.effect(
+    "sees the inputs that arrived during the call, so a summary written once keeps them",
+    () =>
+      Effect.gen(function* () {
+        const summaries = new Map<Seq, string>();
+        const userText = (context: Context) =>
+          context.messages.flatMap((message) =>
+            message.role === "user"
+              ? message.parts.flatMap((part) => (part.type === "text" ? [part.text] : []))
+              : [],
+          );
+        const compacting: ContextHook = {
+          init: (context) => Effect.succeed(context),
+          entry: (context, entry) =>
+            Effect.sync(() => {
+              if (entry.kind !== "model-result" || entry.data._tag !== "Error") return context;
+              const summary = summaries.get(entry.seq) ?? `Summary: ${userText(context).join(" ")}`;
+              summaries.set(entry.seq, summary);
+              return {
+                ...context,
+                messages: [
+                  {
+                    role: "user",
+                    seq: context.messages[0]?.seq ?? entry.seq,
+                    parts: [text(summary)],
+                  },
+                ],
+              };
+            }),
+        };
+        const { provider, layer } = yield* session(
+          [],
+          [Plugin.define(Reacting, { setup: () => Hooks.context(compacting) })],
+        );
+        const entries = yield* Effect.andThen(
+          sendDuringFirstCall(
+            provider,
+            error({ _tag: "Overflow", message: "prompt is too long" }),
+            reply(text("Both are back.")),
+          ),
+          transcriptOnce(s1, runEnds(1)),
+        ).pipe(Effect.provide(layer));
+        expect(linesOf(entries)).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "input And the scanner?",
+          "Error Overflow",
+          "Reply Both are back.",
+          "run-end Done",
+        ]);
+        expect(provider.received[1]?.messages).toStrictEqual([
+          {
+            role: "user",
+            seq: entries[0]?.seq,
+            parts: [text("Summary: Is the printer back? And the scanner?")],
+          },
+        ]);
       }),
   );
 });
@@ -288,6 +362,30 @@ describe("an Error that is neither changed nor Transient", () => {
       expect(linesOf(entries).slice(2)).toStrictEqual([
         "Error Rejected",
         "run-end Failed: invalid x-api-key",
+      ]);
+    }),
+  );
+
+  it.effect("ends the run Failed though an input arrived during the call, which runs next", () =>
+    Effect.gen(function* () {
+      const { provider, layer } = yield* session([]);
+      const entries = yield* Effect.andThen(
+        sendDuringFirstCall(
+          provider,
+          error({ _tag: "Rejected", message: "invalid x-api-key", status: 401 }),
+          reply(text("Both are back.")),
+        ),
+        transcriptOnce(s1, runEnds(2)),
+      ).pipe(Effect.provide(layer));
+      expect(linesOf(entries)).toStrictEqual([
+        "input Is the printer back?",
+        "run-start",
+        "input And the scanner?",
+        "Error Rejected",
+        "run-end Failed: invalid x-api-key",
+        "run-start",
+        "Reply Both are back.",
+        "run-end Done",
       ]);
     }),
   );

@@ -37,9 +37,33 @@ export default [
   {
     id: "changed compares the whole Context",
     file: "packages/core/src/runs.ts",
-    find: "changed(context, applied.context)",
-    replace: "context !== applied.context",
+    find: "changed(before.context, applied.context)",
+    replace: "before.context !== applied.context",
     catcher: { test: retry, title: "counts only model, system, actions and messages" },
+  },
+  {
+    id: "changed compares against the Context that was sent",
+    file: "packages/core/src/runs.ts",
+    find: "changed(before.context, applied.context)",
+    replace: "changed(context, applied.context)",
+    catcher: { test: retry, title: "ends the run Failed though an input arrived during the call" },
+  },
+  {
+    id: "a model-result applies before the inputs that arrived during its call",
+    file: "packages/core/src/runs.ts",
+    find: "const before = yield* Effect.reduce(arrived, () => sent, builder.apply);",
+    replace: "const before = sent;",
+    catcher: { test: retry, title: "sees the inputs that arrived during the call" },
+  },
+  {
+    id: "a model-result applies twice",
+    file: "packages/core/src/runs.ts",
+    find: "({ seq }) => seq < entry.seq,",
+    replace: "({ seq }) => seq <= entry.seq,",
+    catcher: {
+      test: retry,
+      title: "ends the run Failed at the fifth Error since the last progress",
+    },
   },
   {
     id: "changed ignores the messages",

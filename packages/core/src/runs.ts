@@ -61,10 +61,18 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
             model: context.model,
             seen: sent.lastSeq,
           });
-          const applied = yield* builder.apply(sent, entry);
+          const arrived = (yield* store.read(session, { after: sent.lastSeq })).filter(
+            ({ seq }) => seq < entry.seq,
+          );
+          const before = yield* Effect.reduce(arrived, () => sent, builder.apply);
+          const applied = yield* builder.apply(before, entry);
           const reply = entry.data;
           if (reply._tag === "Error") {
-            const retry = retryOf(reply.error, changed(context, applied.context), applied.stalls);
+            const retry = retryOf(
+              reply.error,
+              changed(before.context, applied.context),
+              applied.stalls,
+            );
             if (retry._tag === "Stop") return failed(retry.error);
             if (retry._tag === "After") yield* Effect.sleep(retry.delay);
             continue;

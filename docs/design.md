@@ -500,20 +500,18 @@ const run = (id: SessionId) =>
       const calls = callsOf(result);
       if (calls.length === 0) return yield* end(id, { _tag: "Done" });
       for (const call of calls) {
-        // The result goes through the run's write check: once an interrupt has closed the run it
-        // is refused; at shutdown the run is still open in pico.db, so the result is written.
-        yield* Effect.uninterruptibleMask((restore) =>
-          restore(
-            // the call may only name an action that this model call was offered
-            Actions.invoke(modelCall(id, call, sent), call.input, sent.context.actions),
-          ).pipe(
-            Effect.flatMap((outcome) =>
-              appendTo(id, {
-                kind: "action-result",
-                data: { _tag: "Direct", call: call.id, outcome },
-              }),
-            ),
-          ),
+        // Core runs the write: nothing interrupts it from the handler's exit to the written row
+        // (section 13). The write goes through the run's write check: once an interrupt has closed
+        // the run it is refused; at shutdown the run is still open in pico.db, so it is written.
+        yield* Actions.invoke(
+          modelCall(id, call, sent), // the call may only name an action that this model call was offered
+          call.input,
+          sent.context.actions,
+          (outcome) =>
+            appendTo(id, {
+              kind: "action-result",
+              data: { _tag: "Direct", call: call.id, outcome },
+            }),
         );
       }
     }

@@ -89,6 +89,7 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
         const { session } = run;
         const { providers } = yield* prepared;
         while (true) {
+          yield* open(run);
           const step = yield* cache.use(session, ({ built: sent, through }) =>
             Effect.gen(function* () {
               const { context } = sent;

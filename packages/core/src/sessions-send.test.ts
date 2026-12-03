@@ -5,8 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as References from "effect/References";
 import * as Scheduler from "effect/Scheduler";
-import { type Entry, Sessions, Transcript } from "@pico/plugin-api";
+import { type Entry, Hooks, Plugin, Sessions, Transcript } from "@pico/plugin-api";
 import { conversation, firstRun, s1 } from "../test/conversation.ts";
 import { input, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
@@ -41,6 +43,27 @@ const runStartsBetweenRunEnds = (entries: ReadonlyArray<Entry>) => {
     if (entry.kind === "run-end") open = false;
   }
   return true;
+};
+
+const watch = () => {
+  const seen = { loads: 0, stops: 0 };
+  const plugin = Plugin.define(Plugin.api("test/loads", {}), {
+    setup: () =>
+      Hooks.context({
+        init: (context) => Effect.sync(() => (seen.loads++, context)),
+        entry: (context) => Effect.succeed(context),
+      }),
+  });
+  const stops = Logger.make<unknown, void>(({ message }) => {
+    const first = Array.isArray(message) ? message[0] : message;
+    if (first === "the run is closed in pico.db, so it stops") seen.stops++;
+  });
+  const observe = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    effect.pipe(
+      Effect.provide(Logger.layer([stops])),
+      Effect.provideService(References.MinimumLogLevel, "Debug"),
+    );
+  return { seen, plugin, observe };
 };
 
 describe("Sessions.send", () => {
@@ -265,36 +288,88 @@ describe("Sessions.send", () => {
       }),
   );
 
-  it.effect("interrupted at any step calls the model only for an input it kept with a run", () =>
-    Effect.gen(function* () {
-      const outcomes = new Set<string>();
-      let returned = false;
-      for (let steps = 0; !returned; steps++) {
-        const provider = yield* scripted();
-        const outcome = yield* Effect.gen(function* () {
-          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
-          const sending = yield* Effect.forkChild(
-            Sessions.send(s1, input("N1", "Is the printer back?")),
+  it.effect(
+    "interrupted at any step loads the session and calls the model only for an input it kept with a run, and a run whose run-start it rolled back stops",
+    () =>
+      Effect.gen(function* () {
+        const outcomes = new Set<string>();
+        let returned = false;
+        for (let steps = 0; !returned; steps++) {
+          const provider = yield* scripted();
+          const watched = watch();
+          const outcome = yield* Effect.gen(function* () {
+            yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            const sending = yield* Effect.forkChild(
+              Sessions.send(s1, input("N1", "Is the printer back?")),
+            );
+            yield* Effect.repeat(Effect.yieldNow, { times: steps });
+            yield* Fiber.interrupt(sending);
+            returned = Exit.isSuccess(yield* Fiber.await(sending));
+            yield* Effect.repeat(Effect.yieldNow, { times: 200 });
+            const lines = linesOf(yield* Transcript.read(s1));
+            return [
+              `${lines.join(" | ")} => ${provider.received.length} model calls`,
+              `${watched.seen.loads} loads`,
+              ...(watched.seen.stops > 0 ? ["a run stopped"] : []),
+            ].join(", ");
+          }).pipe(
+            Effect.provide(probe({ plugins: [provider.plugin, models(), watched.plugin] })),
+            watched.observe,
+            Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
           );
-          yield* Effect.repeat(Effect.yieldNow, { times: steps });
-          yield* Fiber.interrupt(sending);
-          returned = Exit.isSuccess(yield* Fiber.await(sending));
-          yield* Effect.repeat(Effect.yieldNow, { times: 200 });
-          const lines = linesOf(yield* Transcript.read(s1));
-          return `${lines.join(" | ")} => ${provider.received.length} model calls`;
+          outcomes.add(outcome);
+        }
+        const rolledBack = " => 0 model calls, 0 loads, a run stopped";
+        const kept = "input Is the printer back? | run-start => 1 model calls, 1 loads";
+        const allowed = [" => 0 model calls, 0 loads", rolledBack, kept];
+        expect([...outcomes].filter((outcome) => !allowed.includes(outcome))).toStrictEqual([]);
+        expect(outcomes).toContain(rolledBack);
+        expect(outcomes).toContain(kept);
+      }),
+  );
+
+  it.effect(
+    "whose commit fails keeps no input, its run loads no session and runs no hook, and a retry of the input runs",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* tempFile;
+        const provider = yield* scripted();
+        yield* provider.answer(reply(text("Yes.")));
+        const watched = watch();
+        const { failed, before, stops, entries } = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          const raw = new Database(database);
+          raw.run("CREATE TABLE commit_parent (id TEXT PRIMARY KEY)");
+          raw.run(
+            "CREATE TABLE commit_child (parent TEXT REFERENCES commit_parent(id) DEFERRABLE INITIALLY DEFERRED)",
+          );
+          raw.run(`
+            CREATE TRIGGER no_commit AFTER INSERT ON entries WHEN NEW.kind = 'run-start'
+            BEGIN INSERT INTO commit_child VALUES ('missing'); END
+          `);
+          const failed = yield* Effect.exit(Sessions.send(s1, input("N1", "Is the printer back?")));
+          yield* Effect.yieldNow.pipe(Effect.repeat({ until: () => watched.seen.stops > 0 }));
+          const before = { entries: yield* Transcript.read(s1), loads: watched.seen.loads };
+          const stops = watched.seen.stops;
+          raw.run("DROP TRIGGER no_commit");
+          raw.close();
+          yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+          return { failed, before, stops, entries: yield* transcriptOnce(s1, runEnds(1)) };
         }).pipe(
-          Effect.provide(probe({ plugins: [provider.plugin, models()] })),
-          Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+          Effect.provide(probe({ database, plugins: [provider.plugin, models(), watched.plugin] })),
+          watched.observe,
         );
-        outcomes.add(outcome);
-      }
-      const allowed = [
-        " => 0 model calls",
-        "input Is the printer back? | run-start => 1 model calls",
-      ];
-      expect([...outcomes].filter((outcome) => !allowed.includes(outcome))).toStrictEqual([]);
-      expect(outcomes).toContain(allowed[1]);
-    }),
+        expect(Exit.isFailure(failed)).toBe(true);
+        expect(before).toStrictEqual({ entries: [], loads: 0 });
+        expect(stops).toBe(1);
+        expect(linesOf(entries)).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "Reply Yes.",
+          "run-end Done",
+        ]);
+        expect(provider.received).toHaveLength(1);
+      }),
   );
 
   it.effect("whose run-start fails to write keeps no input, so a retry of the input runs", () =>

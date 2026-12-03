@@ -338,6 +338,16 @@ export default [
     },
   },
   {
+    id: "a run loads its session before it checks its run is open",
+    file: "packages/core/src/runs.ts",
+    find: "        while (true) {\n          yield* open(run);\n",
+    replace: "        while (true) {\n",
+    catcher: {
+      test: sessionsSend,
+      title: "whose commit fails keeps no input, its run loads no session",
+    },
+  },
+  {
     id: "end writes its interrupted results and run-end outside a transaction",
     file: "packages/core/src/runs.ts",
     find: "    const end = (run: RunRef, runEnd: RunEnd) =>\n      guarded(\n        run,",

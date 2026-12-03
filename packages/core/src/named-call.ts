@@ -3,6 +3,7 @@ import * as Result from "effect/Result";
 import type { ActionName, ActionSpec, Call, Caller, CallPart, Outcome } from "@pico/plugin-api";
 import type { ActionsState } from "./actions.ts";
 import { linked, rootLink } from "./call-chain.ts";
+import { closestNames } from "./closest-names.ts";
 import { failure, invoke, type Registered } from "./invoke.ts";
 import type { RunRef } from "./open-run.ts";
 
@@ -12,7 +13,20 @@ export const offeredEntry = (
   offered: ReadonlyArray<ActionSpec>,
 ): Result.Result<Registered, Outcome> => {
   const entry = registry.get(action);
-  if (entry === undefined) return Result.fail(failure("invalid", `unknown action ${action}`));
+  if (entry === undefined) {
+    const closest = closestNames(
+      action,
+      offered.map(({ name }) => name),
+    );
+    return Result.fail(
+      failure(
+        "invalid",
+        closest.length === 0
+          ? `unknown action ${action}`
+          : `unknown action ${action}; closest offered: ${closest.join(", ")}`,
+      ),
+    );
+  }
   if (!offered.some((spec) => spec.name === action))
     return Result.fail(failure("invalid", `${action} was not offered to the model`));
   return Result.succeed(entry);

@@ -81,6 +81,13 @@ const Counter = Plugin.api("test/counter", {
       input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
+    nest: Action.command({
+      description: "Count, then call actions by name.",
+      expose: "eager",
+      delegates: true,
+      input: Schema.Struct({}),
+      output: Schema.Struct({}),
+    }),
   },
 });
 
@@ -92,7 +99,9 @@ const counter = (runs: Ref.Ref<number>) => {
         {},
       ),
   };
-  return Plugin.define(Counter, { setup: () => Effect.succeed({ hidden: count, shown: count }) });
+  return Plugin.define(Counter, {
+    setup: () => Effect.succeed({ hidden: count, shown: count, nest: count }),
+  });
 };
 
 const withoutShown = Plugin.define(Plugin.api("test/profile", {}), {
@@ -101,7 +110,9 @@ const withoutShown = Plugin.define(Plugin.api("test/profile", {}), {
       init: (context) =>
         Effect.succeed({
           ...context,
-          actions: context.actions.filter(({ name }) => name !== Counter.actions.shown.name),
+          actions: context.actions.filter(
+            ({ name }) => name !== Counter.actions.shown.name && name !== Counter.actions.nest.name,
+          ),
         }),
       entry: (context) => Effect.succeed(context),
     }),
@@ -298,7 +309,7 @@ describe("Delegate.call in a call the model made", () => {
   );
 
   it.effect(
-    "gives invalid without any action.call handler or handler for an action the model was not offered, one never exposed, or one that delegates",
+    "gives invalid without any action.call handler or handler for an unknown action, one the model was not offered, one never exposed, or one that delegates",
     () =>
       Effect.gen(function* () {
         const runs = yield* Ref.make(0);
@@ -312,8 +323,11 @@ describe("Delegate.call in a call the model made", () => {
                 "script_run",
                 steps(
                   ["notes_remove", {}],
+                  ["echo/echo", {}],
+                  ["script/run", {}],
                   ["counter_hidden", {}],
                   ["counter_shown", {}],
+                  ["counter_nest", {}],
                   ["script_run", { steps: [] }],
                   ["", {}],
                 ),
@@ -332,21 +346,36 @@ describe("Delegate.call in a call the model made", () => {
           ],
         );
         const entries = yield* firstRun.pipe(Effect.provide(probe({ plugins })));
-        expect(linesOf(entries).slice(3, 7)).toStrictEqual([
-          "nested c1/1 of c1 notes_remove {} => invalid: unknown action notes_remove",
-          "nested c1/2 of c1 counter_hidden {} => invalid: counter_hidden was not offered to the model",
-          "nested c1/3 of c1 counter_shown {} => invalid: counter_shown was not offered to the model",
-          'nested c1/4 of c1 script_run {"steps":[]} => invalid: script_run was not offered to the model',
-        ]);
-        expect(delegated(entries)).toHaveLength(4);
-        expect((yield* Ref.get(heard)).map(({ text: body }) => body)).toStrictEqual([
+        const texts = [
           "invalid: unknown action notes_remove",
+          "invalid: unknown action echo/echo; closest offered: echo_echo",
+          "invalid: unknown action script/run",
           "invalid: counter_hidden was not offered to the model",
           "invalid: counter_shown was not offered to the model",
-          "invalid: script_run was not offered to the model",
+          "invalid: counter_nest was not offered to the model",
+          "invalid: script_run calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name",
+        ];
+        expect(
+          delegated(entries).map(({ action, outcome }) => ({ action, outcome })),
+        ).toStrictEqual(
+          [
+            "notes_remove",
+            "echo/echo",
+            "script/run",
+            "counter_hidden",
+            "counter_shown",
+            "counter_nest",
+            "script_run",
+          ].map((action, at) => ({
+            action,
+            outcome: { _tag: "Failure", code: "invalid", message: texts[at]?.slice(9) },
+          })),
+        );
+        expect((yield* Ref.get(heard)).map(({ text: body }) => body)).toStrictEqual([
+          ...texts,
           "invalid: Delegate.call needs an action name",
         ]);
-        expect(linesOf(entries)[8]).toBe(
+        expect(linesOf(entries)[11]).toBe(
           'result c2 {"text":"invalid: echo_echo rejects its input: it is not JSON"}',
         );
         expect(yield* Ref.get(runs)).toBe(0);

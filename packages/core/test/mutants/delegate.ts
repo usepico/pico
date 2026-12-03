@@ -10,6 +10,10 @@ const plugin = "gives invalid without running anything or writing a row";
 const parentReturns = "ends when its parent returns";
 const ownTimeout = "is its own timeout when that ends first";
 const fromInside = "from inside its own call still hands back its outcome";
+const parity = "packages/core/src/named-call.test.ts";
+const sameText = "gives the same outcome and text from code as a tool call";
+const replyCalls = "packages/core/src/reply-calls.test.ts";
+const closest = "naming an unknown action gets up to three offered names closest to it";
 
 export default [
   {
@@ -184,6 +188,64 @@ export default [
     replace:
       "      ? forModel(call, link, { run: { session: call.session as never, runStart: 0 as never }, offered: [] })\n      : forModel(call, link, asked);",
     catcher: { test: delegate, title: plugin },
+  },
+  {
+    id: "a delegating action named from code is said not to be offered",
+    file: "packages/core/src/delegate.ts",
+    find: "`${action} calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`",
+    replace: "`${action} was not offered to the model`",
+    catcher: { test: delegate, title: refused },
+  },
+  {
+    id: "Delegate skips the action.call handlers",
+    file: "packages/core/src/delegate.ts",
+    find: "return yield* invoke(chosen.success, actionCall, { call, link, input, options });",
+    replace: "return yield* invoke(chosen.success, [], { call, link, input, options });",
+    catcher: { test: parity, title: sameText },
+  },
+  {
+    id: "Delegate answers an unknown name without the closest offered names",
+    file: "packages/core/src/delegate.ts",
+    find: "const chosen = offeredEntry(state.registry, action, nestable);",
+    replace:
+      'const chosen = state.registry.has(action) ? offeredEntry(state.registry, action, nestable) : Result.fail(failure("invalid", `unknown action ${action}`));',
+    catcher: { test: parity, title: sameText },
+  },
+  {
+    id: "an unknown name gets no closest offered names",
+    file: "packages/core/src/named-call.ts",
+    find: '          : `unknown action ${action}; closest offered: ${closest.join(", ")}`,',
+    replace: "          : `unknown action ${action}`,",
+    catcher: { test: replyCalls, title: closest },
+  },
+  {
+    id: "closest names compare whole names only",
+    file: "packages/core/src/closest-names.ts",
+    find: "    ...tailsOf(guess).flatMap((wanted) =>\n      tailsOf(partsOf(name)).map(",
+    replace:
+      '    ...[{ text: guess.join("_"), dropped: 0 }].flatMap((wanted) =>\n      [{ text: partsOf(name).join("_"), dropped: 0 }].map(',
+    catcher: { test: replyCalls, title: closest },
+  },
+  {
+    id: "closest names split on underscores only",
+    file: "packages/core/src/closest-names.ts",
+    find: "    .split(/[^a-z0-9]+/u)",
+    replace: "    .split(/_/u)",
+    catcher: { test: replyCalls, title: closest },
+  },
+  {
+    id: "closest names are not ranked by distance",
+    file: "packages/core/src/closest-names.ts",
+    find: "    .toSorted((a, b) => a.far - b.far || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))",
+    replace: "    .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))",
+    catcher: { test: replyCalls, title: closest },
+  },
+  {
+    id: "closest names are four",
+    file: "packages/core/src/closest-names.ts",
+    find: "const limit = 3;",
+    replace: "const limit = 4;",
+    catcher: { test: replyCalls, title: closest },
   },
   {
     id: "a Nested row becomes a result message",

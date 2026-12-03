@@ -39,6 +39,14 @@ export const delegates = (
     ) =>
       Effect.gen(function* () {
         yield* open(run);
+        if (
+          state.registry.get(action)?.delegates === true &&
+          offered.some(({ name }) => name === action)
+        )
+          return failure(
+            "invalid",
+            `${action} calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`,
+          );
         const chosen = offeredEntry(state.registry, action, nestable);
         if (Result.isFailure(chosen)) return chosen.failure;
         const { actionCall } = yield* state.startup.started;

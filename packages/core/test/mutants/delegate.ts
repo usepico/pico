@@ -196,9 +196,9 @@ export default [
   {
     id: "a delegated call's row is written interruptibly",
     file: "packages/core/src/invoke.ts",
-    find: "export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>\n  Effect.uninterruptible(",
+    find: "const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>\n  Effect.uninterruptible(",
     replace:
-      "export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>\n  Effect.interruptible(",
+      "const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>\n  Effect.interruptible(",
     catcher: { test: ends, title: "still writes the row of a call that returned" },
   },
   {
@@ -253,9 +253,9 @@ export default [
   {
     id: "a call's timeout or interrupt ends it for the calls its cleanup makes",
     file: "packages/core/src/call-chain.ts",
-    find: "        const cutOff = Deferred.succeed(link.cutOff, undefined);",
+    find: "    const cutOff = Deferred.succeed(link.cutOff, undefined);",
     replace:
-      "        const cutOff = Effect.andThen(\n          Deferred.succeed(link.cutOff, undefined),\n          Deferred.succeed(link.returned, undefined),\n        );",
+      "    const cutOff = Effect.andThen(\n      Deferred.succeed(link.cutOff, undefined),\n      Deferred.succeed(link.returned, undefined),\n    );",
     catcher: { test: cleanupCalls, title: cleanup },
   },
   {
@@ -275,9 +275,8 @@ export default [
   {
     id: "a call that returns never cuts off its delegated calls",
     file: "packages/core/src/call-chain.ts",
-    find: "Effect.ensuring(Effect.andThen(cutOff, Deferred.succeed(link.returned, undefined)))",
-    replace:
-      "Effect.ensuring(Effect.andThen(Effect.void, Deferred.succeed(link.returned, undefined)))",
+    find: 'Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff))',
+    replace: 'Effect.onExit(handler, () => Deferred.succeed(link.fate, "ended"))',
     catcher: { test: handlerExit, title: encoding },
   },
   {
@@ -289,11 +288,21 @@ export default [
     catcher: { test: handlerExit, title: tidying },
   },
   {
-    id: "a call's children outlive its handler while its output is encoded",
+    id: "a call's children outlive its handler until its fiber exits",
     file: "packages/core/src/call-chain.ts",
-    find: "          Effect.ensuring(Effect.andThen(cutOff, Deferred.succeed(link.returned, undefined))),\n",
-    replace: "",
-    catcher: { test: handlerExit, title: encoding },
+    find: 'Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff))',
+    replace: 'Effect.onExit(handler, () => Deferred.succeed(link.fate, "ended"))',
+    also: [
+      {
+        find: "Effect.ensuring(Deferred.succeed(link.returned, undefined)),",
+        replace:
+          "Effect.ensuring(Effect.andThen(cutOff, Deferred.succeed(link.returned, undefined))),",
+      },
+    ],
+    catcher: {
+      test: ends,
+      title: "ends when its parent's handler ends, before the parent's fiber exits",
+    },
   },
   {
     id: "Delegate passes on an empty action name",
@@ -400,8 +409,8 @@ export default [
   {
     id: "a handler's exit does not decide its call",
     file: "packages/core/src/call-chain.ts",
-    find: 'Effect.onExit(handler, () => Deferred.succeed(link.fate, "ended"))',
-    replace: "handler",
+    find: 'Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff))',
+    replace: "Effect.onExit(handler, () => cutOff)",
     catcher: {
       test: handlerExit,
       title:
@@ -416,15 +425,20 @@ export default [
     catcher: { test: handlerExit, title: "hands back the outcome its row records" },
   },
   {
-    id: "a delegated call's output is encoded interruptibly",
+    id: "a delegated call's output is encoded on its caller's fiber",
     file: "packages/core/src/invoke.ts",
-    find: "  return Effect.uninterruptibleMask((restore) =>\n",
-    replace:
-      "  return ((body: (restore: <B>(effect: B) => B) => Effect.Effect<Outcome, E>) =>\n    body((effect) => effect))((restore) =>\n",
+    find: "      Effect.forkChild(\n        Effect.flatMap(ending, (outcome) =>",
+    replace: "      Effect.exit(\n        Effect.flatMap(ending, (outcome) =>",
+    also: [
+      {
+        find: "        { startImmediately: true },\n      ),\n      Fiber.join,",
+        replace: "      ),\n      (exit) => exit,",
+      },
+    ],
     catcher: {
-      test: handlerExit,
+      test: ends,
       title:
-        "writes the row of a delegated call whose output is still encoding when the close began",
+        "still writes the row of a call whose output encoding opens an interruptible region as the close begins",
     },
   },
 ];

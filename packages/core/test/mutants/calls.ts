@@ -332,8 +332,8 @@ export default [
   {
     id: "output skips its schema",
     file: "packages/core/src/invoke.ts",
-    find: "const encoded = yield* Schema.encodeUnknownEffect(action.output)(yield* exit.value);",
-    replace: "const encoded = (yield* exit.value) as Schema.Json;",
+    find: "const encoded = yield* Schema.encodeUnknownEffect(entry.action.output)(yield* exit);",
+    replace: "const encoded = (yield* exit) as Schema.Json;",
     catcher: { test: outcomes, title: "returns output its schema rejects" },
   },
   {
@@ -346,7 +346,7 @@ export default [
   {
     id: "output that is not JSON fails without a log",
     file: "packages/core/src/invoke.ts",
-    find: "return yield* logged(\n          call,\n          entry,\n          encoded,\n          `${call.action} returned output that is not JSON`,\n        );",
+    find: "return yield* logged(call, entry, encoded, `${call.action} returned output that is not JSON`);",
     replace: 'return failure("failed", `${call.action} returned output that is not JSON`);',
     catcher: { test: replyCalls, title: "whose output is not JSON gets failed" },
   },
@@ -371,7 +371,7 @@ export default [
     replace: "  return bounded;",
     also: [
       {
-        find: "          Effect.ensuring(Effect.andThen(cutOff, Deferred.succeed(link.returned, undefined))),\n",
+        find: "          Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n",
         replace: "",
       },
     ],

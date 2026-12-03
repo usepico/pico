@@ -3,10 +3,12 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import {
+  type ActionFailed,
   type ActionSpec,
   type Call,
   type CallOptions,
@@ -42,6 +44,8 @@ export type Registered = { readonly services: Context.Context<HandlerServices> }
 
 export type Code = Extract<Outcome, { readonly _tag: "Failure" }>["code"];
 
+type Ending = Outcome | { readonly _tag: "Ended"; readonly exit: Exit.Exit<unknown, ActionFailed> };
+
 export type Write<E> = (outcome: Outcome) => Effect.Effect<unknown, E>;
 
 const actionTimeout = Duration.minutes(10);
@@ -58,12 +62,48 @@ const logged = (call: Call, entry: Registered, cause: unknown, message: string) 
     Effect.as(failure("failed", message)),
   );
 
-export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>
-  Effect.uninterruptible(
-    Effect.flatMap(claim(link, "ended"), (ended) =>
-      ended ? Effect.as(write(outcome), outcome) : Effect.succeed(outcome),
+const died = (call: Call, entry: Registered, cause: Cause.Cause<unknown>) => {
+  const defect = Cause.squash(cause);
+  return logged(call, entry, cause, defect instanceof Error ? defect.message : String(defect));
+};
+
+const interrupted = (call: Call) => failure("interrupted", `${call.action} was interrupted`);
+
+const outcomeOf = (call: Call, entry: Registered, exit: Exit.Exit<unknown, ActionFailed>) =>
+  Effect.gen(function* () {
+    const encoded = yield* Schema.encodeUnknownEffect(entry.action.output)(yield* exit);
+    if (!Schema.is(Schema.Json)(encoded))
+      return yield* logged(call, entry, encoded, `${call.action} returned output that is not JSON`);
+    return { _tag: "Success", output: encoded } satisfies Outcome;
+  }).pipe(
+    Effect.catchTags({
+      ActionFailed: (error) => Effect.succeed(failure("failed", error.reason.message)),
+      SchemaError: (error) =>
+        logged(call, entry, error, `${call.action} returned output its schema rejects`),
+    }),
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause) ? Effect.succeed(interrupted(call)) : died(call, entry, cause),
     ),
   );
+
+// A plugin's output schema may open an interruptible region, so no stop of the caller reaches this fiber.
+const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>
+  Effect.uninterruptible(
+    Effect.flatMap(
+      Effect.forkChild(
+        Effect.flatMap(ending, (outcome) =>
+          Effect.flatMap(claim(link, "ended"), (ended) =>
+            ended ? Effect.as(write(outcome), outcome) : Effect.succeed(outcome),
+          ),
+        ),
+        { startImmediately: true },
+      ),
+      Fiber.join,
+    ),
+  );
+
+export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>
+  concluded(link, write, Effect.succeed(outcome));
 
 const running = (entry: Registered, request: Request, input: unknown) =>
   entry.delegates
@@ -79,9 +119,8 @@ export const invoke = <E>(
   write: Write<E>,
 ): Effect.Effect<Outcome, E> => {
   const { call, link, input, options } = request;
-  const interrupted = failure("interrupted", `${call.action} was interrupted`);
   return Effect.uninterruptibleMask((restore) =>
-    Effect.gen(function* () {
+    Effect.gen(function* (): Effect.fn.Return<Ending> {
       const { action, handler } = entry;
       if (action.session && call.session === undefined)
         return failure("invalid", `${call.action} needs a session`);
@@ -104,35 +143,21 @@ export const invoke = <E>(
           "timeout",
           `${call.action} ran longer than ${Duration.format(timeout)}; it may or may not have taken effect`,
         );
-      if (Exit.isFailure(exit.value) && Cause.hasInterruptsOnly(exit.value.cause))
-        return interrupted;
-      const encoded = yield* Schema.encodeUnknownEffect(action.output)(yield* exit.value);
-      if (!Schema.is(Schema.Json)(encoded))
-        return yield* logged(
-          call,
-          entry,
-          encoded,
-          `${call.action} returned output that is not JSON`,
-        );
-      return { _tag: "Success", output: encoded } satisfies Outcome;
+      return { _tag: "Ended", exit: exit.value };
     }).pipe(
-      Effect.catchTags({
-        ActionFailed: (error) => Effect.succeed(failure("failed", error.reason.message)),
-        SchemaError: (error) =>
-          logged(call, entry, error, `${call.action} returned output its schema rejects`),
-      }),
-      Effect.catchCause((cause) => {
+      Effect.catchCause((cause) =>
         // Becoming interruptible re-raises an interrupt from outside; a hook's own interrupt leaves none.
-        if (Cause.hasInterruptsOnly(cause)) return Effect.as(restore(Effect.void), interrupted);
-        const defect = Cause.squash(cause);
-        return logged(
-          call,
-          entry,
-          cause,
-          defect instanceof Error ? defect.message : String(defect),
-        );
-      }),
-      Effect.flatMap((outcome) => settle(link, write, outcome)),
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.as(restore(Effect.void), interrupted(call))
+          : died(call, entry, cause),
+      ),
+      Effect.flatMap((ending) =>
+        concluded(
+          link,
+          write,
+          ending._tag === "Ended" ? outcomeOf(call, entry, ending.exit) : Effect.succeed(ending),
+        ),
+      ),
       Effect.provideService(CallChain, link),
     ),
   );

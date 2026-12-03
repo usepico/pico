@@ -122,16 +122,14 @@ export const linked = <E>(
 // Effect runs a handler's finalizers before those around it, so the handler gets its own fiber.
 export const timeLimited =
   (link: Link, timeout: Duration.Input, restore: Restore) =>
-  <A, E>(handler: Effect.Effect<A, E>): Effect.Effect<Option.Option<Exit.Exit<A, E>>> =>
-    Effect.flatMap(
+  <A, E>(handler: Effect.Effect<A, E>): Effect.Effect<Option.Option<Exit.Exit<A, E>>> => {
+    const cutOff = Deferred.succeed(link.cutOff, undefined);
+    return Effect.flatMap(
       Effect.forkChild(
-        Effect.onExit(handler, () => Deferred.succeed(link.fate, "ended")),
-        {
-          startImmediately: true,
-        },
+        Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff)),
+        { startImmediately: true },
       ),
       (fiber) => {
-        const cutOff = Deferred.succeed(link.cutOff, undefined);
         const unlessStopped = <B>(wait: Effect.Effect<B>, ended: Effect.Effect<B>) =>
           restore(wait).pipe(
             Effect.catchCause((stop) =>
@@ -152,7 +150,8 @@ export const timeLimited =
               ? Effect.void
               : Effect.andThen(cutOff, unlessStopped(Fiber.interrupt(fiber), Effect.void)),
           ),
-          Effect.ensuring(Effect.andThen(cutOff, Deferred.succeed(link.returned, undefined))),
+          Effect.ensuring(Deferred.succeed(link.returned, undefined)),
         );
       },
     );
+  };

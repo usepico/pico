@@ -93,9 +93,9 @@ export default [
   {
     id: "a returned call's result is written interruptibly",
     file: "packages/core/src/invoke.ts",
-    find: "export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>\n  Effect.uninterruptible(",
+    find: "const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>\n  Effect.uninterruptible(",
     replace:
-      "export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>\n  Effect.interruptible(",
+      "const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>\n  Effect.interruptible(",
     catcher: { test: runs, title: "while a returned call's result is written still writes it" },
   },
   {
@@ -419,14 +419,8 @@ export default [
   {
     id: "a model-called handler that interrupts itself stops the run",
     file: "packages/core/src/invoke.ts",
-    find: "        return interrupted;\n",
-    replace: "        return yield* Effect.failCause(exit.value.cause);\n",
-    also: [
-      {
-        find: "if (Cause.hasInterruptsOnly(cause)) return Effect.as(restore(Effect.void), interrupted);",
-        replace: "if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);",
-      },
-    ],
+    find: "Cause.hasInterruptsOnly(cause) ? Effect.succeed(interrupted(call)) : died(call, entry, cause),",
+    replace: "Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : died(call, entry, cause),",
     catcher: {
       test: replyCalls,
       title: "whose handler interrupts itself gets an interrupted result",
@@ -457,14 +451,48 @@ export default [
     },
   },
   {
-    id: "a returned call's output is encoded interruptibly",
+    id: "a returned call's output is encoded on its caller's fiber",
+    file: "packages/core/src/invoke.ts",
+    find: "      Effect.forkChild(\n        Effect.flatMap(ending, (outcome) =>",
+    replace: "      Effect.exit(\n        Effect.flatMap(ending, (outcome) =>",
+    also: [
+      {
+        find: "        { startImmediately: true },\n      ),\n      Fiber.join,",
+        replace: "      ),\n      (exit) => exit,",
+      },
+    ],
+    catcher: {
+      test: handlerExit,
+      title:
+        "writes the result of a call whose output encoding opens an interruptible region as the close begins",
+    },
+  },
+  {
+    id: "a stop reaches a call between its handler's end and its result",
     file: "packages/core/src/invoke.ts",
     find: "  return Effect.uninterruptibleMask((restore) =>\n",
     replace:
       "  return ((body: (restore: <B>(effect: B) => B) => Effect.Effect<Outcome, E>) =>\n    body((effect) => effect))((restore) =>\n",
     catcher: {
       test: handlerExit,
-      title: "writes the result of a call whose output is still encoding when the close began",
+      title: "writes the result of a call whose handler returns after the close began",
+    },
+  },
+  {
+    id: "a call ends when its handler's fiber exits, after the fibers it forked",
+    file: "packages/core/src/call-chain.ts",
+    find: 'Effect.onExit(handler, () => Effect.andThen(Deferred.succeed(link.fate, "ended"), cutOff))',
+    replace: "Effect.onExit(handler, () => cutOff)",
+    also: [
+      {
+        find: "const exit = Fiber.await(fiber);",
+        replace:
+          'const exit = Effect.tap(Fiber.await(fiber), () => Deferred.succeed(link.fate, "ended"));',
+      },
+    ],
+    catcher: {
+      test: handlerExit,
+      title: "writes the result of a call whose handler returned while a fiber it forked cleans up",
     },
   },
   {
@@ -480,8 +508,8 @@ export default [
   {
     id: "a call stopped while its action.call handlers decide gets an interrupted result",
     file: "packages/core/src/invoke.ts",
-    find: "return Effect.as(restore(Effect.void), interrupted);",
-    replace: "return Effect.succeed(interrupted);",
+    find: "? Effect.as(restore(Effect.void), interrupted(call))",
+    replace: "? Effect.succeed(interrupted(call))",
     catcher: {
       test: handlerExit,
       title: "writes nothing for a call the close stops while its action.call handlers decide",

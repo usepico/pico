@@ -10,11 +10,11 @@
       "@effect/sql-sqlite-bun": "4.2.0",
       "@effect/tsgo": "0.74.4",
       "@effect/vitest": "4.2.0",
-      "@types/bun": "1.4.4",
+      "@types/bun": "1.4.5",
       "effect": "4.2.0",
       "typescript": "7.0.2",
-      "vite": "8.3.8",
-      "vitest": "5.0.5"
+      "vite": "8.4.1",
+      "vitest": "5.1.2"
     }
   },
   "type": "module",

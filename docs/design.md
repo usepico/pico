@@ -1059,7 +1059,8 @@ const timeoutOf = (options, declared, input, fallback) =>
 // core private: SessionCache is an RcMap<SessionId, CachedSession>
 interface CachedSession {
   context: Context;
-  lastSeq: Seq; // newest entry applied; after a commit, entries above it are read from pico.db and applied in order
+  lastSeq: Seq; // newest entry applied; at each acquire, entries above it are read from pico.db and applied in order
+  lastUsed: number; // Clock millis at the last release, or when its load started
   stalls: number; // resume and Error entries since the last progress
 }
 ```
@@ -1104,7 +1105,7 @@ declare const Sessions: {
 
 - 一个 session 同一时间只有一个 run。什么时候开始和结束 run，见第 9 节。
 - hook 不能等待一个 run 结束，否则会死锁。想开始新的工作，就在 hook 之外调用 `Sessions.send`。
-- 对一个 CachedSession 的追加，由它按 seq 从 `pico.db` 补 apply（第 8 节）。
+- 追加只写 `pico.db`；循环下一次取出这个 CachedSession 时，按 seq 补 apply（第 8 节）。
 
 **崩溃和重启后的恢复**：持久的只有 `pico.db` 和 plugin 的库，内存里的都可以重建。重启走同一条路（见下面的“关机”）。S1 的 seq 1013 到 1015 就是一次恢复：
 
@@ -1131,7 +1132,7 @@ declare const Sessions: {
 - `Sessions.interrupt` 先中断 run 的 fiber，并等它退出。只有 run 的 fiber 会写模型结果和 action 结果，所以它退出以后不会再有晚到的结果。然后走第 9 节的 `end`：给最后一条 `Reply` 里没有结果的调用补 `interrupted`，追加 `run-end` `Interrupted`。
 - action 里分出去的工作随这次调用一起结束。要活得比调用更久，就做成 job。
 - **stop 是 plugin 的操作**：它中断 run，再调用 job plugin 和 session plugin 的 action，取消 job、停掉子 session。core 只看到中断。
-- **删除 session**：`Sessions.delete` 先中断这个 session 和它所有子 session 的 run，再在一个事务里删掉它们的行和 entry。之后对它们的 `send` 失败。plugin 数据怎么处理，见第 17 节。
+- **删除 session**：`Sessions.delete` 先中断这个 session 和它所有子 session 的 run，再在一个事务里删掉它们的行和 entry，并把它们移出 `SessionCache`。之后对它们的 `send` 失败。plugin 数据怎么处理，见第 17 节。
 
 **关机**：daemon 收到 supervisor 的 SIGTERM 时，不再开始新的工作，停掉所有 fiber，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
 

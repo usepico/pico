@@ -399,7 +399,7 @@ flowchart TD
 ```
 
 - **载入**：从 `pico.db` 读出这个 session 的全部 entry。先建一个空的 Context：`session` 来自 `sessions` 表，`actions` 是注册表里 `expose` 不是 `never` 的全部 action，按名字排序。然后按 hook 顺序跑每个 plugin 的 `context.init`，再按 seq 顺序对每条 entry 做一次 apply，记下最后 apply 的 seq（`lastSeq`）。
-- **追加**：只写进 `pico.db`，然后通知这个 CachedSession。CachedSession 按 seq 从 `pico.db` 读出 `lastSeq` 之后的 entry，逐条 apply。所以 apply 的顺序一定是提交的顺序；载入期间提交的 entry，载入结束后也会补上。追加的调用方可以等到自己那一条 apply 完再返回。
+- **追加**：只写进 `pico.db`。循环下一次取出这个 CachedSession 时，按 seq 从 `pico.db` 读出 `lastSeq` 之后的 entry，逐条 apply，然后才调用模型。所以 apply 的顺序一定是提交的顺序；载入期间提交的 entry，下一次取出时也会补上。持有 session 的那次模型调用，在释放前也这样补 apply 到它自己写的 model-result，用来判断 `changed`（第 9 节）。
 - **apply**：core 先把这条 entry 转换成消息，然后按 hook 顺序跑每个 plugin 的 `context.entry`。每个 plugin 拿到前一个 plugin 改完的 Context。
 
 ```ts

@@ -392,10 +392,11 @@ flowchart TD
   R --> I[各 plugin context.init]
   I --> F[逐条 apply]
   F --> C[(Context)]
-  O -->|是| C
-  N[追加 entry] --> W[写 pico.db]
-  W --> E[按 seq 补 apply]
-  E --> C
+  O -->|是| E[读出 lastSeq 之后的 entry]
+  E --> A[按 seq 补 apply]
+  A --> C
+  N[追加 entry] --> W[只写 pico.db]
+  W -.->|下次取出时读到| E
 ```
 
 - **载入**：从 `pico.db` 读出这个 session 的全部 entry。先建一个空的 Context：`session` 来自 `sessions` 表，`actions` 是注册表里 `expose` 不是 `never` 的全部 action，按名字排序。然后按 hook 顺序跑每个 plugin 的 `context.init`，再按 seq 顺序对每条 entry 做一次 apply，记下最后 apply 的 seq（`lastSeq`）。

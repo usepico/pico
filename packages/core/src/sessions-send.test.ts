@@ -372,6 +372,59 @@ describe("Sessions.send", () => {
       }),
   );
 
+  it.effect(
+    "whose commit fails while a second send waits calls the model once for the run-start the second send writes at the same seq, whatever step the first send is at",
+    () =>
+      Effect.gen(function* () {
+        const outcomes = new Set<string>();
+        let firstEnded = false;
+        for (let steps = 0; !firstEnded; steps++) {
+          const database = yield* tempFile;
+          const provider = yield* scripted();
+          const watched = watch();
+          const outcome = yield* Effect.gen(function* () {
+            yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            const raw = new Database(database);
+            raw.run("CREATE TABLE commit_parent (id TEXT PRIMARY KEY)");
+            raw.run(
+              "CREATE TABLE commit_child (parent TEXT REFERENCES commit_parent(id) DEFERRABLE INITIALLY DEFERRED)",
+            );
+            raw.run(`
+              CREATE TRIGGER no_commit AFTER INSERT ON entries WHEN NEW.kind = 'run-start' AND EXISTS (
+                SELECT 1 FROM entries WHERE seq = NEW.seq - 1 AND data LIKE '%Is the printer back?%'
+              )
+              BEGIN INSERT INTO commit_child VALUES ('missing'); END
+            `);
+            raw.close();
+            const first = yield* Effect.forkChild(
+              Sessions.send(s1, input("N1", "Is the printer back?")),
+            );
+            yield* Effect.repeat(Effect.yieldNow, { times: steps });
+            firstEnded = first.pollUnsafe() !== undefined;
+            const second = yield* Effect.forkChild(Sessions.send(s1, input("N2", "Never mind.")));
+            const sent = [yield* Fiber.await(first), yield* Fiber.await(second)];
+            yield* Effect.repeat(Effect.yieldNow, { times: 300 });
+            const lines = linesOf(yield* Transcript.read(s1));
+            return [
+              `${lines.join(" | ")} => ${sent.map((exit) => (Exit.isSuccess(exit) ? "kept" : "failed")).join(", ")}`,
+              `${provider.received.length} model calls`,
+              ...(watched.seen.stops > 0 ? ["the first send's run stopped"] : []),
+            ].join(", ");
+          }).pipe(
+            Effect.provide(
+              probe({ database, plugins: [provider.plugin, models(), watched.plugin] }),
+            ),
+            watched.observe,
+            Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+          );
+          outcomes.add(outcome);
+        }
+        const replaced = "input Never mind. | run-start => failed, kept, 1 model calls";
+        const stopped = `${replaced}, the first send's run stopped`;
+        expect(outcomes).toStrictEqual(new Set([replaced, stopped]));
+      }),
+  );
+
   it.effect("whose run-start fails to write keeps no input, so a retry of the input runs", () =>
     Effect.gen(function* () {
       const database = yield* tempFile;

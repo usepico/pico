@@ -369,4 +369,18 @@ export default [
       title: "whose run-end fails to write keeps none of its interrupted results",
     },
   },
+  {
+    id: "a run fiber is keyed by identity, so a second send that reuses a rolled-back run-start keeps the first send's fiber",
+    file: "packages/core/src/run-fibers.ts",
+    find: "FiberMap.run(fibers, run, effect, { startImmediately: false })",
+    replace:
+      "FiberMap.run(fibers, Equal.byReference({ ...run }), effect, { startImmediately: false })",
+    also: [
+      {
+        find: 'import * as Effect from "effect/Effect";',
+        replace: 'import * as Effect from "effect/Effect";\nimport * as Equal from "effect/Equal";',
+      },
+    ],
+    catcher: { test: sessionsSend, title: "whose commit fails while a second send waits" },
+  },
 ];

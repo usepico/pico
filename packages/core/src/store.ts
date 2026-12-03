@@ -7,7 +7,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 import {
   type Context as SessionContext,
   ParentNotFound,
-  type Seq,
+  Seq,
   SessionExists,
   type SessionId,
   SessionNotFound,
@@ -18,6 +18,7 @@ import { RunMark } from "./run-entries.ts";
 type Appended = typeof appended;
 
 const decodeMarks = Schema.decodeUnknownEffect(Schema.Array(RunMark));
+const decodeSeen = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ seen: Seq })));
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -103,15 +104,24 @@ const make = Effect.gen(function* () {
         ([last]) => last?.kind === "run-start",
       ),
     runMarks: (session: SessionId, after: Seq) =>
-      sql`
-        SELECT seq, kind,
-          CASE kind WHEN 'model-result' THEN json_extract(data, '$.seen') END AS seen,
-          CASE kind WHEN 'run-end' THEN data END AS runEnd
-        FROM entries
-        WHERE session_id = ${session} AND seq > ${after}
-          AND kind IN ('input', 'model-result', 'run-end')
-        ORDER BY seq
-      `.pipe(Effect.flatMap(decodeMarks)),
+      Effect.all({
+        seen: sql<{ readonly data: string }>`
+          SELECT data FROM entries
+          WHERE session_id = ${session} AND seq > ${after} AND kind = 'model-result'
+          ORDER BY seq DESC LIMIT 1
+        `.pipe(
+          Effect.flatMap(([last]) =>
+            last === undefined
+              ? Effect.undefined
+              : Effect.map(decodeSeen(last.data), (result) => result.seen),
+          ),
+        ),
+        marks: sql`
+          SELECT seq, kind, CASE kind WHEN 'run-end' THEN data END AS runEnd FROM entries
+          WHERE session_id = ${session} AND seq > ${after} AND kind IN ('input', 'run-end')
+          ORDER BY seq
+        `.pipe(Effect.flatMap(decodeMarks)),
+      }),
     read: (session: SessionId, options?: { readonly after?: Seq; readonly limit?: number }) =>
       sql<Row>`
         SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries

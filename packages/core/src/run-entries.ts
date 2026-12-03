@@ -22,7 +22,6 @@ export const unansweredCalls = (entries: ReadonlyArray<Entry>): ReadonlyArray<Ca
 
 export const RunMark = Schema.Union([
   Schema.Struct({ seq: Seq, kind: Schema.Literal("input") }),
-  Schema.Struct({ seq: Seq, kind: Schema.Literal("model-result"), seen: Seq }),
   Schema.Struct({
     seq: Seq,
     kind: Schema.Literal("run-end"),
@@ -31,16 +30,18 @@ export const RunMark = Schema.Union([
 ]);
 export type RunMark = typeof RunMark.Type;
 
-export const hasWaitingInput = (runStart: Seq, marks: ReadonlyArray<RunMark>): boolean => {
-  const result = marks.findLast((mark) => mark.kind === "model-result");
-  const seen = result?.kind === "model-result" ? result.seen : runStart;
-  return marks.some(
+export interface RunMarks {
+  readonly seen: Seq | undefined;
+  readonly marks: ReadonlyArray<RunMark>;
+}
+
+export const hasWaitingInput = (runStart: Seq, { seen, marks }: RunMarks): boolean =>
+  marks.some(
     (mark, at) =>
       mark.kind === "input" &&
       mark.seq > runStart &&
-      mark.seq > seen &&
+      mark.seq > (seen ?? runStart) &&
       !marks
         .slice(at + 1)
         .some((later) => later.kind === "run-end" && later.runEnd._tag === "Interrupted"),
   );
-};

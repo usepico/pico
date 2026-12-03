@@ -7,7 +7,15 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { Action, Actions, Hooks, Plugin, Sessions, Transcript } from "@pico/plugin-api";
+import {
+  Action,
+  Actions,
+  Hooks,
+  Plugin,
+  type ProviderResult,
+  Sessions,
+  Transcript,
+} from "@pico/plugin-api";
 import { conversation, errors, firstRun, s1, tools } from "../test/conversation.ts";
 import { input, sessionId, tempFile, withMillis } from "../test/fixtures.ts";
 import { type CallView, Seen, seen } from "../test/plugins.ts";
@@ -18,6 +26,7 @@ import {
   model,
   models,
   reply,
+  runEnds,
   scripted,
   text,
   transcriptOnce,
@@ -157,6 +166,27 @@ describe("a run that stops on an error inside the loop", () => {
   );
 });
 
+const nested = (depth: number): Schema.Json => {
+  let value: Schema.Json = "bottom";
+  for (let level = 0; level < depth; level++) value = { level: value };
+  return value;
+};
+
+const Archive = Plugin.api("test/archive", {
+  actions: {
+    keep: Action.command({
+      description: "Keep a note.",
+      expose: "eager",
+      input: Schema.Struct({ note: Schema.Json }),
+      output: Schema.Struct({ kept: Schema.Boolean }),
+    }),
+  },
+});
+
+const archive = Plugin.define(Archive, {
+  setup: () => Effect.succeed({ keep: { run: () => Effect.succeed({ kept: true }) } }),
+});
+
 describe("the end of a run", () => {
   it.effect(
     "commits its run-end with the next run's run-start, so a run-start that fails leaves no run-end",
@@ -196,6 +226,69 @@ describe("the end of a run", () => {
           expect(logs).toStrictEqual([
             "the run could not end, so it stays open in pico.db and this session starts no run until recovery",
           ]);
+        }),
+      ),
+  );
+
+  it.effect(
+    "starts the next run for a waiting input though the run's model-results nest 2000 levels deep",
+    () =>
+      errors((logs) =>
+        Effect.gen(function* () {
+          const asked = yield* Deferred.make<void>();
+          const release = yield* Deferred.make<void>();
+          const { provider, layer } = yield* conversation(
+            [
+              reply(call("c1", "archive_keep", { note: nested(2000) })),
+              Deferred.succeed(asked, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.as<ProviderResult>({
+                  _tag: "Reply",
+                  content: [text("Kept.")],
+                  stop: "end",
+                  usage,
+                  native: nested(2000),
+                }),
+              ),
+              reply(text("The scanner is back too.")),
+              reply(text("The toner is low.")),
+            ],
+            [archive],
+          );
+          const entries = yield* Effect.gen(function* () {
+            yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+            yield* Sessions.send(s1, input("N1", "Keep this note."));
+            yield* Deferred.await(asked);
+            yield* Sessions.send(s1, input("N2", "And the scanner?"));
+            yield* Deferred.succeed(release, undefined);
+            yield* transcriptOnce(s1, runEnds(2));
+            yield* Sessions.send(s1, input("N3", "How is the toner?"));
+            return yield* transcriptOnce(s1, runEnds(3));
+          }).pipe(Effect.provide(layer));
+          expect(linesOf(entries)).toStrictEqual([
+            "input Keep this note.",
+            "run-start",
+            "Reply c1:archive_keep",
+            'result c1 {"kept":true}',
+            "input And the scanner?",
+            "Reply Kept.",
+            "run-end Done",
+            "run-start",
+            "Reply The scanner is back too.",
+            "run-end Done",
+            "input How is the toner?",
+            "run-start",
+            "Reply The toner is low.",
+            "run-end Done",
+          ]);
+          expect(
+            provider.received[2]?.messages.flatMap((message) =>
+              message.role === "user"
+                ? message.parts.flatMap((part) => (part.type === "text" ? [part.text] : []))
+                : [],
+            ),
+          ).toStrictEqual(["Keep this note.", "And the scanner?"]);
+          expect(logs).toStrictEqual([]);
         }),
       ),
   );

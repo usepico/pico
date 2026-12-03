@@ -151,8 +151,8 @@ export default [
   {
     id: "the open-run check reads the session's first run-start or run-end",
     file: "packages/core/src/store.ts",
-    find: "          ORDER BY seq DESC LIMIT 1\n",
-    replace: "          ORDER BY seq LIMIT 1\n",
+    find: "kind IN ('run-start', 'run-end')\n          ORDER BY seq DESC LIMIT 1\n",
+    replace: "kind IN ('run-start', 'run-end')\n          ORDER BY seq LIMIT 1\n",
     catcher: { test: sessionsSend, title: "sent once the run-end is in the transcript" },
   },
   {
@@ -165,9 +165,27 @@ export default [
   {
     id: "the waiting-input check reads no model-result",
     file: "packages/core/src/store.ts",
-    find: "AND kind IN ('input', 'model-result', 'run-end')",
-    replace: "AND kind IN ('input', 'run-end')",
+    find: "AND seq > ${after} AND kind = 'model-result'",
+    replace: "AND seq > ${after} AND kind = 'no-such-kind'",
     catcher: { test: conversion, title: "starts no second run" },
+  },
+  {
+    id: "the waiting-input check reads the first model-result's seen",
+    file: "packages/core/src/store.ts",
+    find: "kind = 'model-result'\n          ORDER BY seq DESC LIMIT 1\n",
+    replace: "kind = 'model-result'\n          ORDER BY seq LIMIT 1\n",
+    catcher: { test: conversion, title: "starts no second run" },
+  },
+  {
+    id: "end reads seen through json_extract on every model-result",
+    file: "packages/core/src/store.ts",
+    find: `          SELECT data FROM entries
+          WHERE session_id = \${session} AND seq > \${after} AND kind = 'model-result'
+          ORDER BY seq DESC LIMIT 1`,
+    replace: `          SELECT json_object('seen', json_extract(data, '$.seen')) AS data FROM entries
+          WHERE session_id = \${session} AND seq > \${after} AND kind = 'model-result'
+          ORDER BY json_extract(data, '$.seen') DESC LIMIT 1`,
+    catcher: { test: runs, title: "nest 2000 levels deep" },
   },
   {
     id: "end writes its run-end apart from the next run-start",
@@ -231,7 +249,7 @@ export default [
   {
     id: "an input the last model call saw is still waiting",
     file: "packages/core/src/run-entries.ts",
-    find: "      mark.seq > seen &&\n",
+    find: "      mark.seq > (seen ?? runStart) &&\n",
     replace: "",
     catcher: { test: conversion, title: "starts no second run" },
   },

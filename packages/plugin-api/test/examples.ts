@@ -16,6 +16,7 @@ import {
   Message,
   type ParentNotFound,
   Plugin,
+  Providers,
   Rule,
   Seq,
   SessionId,
@@ -46,6 +47,22 @@ const Models = Plugin.api("pico/models", {
       output: Schema.Struct({ text: Schema.String }),
     }),
   },
+});
+
+const Echoing = Plugin.api("pico/echoing", {});
+export const echoing = Plugin.define(Echoing, {
+  setup: () =>
+    Providers.register("echoing", {
+      call: (context) =>
+        Effect.succeed({
+          _tag: "Reply",
+          content: [
+            { type: "text", text: `${context.model.model} read ${context.messages.length}` },
+          ],
+          stop: "end",
+          usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        }),
+    }),
 });
 
 const Compaction = Plugin.api("pico/compaction", {

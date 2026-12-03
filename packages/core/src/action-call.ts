@@ -13,6 +13,7 @@ import {
   type PluginId,
   type Rule,
 } from "@pico/plugin-api";
+import { hookTimeout } from "./hook-timeout.ts";
 import { withOwnServices } from "./own-services.ts";
 import { matches } from "./rule-match.ts";
 
@@ -23,8 +24,6 @@ export interface Registration {
   readonly options: HandlerOptions;
   readonly services: Context.Context<HandlerServices>;
 }
-
-const handlerTimeout = Duration.seconds(10);
 
 const factsOf = (call: Call, action: AnyAction, input: Schema.Json): CallFacts => ({
   action: call.action,
@@ -51,7 +50,7 @@ const ask = (
       Effect.annotateLogs({ plugin: registration.owner, call: call.id }),
       Effect.as(Decision.continue(input)),
     );
-  const timeout = registration.options.timeout ?? handlerTimeout;
+  const timeout = registration.options.timeout ?? hookTimeout;
   return Effect.sync(() => matches(registration.rule, factsOf(call, action, input))).pipe(
     Effect.flatMap((matched) =>
       matched

@@ -12,6 +12,7 @@ import {
   Lifecycle,
   ParentNotFound,
   Plugin,
+  Providers,
   type Rule,
   Seq,
   SessionExists,
@@ -377,4 +378,16 @@ export const setupFinalizerCalls = Plugin.define(Early, {
 export const afterStartupCalls = Plugin.define(Early, {
   requires: [Notes],
   setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),
+});
+// @effect-diagnostics missingEffectContext:off
+export const handlerRegisters = Plugin.define(Notes, {
+  setup: () =>
+    // @ts-expect-error (handler) a handler cannot register or reach a provider
+    Effect.succeed({
+      add: {
+        run: () =>
+          Effect.as(Providers.register("notes", { call: () => Effect.never }), { count: 0 }),
+      },
+      list,
+    }),
 });

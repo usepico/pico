@@ -40,6 +40,9 @@
 . PluginData class
 . PluginId const+type
 . Pointer const+type
+. Provider interface
+. ProviderResult type
+. Providers class
 . Rule const+type
 . RunEnd const+type
 . Seq const+type

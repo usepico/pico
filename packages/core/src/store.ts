@@ -2,15 +2,23 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
+  type Context as SessionContext,
   ParentNotFound,
-  type Seq,
+  Seq,
   SessionExists,
   type SessionId,
   SessionNotFound,
 } from "@pico/plugin-api";
-import { decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
+import { appended, decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
+import { RunMark } from "./run-entries.ts";
+
+type Appended = typeof appended;
+
+const decodeMarks = Schema.decodeUnknownEffect(Schema.Array(RunMark));
+const decodeSeen = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ seen: Seq })));
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -38,30 +46,82 @@ const make = Effect.gen(function* () {
         }),
       ),
     sessionExists,
+    transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => sql.withTransaction(effect),
     send: (session: SessionId, input: Input) =>
       encodeInput(input).pipe(
         Effect.flatMap((data) =>
-          sql.withTransaction(
-            Effect.gen(function* () {
-              const [first] = yield* sql<{ readonly seq: Seq }>`
+          Effect.gen(function* () {
+            const [first] = yield* sql<{ readonly seq: Seq }>`
                 SELECT seq FROM entries
                 WHERE session_id = ${session} AND kind = 'input'
                   AND json_extract(data, '$.id') = ${input.id}
                 ORDER BY seq LIMIT 1
               `;
-              if (first !== undefined) return first.seq;
-              const at = yield* Clock.currentTimeMillis;
-              const [row] = yield* sql<{ readonly seq: Seq }>`
+            if (first !== undefined) return { seq: first.seq, duplicate: true };
+            const at = yield* Clock.currentTimeMillis;
+            const [row] = yield* sql<{ readonly seq: Seq }>`
                 INSERT INTO entries (session_id, kind, data, created_at)
                 SELECT id, 'input', ${data}, ${at} FROM sessions WHERE id = ${session}
                 RETURNING seq
               `;
-              if (row === undefined) return yield* new SessionNotFound({ session });
-              return row.seq;
-            }),
-          ),
+            if (row === undefined) return yield* new SessionNotFound({ session });
+            return { seq: row.seq, duplicate: false };
+          }),
         ),
       ),
+    append: <K extends keyof Appended>(session: SessionId, kind: K, data: Appended[K]["Type"]) =>
+      Schema.encodeEffect(Schema.fromJsonString(appended[kind]))(data).pipe(
+        Effect.flatMap((json) =>
+          Effect.gen(function* () {
+            const at = yield* Clock.currentTimeMillis;
+            const [row] = yield* sql<{ readonly seq: Seq }>`
+              INSERT INTO entries (session_id, kind, data, created_at)
+              SELECT id, ${kind}, ${json}, ${at} FROM sessions WHERE id = ${session}
+              RETURNING seq
+            `;
+            if (row === undefined) return yield* new SessionNotFound({ session });
+            return { seq: row.seq, session, at, kind, data };
+          }),
+        ),
+      ),
+    session: (session: SessionId) =>
+      Effect.map(
+        sql<{ readonly parent: SessionId | null; readonly cwd: string }>`
+          SELECT parent_id AS parent, cwd FROM sessions WHERE id = ${session}
+        `,
+        ([row]): SessionContext["session"] | undefined =>
+          row === undefined
+            ? undefined
+            : { id: session, ...(row.parent === null ? {} : { parent: row.parent }), cwd: row.cwd },
+      ),
+    hasOpenRun: (session: SessionId) =>
+      Effect.map(
+        sql<{ readonly kind: string }>`
+          SELECT kind FROM entries
+          WHERE session_id = ${session} AND kind IN ('run-start', 'run-end')
+          ORDER BY seq DESC LIMIT 1
+        `,
+        ([last]) => last?.kind === "run-start",
+      ),
+    runMarks: (session: SessionId, after: Seq) =>
+      Effect.all({
+        seen: sql<{ readonly data: string }>`
+          SELECT data FROM entries
+          WHERE session_id = ${session} AND seq > ${after} AND kind = 'model-result'
+          ORDER BY seq DESC LIMIT 1
+        `.pipe(
+          Effect.flatMap(([last]) =>
+            last === undefined
+              ? Effect.undefined
+              : Effect.map(decodeSeen(last.data), (result) => result.seen),
+          ),
+        ),
+        marks: sql`
+          SELECT seq, kind, CASE kind WHEN 'run-end' THEN data END AS runEnd FROM entries
+          WHERE session_id = ${session} AND seq > ${after} AND kind IN ('input', 'run-end')
+          ORDER BY seq
+        `.pipe(Effect.flatMap(decodeMarks)),
+      }),
     read: (session: SessionId, options?: { readonly after?: Seq; readonly limit?: number }) =>
       sql<Row>`
         SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries

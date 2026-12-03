@@ -226,7 +226,7 @@ seq   kind           data
   - 代价是一个 session 不能同时跑两个 run。要并行的工作放进子 session。
   - 查一个 run 的 entry 要按 seq 范围查，`entries_session_seq` 索引够用。
 - **input**：
-  - `id` 是发送方生成的 ULID。`Sessions.send` 在这个 session 的锁里先查这个 id 写过没有：写过就返回那一条的 seq，不追加第二次，哪怕 text 不同。
+  - `id` 是发送方生成的 ULID。`Sessions.send` 在一个 `pico.db` 写事务里先查这个 id 写过没有：写过就返回那一条的 seq，不追加第二次，哪怕 text 不同。
   - `from` 由 core 填写，是调用 `Sessions.send` 的 plugin id。你打的字经过 chat plugin，所以是 `pico/chat`。
   - 附件、斜杠命令的含义、“这是哪个 job 的报告”这类细节，存在发送它的 plugin 的库里，用 `id` 关联。
 - **model-result** 是 provider 返回的原始结果。它先写进 `pico.db`，plugin 才看得到它，所以 plugin 改不了磁盘上的内容。
@@ -520,11 +520,23 @@ const run = (id: SessionId) =>
 - `changed` 表示 apply 这条 entry 时，有 plugin 改了 `model`、`system`、`actions` 或 `messages`。core 只看对象是不是同一个，不做深比较。
 - `seen` 由 core 在发出请求前记下（`CachedSession.lastSeq`），不靠 provider 填。
 - `end` 是 run 结束的唯一出口。它先给最后一条 `Reply` 里还没有结果的调用各补一条 `interrupted` 结果，再写 run-end，然后看有没有等着的 input。所以任何一条结束的路，都不会留下没有结果的调用。
+- **provider 注册**：provider plugin 在 setup 里用 `Providers.register(name, provider)` 登记自己。`Providers.call` 选名字等于 `context.model.provider` 的那个 provider。两个开着的 plugin 登记同一个名字，加载失败（`DuplicateProvider`），和 action 重名一样。plugin 最后没有开着，它登记的 provider 也不算。plugin 不能调用 provider：`Providers` 只在 setup 里有，handler 拿不到它。循环以外要调用模型（比如 compaction 生成摘要），走 models plugin 的 action。
+
+```ts
+declare const Providers: {
+  register(name: string, provider: Provider): Effect<void>; // setup only, like Hooks
+};
+interface Provider {
+  // one model call; runs with the services of the plugin that registered it
+  call(context: Context & { model: ModelRef }): Effect<ProviderResult>;
+}
+type ProviderResult = Omit<ModelResult, "model" | "seen">; // Reply | Error; the core fills model and seen
+```
 
 规则：
 
 - **唤醒**：唤醒 session 的唯一方式是追加一条 input。session 没有 run 在跑时，core 追加 run-start，开始一个 run。
-- **一个 session 同一时间只有一个 run。** 写 input、决定开始 run（写 run-start）、写 run-end 并检查等着的 input，这三件事在这个 session 的同一把锁里做。所以两个同时到达的 input 只会开始一个 run，run 结束的那一刻到达的 input 也不会被漏掉。这把锁只包住几次写库，不包住 apply 和模型调用。
+- **一个 session 同一时间只有一个 run。** 有没有 run 在跑，看 `pico.db` 里这个 session 最后一条 run-start 后面有没有 run-end，内存里不另记。写 input、没有 run 在跑时写 run-start，这两件事在一个 `pico.db` 写事务里做；写 run-end、检查等着的 input、需要时写下一条 run-start，在另一个写事务里做。SQLite 同一时间只有一个写事务，所以两个同时到达的 input 只会开始一个 run，run 结束的那一刻到达的 input 也不会被漏掉。这两个事务只包住几次读写库，不包住 apply 和模型调用。上一个进程留下没结束的 run 时，`send` 只写 input，由启动时的恢复接上（第 13 节）。
 - **run 中途到达的 input**，进入下一次模型调用的 Context。它不打断正在跑的调用，也不跳过这次回复里还没执行的调用。这条 input 可能是补充、纠正，也可能是一件要一起做的新事，由模型判断。要停下正在做的事，用中断。
   - 模型要等手头的调用结束，才看到这条 input。要跑很久的工作交给 job，模型就能很快回来看新消息。
 - **等着的 input**：seq 比最后一条 run-start 大、也比这条 run-start 之后最后一条 model-result 的 `seen` 大（没有这样的 model-result 就不看这一条）、后面没有 `Interrupted` run-end 的 input，就是还没有模型看到、也没有被中断取消的 input。run-start 之前到达的 input，都算被这个 run 收下了，不管它有没有调用过模型。所以一个在调用模型前就失败的 run（比如没有模型），不会因为同一条 input 一直重开。run 以 `Done` 或 `Failed` 结束时还有等着的 input，core 马上开始下一个 run。比如最后一次模型调用进行中你又发了一条消息。被中断的 run 不再处理中断前到达的 input。
@@ -537,7 +549,7 @@ const run = (id: SessionId) =>
   - `Transient`（限流、5xx、网络）：等一段时间后重试。provider 给了 `after` 就按它等。
   - 其他情况：run 以 `Failed` 结束。
 - **没有模型**：`context.model` 为空（比如 models plugin 关着，或者这个 session 没选过模型），run 以 `Failed` 结束。
-- **停滞上限**：从上一次进展（一条 `Reply` 或一条 action-result）算起，`resume` 和 `Error` 合计到 5 条，run 以 `Failed` 结束。这一条替代旧版的三个上限：临时错误重试、错误 hook 重试和崩溃恢复次数。
+- **停滞上限**：从上一次进展（一条 `Reply` 或一条 action-result）和这个 run 的 run-start 中较晚的那一条算起，`resume` 和 `Error` 合计到 5 条，run 以 `Failed` 结束。`resume` 接着跑同一个 run，不清零这个计数。所以停滞过一次的 session，下一个 run 仍会调用模型。这一条替代旧版的三个上限：临时错误重试、错误 hook 重试和崩溃恢复次数。
 
 ## 10. Hook
 
@@ -1101,7 +1113,7 @@ declare const Sessions: {
 1015  action-result  {"_tag":"Direct","call":"c3","outcome":{"_tag":"Failure","code":"interrupted","message":"pico restarted while this ran; it may or may not have taken effect"}}
 ```
 
-1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。setup 只做四件事：打开自己的数据并恢复状态，注册 hook（guard 在这里注册规则），用 `Lifecycle.afterStartup` 登记启动后才跑的工作，返回 handler。setup 不能调用 action，也不能发 input：它拿不到 `Actions` 和 `Sessions`，类型和运行时都是这样。需要调用 action 的后台工作，用 `Lifecycle.afterStartup` 登记，所有 setup 都返回以后才开始。释放资源用 Scope 的 finalizer，关机时按 setup 的反序执行，依赖别人的 plugin 先关。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
+1. 启动时，host 先加载所有启用的 plugin，跑完它们的 setup。setup 只做五件事：打开自己的数据并恢复状态，注册 hook（guard 在这里注册规则），用 `Providers.register` 注册 provider，用 `Lifecycle.afterStartup` 登记启动后才跑的工作，返回 handler。setup 不能调用 action，也不能发 input：它拿不到 `Actions` 和 `Sessions`，类型和运行时都是这样。需要调用 action 的后台工作，用 `Lifecycle.afterStartup` 登记，所有 setup 都返回以后才开始。释放资源用 Scope 的 finalizer，关机时按 setup 的反序执行，依赖别人的 plugin 先关。这一步完成以前，core 不恢复 run，daemon 也不接受 RPC。
 2. core 找出最后一条 run-start 之后没有 run-end 的 session，按第 3 到 5 步接着跑。没有 run 在跑、但有等着的 input 的 session（第 9 节），直接开始一个 run。后一种是 input 写进去以后、run-start 写进去之前崩溃的情况。
 3. 对每个这样的 session，先追加一条 `resume`。停滞计数到 5，就结束这个 run（`Failed`）。结束时和其他结束一样，先给没有结果的调用补 `interrupted`（第 9 节的 `end`）。
 4. 最后一条 `Reply` 里还有没有结果的调用时，逐个给它们一条结果，全部有了结果才调用模型。调用是串行执行的，所以只有第一个可能已经开始：
@@ -1376,3 +1388,4 @@ declare const Transcript: {
 - supervisor 自己没在跑或者崩溃时：cli 怎么启动它，留下的 daemon 和控制 socket 怎么处理。移植 supervisor 时再定。
 - daemon 怎么把启动诊断（config 出错的行、被关掉的 plugin 和原因）交给 supervisor，让 `pico daemon status` 在 daemon 起不来时也能显示。
 - 各 plugin 的库里存哪些数据，有的数据也许可以不存。移植各 plugin 时再定。
+- `models_complete` 在 pico/models 里，只能用 pico/models 自己登记的 provider。所以用第三方 provider 的 session 能跑，但 compaction 和标题生成会失败。以后的做法有两种：在 handler 的服务里加 `Providers.find`（一条绕过 `action.call` 的第二条路），或者由 pico/models 独占一个 provider 名字，各家后端放在它里面。第一个第三方 provider plugin 出现时再定。

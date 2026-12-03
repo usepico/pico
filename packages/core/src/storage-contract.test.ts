@@ -4,14 +4,17 @@ import * as Layer from "effect/Layer";
 import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
 import {
+  type Entry,
   ParentNotFound,
+  Seq,
   SessionExists,
   SessionNotFound,
   Sessions,
   Transcript,
 } from "@pico/plugin-api";
-import { t0, sessionId, input, inputEntry, tempFile } from "../test/fixtures.ts";
+import { t0, sessionId, input, inputEntry, inputsOf, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
+import { held } from "../test/scripted.ts";
 
 const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknown>) =>
   describe(name, () => {
@@ -28,7 +31,7 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
         yield* TestClock.adjust("2 seconds");
         const second = yield* Sessions.send(s1, input("N2", "Here is its admin page."));
         expect(second).toBeGreaterThan(first);
-        expect(yield* Transcript.read(s1)).toStrictEqual([
+        expect(inputsOf(yield* Transcript.read(s1))).toStrictEqual([
           inputEntry(first, s1, t0, "N1", "The office printer stopped. Why?"),
           inputEntry(second, s1, t0 + 2000, "N2", "Here is its admin page."),
         ]);
@@ -55,7 +58,9 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
         expect(yield* Effect.flip(Sessions.create({ id: s1, cwd: "/work/other" }))).toStrictEqual(
           new SessionExists({ session: s1 }),
         );
-        expect(yield* Transcript.read(s1)).toStrictEqual([inputEntry(sent, s1, 0, "N1", "Hi")]);
+        expect(inputsOf(yield* Transcript.read(s1))).toStrictEqual([
+          inputEntry(sent, s1, 0, "N1", "Hi"),
+        ]);
       }),
     );
 
@@ -152,7 +157,7 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
         const other = yield* Sessions.send(s1, input("N2", "Why is it offline?"));
         expect(again).toBe(first);
         expect(other).toBeGreaterThan(first);
-        expect(yield* Transcript.read(s1)).toStrictEqual([
+        expect(inputsOf(yield* Transcript.read(s1))).toStrictEqual([
           inputEntry(first, s1, 0, "N1", "Why is it offline?"),
           inputEntry(other, s1, 0, "N2", "Why is it offline?"),
         ]);
@@ -172,7 +177,9 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
           { concurrency: "unbounded" },
         ).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
         expect(second).toBe(first);
-        expect((yield* Transcript.read(s1)).map((entry) => entry.seq)).toStrictEqual([first]);
+        expect(inputsOf(yield* Transcript.read(s1)).map((entry) => entry.seq)).toStrictEqual([
+          first,
+        ]);
       }),
     );
 
@@ -185,7 +192,7 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
         const inA = yield* Sessions.send(a, input("N1", "Hi"));
         const inB = yield* Sessions.send(b, input("N1", "Hi"));
         expect(inB).toBeGreaterThan(inA);
-        expect((yield* Transcript.read(b)).map((entry) => entry.seq)).toStrictEqual([inB]);
+        expect(inputsOf(yield* Transcript.read(b)).map((entry) => entry.seq)).toStrictEqual([inB]);
       }),
     );
 
@@ -205,16 +212,30 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
         const third = yield* sendToBoth("N3");
         const fourth = yield* sendToBoth("N4");
         const fifth = yield* sendToBoth("N5");
-        expect(yield* Transcript.read(a)).toStrictEqual([first, second, third, fourth, fifth]);
+        const runStart: Entry = {
+          seq: Seq.make(first.seq + 1),
+          session: a,
+          at: 0,
+          kind: "run-start",
+          data: {},
+        };
+        expect(yield* Transcript.read(a)).toStrictEqual([
+          first,
+          runStart,
+          second,
+          third,
+          fourth,
+          fifth,
+        ]);
         expect(yield* Transcript.read(a, { after: second.seq })).toStrictEqual([
           third,
           fourth,
           fifth,
         ]);
-        expect(yield* Transcript.read(a, { limit: 2 })).toStrictEqual([first, second]);
+        expect(yield* Transcript.read(a, { limit: 2 })).toStrictEqual([first, runStart]);
         expect(yield* Transcript.read(a, { after: first.seq, limit: 2 })).toStrictEqual([
+          runStart,
           second,
-          third,
         ]);
         expect(yield* Transcript.read(a, { after: fifth.seq })).toStrictEqual([]);
       }),
@@ -257,5 +278,5 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
 
 contract(
   "Core.layer over a pico.db file",
-  Layer.unwrap(Effect.map(tempFile, (database) => probe({ database }))),
+  Layer.unwrap(Effect.map(tempFile, (database) => probe({ database, plugins: held }))),
 );

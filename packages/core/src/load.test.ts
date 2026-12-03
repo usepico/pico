@@ -214,19 +214,17 @@ describe("Core.layer", () => {
         yield* Effect.all([
           defectOf(Keys.changed("notes")),
           defectOf(PluginData.dir),
-          defectOf(Hooks.context({ init: Effect.succeed, entry: Effect.succeed })),
           defectOf(Hooks.run(Titles.hooks.title, "Printer")),
           defectOf(Hooks.on(Titles.hooks.title, Effect.succeed)),
         ]),
       ).toStrictEqual([
         "Keys.changed arrives with the RPC PR",
         new Error("PluginData.dir arrives with the PR where the host chooses the data root"),
-        "Hooks.context arrives with the Context PR",
         "Hooks.run arrives with the first plugin-defined hook",
         "Hooks.on arrives with the first plugin-defined hook",
       ]);
       expect(yield* settled(Actions.call(Delegating.actions.run, {}))).toBe(
-        "Failed: Delegate.call arrives with the loop PR",
+        "Failed: Delegate.call arrives with the Delegate PR",
       );
     }).pipe(Effect.provide(probe({ plugins: [delegating], requires: [Delegating] }))),
   );

@@ -12,10 +12,10 @@ export default [
   {
     id: "send stamps at without the Clock",
     file: "packages/core/src/store.ts",
-    find: `              const at = yield* Clock.currentTimeMillis;
-              const [row]`,
-    replace: `              const at = 0;
-              const [row]`,
+    find: `duplicate: true };
+            const at = yield* Clock.currentTimeMillis;`,
+    replace: `duplicate: true };
+            const at = 0;`,
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "sent inputs read back as input entries",
@@ -223,36 +223,6 @@ export default [
     },
   },
   {
-    id: "send writes the input before it fails with SessionNotFound",
-    file: "packages/core/src/store.ts",
-    find: "SELECT id, 'input', ${data}, ${at} FROM sessions WHERE id = ${session}",
-    replace: "VALUES (${session}, 'input', ${data}, ${at})",
-    also: [
-      {
-        find: "if (row === undefined) return yield* new SessionNotFound({ session });",
-        replace:
-          "if (!(yield* sessionExists(session))) return yield* new SessionNotFound({ session });",
-      },
-      {
-        find: `          sql.withTransaction(
-            Effect.gen(function* () {
-              const [first]`,
-        replace: `          ((effect) => effect)(
-            Effect.gen(function* () {
-              const [first]`,
-      },
-      {
-        file: "packages/core/src/database.ts",
-        find: '"PRAGMA foreign_keys = ON",',
-        replace: '"PRAGMA foreign_keys = OFF",',
-      },
-    ],
-    catcher: {
-      test: "packages/core/src/storage-contract.test.ts",
-      title: "never created fails with SessionNotFound",
-    },
-  },
-  {
     id: "write before encoding",
     file: "packages/core/src/store.ts",
     find: "      encodeInput(input).pipe(",
@@ -265,7 +235,7 @@ export default [
   {
     id: "skip the idempotency lookup",
     file: "packages/core/src/store.ts",
-    find: "if (first !== undefined) return first.seq;",
+    find: "if (first !== undefined) return { seq: first.seq, duplicate: true };",
     replace: "",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
@@ -280,20 +250,6 @@ export default [
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "an input id another session already has",
-    },
-  },
-  {
-    id: "send without its transaction",
-    file: "packages/core/src/store.ts",
-    find: `          sql.withTransaction(
-            Effect.gen(function* () {
-              const [first]`,
-    replace: `          ((effect) => effect)(
-            Effect.gen(function* () {
-              const [first]`,
-    catcher: {
-      test: "packages/core/src/storage-contract.test.ts",
-      title: "two sends of one input at once",
     },
   },
   {
@@ -333,10 +289,8 @@ export default [
   {
     id: "read in descending seq order",
     file: "packages/core/src/store.ts",
-    find: `        ORDER BY seq
-`,
-    replace: `        ORDER BY seq DESC
-`,
+    find: "        ORDER BY seq\n        ${options?.limit",
+    replace: "        ORDER BY seq DESC\n        ${options?.limit",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "read returns the entries after a seq",
@@ -345,9 +299,8 @@ export default [
   {
     id: "read without ORDER BY",
     file: "packages/core/src/store.ts",
-    find: `        ORDER BY seq
-`,
-    replace: "",
+    find: "        ORDER BY seq\n        ${options?.limit",
+    replace: "        ${options?.limit",
     catcher: {
       test: "packages/core/src/pico-db.test.ts",
       title: "another index of the file orders entries otherwise",

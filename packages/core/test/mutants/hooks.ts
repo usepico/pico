@@ -43,6 +43,16 @@ export default [
     catcher: { test: hooks, title: "count as Continue and are logged" },
   },
   {
+    id: "a handler that interrupts itself lets the call run",
+    file: "packages/core/src/action-call.ts",
+    find: "    Effect.catch(skip),\n    Effect.catchDefect(skip),\n",
+    replace: "    Effect.catchCause(skip),\n",
+    catcher: {
+      test: "packages/core/src/reply-calls.test.ts",
+      title: "is not run when one of them interrupts itself, and gets an interrupted result",
+    },
+  },
+  {
     id: "a failing handler is not logged",
     file: "packages/core/src/action-call.ts",
     find: `    Effect.logWarning(
@@ -53,16 +63,16 @@ export default [
   },
   {
     id: "the core's handler timeout is 20 seconds",
-    file: "packages/core/src/action-call.ts",
-    find: "const handlerTimeout = Duration.seconds(10);",
-    replace: "const handlerTimeout = Duration.seconds(20);",
+    file: "packages/core/src/hook-timeout.ts",
+    find: "export const hookTimeout = Duration.seconds(10);",
+    replace: "export const hookTimeout = Duration.seconds(20);",
     catcher: { test: hooks, title: "run past the core's 10 seconds" },
   },
   {
     id: "a handler's declared timeout is ignored",
     file: "packages/core/src/action-call.ts",
-    find: "const timeout = registration.options.timeout ?? handlerTimeout;",
-    replace: "const timeout = handlerTimeout;",
+    find: "const timeout = registration.options.timeout ?? hookTimeout;",
+    replace: "const timeout = hookTimeout;",
     catcher: { test: hooks, title: "run up to the timeout they declare" },
   },
   {
@@ -177,8 +187,8 @@ export default [
   {
     id: "handlers ignore their own options",
     file: "packages/core/src/hooks.ts",
-    find: "options: options ?? {}",
-    replace: "options: {}",
+    find: "                options: options ?? {},\n",
+    replace: "                options: {},\n",
     catcher: { test: order, title: "puts a handler after the plugins its after names" },
   },
   {

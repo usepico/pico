@@ -15,6 +15,7 @@ import {
   Lifecycle,
   Plugin,
   PluginData,
+  Providers,
   Sessions,
   Transcript,
 } from "@pico/plugin-api";
@@ -33,6 +34,7 @@ const visible = Effect.map(
     Keys: present(Keys),
     Lifecycle: present(Lifecycle),
     PluginData: present(PluginData),
+    Providers: present(Providers),
     Sessions: present(Sessions),
     Transcript: present(Transcript),
   }),
@@ -52,6 +54,7 @@ const ambient = Context.mergeAll(
   Context.make(Keys, {} as never),
   Context.make(Lifecycle, {} as never),
   Context.make(PluginData, {} as never),
+  Context.make(Providers, {} as never),
   Context.make(Sessions, {} as never),
   Context.make(Transcript, {} as never),
 );
@@ -92,7 +95,7 @@ const failing = (seen: Seen) =>
       ),
   });
 
-const setupServices = ["Hooks", "Keys", "Lifecycle", "PluginData", "Transcript"];
+const setupServices = ["Hooks", "Keys", "Lifecycle", "PluginData", "Providers", "Transcript"];
 const handlerServices = ["Actions", "Hooks", "Keys", "PluginData", "Sessions", "Transcript"];
 
 describe("plugin code", () => {

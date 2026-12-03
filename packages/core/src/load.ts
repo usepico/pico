@@ -20,6 +20,8 @@ import { pluginData } from "./plugin-data.ts";
 import { type Enabled, enter } from "./plugin.ts";
 import { setupOrder } from "./plugin-set.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
+import { providersFor } from "./providers.ts";
+import { runs as makeRuns } from "./runs.ts";
 import { sessionsFor } from "./sessions.ts";
 import { startup as makeStartup } from "./startup.ts";
 import { Store } from "./store.ts";
@@ -67,6 +69,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         ),
       );
     const setups = yield* Effect.acquireRelease(Scope.make("sequential"), closed);
+    const runs = yield* makeRuns(store, state);
     for (const plugin of order) {
       const notOn = plugin.requires.filter((id) => !on(id));
       if (Arr.isReadonlyArrayNonEmpty(notOn)) {
@@ -76,7 +79,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
       const own = yield* Scope.fork(setups, "sequential");
       const hooks = hooksFor(plugin.id, startup.register, () => services);
       const services: Context.Context<HandlerServices> = Context.mergeAll(
-        sessionsFor(store, plugin.id),
+        sessionsFor(store, plugin.id, runs),
         transcript,
         actionsFor(plugin.id, plugin.declared, state),
         hooks,
@@ -86,6 +89,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
       const setupServices: Context.Context<SetupServices> = Context.mergeAll(
         transcript,
         hooks,
+        providersFor(plugin.id, startup.register.provider, () => services),
         works.lifecycleFor({ id: plugin.id, scope: own, services }),
         keys,
         pluginData,

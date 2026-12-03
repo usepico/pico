@@ -334,6 +334,17 @@ import * as SchemaGetter from "effect/SchemaGetter";`,
     },
   },
   {
+    id: "an action that takes no input dies on a value it cannot print",
+    file: "packages/plugin-api/src/empty-object.ts",
+    find: "it got ${Formatter.format(value)}",
+    replace: "it got ${JSON.stringify(value)}",
+    catcher: {
+      test: "packages/core/src/actions.test.ts",
+      title:
+        "gives invalid for a value no JSON holds, cast past the type of an action that takes no input",
+    },
+  },
+  {
     id: "an action that takes no input is offered as any object",
     file: "packages/plugin-api/src/empty-object.ts",
     find: "        Schema.Record(Schema.String, Schema.Never),",

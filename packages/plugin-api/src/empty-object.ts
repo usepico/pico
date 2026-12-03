@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
@@ -15,7 +16,7 @@ const isEmpty = (value: unknown): value is Empty => fieldsOf(value)?.length === 
 const rejection = (value: unknown): string => {
   const fields = fieldsOf(value);
   return fields === undefined
-    ? `it takes {}, and it got ${JSON.stringify(value)}`
+    ? `it takes {}, and it got ${Formatter.format(value)}`
     : `it takes no fields, and it got ${fields.join(", ")}`;
 };
 

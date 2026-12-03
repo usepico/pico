@@ -18,6 +18,7 @@ import {
   Decision,
   Hooks,
   InputId,
+  Invalid,
   Plugin,
   Sessions,
   Transcript,
@@ -105,6 +106,26 @@ describe("Actions.call", () => {
           });
         }).pipe(Effect.provide(probe({ plugins: [seen, relay(background)], requires: [Relay] })));
       }),
+  );
+
+  it.effect(
+    "gives invalid for a value no JSON holds, cast past the type of an action that takes no input",
+    () =>
+      Effect.gen(function* () {
+        const loop: Array<unknown> = [];
+        loop.push(loop);
+        for (const [given, shown] of [
+          [1n, "1n"],
+          [loop, "[[Circular]]"],
+        ] as const)
+          expect(
+            (yield* Effect.flip(Actions.call(Seen.actions.seen, given as never))).reason,
+          ).toStrictEqual(
+            new Invalid({
+              message: `seen_seen rejects its input: it takes {}, and it got ${shown}`,
+            }),
+          );
+      }).pipe(Effect.provide(probe({ plugins: [seen], requires: [Seen] }))),
   );
 
   it.effect("lets a plugin call its own actions without listing itself", () =>

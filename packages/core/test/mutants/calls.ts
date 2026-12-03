@@ -178,7 +178,7 @@ export default [
   {
     id: "a call after its parent ended still counts as its child",
     file: "packages/core/src/call-chain.ts",
-    find: "link === undefined || Deferred.isDoneUnsafe(link.ended) ? undefined : link",
+    find: "link === undefined || Deferred.isDoneUnsafe(link.returned) ? undefined : link",
     replace: "link",
     catcher: { test: actions, title: "background work that outlived its parent" },
   },
@@ -358,7 +358,7 @@ export default [
   {
     id: "a call never ends for its children",
     file: "packages/core/src/call-chain.ts",
-    find: "  return Effect.ensuring(bounded, Deferred.succeed(link.ended, undefined));",
+    find: "  return Effect.ensuring(\n    bounded,\n    Effect.andThen(\n      Deferred.succeed(link.cutOff, undefined),\n      Deferred.succeed(link.returned, undefined),\n    ),\n  );",
     replace: "  return bounded;",
     catcher: { test: actions, title: "background work that outlived its parent" },
   },

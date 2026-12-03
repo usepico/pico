@@ -1,6 +1,7 @@
 const delegate = "packages/core/src/delegate.test.ts";
 const ends = "packages/core/src/delegate-ends.test.ts";
 const input = "packages/core/src/delegate-input.test.ts";
+const cleanupCalls = "packages/core/src/cleanup-calls.test.ts";
 const services = "packages/core/src/own-services.test.ts";
 const recovery = "packages/core/src/recovery.test.ts";
 const once = "runs the action once, appends one Nested row";
@@ -14,6 +15,7 @@ const fromInside = "from inside its own call still hands back its outcome";
 const parentEnds = "in a fiber of its own ends at its parent's";
 const unlimited = "under a parent declared with no time limit is bounded only by its own timeout";
 const kept = "records the input it was given, though the caller and the action change";
+const cleanup = "calls actions as the call's children under root Model";
 const parity = "packages/core/src/named-call.test.ts";
 const sameText = "gives the same outcome and text from code as a tool call";
 const replyCalls = "packages/core/src/reply-calls.test.ts";
@@ -117,8 +119,8 @@ export default [
   {
     id: "a delegated call outlives its parent",
     file: "packages/core/src/delegate.ts",
-    find: "restore(linked(link, action, attempt(link, action, given, options)))",
-    replace: "restore(attempt(link, action, given, options))",
+    find: "linked(link, action, attempt(link, action, given, options), () => parent.cutOff)",
+    replace: "attempt(link, action, given, options)",
     catcher: { test: ends, title: parentReturns },
   },
   {
@@ -139,8 +141,8 @@ export default [
   {
     id: "a timed-out handler is left running",
     file: "packages/core/src/call-chain.ts",
-    find: "        const end = Effect.andThen(Deferred.succeed(link.ended, undefined), Fiber.interrupt(fiber));",
-    replace: "        const end = Deferred.succeed(link.ended, undefined);",
+    find: "        const end = Effect.andThen(\n          Deferred.succeed(link.cutOff, undefined),\n          Fiber.interrupt(fiber),\n        );",
+    replace: "        const end = Deferred.succeed(link.cutOff, undefined);",
     catcher: { test: ends, title: `${parentEnds} timeout` },
   },
   {
@@ -189,13 +191,13 @@ export default [
   {
     id: "a delegated call's row is written interruptibly",
     file: "packages/core/src/delegate.ts",
-    find: "Effect.uninterruptibleMask((restore) =>\n            restore(linked(",
-    replace: "((restore: <A>(effect: A) => A) =>\n            restore(linked(",
+    find: "Effect.uninterruptibleMask((restore) =>\n            restore(\n              linked(",
+    replace: "((restore: <A>(effect: A) => A) =>\n            restore(\n              linked(",
     also: [
       {
-        find: "              Effect.tap((outcome) => record(link, action, recorded, outcome)),\n            ),\n          );",
+        find: "            ).pipe(Effect.tap((outcome) => record(link, action, recorded, outcome))),\n          );",
         replace:
-          "              Effect.tap((outcome) => record(link, action, recorded, outcome)),\n            ))((effect) => effect);",
+          "            ).pipe(Effect.tap((outcome) => record(link, action, recorded, outcome)))\n          )((effect) => effect);",
       },
     ],
     catcher: { test: ends, title: "still writes the row of a call that returned" },
@@ -234,6 +236,35 @@ export default [
     find: "          const given = structuredClone(input);",
     replace: "          const given = recorded;",
     catcher: { test: input, title: kept },
+  },
+  {
+    id: "a call's timeout or interrupt ends it for the calls its cleanup makes",
+    file: "packages/core/src/call-chain.ts",
+    find: "        const end = Effect.andThen(\n          Deferred.succeed(link.cutOff, undefined),\n          Fiber.interrupt(fiber),\n        );",
+    replace:
+      "        const end = Effect.andThen(\n          Deferred.succeed(link.returned, undefined),\n          Fiber.interrupt(fiber),\n        );",
+    catcher: { test: cleanupCalls, title: cleanup },
+  },
+  {
+    id: "a plugin's calls end when their parent is cut off",
+    file: "packages/core/src/call-chain.ts",
+    find: "  endsWith: (parent: Link) => Deferred.Deferred<void> = (parent) => parent.returned,",
+    replace: "  endsWith: (parent: Link) => Deferred.Deferred<void> = (parent) => parent.cutOff,",
+    catcher: { test: cleanupCalls, title: cleanup },
+  },
+  {
+    id: "a delegated call ends only when its parent returns",
+    file: "packages/core/src/delegate.ts",
+    find: "() => parent.cutOff)",
+    replace: "() => parent.returned)",
+    catcher: { test: ends, title: `${parentEnds} timeout` },
+  },
+  {
+    id: "a call that returns never cuts off its delegated calls",
+    file: "packages/core/src/call-chain.ts",
+    find: "      Deferred.succeed(link.cutOff, undefined),\n      Deferred.succeed(link.returned, undefined),",
+    replace: "      Effect.void,\n      Deferred.succeed(link.returned, undefined),",
+    catcher: { test: ends, title: parentReturns },
   },
   {
     id: "Delegate passes on an empty action name",

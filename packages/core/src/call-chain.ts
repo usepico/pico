@@ -13,7 +13,8 @@ export interface Link {
   readonly root: Caller;
   readonly depth: number;
   readonly parent: Link | undefined;
-  readonly ended: Deferred.Deferred<void>;
+  readonly returned: Deferred.Deferred<void>;
+  readonly cutOff: Deferred.Deferred<void>;
   children: number;
 }
 
@@ -22,17 +23,20 @@ export const CallChain = Context.Reference<Link | undefined>("@pico/core/CallCha
 });
 
 const live = (link: Link | undefined): Link | undefined =>
-  link === undefined || Deferred.isDoneUnsafe(link.ended) ? undefined : link;
+  link === undefined || Deferred.isDoneUnsafe(link.returned) ? undefined : link;
 
 export type NextCall = (by: Caller) => Effect.Effect<Link>;
 
+const ends = Effect.all({ returned: Deferred.make<void>(), cutOff: Deferred.make<void>() });
+
 export const childOf = (parent: Link): Effect.Effect<Link> =>
-  Effect.map(Deferred.make<void>(), (ended) => ({
+  Effect.map(ends, ({ returned, cutOff }) => ({
     id: CallId.make(`${parent.id}/${++parent.children}`),
     root: parent.root,
     depth: parent.depth + 1,
     parent,
-    ended,
+    returned,
+    cutOff,
     children: 0,
   }));
 
@@ -42,18 +46,27 @@ export const callIds = (): NextCall => {
     Effect.gen(function* () {
       const parent = live(yield* CallChain);
       if (parent !== undefined) return yield* childOf(parent);
-      const ended = yield* Deferred.make<void>();
-      return { id: CallId.make(`p${++last}`), root: by, depth: 1, parent, ended, children: 0 };
+      const { returned, cutOff } = yield* ends;
+      return {
+        id: CallId.make(`p${++last}`),
+        root: by,
+        depth: 1,
+        parent,
+        returned,
+        cutOff,
+        children: 0,
+      };
     });
 };
 
 export const rootLink = (id: CallId, by: Caller): Effect.Effect<Link> =>
-  Effect.map(Deferred.make<void>(), (ended) => ({
+  Effect.map(ends, ({ returned, cutOff }) => ({
     id,
     root: by,
     depth: 1,
     parent: undefined,
-    ended,
+    returned,
+    cutOff,
     children: 0,
   }));
 
@@ -61,6 +74,7 @@ export const linked = (
   link: Link,
   action: ActionName,
   call: Effect.Effect<Outcome>,
+  endsWith: (parent: Link) => Deferred.Deferred<void> = (parent) => parent.returned,
 ): Effect.Effect<Outcome> => {
   const { parent } = link;
   const admitted =
@@ -76,14 +90,20 @@ export const linked = (
     parent === undefined
       ? admitted
       : Effect.raceFirst(
-          Effect.as(Deferred.await(parent.ended), {
+          Effect.as(Deferred.await(endsWith(parent)), {
             _tag: "Failure",
             code: "interrupted",
             message: `${action} ended with its parent call ${parent.id}`,
           } satisfies Outcome),
           admitted,
         );
-  return Effect.ensuring(bounded, Deferred.succeed(link.ended, undefined));
+  return Effect.ensuring(
+    bounded,
+    Effect.andThen(
+      Deferred.succeed(link.cutOff, undefined),
+      Deferred.succeed(link.returned, undefined),
+    ),
+  );
 };
 
 // Effect runs a handler's finalizers before those around it, so the handler gets its own fiber.
@@ -92,7 +112,10 @@ export const timeLimited =
   <A, E>(handler: Effect.Effect<A, E>): Effect.Effect<Option.Option<A>, E> =>
     Effect.uninterruptibleMask((restore) =>
       Effect.flatMap(Effect.forkChild(handler, { startImmediately: true }), (fiber) => {
-        const end = Effect.andThen(Deferred.succeed(link.ended, undefined), Fiber.interrupt(fiber));
+        const end = Effect.andThen(
+          Deferred.succeed(link.cutOff, undefined),
+          Fiber.interrupt(fiber),
+        );
         return restore(Effect.timeoutOption(Fiber.join(fiber), timeout)).pipe(
           Effect.onInterrupt(() => end),
           Effect.tap((output) => (Option.isNone(output) ? end : Effect.void)),

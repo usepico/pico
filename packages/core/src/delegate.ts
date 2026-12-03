@@ -91,9 +91,9 @@ export const delegates = (
           const given = structuredClone(input);
           const link = yield* childOf(parent);
           const outcome = yield* Effect.uninterruptibleMask((restore) =>
-            restore(linked(link, action, attempt(link, action, given, options))).pipe(
-              Effect.tap((outcome) => record(link, action, recorded, outcome)),
-            ),
+            restore(
+              linked(link, action, attempt(link, action, given, options), () => parent.cutOff),
+            ).pipe(Effect.tap((outcome) => record(link, action, recorded, outcome))),
           );
           return yield* answer(action, outcome);
         }),

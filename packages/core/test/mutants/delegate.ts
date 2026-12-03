@@ -1,5 +1,6 @@
 const delegate = "packages/core/src/delegate.test.ts";
 const ends = "packages/core/src/delegate-ends.test.ts";
+const input = "packages/core/src/delegate-input.test.ts";
 const services = "packages/core/src/own-services.test.ts";
 const recovery = "packages/core/src/recovery.test.ts";
 const once = "runs the action once, appends one Nested row";
@@ -218,21 +219,21 @@ export default [
     file: "packages/core/src/delegate.ts",
     find: "record(link, action, recorded, outcome)",
     replace: "record(link, action, input, outcome)",
-    catcher: { test: delegate, title: kept },
+    catcher: { test: input, title: kept },
   },
   {
     id: "a delegated call runs with the caller's object",
     file: "packages/core/src/delegate.ts",
     find: "          const given = structuredClone(input);",
     replace: "          const given = input;",
-    catcher: { test: delegate, title: kept },
+    catcher: { test: input, title: kept },
   },
   {
     id: "a delegated call runs with the object its row records",
     file: "packages/core/src/delegate.ts",
     find: "          const given = structuredClone(input);",
     replace: "          const given = recorded;",
-    catcher: { test: delegate, title: kept },
+    catcher: { test: input, title: kept },
   },
   {
     id: "Delegate passes on an empty action name",

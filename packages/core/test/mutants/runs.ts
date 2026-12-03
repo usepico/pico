@@ -348,6 +348,17 @@ export default [
     },
   },
   {
+    id: "a run whose run-start an interrupted send rolled back loads its session before it checks its run is open",
+    file: "packages/core/src/runs.ts",
+    find: "        while (true) {\n          yield* open(run);\n",
+    replace: "        while (true) {\n",
+    catcher: {
+      test: sessionsSend,
+      title:
+        "interrupted at any step loads the session and calls the model only for an input it kept",
+    },
+  },
+  {
     id: "end writes its interrupted results and run-end outside a transaction",
     file: "packages/core/src/runs.ts",
     find: "    const end = (run: RunRef, runEnd: RunEnd) =>\n      guarded(\n        run,",

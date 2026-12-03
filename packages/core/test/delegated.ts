@@ -1,6 +1,10 @@
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import type { Entry } from "@pico/plugin-api";
+import * as Schema from "effect/Schema";
+import { Action, Delegate, type Entry, Plugin } from "@pico/plugin-api";
 import type { probe } from "./probe.ts";
+import type { Answer as Delegated } from "./script.ts";
 import { type Answer, models, scripted } from "./scripted.ts";
 
 type Definition = NonNullable<Parameters<typeof probe>[0]["plugins"]>[number];
@@ -15,4 +19,37 @@ export const session = (answers: ReadonlyArray<Answer>, plugins: ReadonlyArray<D
     const provider = yield* scripted();
     yield* provider.answer(...answers);
     return { provider, plugins: [provider.plugin, models(), ...plugins] };
+  });
+
+const Leaver = Plugin.api("test/leaver", {
+  actions: {
+    run: Action.command({
+      description: "Start a call by name and return before it ends.",
+      expose: "eager",
+      delegates: true,
+      timeout: Duration.minutes(1),
+      input: Schema.Struct({ action: Schema.String }),
+      output: Schema.Struct({}),
+    }),
+  },
+});
+
+export const leaver = (
+  before: Effect.Effect<void>,
+  after: Effect.Effect<void>,
+  left: Deferred.Deferred<Delegated>,
+) =>
+  Plugin.define(Leaver, {
+    setup: () =>
+      Effect.succeed({
+        run: {
+          run: ({ action }) =>
+            Effect.forkDetach(
+              Effect.andThen(after, Delegate.call(action, {})).pipe(
+                Effect.flatMap((answer) => Deferred.succeed(left, answer)),
+              ),
+              { startImmediately: true },
+            ).pipe(Effect.andThen(before), Effect.as({})),
+        },
+      }),
   });

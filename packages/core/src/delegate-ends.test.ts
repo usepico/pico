@@ -10,6 +10,7 @@ import { Action, Delegate, type Entry, Plugin, Sessions, Transcript } from "@pic
 import { errors, s1 } from "../test/conversation.ts";
 import { control } from "../test/control.ts";
 import { input } from "../test/fixtures.ts";
+import { leaver } from "../test/delegated.ts";
 import { echo } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 import { type Answer, script } from "../test/script.ts";
@@ -53,39 +54,6 @@ const watched = Effect.gen(function* () {
   );
   return { started, stopped, wait };
 });
-
-const Leaver = Plugin.api("test/leaver", {
-  actions: {
-    run: Action.command({
-      description: "Start a call by name and return before it ends.",
-      expose: "eager",
-      delegates: true,
-      timeout: Duration.minutes(1),
-      input: Schema.Struct({ action: Schema.String }),
-      output: Schema.Struct({}),
-    }),
-  },
-});
-
-const leaver = (
-  before: Effect.Effect<void>,
-  after: Effect.Effect<void>,
-  left: Deferred.Deferred<Answer>,
-) =>
-  Plugin.define(Leaver, {
-    setup: () =>
-      Effect.succeed({
-        run: {
-          run: ({ action }) =>
-            Effect.forkDetach(
-              Effect.andThen(after, Delegate.call(action, {})).pipe(
-                Effect.flatMap((answer) => Deferred.succeed(left, answer)),
-              ),
-              { startImmediately: true },
-            ).pipe(Effect.andThen(before), Effect.as({})),
-        },
-      }),
-  });
 
 const nestedOnly = (entries: ReadonlyArray<Entry>) =>
   linesOf(entries).filter((line) => line.startsWith("nested"));

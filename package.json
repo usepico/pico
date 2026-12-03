@@ -42,9 +42,9 @@
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "effect": "catalog:",
-    "oxfmt": "0.75.0",
-    "oxlint": "1.90.0",
-    "oxlint-tsgolint": "7.0.2005",
+    "oxfmt": "0.81.0",
+    "oxlint": "1.96.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

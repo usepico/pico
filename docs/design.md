@@ -226,7 +226,7 @@ seq   kind           data
   - 代价是一个 session 不能同时跑两个 run。要并行的工作放进子 session。
   - 查一个 run 的 entry 要按 seq 范围查，`entries_session_seq` 索引够用。
 - **input**：
-  - `id` 是发送方生成的 ULID。`Sessions.send` 在这个 session 的锁里先查这个 id 写过没有：写过就返回那一条的 seq，不追加第二次，哪怕 text 不同。
+  - `id` 是发送方生成的 ULID。`Sessions.send` 在一个 `pico.db` 写事务里先查这个 id 写过没有：写过就返回那一条的 seq，不追加第二次，哪怕 text 不同。
   - `from` 由 core 填写，是调用 `Sessions.send` 的 plugin id。你打的字经过 chat plugin，所以是 `pico/chat`。
   - 附件、斜杠命令的含义、“这是哪个 job 的报告”这类细节，存在发送它的 plugin 的库里，用 `id` 关联。
 - **model-result** 是 provider 返回的原始结果。它先写进 `pico.db`，plugin 才看得到它，所以 plugin 改不了磁盘上的内容。
@@ -536,7 +536,7 @@ type ProviderResult = Omit<ModelResult, "model" | "seen">; // Reply | Error; the
 规则：
 
 - **唤醒**：唤醒 session 的唯一方式是追加一条 input。session 没有 run 在跑时，core 追加 run-start，开始一个 run。
-- **一个 session 同一时间只有一个 run。** 写 input、决定开始 run（写 run-start）、写 run-end 并检查等着的 input，这三件事在这个 session 的同一把锁里做。所以两个同时到达的 input 只会开始一个 run，run 结束的那一刻到达的 input 也不会被漏掉。这把锁只包住几次写库，不包住 apply 和模型调用。
+- **一个 session 同一时间只有一个 run。** 有没有 run 在跑，看 `pico.db` 里这个 session 最后一条 run-start 后面有没有 run-end，内存里不另记。写 input、没有 run 在跑时写 run-start，这两件事在一个 `pico.db` 写事务里做；写 run-end、检查等着的 input、需要时写下一条 run-start，在另一个写事务里做。SQLite 同一时间只有一个写事务，所以两个同时到达的 input 只会开始一个 run，run 结束的那一刻到达的 input 也不会被漏掉。这两个事务只包住几次读写库，不包住 apply 和模型调用。上一个进程留下没结束的 run 时，`send` 只写 input，由启动时的恢复接上（第 13 节）。
 - **run 中途到达的 input**，进入下一次模型调用的 Context。它不打断正在跑的调用，也不跳过这次回复里还没执行的调用。这条 input 可能是补充、纠正，也可能是一件要一起做的新事，由模型判断。要停下正在做的事，用中断。
   - 模型要等手头的调用结束，才看到这条 input。要跑很久的工作交给 job，模型就能很快回来看新消息。
 - **等着的 input**：seq 比最后一条 run-start 大、也比这条 run-start 之后最后一条 model-result 的 `seen` 大（没有这样的 model-result 就不看这一条）、后面没有 `Interrupted` run-end 的 input，就是还没有模型看到、也没有被中断取消的 input。run-start 之前到达的 input，都算被这个 run 收下了，不管它有没有调用过模型。所以一个在调用模型前就失败的 run（比如没有模型），不会因为同一条 input 一直重开。run 以 `Done` 或 `Failed` 结束时还有等着的 input，core 马上开始下一个 run。比如最后一次模型调用进行中你又发了一条消息。被中断的 run 不再处理中断前到达的 input。

@@ -1083,10 +1083,11 @@ const run = ({ code }) =>
   5. 之后和其他调用走同一条执行路径（`action.call`、解码 input、执行一次）。超时按上面的顺序取：`Delegate.call` 的 `CallOptions`，action 自己声明的，core 的 10 分钟；同时不超过父调用剩下的时间。
 - **记录**：
   - 得到结果的 `Delegate.call` 都写一条 `Nested`，`invalid` 和 `denied` 也写，和 `Direct` 一样。只有结果是 `interrupted` 的不写：run 已经关了（上面第 3 步），子调用被父调用切断（见下一条），或者子调用的 handler 中断了自己。
+  - `Nested` 里的 `input` 是 `Delegate.call` 开始时那份 input 的副本。之后调用方改自己的对象，或者子调用的 handler 改它解码出来的 input，记录都不变。
   - 写入和 `Direct` 结果走同一个写库检查（第 9 节）。从子调用的 handler 返回到写进 `pico.db` 这一段不可中断，关机时也会写完（第 13 节）。
   - 写入被拒绝时（run 已经被中断，或者 session 已经被删除），什么也不写，`Delegate.call` 照样返回算出的结果和文字。
   - `Delegate.call` 写完才返回，所以 handler 等过的子调用的 `Nested` 排在父调用的 `Direct` 前面。除此之外不保证顺序，也没有代码依赖顺序。
-- **父调用结束，子调用跟着结束。** 父调用返回、超时、被中断或者关机时还在跑的子调用，以及父调用结束以后才发起的 `Delegate.call`，结果都是 `interrupted`（`… ended with its parent call …`），不写 entry。core 分不清父调用是超时还是关机，而关机时只能写已经返回的调用的结果；父调用自己的 `Direct` 结果已经记下它是怎么结束的。所以子调用实际的期限是两者中较早的那个：先到它自己的超时，结果是 `timeout`，写 `Nested`；先到父调用的期限，结果是 `interrupted`，不写。
+- **父调用结束，子调用跟着结束。** 父调用返回、超时、被中断或者关机时还在跑的子调用，以及父调用结束以后才发起的 `Delegate.call`，结果都是 `interrupted`（`… ended with its parent call …`），不写 entry。父调用在返回、超时到点或者收到中断的那一刻就算结束，不等它的 handler 清理完，所以 handler 在另一个 fiber 里发起的子调用也在这一刻停下。core 分不清父调用是超时还是关机，而关机时只能写已经返回的调用的结果；父调用自己的 `Direct` 结果已经记下它是怎么结束的。所以子调用实际的期限是两者中较早的那个：先到它自己的超时，结果是 `timeout`，写 `Nested`；先到父调用的期限，结果是 `interrupted`，不写。
 - **返回的文字**：`text` 是模型把这个结果当作 `Direct` 结果时读到的文字：成功时是 action 的 `render`，没有就是 output 的 JSON；失败时是 `code: message`。repl 可以直接打印它。
 - **并行**：一个 handler 可以同时发起几个 `Delegate.call`，比如 repl 里的 `Promise.all`。每个都有自己的子调用 id 和自己的一条 `Nested`。
 

@@ -103,7 +103,7 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
         return yield* store.transaction(
           Effect.gen(function* () {
             yield* store.append(session, "run-end", runEnd);
-            if (hasWaitingInput(runStart, yield* store.read(session, { after: runStart })))
+            if (hasWaitingInput(runStart, yield* store.runMarks(session, runStart)))
               return (yield* store.append(session, "run-start", {})).seq;
             return undefined;
           }),

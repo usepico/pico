@@ -1,4 +1,5 @@
-import type { CallId, Entry, Seq } from "@pico/plugin-api";
+import * as Schema from "effect/Schema";
+import { type CallId, type Entry, RunEnd, Seq } from "@pico/plugin-api";
 import { callsOf } from "./core-apply.ts";
 
 export const unansweredCalls = (entries: ReadonlyArray<Entry>): ReadonlyArray<CallId> => {
@@ -19,16 +20,27 @@ export const unansweredCalls = (entries: ReadonlyArray<Entry>): ReadonlyArray<Ca
     .filter((call) => !answered.has(call));
 };
 
-export const hasWaitingInput = (runStart: Seq, entries: ReadonlyArray<Entry>): boolean => {
-  const result = entries.findLast((entry) => entry.kind === "model-result");
-  const seen = result?.kind === "model-result" ? result.data.seen : runStart;
-  return entries.some(
-    (entry, at) =>
-      entry.kind === "input" &&
-      entry.seq > runStart &&
-      entry.seq > seen &&
-      !entries
+export const RunMark = Schema.Union([
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("input") }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("model-result"), seen: Seq }),
+  Schema.Struct({
+    seq: Seq,
+    kind: Schema.Literal("run-end"),
+    runEnd: Schema.fromJsonString(RunEnd),
+  }),
+]);
+export type RunMark = typeof RunMark.Type;
+
+export const hasWaitingInput = (runStart: Seq, marks: ReadonlyArray<RunMark>): boolean => {
+  const result = marks.findLast((mark) => mark.kind === "model-result");
+  const seen = result?.kind === "model-result" ? result.seen : runStart;
+  return marks.some(
+    (mark, at) =>
+      mark.kind === "input" &&
+      mark.seq > runStart &&
+      mark.seq > seen &&
+      !marks
         .slice(at + 1)
-        .some((later) => later.kind === "run-end" && later.data._tag === "Interrupted"),
+        .some((later) => later.kind === "run-end" && later.runEnd._tag === "Interrupted"),
   );
 };

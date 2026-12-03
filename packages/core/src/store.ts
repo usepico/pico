@@ -13,8 +13,11 @@ import {
   SessionNotFound,
 } from "@pico/plugin-api";
 import { appended, decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
+import { RunMark } from "./run-entries.ts";
 
 type Appended = typeof appended;
+
+const decodeMarks = Schema.decodeUnknownEffect(Schema.Array(RunMark));
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -99,6 +102,16 @@ const make = Effect.gen(function* () {
         `,
         ([last]) => last?.kind === "run-start",
       ),
+    runMarks: (session: SessionId, after: Seq) =>
+      sql`
+        SELECT seq, kind,
+          CASE kind WHEN 'model-result' THEN json_extract(data, '$.seen') END AS seen,
+          CASE kind WHEN 'run-end' THEN data END AS runEnd
+        FROM entries
+        WHERE session_id = ${session} AND seq > ${after}
+          AND kind IN ('input', 'model-result', 'run-end')
+        ORDER BY seq
+      `.pipe(Effect.flatMap(decodeMarks)),
     read: (session: SessionId, options?: { readonly after?: Seq; readonly limit?: number }) =>
       sql<Row>`
         SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries

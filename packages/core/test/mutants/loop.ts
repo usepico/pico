@@ -111,7 +111,7 @@ export default [
   {
     id: "end starts no run for a waiting input",
     file: "packages/core/src/runs.ts",
-    find: "            if (hasWaitingInput(runStart, yield* store.read(session, { after: runStart })))",
+    find: "            if (hasWaitingInput(runStart, yield* store.runMarks(session, runStart)))",
     replace: "            if (false)",
     catcher: {
       test: sessionsSend,
@@ -163,6 +163,13 @@ export default [
     catcher: { test: sessionsSend, title: "sent once the run-end is in the transcript" },
   },
   {
+    id: "the waiting-input check reads no model-result",
+    file: "packages/core/src/store.ts",
+    find: "AND kind IN ('input', 'model-result', 'run-end')",
+    replace: "AND kind IN ('input', 'run-end')",
+    catcher: { test: conversion, title: "starts no second run" },
+  },
+  {
     id: "end writes its run-end apart from the next run-start",
     file: "packages/core/src/runs.ts",
     find: "        return yield* store.transaction(\n",
@@ -175,8 +182,8 @@ export default [
     find: `        return yield* store.transaction(
           Effect.gen(function* () {
             yield* store.append(session, "run-end", runEnd);
-            if (hasWaitingInput(runStart, yield* store.read(session, { after: runStart })))`,
-    replace: `        const waiting = hasWaitingInput(runStart, yield* store.read(session, { after: runStart }));
+            if (hasWaitingInput(runStart, yield* store.runMarks(session, runStart)))`,
+    replace: `        const waiting = hasWaitingInput(runStart, yield* store.runMarks(session, runStart));
         return yield* store.transaction(
           Effect.gen(function* () {
             yield* store.append(session, "run-end", runEnd);
@@ -224,7 +231,7 @@ export default [
   {
     id: "an input the last model call saw is still waiting",
     file: "packages/core/src/run-entries.ts",
-    find: "      entry.seq > seen &&\n",
+    find: "      mark.seq > seen &&\n",
     replace: "",
     catcher: { test: conversion, title: "starts no second run" },
   },

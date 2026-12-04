@@ -313,6 +313,37 @@ greeting = "Hi"    # another, further right
       }),
   );
 
+  it.effect(
+    "refuses a plugin whose value in pico.toml is not a table, so the plugin stays off",
+    () =>
+      Effect.gen(function* () {
+        const valued = `# plugins written as values
+[plugins]
+"test/fine" = false   # meant: off
+`;
+        const home = yield* homeWith({ toml: valued, user: { probe } });
+        const host = yield* hosted(home);
+        const { revision } = yield* host.call(get(fine));
+        expect(yield* host.call(failure(setFine({ limit: 4, greeting: "Hi" }, revision)))).toBe(
+          "test/fine: pico.toml sets it to false, which is not a table of settings; plugins_enable and plugins_disable write a table in its place, or edit the file by hand",
+        );
+        expect(yield* textAt(`${home}/user/pico.toml`)).toBe(valued);
+        expect(statusOf(yield* booted(home), "test/fine")).toMatchObject({
+          _tag: "Off",
+          reason: { _tag: "BadSettings" },
+        });
+        yield* host.call(Actions.call(Host.Plugins.actions.disable, { plugin: fine }));
+        const now = yield* host.call(get(fine));
+        expect((yield* host.call(setFine({ limit: 4, greeting: "Hi" }, now.revision)))._tag).toBe(
+          "Written",
+        );
+        expect(statusOf(yield* booted(home), "test/fine")).toStrictEqual({
+          _tag: "Off",
+          reason: { _tag: "Disabled", by: "Config" },
+        });
+      }),
+  );
+
   it.effect("keeps every comment line when it removes a key, and drops only that key's line", () =>
     Effect.gen(function* () {
       const commented = `# pico.toml for a test home

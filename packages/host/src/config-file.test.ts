@@ -226,4 +226,36 @@ describe("config_set", () => {
         expect(yield* namesIn(home)).not.toContain("dotfiles");
       }),
   );
+
+  it.effect(
+    "returns a conflict when a file or a link to one appears at an absent pico.toml just after the write reads it, and keeps it",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { probe } });
+        const file = `${home}/user/pico.toml`;
+        const dotfile = `${home}/dotfiles/pico.toml`;
+        const theirs = '[plugins."test/fine"]\nlimit = 9 # theirs\n';
+        const other = interloper();
+        const host = yield* hosted(home, { fileSystem: other.layer });
+        const { revision } = yield* host.call(get(fine));
+        yield* other.afterNextMiss(file, () => writeAt(file, theirs));
+        const raced = yield* host.call(setFine({ limit: 4, greeting: "Hi" }, revision));
+        const now = yield* host.call(get(fine));
+        expect(now.table).toStrictEqual({ limit: 9 });
+        expect(raced).toStrictEqual({ _tag: "Conflict", revision: now.revision });
+        expect(yield* textAt(file)).toBe(theirs);
+        yield* removeAt(file);
+        yield* dirAt(`${home}/dotfiles`);
+        yield* writeAt(dotfile, theirs);
+        yield* other.afterNextMiss(file, () => linkAt(dotfile, file));
+        expect(yield* host.call(setFine({ limit: 4, greeting: "Hi" }, revision))).toStrictEqual({
+          _tag: "Conflict",
+          revision: now.revision,
+        });
+        expect(yield* kindAt(file)).toBe("SymbolicLink");
+        expect(yield* textAt(dotfile)).toBe(theirs);
+        expect(yield* namesIn(`${home}/user`)).toStrictEqual(["pico.toml", "plugins"]);
+        expect(yield* namesIn(`${home}/dotfiles`)).toStrictEqual(["pico.toml"]);
+      }),
+  );
 });

@@ -40,6 +40,10 @@ const counted = "count every line a write changes toward the 1000-line cap";
 const spelled = "keep how each unchanged line of a changed multi-line string spells its escapes";
 const garbled =
   "return a conflict when another writer puts bytes that are not UTF-8 into pico.toml";
+const showedUp =
+  "returns a conflict when a file or a link to one appears at an absent pico.toml just after the write reads it";
+const nonTable =
+  "refuses a plugin whose value in pico.toml is not a table, so the plugin stays off";
 const string = "packages/host/src/multiline-string.ts";
 const file = "packages/host/src/config-file.ts";
 const plugin = "packages/host/src/config-plugin.ts";
@@ -260,10 +264,10 @@ export default [
     catcher: { test: written, title: relinked },
   },
   {
-    id: "a write replaces a pico.toml link to a missing file with a file",
+    id: "a pico.toml link to a missing file gives a conflict instead of a failure naming the link",
     file,
-    find: "if (!before.exists) yield* unlinked;",
-    replace: "",
+    find: "const link = yield* fs.readLink(file);",
+    replace: "return now;\n      const link = yield* fs.readLink(file);",
     catcher: { test: written, title: dangling },
   },
   {
@@ -519,5 +523,19 @@ export default [
     find: "!now.utf8 ||",
     replace: "",
     catcher: { test: text, title: garbled },
+  },
+  {
+    id: "a file that appears at an absent pico.toml reads as a link to a missing file",
+    file,
+    find: "if (now.exists) return now;",
+    replace: "",
+    catcher: { test: written, title: showedUp },
+  },
+  {
+    id: "config_set writes its settings over a value of the plugin that is not a table",
+    file: plugin,
+    find: "if (current !== undefined && !isTable(current))",
+    replace: "if (false)",
+    catcher: { test: set, title: nonTable },
   },
 ];

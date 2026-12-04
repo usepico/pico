@@ -39,6 +39,7 @@ type Created = (path: string) => Effect.Effect<void, PlatformError.PlatformError
 export const interloper = () => {
   let armed: { readonly file: string; readonly text: string | Uint8Array } | undefined;
   let resolving: { readonly file: string; readonly text: string } | undefined;
+  let missing: { readonly file: string; readonly run: Created } | undefined;
   let creating:
     | {
         readonly dirs: ReadonlyArray<string>;
@@ -63,14 +64,23 @@ export const interloper = () => {
       FileSystem.make({
         ...real,
         readFile: (path) =>
-          Effect.tap(real.readFile(path), () => {
-            const next = armed;
-            if (next === undefined || next.file !== path) return Effect.void;
-            armed = undefined;
-            return typeof next.text === "string"
-              ? real.writeFileString(path, next.text)
-              : real.writeFile(path, next.text);
-          }),
+          real.readFile(path).pipe(
+            Effect.tap(() => {
+              const next = armed;
+              if (next === undefined || next.file !== path) return Effect.void;
+              armed = undefined;
+              return typeof next.text === "string"
+                ? real.writeFileString(path, next.text)
+                : real.writeFile(path, next.text);
+            }),
+            Effect.tapError((error) => {
+              const next = missing;
+              if (next === undefined || next.file !== path || error.reason._tag !== "NotFound")
+                return Effect.void;
+              missing = undefined;
+              return next.run(path);
+            }),
+          ),
         realPath: (path) =>
           Effect.tap(real.realPath(path), () => {
             const next = resolving;
@@ -96,6 +106,10 @@ export const interloper = () => {
     Effect.sync(() => {
       resolving = { file, text };
     });
+  const afterNextMiss = (file: string, run: Created) =>
+    Effect.sync(() => {
+      missing = { file, run };
+    });
   const nextCreateIn = (dir: string, before: boolean, run: Created) =>
     Effect.map(
       onDisk((fs) => fs.realPath(dir)),
@@ -105,5 +119,12 @@ export const interloper = () => {
     );
   const beforeNextCreateIn = (dir: string, run: Created) => nextCreateIn(dir, true, run);
   const afterNextCreateIn = (dir: string, run: Created) => nextCreateIn(dir, false, run);
-  return { layer, afterNextRead, afterNextResolve, beforeNextCreateIn, afterNextCreateIn };
+  return {
+    layer,
+    afterNextRead,
+    afterNextMiss,
+    afterNextResolve,
+    beforeNextCreateIn,
+    afterNextCreateIn,
+  };
 };

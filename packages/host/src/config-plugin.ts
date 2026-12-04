@@ -1,11 +1,12 @@
 import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ActionFailed, Invalid, Plugin } from "@pico/plugin-api";
 import { Config } from "./config-api.ts";
 import type { ConfigFile } from "./config-file.ts";
 import { checkable, type KnownPlugin, type KnownPlugins, known } from "./known-plugin.ts";
-import type { PicoToml } from "./pico-toml.ts";
+import { isTable, type PicoToml } from "./pico-toml.ts";
 import { accepted, settingsIn, tableOf } from "./plugin-table.ts";
 import { revisionOf } from "./revision.ts";
 import { canonical, jsonOf, restored } from "./toml-value.ts";
@@ -63,6 +64,10 @@ export const configPlugin = ({ file, boot, plugins }: Hosted) =>
               return yield* file.writeTable(id, (current) =>
                 Effect.gen(function* () {
                   if (revisionOf(current) !== revision) return { _tag: "Stale" } as const;
+                  if (current !== undefined && !isTable(current))
+                    return yield* ActionFailed.failed(
+                      `${id}: pico.toml sets it to ${Formatter.format(current)}, which is not a table of settings; plugins_enable and plugins_disable write a table in its place, or edit the file by hand`,
+                    );
                   const table = tableOf(current);
                   const kept = tableOf(restored(settingsIn(table), settings));
                   yield* accepted(id, definition, kept);

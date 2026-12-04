@@ -68,26 +68,27 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
       });
     const read = Effect.flatMap(textNow, snapshotOf);
 
-    const unlinked = fs.readLink(file).pipe(
-      Effect.matchEffect({
-        onFailure: (error) => (isNotFound(error) ? Effect.void : Effect.fail(error)),
-        onSuccess: (link) =>
-          Effect.fail(
-            ActionFailed.failed(
-              `${file} links to ${link}, which does not exist, so the host left the link as it was`,
-            ),
-          ),
-      }),
-    );
-
     const vacant = fs.lstat(file).pipe(
       Effect.as(false),
       Effect.catchIf(isNotFound, () => Effect.succeed(true)),
     );
 
+    const appeared = Effect.gen(function* () {
+      if (yield* vacant) return undefined;
+      const now = yield* textNow;
+      if (now.exists) return now;
+      const link = yield* fs.readLink(file);
+      return yield* ActionFailed.failed(
+        `${file} links to ${link}, which does not exist, so the host left the link as it was`,
+      );
+    });
+
     const replaced = (before: Text, text: string): Effect.Effect<Text | undefined, ActionFailed> =>
       Effect.gen(function* () {
-        if (!before.exists) yield* unlinked;
+        if (!before.exists) {
+          const theirs = yield* appeared;
+          if (theirs !== undefined) return theirs;
+        }
         const target = before.exists ? yield* fs.realPath(file) : file;
         const mode = before.exists ? (yield* fs.stat(target)).mode & 0o777 : newFileMode;
         yield* fs.makeDirectory(path.dirname(target), { recursive: true });

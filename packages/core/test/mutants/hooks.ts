@@ -2,6 +2,8 @@ const hooks = "packages/core/src/action-call.test.ts";
 const order = "packages/core/src/hook-order.test.ts";
 const rules = "packages/core/src/rule-match.test.ts";
 const weir = "is tested against the call's facts as weir tests a rule";
+const orders = "packages/core/src/hook-orders.test.ts";
+const reported = "lists each core hook's handlers in the order core runs them";
 
 export default [
   {
@@ -253,5 +255,27 @@ export default [
     find: '    if (sorted._tag === "Cycle")\n',
     replace: "    if (false)\n",
     catcher: { test: order, title: "when before and after form a cycle" },
+  },
+  {
+    id: "HookOrders lists context handlers by plugin id instead of the order core runs them",
+    file: "packages/core/src/hook-orders.ts",
+    find: "    context: started.context.map(({ owner }) => owner),",
+    replace: "    context: started.context.map(({ owner }) => owner).toSorted(),",
+    catcher: { test: orders, title: reported },
+  },
+  {
+    id: "HookOrders drops the rule of each action.call handler",
+    file: "packages/core/src/hook-orders.ts",
+    find: "({ owner, rule }) => ({ plugin: owner, rule })",
+    replace:
+      '({ owner }) => ({ plugin: owner, rule: { _tag: "Exists" as const, target: "/action" } })',
+    catcher: { test: orders, title: reported },
+  },
+  {
+    id: "HookOrders reports handlers in registration order",
+    file: "packages/core/src/load.ts",
+    find: "    const started = yield* startup.started;\n",
+    replace: "    const started = { ...(yield* startup.started), actionCall: [] };\n",
+    catcher: { test: orders, title: reported },
   },
 ];

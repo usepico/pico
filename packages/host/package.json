@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@decimalturn/toml-patch": "catalog:",
     "@pico/core": "workspace:*",
     "@pico/plugin-api": "workspace:*",
     "effect": "catalog:"

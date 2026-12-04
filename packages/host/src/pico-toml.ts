@@ -36,9 +36,29 @@ const unparsed = (file: string, message: string): BadConfig => {
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
 export interface PicoToml {
+  readonly document: Readonly<Record<string, unknown>>;
   readonly plugins: ReadonlyMap<string, unknown>;
   readonly unknownKeys: ReadonlyArray<string>;
 }
+
+export const parsedToml = (file: string, text: string): Result.Result<PicoToml, BadConfig> => {
+  const parsed = Toml.parse(text);
+  if (Result.isFailure(parsed)) return Result.fail(unparsed(file, parsed.failure.message));
+  const { plugins = {} } = parsed.success;
+  if (!isTable(plugins))
+    return Result.fail(
+      new BadConfig({
+        file,
+        problem: `plugins must be a table of one table per plugin, such as [plugins."pico/guard"], but it is ${Formatter.format(plugins)}`,
+      }),
+    );
+  const unknownKeys = Object.keys(parsed.success).filter((key) => key !== "plugins");
+  return Result.succeed({
+    document: parsed.success,
+    plugins: new Map(Object.entries(plugins)),
+    unknownKeys,
+  });
+};
 
 export const picoToml = (file: string) =>
   Effect.gen(function* () {
@@ -47,14 +67,5 @@ export const picoToml = (file: string) =>
       Effect.catchIf(isNotFound, () => Effect.succeed("")),
       Effect.mapError((error) => new BadConfig({ file, problem: error.message })),
     );
-    const parsed = Toml.parse(text);
-    if (Result.isFailure(parsed)) return yield* unparsed(file, parsed.failure.message);
-    const { plugins = {} } = parsed.success;
-    if (!isTable(plugins))
-      return yield* new BadConfig({
-        file,
-        problem: `plugins must be a table of one table per plugin, such as [plugins."pico/guard"], but it is ${Formatter.format(plugins)}`,
-      });
-    const unknownKeys = Object.keys(parsed.success).filter((key) => key !== "plugins");
-    return { plugins: new Map(Object.entries(plugins)), unknownKeys } satisfies PicoToml;
+    return yield* Effect.fromResult(parsedToml(file, text));
   });

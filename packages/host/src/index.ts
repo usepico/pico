@@ -1,4 +1,6 @@
-export { BootReport } from "./boot-report.ts";
+export { BootReport, HostPluginOff } from "./boot-report.ts";
+export { Config } from "./config-api.ts";
 export { layer } from "./layer.ts";
 export { BadConfig } from "./pico-toml.ts";
 export { PluginConflict } from "./plugin-conflict.ts";
+export { Plugins } from "./plugins-api.ts";

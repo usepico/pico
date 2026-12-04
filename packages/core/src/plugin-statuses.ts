@@ -1,8 +1,6 @@
 import type * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
-import type * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import type { PluginId } from "@pico/plugin-api";
 
 export type OffReason =
@@ -30,6 +28,6 @@ export const offMessage = (reason: OffReason): string => {
   }
 };
 
-export const pluginStatuses = <E, R>(
-  load: Effect.Effect<ReadonlyMap<PluginId, PluginStatus>, E, R>,
-) => Layer.effect(PluginStatuses, load);
+export const pluginStatuses = (
+  statuses: ReadonlyMap<PluginId, PluginStatus>,
+): Context.Context<PluginStatuses> => Context.make(PluginStatuses, statuses);

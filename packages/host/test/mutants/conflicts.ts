@@ -8,15 +8,15 @@ export default [
   {
     id: "one id in two directories names one of them",
     file: "packages/host/src/plugin-conflict.ts",
-    find: "dirs: shared.map(({ dir }) => dir)",
-    replace: "dirs: [shared[0].dir]",
+    find: "id: shared[0].id, plugins: shared",
+    replace: "id: shared[0].id, plugins: [shared[0]]",
     catcher: { test: conflict, title: sameId },
   },
   {
     id: "plugins that share a name are named by one of them",
     file: "packages/host/src/plugin-conflict.ts",
-    find: "plugins: shared })",
-    replace: "plugins: [shared[0]] })",
+    find: "nameOf(shared[0].id), plugins: shared",
+    replace: "nameOf(shared[0].id), plugins: [shared[0]]",
     catcher: { test: conflict, title: sameName },
   },
   {

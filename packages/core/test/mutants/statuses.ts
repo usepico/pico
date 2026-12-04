@@ -34,8 +34,8 @@ export default [
   {
     id: "the layer outputs no statuses",
     file: load,
-    find: "    return statuses;\n",
-    replace: "    return new Map();\n",
+    find: "    return { statuses, started };\n",
+    replace: "    return { statuses: new Map(), started };\n",
     catcher: { test: statuses, title: failed },
   },
   {
@@ -232,5 +232,12 @@ export default [
     find: "Exit.isFailure(late) && !Cause.hasInterruptsOnly(late.cause)",
     replace: "Exit.isFailure(late)",
     catcher: { test: statuses, title: timeout },
+  },
+  {
+    id: "the layer provides an empty status table",
+    file: "packages/core/src/plugin-statuses.ts",
+    find: "): Context.Context<PluginStatuses> => Context.make(PluginStatuses, statuses);",
+    replace: "): Context.Context<PluginStatuses> => Context.make(PluginStatuses, new Map());",
+    catcher: { test: statuses, title: failed },
   },
 ];

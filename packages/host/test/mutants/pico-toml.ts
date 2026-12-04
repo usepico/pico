@@ -35,8 +35,8 @@ export default [
   {
     id: "plugins that is not a table reads as tables",
     file: "packages/host/src/pico-toml.ts",
-    find: "    if (!isTable(plugins))\n",
-    replace: "    if (false)\n",
+    find: "  if (!isTable(plugins))\n",
+    replace: "  if (false)\n",
     catcher: { test: toml, title: "fails the boot when plugins in pico.toml is not a table" },
   },
   {

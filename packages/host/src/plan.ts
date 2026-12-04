@@ -33,7 +33,7 @@ const messageOf = (cause: Cause.Cause<unknown>) =>
     .map((error) => error.message)
     .join("; ");
 
-const decoded = (
+export const decoded = (
   schema: Definition["settings"],
   settings: Readonly<Record<string, unknown>>,
 ): Effect.Effect<Result.Result<unknown, string>> => {

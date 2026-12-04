@@ -1,8 +1,10 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . DatabaseTooNew class
 . Definition interface
+. HookOrders class
 . LoadFailed class
 . OffReason type
 . PluginStatuses class
 . UndeclaredDependency class
 . layer const
+. offMessage const

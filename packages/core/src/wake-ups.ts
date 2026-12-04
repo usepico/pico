@@ -26,8 +26,10 @@ export const wakeUps = Effect.gen(function* () {
           if (only === undefined || only === session) Queue.offerUnsafe(wakeUp, undefined);
       }),
     whileOpen: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      Effect.flatMap(FiberSet.run(reads, effect), (read) =>
-        Effect.onInterrupt(Fiber.join(read), () => Fiber.interrupt(read)),
+      Effect.uninterruptibleMask((restore) =>
+        Effect.flatMap(FiberSet.run(reads, effect), (read) =>
+          Effect.onInterrupt(restore(Fiber.join(read)), () => Fiber.interrupt(read)),
+        ),
       ),
   };
 });

@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
+import * as Scheduler from "effect/Scheduler";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import {
@@ -308,7 +309,7 @@ describe("Transcript.tail and commits", () => {
   );
 
   it.effect(
-    "tails stopped while their read waits for a pico.db transaction hold no memory: 1000 more of them leave the live heap as it was",
+    "tails stopped while their read waits for a pico.db transaction hold no memory, wherever the scheduler stops them: 4000 more of them leave the live heap as it was",
     () =>
       Effect.gen(function* () {
         const file = yield* tempFile;
@@ -323,15 +324,24 @@ describe("Transcript.tail and commits", () => {
               { startImmediately: true },
             );
             yield* commit.reached;
+            // A fiber yields after MaxOpsBeforeYield operations, so each budget stops the tail at
+            // another point of its first pull.
             const round = Effect.repeat(
-              Effect.gen(function* () {
-                const reading = yield* Effect.forkChild(
-                  Stream.runDrain(Transcript.tail(Seq.make(0))),
-                  { startImmediately: true },
-                );
-                yield* Fiber.interrupt(reading);
-              }),
-              { times: 999 },
+              Effect.forEach(
+                Array.from({ length: 100 }, (_, index) => index + 1),
+                (budget) =>
+                  Effect.gen(function* () {
+                    const reading = yield* Effect.forkChild(
+                      Stream.runDrain(Transcript.tail(Seq.make(0))).pipe(
+                        Effect.provideService(Scheduler.MaxOpsBeforeYield, budget),
+                      ),
+                      { startImmediately: true },
+                    );
+                    yield* Fiber.interrupt(reading);
+                  }),
+                { discard: true },
+              ),
+              { times: 39 },
             );
             yield* round;
             const before = liveObjects();

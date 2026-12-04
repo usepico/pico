@@ -1,7 +1,12 @@
 const delivery = "packages/core/src/transcript-tail.test.ts";
 const commits = "packages/core/src/tail-commits.test.ts";
-const whileOpen = `      Effect.flatMap(FiberSet.run(reads, effect), (read) =>
+const unmasked = `      Effect.flatMap(FiberSet.run(reads, effect), (read) =>
         Effect.onInterrupt(Fiber.join(read), () => Fiber.interrupt(read)),
+      ),`;
+const whileOpen = `      Effect.uninterruptibleMask((restore) =>
+        Effect.flatMap(FiberSet.run(reads, effect), (read) =>
+          Effect.onInterrupt(restore(Fiber.join(read)), () => Fiber.interrupt(read)),
+        ),
       ),`;
 
 export default [
@@ -142,9 +147,16 @@ export default [
   {
     id: "a stopped tail leaves its read waiting for the connection",
     file: "packages/core/src/wake-ups.ts",
-    find: "Effect.onInterrupt(Fiber.join(read), () => Fiber.interrupt(read))",
-    replace: "Fiber.join(read)",
+    find: "Effect.onInterrupt(restore(Fiber.join(read)), () => Fiber.interrupt(read))",
+    replace: "restore(Fiber.join(read))",
     catcher: { test: commits, title: "tails stopped while their read waits" },
+  },
+  {
+    id: "a tail stopped before it joins its read leaves the read running",
+    file: "packages/core/src/wake-ups.ts",
+    find: whileOpen,
+    replace: unmasked,
+    catcher: { test: commits, title: "wherever the scheduler stops them" },
   },
   {
     id: "a tail that ended stays registered",

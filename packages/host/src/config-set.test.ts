@@ -11,6 +11,7 @@ import {
   linkAt,
   modeAt,
   namesIn,
+  removeAt,
   textAt,
   writeAt,
 } from "../test/files.ts";
@@ -32,6 +33,11 @@ greeting = "Hi"
 `;
 
 const get = (plugin: PluginId) => Actions.call(Host.Config.actions.get, { plugin });
+
+const setFine = (
+  settings: { readonly limit: number; readonly greeting: string },
+  revision: Effect.Success<ReturnType<typeof get>>["revision"],
+) => Actions.call(Host.Config.actions.set, { plugin: fine, settings, revision });
 
 const failure = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
   Effect.match(effect, { onSuccess: () => "it succeeded", onFailure: (error) => error.message });
@@ -94,7 +100,7 @@ describe("config_set", () => {
           'test/fine rejects these settings: Expected no excess property\n  at ["label"]',
         );
         expect(yield* set({ limit: 3, enabled: false })).toBe(
-          'test/fine rejects these settings: Expected no excess property\n  at ["enabled"]',
+          "test/fine: enabled is not a setting; plugins_enable and plugins_disable turn a plugin on and off",
         );
         expect(
           yield* host.call(
@@ -361,5 +367,190 @@ greeting = "Hi"    # another, further right
         yield* host.call(Actions.call(Host.Plugins.actions.disable, { plugin: quiet }));
         expect(yield* textAt(`${home}/user/pico.toml`)).toBe(`${aligned}enabled = false\n`);
       }),
+  );
+  it.effect(
+    "refuses enabled among the settings whatever the plugin's schema accepts, so the plugin stays on",
+    () =>
+      Effect.gen(function* () {
+        const flagsToml = '[plugins."test/flags"]\nverbose = true # say more\n';
+        const home = yield* homeWith({
+          toml: flagsToml,
+          user: { probe, flags: `${roots.settings}/flags` },
+        });
+        const host = yield* hosted(home);
+        const flags = PluginId.make("test/flags");
+        const { revision } = yield* host.call(get(flags));
+        const set = (settings: Readonly<Record<string, boolean>>) =>
+          host.call(Actions.call(Host.Config.actions.set, { plugin: flags, settings, revision }));
+        expect(yield* failure(set({ verbose: true, enabled: false }))).toBe(
+          "test/flags: enabled is not a setting; plugins_enable and plugins_disable turn a plugin on and off",
+        );
+        expect(yield* textAt(`${home}/user/pico.toml`)).toBe(flagsToml);
+        expect(statusOf(yield* booted(home), "test/flags")).toStrictEqual({ _tag: "On" });
+        expect((yield* set({ verbose: false }))._tag).toBe("Written");
+        expect(yield* textAt(`${home}/user/pico.toml`)).toBe(
+          flagsToml.replace("verbose = true", "verbose = false"),
+        );
+      }),
+  );
+
+  it.effect("never writes through a file beside pico.toml that the write did not create", () =>
+    Effect.gen(function* () {
+      const home = yield* homeWith({ toml, user: { probe } });
+      const notes = `${home}/notes.txt`;
+      yield* writeAt(notes, "my notes\n");
+      yield* linkAt(notes, `${home}/user/pico.toml.tmp`);
+      const other = interloper();
+      const host = yield* hosted(home, { fileSystem: other.layer });
+      const first = yield* host.call(
+        Effect.flatMap(get(fine), ({ revision }) =>
+          setFine({ limit: 4, greeting: "Hi" }, revision),
+        ),
+      );
+      expect(first._tag).toBe("Written");
+      expect(yield* textAt(notes)).toBe("my notes\n");
+      expect(yield* kindAt(`${home}/user/pico.toml.tmp`)).toBe("SymbolicLink");
+      const written = yield* textAt(`${home}/user/pico.toml`);
+      const taken: Array<string> = [];
+      yield* other.beforeNextCreateIn(`${home}/user`, (path) => {
+        taken.push(path);
+        return linkAt(notes, path);
+      });
+      const second = yield* host.call(
+        failure(setFine({ limit: 5, greeting: "Hi" }, first.revision)),
+      );
+      expect(second).toContain("AlreadyExists");
+      expect(yield* textAt(notes)).toBe("my notes\n");
+      expect(taken).toHaveLength(1);
+      expect(yield* kindAt(taken[0] ?? "")).toBe("SymbolicLink");
+      expect(yield* textAt(`${home}/user/pico.toml`)).toBe(written);
+    }),
+  );
+
+  it.effect(
+    "returns a conflict when pico.toml links to another file before the write renames, and changes neither file",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { probe } });
+        const [first, second] = [`${home}/dotfiles/a.toml`, `${home}/dotfiles/b.toml`];
+        yield* dirAt(`${home}/dotfiles`);
+        yield* writeAt(first, toml);
+        yield* writeAt(second, toml);
+        yield* linkAt(first, `${home}/user/pico.toml`);
+        const other = interloper();
+        const host = yield* hosted(home, { fileSystem: other.layer });
+        const { revision } = yield* host.call(get(fine));
+        yield* other.afterNextCreateIn(`${home}/dotfiles`, () =>
+          Effect.andThen(
+            removeAt(`${home}/user/pico.toml`),
+            linkAt(second, `${home}/user/pico.toml`),
+          ),
+        );
+        const result = yield* host.call(setFine({ limit: 4, greeting: "Hi" }, revision));
+        expect(result).toStrictEqual({ _tag: "Conflict", revision });
+        expect(yield* textAt(first)).toBe(toml);
+        expect(yield* textAt(second)).toBe(toml);
+        expect(yield* namesIn(`${home}/dotfiles`)).toStrictEqual(["a.toml", "b.toml"]);
+      }),
+  );
+
+  it.effect("fails and keeps the link when pico.toml links to a file that does not exist", () =>
+    Effect.gen(function* () {
+      const home = yield* homeWith({ user: { probe } });
+      const missing = `${home}/dotfiles/pico.toml`;
+      yield* linkAt(missing, `${home}/user/pico.toml`);
+      const host = yield* hosted(home);
+      const message = yield* host.call(
+        failure(Actions.call(Host.Plugins.actions.disable, { plugin: fine })),
+      );
+      expect(message).toBe(
+        `${home}/user/pico.toml links to ${missing}, which does not exist, so the host left the link as it was`,
+      );
+      expect(yield* kindAt(`${home}/user/pico.toml`)).toBe("SymbolicLink");
+      expect(yield* namesIn(`${home}/user`)).toStrictEqual(["pico.toml", "plugins"]);
+    }),
+  );
+
+  it.effect("keeps every comment line when it removes a key, and drops only that key's line", () =>
+    Effect.gen(function* () {
+      const commented = `# pico.toml for a test home
+
+[plugins."test/fine"]
+enabled = true   # keep it on
+# a personal note about the limit
+limit    = 3     # hand aligned
+greeting = """
+# a heading inside the greeting, not a comment
+Hi"""
+
+[plugins."test/quiet"] # a table with only a comment
+`;
+      const home = yield* homeWith({ toml: commented, user: { probe } });
+      const host = yield* hosted(home);
+      const { revision } = yield* host.call(get(fine));
+      const result = yield* host.call(
+        Actions.call(Host.Config.actions.set, {
+          plugin: fine,
+          settings: { greeting: "Hi" },
+          revision,
+        }),
+      );
+      expect(result._tag).toBe("Written");
+      expect(yield* textAt(`${home}/user/pico.toml`)).toBe(`# pico.toml for a test home
+
+[plugins."test/fine"]
+enabled = true   # keep it on
+# a personal note about the limit
+greeting = "Hi"
+
+[plugins."test/quiet"] # a table with only a comment
+`);
+    }),
+  );
+
+  it.effect("keeps the bytes of every other line when it changes the spacing inside a value", () =>
+    Effect.gen(function* () {
+      const spaced = `[plugins."test/fine"]
+limit = 3   # keep this spacing
+greeting = "Hi  there"    # another, further right
+`;
+      const home = yield* homeWith({ toml: spaced, user: { probe } });
+      const host = yield* hosted(home);
+      const { revision } = yield* host.call(get(fine));
+      yield* host.call(setFine({ limit: 3, greeting: "Hi there" }, revision));
+      const text = yield* textAt(`${home}/user/pico.toml`);
+      expect(linesBesides(text, 2)).toStrictEqual(linesBesides(spaced, 2));
+      expect(text.split("\n")[2]).toMatch(/^greeting = "Hi there"\s+# another, further right$/u);
+      expect((yield* host.call(get(fine))).table).toStrictEqual({
+        limit: 3,
+        greeting: "Hi there",
+      });
+    }),
+  );
+
+  it.effect("refuses a write that would change more than 1000 lines, and leaves the file", () =>
+    Effect.gen(function* () {
+      const flagsToml = '[plugins."test/flags"]\nverbose = true\n';
+      const home = yield* homeWith({
+        toml: flagsToml,
+        user: { probe, flags: `${roots.settings}/flags` },
+      });
+      const host = yield* hosted(home);
+      const flags = PluginId.make("test/flags");
+      const { revision } = yield* host.call(get(flags));
+      const settings = (count: number) =>
+        Object.fromEntries(Array.from({ length: count }, (_, index) => [`flag${index}`, true]));
+      const set = (count: number) =>
+        Actions.call(Host.Config.actions.set, {
+          plugin: flags,
+          settings: settings(count),
+          revision,
+        });
+      expect(yield* host.call(failure(set(1001)))).toBe(
+        `${home}/user/pico.toml: the host left it as it was, because toml-patch would change too many of its lines`,
+      );
+      expect(yield* textAt(`${home}/user/pico.toml`)).toBe(flagsToml);
+      expect((yield* host.call(set(999)))._tag).toBe("Written");
+    }),
   );
 });

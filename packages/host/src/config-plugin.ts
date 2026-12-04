@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Plugin } from "@pico/plugin-api";
+import { ActionFailed, Invalid, Plugin } from "@pico/plugin-api";
 import { Config } from "./config-api.ts";
 import type { ConfigFile } from "./config-file.ts";
 import { checkable, type KnownPlugin, type KnownPlugins, known } from "./known-plugin.ts";
@@ -54,6 +54,12 @@ export const configPlugin = ({ file, boot, plugins }: Hosted) =>
           run: ({ plugin: id, settings, revision }) =>
             Effect.gen(function* () {
               const definition = yield* checkable(plugins, id);
+              if (Object.hasOwn(settings, "enabled"))
+                return yield* new ActionFailed({
+                  reason: new Invalid({
+                    message: `${id}: enabled is not a setting; plugins_enable and plugins_disable turn a plugin on and off`,
+                  }),
+                });
               return yield* file.writeTable(id, (current) =>
                 Effect.gen(function* () {
                   if (revisionOf(current) !== revision) return { _tag: "Stale" } as const;

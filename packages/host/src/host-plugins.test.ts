@@ -2,7 +2,8 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions, InputId, PluginId, SessionId, Sessions } from "@pico/plugin-api";
 import * as Host from "@pico/host";
-import { booted, homeWith, roots, statusOf } from "../test/boot.ts";
+import { bootFailure, booted, fieldsOf, homeWith, roots, statusOf } from "../test/boot.ts";
+import { dirAt, writeAt } from "../test/files.ts";
 import { hookLogAt } from "../test/hook-log.ts";
 import { hosted, probe } from "../test/hosted.ts";
 import { Probe } from "../test/roots/probes/probe/src/api.ts";
@@ -108,5 +109,24 @@ describe("the plugins the host defines", () => {
       expect(yield* host.call(Actions.call(Probe.actions.ping, {}))).toBe("pong");
       expect(log.slice(before)).toStrictEqual(["test/before", "test/after"]);
     }),
+  );
+
+  it.effect(
+    "fail the boot, naming the plugin and core's reason, when core does not start one",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        yield* dirAt(`${home}/data`);
+        yield* writeAt(`${home}/data/config`, "a file where pico/config keeps its data\n");
+        const error = yield* bootFailure(home);
+        expect(fieldsOf(error)).toStrictEqual({
+          _tag: "HostPluginOff",
+          id: "pico/config",
+          reason: { _tag: "SetupFailed", message: expect.stringContaining(`${home}/data/config`) },
+        });
+        expect(error.message).toMatch(
+          /^pico\/config is part of the host and must be on, but its setup failed: /u,
+        );
+      }),
   );
 });

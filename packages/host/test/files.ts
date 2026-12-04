@@ -2,6 +2,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import type * as PlatformError from "effect/PlatformError";
 
 const onDisk = <A, E>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E>) =>
   FileSystem.FileSystem.use(use).pipe(Effect.provide(BunFileSystem.layer));
@@ -26,8 +27,22 @@ export const linkAt = (target: string, path: string) => onDisk((fs) => fs.symlin
 
 export const dirAt = (path: string) => onDisk((fs) => fs.makeDirectory(path, { recursive: true }));
 
+export const removeAt = (path: string) => onDisk((fs) => fs.remove(path));
+
+type Created = (path: string) => Effect.Effect<void, PlatformError.PlatformError>;
+
 export const interloper = () => {
   let armed: { readonly file: string; readonly text: string } | undefined;
+  let creating:
+    | { readonly dir: string; readonly before: boolean; readonly run: Created }
+    | undefined;
+  const nextCreate = (path: string, flag: string | undefined) => {
+    const next = creating;
+    if (next === undefined || !flag?.startsWith("w") || !path.startsWith(`${next.dir}/`))
+      return undefined;
+    creating = undefined;
+    return next;
+  };
   const layer = Layer.effect(
     FileSystem.FileSystem,
     Effect.map(FileSystem.FileSystem, (real) =>
@@ -40,6 +55,13 @@ export const interloper = () => {
             armed = undefined;
             return real.writeFileString(path, next.text);
           }),
+        open: (path, options) => {
+          const next = nextCreate(path, options?.flag);
+          if (next === undefined) return real.open(path, options);
+          return next.before
+            ? Effect.andThen(next.run(path), real.open(path, options))
+            : Effect.tap(real.open(path, options), () => next.run(path));
+        },
       }),
     ),
   ).pipe(Layer.provide(BunFileSystem.layer));
@@ -47,5 +69,14 @@ export const interloper = () => {
     Effect.sync(() => {
       armed = { file, text };
     });
-  return { layer, afterNextRead };
+  const nextCreateIn = (dir: string, before: boolean, run: Created) =>
+    Effect.map(
+      onDisk((fs) => fs.realPath(dir)),
+      (real) => {
+        creating = { dir: real, before, run };
+      },
+    );
+  const beforeNextCreateIn = (dir: string, run: Created) => nextCreateIn(dir, true, run);
+  const afterNextCreateIn = (dir: string, run: Created) => nextCreateIn(dir, false, run);
+  return { layer, afterNextRead, beforeNextCreateIn, afterNextCreateIn };
 };

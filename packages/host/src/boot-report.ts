@@ -50,6 +50,15 @@ export const BootWarning = Schema.Union([
 ]);
 type BootWarning = typeof BootWarning.Type;
 
+export class HostPluginOff extends Schema.TaggedError<
+  HostPluginOff,
+  { readonly brand: unique symbol }
+>()("HostPluginOff", { id: PluginId, reason: CoreOffReason }) {
+  override get message() {
+    return `${this.id} is part of the host and must be on, but ${Core.offMessage(this.reason)}`;
+  }
+}
+
 export class BootReport extends Context.Service<
   BootReport,
   {
@@ -103,14 +112,18 @@ export const bootReport = (
     BootReport,
     Effect.gen(function* () {
       const statuses = yield* Core.PluginStatuses;
-      const started = (id: PluginId): Effect.Effect<PluginStatus> => {
+      const started = (id: PluginId) => {
         const status = statuses.get(id);
         return status === undefined
           ? Effect.die(new Error(`core reported no status for ${id}, which the host started`))
           : Effect.succeed(status);
       };
       const hostRows = yield* Effect.forEach(hosted, (id) =>
-        Effect.map(started(id), (status): PluginReport => ({ _tag: "Host", id, status })),
+        Effect.flatMap(started(id), (status) =>
+          status._tag === "On"
+            ? Effect.succeed<PluginReport>({ _tag: "Host", id, status })
+            : Effect.fail(new HostPluginOff({ id, reason: status.reason })),
+        ),
       );
       const dirRows = yield* Effect.forEach(planned, (plan): Effect.Effect<PluginReport> => {
         if (plan._tag === "Off") {

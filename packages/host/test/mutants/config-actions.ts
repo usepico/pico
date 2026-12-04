@@ -9,6 +9,15 @@ const created = "creates user/ and pico.toml readable only by the user";
 const linked = "writes through a symlinked pico.toml to its target";
 const refused = "fails for an id no plugin has, for a plugin that did not load";
 const inline = "writes all of plugins as one inline table";
+const foreign = "never writes through a file beside pico.toml that the write did not create";
+const relinked = "returns a conflict when pico.toml links to another file before the write renames";
+const dangling = "fails and keeps the link when pico.toml links to a file that does not exist";
+const noEnabled = "refuses enabled among the settings whatever the plugin's schema accepts";
+const commented = "keeps every comment line when it removes a key";
+const spaced = "keeps the bytes of every other line when it changes the spacing inside a value";
+const realigned = "keeps the spacing of every line it does not change";
+const bounded = "refuses a write that would change more than 1000 lines";
+const edit = "packages/host/src/table-edit.ts";
 const file = "packages/host/src/config-file.ts";
 const plugin = "packages/host/src/config-plugin.ts";
 
@@ -58,8 +67,8 @@ export default [
   {
     id: "a write replaces pico.toml even when it changed since the write read it",
     file,
-    find: "if (now.exists !== before.exists || now.text !== before.text)",
-    replace: "if (false)",
+    find: "now.text !== before.text ||",
+    replace: "false ||",
     catcher: { test: set, title: raced },
   },
   {
@@ -199,10 +208,88 @@ export default [
     catcher: { test: set, title: refused },
   },
   {
+    id: "a write opens its temporary file through a path that already exists",
+    file,
+    find: 'fs.open(temporary, { flag: "wx", mode })',
+    replace: 'fs.open(temporary, { flag: "w", mode })',
+    catcher: { test: set, title: foreign },
+  },
+  {
+    id: "every write names its temporary file the same",
+    file,
+    find: "(draw) => `${target}.${draw.toString(16)}.tmp`",
+    replace: "() => `${target}.tmp`",
+    catcher: { test: set, title: foreign },
+  },
+  {
+    id: "a write removes a temporary file it could not create",
+    file,
+    find: 'Effect.flatMap(fs.open(temporary, { flag: "wx", mode }), (handle) =>',
+    replace:
+      'Effect.flatMap(fs.open(temporary, { flag: "wx", mode }).pipe(Effect.onError(() => removed)), (handle) =>',
+    catcher: { test: set, title: foreign },
+  },
+  {
+    id: "a write renames into the file pico.toml no longer links to",
+    file,
+    find: "(before.exists && (yield* fs.realPath(file)) !== target)",
+    replace: "false",
+    catcher: { test: set, title: relinked },
+  },
+  {
+    id: "a write replaces a pico.toml link to a missing file with a file",
+    file,
+    find: "if (!before.exists) yield* unlinked;",
+    replace: "",
+    catcher: { test: set, title: dangling },
+  },
+  {
+    id: "config_set leaves enabled among the settings to the plugin's schema",
+    file: plugin,
+    find: 'if (Object.hasOwn(settings, "enabled"))',
+    replace: "if (false)",
+    catcher: { test: set, title: noEnabled },
+  },
+  {
+    id: "a removed key takes the comment lines toml-patch drops with it",
+    file: edit,
+    find: 'if (comments.has(before)) lines.push(old[before] ?? "");',
+    replace: "",
+    catcher: { test: set, title: commented },
+  },
+  {
+    id: "a line inside a string that starts with # counts as a comment",
+    file: edit,
+    find: "const dropped = new Set(group);",
+    replace: "const dropped = new Set<number>();",
+    catcher: { test: set, title: commented },
+  },
+  {
+    id: "a group of lines that fails as a whole keeps none of them",
+    file: edit,
+    find: "if (items.length === 1) return [];",
+    replace: "return [];",
+    catcher: { test: set, title: commented },
+  },
+  {
     id: "toml-patch realigns a comment on a line the write does not change",
-    file: "packages/host/src/table-edit.ts",
-    find: "const kept = checked(before.success, id, table, respaced(text, edited));",
-    replace: "const kept = checked(before.success, id, table, edited);",
-    catcher: { test: set, title: "keeps the spacing of every line it does not change" },
+    file: edit,
+    find: "passing(respaced, (group) => readsAs(respacedIn(lines, group), intended)),",
+    replace: "[],",
+    catcher: { test: set, title: realigned },
+  },
+  {
+    id: "a line whose spacing inside a value changed goes back as it was",
+    file: edit,
+    find: "passing(respaced, (group) => readsAs(respacedIn(lines, group), intended)),",
+    replace: "respaced,",
+    catcher: { test: set, title: spaced },
+  },
+  {
+    id: "an edit may change any number of lines",
+    file: "packages/host/src/line-diff.ts",
+    find: "const mostChanges = 1000;",
+    replace: "const mostChanges = Infinity;",
+    catcher: { test: set, title: bounded },
   },
 ];

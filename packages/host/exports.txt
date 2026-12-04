@@ -2,6 +2,7 @@
 . BadConfig class
 . BootReport class
 . Config const
+. HostPluginOff class
 . PluginConflict class
 . Plugins const
 . layer const

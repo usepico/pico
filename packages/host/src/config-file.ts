@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
+import * as Random from "effect/Random";
 import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import { ActionFailed, type PluginId } from "@pico/plugin-api";
@@ -28,6 +29,12 @@ const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag ===
 
 const newFileMode = 0o600;
 
+const temporaryBeside = (target: string) =>
+  Effect.map(
+    Random.nextIntBetween(0, 2 ** 32, { halfOpen: true }),
+    (draw) => `${target}.${draw.toString(16)}.tmp`,
+  );
+
 export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: string) =>
   Effect.gen(function* () {
     const lock = yield* Semaphore.make(1);
@@ -45,25 +52,42 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
       });
     const read = Effect.flatMap(textNow, snapshotOf);
 
+    const unlinked = fs.readLink(file).pipe(
+      Effect.matchEffect({
+        onFailure: (error) => (isNotFound(error) ? Effect.void : Effect.fail(error)),
+        onSuccess: (link) =>
+          Effect.fail(
+            ActionFailed.failed(
+              `${file} links to ${link}, which does not exist, so the host left the link as it was`,
+            ),
+          ),
+      }),
+    );
+
     const replaced = (before: Text, text: string): Effect.Effect<Text | undefined, ActionFailed> =>
       Effect.gen(function* () {
+        if (!before.exists) yield* unlinked;
         const target = before.exists ? yield* fs.realPath(file) : file;
         const mode = before.exists ? (yield* fs.stat(target)).mode & 0o777 : newFileMode;
         yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-        const temporary = `${target}.tmp`;
+        const temporary = yield* temporaryBeside(target);
         const removed = fs.remove(temporary).pipe(Effect.ignore);
-        return yield* Effect.gen(function* () {
-          yield* Effect.scoped(
+        yield* Effect.scoped(
+          Effect.flatMap(fs.open(temporary, { flag: "wx", mode }), (handle) =>
             Effect.gen(function* () {
-              const handle = yield* fs.open(temporary, { flag: "w", mode });
               yield* fs.chmod(temporary, mode);
               yield* handle.writeAll(new TextEncoder().encode(text));
               yield* handle.sync;
-            }),
-          );
+            }).pipe(Effect.onError(() => removed)),
+          ),
+        );
+        return yield* Effect.gen(function* () {
           const now = yield* textNow;
-          if (now.exists !== before.exists || now.text !== before.text)
-            return yield* Effect.as(removed, now);
+          const changed =
+            now.exists !== before.exists ||
+            now.text !== before.text ||
+            (before.exists && (yield* fs.realPath(file)) !== target);
+          if (changed) return yield* Effect.as(removed, now);
           yield* fs.rename(temporary, target);
           return undefined;
         }).pipe(Effect.onError(() => removed));

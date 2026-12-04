@@ -10,6 +10,7 @@ import {
   type ProviderResult,
   Providers,
 } from "@pico/plugin-api";
+import { defectMessage } from "./defect-message.ts";
 import { DuplicateProvider, LoadFailed } from "./load-failed.ts";
 import { withOwnServices } from "./own-services.ts";
 
@@ -67,9 +68,7 @@ export const callProvider = (
             _tag: "Rejected",
             message: Cause.hasInterruptsOnly(cause)
               ? `the provider ${registration.name} was interrupted`
-              : defect instanceof Error
-                ? defect.message
-                : String(defect),
+              : defectMessage(defect),
           },
         } satisfies ProviderResult),
       );

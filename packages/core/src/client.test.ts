@@ -1,28 +1,24 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Database } from "bun:sqlite";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
-import {
-  Action,
-  Actions,
-  Decision,
-  type Outcome,
-  Plugin,
-  type Rule,
-  Transcript,
-} from "@pico/plugin-api";
-import { conversation, firstRun, s1, tools } from "../test/conversation.ts";
+import { Action, Actions, Decision, type Outcome, Plugin, type Rule } from "@pico/plugin-api";
+import { firstRun, s1, tools } from "../test/conversation.ts";
+import { tempFile } from "../test/fixtures.ts";
 import { Echo, echo, handlers, plugin, recording, Seen, seen, settled } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 import { script } from "../test/script.ts";
-import { reply, text } from "../test/scripted.ts";
+import { models, reply, scripted, text } from "../test/scripted.ts";
 
 const client = { _tag: "Client" } as const;
 
@@ -108,6 +104,18 @@ const clientOnly = (action: string, caller: "/by/_tag" | "/root/_tag"): Rule => 
     { _tag: "Eq", target: caller, is: "Client" },
   ],
 });
+
+const rowsOf = (file: string) => {
+  const db = new Database(file, { readonly: true });
+  try {
+    return {
+      sessions: db.query("SELECT id FROM sessions ORDER BY id").all(),
+      entries: db.query("SELECT seq, session_id AS session, kind FROM entries ORDER BY seq").all(),
+    };
+  } finally {
+    db.close();
+  }
+};
 
 const failed = (
   code: Extract<Outcome, { readonly _tag: "Failure" }>["code"],
@@ -282,12 +290,51 @@ describe("Core.Client", () => {
     ).pipe(Effect.provide(Logger.layer([collector])));
   });
 
+  class Unreadable extends Error {
+    override get message(): string {
+      throw new Error("the message is on a disk that is gone");
+    }
+  }
+
+  it.effect.each([
+    {
+      kind: "an object with no prototype",
+      defect: Object.assign(Object.create(null), { reason: "the toner ran out" }),
+      says: "the toner ran out",
+    },
+    { kind: "an Error whose message throws", defect: new Unreadable(), says: "" },
+  ])("turns a handler's defect that String cannot read, $kind, into failed", ({ defect, says }) => {
+    const logs: Array<string> = [];
+    const printed = Logger.map(Logger.formatSimple, (line) => {
+      logs.push(line);
+    });
+    return Effect.gen(function* () {
+      const Wreck = Plugin.api("test/wreck", {
+        actions: { wreck: Action.command({ description: "Die.", output: Schema.Struct({}) }) },
+      });
+      const wreck = Plugin.define(Wreck, {
+        setup: () => Effect.succeed({ wreck: { run: () => Effect.die(defect) } }),
+      });
+      const outcome = yield* Effect.scoped(
+        Effect.flatMap(Layer.build(probe({ plugins: [wreck] })), (core) =>
+          Context.get(core, Core.Client).call("wreck_wreck", {}),
+        ),
+      );
+      expect(outcome).toMatchObject({ _tag: "Failure", code: "failed" });
+      expect(outcome._tag === "Failure" && outcome.message).toContain(says);
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toContain("wreck_wreck failed");
+    }).pipe(Effect.provide(Logger.layer([printed])));
+  });
+
   it.effect(
     "runs a delegating action, whose every Delegate.call gets invalid, and writes nothing to pico.db",
     () =>
       Effect.gen(function* () {
-        const { layer } = yield* conversation([reply(text("Done."))], [tools, echo, script()]);
-        yield* Effect.gen(function* () {
+        const database = yield* tempFile;
+        const provider = yield* scripted();
+        yield* provider.answer(reply(text("Done.")));
+        const before = yield* Effect.gen(function* () {
           const before = yield* firstRun;
           const { call } = yield* Core.Client;
           expect(
@@ -315,8 +362,16 @@ describe("Core.Client", () => {
               "tools_whoami rejects its input: it takes no fields, and it got extra",
             ),
           );
-          expect(yield* Transcript.read(s1)).toStrictEqual(before);
-        }).pipe(Effect.provide(layer));
+          return before;
+        }).pipe(
+          Effect.provide(
+            probe({ database, plugins: [provider.plugin, models(), tools, echo, script()] }),
+          ),
+        );
+        expect(rowsOf(database)).toStrictEqual({
+          sessions: [{ id: s1 }],
+          entries: before.map(({ seq, session, kind }) => ({ seq, session, kind })),
+        });
       }),
   );
 

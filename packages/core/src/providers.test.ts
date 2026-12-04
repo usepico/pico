@@ -121,6 +121,30 @@ describe("a provider", () => {
     ),
   );
 
+  it.effect(
+    "that dies with a defect String cannot read gives an Error Rejected entry with its text",
+    () =>
+      errorLogs((logs) =>
+        Effect.gen(function* () {
+          const provider = yield* scripted();
+          const defect = Object.assign(Object.create(null), { reason: "socket hang up" });
+          yield* provider.answer(Effect.die(defect));
+          const entries = yield* firstRun.pipe(
+            Effect.provide(probe({ plugins: [provider.plugin, models()] })),
+          );
+          expect(linesOf(entries).slice(0, 3)).toStrictEqual([
+            "input Is the printer back?",
+            "run-start",
+            "Error Rejected",
+          ]);
+          expect(entries[2]?.data).toMatchObject({
+            error: { _tag: "Rejected", message: expect.stringContaining("socket hang up") },
+          });
+          expect(logs).toStrictEqual(["the provider scripted returned no result"]);
+        }),
+      ),
+  );
+
   it.effect("that interrupts itself gives an Error Rejected entry, and a log", () =>
     errorLogs((logs) =>
       Effect.gen(function* () {

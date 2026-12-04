@@ -18,6 +18,7 @@ import {
 } from "@pico/plugin-api";
 import { decide, type Registration } from "./action-call.ts";
 import { CallChain, claim, type Link, timeLimited } from "./call-chain.ts";
+import { defectMessage } from "./defect-message.ts";
 import type { RunRef } from "./open-run.ts";
 import { withOwnServices } from "./own-services.ts";
 import type { Bound } from "./plugin.ts";
@@ -58,14 +59,14 @@ export const failure = (code: Code, message: string): Outcome => ({
 
 const logged = (call: Call, entry: Registered, cause: unknown, message: string) =>
   Effect.logError(`${call.action} failed`, cause).pipe(
+    // Effect's loggers throw on a defect they cannot print, such as an Error whose message getter throws.
+    Effect.catchDefect(() => Effect.logError(`${call.action} failed`, message)),
     Effect.annotateLogs({ plugin: entry.action.plugin, call: call.id }),
     Effect.as(failure("failed", message)),
   );
 
-const died = (call: Call, entry: Registered, cause: Cause.Cause<unknown>) => {
-  const defect = Cause.squash(cause);
-  return logged(call, entry, cause, defect instanceof Error ? defect.message : String(defect));
-};
+const died = (call: Call, entry: Registered, cause: Cause.Cause<unknown>) =>
+  logged(call, entry, cause, defectMessage(Cause.squash(cause)));
 
 const interrupted = (call: Call) => failure("interrupted", `${call.action} was interrupted`);
 

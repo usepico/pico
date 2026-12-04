@@ -2,6 +2,7 @@ const client = "packages/core/src/client.test.ts";
 const named = "calls an action by name with by and root Client and no parent";
 const rules = "lets an action.call rule on /by/_tag or /root/_tag block a client's call";
 const source = "packages/core/src/client.ts";
+const unreadable = (kind: string) => `turns a handler's defect that String cannot read, ${kind}`;
 
 export default [
   {
@@ -126,5 +127,42 @@ export default [
       test: client,
       title: "runs a delegating action, whose every Delegate.call gets invalid",
     },
+  },
+  {
+    id: "a client's call records what a Delegate.call inside it was refused",
+    file: "packages/core/src/delegate.ts",
+    find: '      ? Delegate.of({ call: () => refused("Delegate needs a call the model made") })\n',
+    replace:
+      '      ? Delegate.of({ call: (action, input) => Effect.andThen(call.session === undefined ? Effect.void : Effect.orDie(store.append(call.session, "action-result", { _tag: "Nested", call: `${link.id}/1`, parent: call.id, action: action as ActionName, input: input as Schema.Json, outcome: failure("invalid", "Delegate needs a call the model made") })), refused("Delegate needs a call the model made")) })\n',
+    catcher: { test: client, title: "writes nothing to pico.db" },
+  },
+  {
+    id: "a defect that is not an Error becomes text through String",
+    file: "packages/core/src/defect-message.ts",
+    find: "(errorMessage(defect) ?? Formatter.format(defect))",
+    replace: "(errorMessage(defect) ?? String(defect))",
+    catcher: { test: client, title: unreadable("an object with no prototype") },
+  },
+  {
+    id: "an Error whose message getter throws escapes as a defect",
+    file: "packages/core/src/defect-message.ts",
+    find: "  } catch {\n    return undefined;\n  }",
+    replace: "  } catch (error) {\n    throw error;\n  }",
+    catcher: { test: client, title: unreadable("an Error whose message throws") },
+  },
+  {
+    id: "a client's call whose handler dies with a defect String cannot read dies too",
+    file: "packages/core/src/invoke.ts",
+    find: "logged(call, entry, cause, defectMessage(Cause.squash(cause)))",
+    replace:
+      'logged(call, entry, cause, [Cause.squash(cause)].map((defect) => (defect instanceof Error ? defect.message : String(defect)))[0] ?? "")',
+    catcher: { test: client, title: unreadable("an object with no prototype") },
+  },
+  {
+    id: "a defect the logger cannot print escapes the client's call",
+    file: "packages/core/src/invoke.ts",
+    find: "    Effect.catchDefect(() => Effect.logError(`${call.action} failed`, message)),\n",
+    replace: "",
+    catcher: { test: client, title: unreadable("an Error whose message throws") },
   },
 ];

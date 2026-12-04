@@ -540,4 +540,12 @@ export default [
       "        callByName(state, { run, part, by }, offered, (outcome) =>\n          ((_run: unknown, write: Effect.Effect<unknown, unknown>) => write)(\n",
     catcher: { test: handlerExit, title: "has only the result the interrupt leaves" },
   },
+  {
+    id: "a provider's defect becomes text through String",
+    file: "packages/core/src/providers.ts",
+    find: "              : defectMessage(defect),\n",
+    replace:
+      "              : defect instanceof Error\n                ? defect.message\n                : String(defect),\n",
+    catcher: { test: providers, title: "that dies with a defect String cannot read" },
+  },
 ];

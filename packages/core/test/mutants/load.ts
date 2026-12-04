@@ -121,13 +121,6 @@ export default [
     },
   },
   {
-    id: "Keys.changed does nothing",
-    file: "packages/core/src/keys.ts",
-    find: 'Effect.die("Keys.changed arrives with the RPC PR")',
-    replace: "Effect.void",
-    catcher: { test: load, title: "services that later PRs implement" },
-  },
-  {
     id: "a plugin's data directory is not made before its setup",
     file: "packages/core/src/plugin-data.ts",
     find: "    yield* fs.makeDirectory(dir, { recursive: true });\n",
@@ -158,8 +151,8 @@ export default [
   {
     id: "handlers get no PluginData",
     file: "packages/core/src/load.ts",
-    find: "        keys,\n        ownData.value,\n      );\n      const setupServices",
-    replace: "        keys,\n      );\n      const setupServices",
+    find: "        hooks,\n        ownData.value,\n      );\n      const setupServices",
+    replace: "        hooks,\n      );\n      const setupServices",
     catcher: { test: load, title: "made before its setup runs" },
   },
   {

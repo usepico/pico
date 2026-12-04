@@ -14,7 +14,6 @@ import { concluding as makeConcluding } from "./concluding.ts";
 import { delegates } from "./delegate.ts";
 import { hooksFor } from "./hooks.ts";
 import type { Registered } from "./invoke.ts";
-import { keys } from "./keys.ts";
 import { works as makeWorks } from "./lifecycle.ts";
 import { withOwnServices } from "./own-services.ts";
 import { pluginData } from "./plugin-data.ts";
@@ -97,7 +96,6 @@ export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
         transcript,
         actionsFor(plugin.id, plugin.declared, state),
         hooks,
-        keys,
         ownData.value,
       );
       const setupServices: Context.Context<SetupServices> = Context.mergeAll(
@@ -105,7 +103,6 @@ export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
         hooks,
         providersFor(plugin.id, startup.register.provider, () => services),
         works.lifecycleFor({ id: plugin.id, scope: own, services }),
-        keys,
         ownData.value,
       );
       const { fiber, ended } = yield* Effect.acquireUseRelease(

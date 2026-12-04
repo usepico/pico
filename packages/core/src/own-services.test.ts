@@ -11,7 +11,6 @@ import {
   Decision,
   Delegate,
   Hooks,
-  Keys,
   Lifecycle,
   Plugin,
   PluginData,
@@ -32,7 +31,6 @@ const visible = Effect.map(
     Actions: present(Actions),
     Delegate: present(Delegate),
     Hooks: present(Hooks),
-    Keys: present(Keys),
     Lifecycle: present(Lifecycle),
     PluginData: present(PluginData),
     Providers: present(Providers),
@@ -52,7 +50,6 @@ const ambient = Context.mergeAll(
   Context.make(Actions, {} as never),
   Context.make(Delegate, {} as never),
   Context.make(Hooks, {} as never),
-  Context.make(Keys, {} as never),
   Context.make(Lifecycle, {} as never),
   Context.make(PluginData, {} as never),
   Context.make(Providers, {} as never),
@@ -110,8 +107,8 @@ const failing = (seen: Seen) =>
       ),
   });
 
-const setupServices = ["Hooks", "Keys", "Lifecycle", "PluginData", "Providers", "Transcript"];
-const handlerServices = ["Actions", "Hooks", "Keys", "PluginData", "Sessions", "Transcript"];
+const setupServices = ["Hooks", "Lifecycle", "PluginData", "Providers", "Transcript"];
+const handlerServices = ["Actions", "Hooks", "PluginData", "Sessions", "Transcript"];
 
 describe("plugin code", () => {
   it.effect("sees only its own plugin services, whatever services surround the layer", () =>

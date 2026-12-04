@@ -379,23 +379,6 @@ export default [
     },
   },
   {
-    id: "(K) Keys.changed with a string key [keys become numbers]",
-    file: "packages/plugin-api/src/keys.ts",
-    find: "  readonly changed: (key: string) => Effect.Effect<void>;",
-    replace: "  readonly changed: (key: number) => Effect.Effect<void>;",
-    catcher: {
-      typecheck: "packages/plugin-api/test/examples.ts",
-      line: 'yield* Keys.changed("reports");',
-    },
-  },
-  {
-    id: "(H) a handler uses Keys [handlers get no Keys]",
-    file: "packages/plugin-api/src/handler-services.ts",
-    find: " | Keys | PluginData",
-    replace: " | PluginData",
-    catcher: { typecheck: "packages/plugin-api/test" },
-  },
-  {
     id: "(reason) interruption is a reason of ActionFailed [an Interrupted reason]",
     file: "packages/plugin-api/src/call.ts",
     find: "  reason: Schema.Union([Failed, Invalid, Denied, Timeout]),",
@@ -429,7 +412,7 @@ export default [
   {
     id: "(setup) a setup reaches every handler service [SetupServices widens to HandlerServices]",
     file: "packages/plugin-api/src/setup-services.ts",
-    find: "export type SetupServices = PluginData | Hooks | Providers | Transcript | Keys | Lifecycle;",
+    find: "export type SetupServices = PluginData | Hooks | Providers | Transcript | Lifecycle;",
     replace:
       'export type SetupServices = import("./handler-services.ts").HandlerServices | Lifecycle;',
     catcher: {

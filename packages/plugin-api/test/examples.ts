@@ -14,7 +14,6 @@ import {
   Hook,
   Hooks,
   InputId,
-  Keys,
   Lifecycle,
   Message,
   type ParentNotFound,
@@ -187,7 +186,6 @@ export const reports = Plugin.define(Reports, {
                   text: "Report the jobs that ended.",
                 }),
               );
-              yield* Keys.changed("reports");
             }
             yield* saveReportsCursor(entry.seq);
           }),

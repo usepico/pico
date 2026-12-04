@@ -38,6 +38,7 @@ const Action = Schema.Struct({
   timeout: Schema.UndefinedOr(Schema.declare(Duration.isDuration, { expected: "a Duration" })),
   replaySafe: Schema.Boolean,
   delegates: Schema.Boolean,
+  stream: Schema.Boolean,
 });
 
 const Dependency = Schema.Struct({ id: PluginId });

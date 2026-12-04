@@ -198,8 +198,8 @@ import * as SchemaGetter from "effect/SchemaGetter";`,
   {
     id: "expose defaults to eager",
     file: "packages/plugin-api/src/plugin.ts",
-    find: '    expose: spec.expose ?? "deferred",',
-    replace: '    expose: spec.expose ?? "eager",',
+    find: '(spec.expose ?? "deferred")',
+    replace: '(spec.expose ?? "eager")',
     catcher: { test: "packages/plugin-api/src/plugin.test.ts", title: "defaults an action" },
   },
   {
@@ -383,6 +383,23 @@ import * as SchemaGetter from "effect/SchemaGetter";`,
     catcher: {
       test: "packages/plugin-api/src/plugin.test.ts",
       title: "turns a plugin on by default",
+    },
+  },
+  {
+    id: "an action streams by default",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: "  const stream = spec.stream ?? false;",
+    replace: "  const stream = spec.stream ?? true;",
+    catcher: { test: "packages/plugin-api/src/plugin.test.ts", title: "not streaming" },
+  },
+  {
+    id: "a stream query keeps the expose it got",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: 'expose: stream ? "never" : (spec.expose ?? "deferred"),',
+    replace: 'expose: spec.expose ?? (stream ? "never" : "deferred"),',
+    catcher: {
+      test: "packages/plugin-api/src/plugin.test.ts",
+      title: "binds a stream query as a query that streams",
     },
   },
 ];

@@ -232,3 +232,28 @@ export const sessionExistsSession: Types.Equals<SessionExists["session"], Sessio
 export const parentNotFoundSession: Types.Equals<ParentNotFound["session"], SessionId> = true;
 export const parentNotFoundParent: Types.Equals<ParentNotFound["parent"], SessionId> = true;
 export const sessionNotFoundSession: Types.Equals<SessionNotFound["session"], SessionId> = true;
+
+const JobLines = Plugin.api("pico/job-lines", {
+  actions: {
+    lines: Action.query({
+      description: "One line per job of the session, numbered after `after`.",
+      stream: true,
+      session: true,
+      input: Schema.Struct({ after: Schema.Int }),
+      output: Schema.Struct({ seq: Schema.Int, text: Schema.String }),
+    }),
+  },
+});
+export const jobLines = Plugin.define(JobLines, {
+  requires: [Job],
+  setup: () =>
+    Effect.succeed({
+      lines: {
+        run: ({ after }, call) =>
+          Stream.fromEffect(Actions.call(Job.actions.list, {}, { session: call.session })).pipe(
+            Stream.flatMap((jobs) => Stream.fromIterable(jobs)),
+            Stream.map((job, at) => ({ seq: after + at + 1, text: `${job.id} ${job.title}` })),
+          ),
+      },
+    }),
+});

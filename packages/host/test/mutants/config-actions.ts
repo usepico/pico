@@ -1,4 +1,5 @@
 const set = "packages/host/src/config-set.test.ts";
+const written = "packages/host/src/config-file.test.ts";
 const writes = "writes settings the plugin's schema accepts";
 const rejects = "rejects settings the plugin's schema rejects";
 const stale = "returns a conflict for a revision older than the table";
@@ -56,56 +57,56 @@ export default [
     file,
     find: "(yield* fs.stat(target)).mode & 0o777",
     replace: "0o644",
-    catcher: { test: set, title: linked },
+    catcher: { test: written, title: linked },
   },
   {
     id: "the temporary file sits beside the symlink, which the rename replaces",
     file,
     find: "const target = before.exists ? yield* fs.realPath(file) : file;",
     replace: "const target = file;",
-    catcher: { test: set, title: linked },
+    catcher: { test: written, title: linked },
   },
   {
     id: "a new pico.toml is readable by others",
     file,
     find: "const newFileMode = 0o600;",
     replace: "const newFileMode = 0o644;",
-    catcher: { test: set, title: created },
+    catcher: { test: written, title: created },
   },
   {
     id: "a home without user/ gets no pico.toml",
     file,
     find: "yield* fs.makeDirectory(path.dirname(target), { recursive: true });",
     replace: "",
-    catcher: { test: set, title: created },
+    catcher: { test: written, title: created },
   },
   {
     id: "a missing pico.toml fails the write",
     file,
     find: 'Effect.catchIf(isNotFound, () => Effect.succeed({ exists: false, text: "", utf8: true }))',
     replace: "Effect.tap(() => Effect.void)",
-    catcher: { test: set, title: created },
+    catcher: { test: written, title: created },
   },
   {
     id: "a write replaces pico.toml even when it changed since the write read it",
     file,
     find: "now.text !== before.text ||",
     replace: "false ||",
-    catcher: { test: set, title: raced },
+    catcher: { test: written, title: raced },
   },
   {
     id: "a conflict after the read reports the revision the write read",
     file,
     find: "return conflict(revisionOf(now.toml.plugins.get(id)));",
     replace: "return conflict(revisionOf(current));",
-    catcher: { test: set, title: raced },
+    catcher: { test: written, title: raced },
   },
   {
     id: "a conflict leaves the temporary file behind",
     file,
     find: "return yield* Effect.as(removed, now);",
     replace: "return now;",
-    catcher: { test: set, title: raced },
+    catcher: { test: written, title: raced },
   },
   {
     id: "config_set writes over a newer table",
@@ -206,7 +207,7 @@ export default [
     file: "packages/host/src/table-edit.ts",
     find: "if (tableIn(before.success, id) === undefined) {",
     replace: "if (false) {",
-    catcher: { test: set, title: created },
+    catcher: { test: written, title: created },
   },
   {
     id: "a new table that does not read back is not handed to toml-patch",
@@ -234,14 +235,14 @@ export default [
     file,
     find: 'fs.open(temporary, { flag: "wx", mode })',
     replace: 'fs.open(temporary, { flag: "w", mode })',
-    catcher: { test: set, title: foreign },
+    catcher: { test: written, title: foreign },
   },
   {
     id: "every write names its temporary file the same",
     file,
     find: "(draw) => `${target}.${draw.toString(16)}.tmp`",
     replace: "() => `${target}.tmp`",
-    catcher: { test: set, title: foreign },
+    catcher: { test: written, title: foreign },
   },
   {
     id: "a write removes a temporary file it could not create",
@@ -249,21 +250,21 @@ export default [
     find: 'Effect.flatMap(fs.open(temporary, { flag: "wx", mode }), (handle) =>',
     replace:
       'Effect.flatMap(fs.open(temporary, { flag: "wx", mode }).pipe(Effect.onError(() => removed)), (handle) =>',
-    catcher: { test: set, title: foreign },
+    catcher: { test: written, title: foreign },
   },
   {
     id: "a write renames into the file pico.toml no longer links to",
     file,
     find: "now.text !== before.text ||\n            resolved !== target;",
     replace: "now.text !== before.text;",
-    catcher: { test: set, title: relinked },
+    catcher: { test: written, title: relinked },
   },
   {
     id: "a write replaces a pico.toml link to a missing file with a file",
     file,
     find: "if (!before.exists) yield* unlinked;",
     replace: "",
-    catcher: { test: set, title: dangling },
+    catcher: { test: written, title: dangling },
   },
   {
     id: "config_set leaves enabled among the settings to the plugin's schema",
@@ -334,7 +335,7 @@ export default [
     find: "const resolved = before.exists\n            ? yield* fs.realPath(file)\n            : (yield* vacant)\n              ? file\n              : undefined;\n          const now = yield* textNow;",
     replace:
       "const now = yield* textNow;\n          const resolved = before.exists\n            ? yield* fs.realPath(file)\n            : (yield* vacant)\n              ? file\n              : undefined;",
-    catcher: { test: set, title: resolving },
+    catcher: { test: written, title: resolving },
   },
   {
     id: "a changed multi-line string goes to toml-patch, which writes it on one line",
@@ -496,7 +497,7 @@ export default [
     file,
     find: ": (yield* vacant)\n              ? file\n              : undefined;",
     replace: ": file;",
-    catcher: { test: set, title: appeared },
+    catcher: { test: written, title: appeared },
   },
   {
     id: "the lines a write ends up changing are not counted toward the cap",

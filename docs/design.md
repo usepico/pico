@@ -1427,7 +1427,7 @@ sequenceDiagram
 - **`subscribe`**：只能订阅 stream query（第 11 节）。daemon 把它交给 core 的客户端入口 `Client.subscribe`（由 `@pico/host` 转出），所以调用方是 `Client`，不写进 transcript，不检查有没有提供给模型。
   - **推什么由 plugin 决定。** stream query 的 handler 返回一个 `Stream`，core 按 output schema 编码每一项再交给客户端。core 不重新执行 handler，不缓存，也不让两个订阅共享一次执行：每个订阅各跑一次 handler。
   - **两种流**，plugin-api 里没有字段区分它们，区别只在 handler 和 input 怎么写：
-    - **最新值**：第一项是当前值，之后每一项替换前一项，值没变就不推。比如 `plugins_watch` 先推 `plugins_list` 现在的输出，之后每次 `config_*` 或 `plugins_*` 写了 `pico.toml`，输出变了就推新的。同一个值既要给模型、又要实时给界面的，写成两个 action：一个 query 和一个 `<name>_watch` stream query，比如 `plugins_list` 和 `plugins_watch`。
+    - **最新值**：第一项是当前值，之后每一项替换前一项，值没变就不推。客户端慢的时候可能跳过中间的值，但它收到的最后一项总是当前值。比如 `plugins_watch` 先推 `plugins_list` 现在的输出，之后每次 `config_*` 或 `plugins_*` 写了 `pico.toml`，输出变了就推新的。同一个值既要给模型、又要实时给界面的，写成两个 action：一个 query 和一个 `<name>_watch` stream query，比如 `plugins_list` 和 `plugins_watch`。
     - **feed**：推 input 里 `after` 之后的项，之后来一项推一项。没有“已经追上”的标记：客户端先 `call` 一次拿到初始数据和最后的游标，再从这个游标订阅，和 Kubernetes 的 list 加 watch 一样。
   - **游标不归 core 管。** `after` 是 plugin 自己定义的 input 字段，core 不记任何游标。客户端记住收到的最后一个游标，断线或 daemon 重启后带着它重新订阅。
   - **检查和 `call` 一样**：名字不存在得到 `Invalid`，消息附上最多 3 个最接近的已注册名字；不是 stream query、缺 session、input 不合 schema（包括多余的字段）也都是 `Invalid`。`action.call` 的规则在 handler 开始前跑一次，用的 `CallFacts` 和 `call` 的相同，`by` 和 `root` 都是 `Client`；`Block` 得到 `Denied`；handler 拿到的是规则改写后再解码的 input。
@@ -1435,12 +1435,13 @@ sequenceDiagram
   - **结束**：
     - handler 的流结束，订阅就正常结束。客户端把它当作“plugin 推完了”，不重新订阅。比如你展开一个还在进行的折叠块，run 结束时，plugin 推出最终值，然后结束它的流。
     - 客户端中断这个流的 fiber 时，effect/rpc 发送 `Interrupt`；连接断开时，daemon 自己发现断开。两种情况下 daemon 都中断 handler，handler 的 finalizer 照常执行。客户端被冻住但连接没断时不会清理，所以 daemon 要有自己的空闲超时。
-    - 关机时，core 在关掉 plugin 之前给每个还开着的订阅发出中断。订阅以中断结束，不会正常结束，所以客户端知道要重新订阅。远程客户端通常先看到连接断开，结果一样。
+    - 关机时，core 在关掉 plugin 之前中断每个还开着的订阅的 handler，等它停下、finalizer 跑完，不管客户端这时在不在拉。不理会中断的 handler 让关机一直等，和第 13 节的调用一样。客户端正在等下一项的，马上得到中断；没在拉的，下次拉时得到中断。订阅以中断结束，不会正常结束，所以客户端知道要重新订阅。远程客户端通常先看到连接断开，结果一样。
+    - 关机开始以后才到的订阅不启动 handler，直接以中断结束。
     - 订阅没有超时。
   - **handler 里的调用**：订阅在它的流结束之前一直算一个调用。handler 用 `Actions.call` 发起的调用是它的子调用，订阅结束时跟着结束（第 11 节“调用链”）。
-  - **背压**：用 effect/rpc 默认的 ack。daemon 每发出一块（`Chunk`），要等客户端回 `Ack` 才拉 handler 的下一块。客户端把收到的项放进自己的缓冲（默认 16 项），放进去才回 `Ack`；缓冲满了就不回，daemon 就停住。所以慢客户端让 handler 停下来，项不会在 daemon 里堆积。effect/rpc 的 HTTP 协议不发 ack（`supportsAck: false`），所以背压要用 socket 或 websocket 协议，P2 用 websocket。
+  - **背压**：用 effect/rpc 默认的 ack。daemon 每发出一块（`Chunk`），要等客户端回 `Ack` 才拉 handler 的下一块。core 自己不提前拉：`Client.subscribe` 的消费者拉一次，core 才拉 handler 一次。客户端把收到的项放进自己的缓冲（默认 16 项），放进去才回 `Ack`；缓冲满了就不回，daemon 就停住。所以慢客户端让 handler 停下来，项不会在 daemon 里堆积。effect/rpc 的 HTTP 协议不发 ack（`supportsAck: false`），所以背压要用 socket 或 websocket 协议，P2 用 websocket。
   - **线上的形状**：`PicoRpcs` 里的 `Subscribe` 是 `stream: true` 的 RPC，payload 是 `{ action, input, session? }`，没有 `timeout`。多出的键和 `Call` 一样，让这次请求以缺陷结束，不调用任何 action。每一项是 JSON 值，错误是 plugin-api 的 `ActionFailed`。effect/rpc 用 `Chunk` 消息送项，用 `Exit` 送结束：正常结束、带 reason 的 `ActionFailed`、中断，或者缺陷。
-  - **只有客户端订阅**：plugin 没有 `Actions.subscribe`，模型和 `Delegate` 也不能订阅。stream query 不进 `context.actions`，`call` 它得到 `invalid`。
+  - **只有客户端订阅**：plugin 没有 `Actions.subscribe`，模型和 `Delegate` 也不能订阅。core 不把 stream query 放进 `context.actions`，`call` 它得到 `invalid`。hook 自己把 stream query 加进 `context.actions` 的，模型看到的是一个只会回答 `invalid` 的 action。
 - **daemon 重启**：连接断开。正在进行的 `call` 得到连接错误，结果未知。客户端不自动重试 command，只有离线待发队列按幂等键重发（第 18 节）；query 可以重试。客户端重连后重新订阅：最新值的流先推当前值，feed 从客户端记下的游标推起。
 - 契约在 `plugin-api`，编码在 `protocol`，daemon 负责传输。
 

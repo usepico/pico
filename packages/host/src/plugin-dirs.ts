@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
@@ -23,6 +24,24 @@ const required = ["package.json", "src/index.ts"];
 
 const skipped = (name: string) => name === "node_modules" || name.startsWith(".");
 
+const importDeadline = Duration.minutes(1);
+
+const at = (error: unknown) =>
+  Predicate.hasProperty(error, "position") &&
+  Predicate.hasProperty(error.position, "file") &&
+  Predicate.hasProperty(error.position, "line") &&
+  Predicate.hasProperty(error.position, "column")
+    ? ` at ${String(error.position.file)}:${String(error.position.line)}:${String(error.position.column)}`
+    : "";
+
+const described = (error: unknown) =>
+  `${error instanceof Error ? error.message : String(error)}${at(error)}`;
+
+const importFailure = (error: unknown) =>
+  error instanceof AggregateError
+    ? [described(error), ...Arr.map(error.errors, described)].join("\n  ")
+    : described(error);
+
 const moduleAt = (file: string): Effect.Effect<unknown, string> =>
   file.includes("?")
     ? Effect.fail(
@@ -30,9 +49,16 @@ const moduleAt = (file: string): Effect.Effect<unknown, string> =>
       )
     : Effect.tryPromise({
         try: (): Promise<unknown> => import(file),
-        catch: (error) =>
-          `its src/index.ts failed to import: ${error instanceof Error ? error.message : String(error)}`,
-      });
+        catch: (error) => `its src/index.ts failed to import: ${importFailure(error)}`,
+      }).pipe(
+        Effect.timeoutOrElse({
+          duration: importDeadline,
+          orElse: () =>
+            Effect.fail(
+              `its src/index.ts did not finish importing within ${Duration.format(importDeadline)}`,
+            ),
+        }),
+      );
 
 const loaded = (dir: string) =>
   Effect.gen(function* () {

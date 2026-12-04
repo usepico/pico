@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { bootFailure, booted, homeWith, roots, setUp } from "../test/boot.ts";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
+import { bootFailure, booted, builtin, homeWith, roots, setUp } from "../test/boot.ts";
+import { hangStarted } from "../test/hang.ts";
+
+const broken = (message: string) => ({ _tag: "Off", reason: { _tag: "Broken", message } });
 
 describe("Host.layer finding plugins", () => {
   it.effect(
@@ -78,6 +83,46 @@ describe("Host.layer finding plugins", () => {
           },
         ]);
         expect(setUp(report)).toStrictEqual(["test/fine set up", "test/quiet set up"]);
+      }),
+  );
+
+  it.effect(
+    "gives each import 1 minute, then turns its plugin off and starts the plugins after it",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { fine: builtin("fine") } });
+        const boot = yield* Effect.forkChild(booted(home, roots.stalled));
+        yield* Effect.promise(() => hangStarted.promise);
+        yield* TestClock.adjust("1 minute");
+        const report = yield* Fiber.join(boot);
+        expect(report.plugins).toStrictEqual([
+          {
+            dir: `${roots.stalled}/hang`,
+            status: broken("its src/index.ts did not finish importing within 1m"),
+          },
+          { dir: `${home}/user/plugins/fine`, id: "test/fine", status: { _tag: "On" } },
+        ]);
+        expect(setUp(report)).toStrictEqual(["test/fine set up"]);
+      }),
+  );
+
+  it.effect(
+    "turns off a plugin whose module does not parse, with each parser message and where it points",
+    () =>
+      Effect.gen(function* () {
+        const report = yield* booted(yield* homeWith(), roots.typos);
+        expect(report.plugins).toStrictEqual([
+          {
+            dir: `${roots.typos}/many`,
+            status: broken(
+              'its src/index.ts failed to import: Parse error\n  Expected identifier but found "{" at input.ts:1:17\n  Expected ":" but found "const" at input.ts:2:1\n  Unexpected = at input.ts:2:7',
+            ),
+          },
+          {
+            dir: `${roots.typos}/one`,
+            status: broken("its src/index.ts failed to import: Unexpected ; at input.ts:1:19"),
+          },
+        ]);
       }),
   );
 });

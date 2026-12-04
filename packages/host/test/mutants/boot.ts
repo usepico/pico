@@ -304,6 +304,27 @@ export default [
     catcher: { test: report, title: defaults },
   },
   {
+    id: "an import waits as long as its module takes",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "duration: importDeadline,",
+    replace: "duration: Duration.infinity,",
+    catcher: { test: dirs, title: "gives each import 1 minute" },
+  },
+  {
+    id: "an import failure leaves out where the parser points",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "${at(error)}",
+    replace: "",
+    catcher: { test: dirs, title: "turns off a plugin whose module does not parse" },
+  },
+  {
+    id: "an import failure keeps only the headline of a parse error that lists several",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "...Arr.map(error.errors, described)",
+    replace: "",
+    catcher: { test: dirs, title: "turns off a plugin whose module does not parse" },
+  },
+  {
     id: "an unusable plugin's id is not known",
     file: "packages/host/src/plugin-dirs.ts",
     find: 'found._tag === "Loaded" ? found.definition.api.id : found.id',

@@ -1211,7 +1211,7 @@ declare const Sessions: {
 - 监听别的 plugin 定义的 hook，只需要 import 它的 `/api`，不算依赖。对方被关掉，这个 hook 就不再触发。
 - 调用时仍然用 schema 校验 input 和 output。
 - 启用哪些 plugin，在启动时一次算出来。一个 daemon 进程里这组 plugin 不变。
-  - host 先算三种关掉的原因：`pico.toml` 里这个 plugin 的表写了 `enabled = false`（`Disabled`）；设置不合它的 settings schema（`BadSettings`）；目录里没有能用的 plugin（`Broken`），比如模块 import 失败，或者默认导出不是 `Plugin.define(...)` 的值。被 host 关掉的 plugin 不交给 core。
+  - host 先算三种关掉的原因：`pico.toml` 里这个 plugin 的表写了 `enabled = false`（`Disabled`）；设置不合它的 settings schema（`BadSettings`）；目录里没有能用的 plugin（`Broken`），比如模块 import 失败，import 超过 1 分钟没完成，或者默认导出不是 `Plugin.define(...)` 的值。被 host 关掉的 plugin 不交给 core。
   - core 再算另外三种：`requires` 里的 plugin 没开（`Requires`），setup 失败（`SetupFailed`），setup 超过 1 分钟（`SetupTimedOut`）。
   - host 把两边合成一张表：找到的每个 plugin 目录一行，带目录、id（`Broken` 的目录可能读不出 id）和状态。关着的 plugin 恰好带一个原因。一个 plugin 同时有几个 host 的原因时，`Broken` 优先，其次 `Disabled`，最后 `BadSettings`。
   - 关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
@@ -1433,7 +1433,7 @@ declare const Transcript: {
 - 一个 plugin 一个目录：`src/index.ts`、只放数据的 `src/api.ts`、`AGENTS.md`，测试放在代码旁边。
 - plugin 的术语和规则写在它自己的 `AGENTS.md` 里。
 - host 在两个地方找 plugin：内置目录（daemon 传进来）和 `<home>/user/plugins/`。这两个地方的每个子目录都是一个 plugin 目录，按名字排序；文件、`node_modules` 和名字以点开头的跳过。
-- plugin 目录里要有 `package.json` 和 `src/index.ts`，`src/index.ts` 默认导出 `Plugin.define(...)` 的值。host 启动时 import 每个 plugin 目录的 `src/index.ts`，关着的也 import。缺文件、import 失败、默认导出不是 `Plugin.define(...)` 的值的目录不让启动失败，它在状态表里关着，原因是 `Broken`，带着出错的原因（第 14 节）。
+- plugin 目录里要有 `package.json` 和 `src/index.ts`，`src/index.ts` 默认导出 `Plugin.define(...)` 的值。host 启动时一个一个 import 每个 plugin 目录的 `src/index.ts`，关着的也 import。缺文件、import 失败、import 超过 1 分钟没完成、默认导出不是 `Plugin.define(...)` 的值的目录不让启动失败，它在状态表里关着，原因是 `Broken`，带着出错的原因（第 14 节）；语法错误列出每一处的文件、行和列。import 超时后 host 不再等它，接着 import 下一个目录；那个模块停不下来，会在后台继续跑。
 
 ## 21. 测试
 

@@ -1291,7 +1291,7 @@ flowchart TD
 - **host 自己的两个 plugin**：host 用 `Plugin.api` 和 `Plugin.define` 定义 `pico/config` 和 `pico/plugins`，和找到的 plugin 一起交给 core。它们的 handler 用到只有 host 才有的东西：`pico.toml` 的路径、启动时读到的 config、找到的每个 plugin 的定义和 settings schema（关着的也有）、启动时的状态表。
   - `pico/config`：`config_get`（query）、`config_set`（command）。
   - `pico/plugins`：`plugins_list`、`plugins_hooks`（query），`plugins_enable`、`plugins_disable`（command）。
-  - 永远开着，没有设置。它们的表里写 `enabled = false` 会被忽略；表里除了 `enabled = true` 还有别的内容（包括 `enabled = false`，或者不是表），启动时给一条 `IgnoredTable` 警告，忽略这张表。
+  - 永远开着，没有设置。它们的表里写 `enabled = false` 会被忽略；表里除了 `enabled = true` 还有别的内容（包括 `enabled = false`，或者不是表），启动时给一条 `IgnoredTable` 警告，忽略这张表。core 没能启动其中一个时（比如它的 setup 失败），启动失败，报 `HostPluginOff`，带这个 plugin 的 id 和 core 给的原因。以后的 `pico/pico` 经 `requires` 依赖它们，所以它们开着是启动成功的一部分。
   - 所有 action 都声明 `expose: "never"`，不进 `context.actions`，模型看不到。设置页和 cli 经 RPC 按名字调用；模型只能经过以后的 `pico/pico` plugin 调用。`@pico/host` 导出两个 api 值 `Config` 和 `Plugins`，调用它们的 plugin 把它们写进 `requires`，用 `Actions.call` 带类型调用。
   - 它们的 id 和 `<name>`（`config`、`plugins`）参加启动时同一个 id 和同一个 `<name>` 的检查。找到的 plugin 的 id 是 `pico/config`，或者它要启动、`<name>` 是 `config`（比如 `acme/config`），启动失败，报出 host 和那个目录。
   - 它们没有目录。状态表里每一行带来源：`Host` 是 host 自己的 plugin，带 id；`Directory` 是找到的 plugin 目录，带目录，可能带 id。
@@ -1332,11 +1332,14 @@ flowchart TD
   - `config_get` 对 host 找到的每个 id 都能用，包括 host 自己的 plugin 和目录没能用、但读出了 id 的 plugin。找不到这个 id 时失败。
 
 - **`config_set` 先校验再写。** 所以走这条路写不进坏的设置。
-  - `settings` 是这个 plugin 的整个设置对象，TOML 的形状，不含 `enabled`。host 用 plugin 的 settings schema 解码它，和启动时同一种解码，多余的字段拒收；不通过就失败，消息指出字段。TOML 装不下的值（比如 `null`）在解码 input 时就被拒绝。通过后原样写进文件，不重新编码，所以默认值不会写进去。`config_get` 写成文字的值原样送回来时，文件里的原值不变。
+  - `settings` 是这个 plugin 的整个设置对象，TOML 的形状。里面有 `enabled` 时，不管 schema 收不收，都拒绝，消息指向 `plugins_enable` 和 `plugins_disable`。host 用 plugin 的 settings schema 解码它，解码的正好是启动时解码的那部分（表里去掉 `enabled`），多余的字段拒收；不通过就失败，消息指出字段。TOML 装不下的值（比如 `null`）在解码 input 时就被拒绝。通过后原样写进文件，不重新编码，所以默认值不会写进去。`config_get` 写成文字的值原样送回来时，文件里的原值不变。
   - 表里的 `enabled` 保持文件里的样子。
   - `revision` 必须带，来自 `config_get`。它是这张表解析后的值的散列，只看这一张表，所以写不同 plugin 的两个调用都能写进去。它和这张表现在的 revision 不同时，返回 `Conflict`，文件不动。冲突是 output 的一种结果，不是失败，因为调用方要拿到现在的 revision。
-  - 在文件当前的内容上改，只动这张表，保留注释和手改的内容；新的表接在文件末尾，写成一个 `[plugins."<id>"]` 段。改完先用 effect 的 TOML 解析器读回来，读回来不等于“原文件只把这张表换成新值”，就不写，调用失败。
-  - 原子替换：临时文件写在目标文件旁边，权限和目标文件相同，fsync 以后再改名。`pico.toml` 是符号链接时，目标是它指向的文件，链接保持不变。没有 `pico.toml` 时，建好 `user/` 和权限为 0600 的文件。
+  - 在文件当前的内容上改，只动这张表；新的表接在文件末尾，写成一个 `[plugins."<id>"]` 段。
+    - 这次写没改的行，每个字节都不变，行尾注释前的空格也不变。改的行只有这张表里值变了的键。
+    - 旧文件里只有注释的每一行都留下。删掉一个键时，只删它自己那一行（连同行尾注释），它上面的注释留在原处。多行字符串里以 `#` 开头的行是字符串的内容，不是注释，跟着值走。
+    - 改完先用 effect 的 TOML 解析器读回来。读回来不等于“原文件只把这张表换成新值”，或者旧文件的某行注释不见了，就不写，调用失败。要改的行超过 1000 行时也不写，调用失败。
+  - 原子替换：临时文件写在目标文件旁边，名字带随机数，只在这个路径不存在时新建（独占创建），所以不会经过已有的文件或符号链接写到别处。权限和目标文件相同，fsync 以后再改名。失败或冲突时只删这次调用自己建的临时文件。`pico.toml` 是符号链接时，目标是它指向的文件，链接保持不变；改名前再解析一次链接，指向的文件变了就返回 `Conflict`，两个文件都不动。链接指向的文件不存在时，写失败，链接不动。没有 `pico.toml` 时，建好 `user/` 和权限为 0600 的文件。
   - host 一次只执行一个写，`config_set`、`plugins_enable` 和 `plugins_disable` 共用。改名之前再读一次文件，和这次调用读到的不同，就返回 `Conflict`，删掉临时文件，文件保持另一个写入者写的内容。手改恰好落在这次比较和改名之间时会被覆盖；这个窗口很短，接受它。
   - 失败的情况：找不到这个 id；目录没能用的 plugin（host 拿不到它的 settings schema）；host 自己的 plugin；文件现在解析不了（报出行和列，文件不动）。
   - host 只 import plugin 的模块来拿 settings schema，不跑 setup，所以关着的 plugin 也能校验。

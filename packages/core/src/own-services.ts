@@ -22,12 +22,9 @@ const withoutPluginServices = Context.omit(
   Transcript,
 );
 
-const ownContext =
-  <R>(own: Context.Context<R>) =>
-  (ambient: Context.Context<never>): Context.Context<R> =>
-    Context.merge(withoutPluginServices(ambient), own);
-
 export const withOwnServices =
   <R>(own: Context.Context<R>) =>
   <A, E>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E> =>
-    Effect.updateContext(effect, ownContext(own));
+    Effect.updateContext(effect, (ambient: Context.Context<never>) =>
+      Context.merge(withoutPluginServices(ambient), own),
+    );

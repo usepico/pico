@@ -13,6 +13,7 @@ export const roots = {
   builtin: `${fixtures}/builtin`,
   twins: `${fixtures}/twins`,
   namesakes: `${fixtures}/namesakes`,
+  misfits: `${fixtures}/misfits`,
 };
 
 export const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);

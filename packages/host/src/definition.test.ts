@@ -1,0 +1,41 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { booted, homeWith, roots } from "../test/boot.ts";
+
+const misfit = (name: string) => `${roots.misfits}/${name}`;
+const broken = (message: string) => ({ _tag: "Off", reason: { _tag: "Broken", message } });
+const reservesEnabled =
+  "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off";
+
+describe("Host.layer", () => {
+  it.effect(
+    "turns off each plugin whose default export core cannot use, with the reason, and starts the rest",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({
+          toml: '[plugins."test/sound"]\nmode = "nested"\nfeature = { enabled = true }\n',
+        });
+        const report = yield* booted(home, roots.misfits);
+        expect(report.plugins).toStrictEqual([
+          { dir: misfit("either"), id: "test/either", status: broken(reservesEnabled) },
+          {
+            dir: misfit("forged"),
+            status: broken(
+              'its default export is not a Plugin.define(...) value: Missing key\n  at ["api"]["actions"]["show"]["plugin"]',
+            ),
+          },
+          { dir: misfit("lazy"), id: "test/lazy", status: broken(reservesEnabled) },
+          { dir: misfit("sound"), id: "test/sound", status: { _tag: "On" } },
+          {
+            dir: misfit("trap"),
+            status: broken(
+              "its default export threw while the host read it: the trap fixture's setup getter throws",
+            ),
+          },
+        ]);
+        expect(report.setups).toStrictEqual([
+          ["test/sound set up", { settings: { mode: "nested", feature: { enabled: true } } }],
+        ]);
+      }),
+  );
+});

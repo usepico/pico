@@ -164,9 +164,9 @@ export default [
   },
   {
     id: "a plugin whose data directory cannot be made still sets up",
-    file: "packages/core/src/load.ts",
-    find: "      if (Exit.isFailure(ownData)) {\n",
-    replace: "      if (false) {\n",
+    file: "packages/core/src/plugin-data.ts",
+    find: "    yield* fs.makeDirectory(dir, { recursive: true });\n",
+    replace: "    yield* Effect.ignore(fs.makeDirectory(dir, { recursive: true }));\n",
     catcher: { test: load, title: "when its data directory cannot be made" },
   },
 ];

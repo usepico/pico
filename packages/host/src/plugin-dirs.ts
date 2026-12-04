@@ -4,7 +4,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
-import * as Result from "effect/Result";
 import type { PluginId } from "@pico/plugin-api";
 import { type Definition, definitionIn } from "./definition.ts";
 
@@ -28,7 +27,9 @@ const moduleAt = (file: string) =>
   Effect.tryPromise({
     try: (): Promise<unknown> => import(file),
     catch: (error) =>
-      `its src/index.ts failed to import: ${error instanceof Error ? error.message : String(error)}`,
+      file.includes("?")
+        ? "its src/index.ts failed to import: Bun cannot import a module whose path contains ?"
+        : `its src/index.ts failed to import: ${error instanceof Error ? error.message : String(error)}`,
   });
 
 const loaded = (dir: string) =>
@@ -39,7 +40,7 @@ const loaded = (dir: string) =>
       if (!(yield* fs.exists(path.join(dir, file)))) return yield* Effect.fail(`it has no ${file}`);
     const module = yield* moduleAt(path.join(dir, "src", "index.ts"));
     const exported = Predicate.hasProperty(module, "default") ? module.default : undefined;
-    return Result.match(definitionIn(exported), {
+    return yield* Effect.match(definitionIn(exported), {
       onSuccess: (definition): Found => ({ _tag: "Loaded", dir, definition }),
       onFailure: (unusable): Found => ({ _tag: "Broken", dir, ...unusable }),
     });

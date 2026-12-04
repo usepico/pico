@@ -1267,7 +1267,7 @@ flowchart TD
   ```
 
   - 找到的 plugin 都默认开着，内置的和 `<home>/user/plugins/` 里的一样，除非它的表写了 `enabled = false`。没有表的 plugin 用设置的默认值。
-  - `enabled` 是保留的键。host 先读它，再把它去掉，用剩下的键解码设置，多余的字段拒收。`enabled` 不是 `true` 或 `false` 时，按设置不合 schema 关掉这个 plugin。plugin 的 settings schema 不能声明叫 `enabled` 的字段，声明了的按 `Broken` 关掉。
+  - `enabled` 是保留的键。host 先读它，再把它去掉，用剩下的键解码设置，多余的字段拒收。`enabled` 不是 `true` 或 `false` 时，按设置不合 schema 关掉这个 plugin。plugin 的 settings schema 不能声明叫 `enabled` 的顶层字段（union 里任何一支声明了也算），声明了的按 `Broken` 关掉。
   - 没有 settings schema 的 plugin，表里除了 `enabled` 不能有别的键。
   - `[plugins."<id>"]` 不是表（比如 `"pico/web" = false`）：按设置不合 schema 关掉这个 plugin。整个 `plugins` 不是表：和解析不了一样，启动失败。
   - 没有哪个 plugin 有这个 id 的表：忽略，启动时给出一条警告。host 启动时只读 `plugins`，其他顶层的键不检查。
@@ -1295,7 +1295,7 @@ flowchart TD
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
 - **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
 - **某个 plugin 的 setup 失败，或者超过 1 分钟**：core 只关掉这个 plugin，依赖它的 plugin 跟着关。`requires` 里的 plugin 没有加载时，也这样关掉这个 plugin 和依赖它的 plugin。原因同样显示在 `pico daemon status` 和 UI 里。
-- **整组 plugin 有冲突时启动失败**，报出涉及的每个 plugin：同一个 id 出现在两个目录里（两个找 plugin 的地方各一个，或者同一个地方两个）；两个要启动的 plugin 的 `<name>` 相同（第 20 节）。
+- **整组 plugin 有冲突时启动失败**，报出涉及的每个 plugin：同一个 id 出现在两个目录里（两个找 plugin 的地方各一个，或者同一个地方两个）；两个 host 交给 core 的 plugin（没被 host 关掉的，见第 14 节）`<name>` 相同（第 20 节）。这一步在 core 算 `Requires` 之前，所以 core 之后会关掉的 plugin 也算在内。要留下哪一个，就在另一个的表里写 `enabled = false`。
 - **整个 `pico.toml` 解析不了**：daemon 以 config 错误码退出，supervisor 不重试，`pico daemon status` 显示出错的行和列。
 
 ## 16. RPC
@@ -1417,7 +1417,7 @@ declare const Transcript: {
 
 ## 20. 命名
 
-- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录、失效 key 和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个要启动的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的目录。
+- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录、失效 key 和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个 host 交给 core 的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的目录（第 15 节）。
 - **action**：`<name>_<verb>`，两部分都是 kebab，比如 `job_list`、`automation_log-entries`。模型 provider 不允许名字里有点。`read`、`write`、`edit`、`bash` 保留原名，不做特殊检查。
 - **hook 和 event**：core 的是 `<阶段>.<动作>`，hook 有 `context.init`、`context.entry`、`action.call`，event 有 `model.delta`。plugin 的是 `<name>.<hook>`，比如 `compaction.summary-prompt`。不带版本后缀，不兼容的修改换一个新名字。
 - **entry kind**：只有 core 的 6 种，用 kebab：`input`、`run-start`、`model-result`、`action-result`、`resume`、`run-end`。plugin 不定义 entry kind。

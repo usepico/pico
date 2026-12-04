@@ -52,4 +52,24 @@ describe("Host.layer finding plugins", () => {
       expect(error._tag).toBe("PlatformError");
     }),
   );
+
+  it.effect(
+    "turns off a plugin whose path has a ?, which Bun cannot import from, and says so",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { "hello?world": `${roots.namesakes}/first` } });
+        const report = yield* booted(home);
+        expect(report.plugins.at(-1)).toStrictEqual({
+          dir: `${home}/user/plugins/hello?world`,
+          status: {
+            _tag: "Off",
+            reason: {
+              _tag: "Broken",
+              message:
+                "its src/index.ts failed to import: Bun cannot import a module whose path contains ?",
+            },
+          },
+        });
+      }),
+  );
 });

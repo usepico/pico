@@ -2,6 +2,7 @@ const report = "packages/host/src/boot-report.test.ts";
 const toml = "packages/host/src/pico-toml.test.ts";
 const dirs = "packages/host/src/plugin-dirs.test.ts";
 const conflict = "packages/host/src/plugin-conflict.test.ts";
+const misfits = "packages/host/src/definition.test.ts";
 const defaults = "boots a home without pico.toml or state";
 const disabled = "never sets up a plugin whose table in pico.toml says enabled = false";
 const bad = "turns a plugin off with a message naming the field its settings get wrong";
@@ -11,6 +12,7 @@ const unknown = "warns about each table in pico.toml that no plugin has";
 const skips = "reads each directory in <home>/user/plugins after the built-in root";
 const sameId = "fails the boot naming every directory that defines the same plugin id";
 const sameName = "fails the boot naming the plugins that would start with one name";
+const unusable = "turns off each plugin whose default export core cannot use";
 
 export default [
   {
@@ -311,23 +313,58 @@ export default [
   {
     id: "any default export counts as a definition",
     file: "packages/host/src/definition.ts",
-    find: "  if (!isDefinition(exported)) {\n",
-    replace: "  if (false) {\n",
+    find: "Schema.decodeUnknownEffect(Shape)(exported)",
+    replace: "Effect.succeed(exported as Definition)",
     catcher: { test: report, title: defaults },
   },
   {
     id: "a definition that is not one names no problem",
     file: "packages/host/src/definition.ts",
-    find: "onFailure: (error) => `: ${error.message}`",
-    replace: 'onFailure: () => ""',
+    find: "value: ${error.message}`",
+    replace: "value`",
     catcher: { test: report, title: defaults },
   },
   {
     id: "settings may declare enabled",
     file: "packages/host/src/definition.ts",
-    find: "if (exported.settings !== undefined && declaresEnabled(exported.settings))",
+    find: "if (settings !== undefined && declaresEnabled(SchemaAST.toEncoded(settings.ast)))",
     replace: "if (false)",
     catcher: { test: report, title: defaults },
+  },
+  {
+    id: "an action needs only a name",
+    file: "packages/host/src/definition.ts",
+    find: "actions: Schema.Record(Schema.String, Action)",
+    replace: "actions: Schema.Record(Schema.String, Schema.Struct({ name: ActionName }))",
+    catcher: { test: misfits, title: unusable },
+  },
+  {
+    id: "a union's members may declare enabled",
+    file: "packages/host/src/definition.ts",
+    find: "  if (SchemaAST.isUnion(encoded)) return encoded.types.some(declaresEnabled);\n",
+    replace: "",
+    catcher: { test: misfits, title: unusable },
+  },
+  {
+    id: "a suspended schema may declare enabled",
+    file: "packages/host/src/definition.ts",
+    find: "  if (SchemaAST.isSuspend(encoded)) return declaresEnabled(encoded.thunk());\n",
+    replace: "",
+    catcher: { test: misfits, title: unusable },
+  },
+  {
+    id: "a default export that throws while the host reads it fails the boot",
+    file: "packages/host/src/definition.ts",
+    find: "Effect.catchDefect((defect) =>\n      Effect.fail(",
+    replace: "Effect.catchDefect((defect) =>\n      Effect.die(",
+    catcher: { test: misfits, title: unusable },
+  },
+  {
+    id: "a path with a ? reads as any failed import",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: 'file.includes("?")',
+    replace: "false",
+    catcher: { test: dirs, title: "turns off a plugin whose path has a ?" },
   },
   {
     id: "one id in two directories names one of them",

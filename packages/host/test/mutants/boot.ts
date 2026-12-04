@@ -3,6 +3,7 @@ const toml = "packages/host/src/pico-toml.test.ts";
 const dirs = "packages/host/src/plugin-dirs.test.ts";
 const conflict = "packages/host/src/plugin-conflict.test.ts";
 const misfits = "packages/host/src/definition.test.ts";
+const thrown = "packages/host/src/thrown.test.ts";
 const defaults = "boots a home without pico.toml or state";
 const disabled = "never sets up a plugin whose table in pico.toml says enabled = false";
 const bad = "turns a plugin off with a message naming the field its settings get wrong";
@@ -13,6 +14,7 @@ const skips = "reads each directory in <home>/user/plugins after the built-in ro
 const sameId = "fails the boot naming every directory that defines the same plugin id";
 const sameName = "fails the boot naming the plugins that would start with one name";
 const unusable = "turns off each plugin whose default export core cannot use";
+const textless = "turns off a plugin that throws a value with no text form";
 
 export default [
   {
@@ -299,8 +301,8 @@ export default [
   {
     id: "an import failure loses its cause",
     file: "packages/host/src/plugin-dirs.ts",
-    find: "${error instanceof Error ? error.message : String(error)}",
-    replace: "",
+    find: "`${messageOf(error)}${at(error)}`",
+    replace: "`${at(error)}`",
     catcher: { test: report, title: defaults },
   },
   {
@@ -414,6 +416,27 @@ export default [
     find: "Effect.catchCause(() => Effect.succeed({}))",
     replace: "Effect.catch(() => Effect.succeed({}))",
     catcher: { test: misfits, title: unusable },
+  },
+  {
+    id: "a thrown value that cannot become text crashes the boot",
+    file: "packages/host/src/thrown.ts",
+    find: "  try {\n    return describe(thrown);\n  } catch {\n    return unreadable;\n  }\n",
+    replace: "  return describe(thrown);\n",
+    catcher: { test: thrown, title: textless },
+  },
+  {
+    id: "a default export's defect becomes text without a fallback",
+    file: "packages/host/src/definition.ts",
+    find: "${textOf(defect)}",
+    replace: "${String(defect)}",
+    catcher: { test: thrown, title: textless },
+  },
+  {
+    id: "an import failure becomes text without a fallback",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "${textOf(error, importFailure)}",
+    replace: "${importFailure(error)}",
+    catcher: { test: thrown, title: textless },
   },
   {
     id: "one id in two directories names one of them",

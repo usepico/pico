@@ -16,6 +16,7 @@ export const roots = {
   misfits: `${fixtures}/misfits`,
   stalled: `${fixtures}/stalled`,
   typos: `${fixtures}/typos`,
+  faceless: `${fixtures}/faceless`,
 };
 
 export const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);

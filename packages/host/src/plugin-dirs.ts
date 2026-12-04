@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import type { PluginId } from "@pico/plugin-api";
 import { type Definition, definitionIn } from "./definition.ts";
+import { messageOf, textOf } from "./thrown.ts";
 
 export type Found =
   | { readonly _tag: "Loaded"; readonly dir: string; readonly definition: Definition }
@@ -34,8 +35,7 @@ const at = (error: unknown) =>
     ? ` at ${String(error.position.file)}:${String(error.position.line)}:${String(error.position.column)}`
     : "";
 
-const described = (error: unknown) =>
-  `${error instanceof Error ? error.message : String(error)}${at(error)}`;
+const described = (error: unknown) => `${messageOf(error)}${at(error)}`;
 
 const importFailure = (error: unknown) =>
   error instanceof AggregateError
@@ -49,7 +49,7 @@ const moduleAt = (file: string): Effect.Effect<unknown, string> =>
       )
     : Effect.tryPromise({
         try: (): Promise<unknown> => import(file),
-        catch: (error) => `its src/index.ts failed to import: ${importFailure(error)}`,
+        catch: (error) => `its src/index.ts failed to import: ${textOf(error, importFailure)}`,
       }).pipe(
         Effect.timeoutOrElse({
           duration: importDeadline,

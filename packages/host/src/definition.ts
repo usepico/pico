@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
 import type * as Core from "@pico/core";
 import { ActionName, type AnyAction, PluginId } from "@pico/plugin-api";
+import { textOf } from "./thrown.ts";
 
 export interface Definition extends Core.Definition {
   readonly settings: Schema.Codec<unknown, unknown> | undefined;
@@ -83,9 +84,7 @@ const checked = (exported: unknown): Effect.Effect<Definition, string> =>
     return definition;
   }).pipe(
     Effect.catchDefect((defect) =>
-      Effect.fail(
-        `its default export threw while the host read it: ${defect instanceof Error ? defect.message : String(defect)}`,
-      ),
+      Effect.fail(`its default export threw while the host read it: ${textOf(defect)}`),
     ),
   );
 

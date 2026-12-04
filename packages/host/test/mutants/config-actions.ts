@@ -433,13 +433,6 @@ export default [
     catcher: { test: text, title: ending },
   },
   {
-    id: "each part between two table headers gets the whole change budget",
-    file: "packages/host/src/line-diff.ts",
-    find: "if (pair[0] === undefined || pair[1] === undefined) left--;",
-    replace: "",
-    catcher: { test: set, title: bounded },
-  },
-  {
     id: "a literal string takes a value it cannot hold",
     file: string,
     find: "if (opener === \"'''\" && literal)",

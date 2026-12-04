@@ -94,16 +94,12 @@ export const aligned = (
   fixed: ReadonlyArray<readonly [before: number, after: number]>,
 ): ReadonlyArray<Pair> | undefined => {
   const pairs: Pair[] = [];
-  let left = mostChanges;
   let x = 0;
   let y = 0;
   for (const [before, after] of [...fixed, [a.length, b.length] as const]) {
-    const gap = between(a.slice(x, before), b.slice(y, after), left);
+    const gap = between(a.slice(x, before), b.slice(y, after), mostChanges);
     if (gap === undefined) return undefined;
-    for (const pair of gap) {
-      if (pair[0] === undefined || pair[1] === undefined) left--;
-      pairs.push(shifted(pair, x, y));
-    }
+    for (const pair of gap) pairs.push(shifted(pair, x, y));
     if (before < a.length) pairs.push([before, after]);
     x = before + 1;
     y = after + 1;

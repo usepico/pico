@@ -37,7 +37,7 @@ export const removeAt = (path: string) => onDisk((fs) => fs.remove(path));
 type Created = (path: string) => Effect.Effect<void, PlatformError.PlatformError>;
 
 export const interloper = () => {
-  let armed: { readonly file: string; readonly text: string } | undefined;
+  let armed: { readonly file: string; readonly text: string | Uint8Array } | undefined;
   let resolving: { readonly file: string; readonly text: string } | undefined;
   let creating:
     | {
@@ -67,7 +67,9 @@ export const interloper = () => {
             const next = armed;
             if (next === undefined || next.file !== path) return Effect.void;
             armed = undefined;
-            return real.writeFileString(path, next.text);
+            return typeof next.text === "string"
+              ? real.writeFileString(path, next.text)
+              : real.writeFile(path, next.text);
           }),
         realPath: (path) =>
           Effect.tap(real.realPath(path), () => {
@@ -86,7 +88,7 @@ export const interloper = () => {
       }),
     ),
   ).pipe(Layer.provide(BunFileSystem.layer));
-  const afterNextRead = (file: string, text: string) =>
+  const afterNextRead = (file: string, text: string | Uint8Array) =>
     Effect.sync(() => {
       armed = { file, text };
     });

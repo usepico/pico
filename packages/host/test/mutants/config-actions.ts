@@ -37,6 +37,8 @@ const resolving = "returns a conflict for a hand edit made while the write resol
 const appeared = "returns a conflict and keeps the link when a link to a missing file appears";
 const counted = "count every line a write changes toward the 1000-line cap";
 const spelled = "keep how each unchanged line of a changed multi-line string spells its escapes";
+const garbled =
+  "return a conflict when another writer puts bytes that are not UTF-8 into pico.toml";
 const string = "packages/host/src/multiline-string.ts";
 const file = "packages/host/src/config-file.ts";
 const plugin = "packages/host/src/config-plugin.ts";
@@ -252,8 +254,8 @@ export default [
   {
     id: "a write renames into the file pico.toml no longer links to",
     file,
-    find: "now.text !== before.text || resolved !== target",
-    replace: "now.text !== before.text",
+    find: "now.text !== before.text ||\n            resolved !== target;",
+    replace: "now.text !== before.text;",
     catcher: { test: set, title: relinked },
   },
   {
@@ -509,5 +511,12 @@ export default [
     find: "if (Result.isSuccess(added) || added.failure !== unreadable) return added;",
     replace: "if (Result.isSuccess(added)) return added;",
     catcher: { test: text, title: counted },
+  },
+  {
+    id: "bytes that are not UTF-8 read the same as the text they replace",
+    file,
+    find: "!now.utf8 ||",
+    replace: "",
+    catcher: { test: text, title: garbled },
   },
 ];

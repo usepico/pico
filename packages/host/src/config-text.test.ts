@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { type ActionFailed, Actions, PluginId } from "@pico/plugin-api";
 import * as Host from "@pico/host";
 import { homeWith, roots } from "../test/boot.ts";
-import { bytesAt, textAt, writeAt, writeBytesAt } from "../test/files.ts";
+import { bytesAt, interloper, textAt, writeAt, writeBytesAt } from "../test/files.ts";
 import { hosted, probe } from "../test/hosted.ts";
 
 const fine = PluginId.make("test/fine");
@@ -350,6 +350,27 @@ prompt = "short"
       );
       expect([...(yield* bytesAt(file))]).toStrictEqual([...latin1]);
     }),
+  );
+
+  it.effect(
+    "return a conflict when another writer puts bytes that are not UTF-8 into pico.toml before the rename, and keep their bytes",
+    () =>
+      Effect.gen(function* () {
+        const [head, tail] = ['[plugins."test/fine"]\nlimit = 3 # lost: ', "\n"];
+        const home = yield* homeWith({ toml: `${head}\uFFFD${tail}`, user: { probe } });
+        const file = `${home}/user/pico.toml`;
+        const encoder = new TextEncoder();
+        const theirs = Uint8Array.from([...encoder.encode(head), 0xff, ...encoder.encode(tail)]);
+        const other = interloper();
+        const host = yield* hosted(home, { fileSystem: other.layer });
+        const { revision } = yield* host.call(get(fine));
+        yield* other.afterNextRead(file, theirs);
+        const result = yield* host.call(
+          Actions.call(Host.Config.actions.set, { plugin: fine, settings: { limit: 4 }, revision }),
+        );
+        expect(result).toStrictEqual({ _tag: "Conflict", revision });
+        expect([...(yield* bytesAt(file))]).toStrictEqual([...theirs]);
+      }),
   );
 
   it.effect(

@@ -110,7 +110,10 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
               : undefined;
           const now = yield* textNow;
           const changed =
-            now.exists !== before.exists || now.text !== before.text || resolved !== target;
+            now.exists !== before.exists ||
+            !now.utf8 ||
+            now.text !== before.text ||
+            resolved !== target;
           if (changed) return yield* Effect.as(removed, now);
           yield* fs.rename(temporary, target);
           return undefined;

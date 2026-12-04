@@ -1,5 +1,8 @@
 const delivery = "packages/core/src/transcript-tail.test.ts";
 const commits = "packages/core/src/tail-commits.test.ts";
+const whileOpen = `      Effect.flatMap(FiberSet.run(reads, effect), (read) =>
+        Effect.onInterrupt(Fiber.join(read), () => Fiber.interrupt(read)),
+      ),`;
 
 export default [
   {
@@ -31,7 +34,18 @@ export default [
     file: "packages/core/src/transcript.ts",
     find: "if (entries.length === 0) yield* Queue.take(wakeUp);",
     replace: "yield* Queue.take(wakeUp);",
-    catcher: { test: delivery, title: "gives a reader that pulled nothing while 250 rows" },
+    catcher: { test: delivery, title: "gives a tail that read every row and then paused" },
+  },
+  {
+    id: "a tail reads ahead of a paused reader into a buffer",
+    file: "packages/core/src/transcript.ts",
+    find: `          return [entries, Option.some(entries.at(-1)?.seq ?? last)] as const;
+        }),
+      );`,
+    replace: `          return [entries, Option.some(entries.at(-1)?.seq ?? last)] as const;
+        }),
+      ).pipe(Stream.buffer({ capacity: "unbounded" }));`,
+    catcher: { test: delivery, title: "holds none of them while paused" },
   },
   {
     id: "a tail reads every page from where it started",
@@ -113,9 +127,24 @@ export default [
   {
     id: "a tail reads pico.db after shutdown",
     file: "packages/core/src/wake-ups.ts",
-    find: "Effect.suspend(() => (closed ? Effect.interrupt : effect))",
-    replace: "effect",
+    find: whileOpen,
+    replace: "      effect,",
     catcher: { test: commits, title: "busy when core shuts down" },
+  },
+  {
+    id: "shutdown lets a read that waits for the connection run on the closed pico.db",
+    file: "packages/core/src/wake-ups.ts",
+    find: whileOpen,
+    replace:
+      "      Effect.flatMap(FiberSet.run(reads, Effect.void), Fiber.join).pipe(Effect.andThen(effect)),",
+    catcher: { test: commits, title: "a tail whose read waits for a pico.db transaction" },
+  },
+  {
+    id: "a stopped tail leaves its read waiting for the connection",
+    file: "packages/core/src/wake-ups.ts",
+    find: "Effect.onInterrupt(Fiber.join(read), () => Fiber.interrupt(read))",
+    replace: "Fiber.join(read)",
+    catcher: { test: commits, title: "tails stopped while their read waits" },
   },
   {
     id: "a tail that ended stays registered",

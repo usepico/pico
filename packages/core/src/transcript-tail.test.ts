@@ -8,7 +8,7 @@ import { transcriptIn } from "../test/file.ts";
 import { input, inputEntry, sessionId, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
 import { held } from "../test/scripted.ts";
-import { libraryIn, seqsOf } from "../test/tails.ts";
+import { libraryIn, liveObjects, seqsOf, settle } from "../test/tails.ts";
 
 const withCore = <A, E>(file: string, body: Effect.Effect<A, E, Sessions | Transcript>) =>
   Effect.provide(body, probe({ database: file, plugins: held }));
@@ -139,29 +139,48 @@ describe("Transcript.tail", () => {
   );
 
   it.effect(
-    "gives a reader that pulled nothing while 250 rows were sent every one of them in order",
+    "gives a tail that read every row and then paused while 1000 rows were sent every one of them in order, and holds none of them while paused",
     () =>
       Effect.gen(function* () {
         const file = yield* tempFile;
-        const s1 = sessionId("S1");
-        const [got, sent] = yield* withCore(
+        const [s1, s2] = [sessionId("S1"), sessionId("S2")];
+        const rows = Array.from({ length: 1000 }, (_, n) => n + 1);
+        const sendRows = (session: SessionId, prefix: string) =>
+          Effect.forEach(rows, (n) => Sessions.send(session, input(`${prefix}${n}`, `Row ${n}`)));
+        const result = yield* withCore(
           file,
           Effect.scoped(
             Effect.gen(function* () {
-              yield* Sessions.create({ id: s1, cwd: "/w" });
-              yield* Sessions.send(s1, input("N0", "Start a run"));
-              const pull = yield* Stream.toPull(Transcript.tail(yield* lastSeq(s1)));
-              const sent: Array<Seq> = [];
-              for (let n = 1; n <= 250; n++)
-                sent.push(yield* Sessions.send(s1, input(`N${n}`, `Row ${n}`)));
+              for (const session of [s1, s2]) {
+                yield* Sessions.create({ id: session, cwd: "/w" });
+                yield* sendRows(session, "W");
+              }
+              const beforeNewest = yield* Effect.map(
+                Transcript.read(s1),
+                (entries) => entries.at(-2)?.seq ?? Seq.make(0),
+              );
+              const pull = yield* Stream.toPull(Transcript.tail(beforeNewest, { session: s1 }));
+              const caughtUp = yield* pull;
+              let mark = liveObjects();
+              yield* sendRows(s2, "B");
+              yield* settle;
+              const otherSession = liveObjects() - mark;
+              mark = liveObjects();
+              const sent = yield* sendRows(s1, "N");
+              yield* settle;
+              const paused = liveObjects() - mark;
               const got: Array<Entry> = [];
               while (got.length < sent.length) got.push(...(yield* pull));
-              return [got, sent] as const;
+              return { caughtUp, sent, got, held: paused - otherSession };
             }),
           ),
         );
-        expect(seqsOf(got)).toStrictEqual(sent);
-        expect(got).toStrictEqual(transcriptIn(file, s1).slice(2));
+        expect(result.caughtUp).toHaveLength(1);
+        expect(seqsOf(result.got)).toStrictEqual(result.sent);
+        expect([...result.caughtUp, ...result.got]).toStrictEqual(
+          transcriptIn(file, s1).slice(-1001),
+        );
+        expect(result.held).toBeLessThan(1000);
       }),
   );
 });

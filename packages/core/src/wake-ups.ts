@@ -1,13 +1,14 @@
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FiberSet from "effect/FiberSet";
 import * as Queue from "effect/Queue";
 import type { SessionId } from "@pico/plugin-api";
 
 export const wakeUps = Effect.gen(function* () {
   const tails = new Map<Queue.Queue<void>, SessionId | undefined>();
-  let closed = false;
+  const reads = yield* FiberSet.make();
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
-      closed = true;
       for (const wakeUp of tails.keys()) Queue.shutdownUnsafe(wakeUp);
     }),
   );
@@ -25,6 +26,8 @@ export const wakeUps = Effect.gen(function* () {
           if (only === undefined || only === session) Queue.offerUnsafe(wakeUp, undefined);
       }),
     whileOpen: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      Effect.suspend(() => (closed ? Effect.interrupt : effect)),
+      Effect.flatMap(FiberSet.run(reads, effect), (read) =>
+        Effect.onInterrupt(Fiber.join(read), () => Fiber.interrupt(read)),
+      ),
   };
 });

@@ -1,3 +1,4 @@
+import { heapStats } from "bun:jsc";
 import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -38,3 +39,10 @@ export const heldAt = (nth: number) =>
   });
 
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
+
+// One full collection can leave garbage from just before it alive; the second frees it.
+export const liveObjects = () => {
+  Bun.gc(true);
+  Bun.gc(true);
+  return heapStats().objectCount;
+};

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "@effect/vitest";
-import { heapStats } from "bun:jsc";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -22,7 +21,7 @@ import { transcriptIn } from "../test/file.ts";
 import { input, inputEntry, sessionId, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
 import { held, models, reply, scripted, text } from "../test/scripted.ts";
-import { heldAt, settle } from "../test/tails.ts";
+import { heldAt, liveObjects, settle } from "../test/tails.ts";
 
 type Definition = NonNullable<Parameters<typeof probe>[0]["plugins"]>[number];
 
@@ -76,11 +75,6 @@ const shutDown = (each: (entry: Entry) => Effect.Effect<void>, between: Effect.E
 
 const endedByInterruption = (exit: Exit.Exit<void>) =>
   Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause);
-
-const liveObjects = () => {
-  Bun.gc(true);
-  return heapStats().objectCount;
-};
 
 describe("Transcript.tail and commits", () => {
   it.effect(
@@ -224,13 +218,13 @@ describe("Transcript.tail and commits", () => {
   );
 
   it.effect(
-    "a tail whose consumer is busy when core shuts down ends by interruption at its next read, without reading pico.db",
+    "a tail whose consumer is busy when core shuts down gives it the rest of the page it read before, then ends by interruption at its next read, without reading pico.db",
     () =>
       Effect.gen(function* () {
         const entered = yield* Deferred.make<void>();
         const gate = yield* Deferred.make<void>();
         const seen = yield* Queue.unbounded<Entry>();
-        const { tail } = yield* shutDown(
+        const { tail, file, s1 } = yield* shutDown(
           (entry) =>
             Deferred.succeed(entered, undefined).pipe(
               Effect.andThen(Deferred.await(gate)),
@@ -242,6 +236,40 @@ describe("Transcript.tail and commits", () => {
         const exit = yield* Fiber.await(tail);
         expect(Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "succeeded").not.toMatch(
           /closed database/u,
+        );
+        expect(endedByInterruption(exit)).toBe(true);
+        expect(yield* Queue.clear(seen)).toStrictEqual(transcriptIn(file, s1));
+      }),
+  );
+
+  it.effect(
+    "a tail whose read waits for a pico.db transaction when core shuts down ends by interruption, without reading the closed pico.db",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* tempFile;
+        const s1 = sessionId("S1");
+        const scope = yield* Scope.make();
+        const core = yield* Layer.buildWithScope(probe({ database: file, plugins: held }), scope);
+        const commit = yield* heldAt(2);
+        const [sending, tail] = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/w" });
+          const sending = yield* Effect.forkChild(
+            commit.hold(Sessions.send(s1, input("N1", "Print a test page."))),
+            { startImmediately: true },
+          );
+          yield* commit.reached;
+          const tail = yield* Effect.forkChild(Stream.runDrain(Transcript.tail(Seq.make(0))), {
+            startImmediately: true,
+          });
+          yield* settle;
+          return [sending, tail] as const;
+        }).pipe(Effect.provideContext(core));
+        yield* Scope.close(scope, Exit.void);
+        yield* commit.release;
+        yield* Fiber.await(sending);
+        const exit = yield* Fiber.await(tail);
+        expect(Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "succeeded").not.toMatch(
+          /closed database|cannot be reused/u,
         );
         expect(endedByInterruption(exit)).toBe(true);
       }),
@@ -273,6 +301,45 @@ describe("Transcript.tail and commits", () => {
             const before = liveObjects();
             yield* round;
             return liveObjects() - before;
+          }),
+        );
+        expect(growth).toBeLessThan(1000);
+      }),
+  );
+
+  it.effect(
+    "tails stopped while their read waits for a pico.db transaction hold no memory: 1000 more of them leave the live heap as it was",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* tempFile;
+        const s1 = sessionId("S1");
+        const growth = yield* withCore(
+          file,
+          Effect.gen(function* () {
+            yield* Sessions.create({ id: s1, cwd: "/w" });
+            const commit = yield* heldAt(2);
+            const sending = yield* Effect.forkChild(
+              commit.hold(Sessions.send(s1, input("N1", "Print a test page."))),
+              { startImmediately: true },
+            );
+            yield* commit.reached;
+            const round = Effect.repeat(
+              Effect.gen(function* () {
+                const reading = yield* Effect.forkChild(
+                  Stream.runDrain(Transcript.tail(Seq.make(0))),
+                  { startImmediately: true },
+                );
+                yield* Fiber.interrupt(reading);
+              }),
+              { times: 999 },
+            );
+            yield* round;
+            const before = liveObjects();
+            yield* round;
+            const growth = liveObjects() - before;
+            yield* commit.release;
+            yield* Fiber.join(sending);
+            return growth;
           }),
         );
         expect(growth).toBeLessThan(1000);

@@ -1392,7 +1392,9 @@ sequenceDiagram
   - `action` 是任意字符串，不是 `ActionName`。名字不存在或者不合法，也要得到带最接近名字的 `invalid`；payload 解码失败只能变成请求的缺陷，带不回 `Outcome`。
   - `input` 是 JSON 值本身，不是字符串。`session` 是 `SessionId`。
   - `timeout` 是正整数毫秒，daemon 把它解码成 `Duration`，它优先于 action 自己声明的超时（第 11 节）。线上没有“无限”：不给 `timeout`，就用 action 自己的。
-  - payload 解码失败时（比如 `timeout` 是 `0`、负数、小数或 `null`，`session` 不是 ULID），daemon 不调用任何 action，这次请求以缺陷结束。
+  - payload 解码失败时（比如 `timeout` 是 `0`、负数、小数或 `null`，`session` 不是 ULID，或者有多出的键），daemon 不调用任何 action，这次请求以缺陷结束。
+  - `Call` 的 payload 不能有它没列出的键，和 action 的 input 一样。客户端拼错一个选项（比如 `timout`），或者把新版的选项发给旧版 daemon，都会报错，不会被悄悄丢掉。`input` 里面的键不受这条限制。
+  - `Initialize` 相反，多出的键被忽略：握手必须在不同版本之间都能用，以后给它加字段，旧版 daemon 也要能回答版本号。
   - 消息用 ndjson 编码，和旧版 daemon 一样。
   - **客户端中断**：客户端中断这次 `call` 的 fiber 时，effect/rpc 发送 `Interrupt`；连接断开时，不发消息，daemon 自己发现断开。两种情况下 daemon 都中断这次调用，handler 跟着停下，没有结果，也不写 entry。
 - **协议版本**：`PicoRpcs` 里还有过程 `Initialize`，payload 是 `{ protocolVersion }`，返回 daemon 自己的 `{ protocolVersion }`，不管客户端发的是多少。

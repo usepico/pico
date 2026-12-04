@@ -15,4 +15,4 @@ export const Call = Rpc.make("Call", {
     timeout: Schema.optionalKey(Millis),
   },
   success: Outcome,
-});
+}).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });

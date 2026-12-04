@@ -76,4 +76,22 @@ export default [
     replace: '  success: Schema.Struct({ _tag: Schema.Literals(["Success", "Failure"]) }),\n',
     catcher: { test: wire, title: "brings every Outcome back unchanged" },
   },
+  {
+    id: "a Call drops payload keys it does not name",
+    file: "packages/protocol/src/call.ts",
+    find: '}).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });',
+    replace: "});",
+    catcher: { test: wire, title: "refuses a Call whose payload has a key it does not name" },
+  },
+  {
+    id: "an Initialize refuses payload keys it does not name",
+    file: "packages/protocol/src/protocol-version.ts",
+    find: 'Rpc.make("Initialize", { payload: Version, success: Version });',
+    replace:
+      'Rpc.make("Initialize", { payload: Version, success: Version }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });',
+    catcher: {
+      test: wire,
+      title: "answers an Initialize whose payload has a key it does not name",
+    },
+  },
 ];

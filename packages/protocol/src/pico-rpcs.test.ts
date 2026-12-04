@@ -167,6 +167,40 @@ describe("PicoRpcs over ndjson", () => {
     }),
   );
 
+  it.effect(
+    "refuses a Call whose payload has a key it does not name, such as a misspelt timeout, before the daemon's call runs",
+    () =>
+      Effect.gen(function* () {
+        const { heard, served } = answering(() => added);
+        const { socket, lines } = yield* wire(served);
+        const writer = yield* socket.writer;
+        const reader = yield* socket.reader;
+        yield* writer.write(
+          '{"_tag":"Request","id":"1","tag":"Call","payload":{"action":"notes_add","input":{},"timout":1500},"headers":[]}\n',
+        );
+        yield* reader.pull;
+        const [reply] = messages(lines.fromDaemon);
+        expect(reply).toMatchObject({ _tag: "Exit", requestId: "1", exit: { _tag: "Failure" } });
+        expect(heard).toStrictEqual([]);
+      }),
+  );
+
+  it.effect("answers an Initialize whose payload has a key it does not name", () =>
+    Effect.gen(function* () {
+      const { served } = answering(() => added);
+      const { socket, lines } = yield* wire(served);
+      const writer = yield* socket.writer;
+      const reader = yield* socket.reader;
+      yield* writer.write(
+        '{"_tag":"Request","id":"1","tag":"Initialize","payload":{"protocolVersion":2,"clientName":"pico-cli"},"headers":[]}\n',
+      );
+      yield* reader.pull;
+      expect(messages(lines.fromDaemon)).toStrictEqual([
+        { _tag: "Exit", requestId: "1", exit: { _tag: "Success", value: { protocolVersion: 1 } } },
+      ]);
+    }),
+  );
+
   it.effect("interrupts the daemon's call when the client interrupts its Call", () =>
     Effect.gen(function* () {
       const started = yield* Deferred.make<void>();

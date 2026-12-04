@@ -77,6 +77,37 @@ export default [
     catcher: { test: delivery, title: "of a session gets only that session's rows" },
   },
   {
+    id: "a tail skips a corrupt row instead of dying",
+    file: "packages/core/src/store.ts",
+    find: "Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(row.session, row))),",
+    replace: `Effect.flatMap((rows) =>
+            Effect.forEach(rows, (row) => Effect.option(decodeRow(row.session, row))).pipe(
+              Effect.map((entries) =>
+                entries.flatMap((entry) => (entry._tag === "Some" ? [entry.value] : [])),
+              ),
+            ),
+          ),`,
+    catcher: { test: "packages/core/src/pico-db.test.ts", title: "makes a tail die" },
+  },
+  {
+    id: "a tail gives the rows of a page that come before a corrupt row",
+    file: "packages/core/src/store.ts",
+    find: "Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(row.session, row))),",
+    replace: `Effect.flatMap((rows) =>
+            Effect.gen(function* () {
+              const entries = [];
+              for (const row of rows) {
+                const decoded = yield* Effect.exit(decodeRow(row.session, row));
+                if (decoded._tag === "Failure")
+                  return entries.length > 0 ? entries : yield* Effect.failCause(decoded.cause);
+                entries.push(decoded.value);
+              }
+              return entries;
+            }),
+          ),`,
+    catcher: { test: "packages/core/src/pico-db.test.ts", title: "makes a tail die" },
+  },
+  {
     id: "a sent input wakes no tail",
     file: "packages/core/src/store.ts",
     find: `            yield* wakeAfterCommit(session);

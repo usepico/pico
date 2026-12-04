@@ -6,8 +6,17 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
+import * as Stream from "effect/Stream";
 import * as Core from "@pico/core";
-import { Entry, InputId, SessionExists, SessionId, Sessions, Transcript } from "@pico/plugin-api";
+import {
+  Entry,
+  InputId,
+  Seq,
+  SessionExists,
+  SessionId,
+  Sessions,
+  Transcript,
+} from "@pico/plugin-api";
 import { S1 } from "@pico/plugin-api/testing";
 import { t0, ulid, sessionId, input, inputEntry, inputsOf, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
@@ -342,6 +351,36 @@ describe("pico.db", () => {
               session: s3,
               seq: Number.MIN_SAFE_INTEGER - 1,
             });
+          }),
+        );
+      }),
+  );
+
+  it.effect(
+    "a row that does not decode makes a tail die with a CorruptEntry naming its session and seq, before any row of its page",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* tempFile;
+        const [s1, s2] = [sessionId("S1"), sessionId("S2")];
+        yield* withCore(
+          file,
+          Effect.gen(function* () {
+            for (const session of [s1, s2]) yield* Sessions.create({ id: session, cwd: "/w" });
+            yield* Sessions.send(s1, input("N1", "Hi"));
+            yield* Sessions.send(s2, input("N2", "Hi"));
+            const [planted] = plant(file, [
+              { seq: null, session: s2, kind: "run-end", data: '{"_tag":"Failed"}', at: 0 },
+            ]);
+            const last = yield* Sessions.send(s1, input("N3", "Hi again"));
+            const received: Array<Seq> = [];
+            const defect = yield* defectOf(
+              Stream.runForEach(
+                Stream.takeUntil(Transcript.tail(Seq.make(0)), (entry) => entry.seq === last),
+                (entry) => Effect.sync(() => received.push(entry.seq)),
+              ),
+            );
+            expect(defect).toMatchObject({ _tag: "CorruptEntry", session: s2, seq: planted });
+            expect(received).toStrictEqual([]);
           }),
         );
       }),

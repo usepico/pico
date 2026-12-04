@@ -44,7 +44,11 @@ export type Registered = { readonly services: Context.Context<HandlerServices> }
     })
 );
 
-export type Code = Extract<Outcome, { readonly _tag: "Failure" }>["code"];
+type Callable = Extract<Registered, { readonly stream: false }>;
+
+export type Failure = Extract<Outcome, { readonly _tag: "Failure" }>;
+
+export type Code = Failure["code"];
 
 type Ending = Outcome | { readonly _tag: "Ended"; readonly exit: Exit.Exit<unknown, ActionFailed> };
 
@@ -52,19 +56,21 @@ export type Write<E> = (outcome: Outcome) => Effect.Effect<unknown, E>;
 
 const actionTimeout = Duration.minutes(10);
 
-export const failure = (code: Code, message: string): Outcome => ({
+export const failure = (code: Code, message: string): Failure => ({
   _tag: "Failure",
   code,
   message,
 });
 
-const logged = (call: Call, entry: Registered, cause: unknown, message: string) =>
+export const handlerFailure = (error: ActionFailed) => failure("failed", error.reason.message);
+
+export const logged = (call: Call, entry: Registered, cause: unknown, message: string) =>
   logFailure(`${call.action} failed`, cause, message).pipe(
     Effect.annotateLogs({ plugin: entry.action.plugin, call: call.id }),
     Effect.as(failure("failed", message)),
   );
 
-const died = (call: Call, entry: Registered, cause: Cause.Cause<unknown>) =>
+export const died = (call: Call, entry: Registered, cause: Cause.Cause<unknown>) =>
   logged(call, entry, cause, defectMessage(Cause.squash(cause)));
 
 const interrupted = (call: Call) => failure("interrupted", `${call.action} was interrupted`);
@@ -77,7 +83,7 @@ const outcomeOf = (call: Call, entry: Registered, exit: Exit.Exit<unknown, Actio
     return { _tag: "Success", output: encoded } satisfies Outcome;
   }).pipe(
     Effect.catchTags({
-      ActionFailed: (error) => Effect.succeed(failure("failed", error.reason.message)),
+      ActionFailed: (error) => Effect.succeed(handlerFailure(error)),
       SchemaError: (error) =>
         logged(call, entry, error, `${call.action} returned output its schema rejects`),
     }),
@@ -107,7 +113,7 @@ const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome
 export const settle = <E>(link: Link, write: Write<E>, outcome: Outcome) =>
   concluded(link, write, Effect.succeed(outcome));
 
-const running = (entry: Registered, request: Request, input: unknown) =>
+const running = (entry: Callable, request: Request, input: unknown) =>
   entry.delegates
     ? entry.handler
         .run(input, request.call)
@@ -123,6 +129,11 @@ export const invoke = <E>(
   const { call, link, input, options } = request;
   return Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* (): Effect.fn.Return<Ending> {
+      if (entry.stream)
+        return failure(
+          "invalid",
+          `${call.action} is a stream query, which a client subscribes to; nothing can call it`,
+        );
       const { action, handler } = entry;
       if (action.session && call.session === undefined)
         return failure("invalid", `${call.action} needs a session`);

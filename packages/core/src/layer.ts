@@ -24,11 +24,9 @@ export const layer = (options: {
   FileSystem.FileSystem
 > =>
   Layer.effectContext(
-    Effect.map(load(options.data, options.plugins), ({ statuses, started, state }) =>
-      Context.mergeAll(
-        pluginStatuses(statuses),
-        hookOrders(started),
-        client(state, started.actionCall),
+    Effect.flatMap(load(options.data, options.plugins), ({ statuses, started, state }) =>
+      Effect.map(client(state, started.actionCall), (clients) =>
+        Context.mergeAll(pluginStatuses(statuses), hookOrders(started), clients),
       ),
     ),
   ).pipe(Layer.provide(Store.layer), Layer.fresh, Layer.provide(database(options.database)));

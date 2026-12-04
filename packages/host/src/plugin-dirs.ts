@@ -1,0 +1,69 @@
+import * as Arr from "effect/Array";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
+import type { PluginId } from "@pico/plugin-api";
+import { type Definition, definitionIn } from "./definition.ts";
+
+export type Found =
+  | { readonly _tag: "Loaded"; readonly dir: string; readonly definition: Definition }
+  | {
+      readonly _tag: "Broken";
+      readonly dir: string;
+      readonly id?: PluginId;
+      readonly message: string;
+    };
+
+export const idOf = (found: Found): PluginId | undefined =>
+  found._tag === "Loaded" ? found.definition.api.id : found.id;
+
+const required = ["package.json", "src/index.ts"];
+
+const skipped = (name: string) => name === "node_modules" || name.startsWith(".");
+
+const moduleAt = (file: string) =>
+  Effect.tryPromise({
+    try: (): Promise<unknown> => import(file),
+    catch: (error) =>
+      `its src/index.ts failed to import: ${error instanceof Error ? error.message : String(error)}`,
+  });
+
+const loaded = (dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    for (const file of required)
+      if (!(yield* fs.exists(path.join(dir, file)))) return yield* Effect.fail(`it has no ${file}`);
+    const module = yield* moduleAt(path.join(dir, "src", "index.ts"));
+    const exported = Predicate.hasProperty(module, "default") ? module.default : undefined;
+    return Result.match(definitionIn(exported), {
+      onSuccess: (definition): Found => ({ _tag: "Loaded", dir, definition }),
+      onFailure: (unusable): Found => ({ _tag: "Broken", dir, ...unusable }),
+    });
+  });
+
+const plugin = (dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const { type } = yield* fs.stat(dir);
+    return type === "Directory" ? Option.some(yield* loaded(dir)) : Option.none();
+  }).pipe(
+    Effect.catch((error) =>
+      Effect.succeedSome<Found>({
+        _tag: "Broken",
+        dir,
+        message: typeof error === "string" ? error : error.message,
+      }),
+    ),
+  );
+
+export const pluginsIn = (root: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const names = (yield* fs.readDirectory(root)).filter((name) => !skipped(name)).toSorted();
+    return Arr.getSomes(yield* Effect.forEach(names, (name) => plugin(path.join(root, name))));
+  });

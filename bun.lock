@@ -30,6 +30,17 @@
         "@effect/platform-bun": "catalog:",
       },
     },
+    "packages/host": {
+      "name": "@pico/host",
+      "dependencies": {
+        "@pico/core": "workspace:*",
+        "@pico/plugin-api": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+      },
+    },
     "packages/plugin-api": {
       "name": "@pico/plugin-api",
       "dependencies": {
@@ -178,6 +189,8 @@
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.96.0", "", { "os": "win32", "cpu": "x64" }, "sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA=="],
 
     "@pico/core": ["@pico/core@workspace:packages/core"],
+
+    "@pico/host": ["@pico/host@workspace:packages/host"],
 
     "@pico/plugin-api": ["@pico/plugin-api@workspace:packages/plugin-api"],
 

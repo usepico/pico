@@ -29,7 +29,10 @@
           "@effect/platform-bun",
           "@effect/sql-sqlite-bun",
           "@effect/vitest",
+          "effect/encoding/Toml",
           "effect/FileSystem",
+          "effect/Path",
+          "effect/PlatformError",
           "effect/sql"
         ],
         "diagnosticSeverity": {

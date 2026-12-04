@@ -1185,7 +1185,7 @@ declare const Sessions: {
 
 - 关机时 run 只会写一种 entry：关机停到它之前就已经结束的调用的结果。调用结束指它的 handler 结束了：返回、失败、中断自己，或者超时后清理完。handler fork 出去的 fiber 在这之后才清理，不改变结局；core 等它们清理完再往下走，所以关机也等它们。每个调用的结局只定一次，看哪件事先发生：handler 结束，还是 core 停下这个调用（关机、中断、删除，或者父调用结束）。handler 先结束的，从它结束到结果写进 `pico.db` 这一段，core 在另起的 fiber 里做，停止碰不到它：core 编码 output、算出结果、写 `Direct` 或 `Nested`，关机等它写完；run 在库里还开着，所以写入检查让它通过。关机先停下所有 run 的 fiber，再等每个 handler 已经结束、core 还没做完这一段的调用，不管它是在哪个 fiber 里发起的（比如 handler 用 `Effect.forkDetach` 起的 fiber 里的 `Delegate.call`），最后才关 plugin 和 `pico.db`。run 的 fiber 停下时，模型发起的调用和它们经 `Delegate` 发起的子调用都已经定了结局，所以这之后不会再有要写的结果。output 的编码在这一段里，schema 自己打开可中断的区域，停止也进不去：schema 里的编码转换不结束，关机就一直等它，和不理会中断的 handler 一样。core 先停下的，按还在跑的调用处理，之后 handler 怎么结束都不改变：模型直接发起的调用不写 `Direct`，启动后按上面的恢复处理；子调用得到 `interrupted`，不写 `Nested`。除此之外不写任何 entry：不补 `interrupted`，也不写 run-end。这和中断不同。
 - plugin 在关机时（比如在它的 finalizer 里）发的 input 照样连同 run-start 写进去，但不再开始 run，由下次启动时的恢复接上。
-- plugin 和客户端发起的调用不写进 transcript，关机时直接中断。plugin 调用方跟着一起停下，客户端得到连接错误（第 16 节）。
+- plugin 和客户端发起的调用不写进 transcript。关机时 handler 还没结束的，直接中断：plugin 调用方跟着一起停下，客户端得到连接错误（第 16 节）。handler 已经结束的，关机等 core 编码完它的 output 再往下走，同样不写 entry。
 - 正在进行的模型调用直接放弃，启动后重新调用。文件没变时，重建出的 Context 字节相同，5 分钟内 prompt cache 照样能命中（推测，由字节确定推出）。
 - 后台进程随 daemon 一起结束。怎么报告这些 job，由 job plugin 决定。
 

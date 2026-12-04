@@ -818,6 +818,7 @@ match = { _tag = "And", rules = [
 - 这类规则是工作流上的约定，不是安全边界：模型换一种写法就能绕过正则。
 - guard 的 handler 在最后一组（`after: "*"`），所以它匹配的是其他 handler 改完以后的 input。改 input 的 handler 放在最前组或中间组。
 - 设置里有一条规则写错，整个 guard 都不启动，所有规则一起失效。`pico daemon restart` 和 `pico daemon status` 会显示 guard 被关掉了和原因（第 15 节）。
+- `pico.toml` 由 host 用 effect 自带的 TOML 解析器（`effect/encoding/Toml`）读。它按 TOML 1.1 解析，1.1 兼容 1.0。上面的例子也是合法的 TOML 1.0：换行都在数组里面，没有落在内联表的两个键之间（那种写法只有 1.1 允许）。
 
 `State.of`、`System.put`、`Messages.set`、`Messages.has` 都是 plugin-api 里的普通辅助函数，core 本身没有这些概念。`State.of` 带一个初始值，这个 plugin 还没写过 state 时 `get` 返回它。
 
@@ -879,6 +880,15 @@ export const Job = Plugin.api("pico/job", {
       input: Schema.Struct({ id: JobId }),
       output: JobView,
     }),
+    wait: Action.command({
+      description:
+        "Wait until one of this session's jobs ends, for at most `seconds` (default 600).",
+      expose: "eager",
+      session: true,
+      replaySafe: true,
+      input: Schema.Struct({ seconds: Schema.optionalKey(Schema.Int) }),
+      output: Schema.Array(JobView), // the jobs that ended while it waited
+    }),
   },
 });
 // Job.actions.list.name is "job_list"; Job.actions.cancel.name is "job_cancel"
@@ -898,6 +908,10 @@ export default Plugin.define(Job, {
           render: (jobs) => jobs.map((j) => `${j.id} ${j.state} ${j.title}`).join("\n"),
         },
         cancel: { run: ({ id }, call) => cancelJob(db, call.session, id) }, // no render: JSON text
+        wait: {
+          run: ({ seconds }, call) => waitForJobs(db, call.session, seconds ?? 600),
+          timeout: ({ seconds }) => Duration.seconds((seconds ?? 600) + 30), // see below
+        },
       };
     }),
 });
@@ -1196,7 +1210,11 @@ declare const Sessions: {
 - 可选的依赖写在 manifest 的 `optional` 里，用 `Actions.find(def)` 调用，对方没开时返回 None。`Actions.find` 在 handler 或 `afterStartup` 的工作里调用，不在 setup 里调用。对方关掉，不会连带关掉自己。
 - 监听别的 plugin 定义的 hook，只需要 import 它的 `/api`，不算依赖。对方被关掉，这个 hook 就不再触发。
 - 调用时仍然用 schema 校验 input 和 output。
-- 启用哪些 plugin，由 config 在启动时一次算出来：哪些开着，哪些关着、为什么关（比如“需要 X”“设置不合 schema”）。一个 daemon 进程里这组 plugin 不变。关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
+- 启用哪些 plugin，在启动时一次算出来。一个 daemon 进程里这组 plugin 不变。
+  - host 先算三种关掉的原因：`pico.toml` 里这个 plugin 的表写了 `enabled = false`（`Disabled`）；设置不合它的 settings schema（`BadSettings`）；目录里没有能用的 plugin（`Broken`），比如模块 import 失败，或者默认导出不是 `Plugin.define(...)` 的值。被 host 关掉的 plugin 不交给 core。
+  - core 再算另外三种：`requires` 里的 plugin 没开（`Requires`），setup 失败（`SetupFailed`），setup 超过 1 分钟（`SetupTimedOut`）。
+  - host 把两边合成一张表：找到的每个 plugin 目录一行，带目录、id（`Broken` 的目录可能读不出 id）和状态。关着的 plugin 恰好带一个原因。一个 plugin 同时有几个 host 的原因时，`Broken` 优先，其次 `Disabled`，最后 `BadSettings`。
+  - 关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
 
 ## 15. 进程、重启和 config
 
@@ -1237,7 +1255,36 @@ flowchart TD
 
 ### config
 
-- config 只有一层：全局的 `pico.toml`，由 host 拥有。没有 space 和 profile 层级的 config。
+- config 只有一层：全局的 `<home>/user/pico.toml`，由 host 拥有。没有 space 和 profile 层级的 config。
+- **格式**：每个 plugin 的设置写在它自己的表 `[plugins."<id>"]` 里。
+
+  ```toml
+  [plugins."pico/automation"]
+  maxRuns = 3
+
+  [plugins."pico/web"]
+  enabled = false
+  ```
+
+  - 找到的 plugin 都默认开着，内置的和 `<home>/user/plugins/` 里的一样，除非它的表写了 `enabled = false`。没有表的 plugin 用设置的默认值。
+  - `enabled` 是保留的键。host 先读它，再把它去掉，用剩下的键解码设置，多余的字段拒收。`enabled` 不是 `true` 或 `false` 时，按设置不合 schema 关掉这个 plugin。plugin 的 settings schema 不能声明叫 `enabled` 的字段，声明了的按 `Broken` 关掉。
+  - 没有 settings schema 的 plugin，表里除了 `enabled` 不能有别的键。
+  - `[plugins."<id>"]` 不是表（比如 `"pico/web" = false`）：按设置不合 schema 关掉这个 plugin。整个 `plugins` 不是表：和解析不了一样，启动失败。
+  - 没有哪个 plugin 有这个 id 的表：忽略，启动时给出一条警告。host 启动时只读 `plugins`，其他顶层的键不检查。
+
+- **home 的目录**：home 放在哪由 daemon 决定，开发和测试用临时目录。host 启动时建好 `state/`，core 在每个 plugin 的 setup 之前建好它的数据目录。
+
+  ```tree
+  - <home>
+    - user: 你的意图，可以用 git 管理
+      - pico.toml
+      - plugins: 你自己的 plugin，一个 plugin 一个目录；没有这个目录就是没有
+    - state
+      - pico.db
+    - data
+      - <name>: 一个 plugin 的数据目录，也就是它的 `PluginData.dir`
+  ```
+
 - 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥存在单独的 auth 存储里。
 - host 的 action：`config_get`、`config_set`、`plugins_list`、`plugins_hooks`、`plugins_enable`、`plugins_disable`。
 - **`config_set` 先校验再写。** 它用 plugin 的 settings schema 校验，通过后才写文件：在文件当前的内容上改，保留注释和手改的内容，再原子替换。所以走这条路写不进坏的设置。
@@ -1248,7 +1295,8 @@ flowchart TD
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
 - **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
 - **某个 plugin 的 setup 失败，或者超过 1 分钟**：core 只关掉这个 plugin，依赖它的 plugin 跟着关。`requires` 里的 plugin 没有加载时，也这样关掉这个 plugin 和依赖它的 plugin。原因同样显示在 `pico daemon status` 和 UI 里。
-- **整个 `pico.toml` 解析不了**：daemon 以 config 错误码退出，supervisor 不重试，`pico daemon status` 显示出错的行。
+- **整组 plugin 有冲突时启动失败**，报出涉及的每个 plugin：同一个 id 出现在两个目录里（两个找 plugin 的地方各一个，或者同一个地方两个）；两个要启动的 plugin 的 `<name>` 相同（第 20 节）。
+- **整个 `pico.toml` 解析不了**：daemon 以 config 错误码退出，supervisor 不重试，`pico daemon status` 显示出错的行和列。
 
 ## 16. RPC
 
@@ -1369,14 +1417,14 @@ declare const Transcript: {
 
 ## 20. 命名
 
-- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录、失效 key 和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：host 拒绝启用和已启用 plugin 同名的 plugin。
+- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录、失效 key 和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个要启动的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的目录。
 - **action**：`<name>_<verb>`，两部分都是 kebab，比如 `job_list`、`automation_log-entries`。模型 provider 不允许名字里有点。`read`、`write`、`edit`、`bash` 保留原名，不做特殊检查。
 - **hook 和 event**：core 的是 `<阶段>.<动作>`，hook 有 `context.init`、`context.entry`、`action.call`，event 有 `model.delta`。plugin 的是 `<name>.<hook>`，比如 `compaction.summary-prompt`。不带版本后缀，不兼容的修改换一个新名字。
 - **entry kind**：只有 core 的 6 种，用 kebab：`input`、`run-start`、`model-result`、`action-result`、`resume`、`run-end`。plugin 不定义 entry kind。
 - **union 的 tag**：PascalCase，比如 `Direct`、`Continue`、`Transient`。
 - **失效 key**：`<name>.<key>`。
-- **config 表头**：`[plugins."pico/automation"]`。
-- **数据目录**：`<data>/<name>/`。
+- **config 表头**：`[plugins."pico/automation"]`。表里的 `enabled` 是保留的键（第 15 节）。
+- **数据目录**：`<data>/<name>/`，`<data>` 是 `<home>/data`。
 - **字段名**：action 的 input 和 output 字段、config 的键用 camelCase，因为它们是 TypeScript 的属性名。kebab 只用在当作字符串匹配的名字上。
 - 名字原样写，不做大小写转换：写 `"log-entries"` 就生成 `automation_log-entries`，grep 搜得到。
 
@@ -1384,6 +1432,8 @@ declare const Transcript: {
 
 - 一个 plugin 一个目录：`src/index.ts`、只放数据的 `src/api.ts`、`AGENTS.md`，测试放在代码旁边。
 - plugin 的术语和规则写在它自己的 `AGENTS.md` 里。
+- host 在两个地方找 plugin：内置目录（daemon 传进来）和 `<home>/user/plugins/`。这两个地方的每个子目录都是一个 plugin 目录，按名字排序；文件、`node_modules` 和名字以点开头的跳过。
+- plugin 目录里要有 `package.json` 和 `src/index.ts`，`src/index.ts` 默认导出 `Plugin.define(...)` 的值。host 启动时 import 每个 plugin 目录的 `src/index.ts`，关着的也 import。缺文件、import 失败、默认导出不是 `Plugin.define(...)` 的值的目录不让启动失败，它在状态表里关着，原因是 `Broken`，带着出错的原因（第 14 节）。
 
 ## 21. 测试
 

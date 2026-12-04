@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import {
   Action,
@@ -9,10 +10,12 @@ import {
   type Context,
   Decision,
   Delegate,
+  type Entry,
   Hook,
   Hooks,
   InputId,
   Keys,
+  Lifecycle,
   Message,
   type ParentNotFound,
   Plugin,
@@ -99,22 +102,36 @@ export const compaction = Plugin.define(Compaction, {
 });
 
 const Title = Plugin.api("pico/title", {});
-const saveTitle = (_session: SessionId, _title: string): Effect.Effect<void> => Effect.void;
+const titleCursor: Effect.Effect<Seq> = Effect.succeed(Seq.make(0));
+const saveTitle = (
+  _cursor: Seq,
+  _titled?: { readonly session: SessionId; readonly title: string },
+): Effect.Effect<void> => Effect.void;
 export const title = Plugin.define(Title, {
   requires: [Models],
   setup: () =>
-    Transcript.follow(Seq.make(0), (entry) =>
-      Effect.gen(function* () {
-        if (entry.kind !== "run-end" || !(yield* Sessions.exists(entry.session))) return;
-        const entries = yield* Transcript.read(entry.session);
-        const { text } = yield* Actions.call(Models.actions.complete, {
-          prompt: `Title this conversation of ${entries.length} entries in five words.`,
-          messages: [],
-        });
-        yield* saveTitle(entry.session, text);
-      }).pipe(Effect.catchTag("ActionFailed", () => Effect.void)),
+    Lifecycle.afterStartup(
+      Effect.flatMap(titleCursor, (cursor) =>
+        Stream.runForEach(Transcript.tail(cursor), (entry) =>
+          Effect.gen(function* () {
+            if (entry.kind !== "run-end" || !(yield* Sessions.exists(entry.session)))
+              return yield* saveTitle(entry.seq);
+            const entries = yield* Transcript.read(entry.session);
+            const { text } = yield* Actions.call(Models.actions.complete, {
+              prompt: `Title this conversation of ${entries.length} entries in five words.`,
+              messages: [],
+            });
+            yield* saveTitle(entry.seq, { session: entry.session, title: text });
+          }).pipe(Effect.catchTag("ActionFailed", () => saveTitle(entry.seq))),
+        ),
+      ),
     ),
 });
+
+export const sessionTail: Stream.Stream<Entry, never, Transcript> = Transcript.tail(
+  Seq.make(1017),
+  { session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR") },
+);
 
 const Paths = Plugin.api("pico/paths", {});
 export const paths = Plugin.define(Paths, {
@@ -151,24 +168,31 @@ export const repl = Plugin.define(Repl, {
 
 const Reports = Plugin.api("pico/reports", {});
 const parent = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+const reportsCursor: Effect.Effect<Seq> = Effect.succeed(Seq.make(0));
+const saveReportsCursor = (_cursor: Seq): Effect.Effect<void> => Effect.void;
 export const reports = Plugin.define(Reports, {
   optional: [Job],
   setup: () =>
-    Transcript.follow(Seq.make(0), (entry) =>
-      entry.kind !== "run-end"
-        ? Effect.void
-        : Effect.gen(function* () {
-            const wait = yield* Actions.find(Job.actions.wait);
-            if (Option.isSome(wait))
-              yield* Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session }));
-            yield* Effect.ignore(
-              Sessions.send(parent, {
-                id: InputId.make("01KDVDNAZVSC6CQYPYG41T2C9G"),
-                text: "Report the jobs that ended.",
-              }),
-            );
-            yield* Keys.changed("reports");
+    Lifecycle.afterStartup(
+      Effect.flatMap(reportsCursor, (cursor) =>
+        Stream.runForEach(Transcript.tail(cursor), (entry) =>
+          Effect.gen(function* () {
+            if (entry.kind === "run-end") {
+              const wait = yield* Actions.find(Job.actions.wait);
+              if (Option.isSome(wait))
+                yield* Effect.ignore(wait.value({ seconds: 1 }, { session: entry.session }));
+              yield* Effect.ignore(
+                Sessions.send(parent, {
+                  id: InputId.make("01KDVDNAZVSC6CQYPYG41T2C9G"),
+                  text: "Report the jobs that ended.",
+                }),
+              );
+              yield* Keys.changed("reports");
+            }
+            yield* saveReportsCursor(entry.seq);
           }),
+        ),
+      ),
     ),
 });
 

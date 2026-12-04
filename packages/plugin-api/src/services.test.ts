@@ -3,6 +3,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { describe, expect, it } from "vitest";
 import {
   Action,
@@ -56,7 +57,17 @@ const core = Layer.mergeAll(
     cached: Effect.succeed([{ id: s1, lastUsed: 1767225600000 }]),
     evict: () => Effect.void,
   }),
-  Layer.succeed(Transcript, { read: () => Effect.succeed([]), follow: () => Effect.void }),
+  Layer.succeed(Transcript, {
+    read: () => Effect.succeed([]),
+    tail: (after, options) =>
+      Stream.make({
+        seq: Seq.make(after + 1),
+        session: options?.session ?? s1,
+        at: 1767225600000,
+        kind: "run-start",
+        data: {},
+      }),
+  }),
   Layer.succeed(Actions, {
     call: (action, _input, ..._options) =>
       Schema.decodeEffect(action.output)({ count: 3 }).pipe(Effect.orDie),
@@ -108,6 +119,11 @@ describe("services", () => {
       expect(yield* Sessions.exists(s1)).toBe(true);
       expect(yield* Sessions.cached()).toStrictEqual([{ id: s1, lastUsed: 1767225600000 }]);
       expect(yield* Transcript.read(s1)).toStrictEqual([]);
+      expect(
+        yield* Stream.runCollect(Transcript.tail(Seq.make(1017), { session: child })),
+      ).toStrictEqual([
+        { seq: 1018, session: child, at: 1767225600000, kind: "run-start", data: {} },
+      ]);
       expect(yield* Actions.call(Notes.actions.count, {}, { session: s1 })).toStrictEqual({
         count: 3,
       });

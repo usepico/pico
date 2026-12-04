@@ -14,6 +14,7 @@ import {
 } from "@pico/plugin-api";
 import { appended, decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
 import { RunMark } from "./run-entries.ts";
+import { wakeUps } from "./wake-ups.ts";
 
 type Appended = typeof appended;
 
@@ -22,6 +23,11 @@ const decodeSeen = Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struc
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+  const wakes = yield* wakeUps;
+  const wakeAfterCommit = (session: SessionId) => sql.afterCommit(wakes.wake(session));
+  const selectEntries = sql.literal(
+    "SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries",
+  );
   const sessionExists = (session: SessionId) =>
     Effect.map(sql`SELECT 1 FROM sessions WHERE id = ${session}`, (rows) => rows.length > 0);
   const read = (
@@ -29,7 +35,7 @@ const make = Effect.gen(function* () {
     options?: { readonly after?: Seq; readonly from?: Seq; readonly limit?: number },
   ) =>
     sql<Row>`
-      SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries
+      ${selectEntries}
       WHERE session_id = ${session}
       ${options?.after === undefined ? sql.literal("") : sql`AND seq > ${options.after}`}
       ${options?.from === undefined ? sql.literal("") : sql`AND seq >= ${options.from}`}
@@ -77,6 +83,7 @@ const make = Effect.gen(function* () {
                 RETURNING seq
               `;
             if (row === undefined) return yield* new SessionNotFound({ session });
+            yield* wakeAfterCommit(session);
             return { seq: row.seq, duplicate: false };
           }),
         ),
@@ -92,6 +99,7 @@ const make = Effect.gen(function* () {
               RETURNING seq
             `;
             if (row === undefined) return yield* new SessionNotFound({ session });
+            yield* wakeAfterCommit(session);
             return { seq: row.seq, session, at, kind, data };
           }),
         ),
@@ -147,6 +155,21 @@ const make = Effect.gen(function* () {
         `,
         ([last]) => (last === undefined ? Effect.succeed([]) : read(session, { from: last.seq })),
       ),
+    entriesAfter: (
+      after: Seq,
+      options: { readonly session: SessionId | undefined; readonly limit: number },
+    ) =>
+      wakes.whileOpen(
+        sql<Row & { readonly session: SessionId }>`
+          ${selectEntries}
+          WHERE seq > ${after}
+          ${options.session === undefined ? sql.literal("") : sql`AND session_id = ${options.session}`}
+          ORDER BY seq LIMIT ${options.limit}
+        `.pipe(
+          Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(row.session, row))),
+        ),
+      ),
+    wakeUp: wakes.register,
     deleteSession: (session: SessionId) =>
       sql.withTransaction(
         Effect.gen(function* () {

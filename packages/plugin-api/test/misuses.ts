@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import {
   Action,
   Actions,
@@ -256,13 +257,6 @@ export const doubleTimeout = Plugin.define(Job, {
     }),
 });
 
-// @effect-diagnostics missingEffectError:off
-export const failingFollower = Transcript.follow(Seq.make(0), () =>
-  // @ts-expect-error (F1) a follow handler handles its own failures
-  Actions.call(Notes.actions.add, { text: "seen" }).pipe(Effect.asVoid),
-);
-// @effect-diagnostics missingEffectError:error
-
 // @effect-diagnostics missingEffectContext:off
 export const undelegated = Plugin.define(Notes, {
   setup: () =>
@@ -275,10 +269,6 @@ export const undelegated = Plugin.define(Notes, {
       list,
     }),
 });
-export const delegatingFollower = Transcript.follow(Seq.make(0), () =>
-  // @ts-expect-error (F1) a follow handler gets no Delegate
-  Delegate.call("bash", { command: "ls" }).pipe(Effect.asVoid),
-);
 // @effect-diagnostics missingEffectContext:error
 
 interface Look {
@@ -385,6 +375,15 @@ export const setupFinalizerCalls = Plugin.define(Early, {
   requires: [Notes],
   // @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action
   setup: () => Effect.addFinalizer(() => Effect.ignore(addMilk)),
+});
+export const delegatingTail = Plugin.define(Early, {
+  setup: () =>
+    Lifecycle.afterStartup(
+      // @ts-expect-error (F1) a tail consumer gets no Delegate
+      Stream.runForEach(Transcript.tail(Seq.make(0)), () =>
+        Delegate.call("bash", { command: "ls" }),
+      ),
+    ),
 });
 // @effect-diagnostics missingEffectContext:error
 export const afterStartupCalls = Plugin.define(Early, {

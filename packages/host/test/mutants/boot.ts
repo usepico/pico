@@ -425,6 +425,13 @@ export default [
     catcher: { test: thrown, title: textless },
   },
   {
+    id: "an Error whose message is not text crashes the boot",
+    file: "packages/host/src/thrown.ts",
+    find: "String(thrown instanceof Error ? thrown.message : thrown)",
+    replace: "thrown instanceof Error ? thrown.message : String(thrown)",
+    catcher: { test: thrown, title: textless },
+  },
+  {
     id: "a default export's defect becomes text without a fallback",
     file: "packages/host/src/definition.ts",
     find: "${textOf(defect)}",

@@ -19,6 +19,13 @@ describe("Host.layer", () => {
             ),
           },
           {
+            dir: `${roots.faceless}/masks`,
+            id: "test/masks",
+            status: broken(
+              "its default export threw while the host read it: a thrown value the host cannot turn into text",
+            ),
+          },
+          {
             dir: `${roots.faceless}/reads`,
             id: "test/reads",
             status: broken(

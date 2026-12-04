@@ -1,7 +1,7 @@
 const unreadable = "a thrown value the host cannot turn into text";
 
 export const messageOf = (thrown: unknown): string =>
-  thrown instanceof Error ? thrown.message : String(thrown);
+  String(thrown instanceof Error ? thrown.message : thrown);
 
 export const textOf = (
   thrown: unknown,

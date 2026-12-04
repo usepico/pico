@@ -78,7 +78,7 @@ core 不知道 space、profile、标题、归档、图片、页面、job 和模�
 - **标题**：title plugin。
 - **space、归档、已读位置、turn**：chat plugin。space 是否单独做成 plugin，待定。
 - **profile、`spawn_key`、子 session 和它们的汇报**：session plugin。profile 以后是否单独做成一个 plugin，待定。
-- **模型选择、模型角色（`[models]`）、调用模型**：模型 provider plugin `pico/models`。
+- **模型选择、模型角色（`[plugins."pico/models"]`）、调用模型**：模型 provider plugin `pico/models`。
 - **图片**：image plugin。
 - **回复里的 HTML 页面**：page plugin。
 - **job**：job plugin。

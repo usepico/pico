@@ -12,7 +12,9 @@ const fixtures = `${import.meta.dirname}/roots`;
 export const roots = {
   builtin: `${fixtures}/builtin`,
   twins: `${fixtures}/twins`,
+  malformed: `${fixtures}/malformed`,
   namesakes: `${fixtures}/namesakes`,
+  acme: `${fixtures}/acme`,
   misfits: `${fixtures}/misfits`,
   stalled: `${fixtures}/stalled`,
   typos: `${fixtures}/typos`,

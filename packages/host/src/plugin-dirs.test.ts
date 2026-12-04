@@ -14,9 +14,9 @@ describe("Host.layer finding plugins", () => {
       Effect.gen(function* () {
         const home = yield* homeWith({
           user: {
-            notes: `${roots.namesakes}/first`,
-            node_modules: `${roots.twins}/one`,
-            ".draft": `${roots.twins}/two`,
+            notes: `${roots.acme}/notes`,
+            node_modules: `${roots.twins}/twin`,
+            ".draft": `${roots.twins}/twin`,
             "notes.json": `${roots.builtin}/fine/package.json`,
             gone: `${roots.builtin}/gone`,
           },
@@ -46,9 +46,37 @@ describe("Host.layer finding plugins", () => {
               },
             },
           },
-          { dir: `${home}/user/plugins/notes`, id: "first/notes", status: { _tag: "On" } },
+          { dir: `${home}/user/plugins/notes`, id: "acme/notes", status: { _tag: "On" } },
         ]);
       }),
+  );
+
+  it.effect(
+    "turns off a plugin whose directory is not named for its id, in either root, and leaves it out of the duplicate id check",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { "notes-old": `${roots.acme}/notes` } });
+        const report = yield* booted(home, roots.acme);
+        const misnamed = broken("its directory is notes-old, but its id acme/notes names notes");
+        expect(report.plugins).toStrictEqual([
+          { dir: `${roots.acme}/notes`, id: "acme/notes", status: { _tag: "On" } },
+          { dir: `${roots.acme}/notes-old`, id: "acme/notes", status: misnamed },
+          { dir: `${home}/user/plugins/notes-old`, id: "acme/notes", status: misnamed },
+        ]);
+        expect(setUp(report)).toStrictEqual(["acme/notes set up"]);
+      }),
+  );
+
+  it.effect("counts the id of a directory not named for it as known to pico.toml", () =>
+    Effect.gen(function* () {
+      const report = yield* booted(
+        yield* homeWith({
+          user: { "notes-old": `${roots.acme}/notes` },
+          toml: '[plugins."acme/notes"]\n',
+        }),
+      );
+      expect(report.warnings).toStrictEqual([]);
+    }),
   );
 
   it.effect("fails the boot when the built-in root does not exist", () =>
@@ -64,8 +92,8 @@ describe("Host.layer finding plugins", () => {
       Effect.gen(function* () {
         const home = yield* homeWith({
           user: {
-            "hello?world": `${roots.namesakes}/first`,
-            "hello.ts": `${roots.namesakes}/second/src/index.ts`,
+            "hello?world": `${roots.acme}/notes`,
+            "hello.ts": `${roots.acme}/notes/src/index.ts`,
           },
         });
         const report = yield* booted(home);

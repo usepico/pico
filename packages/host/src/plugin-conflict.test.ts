@@ -9,10 +9,11 @@ const conflict = (error: unknown) =>
 describe("Host.layer", () => {
   it.effect("fails the boot naming every directory that defines the same plugin id", () =>
     Effect.gen(function* () {
-      expect(conflict(yield* bootFailure(yield* homeWith(), roots.twins))).toStrictEqual({
+      const twins = yield* homeWith({ user: { twin: `${roots.malformed}/twin` } });
+      expect(conflict(yield* bootFailure(twins, roots.twins))).toStrictEqual({
         _tag: "DuplicateId",
         id: "test/twin",
-        dirs: [`${roots.twins}/one`, `${roots.twins}/three`, `${roots.twins}/two`],
+        dirs: [`${roots.twins}/twin`, `${twins}/user/plugins/twin`],
       });
       const home = yield* homeWith({ user: { fine: `${roots.builtin}/fine` } });
       expect(conflict(yield* bootFailure(home))).toStrictEqual({
@@ -31,20 +32,22 @@ describe("Host.layer", () => {
 
   it.effect("fails the boot naming the plugins that would start with one name", () =>
     Effect.gen(function* () {
-      expect(conflict(yield* bootFailure(yield* homeWith(), roots.namesakes))).toStrictEqual({
+      const user = { notes: `${roots.acme}/notes` };
+      const home = yield* homeWith({ user });
+      expect(conflict(yield* bootFailure(home, roots.namesakes))).toStrictEqual({
         _tag: "SharedName",
         sharedName: "notes",
         plugins: [
-          { id: "first/notes", dir: `${roots.namesakes}/first` },
-          { id: "second/notes", dir: `${roots.namesakes}/second` },
+          { id: "pico/notes", dir: `${roots.namesakes}/notes` },
+          { id: "acme/notes", dir: `${home}/user/plugins/notes` },
         ],
       });
       const report = yield* booted(
-        yield* homeWith({ toml: '[plugins."second/notes"]\nenabled = false\n' }),
+        yield* homeWith({ user, toml: '[plugins."acme/notes"]\nenabled = false\n' }),
         roots.namesakes,
       );
-      expect(statusOf(report, "first/notes")).toStrictEqual({ _tag: "On" });
-      expect(statusOf(report, "second/notes")).toStrictEqual({
+      expect(statusOf(report, "pico/notes")).toStrictEqual({ _tag: "On" });
+      expect(statusOf(report, "acme/notes")).toStrictEqual({
         _tag: "Off",
         reason: { _tag: "Disabled" },
       });

@@ -2,6 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { PluginId } from "@pico/plugin-api";
+import { nameOf } from "./plugin-name.ts";
 
 const Located = Schema.Struct({ id: PluginId, dir: Schema.String });
 type Located = typeof Located.Type;
@@ -52,8 +53,6 @@ export const uniqueIds = (plugins: ReadonlyArray<Located>) => {
         }),
       );
 };
-
-const nameOf = (id: PluginId) => id.slice(id.indexOf("/") + 1);
 
 export const uniqueNames = (started: ReadonlyArray<Located>) => {
   const shared = firstShared(started, ({ id }) => nameOf(id));

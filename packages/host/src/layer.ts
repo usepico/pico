@@ -9,9 +9,15 @@ import { homeAt } from "./home.ts";
 import { pluginTables } from "./pico-toml.ts";
 import { planOf } from "./plan.ts";
 import { uniqueIds, uniqueNames } from "./plugin-conflict.ts";
-import { idOf, pluginsIn } from "./plugin-dirs.ts";
+import { type Found, idOf, pluginsIn } from "./plugin-dirs.ts";
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
+
+const located = (plugins: ReadonlyArray<Found>) =>
+  plugins.flatMap((plugin) => {
+    const id = idOf(plugin);
+    return id === undefined ? [] : [{ id, dir: plugin.dir }];
+  });
 
 export const layer = (options: { readonly home: string; readonly builtins: string }) =>
   Layer.unwrap(
@@ -26,15 +32,11 @@ export const layer = (options: { readonly home: string; readonly builtins: strin
           Effect.catchIf(isNotFound, () => Effect.succeed([])),
         )),
       ];
-      const located = found.flatMap((plugin) => {
-        const id = idOf(plugin);
-        return id === undefined ? [] : [{ id, dir: plugin.dir }];
-      });
-      yield* uniqueIds(located);
+      yield* uniqueIds(located(found.filter(({ _tag }) => _tag !== "Misnamed")));
       const planned = yield* Effect.forEach(found, (plugin) => planOf(plugin, tables));
       const started = planned.flatMap((plan) => (plan._tag === "Start" ? [plan] : []));
       yield* uniqueNames(started.map(({ dir, definition }) => ({ id: definition.api.id, dir })));
-      const known = new Set<string>(located.map(({ id }) => id));
+      const known = new Set<string>(located(found).map(({ id }) => id));
       const warnings = [...tables.keys()]
         .filter((id) => !known.has(id))
         .map((id) => ({ _tag: "UnknownPlugin", id }) as const);

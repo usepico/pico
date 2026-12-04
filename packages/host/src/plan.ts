@@ -74,7 +74,7 @@ export const planOf = (
   found: Found,
   tables: ReadonlyMap<string, unknown>,
 ): Effect.Effect<Planned> =>
-  found._tag === "Broken"
+  found._tag !== "Loaded"
     ? Effect.succeed({
         _tag: "Off",
         dir: found.dir,

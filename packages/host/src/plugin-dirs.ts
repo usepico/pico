@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import type { PluginId } from "@pico/plugin-api";
 import { type Definition, definitionIn } from "./definition.ts";
+import { nameOf } from "./plugin-name.ts";
 import { messageOf, textOf } from "./thrown.ts";
 
 export type Found =
@@ -16,10 +17,28 @@ export type Found =
       readonly dir: string;
       readonly id?: PluginId;
       readonly message: string;
+    }
+  | {
+      readonly _tag: "Misnamed";
+      readonly dir: string;
+      readonly id: PluginId;
+      readonly message: string;
     };
 
 export const idOf = (found: Found): PluginId | undefined =>
   found._tag === "Loaded" ? found.definition.api.id : found.id;
+
+const named = (name: string, found: Found): Found => {
+  const id = idOf(found);
+  return id === undefined || nameOf(id) === name
+    ? found
+    : {
+        _tag: "Misnamed",
+        dir: found.dir,
+        id,
+        message: `its directory is ${name}, but its id ${id} names ${nameOf(id)}`,
+      };
+};
 
 const required = ["package.json", "src/index.ts"];
 
@@ -74,11 +93,11 @@ const loaded = (dir: string) =>
     });
   });
 
-const plugin = (dir: string) =>
+const plugin = (dir: string, name: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const { type } = yield* fs.stat(dir);
-    return type === "Directory" ? Option.some(yield* loaded(dir)) : Option.none();
+    return type === "Directory" ? Option.some(named(name, yield* loaded(dir))) : Option.none();
   }).pipe(
     Effect.catch((error) =>
       Effect.succeedSome<Found>({
@@ -94,5 +113,7 @@ export const pluginsIn = (root: string) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const names = (yield* fs.readDirectory(root)).filter((name) => !skipped(name)).toSorted();
-    return Arr.getSomes(yield* Effect.forEach(names, (name) => plugin(path.join(root, name))));
+    return Arr.getSomes(
+      yield* Effect.forEach(names, (name) => plugin(path.join(root, name), name)),
+    );
   });

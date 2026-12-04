@@ -15,6 +15,7 @@ const sameId = "fails the boot naming every directory that defines the same plug
 const sameName = "fails the boot naming the plugins that would start with one name";
 const unusable = "turns off each plugin whose default export core cannot use";
 const textless = "turns off a plugin that throws a value with no text form";
+const misnamed = "turns off a plugin whose directory is not named for its id";
 
 export default [
   {
@@ -62,8 +63,8 @@ export default [
   {
     id: "one id in two directories boots",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueIds(located);",
-    replace: "void located;",
+    find: "yield* uniqueIds(",
+    replace: "void (",
     catcher: { test: conflict, title: sameId },
   },
   {
@@ -77,7 +78,7 @@ export default [
     id: "a plugin turned off shares its name too",
     file: "packages/host/src/layer.ts",
     find: "yield* uniqueNames(started.map(({ dir, definition }) => ({ id: definition.api.id, dir })));",
-    replace: "yield* uniqueNames(located);",
+    replace: "yield* uniqueNames(located(found));",
     catcher: { test: conflict, title: sameName },
   },
   {
@@ -97,7 +98,7 @@ export default [
   {
     id: "an unusable plugin's id counts as unknown",
     file: "packages/host/src/layer.ts",
-    find: "new Set<string>(located.map(({ id }) => id))",
+    find: "new Set<string>(located(found).map(({ id }) => id))",
     replace:
       'new Set<string>(found.flatMap((plugin) => (plugin._tag === "Loaded" ? [plugin.definition.api.id] : [])))',
     catcher: { test: report, title: unknown },
@@ -273,8 +274,8 @@ export default [
   {
     id: "a file in a plugin root is read as a plugin directory",
     file: "packages/host/src/plugin-dirs.ts",
-    find: 'return type === "Directory" ? Option.some(yield* loaded(dir)) : Option.none();',
-    replace: "return Option.some(yield* loaded(dir));",
+    find: 'return type === "Directory" ? Option.some(named(name, yield* loaded(dir))) : Option.none();',
+    replace: "return Option.some(named(name, yield* loaded(dir)));",
     catcher: { test: dirs, title: skips },
   },
   {
@@ -461,9 +462,9 @@ export default [
   },
   {
     id: "plugins share a name only when they share an id",
-    file: "packages/host/src/plugin-conflict.ts",
-    find: 'const nameOf = (id: PluginId) => id.slice(id.indexOf("/") + 1);',
-    replace: "const nameOf = (id: PluginId) => id;",
+    file: "packages/host/src/plugin-name.ts",
+    find: 'export const nameOf = (id: PluginId) => id.slice(id.indexOf("/") + 1);',
+    replace: "export const nameOf = (id: PluginId) => id;",
     catcher: { test: conflict, title: sameName },
   },
   {
@@ -472,5 +473,27 @@ export default [
     find: "group.length > 1",
     replace: "group.length > 0",
     catcher: { test: report, title: defaults },
+  },
+  {
+    id: "a plugin directory may have any name",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "id === undefined || nameOf(id) === name",
+    replace: "true",
+    catcher: { test: dirs, title: misnamed },
+  },
+  {
+    id: "a directory not named for its id counts for duplicate ids",
+    file: "packages/host/src/layer.ts",
+    find: 'located(found.filter(({ _tag }) => _tag !== "Misnamed"))',
+    replace: "located(found)",
+    catcher: { test: dirs, title: misnamed },
+  },
+  {
+    id: "a directory not named for its id hides its id from pico.toml",
+    file: "packages/host/src/layer.ts",
+    find: "new Set<string>(located(found).map(({ id }) => id))",
+    replace:
+      'new Set<string>(located(found.filter(({ _tag }) => _tag !== "Misnamed")).map(({ id }) => id))',
+    catcher: { test: dirs, title: "counts the id of a directory not named for it as known" },
   },
 ];

@@ -112,13 +112,14 @@ describe("the plugins the host defines", () => {
   );
 
   it.effect(
-    "fail the boot, naming the plugin and core's reason, when core does not start one",
+    "fail the boot with HostPluginOff, naming the plugin and core's reason, when core does not start one",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith();
         yield* dirAt(`${home}/data`);
         yield* writeAt(`${home}/data/config`, "a file where pico/config keeps its data\n");
         const error = yield* bootFailure(home);
+        expect(error).toBeInstanceOf(Host.HostPluginOff);
         expect(fieldsOf(error)).toStrictEqual({
           _tag: "HostPluginOff",
           id: "pico/config",

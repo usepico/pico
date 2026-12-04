@@ -131,6 +131,11 @@ export const anchorsOf = (
 
 const finalNewLine = (text: string) => /\r?\n$/u.exec(text)?.[0];
 
+export const newLineOf = (text: string) => /\r?\n/u.exec(text)?.[0] ?? "\n";
+
+export const terminated = (text: string) =>
+  text === "" || finalNewLine(text) !== undefined ? text : `${text}${newLineOf(text)}`;
+
 export const endingLike = (old: string, text: string) => {
   const was = finalNewLine(old);
   const now = finalNewLine(text);

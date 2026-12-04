@@ -132,7 +132,9 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
               onSuccess: (edited) => Effect.succeed(`${mark}${edited}`),
               onFailure: (problem) =>
                 Effect.fail(
-                  ActionFailed.failed(`${file}: the host left it as it was, because ${problem}`),
+                  ActionFailed.failed(
+                    `${file}: the host left it as it was, because ${problem}; edit the file by hand to make this change`,
+                  ),
                 ),
             },
           );

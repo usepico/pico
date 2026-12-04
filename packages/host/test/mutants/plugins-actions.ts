@@ -12,7 +12,7 @@ const hidden = "offer none of their actions to the model";
 const order = "list each core hook's handlers in the order they run";
 const named = "fails the boot naming the host and the directory";
 const failsBoot =
-  "fail the boot, naming the plugin and core's reason, when core does not start one";
+  "fail the boot with HostPluginOff, naming the plugin and core's reason, when core does not start one";
 const plugins = "packages/host/src/plugins-plugin.ts";
 const report = "packages/host/src/boot-report.ts";
 
@@ -170,6 +170,14 @@ export default [
     file: report,
     find: ": Effect.fail(new HostPluginOff({ id, reason: status.reason })),",
     replace: ': Effect.succeed<PluginReport>({ _tag: "Host", id, status }),',
+    catcher: { test: hostPlugins, title: failsBoot },
+  },
+  {
+    id: "the boot fails for a plugin of the host with an error that is not HostPluginOff",
+    file: report,
+    find: ": Effect.fail(new HostPluginOff({ id, reason: status.reason })),",
+    replace:
+      ': Effect.fail(Object.assign(new Error(new HostPluginOff({ id, reason: status.reason }).message), { _tag: "HostPluginOff", id, reason: status.reason })),',
     catcher: { test: hostPlugins, title: failsBoot },
   },
   {

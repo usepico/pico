@@ -4,7 +4,16 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import type { PluginId } from "@pico/plugin-api";
 import { aligned, mostChanges } from "./line-diff.ts";
-import { anchorsOf, blanksIn, endingLike, mergedLines, respacedIn, spacing } from "./line-merge.ts";
+import {
+  anchorsOf,
+  blanksIn,
+  endingLike,
+  mergedLines,
+  newLineOf,
+  respacedIn,
+  spacing,
+  terminated,
+} from "./line-merge.ts";
 import { multilineLike } from "./multiline-string.ts";
 import { isTable } from "./pico-toml.ts";
 import { textOf } from "./thrown.ts";
@@ -38,10 +47,9 @@ const kept = (written: unknown, before: unknown, after: unknown): unknown => {
 };
 
 const appended = (text: string, id: PluginId, table: Table): string => {
-  const newLine = text.includes("\r\n") ? "\r\n" : "\n";
+  const newLine = newLineOf(text);
   const section = `[plugins."${id}"]${newLine}${stringify(table, { inlineTableStart: 0, newLine })}`;
-  if (text === "") return section;
-  return `${text}${text.endsWith(newLine) ? newLine : newLine + newLine}${section}`;
+  return text === "" ? section : `${text}${newLine}${section}`;
 };
 
 const patched = (text: string, before: Table, id: PluginId, table: Table): string => {
@@ -144,7 +152,7 @@ const multilineKept = (
 ) => {
   const starts = [0];
   for (const line of old) starts.push((starts.at(-1) ?? 0) + line.length + 1);
-  const newLine = text.includes("\r\n") ? "\r\n" : "\n";
+  const newLine = newLineOf(text);
   return strings
     .flatMap((spot) => {
       const [root, plugin, ...path] = spot.path;
@@ -202,34 +210,32 @@ export const tableEdited = (
 ): Result.Result<string, string> => {
   const before = Toml.parse(text);
   if (Result.isFailure(before)) return Result.fail(before.failure.message);
-  const old = text.split("\n");
+  const whole = terminated(text);
+  const old = whole.split("\n");
   const comments = commentsIn(old, canonical(before.success));
   const commentLines = [...comments].map((index) => old[index] ?? "");
   const intended = canonical(withTable(before.success, id, table));
   const checked = (lines: ReadonlyArray<string>) => {
     const edited = endingLike(text, lines.join("\n"));
-    const editedLines = edited.split("\n");
-    if (!readsAs(editedLines, intended))
+    if (!readsAs(edited.split("\n"), intended))
       return Result.fail(
         "it would not read back as this table with the rest of the file unchanged",
       );
-    if (!keepsEvery(commentLines, editedLines)) return Result.fail("it would lose a comment");
+    if (!keepsEvery(commentLines, lines)) return Result.fail("it would lose a comment");
     return Result.succeed(edited);
   };
   try {
     if (tableIn(before.success, id) === undefined) {
-      const added = checked(appended(text, id, table).split("\n"));
+      const added = checked(appended(whole, id, table).split("\n"));
       if (Result.isSuccess(added)) return added;
     }
-    const { headers, strings } = layoutOf(text);
-    const withStrings = multilineKept(text, old, strings, id, tableIn(before.success, id), table);
+    const { headers, strings } = layoutOf(whole);
+    const withStrings = multilineKept(whole, old, strings, id, tableIn(before.success, id), table);
     const edited = patched(withStrings, before.success, id, table).split("\n");
     const [from, to] = [old.map(spacing), edited.map(spacing)];
     const pairs = aligned(from, to, anchorsOf(from, to, headers));
     if (pairs === undefined)
-      return Result.fail(
-        `it would remove and add more than ${mostChanges} lines in all; edit the file by hand for a change this large`,
-      );
+      return Result.fail(`it would remove and add more than ${mostChanges} lines in all`);
     const { lines, respaced } = mergedLines(
       { lines: old, comments, blanks: blanksIn(old, strings), headers },
       edited,

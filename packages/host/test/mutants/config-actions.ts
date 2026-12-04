@@ -26,6 +26,9 @@ const lonely = "put a key under the header of a table that holds only a comment"
 const blank = "keep the blank lines toml-patch would drop after a table with no keys";
 const multiline = "keep a changed multi-line string multi-line in its quote style";
 const crlf = "keep the line endings of a pico.toml that ends its lines with CRLF";
+const crlfEnd =
+  "end every line a write adds with CRLF in a CRLF pico.toml that has no final newline";
+const byHand = "refuse a write that toml-patch lays out as other values";
 const long = "change one line of a 1001-line string by writing that line alone";
 const ending = "keep the file's final newline as it was, or its lack of one";
 const marked = "keep a byte order mark at the start of pico.toml";
@@ -331,8 +334,8 @@ export default [
   {
     id: "a changed multi-line string goes to toml-patch, which writes it on one line",
     file: edit,
-    find: "const withStrings = multilineKept(text, old, strings, id, tableIn(before.success, id), table);",
-    replace: "const withStrings = text;",
+    find: "const withStrings = multilineKept(whole, old, strings, id, tableIn(before.success, id), table);",
+    replace: "const withStrings = whole;",
     catcher: { test: text, title: long },
   },
   {
@@ -341,6 +344,34 @@ export default [
     find: "multilineLike(spot.raw, now, newLine)",
     replace: 'multilineLike(spot.raw, now, "\\n")',
     catcher: { test: text, title: crlf },
+  },
+  {
+    id: "a file without a final newline is edited with a last line that ends unlike the others",
+    file: merge,
+    find: 'text === "" || finalNewLine(text) !== undefined ? text : `${text}${newLineOf(text)}`;',
+    replace: "text;",
+    catcher: { test: text, title: crlfEnd },
+  },
+  {
+    id: "the lines a write adds to a CRLF file end with LF",
+    file: merge,
+    find: 'export const newLineOf = (text: string) => /\\r?\\n/u.exec(text)?.[0] ?? "\\n";',
+    replace: 'export const newLineOf = (_: string) => "\\n";',
+    catcher: { test: text, title: crlfEnd },
+  },
+  {
+    id: "the comment check reads the text that lost its final newline",
+    file: edit,
+    find: "if (!keepsEvery(commentLines, lines))",
+    replace: 'if (!keepsEvery(commentLines, edited.split("\\n")))',
+    catcher: { test: text, title: crlfEnd },
+  },
+  {
+    id: "a refused write does not tell the user to edit pico.toml by hand",
+    file: "packages/host/src/config-file.ts",
+    find: "${problem}; edit the file by hand to make this change",
+    replace: "${problem}",
+    catcher: { test: text, title: byHand },
   },
   {
     id: "a key toml-patch adds stays below the comments that introduce the next table",

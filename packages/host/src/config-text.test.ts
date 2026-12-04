@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { type ActionFailed, Actions, PluginId } from "@pico/plugin-api";
 import * as Host from "@pico/host";
 import { homeWith, roots } from "../test/boot.ts";
-import { bytesAt, textAt, writeBytesAt } from "../test/files.ts";
+import { bytesAt, textAt, writeAt, writeBytesAt } from "../test/files.ts";
 import { hosted, probe } from "../test/hosted.ts";
 
 const fine = PluginId.make("test/fine");
@@ -230,6 +230,26 @@ first item, changed
     }),
   );
 
+  it.effect(
+    "end every line a write adds with CRLF in a CRLF pico.toml that has no final newline",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({
+          toml: '[plugins."test/fine"]\r\nlimit = 3',
+          user: { probe },
+        });
+        const host = yield* hosted(home);
+        const file = `${home}/user/pico.toml`;
+        yield* host.call(set(fine, { limit: 3, greeting: "Hi" }));
+        expect(yield* textAt(file)).toBe('[plugins."test/fine"]\r\nlimit = 3\r\ngreeting = "Hi"');
+        yield* writeAt(file, '[plugins."test/fine"]\r\nlimit = 3\r\n\r\n# the end of my settings');
+        yield* host.call(set(fine, { limit: 3, greeting: "Hi" }));
+        expect(yield* textAt(file)).toBe(
+          '[plugins."test/fine"]\r\nlimit = 3\r\ngreeting = "Hi"\r\n\r\n# the end of my settings',
+        );
+      }),
+  );
+
   it.effect("change one line of a 1001-line string by writing that line alone", () =>
     Effect.gen(function* () {
       const lines = Array.from({ length: 1001 }, (_, index) => `line ${index}`);
@@ -303,5 +323,20 @@ prompt = "short"
       );
       expect([...(yield* bytesAt(file))]).toStrictEqual([...latin1]);
     }),
+  );
+
+  it.effect(
+    "refuse a write that toml-patch lays out as other values, telling the user to edit pico.toml by hand, and leave its bytes",
+    () =>
+      Effect.gen(function* () {
+        const before = '[plugins."test/texts"]\ntags = [ "a", "b",   # the first two\n  "c",\n]\n';
+        const home = yield* homeWith({ toml: before, user: withTexts });
+        const host = yield* hosted(home);
+        const file = `${home}/user/pico.toml`;
+        expect(yield* host.call(failure(set(texts, { tags: ["a", "b", "c", "d"] })))).toBe(
+          `${file}: the host left it as it was, because it would not read back as this table with the rest of the file unchanged; edit the file by hand to make this change`,
+        );
+        expect(yield* textAt(file)).toBe(before);
+      }),
   );
 });

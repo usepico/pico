@@ -8,6 +8,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Core from "@pico/core";
@@ -74,6 +75,22 @@ const Feed = Plugin.api("test/feed", {
       stream: true,
       input: Schema.Struct({ with: Schema.Literals(["defect", "off-schema", "not JSON"]) }),
       output: Schema.Struct({ level: Schema.Number }),
+    }),
+    tagged: Action.query({
+      description: "Stream nothing, behind an input decoder that dies.",
+      stream: true,
+      input: Schema.Struct({
+        tag: Schema.String.pipe(
+          Schema.decodeTo(
+            Schema.String,
+            SchemaTransformation.transformEffect<string, string>({
+              decode: () => Effect.die(new Error("the tag reader exploded")),
+              encode: (tag) => Effect.succeed(tag),
+            }),
+          ),
+        ),
+      }),
+      output: Schema.Struct({}),
     }),
     count: Action.query({
       description: "A query that does not stream.",
@@ -159,6 +176,7 @@ const feed = (opened: Gate) =>
               ),
             ),
         },
+        tagged: { run: () => Stream.empty },
         count: { run: () => Effect.succeed({ count: 3 }) },
       }),
   });
@@ -348,6 +366,20 @@ describe("Core.Client subscribe", () => {
           }),
         ),
       ),
+  );
+
+  it.effect("ends with Failed and logs it when the input decoder dies", () =>
+    errors((logs) =>
+      withFeed(() =>
+        Effect.gen(function* () {
+          const { subscribe } = yield* Core.Client;
+          expect(yield* ending(subscribe("feed_tagged", { tag: "urgent" }))).toBe(
+            "Failed: the tag reader exploded",
+          );
+          expect(logs).toStrictEqual(["feed_tagged failed"]);
+        }),
+      ),
+    ),
   );
 
   it.effect(

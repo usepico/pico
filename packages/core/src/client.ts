@@ -1,5 +1,4 @@
 import * as Context from "effect/Context";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
@@ -20,6 +19,7 @@ import { linked, rootLink } from "./call-chain.ts";
 import { closestNames } from "./closest-names.ts";
 import { type Failure, failure, invoke, type Registered } from "./invoke.ts";
 import { subscription } from "./subscription.ts";
+import { subscriptions } from "./subscriptions.ts";
 
 export class Client extends Context.Service<
   Client,
@@ -56,9 +56,7 @@ export const client = (
   actionCall: ReadonlyArray<Registration>,
 ): Effect.Effect<Context.Context<Client>, never, Scope.Scope> =>
   Effect.gen(function* () {
-    const shutdown = yield* Deferred.make<void>();
-    yield* Effect.addFinalizer(() => Deferred.succeed(shutdown, undefined));
-    const cutAtShutdown = Effect.andThen(Deferred.await(shutdown), Effect.interrupt);
+    const held = yield* subscriptions;
     let last = 0;
     const named = (action: string) =>
       isActionName(action) ? state.registry.get(action) : undefined;
@@ -91,14 +89,19 @@ export const client = (
             );
           }),
         subscribe: (action, input, options) =>
-          Stream.unwrap(
-            Effect.gen(function* () {
-              const entry = named(action);
-              if (entry === undefined) return Stream.fromEffect(raised(unknown(action)));
-              const { call, link } = yield* opened(entry, options?.session);
-              return subscription(entry, actionCall, { call, link, input });
-            }),
-          ).pipe(Stream.interruptWhen(cutAtShutdown)),
+          Stream.suspend(() => {
+            const entry = named(action);
+            if (entry === undefined)
+              return held.open(Stream.fromEffect(raised(unknown(action))), Context.empty());
+            return held.open(
+              Stream.unwrap(
+                Effect.map(opened(entry, options?.session), ({ call, link }) =>
+                  subscription(entry, actionCall, { call, link, input }),
+                ),
+              ),
+              entry.services,
+            );
+          }),
       }),
     );
   });

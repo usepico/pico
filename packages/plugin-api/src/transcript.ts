@@ -1,8 +1,7 @@
 import * as EffectContext from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import type { Entry } from "./entry.ts";
-import type { HandlerServices } from "./handler-services.ts";
 import type { Seq, SessionId } from "./ids.ts";
 
 interface TranscriptShape {
@@ -10,10 +9,7 @@ interface TranscriptShape {
     session: SessionId,
     options?: { readonly after?: Seq; readonly limit?: number },
   ) => Effect.Effect<ReadonlyArray<Entry>>;
-  readonly follow: (
-    after: Seq,
-    handler: (entry: Entry) => Effect.Effect<void, never, HandlerServices>,
-  ) => Effect.Effect<void, never, Scope.Scope>;
+  readonly tail: (after: Seq, options?: { readonly session?: SessionId }) => Stream.Stream<Entry>;
 }
 
 export class Transcript extends EffectContext.Service<Transcript, TranscriptShape>()(
@@ -21,6 +17,6 @@ export class Transcript extends EffectContext.Service<Transcript, TranscriptShap
 ) {
   static readonly read = (...args: Parameters<TranscriptShape["read"]>) =>
     Transcript.use((transcript) => transcript.read(...args));
-  static readonly follow = (...args: Parameters<TranscriptShape["follow"]>) =>
-    Transcript.use((transcript) => transcript.follow(...args));
+  static readonly tail = (...args: Parameters<TranscriptShape["tail"]>) =>
+    Stream.unwrap(Transcript.useSync((transcript) => transcript.tail(...args)));
 }

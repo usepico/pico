@@ -43,7 +43,10 @@ const changed = (sent: Context, applied: Context): boolean =>
 const closedOnly = (cause: Cause.Cause<unknown>): boolean =>
   Option.exists(Cause.findErrorOption(cause), (error) => error instanceof RunClosed);
 
-export const runs = (store: Store["Service"], state: Pick<ActionsState, "registry" | "startup">) =>
+export const runs = (
+  store: Store["Service"],
+  state: Pick<ActionsState, "registry" | "startup" | "concluding">,
+) =>
   Effect.gen(function* () {
     const core = yield* Effect.context<never>();
     const prepared = yield* Effect.cached(

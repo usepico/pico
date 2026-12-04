@@ -3,6 +3,9 @@ const ends = "packages/core/src/delegate-ends.test.ts";
 const input = "packages/core/src/delegate-input.test.ts";
 const cleanupCalls = "packages/core/src/cleanup-calls.test.ts";
 const handlerExit = "packages/core/src/handler-exit.test.ts";
+const detached = "packages/core/src/detached-calls.test.ts";
+const stillEncoding =
+  "writes the row of each delegated call whose output is still encoding, after their parent returned";
 const services = "packages/core/src/own-services.test.ts";
 const recovery = "packages/core/src/recovery.test.ts";
 const once = "runs the action once, appends one Nested row";
@@ -425,7 +428,7 @@ export default [
   {
     id: "a handler's exit does not decide its call",
     file: "packages/core/src/call-chain.ts",
-    find: '            Deferred.succeed(link.fate, "ended").pipe(\n',
+    find: '            claim(link, "ended").pipe(\n',
     replace: "            Effect.void.pipe(\n",
     catcher: {
       test: handlerExit,
@@ -455,6 +458,39 @@ export default [
       test: ends,
       title:
         "still writes the row of a call whose output encoding opens an interruptible region as the close begins",
+    },
+  },
+  {
+    id: "the core layer's close does not wait for calls whose handler ended",
+    file: "packages/core/src/load.ts",
+    find: "    yield* Effect.addFinalizer(() => concluding.drained);\n",
+    replace: "",
+    catcher: { test: detached, title: stillEncoding },
+  },
+  {
+    id: "the close waits only until one call whose handler ended is written",
+    file: "packages/core/src/concluding.ts",
+    find: "      if (calls === 0) idle.openUnsafe();",
+    replace: "      idle.openUnsafe();",
+    catcher: { test: detached, title: stillEncoding },
+  },
+  {
+    id: "a call counts toward the close only once core starts concluding it",
+    file: "packages/core/src/call-chain.ts",
+    find: '(won && fate === "ended" ? link.concluding.begin : Effect.void)',
+    replace: "Effect.void",
+    also: [
+      {
+        file: "packages/core/src/invoke.ts",
+        find: "        Effect.flatMap(ending, (outcome) =>\n",
+        replace:
+          "        Effect.flatMap(Effect.andThen(link.concluding.begin, ending), (outcome) =>\n",
+      },
+    ],
+    catcher: {
+      test: detached,
+      title:
+        "writes the row of a delegated call whose handler returned while a fiber it forked cleans up",
     },
   },
 ];

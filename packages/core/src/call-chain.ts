@@ -6,6 +6,7 @@ import type * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import { type ActionName, CallId, type Caller, type Outcome } from "@pico/plugin-api";
+import type { Concluding } from "./concluding.ts";
 
 const depthLimit = 16;
 
@@ -17,6 +18,7 @@ export interface Link {
   readonly returned: Deferred.Deferred<void>;
   readonly cutOff: Deferred.Deferred<void>;
   readonly fate: Deferred.Deferred<Fate>;
+  readonly concluding: Concluding;
   children: number;
 }
 
@@ -26,6 +28,7 @@ type Restore = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.Effect<A, E, 
 
 export const claim = (link: Link, fate: Fate): Effect.Effect<boolean> =>
   Deferred.succeed(link.fate, fate).pipe(
+    Effect.flatMap((won) => (won && fate === "ended" ? link.concluding.begin : Effect.void)),
     Effect.andThen(Deferred.await(link.fate)),
     Effect.map((decided) => decided === fate),
   );
@@ -52,10 +55,11 @@ export const childOf = (parent: Link): Effect.Effect<Link> =>
     depth: parent.depth + 1,
     parent,
     ...deferreds,
+    concluding: parent.concluding,
     children: 0,
   }));
 
-export const callIds = (): NextCall => {
+export const callIds = (concluding: Concluding): NextCall => {
   let last = 0;
   return (by) =>
     Effect.gen(function* () {
@@ -67,18 +71,20 @@ export const callIds = (): NextCall => {
         depth: 1,
         parent,
         ...(yield* ends),
+        concluding,
         children: 0,
       };
     });
 };
 
-export const rootLink = (id: CallId, by: Caller): Effect.Effect<Link> =>
+export const rootLink = (id: CallId, by: Caller, concluding: Concluding): Effect.Effect<Link> =>
   Effect.map(ends, (deferreds) => ({
     id,
     root: by,
     depth: 1,
     parent: undefined,
     ...deferreds,
+    concluding,
     children: 0,
   }));
 
@@ -128,7 +134,7 @@ export const timeLimited =
       Effect.flatMap(
         Effect.forkChild(
           Effect.onExit(handler, (exit) =>
-            Deferred.succeed(link.fate, "ended").pipe(
+            claim(link, "ended").pipe(
               Effect.andThen(cutOff),
               Effect.andThen(Deferred.succeed(end, exit)),
             ),

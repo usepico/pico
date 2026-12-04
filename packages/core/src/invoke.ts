@@ -93,7 +93,9 @@ const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome
       Effect.forkChild(
         Effect.flatMap(ending, (outcome) =>
           Effect.flatMap(claim(link, "ended"), (ended) =>
-            ended ? Effect.as(write(outcome), outcome) : Effect.succeed(outcome),
+            ended
+              ? Effect.as(write(outcome), outcome).pipe(Effect.ensuring(link.concluding.end))
+              : Effect.succeed(outcome),
           ),
         ),
         { startImmediately: true },

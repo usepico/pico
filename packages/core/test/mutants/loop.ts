@@ -499,13 +499,12 @@ export default [
   {
     id: "a call ends when its handler's fiber exits, after the fibers it forked",
     file: "packages/core/src/call-chain.ts",
-    find: '            Deferred.succeed(link.fate, "ended").pipe(\n',
+    find: '            claim(link, "ended").pipe(\n',
     replace: "            Effect.void.pipe(\n",
     also: [
       {
         find: "const exit = Deferred.await(end);",
-        replace:
-          'const exit = Effect.tap(Fiber.await(fiber), () => Deferred.succeed(link.fate, "ended"));',
+        replace: 'const exit = Effect.tap(Fiber.await(fiber), () => claim(link, "ended"));',
       },
     ],
     catcher: {

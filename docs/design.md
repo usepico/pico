@@ -1085,7 +1085,7 @@ const run = ({ code }) =>
 - **记录**：
   - 得到结果的 `Delegate.call` 都写一条 `Nested`，`invalid` 和 `denied` 也写，和 `Direct` 一样。只有结果是 `interrupted` 的不写：run 已经关了（上面第 3 步），子调用被父调用切断（见下一条），或者子调用的 handler 中断了自己。
   - `Nested` 里的 `input` 是 `Delegate.call` 开始时那份 input 的副本。之后调用方改自己的对象，或者子调用的 handler 改它解码出来的 input，记录都不变。
-  - 写入和 `Direct` 结果走同一个写库检查（第 9 节）。子调用的 handler 结束以后，到结果写进 `pico.db` 为止，这一段停止碰不到（output 的编码也在这一段里），关机时也会写完（第 13 节）。
+  - 写入和 `Direct` 结果走同一个写库检查（第 9 节）。子调用的 handler 结束以后，到结果写进 `pico.db` 为止，这一段停止碰不到（output 的编码也在这一段里），关机时也会写完，不管 `Delegate.call` 是在哪个 fiber 里发起的（第 13 节）。
   - 写入被拒绝时（run 已经被中断，或者 session 已经被删除），什么也不写，`Delegate.call` 照样返回算出的结果和文字。
   - `Delegate.call` 写完才返回，所以 handler 等过的子调用的 `Nested` 排在父调用的 `Direct` 前面。除此之外不保证顺序，也没有代码依赖顺序。
 - **父调用结束，子调用跟着结束。** 父调用返回、超时、被中断或者关机时 handler 还没结束的子调用，以及父调用结束以后才发起的 `Delegate.call`，结果都是 `interrupted`（`… ended with its parent call …`），不写 entry。handler 已经结束的子调用不算被切断：它的结果照常写 `Nested`，`Delegate.call` 也返回这个结果。父调用的 handler 一结束就算返回，子调用也在同一刻被切断，不等 handler fork 出去的 fiber 清理完，也不等 core 编码它的 output、写它的 `Direct`。从外面来的结束（超时到点、`Sessions.interrupt` 或 `delete`、关机）一到，父调用就算结束，不等它的 handler 清理完，所以 handler 在另一个 fiber 里发起的 `Delegate.call` 也在这一刻停下。handler 用 `Actions.call` 发起的调用不在这一刻停下：在另一个 fiber 里发起的，会跑过父调用的清理，到 handler 结束、它 fork 出去的 fiber 也清理完时才结束。handler 中断自己和返回一样，等它自己的清理跑完、handler 结束才算结束，这期间跑完的子调用照常写 `Nested`。handler 清理时用 `Actions.call` 发起的调用不会被切断：它们仍是这个调用的子调用，`parent` 和 root `Model` 不变，`action.call` 照样按 root `Model` 判断。core 分不清父调用是超时还是关机，而关机时只能写 handler 已经结束的调用的结果；父调用自己的 `Direct` 结果已经记下它是怎么结束的。所以子调用实际的期限是两者中较早的那个：先到它自己的超时，等它的 handler 清理完，结果是 `timeout`，写 `Nested`；它自己的超时已经到点、但清理完之前父调用先结束，或者先到父调用的期限，结果都是 `interrupted`，不写。
@@ -1183,7 +1183,7 @@ declare const Sessions: {
 
 **关机**：daemon 收到 supervisor 的 SIGTERM 时，不再开始新的工作，停掉所有 fiber，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
 
-- 关机时 run 只会写一种 entry：关机停到它之前就已经结束的调用的结果。调用结束指它的 handler 结束了：返回、失败、中断自己，或者超时后清理完。handler fork 出去的 fiber 在这之后才清理，不改变结局；core 等它们清理完再往下走，所以关机也等它们。每个调用的结局只定一次，看哪件事先发生：handler 结束，还是 core 停下这个调用（关机、中断、删除，或者父调用结束）。handler 先结束的，从它结束到结果写进 `pico.db` 这一段，core 在另起的 fiber 里做，停止碰不到它：core 编码 output、算出结果、写 `Direct` 或 `Nested`，关机等它写完；run 在库里还开着，所以写入检查让它通过。output 的编码在这一段里，schema 自己打开可中断的区域，停止也进不去：schema 里的编码转换不结束，关机就一直等它，和不理会中断的 handler 一样。core 先停下的，按还在跑的调用处理，之后 handler 怎么结束都不改变：模型直接发起的调用不写 `Direct`，启动后按上面的恢复处理；子调用得到 `interrupted`，不写 `Nested`。除此之外不写任何 entry：不补 `interrupted`，也不写 run-end。这和中断不同。
+- 关机时 run 只会写一种 entry：关机停到它之前就已经结束的调用的结果。调用结束指它的 handler 结束了：返回、失败、中断自己，或者超时后清理完。handler fork 出去的 fiber 在这之后才清理，不改变结局；core 等它们清理完再往下走，所以关机也等它们。每个调用的结局只定一次，看哪件事先发生：handler 结束，还是 core 停下这个调用（关机、中断、删除，或者父调用结束）。handler 先结束的，从它结束到结果写进 `pico.db` 这一段，core 在另起的 fiber 里做，停止碰不到它：core 编码 output、算出结果、写 `Direct` 或 `Nested`，关机等它写完；run 在库里还开着，所以写入检查让它通过。关机先停下所有 run 的 fiber，再等每个 handler 已经结束、core 还没做完这一段的调用，不管它是在哪个 fiber 里发起的（比如 handler 用 `Effect.forkDetach` 起的 fiber 里的 `Delegate.call`），最后才关 plugin 和 `pico.db`。run 的 fiber 停下时，模型发起的调用和它们经 `Delegate` 发起的子调用都已经定了结局，所以这之后不会再有要写的结果。output 的编码在这一段里，schema 自己打开可中断的区域，停止也进不去：schema 里的编码转换不结束，关机就一直等它，和不理会中断的 handler 一样。core 先停下的，按还在跑的调用处理，之后 handler 怎么结束都不改变：模型直接发起的调用不写 `Direct`，启动后按上面的恢复处理；子调用得到 `interrupted`，不写 `Nested`。除此之外不写任何 entry：不补 `interrupted`，也不写 run-end。这和中断不同。
 - plugin 在关机时（比如在它的 finalizer 里）发的 input 照样连同 run-start 写进去，但不再开始 run，由下次启动时的恢复接上。
 - plugin 和客户端发起的调用不写进 transcript，关机时直接中断。plugin 调用方跟着一起停下，客户端得到连接错误（第 16 节）。
 - 正在进行的模型调用直接放弃，启动后重新调用。文件没变时，重建出的 Context 字节相同，5 分钟内 prompt cache 照样能命中（推测，由字节确定推出）。

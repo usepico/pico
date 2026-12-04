@@ -33,14 +33,14 @@ export const offeredEntry = (
 };
 
 export const callByName = <E>(
-  state: Pick<ActionsState, "registry" | "startup">,
+  state: Pick<ActionsState, "registry" | "startup" | "concluding">,
   request: { readonly run: RunRef; readonly part: CallPart; readonly by: Caller },
   offered: ReadonlyArray<ActionSpec>,
   write: Write<E>,
 ): Effect.Effect<Outcome, E> =>
   Effect.gen(function* () {
     const { run, part, by } = request;
-    const link = yield* rootLink(part.id, by);
+    const link = yield* rootLink(part.id, by, state.concluding);
     const chosen = offeredEntry(state.registry, part.action, offered);
     if (Result.isFailure(chosen)) return yield* settle(link, write, chosen.failure);
     const { actionCall } = yield* state.startup.started;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { booted, builtin, exists, homeWith, setUp, statusOf } from "../test/boot.ts";
+import { booted, builtin, exists, homeWith, roots, setUp, statusOf } from "../test/boot.ts";
 
 const broken = (message: string) => ({ _tag: "Off", reason: { _tag: "Broken", message } });
 const badSettings = (message: string) => ({
@@ -140,7 +140,8 @@ describe("Host.layer", () => {
     Effect.gen(function* () {
       const report = yield* booted(
         yield* homeWith({
-          toml: '[plugins."test/nobody"]\nlimit = 1\n\n[plugins."test/quiet"]\n\n[plugins."Not An Id"]\n\n[plugins."test/switch"]\n',
+          toml: '[plugins."test/nobody"]\nlimit = 1\n\n[plugins."test/quiet"]\n\n[plugins."Not An Id"]\n\n[plugins."test/switch"]\n\n[plugins."test/forged"]\n',
+          user: { forged: `${roots.misfits}/forged` },
         }),
       );
       expect(report.warnings).toStrictEqual([

@@ -48,36 +48,56 @@ const Shape = Schema.Struct({
   setup: Schema.declare(isSetup, { expected: "a function" }),
 });
 
-const declaresEnabled = (encoded: SchemaAST.AST): boolean => {
+const Identified = Schema.Struct({ api: Schema.Struct({ id: PluginId }) });
+
+const declaresEnabled = (encoded: SchemaAST.AST, seen = new Set<SchemaAST.AST>()): boolean => {
+  if (seen.has(encoded)) return false;
+  seen.add(encoded);
   if (SchemaAST.isObjects(encoded))
     return encoded.propertySignatures.some(({ name }) => name === "enabled");
-  if (SchemaAST.isUnion(encoded)) return encoded.types.some(declaresEnabled);
-  if (SchemaAST.isSuspend(encoded)) return declaresEnabled(encoded.thunk());
+  if (SchemaAST.isUnion(encoded))
+    return encoded.types.some((member) => declaresEnabled(member, seen));
+  if (SchemaAST.isSuspend(encoded)) return declaresEnabled(encoded.thunk(), seen);
   return false;
 };
 
-const checked = (exported: unknown) =>
+const checked = (exported: unknown): Effect.Effect<Definition, string> =>
   Effect.gen(function* () {
     const definition: Definition = yield* Schema.decodeUnknownEffect(Shape)(exported).pipe(
-      Effect.mapError((error): Unusable => ({
-        message: `its default export is not a Plugin.define(...) value: ${error.message}`,
-      })),
+      Effect.mapError(
+        (error) => `its default export is not a Plugin.define(...) value: ${error.message}`,
+      ),
     );
-    const { settings } = definition;
+    const { api, settings } = definition;
+    const strays = Object.values(api.actions).filter(({ plugin }) => plugin !== api.id);
+    if (strays.length > 0)
+      return yield* Effect.fail(
+        strays
+          .map(({ name, plugin }) => `its action ${name} belongs to ${plugin}, not to ${api.id}`)
+          .join("; "),
+      );
     if (settings !== undefined && declaresEnabled(SchemaAST.toEncoded(settings.ast)))
-      return yield* Effect.fail<Unusable>({
-        id: definition.api.id,
-        message:
-          "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off",
-      });
+      return yield* Effect.fail(
+        "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off",
+      );
     return definition;
-  });
+  }).pipe(
+    Effect.catchDefect((defect) =>
+      Effect.fail(
+        `its default export threw while the host read it: ${defect instanceof Error ? defect.message : String(defect)}`,
+      ),
+    ),
+  );
+
+const idIn = (exported: unknown): Effect.Effect<Pick<Unusable, "id">> =>
+  Schema.decodeUnknownEffect(Identified)(exported).pipe(
+    Effect.map(({ api }) => ({ id: api.id })),
+    Effect.catchCause(() => Effect.succeed({})),
+  );
 
 export const definitionIn = (exported: unknown): Effect.Effect<Definition, Unusable> =>
   checked(exported).pipe(
-    Effect.catchDefect((defect) =>
-      Effect.fail({
-        message: `its default export threw while the host read it: ${defect instanceof Error ? defect.message : String(defect)}`,
-      }),
+    Effect.catch((message) =>
+      Effect.flatMap(idIn(exported), (known) => Effect.fail({ ...known, message })),
     ),
   );

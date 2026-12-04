@@ -23,14 +23,16 @@ const required = ["package.json", "src/index.ts"];
 
 const skipped = (name: string) => name === "node_modules" || name.startsWith(".");
 
-const moduleAt = (file: string) =>
-  Effect.tryPromise({
-    try: (): Promise<unknown> => import(file),
-    catch: (error) =>
-      file.includes("?")
-        ? "its src/index.ts failed to import: Bun cannot import a module whose path contains ?"
-        : `its src/index.ts failed to import: ${error instanceof Error ? error.message : String(error)}`,
-  });
+const moduleAt = (file: string): Effect.Effect<unknown, string> =>
+  file.includes("?")
+    ? Effect.fail(
+        "its src/index.ts failed to import: Bun cannot import a module whose path contains ?",
+      )
+    : Effect.tryPromise({
+        try: (): Promise<unknown> => import(file),
+        catch: (error) =>
+          `its src/index.ts failed to import: ${error instanceof Error ? error.message : String(error)}`,
+      });
 
 const loaded = (dir: string) =>
   Effect.gen(function* () {

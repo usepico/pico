@@ -12,7 +12,7 @@ describe("Host.layer", () => {
       expect(conflict(yield* bootFailure(yield* homeWith(), roots.twins))).toStrictEqual({
         _tag: "DuplicateId",
         id: "test/twin",
-        dirs: [`${roots.twins}/one`, `${roots.twins}/two`],
+        dirs: [`${roots.twins}/one`, `${roots.twins}/three`, `${roots.twins}/two`],
       });
       const home = yield* homeWith({ user: { fine: `${roots.builtin}/fine` } });
       expect(conflict(yield* bootFailure(home))).toStrictEqual({

@@ -222,6 +222,7 @@ seq   kind           data
 - **只追加。** 唯一的例外是删除 session：core 在一个事务里删掉这个 session、它的子 session 和它们的 entry。
 - **不用 `CHECK`。** kind 和 data 由 Effect Schema 在读写 `pico.db` 的边界解码。新增一种 kind 不需要 migration。`NOT NULL`、外键和 `STRICT` 保留。
 - **`seq` 全库递增，不重用。** `AUTOINCREMENT` 保证删掉最新的行以后，seq 也不会被重新分配。SQLite 同一时间只有一个写事务，所以先提交的 entry 的 seq 一定更小，按 seq 往后读的游标不会漏。一个 session 内部的顺序就是 seq 的顺序，中间有空洞没关系。
+- **读不到没提交的行。** core 只用一个连接访问 `pico.db`，事务从开始到提交或回滚一直占着这个连接，所以别的 fiber 的读要等它结束才执行，读到的只有已经提交的行。回滚的行谁也没读到过；它用过的 seq 可能被下一条 entry 用上，按 seq 往后读的游标不受影响。
 - **run 没有 id 列。** 一个 session 同一时间只有一个 run，所以一条 run-start 到它后面那条 run-end 之间的 entry 都属于这个 run。run 的 id 就是它 run-start 的 seq。
   - core 只在没有 run 在跑时追加 run-start。
   - 代价是一个 session 不能同时跑两个 run。要并行的工作放进子 session。
@@ -1075,7 +1076,7 @@ const timeoutOf = (options, declared, input, fallback) =>
 
 ### Delegate
 
-core 执行一个声明了 `delegates: true` 的 action 时，为这一次调用建一个 `Delegate`，交给它的 handler。别的 handler、hook、setup、`afterStartup` 的工作和 `Transcript.follow` 的回调都拿不到 `Delegate`：类型里没有它，运行时强行取也是找不到服务。
+core 执行一个声明了 `delegates: true` 的 action 时，为这一次调用建一个 `Delegate`，交给它的 handler。别的 handler、hook、setup 和 `afterStartup` 的工作都拿不到 `Delegate`，在这些地方消费的 `Transcript.tail` 也一样：类型里没有它，运行时强行取也是找不到服务。`tail` 的流不需要 `Delegate`，也不提供它，流里的代码只拿得到消费它的 fiber 本来就有的服务。
 
 ```ts
 // the handler of repl_run (delegates: true); the model called it as c2
@@ -1199,6 +1200,7 @@ declare const Sessions: {
 
 - 关机时 run 只会写一种 entry：关机停到它之前就已经结束的调用的结果。调用结束指它的 handler 结束了：返回、失败、中断自己，或者超时后清理完。handler fork 出去的 fiber 在这之后才清理，不改变结局；core 等它们清理完再往下走，所以关机也等它们。每个调用的结局只定一次，看哪件事先发生：handler 结束，还是 core 停下这个调用（关机、中断、删除，或者父调用结束）。handler 先结束的，从它结束到结果写进 `pico.db` 这一段，core 在另起的 fiber 里做，停止碰不到它：core 编码 output、算出结果、写 `Direct` 或 `Nested`，关机等它写完；run 在库里还开着，所以写入检查让它通过。关机先停下所有 run 的 fiber，再等每个 handler 已经结束、core 还没做完这一段的调用，不管它是在哪个 fiber 里发起的（比如 handler 用 `Effect.forkDetach` 起的 fiber 里的 `Delegate.call`），最后才关 plugin 和 `pico.db`。run 的 fiber 停下时，模型发起的调用和它们经 `Delegate` 发起的子调用都已经定了结局，所以这之后不会再有要写的结果。output 的编码在这一段里，schema 自己打开可中断的区域，停止也进不去：schema 里的编码转换不结束，关机就一直等它，和不理会中断的 handler 一样。core 先停下的，按还在跑的调用处理，之后 handler 怎么结束都不改变：模型直接发起的调用不写 `Direct`，启动后按上面的恢复处理；子调用得到 `interrupted`，不写 `Nested`。除此之外不写任何 entry：不补 `interrupted`，也不写 run-end。这和中断不同。
 - plugin 在关机时（比如在它的 finalizer 里）发的 input 照样连同 run-start 写进去，但不再开始 run，由下次启动时的恢复接上。
+- 还开着的 `Transcript.tail` 以中断结束，不管它在哪个 fiber 里消费；之后它不再读 `pico.db`（第 17 节）。
 - plugin 和客户端发起的调用不写进 transcript。关机时 handler 还没结束的，直接中断：plugin 调用方跟着一起停下，客户端得到连接错误（第 16 节）。handler 已经结束的，关机等 core 编码完它的 output 再往下走，同样不写 entry。
 - 正在进行的模型调用直接放弃，启动后重新调用。文件没变时，重建出的 Context 字节相同，5 分钟内 prompt cache 照样能命中（推测，由字节确定推出）。
 - 后台进程随 daemon 一起结束。怎么报告这些 job，由 job plugin 决定。
@@ -1420,15 +1422,36 @@ sequenceDiagram
 ```ts
 declare const Transcript: {
   read(session: SessionId, options?: { after?: Seq; limit?: number }): Effect<ReadonlyArray<Entry>>;
-  // Entries after `after` across every session, then each new commit, in seq order.
-  follow(after: Seq, handler: (entry: Entry) => Effect<void>): Effect<void, never, Scope>;
+  // The entries after `after` already in pico.db, then each newly committed entry, in seq order:
+  // across every session, or only `session`'s.
+  tail(after: Seq, options?: { session?: SessionId }): Stream<Entry>;
 };
 ```
 
 - **任何 plugin 都能只读任何 session 的 transcript。** 写入只有 `Sessions.send` 一个入口。
-- **`follow` 的游标由 plugin 自己存**，是全库 seq。plugin 从自己的库读出游标传给 `follow`，handler 在自己库的同一个事务里写数据和新的游标，所以崩溃后不重复也不漏。handler 在这个事务之外做的事（比如调用模型生成标题）至少执行一次，要能重复执行。
-- **删除不是 entry**，`follow` 看不到。按 session 存数据的 plugin 在用这些数据时检查 session 还在不在（`Sessions.exists`），不在就跳过，并清理自己的行。
-- **不能丢的事实都是 entry。** plugin 想知道“run 结束了”“来了一条 input”，就 follow transcript。比如 title plugin follow 到 run-end 就生成标题，daemon 在中间崩溃也不会漏。
+- **`tail` 先给已经在 `pico.db` 里的行，再给之后每一条新提交的行，中间没有任何标记。**
+  - 不传 `session` 时读全库，按全局 seq 的顺序；传了只给这个 session 的行。
+  - 从 seq 大于 `after` 的行开始，`after` 自己不给。没有游标就从 0 开始。
+  - 每一行只给一次，按 seq 的顺序，不漏。
+  - 不存在或已经删除的 session 不算错误，和 `read` 一样：tail 什么也不给，一直开着，直到消费者停下或者关机。之后建出同一个 id 的 session，它的行照样会给。
+  - 读 `pico.db` 出错（比如一行解码不了）时，tail 和 `read` 一样以 defect 结束。流的错误类型是 `never`。
+- **游标由 plugin 自己存**，是全局 seq，core 不存游标。plugin 从自己的库读出游标传给 `tail`，用 `Stream.runForEach` 逐行处理，在自己库的同一个事务里写这一行带来的数据和这一行的 seq，所以崩溃后不重复也不漏。在这个事务之外做的事（比如调用模型生成标题）至少执行一次，要能重复执行。tail 一般在 `Lifecycle.afterStartup` 的工作里消费，这样它能调用 action，关 plugin 时也跟着停。
+
+  ```ts
+  // pico/title: titles and the cursor live in <data>/title/title.db
+  Lifecycle.afterStartup(
+    Effect.flatMap(titles.cursor, (cursor) =>
+      // one title.db transaction per entry: the title (on a run-end) and entry.seq as the cursor
+      Stream.runForEach(Transcript.tail(cursor), (entry) => titles.apply(entry)),
+    ),
+  );
+  ```
+
+- **tail 不攒行。** 它每次从 `pico.db` 读一页（最多 100 行），下游拉完这一页才读下一页。新追加的行只叫醒它：每个 tail 有一个容量为 1 的唤醒信号，读到空页才等这个信号，多次追加只留一个信号。所以读得慢、或者一直不拉的消费者，只是晚一点从 `pico.db` 读到这些行，内存不随它落后的行数增长。
+- **提交以后才叫醒。** 添加 entry 的事务在最外层提交以后才叫醒 tail；回滚的事务不叫醒任何 tail，tail 也读不到回滚的行（第 6 节“读不到没提交的行”）。全局 tail 每次这样的提交都被叫醒，session tail 只在这次提交给它的 session 加了行时被叫醒。tail 先登记唤醒、再读第一页，所以它读完最后一页到开始等待之间提交的行也会叫醒它。多余的唤醒只多读一次空页。
+- **tail 什么时候结束**：消费者停下（中断，或者 `Stream.take` 拿够），tail 就注销它的唤醒，不留任何东西。关机时 core 结束所有还开着的 tail，不管它在哪个 fiber 里消费：以中断结束，和第 13 节停掉的其他 fiber 一样，不会正常结束，所以消费者不会误以为“没有更多行了”。关机以后 tail 不再读 `pico.db`：正在等的直接中断，正在处理一行的在下一次读库时中断。
+- **删除不是 entry**，`tail` 看不到，也不会因为删除被叫醒。tail 还没读到就被删掉的行不会再给。按 session 存数据的 plugin 在用这些数据时检查 session 还在不在（`Sessions.exists`），不在就跳过，并清理自己的行。
+- **不能丢的事实都是 entry。** plugin 想知道“run 结束了”“来了一条 input”，就 tail transcript。比如 title plugin tail 到 run-end 就生成标题，daemon 在中间崩溃也不会漏。
 - **模型能不能读别的 session，由 plugin 决定**：不把这个 action 交给模型（从 `context.actions` 去掉），或者在 `action.call` 里拒绝。
 
 ### 全库搜索
@@ -1442,7 +1465,7 @@ declare const Transcript: {
   texts   session, seq, text                   -- for queries shorter than 3 characters
 ```
 
-- plugin follow transcript，把 input 的文字和 `Reply` 的文字写进自己库里的 FTS5 表，游标和索引在同一个事务里更新。
+- plugin 用 `tail` 读全库 transcript，把 input 的文字和 `Reply` 的文字写进自己库里的 FTS5 表，游标和索引在同一个事务里更新。
 - 对外只有一个 query：`search_query { query, limit }`，返回 session、seq 和一段高亮片段。模型和 UI 用同一个 action。
 - 分词器用 `trigram`。默认的 `unicode61` 不切分中文，trigram 搜不到两个字的词，所以少于 3 个字符的查询改用文字表上的 `LIKE`。
 - 索引坏了或者要改结构，就删掉 `search.db`，让游标归零重建，不需要 migration。

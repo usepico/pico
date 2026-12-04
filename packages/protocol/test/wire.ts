@@ -16,10 +16,17 @@ const decoder = new TextDecoder();
 
 const parseJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 
-const socketEnd = (inbox: Queue.Queue<Frame>, outbox: Queue.Queue<Frame>, sent: Array<string>) => {
+type Inbox = Queue.Queue<Frame, Socket.SocketError>;
+
+const closed = ({ code, reason }: Socket.CloseEvent) =>
+  new Socket.SocketError({ reason: new Socket.SocketCloseError({ code, closeReason: reason }) });
+
+const socketEnd = (inbox: Inbox, outbox: Inbox, sent: Array<string>) => {
   const write = (chunk: Frame | Socket.CloseEvent) =>
     Socket.isCloseEvent(chunk)
-      ? Effect.void
+      ? Effect.asVoid(
+          Effect.all([Queue.fail(outbox, closed(chunk)), Queue.fail(inbox, closed(chunk))]),
+        )
       : Effect.sync(() =>
           sent.push(typeof chunk === "string" ? chunk : decoder.decode(chunk)),
         ).pipe(Effect.andThen(Queue.offer(outbox, chunk)), Effect.asVoid);
@@ -39,8 +46,8 @@ const socketEnd = (inbox: Queue.Queue<Frame>, outbox: Queue.Queue<Frame>, sent: 
 // RpcTest skips serialization; this pair goes through the socket parser RpcServer's websocket uses.
 export const wire = (served: ReturnType<typeof handlers>) =>
   Effect.gen(function* () {
-    const toDaemon = yield* Queue.unbounded<Frame>();
-    const toClient = yield* Queue.unbounded<Frame>();
+    const toDaemon = yield* Queue.unbounded<Frame, Socket.SocketError>();
+    const toClient = yield* Queue.unbounded<Frame, Socket.SocketError>();
     const lines = { fromClient: Array<string>(), fromDaemon: Array<string>() };
     const daemonEnd = socketEnd(toDaemon, toClient, lines.fromDaemon);
     const sockets = SocketServer.SocketServer.of({

@@ -4,6 +4,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Socket from "effect/socket/Socket";
 import type * as Schema from "effect/Schema";
 import { type CallOptions, type Outcome, SessionId } from "@pico/plugin-api";
 import { handlers } from "@pico/protocol";
@@ -183,6 +184,30 @@ describe("PicoRpcs over ndjson", () => {
       yield* Fiber.interrupt(call);
       expect(Exit.hasInterrupts(yield* Fiber.await(call))).toBe(true);
       yield* Deferred.await(stopped);
+    }),
+  );
+
+  it.effect("interrupts the daemon's call when the client's connection closes", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>();
+      const stopped = yield* Deferred.make<void>();
+      const served = handlers(() =>
+        Deferred.succeed(started, undefined).pipe(
+          Effect.andThen(Effect.never),
+          Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+        ),
+      );
+      const { socket, lines } = yield* wire(served);
+      const client = yield* connect(socket);
+      const call = yield* Effect.forkChild(client.Call({ action: "notes_print", input: {} }));
+      yield* Deferred.await(started);
+      const writer = yield* socket.writer;
+      yield* writer.write(new Socket.CloseEvent(1000));
+      yield* Deferred.await(stopped);
+      expect(Exit.isFailure(yield* Fiber.await(call))).toBe(true);
+      expect(
+        messages(lines.fromClient).map((message) => Reflect.get(Object(message), "_tag")),
+      ).toStrictEqual(["Request"]);
     }),
   );
 });

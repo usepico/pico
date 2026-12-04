@@ -45,6 +45,17 @@ export default [
     },
   },
   {
+    id: "a daemon's Call outlives the connection that sent it",
+    file: "packages/protocol/src/pico-rpcs.ts",
+    find: "Call: ({ action, input, ...options }) => call(action, input, options),",
+    replace:
+      "Call: ({ action, input, ...options }) => Effect.uninterruptible(call(action, input, options)),",
+    catcher: {
+      test: wire,
+      title: "interrupts the daemon's call when the client's connection closes",
+    },
+  },
+  {
     id: "a Call's timeout takes fractions of a millisecond",
     file: "packages/protocol/src/call.ts",
     find: "Schema.Int.check(Schema.isGreaterThan(0))",

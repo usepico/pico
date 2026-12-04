@@ -7,20 +7,17 @@ export const Printer = Plugin.api("test/printer", {
     status: Action.query({
       description: "Read the printer's status.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({ ready: Schema.Boolean }),
     }),
     print: Action.command({
       description: "Print a test page.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({ pages: Schema.Int }),
     }),
     reprint: Action.command({
       description: "Print the last page again.",
       expose: "eager",
       replaySafe: true,
-      input: Schema.Struct({}),
       output: Schema.Struct({ pages: Schema.Int }),
     }),
   },

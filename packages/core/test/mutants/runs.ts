@@ -320,8 +320,8 @@ export default [
   {
     id: "a run calls an action after its run closed",
     file: "packages/core/src/runs.ts",
-    find: "      Effect.andThen(\n        open(run),\n        Effect.uninterruptibleMask(",
-    replace: "      Effect.andThen(\n        Effect.void,\n        Effect.uninterruptibleMask(",
+    find: "      Effect.andThen(\n        open(run),\n        callByName(",
+    replace: "      Effect.andThen(\n        Effect.void,\n        callByName(",
     catcher: {
       test: interrupt,
       title: "as it applies a Reply ends the run Interrupted before any",

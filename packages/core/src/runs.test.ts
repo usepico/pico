@@ -34,7 +34,6 @@ describe("a run woken from inside a call", () => {
           wake: Action.command({
             description: "Wake the other session.",
             expose: "eager",
-            input: Schema.Struct({}),
             output: Schema.Struct({}),
           }),
         },
@@ -329,7 +328,6 @@ const Slow = Plugin.api("test/slow", {
     print: Action.command({
       description: "Print a test page.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({ pages: Schema.Int }),
     }),
   },

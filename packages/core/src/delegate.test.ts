@@ -33,7 +33,6 @@ const Notes = Plugin.api("test/notes", {
     fail: Action.command({
       description: "Add a note to a full notebook.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -60,20 +59,17 @@ const Counter = Plugin.api("test/counter", {
     hidden: Action.command({
       description: "Count, for plugins only.",
       expose: "never",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     shown: Action.command({
       description: "Count.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     nest: Action.command({
       description: "Count, then call actions by name.",
       expose: "eager",
       delegates: true,
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -112,7 +108,6 @@ const Raw = Plugin.api("test/raw", {
       description: "Call echo_echo with input that is not JSON.",
       expose: "eager",
       delegates: true,
-      input: Schema.Struct({}),
       output: Schema.Struct({ text: Schema.String }),
     }),
   },
@@ -367,7 +362,6 @@ describe("Delegate.call in a call the model made", () => {
           hold: Action.command({
             description: "Wait for the gate to open.",
             expose: "eager",
-            input: Schema.Struct({}),
             output: Schema.Struct({}),
           }),
         },
@@ -415,7 +409,6 @@ describe("Delegate.call in a call a plugin made", () => {
               description: "Run a script for the model.",
               expose: "eager",
               session: true,
-              input: Schema.Struct({}),
               output: Schema.Array(Schema.String),
             }),
           },

@@ -15,7 +15,6 @@ export const Tools = Plugin.api("test/tools", {
       description: "Return the call as its handler sees it.",
       expose: "eager",
       session: true,
-      input: Schema.Struct({}),
       output: Schema.Struct({
         id: Schema.String,
         session: Schema.String,
@@ -26,13 +25,11 @@ export const Tools = Plugin.api("test/tools", {
     gauge: Action.query({
       description: "Read the toner gauge.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({ level: Schema.Number }),
     }),
     peek: Action.query({
       description: "Only for plugins.",
       expose: "never",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },

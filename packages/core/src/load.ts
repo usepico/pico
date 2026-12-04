@@ -10,6 +10,7 @@ import * as Scope from "effect/Scope";
 import type { ActionName, HandlerServices, PluginId, SetupServices } from "@pico/plugin-api";
 import { actionsFor } from "./actions.ts";
 import { callIds } from "./call-chain.ts";
+import { concluding as makeConcluding } from "./concluding.ts";
 import { delegates } from "./delegate.ts";
 import { hooksFor } from "./hooks.ts";
 import type { Registered } from "./invoke.ts";
@@ -48,7 +49,8 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
     const on = (plugin: PluginId) => statuses.get(plugin)?._tag === "On";
     const startup = makeStartup();
     const works = makeWorks();
-    const state = { registry, startup, next: callIds() };
+    const concluding = yield* makeConcluding;
+    const state = { registry, startup, next: callIds(concluding), concluding };
     const off = (plugin: PluginId, reason: OffReason) =>
       Effect.logWarning(`${plugin} is off: ${offMessage(reason)}`).pipe(
         Effect.annotateLogs({ plugin }),
@@ -69,6 +71,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         ),
       );
     const setups = yield* Effect.acquireRelease(Scope.make("sequential"), closed);
+    yield* Effect.addFinalizer(() => concluding.drained);
     const runs = yield* makeRuns(store, state);
     const delegate = delegates(store, state);
     for (const plugin of order) {

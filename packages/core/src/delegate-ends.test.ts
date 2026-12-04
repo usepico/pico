@@ -10,6 +10,7 @@ import { Action, Delegate, type Entry, Plugin, Sessions, Transcript } from "@pic
 import { errors, s1 } from "../test/conversation.ts";
 import { control } from "../test/control.ts";
 import { input } from "../test/fixtures.ts";
+import { leaver, noting } from "../test/delegated.ts";
 import { echo } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 import { type Answer, script } from "../test/script.ts";
@@ -33,7 +34,6 @@ const Slow = Plugin.api("test/slow", {
     wait: Action.command({
       description: "Wait.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },
@@ -53,39 +53,6 @@ const watched = Effect.gen(function* () {
   );
   return { started, stopped, wait };
 });
-
-const Leaver = Plugin.api("test/leaver", {
-  actions: {
-    run: Action.command({
-      description: "Start a call by name and return before it ends.",
-      expose: "eager",
-      delegates: true,
-      timeout: Duration.minutes(1),
-      input: Schema.Struct({ action: Schema.String }),
-      output: Schema.Struct({}),
-    }),
-  },
-});
-
-const leaver = (
-  before: Effect.Effect<void>,
-  after: Effect.Effect<void>,
-  left: Deferred.Deferred<Answer>,
-) =>
-  Plugin.define(Leaver, {
-    setup: () =>
-      Effect.succeed({
-        run: {
-          run: ({ action }) =>
-            Effect.forkDetach(
-              Effect.andThen(after, Delegate.call(action, {})).pipe(
-                Effect.flatMap((answer) => Deferred.succeed(left, answer)),
-              ),
-              { startImmediately: true },
-            ).pipe(Effect.andThen(before), Effect.as({})),
-        },
-      }),
-  });
 
 const nestedOnly = (entries: ReadonlyArray<Entry>) =>
   linesOf(entries).filter((line) => line.startsWith("nested"));
@@ -173,7 +140,6 @@ describe("a delegated call's time", () => {
             description: "Wait 20 minutes.",
             expose: "eager",
             timeout: Duration.minutes(30),
-            input: Schema.Struct({}),
             output: Schema.Struct({}),
           }),
         },
@@ -260,6 +226,39 @@ describe("a delegated call's time", () => {
         text: `interrupted: ${ended}`,
       });
       expect(yield* Deferred.isDone(stopped)).toBe(true);
+      expect(linesOf(entries).slice(2)).toStrictEqual([
+        "Reply c1:leaver_run",
+        "result c1 {}",
+        "Reply Done.",
+        "run-end Done",
+      ]);
+    }),
+  );
+
+  it.effect("ends when its parent's handler ends, before the parent's fiber exits", () =>
+    Effect.gen(function* () {
+      const running = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const left = yield* Deferred.make<Answer>();
+      const releasedOnExit = Effect.andThen(
+        Deferred.await(running),
+        Effect.withFiber((fiber) =>
+          Effect.sync(
+            () => void fiber.addObserver(() => Deferred.doneUnsafe(release, Effect.void)),
+          ),
+        ),
+      );
+      const loaded = yield* plugins(
+        [
+          reply(call("c1", "leaver_run", { action: "slow_wait" })),
+          Effect.as(Deferred.await(left), reply(text("Done."))),
+        ],
+        [held(running, release), leaver(releasedOnExit, Effect.void, left)],
+      );
+      const entries = yield* Effect.andThen(started, transcriptOnce(s1, runEnds(1))).pipe(
+        Effect.provide(probe({ plugins: loaded })),
+      );
+      expect(yield* Deferred.await(left)).toStrictEqual(cutOff);
       expect(linesOf(entries).slice(2)).toStrictEqual([
         "Reply c1:leaver_run",
         "result c1 {}",
@@ -553,6 +552,32 @@ describe("closing the core layer during a delegated call", () => {
         "nested c1/1 of c1 slow_wait {} => {}",
       ]);
     }),
+  );
+
+  it.effect(
+    "still writes the row of a call whose output encoding opens an interruptible region as the close begins",
+    () =>
+      Effect.gen(function* () {
+        const step = { action: "notes_print", input: {} };
+        expect(
+          yield* shutdown({
+            answers: [reply(call("c1", "script_run", { steps: [step] })), reply(text("Done."))],
+            plugins: (close) => [
+              noting(
+                Effect.interruptible(
+                  Effect.andThen(close, Effect.repeat(Effect.yieldNow, { times: 100 })),
+                ),
+              ),
+              script(),
+            ],
+          }),
+        ).toStrictEqual([
+          "input Print a test page.",
+          "run-start",
+          "Reply c1:script_run",
+          'nested c1/1 of c1 notes_print {} => {"note":"printed"}',
+        ]);
+      }),
   );
 
   it.effect(

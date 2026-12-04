@@ -215,9 +215,9 @@ export default [
     also: [
       {
         file: "packages/core/src/invoke.ts",
-        find: "  const { call } = request;\n",
-        replace: `  const { call } = request;
-  if (request.link.depth > 16)
+        find: "  const { call, link, input, options } = request;\n",
+        replace: `  const { call, link, input, options } = request;
+  if (link.depth > 16)
     return Effect.succeed(
       failure("invalid", \`\${call.action} would make the call chain longer than 16\`),
     );
@@ -229,7 +229,7 @@ export default [
   {
     id: "a session action runs without a session",
     file: "packages/core/src/invoke.ts",
-    find: "if (entry.action.session && call.session === undefined)",
+    find: "if (action.session && call.session === undefined)",
     replace: "if (false)",
     catcher: { test: outcomes, title: "needs a session when the call carries none" },
   },
@@ -288,22 +288,31 @@ export default [
   {
     id: "the action's timeout covers the action.call handlers",
     file: "packages/core/src/invoke.ts",
-    find: "  return execute(entry, handlers, request);",
-    replace: `  return execute(entry, handlers, request).pipe(
-    Effect.timeoutOrElse({
-      duration: request.options?.timeout ?? entry.action.timeout ?? actionTimeout,
-      orElse: () => Effect.succeed(failure("timeout", "the call ran too long")),
-    }),
-  );`,
+    find: "      const decision = yield* restore(decide(handlers, call, action, input));",
+    replace: `      const started = yield* Clock.currentTimeMillis;
+      const decision = yield* restore(decide(handlers, call, action, input));
+      const spent = Duration.millis((yield* Clock.currentTimeMillis) - started);`,
+    also: [
+      {
+        find: "?? actionTimeout;\n",
+        replace: "?? actionTimeout;\n      const left = Duration.subtract(timeout, spent);\n",
+      },
+      { find: "timeLimited(link, timeout, restore)", replace: "timeLimited(link, left, restore)" },
+      {
+        find: 'import * as Context from "effect/Context";',
+        replace:
+          'import * as Clock from "effect/Clock";\nimport * as Context from "effect/Context";',
+      },
+    ],
     catcher: { test: outcomes, title: "starts the action's timeout after" },
   },
   {
     id: "a timeout fails as failed",
     file: "packages/core/src/invoke.ts",
-    find: `      return failure(
-        "timeout",`,
-    replace: `      return failure(
-        "failed",`,
+    find: `        return failure(
+          "timeout",`,
+    replace: `        return failure(
+          "failed",`,
     catcher: { test: outcomes, title: "after the action's fixed timeout" },
   },
   {
@@ -323,8 +332,8 @@ export default [
   {
     id: "output skips its schema",
     file: "packages/core/src/invoke.ts",
-    find: "const encoded = yield* Schema.encodeUnknownEffect(action.output)(output.value);",
-    replace: "const encoded = output.value as Schema.Json;",
+    find: "const encoded = yield* Schema.encodeUnknownEffect(entry.action.output)(yield* exit);",
+    replace: "const encoded = (yield* exit) as Schema.Json;",
     catcher: { test: outcomes, title: "returns output its schema rejects" },
   },
   {
@@ -362,7 +371,7 @@ export default [
     replace: "  return bounded;",
     also: [
       {
-        find: "          Effect.ensuring(\n            Effect.andThen(\n              Deferred.succeed(link.cutOff, undefined),\n              Deferred.succeed(link.returned, undefined),\n            ),\n          ),\n",
+        find: "            Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n",
         replace: "",
       },
     ],
@@ -378,14 +387,21 @@ export default [
   {
     id: "a call starts before it watches its parent",
     file: "packages/core/src/call-chain.ts",
-    find: "      : Effect.raceFirst(\n          Effect.as(",
-    replace: "      : Effect.raceFirst(\n          admitted,\n          Effect.as(",
+    find: "      : Effect.raceFirst(\n          Deferred.await(",
+    replace: "      : Effect.raceFirst(\n          admitted,\n          Deferred.await(",
     also: [
       {
-        find: "          } satisfies Outcome),\n          admitted,\n        );",
-        replace: "          } satisfies Outcome),\n        );",
+        find: "                : Effect.never,\n            ),\n          ),\n          admitted,\n        );",
+        replace: "                : Effect.never,\n            ),\n          ),\n        );",
       },
     ],
     catcher: { test: actions, title: encoded },
+  },
+  {
+    id: "a plugin's call fails where a model's call would write its result",
+    file: "packages/core/src/actions.ts",
+    find: "            () => Effect.void,\n",
+    replace: '            () => Effect.die("a plugin\'s call has no row to write"),\n',
+    catcher: { test: actions, title: "returns the output of the action it calls" },
   },
 ];

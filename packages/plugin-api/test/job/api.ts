@@ -18,7 +18,6 @@ export const Job = Plugin.api("pico/job", {
       description: "List this session's jobs.",
       expose: "eager",
       session: true,
-      input: Schema.Struct({}),
       output: Schema.Array(JobView),
     }),
     cancel: Action.command({
@@ -40,7 +39,6 @@ export const Job = Plugin.api("pico/job", {
       description: "Write the report of every job that ended.",
       expose: "never",
       timeout: Duration.minutes(30),
-      input: Schema.Struct({}),
       output: Schema.Struct({ reported: Schema.Int }),
     }),
   },

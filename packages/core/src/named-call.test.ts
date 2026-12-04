@@ -27,19 +27,16 @@ const Notes = Plugin.api("test/notes", {
     list: Action.query({
       description: "List the notes.",
       expose: "deferred",
-      input: Schema.Struct({}),
       output: Schema.Array(Schema.String),
     }),
     clear: Action.command({
       description: "Clear the notebook.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
     fail: Action.command({
       description: "Add a note to a full notebook.",
       expose: "eager",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },

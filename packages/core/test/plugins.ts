@@ -37,7 +37,6 @@ export const Seen = Plugin.api("test/seen", {
   actions: {
     seen: Action.query({
       description: "Return the call as its handler sees it.",
-      input: Schema.Struct({}),
       output: CallView,
     }),
   },

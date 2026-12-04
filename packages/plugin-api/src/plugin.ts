@@ -1,8 +1,10 @@
 import type * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
 import type { HookDef, UnboundHook } from "./hooks.ts";
+import { EmptyObject } from "./empty-object.ts";
 import { DefinedActionName, PluginId } from "./ids.ts";
 import { type Checked, type Invalid, type IsKebab, type IsPluginId, Kebab } from "./names.ts";
 import type { SetupServices } from "./setup-services.ts";
@@ -50,6 +52,15 @@ type ApiOf<
   }
 >;
 
+const keywordsOf = (root: object): string => {
+  const keywords = Object.entries(root).map(([keyword, value]) =>
+    typeof value === "object" && value !== null
+      ? `"${keyword}"`
+      : `"${keyword}": ${Formatter.format(value)}`,
+  );
+  return keywords.length === 0 ? "no keywords" : keywords.join(", ");
+};
+
 const bindAction = (
   plugin: PluginId,
   prefix: string,
@@ -62,6 +73,13 @@ const bindAction = (
   if (replaySafe && delegates) {
     throw new Error(`${name}: a command that delegates is not replaySafe`);
   }
+  const input = spec.input ?? EmptyObject;
+  const root = Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema;
+  if (root.type !== "object") {
+    throw new Error(
+      `${name}: its input must have "type": "object" at its JSON Schema root, but the root has ${keywordsOf(root)}`,
+    );
+  }
   return {
     name,
     plugin,
@@ -69,7 +87,7 @@ const bindAction = (
     description: spec.description,
     expose: spec.expose ?? "deferred",
     session: spec.session ?? false,
-    input: spec.input,
+    input,
     output: spec.output,
     timeout: spec.timeout,
     replaySafe,

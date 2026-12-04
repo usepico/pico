@@ -21,6 +21,68 @@ const withoutEcho = Plugin.define(Profile, {
 });
 
 describe("a call in a Reply", () => {
+  it.effect(
+    "of an action that takes no input gets invalid for anything but {}, and its handler runs only for {}",
+    () =>
+      Effect.gen(function* () {
+        const resets = yield* Ref.make(0);
+        const Panel = Plugin.api("test/panel", {
+          actions: {
+            reset: Action.command({
+              description: "Reset the printer's control panel.",
+              expose: "eager",
+              output: Schema.Struct({}),
+            }),
+          },
+        });
+        const panel = Plugin.define(Panel, {
+          setup: () =>
+            Effect.succeed({
+              reset: {
+                run: () =>
+                  Effect.as(
+                    Ref.update(resets, (count) => count + 1),
+                    {},
+                  ),
+              },
+            }),
+        });
+        const { provider, layer } = yield* conversation(
+          [
+            reply(
+              call("c1", "panel_reset", { verbose: true }),
+              call("c2", "panel_reset", { verbose: true, force: false }),
+              call("c3", "panel_reset", "str"),
+              call("c4", "panel_reset", 42),
+              call("c5", "panel_reset", []),
+              call("c6", "panel_reset", {}),
+            ),
+            reply(text("Done.")),
+          ],
+          [panel],
+        );
+        const entries = yield* firstRun.pipe(Effect.provide(layer));
+        const rejects = "invalid: panel_reset rejects its input:";
+        expect(linesOf(entries).slice(3, 9)).toStrictEqual([
+          `result c1 ${rejects} it takes no fields, and it got verbose`,
+          `result c2 ${rejects} it takes no fields, and it got verbose, force`,
+          `result c3 ${rejects} it takes {}, and it got "str"`,
+          `result c4 ${rejects} it takes {}, and it got 42`,
+          `result c5 ${rejects} it takes {}, and it got []`,
+          "result c6 {}",
+        ]);
+        expect(yield* Ref.get(resets)).toBe(1);
+        expect(provider.received[0]?.actions).toStrictEqual([
+          {
+            name: "panel_reset",
+            description: "Reset the printer's control panel.",
+            input: { type: "object", additionalProperties: false },
+            expose: "eager",
+          },
+        ]);
+      }),
+  );
+
   it.effect("runs with by and root Model, naming the reply and its seen, and the session", () =>
     Effect.gen(function* () {
       const { layer } = yield* conversation([
@@ -75,7 +137,6 @@ describe("a call in a Reply", () => {
         const action = Action.query({
           description: "Read a print queue.",
           expose: "eager",
-          input: Schema.Struct({}),
           output: Schema.Struct({}),
         });
         const Queues = Plugin.api("test/queue", {
@@ -124,7 +185,6 @@ describe("a call in a Reply", () => {
           stop: Action.command({
             description: "Stop the print queue.",
             expose: "eager",
-            input: Schema.Struct({}),
             output: Schema.Struct({}),
           }),
         },
@@ -196,7 +256,6 @@ describe("a call in a Reply, under action.call handlers", () => {
           purge: Action.command({
             description: "Purge the print queue.",
             expose: "eager",
-            input: Schema.Struct({}),
             output: Schema.Struct({}),
           }),
         },

@@ -156,7 +156,6 @@ describe("an action handler", () => {
         actions: {
           providers: Action.query({
             description: "Say whether this handler can reach Providers.",
-            input: Schema.Struct({}),
             output: Schema.Struct({ reachable: Schema.Boolean }),
           }),
         },

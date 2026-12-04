@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { ActionName, type Call, type CallOptions, Delegate, type Outcome } from "@pico/plugin-api";
 import type { ActionsState } from "./actions.ts";
 import { childOf, type Link, linked } from "./call-chain.ts";
-import { type Asked, failure, invoke, type Request } from "./invoke.ts";
+import { type Asked, failure, invoke, type Request, settle, type Write } from "./invoke.ts";
 import { offeredEntry } from "./named-call.ts";
 import { stillOpen, whileOpen } from "./open-run.ts";
 import { outcomeText, resultText } from "./result-text.ts";
@@ -50,6 +50,7 @@ export const delegates = (
       action: ActionName,
       input: Schema.Json,
       options: CallOptions | undefined,
+      write: Write<never>,
     ) =>
       Effect.gen(function* () {
         yield* open(run);
@@ -57,12 +58,16 @@ export const delegates = (
           state.registry.get(action)?.delegates === true &&
           offered.some(({ name }) => name === action)
         )
-          return failure(
-            "invalid",
-            `${action} calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`,
+          return yield* settle(
+            link,
+            write,
+            failure(
+              "invalid",
+              `${action} calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`,
+            ),
           );
         const chosen = offeredEntry(state.registry, action, nestable);
-        if (Result.isFailure(chosen)) return chosen.failure;
+        if (Result.isFailure(chosen)) return yield* settle(link, write, chosen.failure);
         const { actionCall } = yield* state.startup.started;
         const call: Call = {
           id: link.id,
@@ -72,30 +77,32 @@ export const delegates = (
           root: outer.root,
           parent: outer.id,
         };
-        return yield* invoke(chosen.success, actionCall, { call, link, input, options });
+        return yield* invoke(chosen.success, actionCall, { call, link, input, options }, write);
       }).pipe(
         Effect.catchTag("RunClosed", () =>
           Effect.succeed(failure("interrupted", `the run ended before ${action} could run`)),
         ),
         Effect.orDie,
       );
-    const record = (link: Link, action: ActionName, input: Schema.Json, outcome: Outcome) =>
-      cutOff(outcome)
-        ? Effect.void
-        : guarded(
-            run,
-            store.append(run.session, "action-result", {
-              _tag: "Nested",
-              call: link.id,
-              parent: outer.id,
-              action,
-              input,
-              outcome,
-            }),
-          ).pipe(
-            Effect.catchTag("RunClosed", () => Effect.void),
-            Effect.orDie,
-          );
+    const record =
+      (link: Link, action: ActionName, input: Schema.Json): Write<never> =>
+      (outcome) =>
+        cutOff(outcome)
+          ? Effect.void
+          : guarded(
+              run,
+              store.append(run.session, "action-result", {
+                _tag: "Nested",
+                call: link.id,
+                parent: outer.id,
+                action,
+                input,
+                outcome,
+              }),
+            ).pipe(
+              Effect.catchTag("RunClosed", () => Effect.void),
+              Effect.orDie,
+            );
     return Delegate.of({
       call: (action, input, options) =>
         Effect.gen(function* () {
@@ -106,10 +113,11 @@ export const delegates = (
           const recorded = copied.success;
           const given = structuredClone(recorded);
           const link = yield* childOf(parent);
-          const outcome = yield* Effect.uninterruptibleMask((restore) =>
-            restore(
-              linked(link, action, attempt(link, action, given, options), () => parent.cutOff),
-            ).pipe(Effect.tap((outcome) => record(link, action, recorded, outcome))),
+          const outcome = yield* linked(
+            link,
+            action,
+            attempt(link, action, given, options, record(link, action, recorded)),
+            () => parent.cutOff,
           );
           return yield* answer(action, outcome);
         }),

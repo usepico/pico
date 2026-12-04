@@ -147,8 +147,8 @@ export default [
   {
     id: "(g) replaySafe with delegates: true [no ReplayCheck]",
     file: "packages/plugin-api/src/action.ts",
-    find: "    spec: S & NameCheck<S> & ReplayCheck<S>,",
-    replace: "    spec: S & NameCheck<S>,",
+    find: "    spec: S & NameCheck<S> & ReplayCheck<S> & InputCheck<S>,",
+    replace: "    spec: S & NameCheck<S> & InputCheck<S>,",
     catcher: {
       typecheck: "packages/plugin-api/test/misuses.ts",
       line: "// @ts-expect-error (g) a delegating command must not rerun after a crash",
@@ -230,8 +230,8 @@ export default [
   {
     id: "(name) invalid action name [no name check]",
     file: "packages/plugin-api/src/action.ts",
-    find: '  query: <const S extends QuerySpec>(spec: S & NameCheck<S>): UnboundAction<"query", S> => ({',
-    replace: '  query: <const S extends QuerySpec>(spec: S): UnboundAction<"query", S> => ({',
+    find: "    spec: S & NameCheck<S> & InputCheck<S>,",
+    replace: "    spec: S & InputCheck<S>,",
     catcher: {
       typecheck: "packages/plugin-api/test/misuses.ts",
       line: "// @ts-expect-error (name) an action name has no dot",
@@ -472,6 +472,19 @@ export default [
         "// @ts-expect-error (setup, forked) work a setup forks cannot call an action either",
         "// @ts-expect-error (setup, sessions) a setup cannot reach sessions",
         "// @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action",
+      ],
+    },
+  },
+  {
+    id: "(input) an empty Struct input [the check lets it through]",
+    file: "packages/plugin-api/src/action.ts",
+    find: '    ? { readonly input: Invalid<"an empty Struct accepts any value; leave input out"> }',
+    replace: "    ? unknown",
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: [
+        "// @ts-expect-error (input) an empty Struct accepts any value; leave input out",
+        "// @ts-expect-error (input, alias) an empty Struct behind a name accepts any value as well",
       ],
     },
   },

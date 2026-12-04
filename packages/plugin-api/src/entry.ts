@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Outcome } from "./call.ts";
 import { ReplyPart } from "./content.ts";
+import { EmptyObject } from "./empty-object.ts";
 import { ActionName, CallId, InputId, PluginId, Seq, SessionId } from "./ids.ts";
 import { ModelError, ModelRef, Usage } from "./model.ts";
 
@@ -47,10 +48,10 @@ const entry = <const Kind extends string, Data extends Schema.Top>(kind: Kind, d
 
 export const Entry = Schema.Union([
   entry("input", Schema.Struct({ id: InputId, from: PluginId, text: Schema.String })),
-  entry("run-start", Schema.Struct({})),
+  entry("run-start", EmptyObject),
   entry("model-result", ModelResult),
   entry("action-result", ActionResult),
-  entry("resume", Schema.Struct({})),
+  entry("resume", EmptyObject),
   entry("run-end", RunEnd),
 ]);
 export type Entry = typeof Entry.Type;

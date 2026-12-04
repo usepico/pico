@@ -18,6 +18,7 @@ import {
   Timeout,
 } from "@pico/plugin-api";
 import { linked, type NextCall } from "./call-chain.ts";
+import type { Concluding } from "./concluding.ts";
 import { type Code, failure, invoke, type Registered } from "./invoke.ts";
 import type { Startup } from "./startup.ts";
 
@@ -34,6 +35,7 @@ export interface ActionsState {
   readonly registry: ReadonlyMap<ActionName, Registered>;
   readonly startup: Startup;
   readonly next: NextCall;
+  readonly concluding: Concluding;
 }
 
 type Options = (CallOptions & { readonly session?: SessionId }) | undefined;
@@ -88,7 +90,12 @@ export const actionsFor = (
               "invalid",
               `${action.name} rejects its input: ${encoded.failure.message}`,
             );
-          return yield* invoke(entry, handlers, { call, link, input: encoded.success, options });
+          return yield* invoke(
+            entry,
+            handlers,
+            { call, link, input: encoded.success, options },
+            () => Effect.void,
+          );
         }),
       );
     });

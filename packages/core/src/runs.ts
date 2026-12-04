@@ -43,7 +43,10 @@ const changed = (sent: Context, applied: Context): boolean =>
 const closedOnly = (cause: Cause.Cause<unknown>): boolean =>
   Option.exists(Cause.findErrorOption(cause), (error) => error instanceof RunClosed);
 
-export const runs = (store: Store["Service"], state: Pick<ActionsState, "registry" | "startup">) =>
+export const runs = (
+  store: Store["Service"],
+  state: Pick<ActionsState, "registry" | "startup" | "concluding">,
+) =>
   Effect.gen(function* () {
     const core = yield* Effect.context<never>();
     const prepared = yield* Effect.cached(
@@ -68,18 +71,10 @@ export const runs = (store: Store["Service"], state: Pick<ActionsState, "registr
     const answer = (run: RunRef, part: CallPart, by: Caller, offered: ReadonlyArray<ActionSpec>) =>
       Effect.andThen(
         open(run),
-        Effect.uninterruptibleMask((restore) =>
-          restore(callByName(state, { run, part, by }, offered)).pipe(
-            Effect.flatMap((outcome) =>
-              guarded(
-                run,
-                store.append(run.session, "action-result", {
-                  _tag: "Direct",
-                  call: part.id,
-                  outcome,
-                }),
-              ),
-            ),
+        callByName(state, { run, part, by }, offered, (outcome) =>
+          guarded(
+            run,
+            store.append(run.session, "action-result", { _tag: "Direct", call: part.id, outcome }),
           ),
         ),
       );

@@ -148,7 +148,6 @@ const Doomed = Plugin.api("test/doomed", {
   actions: {
     run: Action.command({
       description: "Run.",
-      input: Schema.Struct({}),
       output: Schema.Struct({}),
     }),
   },

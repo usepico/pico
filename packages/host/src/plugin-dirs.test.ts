@@ -67,6 +67,31 @@ describe("Host.layer finding plugins", () => {
       }),
   );
 
+  it.effect(
+    "turns off a copy of a plugin whose default export core cannot use as not named for its id, and leaves the copy out of the duplicate id check",
+    () =>
+      Effect.gen(function* () {
+        const twin = `${roots.malformed}/twin`;
+        const home = yield* homeWith({ user: { twin, "twin-old": twin } });
+        const report = yield* booted(home);
+        expect(report.plugins.filter(({ dir }) => dir.startsWith(home))).toStrictEqual([
+          {
+            dir: `${home}/user/plugins/twin`,
+            id: "test/twin",
+            status: broken(
+              'its default export is not a Plugin.define(...) value: Missing key\n  at ["api"]["actions"]',
+            ),
+          },
+          {
+            dir: `${home}/user/plugins/twin-old`,
+            id: "test/twin",
+            status: broken("its directory is twin-old, but its id test/twin names twin"),
+          },
+        ]);
+        expect(setUp(report)).toStrictEqual(["test/fine set up", "test/quiet set up"]);
+      }),
+  );
+
   it.effect("counts the id of a directory not named for it as known to pico.toml", () =>
     Effect.gen(function* () {
       const report = yield* booted(

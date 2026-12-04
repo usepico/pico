@@ -27,6 +27,35 @@ describe("Host.layer", () => {
       }),
   );
 
+  it.effect(
+    "applies the default of a plugin in <home>/user/plugins as it does in the built-in root",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { browser: `${roots.defaults}/browser` } });
+        const report = yield* booted(home);
+        expect(report.plugins.filter(({ dir }) => dir.startsWith(home))).toStrictEqual([
+          { dir: `${home}/user/plugins/browser`, id: "test/browser", status: offByDefault },
+        ]);
+        expect(setUp(report)).toStrictEqual(["test/fine set up", "test/quiet set up"]);
+      }),
+  );
+
+  it.effect(
+    "says pico.toml turned off a plugin that is off by default when its table says enabled = false",
+    () =>
+      Effect.gen(function* () {
+        const report = yield* booted(
+          yield* homeWith({ toml: '[plugins."test/browser"]\nenabled = false\n' }),
+          roots.defaults,
+        );
+        expect(statusOf(report, "test/browser")).toStrictEqual({
+          _tag: "Off",
+          reason: { _tag: "Disabled", by: "Config" },
+        });
+        expect(report.setups).toStrictEqual([]);
+      }),
+  );
+
   it.effect("turns off a plugin that requires a plugin that is off by default", () =>
     Effect.gen(function* () {
       const report = yield* booted(yield* homeWith({ user: viewer }), roots.defaults);

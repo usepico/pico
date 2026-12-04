@@ -153,20 +153,46 @@ describe("Host.layer", () => {
   );
 
   it.effect(
-    "names in an unknown table's warning each directory named for its plugin that did not load far enough to give an id",
+    "names in an unknown table's warning each Broken directory named for the table's <name>, whether or not it gave an id",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith({
-          toml: '[plugins."acme/notes"]\nlimit = 1\n\n[plugins."test/broken"]\n\n[plugins."other/switch"]\n',
-          user: { notes: builtin("broken") },
+          toml: [
+            '[plugins."acme/notes"]',
+            "limit = 1",
+            '[plugins."test/broken"]',
+            '[plugins."other/switch"]',
+            '[plugins."acme/draft"]',
+            '[plugins."other/fine"]',
+          ].join("\n"),
+          user: { notes: builtin("broken"), draft: `${roots.twins}/twin` },
         });
         const report = yield* booted(home);
         expect(report.warnings).toStrictEqual([
           { _tag: "UnknownPlugin", id: "acme/notes", unloaded: [`${home}/user/plugins/notes`] },
           { _tag: "UnknownPlugin", id: "test/broken", unloaded: [builtin("broken")] },
-          { _tag: "UnknownPlugin", id: "other/switch", unloaded: [] },
+          { _tag: "UnknownPlugin", id: "other/switch", unloaded: [builtin("switch")] },
+          { _tag: "UnknownPlugin", id: "acme/draft", unloaded: [`${home}/user/plugins/draft`] },
+          { _tag: "UnknownPlugin", id: "other/fine", unloaded: [] },
         ]);
         expect(setUp(report)).toStrictEqual(["test/fine set up", "test/quiet set up"]);
+      }),
+  );
+
+  it.effect(
+    "names no directory in the warning for a table whose key is not a plugin id, though it warns",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({
+          toml: '[plugins."notes"]\n\n[plugins."BAD/notes"]\n\n[plugins."scope/notes"]\n',
+          user: { notes: builtin("broken") },
+        });
+        const report = yield* booted(home);
+        expect(report.warnings).toStrictEqual([
+          { _tag: "UnknownPlugin", id: "notes", unloaded: [] },
+          { _tag: "UnknownPlugin", id: "BAD/notes", unloaded: [] },
+          { _tag: "UnknownPlugin", id: "scope/notes", unloaded: [`${home}/user/plugins/notes`] },
+        ]);
       }),
   );
 });

@@ -2,8 +2,9 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
 import * as Core from "@pico/core";
-import type { PluginId } from "@pico/plugin-api";
+import { PluginId } from "@pico/plugin-api";
 import type { PicoToml } from "./pico-toml.ts";
 import type { Planned } from "./plan.ts";
 import { type Found, idOf } from "./plugin-dirs.ts";
@@ -42,20 +43,20 @@ export class BootReport extends Context.Service<
   }
 >()("@pico/host/BootReport") {}
 
+const isPluginId = Schema.is(PluginId);
+
 export const bootWarnings = (
   path: Path.Path,
   toml: PicoToml,
   found: ReadonlyArray<Found>,
 ): ReadonlyArray<BootWarning> => {
   const known = new Set<string>(found.flatMap((plugin) => idOf(plugin) ?? []));
-  const unloaded = (id: string) =>
-    found.flatMap((plugin) =>
-      plugin._tag === "Broken" &&
-      plugin.id === undefined &&
-      path.basename(plugin.dir) === nameOf(id)
-        ? [plugin.dir]
-        : [],
-    );
+  const unloaded = (key: string) =>
+    isPluginId(key)
+      ? found.flatMap((plugin) =>
+          plugin._tag !== "Loaded" && path.basename(plugin.dir) === nameOf(key) ? [plugin.dir] : [],
+        )
+      : [];
   return [
     ...toml.unknownKeys.map((key) => ({ _tag: "UnknownKey", key }) as const),
     ...[...toml.plugins.keys()]

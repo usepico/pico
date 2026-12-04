@@ -22,8 +22,8 @@ export default [
   {
     id: "plugins share a name only when they share an id",
     file: "packages/host/src/plugin-name.ts",
-    find: 'export const nameOf = (id: string) => id.slice(id.indexOf("/") + 1);',
-    replace: "export const nameOf = (id: string) => id;",
+    find: 'export const nameOf = (id: PluginId) => id.slice(id.indexOf("/") + 1);',
+    replace: "export const nameOf = (id: PluginId) => id;",
     catcher: { test: conflict, title: sameName },
   },
   {

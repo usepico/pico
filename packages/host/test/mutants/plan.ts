@@ -7,6 +7,7 @@ const decoded = "gives setup the settings the plugin's schema decoded from its t
 const plan = "packages/host/src/plan.test.ts";
 const offByDefault = "keeps a plugin that is off by default off";
 const turnedOn = "starts a plugin that is off by default when its table says enabled = true";
+const offByConfig = "says pico.toml turned off a plugin that is off by default";
 
 export default [
   {
@@ -127,6 +128,13 @@ export default [
     find: 'by: enabled === false ? "Config" : "Default"',
     replace: 'by: enabled === false ? "Default" : "Config"',
     catcher: { test: report, title: disabled },
+  },
+  {
+    id: "enabled = false on a plugin that is off by default reads as its default",
+    file: "packages/host/src/plan.ts",
+    find: 'by: enabled === false ? "Config" : "Default"',
+    replace: 'by: enabled === false && definition.defaultEnabled ? "Config" : "Default"',
+    catcher: { test: plan, title: offByConfig },
   },
   {
     id: "Disabled does not say why",

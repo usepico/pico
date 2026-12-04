@@ -7,6 +7,7 @@ const skips = "reads each directory in <home>/user/plugins after the built-in ro
 const sameId = "fails the boot naming every directory that defines the same plugin id";
 const textless = "turns off a plugin that throws a value with no text form";
 const misnamed = "turns off a plugin whose directory is not named for its id";
+const copiedUnusable = "turns off a copy of a plugin whose default export core cannot use";
 
 export default [
   {
@@ -113,5 +114,12 @@ export default [
     find: "id === undefined || nameOf(id) === name",
     replace: "true",
     catcher: { test: dirs, title: misnamed },
+  },
+  {
+    id: "a definition core cannot use skips the name check",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "id === undefined || nameOf(id) === name",
+    replace: 'id === undefined || found._tag !== "Loaded" || nameOf(id) === name',
+    catcher: { test: dirs, title: copiedUnusable },
   },
 ];

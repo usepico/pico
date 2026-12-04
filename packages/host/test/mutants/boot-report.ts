@@ -3,7 +3,7 @@ const dirs = "packages/host/src/plugin-dirs.test.ts";
 const disabled = "never sets up a plugin whose table in pico.toml says enabled = false";
 const requires = "turns off a plugin that requires a plugin pico.toml turned off";
 const unknown = "warns about each table in pico.toml that no plugin has";
-const unloaded = "names in an unknown table's warning each directory named for its plugin";
+const unloaded = "names in an unknown table's warning each Broken directory named for the table's";
 
 export default [
   {
@@ -66,15 +66,36 @@ export default [
   {
     id: "an unknown table names every directory that did not load",
     file: "packages/host/src/boot-report.ts",
-    find: "path.basename(plugin.dir) === nameOf(id)",
+    find: "path.basename(plugin.dir) === nameOf(key)",
     replace: "true",
     catcher: { test: report, title: unloaded },
   },
   {
-    id: "an unknown table names a directory whose plugin gave another id",
+    id: "an unknown table names only directories that gave no id",
     file: "packages/host/src/boot-report.ts",
-    find: 'plugin._tag === "Broken" &&\n      plugin.id === undefined &&',
-    replace: 'plugin._tag !== "Loaded" &&',
+    find: 'plugin._tag !== "Loaded" &&',
+    replace: 'plugin._tag === "Broken" && plugin.id === undefined &&',
     catcher: { test: report, title: unloaded },
+  },
+  {
+    id: "an unknown table leaves out a directory not named for its id",
+    file: "packages/host/src/boot-report.ts",
+    find: 'plugin._tag !== "Loaded" &&',
+    replace: 'plugin._tag === "Broken" &&',
+    catcher: { test: report, title: unloaded },
+  },
+  {
+    id: "an unknown table names a directory whose plugin loaded",
+    file: "packages/host/src/boot-report.ts",
+    find: 'plugin._tag !== "Loaded" &&',
+    replace: "true &&",
+    catcher: { test: report, title: unloaded },
+  },
+  {
+    id: "a table whose key is not a plugin id names directories",
+    file: "packages/host/src/boot-report.ts",
+    find: "    isPluginId(key)\n",
+    replace: "    true\n",
+    catcher: { test: report, title: "names no directory in the warning for a table whose key" },
   },
 ];

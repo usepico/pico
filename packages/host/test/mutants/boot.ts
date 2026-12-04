@@ -5,6 +5,8 @@ const defaults = "boots a home without pico.toml or state";
 const sameId = "fails the boot naming every directory that defines the same plugin id";
 const sameName = "fails the boot naming the plugins that would start with one name";
 const misnamed = "turns off a plugin whose directory is not named for its id";
+const plan = "packages/host/src/plan.test.ts";
+const userDefault = "applies the default of a plugin in <home>/user/plugins";
 
 export default [
   {
@@ -48,5 +50,13 @@ export default [
     find: 'located(found.filter(({ _tag }) => _tag !== "Misnamed"))',
     replace: "located(found)",
     catcher: { test: dirs, title: misnamed },
+  },
+  {
+    id: "a plugin in user/plugins is on whatever its default",
+    file: "packages/host/src/layer.ts",
+    find: "pluginsIn(home.plugins)",
+    replace:
+      'pluginsIn(home.plugins).pipe(Effect.map((all) => all.map((found) => found._tag === "Loaded" ? { ...found, definition: { ...found.definition, defaultEnabled: true } } : found)))',
+    catcher: { test: plan, title: userDefault },
   },
 ];

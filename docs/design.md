@@ -1434,8 +1434,8 @@ declare const Transcript: {
   - 从 seq 大于 `after` 的行开始，`after` 自己不给。没有游标就从 0 开始。
   - 每一行只给一次，按 seq 的顺序，不漏。
   - 不存在或已经删除的 session 不算错误，和 `read` 一样：tail 什么也不给，一直开着，直到消费者停下或者关机。之后建出同一个 id 的 session，它的行照样会给。
-  - 读 `pico.db` 出错（比如一行解码不了）时，tail 和 `read` 一样以 defect 结束。流的错误类型是 `never`。
-- **游标由 plugin 自己存**，是全局 seq，core 不存游标。plugin 从自己的库读出游标传给 `tail`，用 `Stream.runForEach` 逐行处理，在自己库的同一个事务里写这一行带来的数据和这一行的 seq，所以崩溃后不重复也不漏。在这个事务之外做的事（比如调用模型生成标题）至少执行一次，要能重复执行。tail 一般在 `Lifecycle.afterStartup` 的工作里消费，这样它能调用 action，关 plugin 时也跟着停。
+  - 读 `pico.db` 出错（比如一行解码不了）时，tail 和 `read` 一样以 defect 结束。流的错误类型是 `never`。一页的行是一起解码的，所以坏行所在的那一页，排在坏行前面的行也不会给。
+- **游标由 plugin 自己存**，是全局 seq，core 不存游标。plugin 从自己的库读出游标（存成整数，用 `Seq.make` 转回 `Seq`）传给 `tail`，用 `Stream.runForEach` 逐行处理，在自己库的同一个事务里写这一行带来的数据和这一行的 seq，所以崩溃后不重复也不漏。在这个事务之外做的事（比如调用模型生成标题）至少执行一次，要能重复执行。tail 一般在 `Lifecycle.afterStartup` 的工作里消费，这样它能调用 action，关 plugin 时也跟着停。
 
   ```ts
   // pico/title: titles and the cursor live in <data>/title/title.db
@@ -1452,7 +1452,7 @@ declare const Transcript: {
 - **tail 什么时候结束**：消费者停下（中断，或者 `Stream.take` 拿够），tail 就注销它的唤醒，正在等 `pico.db` 连接的读也一起停下，不留任何东西。关机时 core 结束所有还开着的 tail，不管它在哪个 fiber 里消费：以中断结束，和第 13 节停掉的其他 fiber 一样。tail 自己从不正常结束，所以消费者不会误以为“没有更多行了”。关机以后 tail 不再读 `pico.db`：
   - 在等唤醒的 tail 直接中断。
   - 正在读的 tail 也中断，包括在等 `pico.db` 连接的读。core 等这些读停下才关 `pico.db`。
-  - 消费者正在处理一页里的某一行时，这一页剩下的行照样交给它，它们都是关机前读出的已提交的行。消费者再拉时，tail 以中断结束。消费者自己在这一页里停下（比如 `Stream.take` 拿够），是消费者停下，不是 tail 结束。
+  - 消费者正在处理一页里的某一行时，这一页剩下的行照样交给它，它们都是关机前读出的已提交的行。消费者再拉时，tail 以中断结束。消费者自己在这一页里停下（比如 `Stream.take` 拿够），是消费者停下，不是 tail 结束。这只会发生在不属于任何 plugin scope 的消费者身上（比如 detached fiber）：在 `afterStartup` 工作里消费的 tail，在它的 plugin 关闭时就随着中断了，那时 `pico.db` 还没关。
 - **删除不是 entry**，`tail` 看不到，也不会因为删除被叫醒。tail 还没读到就被删掉的行不会再给。按 session 存数据的 plugin 在用这些数据时检查 session 还在不在（`Sessions.exists`），不在就跳过，并清理自己的行。
 - **不能丢的事实都是 entry。** plugin 想知道“run 结束了”“来了一条 input”，就 tail transcript。比如 title plugin tail 到 run-end 就生成标题，daemon 在中间崩溃也不会漏。
 - **模型能不能读别的 session，由 plugin 决定**：不把这个 action 交给模型（从 `context.actions` 去掉），或者在 `action.call` 里拒绝。

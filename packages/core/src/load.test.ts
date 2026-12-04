@@ -1,7 +1,11 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -12,11 +16,13 @@ import {
   Hook,
   Hooks,
   Keys,
+  Lifecycle,
   Plugin,
   PluginData,
   type Rule,
 } from "@pico/plugin-api";
-import { loadFailure, probe, statusesOf } from "../test/probe.ts";
+import { tempDir } from "../test/fixtures.ts";
+import { coreLayer, loadFailure, probe, statusesOf } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
@@ -148,13 +154,10 @@ describe("Core.layer", () => {
       });
       yield* Effect.scoped(
         Layer.build(
-          Core.layer({
-            database: ":memory:",
-            plugins: [
-              { definition: greeter, settings: { greeting: "Good morning" } },
-              { definition: limiter, settings: { limit: 3 } },
-            ],
-          }),
+          coreLayer({}, [
+            { definition: greeter, settings: { greeting: "Good morning" } },
+            { definition: limiter, settings: { limit: 3 } },
+          ]),
         ),
       );
       expect(yield* Ref.get(log)).toStrictEqual(["test/a Good morning", "test/b 3"]);
@@ -204,19 +207,65 @@ describe("Core.layer", () => {
     }),
   );
 
+  it.effect(
+    "gives each plugin <data>/<name> as its PluginData.dir, made before its setup runs",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const data = `${yield* tempDir}/data`;
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const afterwards = yield* Deferred.make<string>();
+        const keeper = Plugin.define(A, {
+          setup: () =>
+            Effect.gen(function* () {
+              const dir = yield* PluginData.dir;
+              yield* append(log, `${dir} ${(yield* fs.exists(dir)) ? "exists" : "is missing"}`);
+              yield* Lifecycle.afterStartup(Deferred.complete(afterwards, PluginData.dir));
+            }),
+        });
+        const statuses = yield* Effect.map(
+          Layer.build(coreLayer({ data }, [{ definition: keeper, settings: {} }])),
+          (context) => Object.fromEntries(Context.get(context, Core.PluginStatuses)),
+        );
+        expect(statuses).toStrictEqual({ "test/a": { _tag: "On" } });
+        expect(yield* Ref.get(log)).toStrictEqual([`${data}/a exists`]);
+        expect(yield* Deferred.await(afterwards)).toBe(`${data}/a`);
+      }).pipe(Effect.provide(BunFileSystem.layer)),
+  );
+
+  it.effect("turns a plugin Off before its setup when its data directory cannot be made", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const root = yield* tempDir;
+      yield* fs.writeFileString(`${root}/data`, "a file where the data directory belongs");
+      const log = yield* Ref.make<ReadonlyArray<string>>([]);
+      const statuses = yield* Effect.map(
+        Layer.build(
+          coreLayer({ data: `${root}/data` }, [{ definition: traced(A, log), settings: {} }]),
+        ),
+        (context) => Object.fromEntries(Context.get(context, Core.PluginStatuses)),
+      );
+      expect(statuses).toStrictEqual({
+        "test/a": {
+          _tag: "Off",
+          reason: { _tag: "SetupFailed", message: expect.stringContaining(`${root}/data/a`) },
+        },
+      });
+      expect(yield* Ref.get(log)).toStrictEqual([]);
+    }).pipe(Effect.provide(BunFileSystem.layer)),
+  );
+
   it.effect("gives plugins services that later PRs implement as defects naming that PR", () =>
     Effect.gen(function* () {
       const Titles = Plugin.api("test/titles", { hooks: { title: Hook.define(Schema.String) } });
       expect(
         yield* Effect.all([
           defectOf(Keys.changed("notes")),
-          defectOf(PluginData.dir),
           defectOf(Hooks.run(Titles.hooks.title, "Printer")),
           defectOf(Hooks.on(Titles.hooks.title, Effect.succeed)),
         ]),
       ).toStrictEqual([
         "Keys.changed arrives with the RPC PR",
-        new Error("PluginData.dir arrives with the PR where the host chooses the data root"),
         "Hooks.run arrives with the first plugin-defined hook",
         "Hooks.on arrives with the first plugin-defined hook",
       ]);

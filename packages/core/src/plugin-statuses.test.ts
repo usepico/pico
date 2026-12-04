@@ -18,7 +18,7 @@ import * as Core from "@pico/core";
 import { Action, Actions, Decision, Hooks, Plugin, Sessions } from "@pico/plugin-api";
 import { sessionId } from "../test/fixtures.ts";
 import { Echo, echo, settled } from "../test/plugins.ts";
-import { probe } from "../test/probe.ts";
+import { coreLayer, probe } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
@@ -52,10 +52,10 @@ const statuses = (plugins: ReadonlyArray<Definition>) =>
   Effect.scoped(
     Effect.map(
       Layer.build(
-        Core.layer({
-          database: ":memory:",
-          plugins: plugins.map((definition) => ({ definition, settings: {} })),
-        }),
+        coreLayer(
+          {},
+          plugins.map((definition) => ({ definition, settings: {} })),
+        ),
       ),
       (context) => Object.fromEntries(Context.get(context, Core.PluginStatuses)),
     ),

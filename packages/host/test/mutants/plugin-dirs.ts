@@ -1,0 +1,125 @@
+const report = "packages/host/src/boot-report.test.ts";
+const dirs = "packages/host/src/plugin-dirs.test.ts";
+const conflict = "packages/host/src/plugin-conflict.test.ts";
+const thrown = "packages/host/src/thrown.test.ts";
+const defaults = "boots a home without pico.toml or state";
+const skips = "reads each directory in <home>/user/plugins after the built-in root";
+const sameId = "fails the boot naming every directory that defines the same plugin id";
+const textless = "turns off a plugin that throws a value with no text form";
+const misnamed = "turns off a plugin whose directory is not named for its id";
+const copiedUnusable = "turns off a copy of a plugin whose default export core cannot use";
+
+export default [
+  {
+    id: "node_modules is read as a plugin directory",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: 'name === "node_modules" || name.startsWith(".")',
+    replace: 'name.startsWith(".")',
+    catcher: { test: dirs, title: skips },
+  },
+  {
+    id: "a name that starts with a dot is read as a plugin directory",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: 'name === "node_modules" || name.startsWith(".")',
+    replace: 'name === "node_modules"',
+    catcher: { test: dirs, title: skips },
+  },
+  {
+    id: "plugin directories are read in reverse name order",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: ".filter((name) => !skipped(name)).toSorted()",
+    replace: ".filter((name) => !skipped(name)).toSorted().toReversed()",
+    catcher: { test: report, title: defaults },
+  },
+  {
+    id: "a file in a plugin root is read as a plugin directory",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: 'return type === "Directory" ? Option.some(named(name, yield* loaded(dir))) : Option.none();',
+    replace: "return Option.some(named(name, yield* loaded(dir)));",
+    catcher: { test: dirs, title: skips },
+  },
+  {
+    id: "a directory without package.json is a plugin",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: 'const required = ["package.json", "src/index.ts"];',
+    replace: 'const required = ["src/index.ts"];',
+    catcher: { test: report, title: defaults },
+  },
+  {
+    id: "a directory without src/index.ts fails to import instead",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: 'const required = ["package.json", "src/index.ts"];',
+    replace: 'const required = ["package.json"];',
+    catcher: { test: report, title: defaults },
+  },
+  {
+    id: "a module that fails to import fails the boot",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "    Effect.catch((error) =>\n",
+    replace: "    Effect.tapError((error) =>\n",
+    catcher: { test: report, title: defaults },
+  },
+  {
+    id: "an import failure loses its cause",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "`${messageOf(error)}${at(error)}`",
+    replace: "`${at(error)}`",
+    catcher: { test: report, title: defaults },
+  },
+  {
+    id: "an import waits as long as its module takes",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "duration: importDeadline,",
+    replace: "duration: Duration.infinity,",
+    catcher: { test: dirs, title: "gives each import 1 minute" },
+  },
+  {
+    id: "an import failure leaves out where the parser points",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "${at(error)}",
+    replace: "",
+    catcher: { test: dirs, title: "turns off a plugin whose module does not parse" },
+  },
+  {
+    id: "an import failure keeps only the headline of a parse error that lists several",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "...Arr.map(error.errors, described)",
+    replace: "",
+    catcher: { test: dirs, title: "turns off a plugin whose module does not parse" },
+  },
+  {
+    id: "an unusable plugin's id is not known",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: 'found._tag === "Loaded" ? found.definition.api.id : found.id',
+    replace: 'found._tag === "Loaded" ? found.definition.api.id : undefined',
+    catcher: { test: conflict, title: sameId },
+  },
+  {
+    id: "a path with a ? is imported",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: 'file.includes("?")',
+    replace: "false",
+    catcher: { test: dirs, title: "turns off a plugin whose path has a ?" },
+  },
+  {
+    id: "an import failure becomes text without a fallback",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "${textOf(error, importFailure)}",
+    replace: "${importFailure(error)}",
+    catcher: { test: thrown, title: textless },
+  },
+  {
+    id: "a plugin directory may have any name",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "id === undefined || nameOf(id) === name",
+    replace: "true",
+    catcher: { test: dirs, title: misnamed },
+  },
+  {
+    id: "a definition core cannot use skips the name check",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "id === undefined || nameOf(id) === name",
+    replace: 'id === undefined || found._tag !== "Loaded" || nameOf(id) === name',
+    catcher: { test: dirs, title: copiedUnusable },
+  },
+];

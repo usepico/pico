@@ -116,6 +116,7 @@ type ExtraCheck<Api extends AnyPluginApi, Result> = keyof Api["actions"] extends
 type SettingsCodec = Schema.Codec<unknown, unknown>;
 
 interface DefineOptions<Settings extends SettingsCodec, Result> {
+  readonly defaultEnabled?: boolean;
   readonly settings?: Settings;
   readonly requires?: ReadonlyArray<AnyPluginApi>;
   readonly optional?: ReadonlyArray<AnyPluginApi>;
@@ -126,6 +127,7 @@ interface DefineOptions<Settings extends SettingsCodec, Result> {
 
 interface PluginDefinition<Api extends AnyPluginApi, Settings extends SettingsCodec> {
   readonly api: Api;
+  readonly defaultEnabled: boolean;
   readonly settings: Settings | undefined;
   readonly requires: ReadonlyArray<AnyPluginApi>;
   readonly optional: ReadonlyArray<AnyPluginApi>;
@@ -171,6 +173,7 @@ export const Plugin = {
     options: DefineOptions<Settings, Result & ExtraCheck<Api, Result>>,
   ): PluginDefinition<Api, Settings> => ({
     api,
+    defaultEnabled: options.defaultEnabled ?? true,
     settings: options.settings,
     requires: options.requires ?? [],
     optional: options.optional ?? [],

@@ -27,10 +27,12 @@ export const inputEntry = (
 export const inputsOf = (entries: ReadonlyArray<Entry>) =>
   entries.filter((entry) => entry.kind === "input");
 
-export const tempFile = Effect.gen(function* () {
+export const tempDir = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  return `${yield* fs.makeTempDirectoryScoped()}/pico.db`;
+  return yield* fs.makeTempDirectoryScoped();
 }).pipe(Effect.provide(BunFileSystem.layer));
+
+export const tempFile = Effect.map(tempDir, (dir) => `${dir}/pico.db`);
 
 export const withMillis = (
   real: Clock.Clock,

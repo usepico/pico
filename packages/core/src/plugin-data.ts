@@ -1,11 +1,12 @@
 import * as Context from "effect/Context";
-import { PluginData } from "@pico/plugin-api";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import { PluginData, type PluginId } from "@pico/plugin-api";
 
-export const pluginData = Context.make(
-  PluginData,
-  PluginData.of({
-    get dir(): string {
-      throw new Error("PluginData.dir arrives with the PR where the host chooses the data root");
-    },
-  }),
-);
+export const pluginData = (data: string, plugin: PluginId) =>
+  Effect.gen(function* () {
+    const dir = `${data}/${plugin.slice(plugin.indexOf("/") + 1)}`;
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory(dir, { recursive: true });
+    return Context.make(PluginData, PluginData.of({ dir }));
+  });

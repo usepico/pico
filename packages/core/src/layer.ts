@@ -1,3 +1,4 @@
+import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as Migrator from "effect/sql/Migrator";
 import type * as SqlError from "effect/sql/SqlError";
@@ -11,12 +12,14 @@ import { Store } from "./store.ts";
 
 export const layer = (options: {
   readonly database: string;
+  readonly data: string;
   readonly plugins: ReadonlyArray<Enabled>;
 }): Layer.Layer<
   PluginStatuses,
-  LoadFailed | DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError
+  LoadFailed | DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError,
+  FileSystem.FileSystem
 > =>
-  pluginStatuses(load(options.plugins)).pipe(
+  pluginStatuses(load(options.data, options.plugins)).pipe(
     Layer.provide(Store.layer),
     Layer.fresh,
     Layer.provide(database(options.database)),

@@ -468,6 +468,17 @@ export default [
     catcher: { test: detached, title: stillEncoding },
   },
   {
+    id: "the core layer's close waits for calls whose handler ended before it stops the runs",
+    file: "packages/core/src/load.ts",
+    find: "    yield* Effect.addFinalizer(() => concluding.drained);\n    const runs = yield* makeRuns(store, state);\n",
+    replace:
+      "    const runs = yield* makeRuns(store, state);\n    yield* Effect.addFinalizer(() => concluding.drained);\n",
+    catcher: {
+      test: detached,
+      title: "stops that run before it waits for a call whose output encoding waits on that stop",
+    },
+  },
+  {
     id: "the close waits only until one call whose handler ended is written",
     file: "packages/core/src/concluding.ts",
     find: "      if (calls === 0) idle.openUnsafe();",

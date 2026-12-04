@@ -71,7 +71,6 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         ),
       );
     const setups = yield* Effect.acquireRelease(Scope.make("sequential"), closed);
-    // The layer closes in reverse: runs stop, then calls whose handler ended get written, then plugins close.
     yield* Effect.addFinalizer(() => concluding.drained);
     const runs = yield* makeRuns(store, state);
     const delegate = delegates(store, state);

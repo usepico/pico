@@ -6,11 +6,22 @@ import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { Action, Actions, Delegate, Plugin } from "@pico/plugin-api";
+import {
+  Action,
+  Actions,
+  Delegate,
+  type HandlerServices,
+  Plugin,
+  Sessions,
+} from "@pico/plugin-api";
+import { input, sessionId } from "../test/fixtures.ts";
 import { call, reply } from "../test/scripted.ts";
 import { shutdown } from "../test/shutdown.ts";
 
-const pagesOf = (handler: Effect.Effect<void>, encoding: Effect.Effect<void>) => {
+const pagesOf = (
+  handler: Effect.Effect<void, never, HandlerServices>,
+  encoding: Effect.Effect<void>,
+) => {
   const Note = Schema.String.pipe(
     Schema.decodeTo(
       Schema.String,
@@ -258,5 +269,79 @@ describe("closing the core layer during a call made from a fiber its handler det
         answers: [{ note: "printed" }],
       });
     }),
+  );
+});
+
+const Holder = Plugin.api("test/holder", {
+  actions: {
+    hold: Action.command({
+      description: "Hold the printer until stopped.",
+      expose: "eager",
+      output: Schema.Struct({}),
+    }),
+  },
+});
+
+const holder = (holding: Deferred.Deferred<void>, stopped: Effect.Effect<void>) =>
+  Plugin.define(Holder, {
+    setup: () =>
+      Effect.succeed({
+        hold: {
+          run: () =>
+            Deferred.succeed(holding, undefined).pipe(
+              Effect.andThen(Effect.never),
+              Effect.onInterrupt(() => stopped),
+            ),
+        },
+      }),
+  });
+
+describe("closing the core layer while another session's run is in a call", () => {
+  it.effect(
+    "stops that run before it waits for a call whose output encoding waits on that stop",
+    () =>
+      Effect.gen(function* () {
+        const s2 = sessionId("S2");
+        const holding = yield* Deferred.make<void>();
+        const released = yield* Deferred.make<void>();
+        const events: Array<string> = [];
+        const note = (event: string) => Effect.sync(() => events.push(event));
+        const lines = yield* shutdown({
+          answers: [reply(call("c1", "pages_print", {})), reply(call("c1", "holder_hold", {}))],
+          plugins: (close) => [
+            pagesOf(
+              Sessions.create({ id: s2, cwd: "/work/S2" }).pipe(
+                Effect.andThen(Sessions.send(s2, input("N2", "Hold the printer."))),
+                Effect.orDie,
+                Effect.andThen(Deferred.await(holding)),
+              ),
+              close.pipe(
+                Effect.andThen(
+                  Effect.raceFirst(
+                    Deferred.await(released),
+                    Effect.asVoid(Effect.repeat(Effect.yieldNow, { times: 100 })),
+                  ),
+                ),
+                Effect.andThen(note("the note encoded")),
+              ),
+            ).pages,
+            holder(
+              holding,
+              note("the other run stopped").pipe(
+                Effect.andThen(Deferred.succeed(released, undefined)),
+              ),
+            ),
+          ],
+        });
+        expect({ lines, events }).toStrictEqual({
+          lines: [
+            "input Print a test page.",
+            "run-start",
+            "Reply c1:pages_print",
+            'result c1 {"note":"printed"}',
+          ],
+          events: ["the other run stopped", "the note encoded"],
+        });
+      }),
   );
 });

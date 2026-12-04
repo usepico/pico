@@ -26,6 +26,7 @@ export const hosted = (
     const probed = yield* Effect.promise(() => probedAt(data).promise);
     return {
       report: Context.get(context, Host.BootReport),
+      client: Context.get(context, Host.Client),
       listed: probed.listed,
       offered: Effect.promise(() => offeredAt(data).promise),
       call: <A, E>(effect: Effect.Effect<A, E, HandlerServices>) =>

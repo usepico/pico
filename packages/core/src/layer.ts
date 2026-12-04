@@ -4,6 +4,7 @@ import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as Migrator from "effect/sql/Migrator";
 import type * as SqlError from "effect/sql/SqlError";
+import { type Client, client } from "./client.ts";
 import { database } from "./database.ts";
 import { type HookOrders, hookOrders } from "./hook-orders.ts";
 import { load } from "./load.ts";
@@ -18,12 +19,16 @@ export const layer = (options: {
   readonly data: string;
   readonly plugins: ReadonlyArray<Enabled>;
 }): Layer.Layer<
-  PluginStatuses | HookOrders,
+  PluginStatuses | HookOrders | Client,
   LoadFailed | DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError,
   FileSystem.FileSystem
 > =>
   Layer.effectContext(
-    Effect.map(load(options.data, options.plugins), ({ statuses, started }) =>
-      Context.merge(pluginStatuses(statuses), hookOrders(started)),
+    Effect.map(load(options.data, options.plugins), ({ statuses, started, state }) =>
+      Context.mergeAll(
+        pluginStatuses(statuses),
+        hookOrders(started),
+        client(state, started.actionCall),
+      ),
     ),
   ).pipe(Layer.provide(Store.layer), Layer.fresh, Layer.provide(database(options.database)));

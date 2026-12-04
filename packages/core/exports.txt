@@ -1,4 +1,5 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
+. Client class
 . DatabaseTooNew class
 . Definition interface
 . HookOrders class

@@ -145,10 +145,28 @@ describe("Host.layer", () => {
         }),
       );
       expect(report.warnings).toStrictEqual([
-        { _tag: "UnknownPlugin", id: "test/nobody" },
-        { _tag: "UnknownPlugin", id: "Not An Id" },
+        { _tag: "UnknownPlugin", id: "test/nobody", unloaded: [] },
+        { _tag: "UnknownPlugin", id: "Not An Id", unloaded: [] },
       ]);
       expect(statusOf(report, "test/quiet")).toStrictEqual({ _tag: "On" });
     }),
+  );
+
+  it.effect(
+    "names in an unknown table's warning each directory named for its plugin that did not load far enough to give an id",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({
+          toml: '[plugins."acme/notes"]\nlimit = 1\n\n[plugins."test/broken"]\n\n[plugins."other/switch"]\n',
+          user: { notes: builtin("broken") },
+        });
+        const report = yield* booted(home);
+        expect(report.warnings).toStrictEqual([
+          { _tag: "UnknownPlugin", id: "acme/notes", unloaded: [`${home}/user/plugins/notes`] },
+          { _tag: "UnknownPlugin", id: "test/broken", unloaded: [builtin("broken")] },
+          { _tag: "UnknownPlugin", id: "other/switch", unloaded: [] },
+        ]);
+        expect(setUp(report)).toStrictEqual(["test/fine set up", "test/quiet set up"]);
+      }),
   );
 });

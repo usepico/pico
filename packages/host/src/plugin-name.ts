@@ -1,3 +1,1 @@
-import type { PluginId } from "@pico/plugin-api";
-
-export const nameOf = (id: PluginId) => id.slice(id.indexOf("/") + 1);
+export const nameOf = (id: string) => id.slice(id.indexOf("/") + 1);

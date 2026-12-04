@@ -1,9 +1,13 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as Path from "effect/Path";
 import * as Core from "@pico/core";
 import type { PluginId } from "@pico/plugin-api";
+import type { PicoToml } from "./pico-toml.ts";
 import type { Planned } from "./plan.ts";
+import { type Found, idOf } from "./plugin-dirs.ts";
+import { nameOf } from "./plugin-name.ts";
 
 export type HostOffReason =
   | { readonly _tag: "Disabled" }
@@ -22,10 +26,13 @@ export interface PluginReport {
   readonly status: PluginStatus;
 }
 
-export interface BootWarning {
-  readonly _tag: "UnknownPlugin";
-  readonly id: string;
-}
+export type BootWarning =
+  | { readonly _tag: "UnknownKey"; readonly key: string }
+  | {
+      readonly _tag: "UnknownPlugin";
+      readonly id: string;
+      readonly unloaded: ReadonlyArray<string>;
+    };
 
 export class BootReport extends Context.Service<
   BootReport,
@@ -34,6 +41,28 @@ export class BootReport extends Context.Service<
     readonly warnings: ReadonlyArray<BootWarning>;
   }
 >()("@pico/host/BootReport") {}
+
+export const bootWarnings = (
+  path: Path.Path,
+  toml: PicoToml,
+  found: ReadonlyArray<Found>,
+): ReadonlyArray<BootWarning> => {
+  const known = new Set<string>(found.flatMap((plugin) => idOf(plugin) ?? []));
+  const unloaded = (id: string) =>
+    found.flatMap((plugin) =>
+      plugin._tag === "Broken" &&
+      plugin.id === undefined &&
+      path.basename(plugin.dir) === nameOf(id)
+        ? [plugin.dir]
+        : [],
+    );
+  return [
+    ...toml.unknownKeys.map((key) => ({ _tag: "UnknownKey", key }) as const),
+    ...[...toml.plugins.keys()]
+      .filter((id) => !known.has(id))
+      .map((id) => ({ _tag: "UnknownPlugin", id, unloaded: unloaded(id) }) as const),
+  ];
+};
 
 export const bootReport = (planned: ReadonlyArray<Planned>, warnings: ReadonlyArray<BootWarning>) =>
   Layer.effect(

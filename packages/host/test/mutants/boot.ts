@@ -16,6 +16,8 @@ const sameName = "fails the boot naming the plugins that would start with one na
 const unusable = "turns off each plugin whose default export core cannot use";
 const textless = "turns off a plugin that throws a value with no text form";
 const misnamed = "turns off a plugin whose directory is not named for its id";
+const unloaded = "names in an unknown table's warning each directory named for its plugin";
+const unknownKeys = "warns about each top-level key other than plugins";
 
 export default [
   {
@@ -83,24 +85,24 @@ export default [
   },
   {
     id: "every pico.toml table counts as unknown",
-    file: "packages/host/src/layer.ts",
+    file: "packages/host/src/boot-report.ts",
     find: ".filter((id) => !known.has(id))",
     replace: ".filter(() => true)",
     catcher: { test: report, title: unknown },
   },
   {
     id: "no pico.toml table counts as unknown",
-    file: "packages/host/src/layer.ts",
+    file: "packages/host/src/boot-report.ts",
     find: ".filter((id) => !known.has(id))",
     replace: ".filter(() => false)",
     catcher: { test: report, title: unknown },
   },
   {
     id: "an unusable plugin's id counts as unknown",
-    file: "packages/host/src/layer.ts",
-    find: "new Set<string>(located(found).map(({ id }) => id))",
+    file: "packages/host/src/boot-report.ts",
+    find: "found.flatMap((plugin) => idOf(plugin) ?? [])",
     replace:
-      'new Set<string>(found.flatMap((plugin) => (plugin._tag === "Loaded" ? [plugin.definition.api.id] : [])))',
+      'found.flatMap((plugin) => (plugin._tag === "Loaded" ? [plugin.definition.api.id] : []))',
     catcher: { test: report, title: unknown },
   },
   {
@@ -463,8 +465,8 @@ export default [
   {
     id: "plugins share a name only when they share an id",
     file: "packages/host/src/plugin-name.ts",
-    find: 'export const nameOf = (id: PluginId) => id.slice(id.indexOf("/") + 1);',
-    replace: "export const nameOf = (id: PluginId) => id;",
+    find: 'export const nameOf = (id: string) => id.slice(id.indexOf("/") + 1);',
+    replace: "export const nameOf = (id: string) => id;",
     catcher: { test: conflict, title: sameName },
   },
   {
@@ -490,10 +492,44 @@ export default [
   },
   {
     id: "a directory not named for its id hides its id from pico.toml",
-    file: "packages/host/src/layer.ts",
-    find: "new Set<string>(located(found).map(({ id }) => id))",
-    replace:
-      'new Set<string>(located(found.filter(({ _tag }) => _tag !== "Misnamed")).map(({ id }) => id))',
+    file: "packages/host/src/boot-report.ts",
+    find: "found.flatMap((plugin) => idOf(plugin) ?? [])",
+    replace: 'found.flatMap((plugin) => (plugin._tag === "Misnamed" ? [] : (idOf(plugin) ?? [])))',
     catcher: { test: dirs, title: "counts the id of a directory not named for it as known" },
+  },
+  {
+    id: "an unknown table names no directory that did not load",
+    file: "packages/host/src/boot-report.ts",
+    find: "? [plugin.dir]",
+    replace: "? []",
+    catcher: { test: report, title: unloaded },
+  },
+  {
+    id: "an unknown table names every directory that did not load",
+    file: "packages/host/src/boot-report.ts",
+    find: "path.basename(plugin.dir) === nameOf(id)",
+    replace: "true",
+    catcher: { test: report, title: unloaded },
+  },
+  {
+    id: "an unknown table names a directory whose plugin gave another id",
+    file: "packages/host/src/boot-report.ts",
+    find: 'plugin._tag === "Broken" &&\n      plugin.id === undefined &&',
+    replace: 'plugin._tag !== "Loaded" &&',
+    catcher: { test: report, title: unloaded },
+  },
+  {
+    id: "pico.toml's other top-level keys pass without a warning",
+    file: "packages/host/src/pico-toml.ts",
+    find: '.filter((key) => key !== "plugins")',
+    replace: ".filter(() => false)",
+    catcher: { test: toml, title: unknownKeys },
+  },
+  {
+    id: "plugins counts as an unknown top-level key",
+    file: "packages/host/src/pico-toml.ts",
+    find: '.filter((key) => key !== "plugins")',
+    replace: ".filter(() => true)",
+    catcher: { test: toml, title: unknownKeys },
   },
 ];

@@ -35,7 +35,12 @@ const unparsed = (file: string, message: string): BadConfig => {
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
-export const pluginTables = (file: string) =>
+export interface PicoToml {
+  readonly plugins: ReadonlyMap<string, unknown>;
+  readonly unknownKeys: ReadonlyArray<string>;
+}
+
+export const picoToml = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const text = yield* fs.readFileString(file).pipe(
@@ -50,5 +55,6 @@ export const pluginTables = (file: string) =>
         file,
         problem: `plugins must be a table of one table per plugin, such as [plugins."pico/guard"], but it is ${Formatter.format(plugins)}`,
       });
-    return new Map(Object.entries(plugins));
+    const unknownKeys = Object.keys(parsed.success).filter((key) => key !== "plugins");
+    return { plugins: new Map(Object.entries(plugins)), unknownKeys } satisfies PicoToml;
   });

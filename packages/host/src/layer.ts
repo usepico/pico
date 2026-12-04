@@ -4,9 +4,9 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Core from "@pico/core";
-import { bootReport } from "./boot-report.ts";
+import { bootReport, bootWarnings } from "./boot-report.ts";
 import { homeAt } from "./home.ts";
-import { pluginTables } from "./pico-toml.ts";
+import { picoToml } from "./pico-toml.ts";
 import { planOf } from "./plan.ts";
 import { uniqueIds, uniqueNames } from "./plugin-conflict.ts";
 import { type Found, idOf, pluginsIn } from "./plugin-dirs.ts";
@@ -25,7 +25,7 @@ export const layer = (options: { readonly home: string; readonly builtins: strin
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = homeAt(path, options.home);
-      const tables = yield* pluginTables(home.picoToml);
+      const toml = yield* picoToml(home.picoToml);
       const found = [
         ...(yield* pluginsIn(path.resolve(options.builtins))),
         ...(yield* pluginsIn(home.plugins).pipe(
@@ -33,13 +33,10 @@ export const layer = (options: { readonly home: string; readonly builtins: strin
         )),
       ];
       yield* uniqueIds(located(found.filter(({ _tag }) => _tag !== "Misnamed")));
-      const planned = yield* Effect.forEach(found, (plugin) => planOf(plugin, tables));
+      const planned = yield* Effect.forEach(found, (plugin) => planOf(plugin, toml.plugins));
       const started = planned.flatMap((plan) => (plan._tag === "Start" ? [plan] : []));
       yield* uniqueNames(started.map(({ dir, definition }) => ({ id: definition.api.id, dir })));
-      const known = new Set<string>(located(found).map(({ id }) => id));
-      const warnings = [...tables.keys()]
-        .filter((id) => !known.has(id))
-        .map((id) => ({ _tag: "UnknownPlugin", id }) as const);
+      const warnings = bootWarnings(path, toml, found);
       yield* fs.makeDirectory(home.state, { recursive: true });
       return bootReport(planned, warnings).pipe(
         Layer.provide(

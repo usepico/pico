@@ -19,6 +19,22 @@ describe("Host.layer reading pico.toml", () => {
     }),
   );
 
+  it.effect("warns about each top-level key other than plugins, and boots", () =>
+    Effect.gen(function* () {
+      const report = yield* booted(
+        yield* homeWith({
+          toml: 'title = "mine"\n\n[models]\ndefault = "fast"\n\n[plugins."test/fine"]\nlimit = 2\n\n[relay]\nurl = "wss://relay.example"\n',
+        }),
+      );
+      expect(report.warnings).toStrictEqual([
+        { _tag: "UnknownKey", key: "title" },
+        { _tag: "UnknownKey", key: "models" },
+        { _tag: "UnknownKey", key: "relay" },
+      ]);
+      expect(statusOf(report, "test/fine")).toStrictEqual({ _tag: "On" });
+    }),
+  );
+
   it.effect("fails the boot when plugins in pico.toml is not a table", () =>
     Effect.gen(function* () {
       const home = yield* homeWith({ toml: 'plugins = ["test/fine"]\n' });

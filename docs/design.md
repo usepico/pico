@@ -1270,7 +1270,8 @@ flowchart TD
   - `enabled` 是保留的键。host 先读它，再把它去掉，用剩下的键解码设置，多余的字段拒收。`enabled` 不是 `true` 或 `false` 时，按设置不合 schema 关掉这个 plugin。plugin 的 settings schema 不能声明叫 `enabled` 的顶层字段（union 里任何一支声明了也算），声明了的按 `Broken` 关掉。
   - 没有 settings schema 的 plugin，表里除了 `enabled` 不能有别的键。
   - `[plugins."<id>"]` 不是表（比如 `"pico/web" = false`）：按设置不合 schema 关掉这个 plugin。整个 `plugins` 不是表：和解析不了一样，启动失败。
-  - 没有哪个 plugin 有这个 id 的表：忽略，启动时给出一条警告。host 启动时只读 `plugins`，其他顶层的键不检查。
+  - 没有哪个 plugin 有这个 id 的表：忽略，启动时给出一条警告。警告带上名字等于这个 id 的 `<name>`、但 import 没走到能读出 id 的 `Broken` 目录，比如 `user/plugins/notes` import 失败时，`[plugins."acme/notes"]` 的警告指向这个目录，提示去看它的状态。
+  - `plugins` 以外的顶层键各给一条警告，启动照常。以后读别的顶层键的 PR（比如 daemon 读 `[relay]`）把它加进 host 认识的键。
 
 - **home 的目录**：home 放在哪由 daemon 决定，开发和测试用临时目录。host 启动时建好 `state/`，core 在每个 plugin 的 setup 之前建好它的数据目录。
 

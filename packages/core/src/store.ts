@@ -25,6 +25,9 @@ const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const wakes = yield* wakeUps;
   const wakeAfterCommit = (session: SessionId) => sql.afterCommit(wakes.wake(session));
+  const selectEntries = sql.literal(
+    "SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries",
+  );
   const sessionExists = (session: SessionId) =>
     Effect.map(sql`SELECT 1 FROM sessions WHERE id = ${session}`, (rows) => rows.length > 0);
   const read = (
@@ -32,7 +35,7 @@ const make = Effect.gen(function* () {
     options?: { readonly after?: Seq; readonly from?: Seq; readonly limit?: number },
   ) =>
     sql<Row>`
-      SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries
+      ${selectEntries}
       WHERE session_id = ${session}
       ${options?.after === undefined ? sql.literal("") : sql`AND seq > ${options.after}`}
       ${options?.from === undefined ? sql.literal("") : sql`AND seq >= ${options.from}`}
@@ -158,7 +161,7 @@ const make = Effect.gen(function* () {
     ) =>
       wakes.whileOpen(
         sql<Row & { readonly session: SessionId }>`
-          SELECT seq, session_id AS session, created_at AS at, kind, data FROM entries
+          ${selectEntries}
           WHERE seq > ${after}
           ${options.session === undefined ? sql.literal("") : sql`AND session_id = ${options.session}`}
           ORDER BY seq LIMIT ${options.limit}

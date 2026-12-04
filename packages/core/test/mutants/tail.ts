@@ -1,3 +1,6 @@
+const delivery = "packages/core/src/transcript-tail.test.ts";
+const commits = "packages/core/src/tail-commits.test.ts";
+
 export default [
   {
     id: "a tail registers its wake-up only after its first read came back empty",
@@ -19,8 +22,106 @@ export default [
       },
     ],
     catcher: {
-      test: "packages/core/src/transcript-tail.test.ts",
+      test: delivery,
       title: "gives a tail that has read every row the one row sent next",
     },
+  },
+  {
+    id: "a tail waits for a wake-up after every page, not only after an empty one",
+    file: "packages/core/src/transcript.ts",
+    find: "if (entries.length === 0) yield* Queue.take(wakeUp);",
+    replace: "yield* Queue.take(wakeUp);",
+    catcher: { test: delivery, title: "gives a reader that pulled nothing while 250 rows" },
+  },
+  {
+    id: "a tail reads every page from where it started",
+    file: "packages/core/src/transcript.ts",
+    find: "Option.some(entries.at(-1)?.seq ?? last)",
+    replace: "Option.some(last)",
+    catcher: {
+      test: delivery,
+      title: "gives a global and a session tail the rows already in pico.db",
+    },
+  },
+  {
+    id: "a tail includes the row at `after`",
+    file: "packages/core/src/store.ts",
+    find: "WHERE seq > ${after}",
+    replace: "WHERE seq >= ${after}",
+    catcher: { test: delivery, title: "starts after `after`" },
+  },
+  {
+    id: "a session tail reads every session's rows",
+    file: "packages/core/src/store.ts",
+    find: '${options.session === undefined ? sql.literal("") : sql`AND session_id = ${options.session}`}',
+    replace: "",
+    catcher: { test: delivery, title: "of a session gets only that session's rows" },
+  },
+  {
+    id: "a sent input wakes no tail",
+    file: "packages/core/src/store.ts",
+    find: `            yield* wakeAfterCommit(session);
+            return { seq: row.seq, duplicate: false };`,
+    replace: "            return { seq: row.seq, duplicate: false };",
+    catcher: {
+      test: delivery,
+      title: "gives a tail that has read every row the one row sent next",
+    },
+  },
+  {
+    id: "an appended entry wakes no tail",
+    file: "packages/core/src/store.ts",
+    find: `            yield* wakeAfterCommit(session);
+            return { seq: row.seq, session, at, kind, data };`,
+    replace: "            return { seq: row.seq, session, at, kind, data };",
+    catcher: { test: commits, title: "gets the reply and the run-end a run appends" },
+  },
+  {
+    id: "a transaction wakes the tails before it begins instead of after it commits",
+    file: "packages/core/src/store.ts",
+    find: "    transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => sql.withTransaction(effect),",
+    replace: `    transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      wakes.wake("" as SessionId).pipe(
+        Effect.andThen(Effect.yieldNow),
+        Effect.andThen(sql.withTransaction(effect)),
+      ),`,
+    also: [
+      {
+        find: "  const wakeAfterCommit = (session: SessionId) => sql.afterCommit(wakes.wake(session));",
+        replace: "  const wakeAfterCommit = (_session: SessionId) => Effect.void;",
+      },
+    ],
+    catcher: {
+      test: commits,
+      title: "reaches a tail that has read every row only after the commit",
+    },
+  },
+  {
+    id: "a session tail is never woken",
+    file: "packages/core/src/wake-ups.ts",
+    find: "if (only === undefined || only === session)",
+    replace: "if (only === undefined)",
+    catcher: { test: delivery, title: "of a session gets only that session's rows" },
+  },
+  {
+    id: "shutdown leaves a waiting tail waiting",
+    file: "packages/core/src/wake-ups.ts",
+    find: "      for (const wakeUp of tails.keys()) Queue.shutdownUnsafe(wakeUp);\n",
+    replace: "",
+    catcher: { test: commits, title: "a tail that waits for rows when core shuts down" },
+  },
+  {
+    id: "a tail reads pico.db after shutdown",
+    file: "packages/core/src/wake-ups.ts",
+    find: "Effect.suspend(() => (closed ? Effect.interrupt : effect))",
+    replace: "effect",
+    catcher: { test: commits, title: "busy when core shuts down" },
+  },
+  {
+    id: "a tail that ended stays registered",
+    file: "packages/core/src/wake-ups.ts",
+    find: "(wakeUp) => Effect.sync(() => tails.delete(wakeUp))",
+    replace: "() => Effect.void",
+    catcher: { test: commits, title: "tails that ended hold no memory" },
   },
 ];

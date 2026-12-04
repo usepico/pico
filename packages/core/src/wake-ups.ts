@@ -15,7 +15,7 @@ export const wakeUps = Effect.gen(function* () {
     register: (session: SessionId | undefined) =>
       Effect.acquireRelease(
         Effect.tap(Queue.sliding<void>(1), (wakeUp) =>
-          Effect.sync(() => (closed ? Queue.shutdownUnsafe(wakeUp) : tails.set(wakeUp, session))),
+          Effect.sync(() => tails.set(wakeUp, session)),
         ),
         (wakeUp) => Effect.sync(() => tails.delete(wakeUp)),
       ),

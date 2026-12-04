@@ -295,24 +295,41 @@ export default [
     },
   },
   {
-    id: "(F1) a follow handler requires Delegate [follow handlers get Delegate too]",
+    id: "(F1) a tail requires Delegate [tail consumers need Delegate]",
     file: "packages/plugin-api/src/transcript.ts",
-    find: "    handler: (entry: Entry) => Effect.Effect<void, never, HandlerServices>,",
-    replace:
-      "    handler: (entry: Entry) => Effect.Effect<void, never, HandlerServices | Delegate>,",
+    find: "=> Stream.Stream<Entry>;",
+    replace: '=> Stream.Stream<Entry, never, import("./delegate.ts").Delegate>;',
     catcher: {
-      typecheck: "packages/plugin-api/test/misuses.ts",
-      line: "// @ts-expect-error (F1) a follow handler gets no Delegate",
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: "export const sessionTail: Stream.Stream<Entry, never, Transcript> = Transcript.tail(",
     },
   },
   {
-    id: "(F1) a follow handler leaves a failure unhandled [follow handlers may fail]",
+    id: "(F1) a tail can fail [tail consumers handle store errors]",
     file: "packages/plugin-api/src/transcript.ts",
-    find: "    handler: (entry: Entry) => Effect.Effect<void, never, HandlerServices>,",
-    replace: "    handler: (entry: Entry) => Effect.Effect<void, unknown, HandlerServices>,",
+    find: "=> Stream.Stream<Entry>;",
+    replace: "=> Stream.Stream<Entry, unknown>;",
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: "export const sessionTail: Stream.Stream<Entry, never, Transcript> = Transcript.tail(",
+    },
+  },
+  {
+    id: "(F1) afterStartup work gets Delegate [a tail consumer reaches Delegate]",
+    file: "packages/plugin-api/src/lifecycle.ts",
+    find: "    work: Effect.Effect<void, unknown, HandlerServices>,\n",
+    replace:
+      '    work: Effect.Effect<void, unknown, HandlerServices | import("./delegate.ts").Delegate>,\n',
+    also: [
+      {
+        find: "(work: Effect.Effect<void, unknown, HandlerServices>) =>",
+        replace:
+          '(work: Effect.Effect<void, unknown, HandlerServices | import("./delegate.ts").Delegate>) =>',
+      },
+    ],
     catcher: {
       typecheck: "packages/plugin-api/test/misuses.ts",
-      line: "// @ts-expect-error (F1) a follow handler handles its own failures",
+      line: "// @ts-expect-error (F1) a tail consumer gets no Delegate",
     },
   },
   {

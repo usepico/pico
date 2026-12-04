@@ -103,19 +103,26 @@ describe("Plugin.api", () => {
     }
   });
 
-  it("rejects an input whose JSON Schema is not an object, so an action that takes none leaves input out", () => {
+  it("rejects an input whose JSON Schema root is not an object, and names what the root has", () => {
     const loose: Schema.Codec<unknown, Schema.Json> = Empty;
     const either = Schema.Union([
       Schema.Struct({ id: Schema.String }),
       Schema.Struct({ title: Schema.String }),
     ]);
-    for (const input of [loose, Schema.String, either]) {
+    const named = Schema.Struct({ id: Schema.String }).annotate({ identifier: "JobRef" });
+    const roots: ReadonlyArray<readonly [Schema.Codec<unknown, Schema.Json>, string]> = [
+      [loose, '"not"'],
+      [Schema.String, '"type": "string"'],
+      [either, '"anyOf"'],
+      [named, '"$ref": "#/$defs/JobRef"'],
+    ];
+    for (const [input, root] of roots) {
       expect(() =>
         Plugin.api("pico/job", {
           actions: { list: Action.query({ description: "List jobs.", input, output: Empty }) },
         }),
       ).toThrow(
-        /job_list: its input must have "type": "object" at its JSON Schema root; leave input out for an action that takes none/,
+        `job_list: its input must have "type": "object" at its JSON Schema root, but the root has ${root}`,
       );
     }
     expect(

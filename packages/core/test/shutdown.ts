@@ -31,7 +31,10 @@ export const closingClock =
 
 export const shutdown = (options: {
   readonly answers: ReadonlyArray<Answer>;
-  readonly plugins: (close: Effect.Effect<void>) => ReadonlyArray<Definition>;
+  readonly plugins: (
+    close: Effect.Effect<void>,
+    closed: Effect.Effect<void>,
+  ) => ReadonlyArray<Definition>;
   readonly clock?: (close: Effect.Effect<void>, real: Clock.Clock) => Clock.Clock;
   readonly resuming?: string;
 }) =>
@@ -52,7 +55,10 @@ export const shutdown = (options: {
     // Recovery resumes runs inside the build, so a resumed call can close the layer before it returns.
     const building = yield* Effect.forkChild(
       Layer.buildWithScope(
-        probe({ database, plugins: [provider.plugin, models(), ...options.plugins(close)] }),
+        probe({
+          database,
+          plugins: [provider.plugin, models(), ...options.plugins(close, Deferred.await(closed))],
+        }),
         scope,
       ).pipe(Effect.provideService(Clock.Clock, clock)),
       { startImmediately: true },

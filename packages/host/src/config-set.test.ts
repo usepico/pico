@@ -162,6 +162,24 @@ describe("config_set", () => {
       }),
   );
 
+  it.effect(
+    "returns a conflict for a hand edit made while the write resolves pico.toml before it renames",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ toml, user: { probe } });
+        const file = `${home}/user/pico.toml`;
+        const other = interloper();
+        const host = yield* hosted(home, { fileSystem: other.layer });
+        const { revision } = yield* host.call(get(fine));
+        const theirs = `${toml}# a note added by hand\n`;
+        yield* other.afterNextCreateIn(`${home}/user`, () => other.afterNextResolve(file, theirs));
+        const result = yield* host.call(setFine({ limit: 4, greeting: "Hi" }, revision));
+        expect(result).toStrictEqual({ _tag: "Conflict", revision });
+        expect(yield* textAt(file)).toBe(theirs);
+        expect(yield* namesIn(`${home}/user`)).toStrictEqual(["pico.toml", "plugins"]);
+      }),
+  );
+
   it.effect("lands two calls made at once on two plugins, one after the other", () =>
     Effect.gen(function* () {
       const home = yield* homeWith({ toml, user: { probe } });
@@ -501,7 +519,8 @@ Hi"""
 [plugins."test/fine"]
 enabled = true   # keep it on
 # a personal note about the limit
-greeting = "Hi"
+greeting = """
+Hi"""
 
 [plugins."test/quiet"] # a table with only a comment
 `);
@@ -528,29 +547,38 @@ greeting = "Hi  there"    # another, further right
     }),
   );
 
-  it.effect("refuses a write that would change more than 1000 lines, and leaves the file", () =>
-    Effect.gen(function* () {
-      const flagsToml = '[plugins."test/flags"]\nverbose = true\n';
-      const home = yield* homeWith({
-        toml: flagsToml,
-        user: { probe, flags: `${roots.settings}/flags` },
-      });
-      const host = yield* hosted(home);
-      const flags = PluginId.make("test/flags");
-      const { revision } = yield* host.call(get(flags));
-      const settings = (count: number) =>
-        Object.fromEntries(Array.from({ length: count }, (_, index) => [`flag${index}`, true]));
-      const set = (count: number) =>
-        Actions.call(Host.Config.actions.set, {
-          plugin: flags,
-          settings: settings(count),
-          revision,
+  it.effect(
+    "refuses a write that would remove and add more than 1000 lines, and leaves the file",
+    () =>
+      Effect.gen(function* () {
+        const textsToml =
+          '[plugins."test/texts"]\nprompt = "p"\n\n[plugins."test/texts".labels]\nname = "n"\n';
+        const home = yield* homeWith({
+          toml: textsToml,
+          user: { probe, texts: `${roots.settings}/texts` },
         });
-      expect(yield* host.call(failure(set(1001)))).toBe(
-        `${home}/user/pico.toml: the host left it as it was, because toml-patch would change too many of its lines`,
-      );
-      expect(yield* textAt(`${home}/user/pico.toml`)).toBe(flagsToml);
-      expect((yield* host.call(set(999)))._tag).toBe("Written");
-    }),
+        const host = yield* hosted(home);
+        const texts = PluginId.make("test/texts");
+        const { revision } = yield* host.call(get(texts));
+        const keys = (count: number, prefix: string) =>
+          Object.fromEntries(
+            Array.from({ length: count }, (_, index) => [`${prefix}${index}`, "v"]),
+          );
+        const set = (above: number, below: number) =>
+          Actions.call(Host.Config.actions.set, {
+            plugin: texts,
+            settings: {
+              prompt: "p",
+              ...keys(above, "k"),
+              labels: { name: "n", ...keys(below, "l") },
+            },
+            revision,
+          });
+        expect(yield* host.call(failure(set(501, 500)))).toBe(
+          `${home}/user/pico.toml: the host left it as it was, because it would remove and add more than 1000 lines in all; edit the file by hand for a change this large`,
+        );
+        expect(yield* textAt(`${home}/user/pico.toml`)).toBe(textsToml);
+        expect((yield* host.call(set(500, 499)))._tag).toBe("Written");
+      }),
   );
 });

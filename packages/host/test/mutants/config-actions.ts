@@ -16,8 +16,22 @@ const noEnabled = "refuses enabled among the settings whatever the plugin's sche
 const commented = "keeps every comment line when it removes a key";
 const spaced = "keeps the bytes of every other line when it changes the spacing inside a value";
 const realigned = "keeps the spacing of every line it does not change";
-const bounded = "refuses a write that would change more than 1000 lines";
+const bounded = "refuses a write that would remove and add more than 1000 lines";
 const edit = "packages/host/src/table-edit.ts";
+const merge = "packages/host/src/line-merge.ts";
+const text = "packages/host/src/config-text.test.ts";
+const added = "put a key config_set adds after the table's last key";
+const switched = "put the enabled key a switch adds after the table's last line";
+const lonely = "put a key under the header of a table that holds only a comment";
+const blank = "keep the blank lines toml-patch would drop after a table with no keys";
+const multiline = "keep a changed multi-line string multi-line in its quote style";
+const crlf = "keep the line endings of a pico.toml that ends its lines with CRLF";
+const long = "change one line of a 1001-line string by writing that line alone";
+const ending = "keep the file's final newline as it was, or its lack of one";
+const marked = "keep a byte order mark at the start of pico.toml";
+const latin = "refuse to write a pico.toml that is not UTF-8";
+const resolving = "returns a conflict for a hand edit made while the write resolves pico.toml";
+const string = "packages/host/src/multiline-string.ts";
 const file = "packages/host/src/config-file.ts";
 const plugin = "packages/host/src/config-plugin.ts";
 
@@ -39,8 +53,8 @@ export default [
   {
     id: "the temporary file sits beside the symlink, which the rename replaces",
     file,
-    find: "before.exists ? yield* fs.realPath(file) : file",
-    replace: "file",
+    find: "const target = before.exists ? yield* fs.realPath(file) : file;",
+    replace: "const target = file;",
     catcher: { test: set, title: linked },
   },
   {
@@ -60,7 +74,7 @@ export default [
   {
     id: "a missing pico.toml fails the write",
     file,
-    find: 'Effect.catchIf(isNotFound, () => Effect.succeed({ exists: false, text: "" }))',
+    find: 'Effect.catchIf(isNotFound, () => Effect.succeed({ exists: false, text: "", utf8: true }))',
     replace: "Effect.tap(() => Effect.void)",
     catcher: { test: set, title: created },
   },
@@ -232,8 +246,8 @@ export default [
   {
     id: "a write renames into the file pico.toml no longer links to",
     file,
-    find: "(before.exists && (yield* fs.realPath(file)) !== target)",
-    replace: "false",
+    find: "now.text !== before.text || resolved !== target",
+    replace: "now.text !== before.text",
     catcher: { test: set, title: relinked },
   },
   {
@@ -252,8 +266,8 @@ export default [
   },
   {
     id: "a removed key takes the comment lines toml-patch drops with it",
-    file: edit,
-    find: 'if (comments.has(before)) lines.push(old[before] ?? "");',
+    file: merge,
+    find: 'if (kept.has(before)) lines.push(old[before] ?? "");',
     replace: "",
     catcher: { test: set, title: commented },
   },
@@ -291,5 +305,146 @@ export default [
     find: "const mostChanges = 1000;",
     replace: "const mostChanges = Infinity;",
     catcher: { test: set, title: bounded },
+  },
+  {
+    id: "a write leaves out the byte order mark",
+    file,
+    find: "onSuccess: (edited) => Effect.succeed(`${mark}${edited}`),",
+    replace: "onSuccess: (edited) => Effect.succeed(edited),",
+    catcher: { test: text, title: marked },
+  },
+  {
+    id: "a write rewrites a pico.toml that is not UTF-8",
+    file,
+    find: "if (!before.utf8)",
+    replace: "if (false)",
+    catcher: { test: text, title: latin },
+  },
+  {
+    id: "a write resolves pico.toml after its last read",
+    file,
+    find: "const resolved = before.exists ? yield* fs.realPath(file) : file;\n          const now = yield* textNow;",
+    replace:
+      "const now = yield* textNow;\n          const resolved = before.exists ? yield* fs.realPath(file) : file;",
+    catcher: { test: set, title: resolving },
+  },
+  {
+    id: "a changed multi-line string goes to toml-patch, which writes it on one line",
+    file: edit,
+    find: "const withStrings = multilineKept(text, old, strings, id, tableIn(before.success, id), table);",
+    replace: "const withStrings = text;",
+    catcher: { test: text, title: long },
+  },
+  {
+    id: "a multi-line string in a CRLF file is written with LF line breaks",
+    file: edit,
+    find: "multilineLike(spot.raw, now, newLine)",
+    replace: 'multilineLike(spot.raw, now, "\\n")',
+    catcher: { test: text, title: crlf },
+  },
+  {
+    id: "a key toml-patch adds stays below the comments that introduce the next table",
+    file: merge,
+    find: "if (start < out.length) out.splice(start, 0, ...lines);",
+    replace: "if (false) out.splice(start, 0, ...lines);",
+    catcher: { test: text, title: added },
+  },
+  {
+    id: "the last table of the file takes new keys below its trailing comments",
+    file: merge,
+    find: "closes = true;",
+    replace: "closes = false;",
+    catcher: { test: text, title: switched },
+  },
+  {
+    id: "a moved key brings the blank lines toml-patch adds with it",
+    file: merge,
+    find: 'const lines = run.filter(([, after]) => !isBlank(edited[after ?? -1] ?? ""));',
+    replace: "const lines = [...run];",
+    catcher: { test: text, title: lonely },
+  },
+  {
+    id: "a table header may pair as removed and added again",
+    file: edit,
+    find: "aligned(from, to, anchorsOf(from, to, headers))",
+    replace: "aligned(from, to, [])",
+    catcher: { test: text, title: lonely },
+  },
+  {
+    id: "blank lines toml-patch drops stay dropped",
+    file: merge,
+    find: "keptIn(runs, old.comments, old.blanks),",
+    replace: "old.comments,",
+    catcher: { test: text, title: blank },
+  },
+  {
+    id: "a blank line inside a multi-line string counts as formatting",
+    file: merge,
+    find: "isBlank(text) && !inside.has(index)",
+    replace: "isBlank(text)",
+    catcher: { test: text, title: multiline },
+  },
+  {
+    id: "an edit that removes the last line takes the final newline with it",
+    file: merge,
+    find: "if (was !== undefined && now === undefined) return `${text}${was}`;",
+    replace: "",
+    catcher: { test: text, title: ending },
+  },
+  {
+    id: "a file without a final newline gets one",
+    file: merge,
+    find: "if (was === undefined && now !== undefined) return text.slice(0, -now.length);",
+    replace: "",
+    catcher: { test: text, title: ending },
+  },
+  {
+    id: "each part between two table headers gets the whole change budget",
+    file: "packages/host/src/line-diff.ts",
+    find: "if (pair[0] === undefined || pair[1] === undefined) left--;",
+    replace: "",
+    catcher: { test: set, title: bounded },
+  },
+  {
+    id: "a literal string takes a value it cannot hold",
+    file: string,
+    find: "if (opener === \"'''\" && literal)",
+    replace: "if (opener === \"'''\")",
+    catcher: { test: text, title: multiline },
+  },
+  {
+    id: "a changed literal string becomes a basic one",
+    file: string,
+    find: "if (opener === \"'''\" && literal)",
+    replace: "if (false)",
+    catcher: { test: text, title: multiline },
+  },
+  {
+    id: "three quotes in a row go into a basic string as they are",
+    file: string,
+    find: '.replace(/""(?=")/gu, \'""\\\\\');',
+    replace: ";",
+    catcher: { test: text, title: multiline },
+  },
+  {
+    id: "a backslash goes into a basic string as it is",
+    file: string,
+    find: 'if (char === "\\\\") return "\\\\\\\\";',
+    replace: "",
+    catcher: { test: text, title: multiline },
+  },
+  {
+    id: "a line the user wrote with an escape is written again without it",
+    file: string,
+    find: "${written.get(text) ?? basicText(text)}",
+    replace: "${basicText(text)}",
+    catcher: { test: text, title: multiline },
+  },
+  {
+    id: "a multi-line string loses the line break after its opening quotes",
+    file: string,
+    find: 'const opening = after ?? (lines.length > 1 && lines[0]?.text === "" ? newLine : "");',
+    replace: 'const opening = after ?? "";',
+    catcher: { test: text, title: multiline },
   },
 ];

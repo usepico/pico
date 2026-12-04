@@ -15,6 +15,7 @@ import type { WriteResult } from "./write-result.ts";
 interface Text {
   readonly exists: boolean;
   readonly text: string;
+  readonly utf8: boolean;
 }
 
 interface Snapshot extends Text {
@@ -29,6 +30,21 @@ const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag ===
 
 const newFileMode = 0o600;
 
+const byteOrderMark = "\uFEFF";
+
+const markOf = (text: string) => (text.startsWith(byteOrderMark) ? byteOrderMark : "");
+
+const strictly = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+const leniently = new TextDecoder("utf-8", { ignoreBOM: true });
+
+const decoded = (bytes: Uint8Array): Text => {
+  const strict = Result.try(() => strictly.decode(bytes));
+  return Result.match(strict, {
+    onSuccess: (text) => ({ exists: true, text, utf8: true }),
+    onFailure: () => ({ exists: true, text: leniently.decode(bytes), utf8: false }),
+  });
+};
+
 const temporaryBeside = (target: string) =>
   Effect.map(
     Random.nextIntBetween(0, 2 ** 32, { halfOpen: true }),
@@ -40,13 +56,13 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
     const lock = yield* Semaphore.make(1);
     const failed = (error: { readonly message: string }) =>
       ActionFailed.failed(`${file}: ${error.message}`);
-    const textNow: Effect.Effect<Text, ActionFailed> = fs.readFileString(file).pipe(
-      Effect.map((text) => ({ exists: true, text })),
-      Effect.catchIf(isNotFound, () => Effect.succeed({ exists: false, text: "" })),
+    const textNow: Effect.Effect<Text, ActionFailed> = fs.readFile(file).pipe(
+      Effect.map(decoded),
+      Effect.catchIf(isNotFound, () => Effect.succeed({ exists: false, text: "", utf8: true })),
       Effect.mapError(failed),
     );
     const snapshotOf = (now: Text): Effect.Effect<Snapshot, ActionFailed> =>
-      Result.match(parsedToml(file, now.text), {
+      Result.match(parsedToml(file, now.text.slice(markOf(now.text).length)), {
         onSuccess: (toml) => Effect.succeed({ ...now, toml }),
         onFailure: (bad) => Effect.fail(ActionFailed.failed(bad.message)),
       });
@@ -82,11 +98,10 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
           ),
         );
         return yield* Effect.gen(function* () {
+          const resolved = before.exists ? yield* fs.realPath(file) : file;
           const now = yield* textNow;
           const changed =
-            now.exists !== before.exists ||
-            now.text !== before.text ||
-            (before.exists && (yield* fs.realPath(file)) !== target);
+            now.exists !== before.exists || now.text !== before.text || resolved !== target;
           if (changed) return yield* Effect.as(removed, now);
           yield* fs.rename(temporary, target);
           return undefined;
@@ -100,19 +115,27 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
       lock.withPermit(
         Effect.gen(function* () {
           const before = yield* read;
+          if (!before.utf8)
+            return yield* Effect.fail(
+              ActionFailed.failed(`${file} is not UTF-8, so the host left it as it was`),
+            );
           const current = before.toml.plugins.get(id);
           const conflict = (revision: Revision): WriteResult => ({ _tag: "Conflict", revision });
           const wanted = yield* change(current);
           if (wanted._tag === "Stale") return conflict(revisionOf(current));
           const written: WriteResult = { _tag: "Written", revision: revisionOf(wanted.table) };
           if (canonical(wanted.table) === canonical(current ?? {})) return written;
-          const text = yield* Result.match(tableEdited(before.text, id, wanted.table), {
-            onSuccess: Effect.succeed,
-            onFailure: (problem) =>
-              Effect.fail(
-                ActionFailed.failed(`${file}: the host left it as it was, because ${problem}`),
-              ),
-          });
+          const mark = markOf(before.text);
+          const text = yield* Result.match(
+            tableEdited(before.text.slice(mark.length), id, wanted.table),
+            {
+              onSuccess: (edited) => Effect.succeed(`${mark}${edited}`),
+              onFailure: (problem) =>
+                Effect.fail(
+                  ActionFailed.failed(`${file}: the host left it as it was, because ${problem}`),
+                ),
+            },
+          );
           const changed = yield* replaced(before, text);
           if (changed === undefined) return written;
           const now = yield* snapshotOf(changed);

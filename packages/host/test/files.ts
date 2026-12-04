@@ -9,6 +9,11 @@ const onDisk = <A, E>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, E>) =
 
 export const textAt = (path: string) => onDisk((fs) => fs.readFileString(path));
 
+export const bytesAt = (path: string) => onDisk((fs) => fs.readFile(path));
+
+export const writeBytesAt = (path: string, bytes: Uint8Array) =>
+  onDisk((fs) => fs.writeFile(path, bytes));
+
 export const writeAt = (path: string, text: string) =>
   onDisk((fs) => fs.writeFileString(path, text));
 
@@ -33,6 +38,7 @@ type Created = (path: string) => Effect.Effect<void, PlatformError.PlatformError
 
 export const interloper = () => {
   let armed: { readonly file: string; readonly text: string } | undefined;
+  let resolving: { readonly file: string; readonly text: string } | undefined;
   let creating:
     | { readonly dir: string; readonly before: boolean; readonly run: Created }
     | undefined;
@@ -55,6 +61,13 @@ export const interloper = () => {
             armed = undefined;
             return real.writeFileString(path, next.text);
           }),
+        realPath: (path) =>
+          Effect.tap(real.realPath(path), () => {
+            const next = resolving;
+            if (next === undefined || next.file !== path) return Effect.void;
+            resolving = undefined;
+            return real.writeFileString(path, next.text);
+          }),
         open: (path, options) => {
           const next = nextCreate(path, options?.flag);
           if (next === undefined) return real.open(path, options);
@@ -69,6 +82,10 @@ export const interloper = () => {
     Effect.sync(() => {
       armed = { file, text };
     });
+  const afterNextResolve = (file: string, text: string) =>
+    Effect.sync(() => {
+      resolving = { file, text };
+    });
   const nextCreateIn = (dir: string, before: boolean, run: Created) =>
     Effect.map(
       onDisk((fs) => fs.realPath(dir)),
@@ -78,5 +95,5 @@ export const interloper = () => {
     );
   const beforeNextCreateIn = (dir: string, run: Created) => nextCreateIn(dir, true, run);
   const afterNextCreateIn = (dir: string, run: Created) => nextCreateIn(dir, false, run);
-  return { layer, afterNextRead, beforeNextCreateIn, afterNextCreateIn };
+  return { layer, afterNextRead, afterNextResolve, beforeNextCreateIn, afterNextCreateIn };
 };

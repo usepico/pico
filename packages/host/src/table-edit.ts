@@ -1,13 +1,17 @@
-import { patch, parse, stringify } from "@decimalturn/toml-patch";
+import { parse, parseDocument, patch, stringify } from "@decimalturn/toml-patch";
 import * as Toml from "effect/encoding/Toml";
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import type { PluginId } from "@pico/plugin-api";
-import { aligned, type Pair } from "./line-diff.ts";
+import { aligned, mostChanges } from "./line-diff.ts";
+import { anchorsOf, blanksIn, endingLike, mergedLines, respacedIn, spacing } from "./line-merge.ts";
+import { multilineLike } from "./multiline-string.ts";
 import { isTable } from "./pico-toml.ts";
 import { textOf } from "./thrown.ts";
 import { canonical } from "./toml-value.ts";
 
 type Table = Readonly<Record<string, unknown>>;
+type Path = ReadonlyArray<string | number>;
 
 const tableIn = (document: unknown, id: PluginId): unknown =>
   isTable(document) && isTable(document.plugins) ? document.plugins[id] : undefined;
@@ -50,6 +54,115 @@ const patched = (text: string, before: Table, id: PluginId, table: Table): strin
   });
 };
 
+interface Spot {
+  readonly path: Path;
+  readonly raw: string;
+  readonly line: number;
+  readonly column: number;
+}
+
+const at = (node: unknown, name: string): unknown =>
+  Predicate.hasProperty(node, name) ? node[name] : undefined;
+
+const listAt = (node: unknown, name: string): ReadonlyArray<unknown> => {
+  const value = at(node, name);
+  return Array.isArray(value) ? value : [];
+};
+
+const kindOf = (node: unknown) => String(at(node, "type"));
+
+const keysOf = (key: unknown) => listAt(key, "value").filter(Predicate.isString);
+
+const lineOf = (node: unknown) => Number(at(at(at(node, "loc"), "start"), "line"));
+
+const stringsIn = (node: unknown, path: Path): ReadonlyArray<Spot> => {
+  const raw = at(node, "raw");
+  if (kindOf(node) === "String" && typeof raw === "string") {
+    const column = Number(at(at(at(node, "loc"), "start"), "column"));
+    return [{ path, raw, line: lineOf(node), column }];
+  }
+  if (kindOf(node) === "InlineArray")
+    return listAt(node, "items").flatMap((item, index) =>
+      stringsIn(at(item, "item"), [...path, index]),
+    );
+  if (kindOf(node) === "InlineTable")
+    return listAt(node, "items").flatMap((item) => pairStrings(at(item, "item"), path));
+  return [];
+};
+
+const pairStrings = (node: unknown, table: Path) =>
+  stringsIn(at(node, "value"), [...table, ...keysOf(at(node, "key"))]);
+
+// toml-patch does not export the node types of its syntax tree, so the tree is read as unknown.
+const layoutOf = (text: string) => {
+  const arrays = new Map<string, number>();
+  const resolved = (keys: ReadonlyArray<string>) => {
+    const path: Array<string | number> = [];
+    for (const key of keys) {
+      path.push(key);
+      const count = arrays.get(JSON.stringify(path));
+      if (count !== undefined) path.push(count - 1);
+    }
+    return path;
+  };
+  const element = (keys: ReadonlyArray<string>) => {
+    const array = [...resolved(keys.slice(0, -1)), ...keys.slice(-1)];
+    const count = (arrays.get(JSON.stringify(array)) ?? 0) + 1;
+    arrays.set(JSON.stringify(array), count);
+    return [...array, count - 1];
+  };
+  const headers = new Set<number>();
+  const strings = parseDocument(text).cst.flatMap((block): ReadonlyArray<Spot> => {
+    const kind = kindOf(block);
+    if (kind === "KeyValue") return pairStrings(block, []);
+    if (kind !== "Table" && kind !== "TableArray") return [];
+    headers.add(lineOf(block) - 1);
+    const keys = keysOf(at(at(block, "key"), "item"));
+    const table = kind === "Table" ? resolved(keys) : element(keys);
+    return listAt(block, "items").flatMap((item) =>
+      kindOf(item) === "KeyValue" ? pairStrings(item, table) : [],
+    );
+  });
+  return { headers, strings };
+};
+
+const childOf = (value: unknown, key: string | number): unknown => {
+  if (Array.isArray(value)) return typeof key === "number" ? value[key] : undefined;
+  return isTable(value) && typeof key === "string" ? value[key] : undefined;
+};
+
+const valueAt = (value: unknown, path: Path) => path.reduce(childOf, value);
+
+// toml-patch 3.3.5 writes a changed multi-line string as a one-line basic string.
+const multilineKept = (
+  text: string,
+  old: ReadonlyArray<string>,
+  strings: ReadonlyArray<Spot>,
+  id: PluginId,
+  before: unknown,
+  table: Table,
+) => {
+  const starts = [0];
+  for (const line of old) starts.push((starts.at(-1) ?? 0) + line.length + 1);
+  const newLine = text.includes("\r\n") ? "\r\n" : "\n";
+  return strings
+    .flatMap((spot) => {
+      const [root, plugin, ...path] = spot.path;
+      if (root !== "plugins" || plugin !== id || !/^(?:'''|""")/u.test(spot.raw)) return [];
+      const was = valueAt(before, path);
+      const now = valueAt(table, path);
+      if (typeof was !== "string" || typeof now !== "string" || was === now) return [];
+      const start = (starts[spot.line - 1] ?? 0) + spot.column;
+      return [{ start, end: start + spot.raw.length, text: multilineLike(spot.raw, now, newLine) }];
+    })
+    .toSorted((first, second) => second.start - first.start)
+    .reduce(
+      (edited, { start, end, text: written }) =>
+        `${edited.slice(0, start)}${written}${edited.slice(end)}`,
+      text,
+    );
+};
+
 // Each item passes or fails on its own, so a group that fails splits until each failing item stands alone.
 const passing = <A>(items: ReadonlyArray<A>, passes: (group: ReadonlyArray<A>) => boolean): A[] => {
   if (items.length === 0) return [];
@@ -82,41 +195,6 @@ const keepsEvery = (comments: ReadonlyArray<string>, lines: ReadonlyArray<string
   });
 };
 
-const spacing = (line: string) => line.replace(/[ \t]+/gu, " ").trim();
-
-interface Respaced {
-  readonly at: number;
-  readonly line: string;
-}
-
-// toml-patch 3.3.5 realigns the comments of lines it does not change and drops the comment lines above a key it removes.
-const merged = (
-  old: ReadonlyArray<string>,
-  edited: ReadonlyArray<string>,
-  pairs: ReadonlyArray<Pair>,
-  comments: ReadonlySet<number>,
-) => {
-  const lines: string[] = [];
-  const respaced: Respaced[] = [];
-  for (const [before, after] of pairs) {
-    if (after === undefined) {
-      if (comments.has(before)) lines.push(old[before] ?? "");
-      continue;
-    }
-    const line = edited[after] ?? "";
-    const was = before === undefined ? line : (old[before] ?? "");
-    if (was !== line) respaced.push({ at: lines.length, line: was });
-    lines.push(line);
-  }
-  return { lines, respaced };
-};
-
-const respacedIn = (lines: ReadonlyArray<string>, group: ReadonlyArray<Respaced>) => {
-  const next = [...lines];
-  for (const { at, line } of group) next[at] = line;
-  return next;
-};
-
 export const tableEdited = (
   text: string,
   id: PluginId,
@@ -129,22 +207,34 @@ export const tableEdited = (
   const commentLines = [...comments].map((index) => old[index] ?? "");
   const intended = canonical(withTable(before.success, id, table));
   const checked = (lines: ReadonlyArray<string>) => {
-    if (!readsAs(lines, intended))
+    const edited = endingLike(text, lines.join("\n"));
+    const editedLines = edited.split("\n");
+    if (!readsAs(editedLines, intended))
       return Result.fail(
         "it would not read back as this table with the rest of the file unchanged",
       );
-    if (!keepsEvery(commentLines, lines)) return Result.fail("it would lose a comment");
-    return Result.succeed(lines.join("\n"));
+    if (!keepsEvery(commentLines, editedLines)) return Result.fail("it would lose a comment");
+    return Result.succeed(edited);
   };
   try {
     if (tableIn(before.success, id) === undefined) {
       const added = checked(appended(text, id, table).split("\n"));
       if (Result.isSuccess(added)) return added;
     }
-    const edited = patched(text, before.success, id, table).split("\n");
-    const pairs = aligned(old.map(spacing), edited.map(spacing));
-    if (pairs === undefined) return Result.fail("toml-patch would change too many of its lines");
-    const { lines, respaced } = merged(old, edited, pairs, comments);
+    const { headers, strings } = layoutOf(text);
+    const withStrings = multilineKept(text, old, strings, id, tableIn(before.success, id), table);
+    const edited = patched(withStrings, before.success, id, table).split("\n");
+    const [from, to] = [old.map(spacing), edited.map(spacing)];
+    const pairs = aligned(from, to, anchorsOf(from, to, headers));
+    if (pairs === undefined)
+      return Result.fail(
+        `it would remove and add more than ${mostChanges} lines in all; edit the file by hand for a change this large`,
+      );
+    const { lines, respaced } = mergedLines(
+      { lines: old, comments, blanks: blanksIn(old, strings), headers },
+      edited,
+      pairs,
+    );
     return checked(
       respacedIn(
         lines,

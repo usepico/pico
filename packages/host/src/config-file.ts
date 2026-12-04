@@ -56,6 +56,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
   Effect.gen(function* () {
     const lock = yield* Semaphore.make(1);
     const writes = yield* SubscriptionRef.make(0);
+    const wrote = SubscriptionRef.update(writes, (count) => count + 1);
     const failed = (error: { readonly message: string }) =>
       ActionFailed.failed(`${file}: ${error.message}`);
     const textNow: Effect.Effect<Text, ActionFailed> = fs.readFile(file).pipe(
@@ -118,8 +119,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
             now.text !== before.text ||
             resolved !== target;
           if (changed) return yield* Effect.as(removed, now);
-          yield* fs.rename(temporary, target);
-          yield* SubscriptionRef.update(writes, (count) => count + 1);
+          yield* Effect.ensuring(fs.rename(temporary, target), wrote);
           return undefined;
         }).pipe(Effect.onError(() => removed));
       }).pipe(Effect.mapError((error) => (error instanceof ActionFailed ? error : failed(error))));

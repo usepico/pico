@@ -192,9 +192,19 @@ export default [
   {
     id: "plugins_watch never pushes after its first item",
     file: "packages/host/src/config-file.ts",
-    find: "          yield* SubscriptionRef.update(writes, (count) => count + 1);\n",
-    replace: "",
+    find: "yield* Effect.ensuring(fs.rename(temporary, target), wrote);",
+    replace: "yield* fs.rename(temporary, target);",
     catcher: { test: watch, title: watched },
+  },
+  {
+    id: "plugins_watch misses a write whose caller is interrupted once pico.toml is replaced",
+    file: "packages/host/src/config-file.ts",
+    find: "yield* Effect.ensuring(fs.rename(temporary, target), wrote);",
+    replace: "yield* fs.rename(temporary, target);\n          yield* wrote;",
+    catcher: {
+      test: watch,
+      title: "gives the new output after a plugins_disable write whose caller is interrupted",
+    },
   },
   {
     id: "plugins_watch pushes after a write that leaves its value as it was",

@@ -40,6 +40,7 @@ export const interloper = () => {
   let armed: { readonly file: string; readonly text: string | Uint8Array } | undefined;
   let resolving: { readonly file: string; readonly text: string } | undefined;
   let missing: { readonly file: string; readonly run: Created } | undefined;
+  let renaming: Created | undefined;
   let creating:
     | {
         readonly dirs: ReadonlyArray<string>;
@@ -88,6 +89,13 @@ export const interloper = () => {
             resolving = undefined;
             return real.writeFileString(path, next.text);
           }),
+        rename: (from, to) =>
+          Effect.tap(real.rename(from, to), () => {
+            const next = renaming;
+            if (next === undefined) return Effect.void;
+            renaming = undefined;
+            return next(to);
+          }),
         open: (path, options) => {
           const next = nextCreate(path, options?.flag);
           if (next === undefined) return real.open(path, options);
@@ -110,6 +118,10 @@ export const interloper = () => {
     Effect.sync(() => {
       missing = { file, run };
     });
+  const afterNextRename = (run: Created) =>
+    Effect.sync(() => {
+      renaming = run;
+    });
   const nextCreateIn = (dir: string, before: boolean, run: Created) =>
     Effect.map(
       onDisk((fs) => fs.realPath(dir)),
@@ -124,6 +136,7 @@ export const interloper = () => {
     afterNextRead,
     afterNextMiss,
     afterNextResolve,
+    afterNextRename,
     beforeNextCreateIn,
     afterNextCreateIn,
   };

@@ -147,7 +147,8 @@ export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
         );
     }
     yield* startup.finish(on);
+    const started = yield* startup.started;
     yield* runs.recovery;
     yield* works.start;
-    return statuses;
+    return { statuses, started };
   });

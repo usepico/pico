@@ -107,9 +107,8 @@ export default [
   {
     id: "Core.layer without Layer.fresh",
     file: "packages/core/src/layer.ts",
-    find: `    Layer.fresh,
-`,
-    replace: "",
+    find: "Layer.provide(Store.layer), Layer.fresh, Layer.provide(",
+    replace: "Layer.provide(Store.layer), Layer.provide(",
     catcher: { test: "packages/core/src/pico-db.test.ts", title: "inside another one's scope" },
   },
 ];

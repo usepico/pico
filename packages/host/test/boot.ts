@@ -22,6 +22,11 @@ export const roots = {
   faceless: `${fixtures}/faceless`,
   defaults: `${fixtures}/defaults`,
   dependents: `${fixtures}/dependents`,
+  impostors: `${fixtures}/impostors`,
+  usurpers: `${fixtures}/usurpers`,
+  probes: `${fixtures}/probes`,
+  settings: `${fixtures}/settings`,
+  hooked: `${fixtures}/hooked`,
 };
 
 export const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
@@ -61,7 +66,17 @@ export const booted = (home: string, builtins: string = roots.builtin) =>
         Context.get(context, Host.BootReport),
       ),
     ).pipe(Effect.provide(Layer.merge(Logger.layer([collector]), platform)));
-    return { ...report, setups, alerts };
+    return {
+      plugins: report.plugins.flatMap((row) =>
+        row._tag === "Directory"
+          ? [{ dir: row.dir, ...(row.id === undefined ? {} : { id: row.id }), status: row.status }]
+          : [],
+      ),
+      hosted: report.plugins.filter((row) => row._tag === "Host"),
+      warnings: report.warnings,
+      setups,
+      alerts,
+    };
   });
 
 export const bootFailure = (home: string, builtins: string = roots.builtin) =>
@@ -73,10 +88,12 @@ export const bootFailure = (home: string, builtins: string = roots.builtin) =>
 
 export const builtin = (name: string) => `${roots.builtin}/${name}`;
 
+type Row = { readonly id?: string; readonly status: unknown };
+
 export const statusOf = (
-  report: { readonly plugins: ReadonlyArray<{ readonly id?: string; readonly status: unknown }> },
+  report: { readonly plugins: ReadonlyArray<Row>; readonly hosted?: ReadonlyArray<Row> },
   id: string,
-) => report.plugins.find((plugin) => plugin.id === id)?.status;
+) => [...(report.hosted ?? []), ...report.plugins].find((plugin) => plugin.id === id)?.status;
 
 export const setUp = (report: { readonly setups: ReadonlyArray<ReadonlyArray<unknown>> }) =>
   report.setups.map(([line]) => line);

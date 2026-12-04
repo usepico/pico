@@ -1,0 +1,102 @@
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
+import type * as PlatformError from "effect/PlatformError";
+import * as Result from "effect/Result";
+import * as Semaphore from "effect/Semaphore";
+import { ActionFailed, type PluginId } from "@pico/plugin-api";
+import { type PicoToml, parsedToml } from "./pico-toml.ts";
+import { type Revision, revisionOf } from "./revision.ts";
+import { tableEdited } from "./table-edit.ts";
+import { canonical } from "./toml-value.ts";
+import type { WriteResult } from "./write-result.ts";
+
+interface Text {
+  readonly exists: boolean;
+  readonly text: string;
+}
+
+interface Snapshot extends Text {
+  readonly toml: PicoToml;
+}
+
+export type Change =
+  | { readonly _tag: "Stale" }
+  | { readonly _tag: "Write"; readonly table: Readonly<Record<string, unknown>> };
+
+const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
+
+const newFileMode = 0o600;
+
+export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: string) =>
+  Effect.gen(function* () {
+    const lock = yield* Semaphore.make(1);
+    const failed = (error: { readonly message: string }) =>
+      ActionFailed.failed(`${file}: ${error.message}`);
+    const textNow: Effect.Effect<Text, ActionFailed> = fs.readFileString(file).pipe(
+      Effect.map((text) => ({ exists: true, text })),
+      Effect.catchIf(isNotFound, () => Effect.succeed({ exists: false, text: "" })),
+      Effect.mapError(failed),
+    );
+    const snapshotOf = (now: Text): Effect.Effect<Snapshot, ActionFailed> =>
+      Result.match(parsedToml(file, now.text), {
+        onSuccess: (toml) => Effect.succeed({ ...now, toml }),
+        onFailure: (bad) => Effect.fail(ActionFailed.failed(bad.message)),
+      });
+    const read = Effect.flatMap(textNow, snapshotOf);
+
+    const replaced = (before: Text, text: string): Effect.Effect<Text | undefined, ActionFailed> =>
+      Effect.gen(function* () {
+        const target = before.exists ? yield* fs.realPath(file) : file;
+        const mode = before.exists ? (yield* fs.stat(target)).mode & 0o777 : newFileMode;
+        yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+        const temporary = `${target}.tmp`;
+        const removed = fs.remove(temporary).pipe(Effect.ignore);
+        return yield* Effect.gen(function* () {
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const handle = yield* fs.open(temporary, { flag: "w", mode });
+              yield* fs.chmod(temporary, mode);
+              yield* handle.writeAll(new TextEncoder().encode(text));
+              yield* handle.sync;
+            }),
+          );
+          const now = yield* textNow;
+          if (now.exists !== before.exists || now.text !== before.text)
+            return yield* Effect.as(removed, now);
+          yield* fs.rename(temporary, target);
+          return undefined;
+        }).pipe(Effect.onError(() => removed));
+      }).pipe(Effect.mapError((error) => (error instanceof ActionFailed ? error : failed(error))));
+
+    const writeTable = (
+      id: PluginId,
+      change: (current: unknown) => Effect.Effect<Change, ActionFailed>,
+    ): Effect.Effect<WriteResult, ActionFailed> =>
+      lock.withPermit(
+        Effect.gen(function* () {
+          const before = yield* read;
+          const current = before.toml.plugins.get(id);
+          const conflict = (revision: Revision): WriteResult => ({ _tag: "Conflict", revision });
+          const wanted = yield* change(current);
+          if (wanted._tag === "Stale") return conflict(revisionOf(current));
+          const written: WriteResult = { _tag: "Written", revision: revisionOf(wanted.table) };
+          if (canonical(wanted.table) === canonical(current ?? {})) return written;
+          const text = yield* Result.match(tableEdited(before.text, id, wanted.table), {
+            onSuccess: Effect.succeed,
+            onFailure: (problem) =>
+              Effect.fail(
+                ActionFailed.failed(`${file}: the host left it as it was, because ${problem}`),
+              ),
+          });
+          const changed = yield* replaced(before, text);
+          if (changed === undefined) return written;
+          const now = yield* snapshotOf(changed);
+          return conflict(revisionOf(now.toml.plugins.get(id)));
+        }),
+      );
+
+    return { read, writeTable };
+  });
+
+export type ConfigFile = Effect.Success<ReturnType<typeof configFile>>;

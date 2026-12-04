@@ -40,8 +40,8 @@ export default [
   {
     id: "a plugin turned off shares its name too",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueNames(started.map(({ dir, definition }) => ({ id: definition.api.id, dir })));",
-    replace: "yield* uniqueNames(located(found));",
+    find: "yield* uniqueNames([...atHost, ...directories(started)]);",
+    replace: "yield* uniqueNames([...atHost, ...located(found)]);",
     catcher: { test: conflict, title: sameName },
   },
   {

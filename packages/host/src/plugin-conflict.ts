@@ -4,15 +4,20 @@ import * as Schema from "effect/Schema";
 import { PluginId } from "@pico/plugin-api";
 import { nameOf } from "./plugin-name.ts";
 
-const Located = Schema.Struct({ id: PluginId, dir: Schema.String });
+const Located = Schema.Union([
+  Schema.TaggedStruct("Directory", { id: PluginId, dir: Schema.String }),
+  Schema.TaggedStruct("Host", { id: PluginId }),
+]);
 type Located = typeof Located.Type;
+
+const placeOf = (plugin: Located) => (plugin._tag === "Host" ? "the host" : plugin.dir);
 
 export class DuplicateId extends Schema.TaggedError<
   DuplicateId,
   { readonly brand: unique symbol }
->()("DuplicateId", { id: PluginId, dirs: Schema.Array(Schema.String) }) {
+>()("DuplicateId", { id: PluginId, plugins: Schema.Array(Located) }) {
   override get message() {
-    return `${this.id} is defined in more than one plugin directory: ${this.dirs.join(", ")}`;
+    return `${this.id} is defined in more than one place: ${this.plugins.map(placeOf).join(", ")}`;
   }
 }
 
@@ -21,7 +26,7 @@ export class SharedName extends Schema.TaggedError<SharedName, { readonly brand:
   { sharedName: Schema.String, plugins: Schema.Array(Located) },
 ) {
   override get message() {
-    const plugins = this.plugins.map(({ id, dir }) => `${id} (${dir})`).join(", ");
+    const plugins = this.plugins.map((plugin) => `${plugin.id} (${placeOf(plugin)})`).join(", ");
     return `${plugins} would all start with the name ${this.sharedName}, which names a plugin's data directory, keys and actions`;
   }
 }
@@ -49,7 +54,7 @@ export const uniqueIds = (plugins: ReadonlyArray<Located>) => {
     ? Effect.void
     : Effect.fail(
         new PluginConflict({
-          reason: new DuplicateId({ id: shared[0].id, dirs: shared.map(({ dir }) => dir) }),
+          reason: new DuplicateId({ id: shared[0].id, plugins: shared }),
         }),
       );
 };

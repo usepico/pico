@@ -1,5 +1,7 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . BadConfig class
 . BootReport class
+. Config const
 . PluginConflict class
+. Plugins const
 . layer const

@@ -14,7 +14,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
 import { Action, Actions, type HandlerServices, Lifecycle, Plugin } from "@pico/plugin-api";
 import { type CallView, Echo, echo, plugin, Seen, viewOf } from "../test/plugins.ts";
-import { probe } from "../test/probe.ts";
+import { coreLayer, probe } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
@@ -30,10 +30,10 @@ const append = (log: Log, line: string) => Ref.update(log, (lines) => [...lines,
 
 const loaded = (plugins: ReadonlyArray<Definition>) =>
   Layer.build(
-    Core.layer({
-      database: ":memory:",
-      plugins: plugins.map((definition) => ({ definition, settings: {} })),
-    }),
+    coreLayer(
+      {},
+      plugins.map((definition) => ({ definition, settings: {} })),
+    ),
   );
 
 const Later = Plugin.api("test/later", {

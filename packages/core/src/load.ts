@@ -39,7 +39,12 @@ const warn = (plugin: PluginId, message: string, cause: Cause.Cause<unknown>) =>
 const detached = <A, E>(effect: Effect.Effect<A, E>) =>
   Effect.asVoid(Effect.forkDetach(effect, { startImmediately: true }));
 
-export const load = (enabled: ReadonlyArray<Enabled>) =>
+const messageOf = (cause: Cause.Cause<unknown>) =>
+  Cause.prettyErrors(cause)
+    .map((error) => error.message)
+    .join("; ");
+
+export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
   Effect.gen(function* () {
     const order = yield* setupOrder(enabled.map(enter));
     const store = yield* Store;
@@ -80,6 +85,11 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         yield* off(plugin.id, { _tag: "Requires", plugins: notOn });
         continue;
       }
+      const ownData = yield* Effect.exit(pluginData(data, plugin.id));
+      if (Exit.isFailure(ownData)) {
+        yield* off(plugin.id, { _tag: "SetupFailed", message: messageOf(ownData.cause) });
+        continue;
+      }
       const own = yield* Scope.fork(setups, "sequential");
       const hooks = hooksFor(plugin.id, startup.register, () => services);
       const services: Context.Context<HandlerServices> = Context.mergeAll(
@@ -88,7 +98,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         actionsFor(plugin.id, plugin.declared, state),
         hooks,
         keys,
-        pluginData,
+        ownData.value,
       );
       const setupServices: Context.Context<SetupServices> = Context.mergeAll(
         transcript,
@@ -96,7 +106,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
         providersFor(plugin.id, startup.register.provider, () => services),
         works.lifecycleFor({ id: plugin.id, scope: own, services }),
         keys,
-        pluginData,
+        ownData.value,
       );
       const { fiber, ended } = yield* Effect.acquireUseRelease(
         Effect.forkDetach(plugin.setup.pipe(Scope.provide(own), withOwnServices(setupServices))),
@@ -125,9 +135,7 @@ export const load = (enabled: ReadonlyArray<Enabled>) =>
       if (Exit.isFailure(exit)) {
         yield* stop(plugin.id, own, exit, {
           _tag: "SetupFailed",
-          message: Cause.prettyErrors(exit.cause)
-            .map((error) => error.message)
-            .join("; "),
+          message: messageOf(exit.cause),
         });
         continue;
       }

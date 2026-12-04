@@ -27,6 +27,13 @@ export default [
     catcher: { test: conflict, title: sameName },
   },
   {
+    id: "a shared-name failure tells the user what to do",
+    file: "packages/host/src/plugin-conflict.ts",
+    find: "which names a plugin's data directory, keys and actions`;",
+    replace: "which names a plugin's data directory, keys and actions; turn all but one off`;",
+    catcher: { test: conflict, title: sameName },
+  },
+  {
     id: "a plugin conflicts with itself",
     file: "packages/host/src/plugin-conflict.ts",
     find: "group.length > 1",

@@ -34,7 +34,8 @@ describe("Host.layer", () => {
     Effect.gen(function* () {
       const user = { notes: `${roots.acme}/notes` };
       const home = yield* homeWith({ user });
-      expect(conflict(yield* bootFailure(home, roots.namesakes))).toStrictEqual({
+      const failure = yield* bootFailure(home, roots.namesakes);
+      expect(conflict(failure)).toStrictEqual({
         _tag: "SharedName",
         sharedName: "notes",
         plugins: [
@@ -42,6 +43,9 @@ describe("Host.layer", () => {
           { id: "acme/notes", dir: `${home}/user/plugins/notes` },
         ],
       });
+      expect(failure instanceof Error && failure.message).toBe(
+        `pico/notes (${roots.namesakes}/notes), acme/notes (${home}/user/plugins/notes) would all start with the name notes, which names a plugin's data directory, keys and actions`,
+      );
       const report = yield* booted(
         yield* homeWith({ user, toml: '[plugins."acme/notes"]\nenabled = false\n' }),
         roots.namesakes,

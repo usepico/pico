@@ -22,7 +22,7 @@ export class SharedName extends Schema.TaggedError<SharedName, { readonly brand:
 ) {
   override get message() {
     const plugins = this.plugins.map(({ id, dir }) => `${id} (${dir})`).join(", ");
-    return `${plugins} would all start with the name ${this.sharedName}, which names a plugin's data directory, keys and actions; turn all but one off`;
+    return `${plugins} would all start with the name ${this.sharedName}, which names a plugin's data directory, keys and actions`;
   }
 }
 

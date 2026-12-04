@@ -8,6 +8,8 @@ const plan = "packages/host/src/plan.test.ts";
 const offByDefault = "keeps a plugin that is off by default off";
 const turnedOn = "starts a plugin that is off by default when its table says enabled = true";
 const offByConfig = "says pico.toml turned off a plugin that is off by default";
+const unreadable =
+  "turns off with BadSettings a plugin that is off by default when pico.toml's switch";
 
 export default [
   {
@@ -142,6 +144,14 @@ export default [
     find: '_tag: "Disabled", by: enabled === false ? "Config" : "Default"',
     replace: '_tag: "Disabled"',
     catcher: { test: plan, title: offByDefault },
+  },
+  {
+    id: "a plugin that is off by default stays off by default when pico.toml's switch for it cannot be read",
+    file: "packages/host/src/plan.ts",
+    find: '  const bad = (message: string) => off({ _tag: "BadSettings", message });\n',
+    replace:
+      '  const bad = (message: string) => off({ _tag: "BadSettings", message });\n  if (!definition.defaultEnabled && !(isTable(table) && typeof table["enabled"] === "boolean"))\n    return off({ _tag: "Disabled", by: "Default" });\n',
+    catcher: { test: plan, title: unreadable },
   },
   {
     id: "a plugin that is off logs a warning",

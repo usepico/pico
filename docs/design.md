@@ -1213,7 +1213,7 @@ declare const Sessions: {
 - 启用哪些 plugin，在启动时一次算出来。一个 daemon 进程里这组 plugin 不变。
   - host 先算三种关掉的原因：`pico.toml` 里这个 plugin 的表写了 `enabled = false`，或者表里没写 `enabled`、plugin 声明了默认关（`Disabled`，用 `by` 记来源：`Config` 是 `pico.toml` 关的，`Default` 是默认关）；设置不合它的 settings schema（`BadSettings`）；目录里没有能用的 plugin（`Broken`），比如模块 import 失败，import 超过 1 分钟没完成，默认导出不是 `Plugin.define(...)` 的值，或者目录名不等于 id 的 `<name>`。被 host 关掉的 plugin 不交给 core。
   - core 再算另外三种：`requires` 里的 plugin 没开（`Requires`），setup 失败（`SetupFailed`），setup 超过 1 分钟（`SetupTimedOut`）。
-  - host 把两边合成一张表：找到的每个 plugin 目录一行，带目录、id（`Broken` 的目录可能读不出 id）和状态。关着的 plugin 恰好带一个原因。一个 plugin 同时有几个 host 的原因时，`Broken` 优先，其次 `Disabled`，最后 `BadSettings`。
+  - host 把两边合成一张表：找到的每个 plugin 目录一行，带目录、id（`Broken` 的目录可能读不出 id）和状态。关着的 plugin 恰好带一个原因。一个 plugin 同时有几个 host 的原因时，`Broken` 优先，其次 `Disabled`，最后 `BadSettings`。这个顺序只在 host 读得出开关时适用：`[plugins."<id>"]` 不是表，或者 `enabled` 不是 `true` 或 `false`，host 分不清用户要开还是要关，所以不管 plugin 默认开不开，都是 `BadSettings`，原因指出写错的那一项。按默认值报 `Disabled` 会把 `"pico/browser" = true` 这种写错藏起来。
   - 关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
 
 ## 15. 进程、重启和 config
@@ -1266,11 +1266,11 @@ flowchart TD
   enabled = false
   ```
 
-  - plugin 在 `Plugin.define` 里用 `defaultEnabled` 声明自己默认开不开，不写就是开。表里写了 `enabled`，按 `enabled`；没写，按 `defaultEnabled`。内置的和 `<home>/user/plugins/` 里的一样。默认关的 plugin，表里只写设置、没写 `enabled = true` 时仍然关着，不给警告。默认关是正常的状态，host 不为它写日志。没有表的 plugin 用设置的默认值。
+  - plugin 在 `Plugin.define` 里用 `defaultEnabled` 声明自己默认开不开，不写就是开。表里写了 `enabled`，按 `enabled`；没写，按 `defaultEnabled`；表或者 `enabled` 写错时见下面。内置的和 `<home>/user/plugins/` 里的一样。默认关的 plugin，表里只写设置、没写 `enabled = true` 时仍然关着，不给警告。默认关是正常的状态，host 不为它写日志。没有表的 plugin 用设置的默认值。
   - 两个做同一件事的 plugin（比如 ovnfs 和 git worktree）可以都开着，host 不检查。
-  - `enabled` 是保留的键。host 先读它，再把它去掉，用剩下的键解码设置，多余的字段拒收。`enabled` 不是 `true` 或 `false` 时，按设置不合 schema 关掉这个 plugin。plugin 的 settings schema 不能声明叫 `enabled` 的顶层字段（union 里任何一支声明了也算），声明了的按 `Broken` 关掉。
+  - `enabled` 是保留的键。host 先读它，再把它去掉，用剩下的键解码设置，多余的字段拒收。`enabled` 不是 `true` 或 `false` 时，不管 plugin 默认开不开，都按设置不合 schema 关掉这个 plugin。plugin 的 settings schema 不能声明叫 `enabled` 的顶层字段（union 里任何一支声明了也算），声明了的按 `Broken` 关掉。
   - 没有 settings schema 的 plugin，表里除了 `enabled` 不能有别的键。
-  - `[plugins."<id>"]` 不是表（比如 `"pico/web" = false`）：按设置不合 schema 关掉这个 plugin。整个 `plugins` 不是表：和解析不了一样，启动失败。
+  - `[plugins."<id>"]` 不是表（比如 `"pico/web" = false`）：不管 plugin 默认开不开，都按设置不合 schema 关掉这个 plugin。整个 `plugins` 不是表：和解析不了一样，启动失败。
   - 没有哪个 plugin 有这个 id 的表：忽略，启动时给出一条警告。键是合法的 plugin id 时，警告带上目录名等于它的 `<name>` 的每个 `Broken` 目录，不管这个目录读没读出 id。比如 `user/plugins/notes` import 失败时，`[plugins."acme/notes"]` 的警告指向这个目录，提示去看它的状态。键不是合法的 plugin id 时（比如 `notes`、`BAD/notes`），照样警告，但不指向任何目录。
   - `plugins` 以外的顶层键各给一条警告，启动照常。以后读别的顶层键的 PR（比如 daemon 读 `[relay]`）把它加进 host 认识的键。
 

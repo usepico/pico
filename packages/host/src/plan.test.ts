@@ -90,6 +90,25 @@ describe("Host.layer", () => {
           _tag: "Off",
           reason: { _tag: "BadSettings", message: 'Expected boolean\n  at ["headless"]' },
         });
+        expect(setUp(bad)).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
+    "turns off with BadSettings a plugin that is off by default when pico.toml's switch for it is not a boolean in a table",
+    () =>
+      Effect.gen(function* () {
+        const flat = yield* booted(
+          yield* homeWith({ toml: '[plugins]\n"test/browser" = false\n' }),
+          roots.defaults,
+        );
+        expect(statusOf(flat, "test/browser")).toStrictEqual({
+          _tag: "Off",
+          reason: {
+            _tag: "BadSettings",
+            message: '[plugins."test/browser"] must be a table, but it is false',
+          },
+        });
         const odd = yield* booted(
           yield* homeWith({ toml: '[plugins."test/browser"]\nenabled = "yes"\n' }),
           roots.defaults,
@@ -98,8 +117,8 @@ describe("Host.layer", () => {
           _tag: "Off",
           reason: { _tag: "BadSettings", message: 'Expected boolean\n  at ["enabled"]' },
         });
-        expect(setUp(bad)).toStrictEqual([]);
-        expect(setUp(odd)).toStrictEqual([]);
+        expect(flat.setups).toStrictEqual([]);
+        expect(odd.setups).toStrictEqual([]);
       }),
   );
 });

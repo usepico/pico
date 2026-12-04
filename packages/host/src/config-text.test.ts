@@ -219,6 +219,33 @@ first item, changed
       }),
   );
 
+  it.effect(
+    "keep how each unchanged line of a changed multi-line string spells its escapes, the line the closing quotes end included",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({
+          toml: String.raw`[plugins."test/texts"]
+prompt = """
+\u0061
+\U00000061
+change me
+Tab:\tend"""
+`,
+          user: withTexts,
+        });
+        const host = yield* hosted(home);
+        const result = yield* host.call(set(texts, { prompt: "a\na\nchanged\nTab:\tend" }));
+        expect(result._tag).toBe("Written");
+        expect(yield* textAt(`${home}/user/pico.toml`)).toBe(String.raw`[plugins."test/texts"]
+prompt = """
+\u0061
+\U00000061
+changed
+Tab:\tend"""
+`);
+      }),
+  );
+
   it.effect("keep the line endings of a pico.toml that ends its lines with CRLF", () =>
     Effect.gen(function* () {
       const before = '[plugins."test/texts"]\r\nprompt = """\r\none\r\ntwo\r\n"""\r\n';
@@ -337,6 +364,34 @@ prompt = "short"
           `${file}: the host left it as it was, because it would not read back as this table with the rest of the file unchanged; edit the file by hand to make this change`,
         );
         expect(yield* textAt(file)).toBe(before);
+      }),
+  );
+
+  it.effect(
+    "count every line a write changes toward the 1000-line cap, a new table's lines and values respaced inside included",
+    () =>
+      Effect.gen(function* () {
+        const cap = (home: string) =>
+          `${home}/user/pico.toml: the host left it as it was, because it would remove and add more than 1000 lines in all; edit the file by hand to make this change`;
+        const keys = (count: number, value: string) =>
+          Object.fromEntries(Array.from({ length: count }, (_, index) => [`k${index}`, value]));
+        const lines = (count: number, value: string) =>
+          Array.from({ length: count }, (_, index) => `k${index} = "${value}"\n`).join("");
+
+        const noTable = "# texts has no table yet\n";
+        const fresh = yield* homeWith({ toml: noTable, user: withTexts });
+        const freshHost = yield* hosted(fresh);
+        expect(yield* freshHost.call(failure(set(texts, keys(999, "v"))))).toBe(cap(fresh));
+        expect(yield* textAt(`${fresh}/user/pico.toml`)).toBe(noTable);
+        expect((yield* freshHost.call(set(texts, keys(998, "v"))))._tag).toBe("Written");
+
+        const spaced = `[plugins."test/texts"]\n${lines(501, "a  b")}`;
+        const respaced = yield* homeWith({ toml: spaced, user: withTexts });
+        const respacedHost = yield* hosted(respaced);
+        expect(yield* respacedHost.call(failure(set(texts, keys(501, "a b"))))).toBe(cap(respaced));
+        expect(yield* textAt(`${respaced}/user/pico.toml`)).toBe(spaced);
+        const most = { ...keys(501, "a b"), k500: "a  b" };
+        expect((yield* respacedHost.call(set(texts, most)))._tag).toBe("Written");
       }),
   );
 });

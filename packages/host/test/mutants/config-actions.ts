@@ -34,6 +34,9 @@ const ending = "keep the file's final newline as it was, or its lack of one";
 const marked = "keep a byte order mark at the start of pico.toml";
 const latin = "refuse to write a pico.toml that is not UTF-8";
 const resolving = "returns a conflict for a hand edit made while the write resolves pico.toml";
+const appeared = "returns a conflict and keeps the link when a link to a missing file appears";
+const counted = "count every line a write changes toward the 1000-line cap";
+const spelled = "keep how each unchanged line of a changed multi-line string spells its escapes";
 const string = "packages/host/src/multiline-string.ts";
 const file = "packages/host/src/config-file.ts";
 const plugin = "packages/host/src/config-plugin.ts";
@@ -206,7 +209,7 @@ export default [
   {
     id: "a new table that does not read back is not handed to toml-patch",
     file: "packages/host/src/table-edit.ts",
-    find: "if (Result.isSuccess(added)) return added;",
+    find: "if (Result.isSuccess(added) || added.failure !== unreadable) return added;",
     replace: "return added;",
     catcher: { test: set, title: inline },
   },
@@ -326,9 +329,9 @@ export default [
   {
     id: "a write resolves pico.toml after its last read",
     file,
-    find: "const resolved = before.exists ? yield* fs.realPath(file) : file;\n          const now = yield* textNow;",
+    find: "const resolved = before.exists\n            ? yield* fs.realPath(file)\n            : (yield* vacant)\n              ? file\n              : undefined;\n          const now = yield* textNow;",
     replace:
-      "const now = yield* textNow;\n          const resolved = before.exists ? yield* fs.realPath(file) : file;",
+      "const now = yield* textNow;\n          const resolved = before.exists\n            ? yield* fs.realPath(file)\n            : (yield* vacant)\n              ? file\n              : undefined;",
     catcher: { test: set, title: resolving },
   },
   {
@@ -467,7 +470,7 @@ export default [
   {
     id: "a line the user wrote with an escape is written again without it",
     file: string,
-    find: "${written.get(text) ?? basicText(text)}",
+    find: "${spellings.get(index) ?? basicText(text)}",
     replace: "${basicText(text)}",
     catcher: { test: text, title: multiline },
   },
@@ -477,5 +480,41 @@ export default [
     find: 'const opening = after ?? (lines.length > 1 && lines[0]?.text === "" ? newLine : "");',
     replace: 'const opening = after ?? "";',
     catcher: { test: text, title: multiline },
+  },
+  {
+    id: "the line the closing quotes end is left out of the lines that keep their escapes",
+    file: string,
+    find: "const written = content.split(newLine);",
+    replace: "const written = content.split(newLine).slice(0, -1);",
+    catcher: { test: text, title: spelled },
+  },
+  {
+    id: "an unchanged line takes the spelling of the last line that decodes like it",
+    file: string,
+    find: "const pairs = aligned(\n    decoded,\n    lines.map(({ text }) => text),\n    [],\n  );",
+    replace:
+      "const pairs = lines\n    .map(({ text }, after) => [decoded.lastIndexOf(text), after] as const)\n    .filter(([before]) => before >= 0);",
+    catcher: { test: text, title: spelled },
+  },
+  {
+    id: "a link that appears at an absent pico.toml is replaced by the rename",
+    file,
+    find: ": (yield* vacant)\n              ? file\n              : undefined;",
+    replace: ": file;",
+    catcher: { test: set, title: appeared },
+  },
+  {
+    id: "the lines a write ends up changing are not counted toward the cap",
+    file: edit,
+    find: "if (aligned(old, lines, []) === undefined) return Result.fail(tooMany);",
+    replace: "",
+    catcher: { test: text, title: counted },
+  },
+  {
+    id: "a new table too long to append goes to toml-patch, which writes it on one line",
+    file: edit,
+    find: "if (Result.isSuccess(added) || added.failure !== unreadable) return added;",
+    replace: "if (Result.isSuccess(added)) return added;",
+    catcher: { test: text, title: counted },
   },
 ];

@@ -203,6 +203,10 @@ const keepsEvery = (comments: ReadonlyArray<string>, lines: ReadonlyArray<string
   });
 };
 
+const tooMany = `it would remove and add more than ${mostChanges} lines in all`;
+
+const unreadable = "it would not read back as this table with the rest of the file unchanged";
+
 export const tableEdited = (
   text: string,
   id: PluginId,
@@ -216,26 +220,23 @@ export const tableEdited = (
   const commentLines = [...comments].map((index) => old[index] ?? "");
   const intended = canonical(withTable(before.success, id, table));
   const checked = (lines: ReadonlyArray<string>) => {
+    if (aligned(old, lines, []) === undefined) return Result.fail(tooMany);
     const edited = endingLike(text, lines.join("\n"));
-    if (!readsAs(edited.split("\n"), intended))
-      return Result.fail(
-        "it would not read back as this table with the rest of the file unchanged",
-      );
+    if (!readsAs(edited.split("\n"), intended)) return Result.fail(unreadable);
     if (!keepsEvery(commentLines, lines)) return Result.fail("it would lose a comment");
     return Result.succeed(edited);
   };
   try {
     if (tableIn(before.success, id) === undefined) {
       const added = checked(appended(whole, id, table).split("\n"));
-      if (Result.isSuccess(added)) return added;
+      if (Result.isSuccess(added) || added.failure !== unreadable) return added;
     }
     const { headers, strings } = layoutOf(whole);
     const withStrings = multilineKept(whole, old, strings, id, tableIn(before.success, id), table);
     const edited = patched(withStrings, before.success, id, table).split("\n");
     const [from, to] = [old.map(spacing), edited.map(spacing)];
     const pairs = aligned(from, to, anchorsOf(from, to, headers));
-    if (pairs === undefined)
-      return Result.fail(`it would remove and add more than ${mostChanges} lines in all`);
+    if (pairs === undefined) return Result.fail(tooMany);
     const { lines, respaced } = mergedLines(
       { lines: old, comments, blanks: blanksIn(old, strings), headers },
       edited,

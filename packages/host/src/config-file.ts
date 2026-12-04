@@ -80,6 +80,11 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
       }),
     );
 
+    const vacant = fs.lstat(file).pipe(
+      Effect.as(false),
+      Effect.catchIf(isNotFound, () => Effect.succeed(true)),
+    );
+
     const replaced = (before: Text, text: string): Effect.Effect<Text | undefined, ActionFailed> =>
       Effect.gen(function* () {
         if (!before.exists) yield* unlinked;
@@ -98,7 +103,11 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
           ),
         );
         return yield* Effect.gen(function* () {
-          const resolved = before.exists ? yield* fs.realPath(file) : file;
+          const resolved = before.exists
+            ? yield* fs.realPath(file)
+            : (yield* vacant)
+              ? file
+              : undefined;
           const now = yield* textNow;
           const changed =
             now.exists !== before.exists || now.text !== before.text || resolved !== target;

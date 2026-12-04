@@ -40,11 +40,19 @@ export const interloper = () => {
   let armed: { readonly file: string; readonly text: string } | undefined;
   let resolving: { readonly file: string; readonly text: string } | undefined;
   let creating:
-    | { readonly dir: string; readonly before: boolean; readonly run: Created }
+    | {
+        readonly dirs: ReadonlyArray<string>;
+        readonly before: boolean;
+        readonly run: Created;
+      }
     | undefined;
   const nextCreate = (path: string, flag: string | undefined) => {
     const next = creating;
-    if (next === undefined || !flag?.startsWith("w") || !path.startsWith(`${next.dir}/`))
+    if (
+      next === undefined ||
+      !flag?.startsWith("w") ||
+      !next.dirs.some((dir) => path.startsWith(`${dir}/`))
+    )
       return undefined;
     creating = undefined;
     return next;
@@ -90,7 +98,7 @@ export const interloper = () => {
     Effect.map(
       onDisk((fs) => fs.realPath(dir)),
       (real) => {
-        creating = { dir: real, before, run };
+        creating = { dirs: [dir, real], before, run };
       },
     );
   const beforeNextCreateIn = (dir: string, run: Created) => nextCreateIn(dir, true, run);

@@ -489,6 +489,26 @@ greeting = "Hi"    # another, further right
     }),
   );
 
+  it.effect(
+    "returns a conflict and keeps the link when a link to a missing file appears at an absent pico.toml before the write renames",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { probe } });
+        const missing = `${home}/dotfiles/pico.toml`;
+        const other = interloper();
+        const host = yield* hosted(home, { fileSystem: other.layer });
+        const { revision } = yield* host.call(get(fine));
+        yield* other.afterNextCreateIn(`${home}/user`, () =>
+          linkAt(missing, `${home}/user/pico.toml`),
+        );
+        const result = yield* host.call(setFine({ limit: 4, greeting: "Hi" }, revision));
+        expect(result).toStrictEqual({ _tag: "Conflict", revision });
+        expect(yield* kindAt(`${home}/user/pico.toml`)).toBe("SymbolicLink");
+        expect(yield* namesIn(`${home}/user`)).toStrictEqual(["pico.toml", "plugins"]);
+        expect(yield* namesIn(home)).not.toContain("dotfiles");
+      }),
+  );
+
   it.effect("keeps every comment line when it removes a key, and drops only that key's line", () =>
     Effect.gen(function* () {
       const commented = `# pico.toml for a test home

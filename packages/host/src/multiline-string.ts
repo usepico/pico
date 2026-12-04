@@ -1,5 +1,6 @@
 import * as Toml from "effect/encoding/Toml";
 import * as Result from "effect/Result";
+import { aligned } from "./line-diff.ts";
 
 interface Line {
   readonly text: string;
@@ -36,17 +37,22 @@ const decodedLine = (line: string): string | undefined => {
   return typeof value === "string" && value.endsWith("\n") ? value.slice(0, -1) : undefined;
 };
 
-// A line with an escape keeps the escapes the user wrote when its text does not change.
-const writtenLines = (content: string, newLine: string) =>
-  new Map(
-    linesOf(content, newLine)
-      .slice(0, -1)
-      .filter(({ text }) => text.includes("\\"))
-      .flatMap(({ text }) => {
-        const decoded = decodedLine(text);
-        return decoded === undefined ? [] : [[decoded, text] as const];
-      }),
+// A line the user wrote keeps its escapes when it pairs with an unchanged line of the new value.
+const spellingsIn = (content: string, lines: ReadonlyArray<Line>, newLine: string) => {
+  const written = content.split(newLine);
+  const decoded = written.map((text) =>
+    text.includes("\\") ? (decodedLine(text) ?? newLine) : text,
   );
+  const pairs = aligned(
+    decoded,
+    lines.map(({ text }) => text),
+    [],
+  );
+  const spellings = new Map<number, string>();
+  for (const [before, after] of pairs ?? [])
+    if (before !== undefined && after !== undefined) spellings.set(after, written[before] ?? "");
+  return spellings;
+};
 
 // A line break that is not the file's own is written as an escape, which a literal string cannot hold.
 export const multilineLike = (raw: string, value: string, newLine: string): string => {
@@ -56,10 +62,12 @@ export const multilineLike = (raw: string, value: string, newLine: string): stri
   const literal =
     !value.includes("'''") && !lines.some(({ text }) => Array.from(text).some(isControl));
   if (opener === "'''" && literal) return `'''${opening}${value}'''`;
-  const written =
+  const spellings =
     opener === '"""'
-      ? writtenLines(raw.slice(3 + (after ?? "").length, -3), newLine)
-      : new Map<string, string>();
-  const body = lines.map(({ text, end }) => `${written.get(text) ?? basicText(text)}${end}`);
+      ? spellingsIn(raw.slice(3 + (after ?? "").length, -3), lines, newLine)
+      : new Map<number, string>();
+  const body = lines.map(
+    ({ text, end }, index) => `${spellings.get(index) ?? basicText(text)}${end}`,
+  );
   return `"""${opening}${body.join("")}"""`;
 };

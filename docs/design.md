@@ -85,7 +85,7 @@ core 不知道 space、profile、标题、归档、图片、页面、job 和模�
 - **压缩**：compaction plugin。
 - **全库搜索**：search plugin。
 - **历史和数据的回收**：plugin。
-- **config（`pico.toml`）**：host。
+- **config（`pico.toml`）**：host。别的 plugin、设置页和 cli 经 host 自己的 `pico/config` 和 `pico/plugins` 读写它（第 15 节）。
 - **daemon 进程的启动、停止和重启**：supervisor。`pico/daemon` plugin 把重启交给模型和 UI。
 - **按规则拦下调用**：guard plugin。
 
@@ -1288,12 +1288,61 @@ flowchart TD
   ```
 
 - 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥存在单独的 auth 存储里。
-- host 的 action：`config_get`、`config_set`、`plugins_list`、`plugins_hooks`、`plugins_enable`、`plugins_disable`。
-- **`config_set` 先校验再写。** 它用 plugin 的 settings schema 校验，通过后才写文件：在文件当前的内容上改，保留注释和手改的内容，再原子替换。所以走这条路写不进坏的设置。
-  - host 一次只执行一个 `config_set`。写之前再比较一次文件内容，和读的时候不同就返回冲突。手改恰好落在这次比较和替换之间时会被覆盖；这个窗口很短，接受它。
-  - host 只 import plugin 的模块来拿 settings schema，不跑 setup，所以关着的 plugin 也能校验。找不到这个 plugin 时，`config_set` 失败。
-  - `plugins_enable` 和 `plugins_disable` 也只改文件。
-- **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，设置页提示“重启后生效”。
+- **host 自己的两个 plugin**：host 用 `Plugin.api` 和 `Plugin.define` 定义 `pico/config` 和 `pico/plugins`，和找到的 plugin 一起交给 core。它们的 handler 用到只有 host 才有的东西：`pico.toml` 的路径、启动时读到的 config、找到的每个 plugin 的定义和 settings schema（关着的也有）、启动时的状态表。
+  - `pico/config`：`config_get`（query）、`config_set`（command）。
+  - `pico/plugins`：`plugins_list`、`plugins_hooks`（query），`plugins_enable`、`plugins_disable`（command）。
+  - 永远开着，没有设置。它们的表里写 `enabled = false` 会被忽略；表里除了 `enabled = true` 还有别的内容（包括 `enabled = false`，或者不是表），启动时给一条 `IgnoredTable` 警告，忽略这张表。
+  - 所有 action 都声明 `expose: "never"`，不进 `context.actions`，模型看不到。设置页和 cli 经 RPC 按名字调用；模型只能经过以后的 `pico/pico` plugin 调用。`@pico/host` 导出两个 api 值 `Config` 和 `Plugins`，调用它们的 plugin 把它们写进 `requires`，用 `Actions.call` 带类型调用。
+  - 它们的 id 和 `<name>`（`config`、`plugins`）参加启动时同一个 id 和同一个 `<name>` 的检查。找到的 plugin 的 id 是 `pico/config`，或者它要启动、`<name>` 是 `config`（比如 `acme/config`），启动失败，报出 host 和那个目录。
+  - 它们没有目录。状态表里每一行带来源：`Host` 是 host 自己的 plugin，带 id；`Directory` 是找到的 plugin 目录，带目录，可能带 id。
+  - core 在载入时就开始 `afterStartup` 的工作和恢复 run，这时 host 还没建好状态表。`plugins_list` 和 `plugins_hooks` 等 host 建好状态表再返回，所以不会读到空表。
+- **action 的形状**：
+
+  ```ts
+  type WriteResult =
+    | { _tag: "Written"; revision: Revision } // the table's revision after the write
+    | { _tag: "Conflict"; revision: Revision }; // the table's revision now; the file is untouched
+
+  // each action's input and output; no input means the action takes none
+  interface HostActions {
+    config_get(input: { plugin: PluginId }): {
+      table: Json; // the plugin's table as the file holds it now; {} when it has none
+      revision: Revision; // see config_set
+      settings?: Json; // the settings the host started the plugin with, encoded by its schema
+      restartPending: boolean; // this table differs from the one boot read
+    };
+    config_set(input: { plugin: PluginId; settings: TomlTable; revision: Revision }): WriteResult;
+    plugins_enable(input: { plugin: PluginId }): WriteResult;
+    plugins_disable(input: { plugin: PluginId }): WriteResult;
+    plugins_list(): {
+      plugins: ReadonlyArray<PluginReport>; // one row per plugin, Host or Directory
+      warnings: ReadonlyArray<BootWarning>;
+      restartPending: boolean; // pico.toml differs from what boot read
+    };
+    plugins_hooks(): ReadonlyArray<{
+      hook: "context.init" | "context.entry" | "action.call";
+      handlers: ReadonlyArray<{ plugin: PluginId; rule?: Rule }>; // in the order they run
+    }>;
+  }
+  ```
+
+  - `table` 是 JSON，装不下的 TOML 值写成文字：带时区的日期时间写成 ISO 8601（`1979-05-27T07:32:00.000Z`），`inf`、`-inf`、`nan` 写成这三个字。不带时区的日期和时间本来就是文字。
+  - `settings` 只在 host 启动了这个 plugin 时有，默认值也在里面。host 自己的 plugin 是 `{}`。
+  - `restartPending` 比的是解析后的值，不比字节，所以只改注释或排版不算。`config_get` 只比这一张表，`plugins_list` 比整个文件。文件现在解析不了时，`plugins_list` 也算要重启。
+  - `config_get` 对 host 找到的每个 id 都能用，包括 host 自己的 plugin 和目录没能用、但读出了 id 的 plugin。找不到这个 id 时失败。
+
+- **`config_set` 先校验再写。** 所以走这条路写不进坏的设置。
+  - `settings` 是这个 plugin 的整个设置对象，TOML 的形状，不含 `enabled`。host 用 plugin 的 settings schema 解码它，和启动时同一种解码，多余的字段拒收；不通过就失败，消息指出字段。TOML 装不下的值（比如 `null`）在解码 input 时就被拒绝。通过后原样写进文件，不重新编码，所以默认值不会写进去。`config_get` 写成文字的值原样送回来时，文件里的原值不变。
+  - 表里的 `enabled` 保持文件里的样子。
+  - `revision` 必须带，来自 `config_get`。它是这张表解析后的值的散列，只看这一张表，所以写不同 plugin 的两个调用都能写进去。它和这张表现在的 revision 不同时，返回 `Conflict`，文件不动。冲突是 output 的一种结果，不是失败，因为调用方要拿到现在的 revision。
+  - 在文件当前的内容上改，只动这张表，保留注释和手改的内容；新的表接在文件末尾，写成一个 `[plugins."<id>"]` 段。改完先用 effect 的 TOML 解析器读回来，读回来不等于“原文件只把这张表换成新值”，就不写，调用失败。
+  - 原子替换：临时文件写在目标文件旁边，权限和目标文件相同，fsync 以后再改名。`pico.toml` 是符号链接时，目标是它指向的文件，链接保持不变。没有 `pico.toml` 时，建好 `user/` 和权限为 0600 的文件。
+  - host 一次只执行一个写，`config_set`、`plugins_enable` 和 `plugins_disable` 共用。改名之前再读一次文件，和这次调用读到的不同，就返回 `Conflict`，删掉临时文件，文件保持另一个写入者写的内容。手改恰好落在这次比较和改名之间时会被覆盖；这个窗口很短，接受它。
+  - 失败的情况：找不到这个 id；目录没能用的 plugin（host 拿不到它的 settings schema）；host 自己的 plugin；文件现在解析不了（报出行和列，文件不动）。
+  - host 只 import plugin 的模块来拿 settings schema，不跑 setup，所以关着的 plugin 也能校验。
+- **`plugins_enable` 和 `plugins_disable` 也只改文件**：在这个 plugin 的表里写 `enabled = true` 或 `enabled = false`，和 `config_set` 一样保留注释、一次一个写、改名前再比较。`plugins_enable` 先检查表里的设置能不能解码，不能就失败并指出字段，因为开了也会在启动时以 `BadSettings` 关掉；`plugins_disable` 不解码设置，因为启动时 `Disabled` 排在 `BadSettings` 前面。目录没能用、但读出了 id 的 plugin 可以关，不能开。host 自己的 plugin 两个都拒绝。
+- **`plugins_hooks`** 列出每个 core hook 的 handler 实际的执行顺序，就是 core 启动时按第 10 节的排序算好的顺序（core 的 `HookOrders`）。`context.init` 和 `context.entry` 是同一个顺序；`action.call` 的每个 handler 带着它的规则。
+- **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，`config_get` 和 `plugins_list` 的 `restartPending` 为真，设置页提示“重启后生效”。
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
 - **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
 - **某个 plugin 的 setup 失败，或者超过 1 分钟**：core 只关掉这个 plugin，依赖它的 plugin 跟着关。`requires` 里的 plugin 没有加载时，也这样关掉这个 plugin 和依赖它的 plugin。原因同样显示在 `pico daemon status` 和 UI 里。

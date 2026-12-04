@@ -296,11 +296,22 @@ import * as SchemaGetter from "effect/SchemaGetter";`,
   {
     id: "Plugin.api takes an input that is not an object",
     file: "packages/plugin-api/src/plugin.ts",
-    find: '  if (Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema.type !== "object") {',
+    find: '  if (root.type !== "object") {',
     replace: "  if (false) {",
     catcher: {
       test: "packages/plugin-api/src/plugin.test.ts",
-      title: "rejects an input whose JSON Schema is not an object",
+      title: "rejects an input whose JSON Schema root is not an object",
+    },
+  },
+  {
+    id: "Plugin.api says nothing of the input root it rejects",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: "but the root has ${keywordsOf(root)}`,",
+    replace: "but the root has something else`,",
+    catcher: {
+      test: "packages/plugin-api/src/plugin.test.ts",
+      title:
+        "rejects an input whose JSON Schema root is not an object, and names what the root has",
     },
   },
   {

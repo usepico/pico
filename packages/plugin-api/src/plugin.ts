@@ -1,4 +1,5 @@
 import type * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
@@ -51,6 +52,15 @@ type ApiOf<
   }
 >;
 
+const keywordsOf = (root: object): string => {
+  const keywords = Object.entries(root).map(([keyword, value]) =>
+    typeof value === "object" && value !== null
+      ? `"${keyword}"`
+      : `"${keyword}": ${Formatter.format(value)}`,
+  );
+  return keywords.length === 0 ? "no keywords" : keywords.join(", ");
+};
+
 const bindAction = (
   plugin: PluginId,
   prefix: string,
@@ -64,9 +74,10 @@ const bindAction = (
     throw new Error(`${name}: a command that delegates is not replaySafe`);
   }
   const input = spec.input ?? EmptyObject;
-  if (Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema.type !== "object") {
+  const root = Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema;
+  if (root.type !== "object") {
     throw new Error(
-      `${name}: its input must have "type": "object" at its JSON Schema root; leave input out for an action that takes none`,
+      `${name}: its input must have "type": "object" at its JSON Schema root, but the root has ${keywordsOf(root)}`,
     );
   }
   return {

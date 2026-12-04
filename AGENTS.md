@@ -36,7 +36,7 @@ Otherwise, propose the wording in your reply.
 
 - `packages/plugin-api`: the contract between the core and plugins. Each export is a promise to
   plugin authors. It imports no other pico package and holds only what touches the core: sessions,
-  Context, actions, hooks, invalidation keys, and helpers over them. Storage and migrations stay
+  Context, actions, hooks, and helpers over them. Storage and migrations stay
   out of it.
 - `packages/core`: the loop, actions, hooks, and the transcript in `pico.db`. Imports `plugin-api`.
 - `packages/host`: assembles plugins, config, and models. No feature logic.

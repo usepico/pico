@@ -28,6 +28,7 @@ import {
   text,
   transcriptOnce,
 } from "../test/scripted.ts";
+import { errorWithMessage, noPrototype } from "../test/unprintable.ts";
 
 const s1 = sessionId("S1");
 
@@ -121,28 +122,48 @@ describe("a provider", () => {
     ),
   );
 
-  it.effect(
-    "that dies with a defect String cannot read gives an Error Rejected entry with its text",
-    () =>
-      errorLogs((logs) =>
-        Effect.gen(function* () {
-          const provider = yield* scripted();
-          const defect = Object.assign(Object.create(null), { reason: "socket hang up" });
-          yield* provider.answer(Effect.die(defect));
-          const entries = yield* firstRun.pipe(
-            Effect.provide(probe({ plugins: [provider.plugin, models()] })),
-          );
-          expect(linesOf(entries).slice(0, 3)).toStrictEqual([
-            "input Is the printer back?",
-            "run-start",
-            "Error Rejected",
-          ]);
-          expect(entries[2]?.data).toMatchObject({
-            error: { _tag: "Rejected", message: expect.stringContaining("socket hang up") },
-          });
-          expect(logs).toStrictEqual(["the provider scripted returned no result"]);
-        }),
-      ),
+  it.effect.each([
+    {
+      kind: "an object with no prototype",
+      defect: noPrototype({ reason: "socket hang up" }),
+      says: '{"reason":"socket hang up"}',
+    },
+    {
+      kind: "an Error whose message getter throws",
+      defect: errorWithMessage(() => {
+        throw new Error("the message is on a disk that is gone");
+      }),
+      says: "a defect that cannot be printed",
+    },
+  ])(
+    "that dies with $kind gives an Error Rejected entry with text, under a logger that prints the cause",
+    ({ defect, says }) => {
+      const logs: Array<string> = [];
+      const printed = Logger.map(Logger.formatSimple, (line) => {
+        logs.push(line);
+      });
+      return Effect.gen(function* () {
+        const provider = yield* scripted();
+        yield* provider.answer(Effect.die(defect));
+        const entries = yield* firstRun.pipe(
+          Effect.provide(probe({ plugins: [provider.plugin, models()] })),
+        );
+        expect(linesOf(entries)).toStrictEqual([
+          "input Is the printer back?",
+          "run-start",
+          "Error Rejected",
+          `run-end Failed: ${says}`,
+        ]);
+        expect(entries[2]?.data).toStrictEqual({
+          _tag: "Error",
+          model,
+          seen: entries[1]?.seq,
+          error: { _tag: "Rejected", message: says },
+        });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]).toContain("the provider scripted returned no result");
+      }).pipe(Effect.provide(Logger.layer([printed])));
+    },
   );
 
   it.effect("that interrupts itself gives an Error Rejected entry, and a log", () =>

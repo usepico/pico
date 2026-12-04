@@ -19,6 +19,7 @@ import {
 import { decide, type Registration } from "./action-call.ts";
 import { CallChain, claim, type Link, timeLimited } from "./call-chain.ts";
 import { defectMessage } from "./defect-message.ts";
+import { logFailure } from "./log-failure.ts";
 import type { RunRef } from "./open-run.ts";
 import { withOwnServices } from "./own-services.ts";
 import type { Bound } from "./plugin.ts";
@@ -58,9 +59,7 @@ export const failure = (code: Code, message: string): Outcome => ({
 });
 
 const logged = (call: Call, entry: Registered, cause: unknown, message: string) =>
-  Effect.logError(`${call.action} failed`, cause).pipe(
-    // Effect's loggers throw on a defect they cannot print, such as an Error whose message getter throws.
-    Effect.catchDefect(() => Effect.logError(`${call.action} failed`, message)),
+  logFailure(`${call.action} failed`, cause, message).pipe(
     Effect.annotateLogs({ plugin: entry.action.plugin, call: call.id }),
     Effect.as(failure("failed", message)),
   );

@@ -1,12 +1,20 @@
 import * as Formatter from "effect/Formatter";
 
-const errorMessage = (defect: unknown): string | undefined => {
+const unprintable = "a defect that cannot be printed";
+
+// Error.message is typed string, but a getter on a subclass can return anything.
+const candidate = (defect: unknown): unknown =>
+  typeof defect === "string"
+    ? defect
+    : defect instanceof Error
+      ? defect.message
+      : Formatter.format(defect);
+
+export const defectMessage = (defect: unknown): string => {
   try {
-    return defect instanceof Error ? defect.message : undefined;
+    const text = candidate(defect);
+    return typeof text === "string" ? text : unprintable;
   } catch {
-    return undefined;
+    return unprintable;
   }
 };
-
-export const defectMessage = (defect: unknown): string =>
-  typeof defect === "string" ? defect : (errorMessage(defect) ?? Formatter.format(defect));

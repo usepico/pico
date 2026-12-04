@@ -19,6 +19,7 @@ import { Echo, echo, handlers, plugin, recording, Seen, seen, settled } from "..
 import { probe } from "../test/probe.ts";
 import { script } from "../test/script.ts";
 import { models, reply, scripted, text } from "../test/scripted.ts";
+import { errorWithMessage, noPrototype, revokedProxy } from "../test/unprintable.ts";
 
 const client = { _tag: "Client" } as const;
 
@@ -290,20 +291,32 @@ describe("Core.Client", () => {
     ).pipe(Effect.provide(Logger.layer([collector])));
   });
 
-  class Unreadable extends Error {
-    override get message(): string {
-      throw new Error("the message is on a disk that is gone");
-    }
-  }
+  const unprintable = "a defect that cannot be printed";
 
   it.effect.each([
     {
       kind: "an object with no prototype",
-      defect: Object.assign(Object.create(null), { reason: "the toner ran out" }),
-      says: "the toner ran out",
+      defect: noPrototype({ reason: "the toner ran out" }),
+      says: '{"reason":"the toner ran out"}',
     },
-    { kind: "an Error whose message throws", defect: new Unreadable(), says: "" },
-  ])("turns a handler's defect that String cannot read, $kind, into failed", ({ defect, says }) => {
+    {
+      kind: "an Error whose message getter throws",
+      defect: errorWithMessage(() => {
+        throw new Error("the message is on a disk that is gone");
+      }),
+      says: unprintable,
+    },
+    {
+      kind: "an Error whose message is a number",
+      defect: errorWithMessage(() => 42),
+      says: unprintable,
+    },
+    {
+      kind: "an Error whose message is a revoked Proxy",
+      defect: errorWithMessage(revokedProxy),
+      says: unprintable,
+    },
+  ])("turns a handler's defect into failed with a text message, for $kind", ({ defect, says }) => {
     const logs: Array<string> = [];
     const printed = Logger.map(Logger.formatSimple, (line) => {
       logs.push(line);
@@ -320,8 +333,7 @@ describe("Core.Client", () => {
           Context.get(core, Core.Client).call("wreck_wreck", {}),
         ),
       );
-      expect(outcome).toMatchObject({ _tag: "Failure", code: "failed" });
-      expect(outcome._tag === "Failure" && outcome.message).toContain(says);
+      expect(outcome).toStrictEqual(failed("failed", says));
       expect(logs).toHaveLength(1);
       expect(logs[0]).toContain("wreck_wreck failed");
     }).pipe(Effect.provide(Logger.layer([printed])));

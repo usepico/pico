@@ -325,7 +325,7 @@ export default [
   {
     id: "a defect is not logged",
     file: "packages/core/src/invoke.ts",
-    find: "  Effect.logError(`${call.action} failed`, cause).pipe(",
+    find: "  logFailure(`${call.action} failed`, cause, message).pipe(",
     replace: "  Effect.void.pipe(",
     catcher: { test: outcomes, title: "is failed when the handler dies" },
   },

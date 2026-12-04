@@ -346,9 +346,9 @@ export default [
   {
     id: "a provider that dies stops the run",
     file: "packages/core/src/providers.ts",
-    find: "      const defect = Cause.squash(cause);\n      return Effect.logError(",
+    find: "      const message = Cause.hasInterruptsOnly(cause)\n",
     replace:
-      "      if (Cause.hasDies(cause)) return Effect.failCause(cause);\n      const defect = Cause.squash(cause);\n      return Effect.logError(",
+      "      if (Cause.hasDies(cause)) return Effect.failCause(cause);\n      const message = Cause.hasInterruptsOnly(cause)\n",
 
     catcher: { test: providers, title: "that dies gives an Error Rejected entry" },
   },
@@ -405,16 +405,16 @@ export default [
   {
     id: "a provider that interrupts itself stops the run",
     file: "packages/core/src/providers.ts",
-    find: "      const defect = Cause.squash(cause);\n      return Effect.logError(",
+    find: "      const message = Cause.hasInterruptsOnly(cause)\n",
     replace:
-      "      if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);\n      const defect = Cause.squash(cause);\n      return Effect.logError(",
+      "      if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);\n      const message = Cause.hasInterruptsOnly(cause)\n",
     catcher: { test: providers, title: "that interrupts itself gives an Error Rejected entry" },
   },
   {
     id: "an interrupted provider's Error carries no message of its own",
     file: "packages/core/src/providers.ts",
-    find: "            message: Cause.hasInterruptsOnly(cause)\n",
-    replace: "            message: false\n",
+    find: "      const message = Cause.hasInterruptsOnly(cause)\n",
+    replace: "      const message = false\n",
     catcher: { test: providers, title: "that interrupts itself gives an Error Rejected entry" },
   },
   {
@@ -543,9 +543,19 @@ export default [
   {
     id: "a provider's defect becomes text through String",
     file: "packages/core/src/providers.ts",
-    find: "              : defectMessage(defect),\n",
+    find: "        : defectMessage(Cause.squash(cause));\n",
+    replace: "        : String(Cause.squash(cause));\n",
+    catcher: { test: providers, title: "that dies with an object with no prototype gives" },
+  },
+  {
+    id: "a provider's failure is logged with a logger that may throw",
+    file: "packages/core/src/providers.ts",
+    find: "      return logFailure(\n        `the provider ${registration.name} returned no result`,\n        cause,\n        message,\n      ).pipe(\n",
     replace:
-      "              : defect instanceof Error\n                ? defect.message\n                : String(defect),\n",
-    catcher: { test: providers, title: "that dies with a defect String cannot read" },
+      "      return Effect.logError(`the provider ${registration.name} returned no result`, cause).pipe(\n",
+    catcher: {
+      test: providers,
+      title: "that dies with an Error whose message getter throws gives",
+    },
   },
 ];

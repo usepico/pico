@@ -2,7 +2,10 @@ const client = "packages/core/src/client.test.ts";
 const named = "calls an action by name with by and root Client and no parent";
 const rules = "lets an action.call rule on /by/_tag or /root/_tag block a client's call";
 const source = "packages/core/src/client.ts";
-const unreadable = (kind: string) => `turns a handler's defect that String cannot read, ${kind}`;
+const unprintable = (kind: string) =>
+  `turns a handler's defect into failed with a text message, for ${kind}`;
+const providers = "packages/core/src/providers.test.ts";
+const rejected = (kind: string) => `that dies with ${kind} gives an Error Rejected entry with text`;
 
 export default [
   {
@@ -113,7 +116,7 @@ export default [
   {
     id: "a client's call whose handler dies is not logged",
     file: "packages/core/src/invoke.ts",
-    find: "  Effect.logError(`${call.action} failed`, cause).pipe(",
+    find: "  logFailure(`${call.action} failed`, cause, message).pipe(",
     replace: "  Effect.void.pipe(",
     catcher: { test: client, title: "turns a handler's defect into failed and logs it" },
   },
@@ -139,16 +142,24 @@ export default [
   {
     id: "a defect that is not an Error becomes text through String",
     file: "packages/core/src/defect-message.ts",
-    find: "(errorMessage(defect) ?? Formatter.format(defect))",
-    replace: "(errorMessage(defect) ?? String(defect))",
-    catcher: { test: client, title: unreadable("an object with no prototype") },
+    find: "      : Formatter.format(defect);",
+    replace: "      : String(defect);",
+    catcher: { test: client, title: unprintable("an object with no prototype") },
   },
   {
-    id: "an Error whose message getter throws escapes as a defect",
+    id: "a defect whose message cannot be read escapes as a defect",
     file: "packages/core/src/defect-message.ts",
-    find: "  } catch {\n    return undefined;\n  }",
-    replace: "  } catch (error) {\n    throw error;\n  }",
-    catcher: { test: client, title: unreadable("an Error whose message throws") },
+    find: '  try {\n    const text = candidate(defect);\n    return typeof text === "string" ? text : unprintable;\n  } catch {\n    return unprintable;\n  }\n',
+    replace:
+      '  const text = candidate(defect);\n  return typeof text === "string" ? text : unprintable;\n',
+    catcher: { test: providers, title: rejected("an Error whose message getter throws") },
+  },
+  {
+    id: "an Error's message that is not a string becomes the failure's message",
+    file: "packages/core/src/defect-message.ts",
+    find: 'return typeof text === "string" ? text : unprintable;',
+    replace: "return text as string;",
+    catcher: { test: client, title: unprintable("an Error whose message is a number") },
   },
   {
     id: "a client's call whose handler dies with a defect String cannot read dies too",
@@ -156,13 +167,20 @@ export default [
     find: "logged(call, entry, cause, defectMessage(Cause.squash(cause)))",
     replace:
       'logged(call, entry, cause, [Cause.squash(cause)].map((defect) => (defect instanceof Error ? defect.message : String(defect)))[0] ?? "")',
-    catcher: { test: client, title: unreadable("an object with no prototype") },
+    catcher: { test: client, title: unprintable("an object with no prototype") },
   },
   {
-    id: "a defect the logger cannot print escapes the client's call",
-    file: "packages/core/src/invoke.ts",
-    find: "    Effect.catchDefect(() => Effect.logError(`${call.action} failed`, message)),\n",
+    id: "a failure the logger cannot print escapes as a defect",
+    file: "packages/core/src/log-failure.ts",
+    find: "    Effect.catchDefect(() => Effect.logError(title, message)),\n",
     replace: "",
-    catcher: { test: client, title: unreadable("an Error whose message throws") },
+    catcher: { test: providers, title: rejected("an Error whose message getter throws") },
+  },
+  {
+    id: "a client's call logs its failure with a logger that may throw",
+    file: "packages/core/src/invoke.ts",
+    find: "  logFailure(`${call.action} failed`, cause, message).pipe(\n",
+    replace: "  Effect.logError(`${call.action} failed`, cause).pipe(\n",
+    catcher: { test: client, title: unprintable("an Error whose message getter throws") },
   },
 ];

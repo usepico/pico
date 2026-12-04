@@ -1035,7 +1035,7 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
   - 名字不存在时，消息后面附上最多 3 个最接近的、提供给模型的名字，比如 `unknown action web/fetch; closest offered: web_fetch`。比较前先把 `/`、`-` 这类分隔符都当成 `_`，去掉多出来的 plugin 前缀（`pico/session_spawn` 最接近 `session_spawn`）；没有足够接近的名字时不附。名字按这个规则写成 `_` 分隔以后超过 128 个字符，也不附：这样再长的名字也不会让比较占住 daemon。
   - `action_run` 是 action-discovery 的普通 action，声明 `delegates: true`，core 和 provider 都不认识这个名字。只转发的委托 action（例如 `action_run`）声明 `timeout: Duration.infinity`：它自己不设上限，被调用的 action 按它自己的超时结束。
 - **plugin**：`Actions.call(Job.actions.cancel, { id }, { session })`，带类型，返回 output 或者 `ActionFailed`。action 声明了 `session: true` 时，类型要求调用方给 `session`。对方 plugin 必须在 `requires` 里。不写进 transcript。
-- **客户端**：RPC 的 `call` 和 `subscribe`（第 16 节），`by` 是 `Client`。不写进 transcript。
+- **客户端**：RPC 的 `call` 和 `subscribe`（第 16 节），`by` 和 `root` 都是 `Client`，没有 `parent`。不检查有没有提供给模型，`expose: "never"` 的 action 也能调用。名字不存在时，消息后面附上最多 3 个最接近的名字，比如 `unknown action plugns_list; closest: plugins_list`：比较规则和上面模型调用的相同，候选是所有已注册的 action。不写进 transcript。
 
 调用方可以带一个 `CallOptions`。以后要加的选项也放进它，第一个候选是离线待发队列的幂等键（第 23 节）：
 
@@ -1360,7 +1360,7 @@ flowchart TD
 // packages/protocol: the only two verbs the shells and the cli use
 interface Rpc {
   call(
-    action: ActionName,
+    action: string, // any name; an unknown one gets an Outcome too
     input: Json,
     options?: CallOptions & { session?: SessionId },
   ): Effect<Outcome>;
@@ -1387,7 +1387,21 @@ sequenceDiagram
   C->>D: Interrupt
 ```
 
-- **`call`**：一问一答，可以调用任何 action。
+- **`call`**：一问一答，按名字调用任何 action，包括 `expose: "never"` 的。daemon 把它交给 core 的客户端入口 `Client.call`（由 `@pico/host` 转出），所以调用方是 `Client`，不写进 transcript（第 11 节“谁调用，记不记录”）。
+  - **线上的形状**：`@pico/protocol` 导出 effect/rpc 的 `RpcGroup` `PicoRpcs`。过程 `Call` 的 payload 是 `{ action, input, session?, timeout? }`，成功值是 plugin-api 的 `Outcome`，没有错误通道：每种失败都是一个 `Outcome`。`handlers(call)` 把 `Initialize` 和 `Call` 接到一个 call 函数上，daemon 传入 `Client.call`。
+  - `action` 是任意字符串，不是 `ActionName`。名字不存在或者不合法，也要得到带最接近名字的 `invalid`；payload 解码失败只能变成请求的缺陷，带不回 `Outcome`。
+  - `input` 是 JSON 值本身，不是字符串。`session` 是 `SessionId`。
+  - `timeout` 是正整数毫秒，daemon 把它解码成 `Duration`，它优先于 action 自己声明的超时（第 11 节）。线上没有“无限”：不给 `timeout`，就用 action 自己的。
+  - payload 解码失败时（比如 `timeout` 是 `0`、负数、小数或 `null`，`session` 不是 ULID，或者有多出的键），daemon 不调用任何 action，这次请求以缺陷结束。
+  - `Call` 的 payload 不能有它没列出的键，和 action 的 input 一样。客户端拼错一个选项（比如 `timout`），或者把新版的选项发给旧版 daemon，都会报错，不会被悄悄丢掉。`input` 里面的键不受这条限制。
+  - `Initialize` 相反，多出的键被忽略：握手必须在不同版本之间都能用，以后给它加字段，旧版 daemon 也要能回答版本号。
+  - 消息用 ndjson 编码，和旧版 daemon 一样。
+  - **客户端中断**：客户端中断这次 `call` 的 fiber 时，effect/rpc 发送 `Interrupt`；连接断开时，不发消息，daemon 自己发现断开。两种情况下 daemon 都中断这次调用，handler 跟着停下，没有结果，也不写 entry。
+- **协议版本**：`PicoRpcs` 里还有过程 `Initialize`，payload 是 `{ protocolVersion }`，返回 daemon 自己的 `{ protocolVersion }`，不管客户端发的是多少。
+  - 版本是一个整数，从 1 开始，`@pico/protocol` 把它导出为 `protocolVersion`。
+  - 客户端连上以后先调用 `Initialize`。版本不同时，客户端断开，提示里写出两边的版本号。
+  - daemon 不记每个连接的状态，也不要求 `Initialize` 先到。它只支持一个版本。
+  - `PicoRpcs` 或它用到的 schema（包括 plugin-api 的 `Outcome`）有任何改动，版本号加一。effect 升级改了 effect/rpc 的消息格式，也加一。
 - **`subscribe`**：只能订阅 query，订阅 command 得到 `invalid`。daemon 先推当前值；query 依赖的 key 失效后重新执行，值变了就推完整的新值。action、input 和 session 都相同的订阅共享一次执行。
 - **不漏掉失效**：daemon 先登记 query 的依赖，再执行它。执行期间依赖失效了，就再执行一次，所以订阅不会停在旧值上。
 - **失效**：

@@ -10,7 +10,9 @@ import {
   type ProviderResult,
   Providers,
 } from "@pico/plugin-api";
+import { defectMessage } from "./defect-message.ts";
 import { DuplicateProvider, LoadFailed } from "./load-failed.ts";
+import { logFailure } from "./log-failure.ts";
 import { withOwnServices } from "./own-services.ts";
 
 export interface ProviderRegistration {
@@ -58,20 +60,16 @@ export const callProvider = (
   Effect.suspend(() => registration.provider.call(context)).pipe(
     withOwnServices(registration.services),
     Effect.catchCause((cause) => {
-      const defect = Cause.squash(cause);
-      return Effect.logError(`the provider ${registration.name} returned no result`, cause).pipe(
+      const message = Cause.hasInterruptsOnly(cause)
+        ? `the provider ${registration.name} was interrupted`
+        : defectMessage(Cause.squash(cause));
+      return logFailure(
+        `the provider ${registration.name} returned no result`,
+        cause,
+        message,
+      ).pipe(
         Effect.annotateLogs({ plugin: registration.owner }),
-        Effect.as({
-          _tag: "Error",
-          error: {
-            _tag: "Rejected",
-            message: Cause.hasInterruptsOnly(cause)
-              ? `the provider ${registration.name} was interrupted`
-              : defect instanceof Error
-                ? defect.message
-                : String(defect),
-          },
-        } satisfies ProviderResult),
+        Effect.as({ _tag: "Error", error: { _tag: "Rejected", message } } satisfies ProviderResult),
       );
     }),
   );

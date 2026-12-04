@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -58,7 +59,10 @@ export const layer = (options: { readonly home: string; readonly builtins: strin
         boot: toml,
         plugins: knownPlugins(hosted, found, planned),
       };
-      return bootReport(hosted, planned, warnings, booted).pipe(
+      const client = Layer.effectContext(
+        Effect.map(Effect.context<Core.Client>(), Context.pick(Core.Client)),
+      );
+      return Layer.merge(bootReport(hosted, planned, warnings, booted), client).pipe(
         Layer.provide(
           Core.layer({
             database: home.database,

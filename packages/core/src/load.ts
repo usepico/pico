@@ -150,5 +150,5 @@ export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
     const started = yield* startup.started;
     yield* runs.recovery;
     yield* works.start;
-    return { statuses, started };
+    return { statuses, started, state };
   });

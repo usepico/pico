@@ -34,8 +34,8 @@ export default [
   {
     id: "the layer outputs no statuses",
     file: load,
-    find: "    return { statuses, started };\n",
-    replace: "    return { statuses: new Map(), started };\n",
+    find: "    return { statuses, started, state };\n",
+    replace: "    return { statuses: new Map(), started, state };\n",
     catcher: { test: statuses, title: failed },
   },
   {

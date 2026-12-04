@@ -1,6 +1,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
+import * as Stream from "effect/Stream";
 import { Plugin } from "@pico/plugin-api";
 import type { Boot } from "./boot-report.ts";
 import type { Hosted } from "./config-plugin.ts";
@@ -12,22 +13,26 @@ import { canonical } from "./toml-value.ts";
 const switched = (current: unknown, enabled: boolean) =>
   ({ _tag: "Write", table: { ...tableOf(current), enabled } }) as const;
 
-export const pluginsPlugin = ({ file, boot, plugins }: Hosted, booted: Deferred.Deferred<Boot>) =>
-  Plugin.define(Plugins, {
+export const pluginsPlugin = ({ file, boot, plugins }: Hosted, booted: Deferred.Deferred<Boot>) => {
+  const listed = Effect.gen(function* () {
+    const { report } = yield* Deferred.await(booted);
+    const now = yield* Effect.result(file.read);
+    return {
+      ...report,
+      restartPending:
+        Result.isFailure(now) || canonical(now.success.toml.document) !== canonical(boot.document),
+    };
+  });
+  return Plugin.define(Plugins, {
     setup: () =>
       Effect.succeed({
-        list: {
+        list: { run: () => listed },
+        watch: {
           run: () =>
-            Effect.gen(function* () {
-              const { report } = yield* Deferred.await(booted);
-              const now = yield* Effect.result(file.read);
-              return {
-                ...report,
-                restartPending:
-                  Result.isFailure(now) ||
-                  canonical(now.success.toml.document) !== canonical(boot.document),
-              };
-            }),
+            file.written.pipe(
+              Stream.mapEffect(() => listed),
+              Stream.changes,
+            ),
         },
         hooks: {
           run: () =>
@@ -59,3 +64,4 @@ export const pluginsPlugin = ({ file, boot, plugins }: Hosted, booted: Deferred.
         },
       }),
   });
+};

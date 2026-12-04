@@ -5,6 +5,7 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Random from "effect/Random";
 import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { ActionFailed, type PluginId } from "@pico/plugin-api";
 import { type PicoToml, parsedToml } from "./pico-toml.ts";
 import { type Revision, revisionOf } from "./revision.ts";
@@ -54,6 +55,7 @@ const temporaryBeside = (target: string) =>
 export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: string) =>
   Effect.gen(function* () {
     const lock = yield* Semaphore.make(1);
+    const writes = yield* SubscriptionRef.make(0);
     const failed = (error: { readonly message: string }) =>
       ActionFailed.failed(`${file}: ${error.message}`);
     const textNow: Effect.Effect<Text, ActionFailed> = fs.readFile(file).pipe(
@@ -117,6 +119,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
             resolved !== target;
           if (changed) return yield* Effect.as(removed, now);
           yield* fs.rename(temporary, target);
+          yield* SubscriptionRef.update(writes, (count) => count + 1);
           return undefined;
         }).pipe(Effect.onError(() => removed));
       }).pipe(Effect.mapError((error) => (error instanceof ActionFailed ? error : failed(error))));
@@ -158,7 +161,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
         }),
       );
 
-    return { read, writeTable };
+    return { read, writeTable, written: SubscriptionRef.changes(writes) };
   });
 
 export type ConfigFile = Effect.Success<ReturnType<typeof configFile>>;

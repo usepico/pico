@@ -9,4 +9,14 @@ export default [
       title: "calls by name the host's actions that the model never sees",
     },
   },
+  {
+    id: "a plugin directory's stream query boots as an action that does not stream",
+    file: "packages/host/src/definition.ts",
+    find: "  stream: Schema.Boolean,\n",
+    replace: "",
+    catcher: {
+      test: "packages/host/src/client.test.ts",
+      title: "subscribes by name to the stream query of a plugin in a plugin directory",
+    },
+  },
 ];

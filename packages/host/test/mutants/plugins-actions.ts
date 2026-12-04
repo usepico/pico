@@ -14,6 +14,8 @@ const named = "fails the boot naming the host and the directory";
 const failsBoot =
   "fail the boot with HostPluginOff, naming the plugin and core's reason, when core does not start one";
 const plugins = "packages/host/src/plugins-plugin.ts";
+const watch = "packages/host/src/plugins-watch.test.ts";
+const watched = "gives the plugins_list output first, then the new output after each";
 const report = "packages/host/src/boot-report.ts";
 
 export default [
@@ -77,8 +79,8 @@ export default [
   {
     id: "the action list of pico/plugins is offered to the model",
     file: "packages/host/src/plugins-api.ts",
-    find: 'expose: "never",\n      output: Schema.Struct({',
-    replace: 'expose: "eager",\n      output: Schema.Struct({',
+    find: 'expose: "never",\n      output: PluginsView,',
+    replace: 'expose: "eager",\n      output: PluginsView,',
     catcher: { test: hostPlugins, title: hidden },
   },
   {
@@ -186,5 +188,27 @@ export default [
     find: "but ${Core.offMessage(this.reason)}",
     replace: "but it is off",
     catcher: { test: hostPlugins, title: failsBoot },
+  },
+  {
+    id: "plugins_watch never pushes after its first item",
+    file: "packages/host/src/config-file.ts",
+    find: "          yield* SubscriptionRef.update(writes, (count) => count + 1);\n",
+    replace: "",
+    catcher: { test: watch, title: watched },
+  },
+  {
+    id: "plugins_watch pushes after a write that leaves its value as it was",
+    file: plugins,
+    find: "              Stream.changes,\n",
+    replace: "",
+    catcher: { test: watch, title: watched },
+  },
+  {
+    id: "plugins_watch pushes only the boot report",
+    file: plugins,
+    find: "              Stream.mapEffect(() => listed),\n",
+    replace:
+      "              Stream.take(1),\n              Stream.mapEffect(() => listed),\n              Stream.concat(Stream.never),\n",
+    catcher: { test: watch, title: watched },
   },
 ];

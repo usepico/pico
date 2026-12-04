@@ -49,7 +49,7 @@ describe("Host.layer", () => {
       expect(statusOf(report, "pico/notes")).toStrictEqual({ _tag: "On" });
       expect(statusOf(report, "acme/notes")).toStrictEqual({
         _tag: "Off",
-        reason: { _tag: "Disabled" },
+        reason: { _tag: "Disabled", by: "Config" },
       });
     }),
   );

@@ -33,6 +33,13 @@ describe("Host.layer", () => {
           },
           { dir: misfit("lazy"), id: "test/lazy", status: broken(reservesEnabled) },
           {
+            dir: misfit("older"),
+            id: "test/older",
+            status: broken(
+              'its default export is not a Plugin.define(...) value: Missing key\n  at ["defaultEnabled"]',
+            ),
+          },
+          {
             dir: misfit("snare"),
             status: broken(
               "its default export threw while the host read it: the snare fixture's api getter throws",

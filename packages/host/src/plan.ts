@@ -63,7 +63,9 @@ const settled = (dir: string, definition: Definition, table: unknown): Effect.Ef
   return Effect.gen(function* () {
     const onOff = yield* Effect.exit(Schema.decodeEffect(Switch)(table ?? {}));
     if (Exit.isFailure(onOff)) return yield* bad(messageOf(onOff.cause));
-    if (onOff.value.enabled === false) return yield* off({ _tag: "Disabled" });
+    const { enabled } = onOff.value;
+    if (!(enabled ?? definition.defaultEnabled))
+      return yield* off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" });
     const result = yield* decoded(definition.settings, settings);
     if (Result.isFailure(result)) return yield* bad(result.failure);
     return { _tag: "Start", dir, definition, settings: result.success };

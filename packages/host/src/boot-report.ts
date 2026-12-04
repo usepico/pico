@@ -10,7 +10,7 @@ import { type Found, idOf } from "./plugin-dirs.ts";
 import { nameOf } from "./plugin-name.ts";
 
 export type HostOffReason =
-  | { readonly _tag: "Disabled" }
+  | { readonly _tag: "Disabled"; readonly by: "Config" | "Default" }
   | { readonly _tag: "BadSettings"; readonly message: string }
   | { readonly _tag: "Broken"; readonly message: string };
 

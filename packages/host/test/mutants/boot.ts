@@ -18,6 +18,9 @@ const textless = "turns off a plugin that throws a value with no text form";
 const misnamed = "turns off a plugin whose directory is not named for its id";
 const unloaded = "names in an unknown table's warning each directory named for its plugin";
 const unknownKeys = "warns about each top-level key other than plugins";
+const plan = "packages/host/src/plan.test.ts";
+const offByDefault = "keeps a plugin that is off by default off";
+const turnedOn = "starts a plugin that is off by default when its table says enabled = true";
 
 export default [
   {
@@ -122,16 +125,16 @@ export default [
   {
     id: "enabled = false is ignored",
     file: "packages/host/src/plan.ts",
-    find: '    if (onOff.value.enabled === false) return yield* off({ _tag: "Disabled" });\n',
-    replace: "",
+    find: "enabled ?? definition.defaultEnabled",
+    replace: "enabled === true || definition.defaultEnabled",
     catcher: { test: report, title: disabled },
   },
   {
     id: "bad settings win over enabled = false",
     file: "packages/host/src/plan.ts",
-    find: '    if (onOff.value.enabled === false) return yield* off({ _tag: "Disabled" });\n    const result = yield* decoded(definition.settings, settings);\n    if (Result.isFailure(result)) return yield* bad(result.failure);\n',
+    find: '    if (!(enabled ?? definition.defaultEnabled))\n      return yield* off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" });\n    const result = yield* decoded(definition.settings, settings);\n    if (Result.isFailure(result)) return yield* bad(result.failure);\n',
     replace:
-      '    const result = yield* decoded(definition.settings, settings);\n    if (Result.isFailure(result)) return yield* bad(result.failure);\n    if (onOff.value.enabled === false) return yield* off({ _tag: "Disabled" });\n',
+      '    const result = yield* decoded(definition.settings, settings);\n    if (Result.isFailure(result)) return yield* bad(result.failure);\n    if (!(enabled ?? definition.defaultEnabled))\n      return yield* off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" });\n',
     catcher: { test: report, title: disabled },
   },
   {
@@ -531,5 +534,65 @@ export default [
     find: '.filter((key) => key !== "plugins")',
     replace: ".filter(() => true)",
     catcher: { test: toml, title: unknownKeys },
+  },
+  {
+    id: "a plugin's default is ignored",
+    file: "packages/host/src/plan.ts",
+    find: "enabled ?? definition.defaultEnabled",
+    replace: "enabled ?? true",
+    catcher: { test: plan, title: offByDefault },
+  },
+  {
+    id: "a plugin that is off by default is handed to core, so what requires it starts",
+    file: "packages/host/src/plan.ts",
+    find: "enabled ?? definition.defaultEnabled",
+    replace: "enabled ?? true",
+    catcher: {
+      test: plan,
+      title: "turns off a plugin that requires a plugin that is off by default",
+    },
+  },
+  {
+    id: "enabled = true cannot turn on a plugin that is off by default",
+    file: "packages/host/src/plan.ts",
+    find: "enabled ?? definition.defaultEnabled",
+    replace: "enabled !== false && definition.defaultEnabled",
+    catcher: { test: plan, title: turnedOn },
+  },
+  {
+    id: "a table with settings turns on a plugin that is off by default",
+    file: "packages/host/src/plan.ts",
+    find: "enabled ?? definition.defaultEnabled",
+    replace: "enabled ?? (table !== undefined || definition.defaultEnabled)",
+    catcher: { test: plan, title: offByDefault },
+  },
+  {
+    id: "Disabled names the other source",
+    file: "packages/host/src/plan.ts",
+    find: 'by: enabled === false ? "Config" : "Default"',
+    replace: 'by: enabled === false ? "Default" : "Config"',
+    catcher: { test: report, title: disabled },
+  },
+  {
+    id: "Disabled does not say why",
+    file: "packages/host/src/plan.ts",
+    find: '_tag: "Disabled", by: enabled === false ? "Config" : "Default"',
+    replace: '_tag: "Disabled"',
+    catcher: { test: plan, title: offByDefault },
+  },
+  {
+    id: "a plugin that is off logs a warning",
+    file: "packages/host/src/plan.ts",
+    find: '      return yield* off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" });\n',
+    replace:
+      '      return yield* Effect.andThen(\n        Effect.logWarning(`${definition.api.id} is off`),\n        off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" }),\n      );\n',
+    catcher: { test: plan, title: offByDefault },
+  },
+  {
+    id: "a definition without defaultEnabled is usable",
+    file: "packages/host/src/definition.ts",
+    find: "  defaultEnabled: Schema.Boolean,\n",
+    replace: "",
+    catcher: { test: misfits, title: unusable },
   },
 ];

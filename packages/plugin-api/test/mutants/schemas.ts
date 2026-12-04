@@ -365,4 +365,24 @@ import * as SchemaGetter from "effect/SchemaGetter";`,
       title: "of an action that takes no input gets invalid for anything but {}",
     },
   },
+  {
+    id: "define turns every plugin off by default",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: "defaultEnabled: options.defaultEnabled ?? true,",
+    replace: "defaultEnabled: options.defaultEnabled ?? false,",
+    catcher: {
+      test: "packages/plugin-api/src/plugin.test.ts",
+      title: "turns a plugin on by default",
+    },
+  },
+  {
+    id: "define ignores defaultEnabled",
+    file: "packages/plugin-api/src/plugin.ts",
+    find: "defaultEnabled: options.defaultEnabled ?? true,",
+    replace: "defaultEnabled: true,",
+    catcher: {
+      test: "packages/plugin-api/src/plugin.test.ts",
+      title: "turns a plugin on by default",
+    },
+  },
 ];

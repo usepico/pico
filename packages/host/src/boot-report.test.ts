@@ -7,7 +7,7 @@ const badSettings = (message: string) => ({
   _tag: "Off",
   reason: { _tag: "BadSettings", message },
 });
-const disabled = { _tag: "Off", reason: { _tag: "Disabled" } };
+const disabled = { _tag: "Off", reason: { _tag: "Disabled", by: "Config" } };
 const requiresStrict = { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/strict"] } };
 
 describe("Host.layer", () => {

@@ -1,4 +1,5 @@
 import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
 import { Action, Hook, Plugin } from "@pico/plugin-api";
@@ -152,5 +153,15 @@ describe("Plugin.api", () => {
       replaySafe: false,
       delegates: true,
     });
+  });
+});
+
+describe("Plugin.define", () => {
+  it("turns a plugin on by default unless it says defaultEnabled: false", () => {
+    const Browser = Plugin.api("pico/browser", {});
+    const setup = () => Effect.void;
+    expect(Plugin.define(Browser, { setup }).defaultEnabled).toBe(true);
+    expect(Plugin.define(Browser, { defaultEnabled: false, setup }).defaultEnabled).toBe(false);
+    expect(Plugin.define(Browser, { defaultEnabled: true, setup }).defaultEnabled).toBe(true);
   });
 });

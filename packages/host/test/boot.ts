@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as LogLevel from "effect/LogLevel";
 import * as Host from "@pico/host";
 
 const fixtures = `${import.meta.dirname}/roots`;
@@ -19,6 +20,8 @@ export const roots = {
   stalled: `${fixtures}/stalled`,
   typos: `${fixtures}/typos`,
   faceless: `${fixtures}/faceless`,
+  defaults: `${fixtures}/defaults`,
+  dependents: `${fixtures}/dependents`,
 };
 
 export const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
@@ -47,15 +50,18 @@ export const homeWith = (
 export const booted = (home: string, builtins: string = roots.builtin) =>
   Effect.gen(function* () {
     const setups: Array<ReadonlyArray<unknown>> = [];
+    const alerts: Array<ReadonlyArray<unknown>> = [];
     const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Info") setups.push(Array.isArray(message) ? message : [message]);
+      const lines = Array.isArray(message) ? message : [message];
+      if (logLevel === "Info") setups.push(lines);
+      if (LogLevel.isGreaterThanOrEqualTo(logLevel, "Warn")) alerts.push(lines);
     });
     const report = yield* Effect.scoped(
       Effect.map(Layer.build(Host.layer({ home, builtins })), (context) =>
         Context.get(context, Host.BootReport),
       ),
     ).pipe(Effect.provide(Layer.merge(Logger.layer([collector]), platform)));
-    return { ...report, setups };
+    return { ...report, setups, alerts };
   });
 
 export const bootFailure = (home: string, builtins: string = roots.builtin) =>

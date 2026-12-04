@@ -8,6 +8,7 @@ import { ActionName, type AnyAction, PluginId } from "@pico/plugin-api";
 import { textOf } from "./thrown.ts";
 
 export interface Definition extends Core.Definition {
+  readonly defaultEnabled: boolean;
   readonly settings: Schema.Codec<unknown, unknown> | undefined;
 }
 
@@ -43,6 +44,7 @@ const Dependency = Schema.Struct({ id: PluginId });
 
 const Shape = Schema.Struct({
   api: Schema.Struct({ id: PluginId, actions: Schema.Record(Schema.String, Action) }),
+  defaultEnabled: Schema.Boolean,
   settings: Schema.UndefinedOr(Schema.declare(isSettings, { expected: "a Schema" })),
   requires: Schema.Array(Dependency),
   optional: Schema.Array(Dependency),

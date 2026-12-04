@@ -5,9 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import * as Supervisor from "effect/Supervisor";
 import * as Core from "@pico/core";
 import { Action, Plugin } from "@pico/plugin-api";
 import { probe } from "../test/probe.ts";
@@ -34,6 +36,15 @@ const gauge = Effect.all({
   release: Deferred.make<void>(),
 });
 
+const yieldsPerReading = 20;
+
+const reading = (log: Array<string>) =>
+  Effect.gen(function* () {
+    for (let i = 0; i < yieldsPerReading; i++) yield* Effect.yieldNow;
+    log.push(`pull ${log.length + 1}`);
+    return { n: log.length };
+  });
+
 const meter = ({ log, stopping, release }: Gauge) =>
   Plugin.define(Meter, {
     setup: () =>
@@ -42,12 +53,7 @@ const meter = ({ log, stopping, release }: Gauge) =>
         {
           readings: {
             run: () =>
-              Stream.fromEffectRepeat(
-                Effect.sync(() => {
-                  log.push(`pull ${log.length + 1}`);
-                  return { n: log.length };
-                }),
-              ).pipe(
+              Stream.fromEffectRepeat(reading(log)).pipe(
                 Stream.ensuring(
                   Effect.sync(() => log.push("handler stopping")).pipe(
                     Effect.andThen(Deferred.succeed(stopping, undefined)),
@@ -60,6 +66,22 @@ const meter = ({ log, stopping, release }: Gauge) =>
         },
       ),
   });
+
+const drainable = () => {
+  const base = new Scheduler.MixedScheduler();
+  const dispatcher = base.makeDispatcher();
+  const scheduler: Scheduler.Scheduler = {
+    executionMode: "async",
+    shouldYield: (fiber) => base.shouldYield(fiber),
+    makeDispatcher: () => dispatcher,
+  };
+  // flush cannot reach the rest of a batch it is called from, so resume on an empty stack first.
+  const drained = Effect.andThen(
+    Effect.promise(() => Promise.resolve()),
+    Effect.sync(() => dispatcher.flush()),
+  );
+  return { scheduler, drained };
+};
 
 const started = (opened: Gauge) =>
   Effect.gen(function* () {
@@ -74,20 +96,49 @@ const running = (opened: Gauge) =>
   );
 
 describe("Core.Client subscribe", () => {
-  it.effect("pulls the handler only when the consumer pulls, never ahead of it", () =>
-    Effect.gen(function* () {
+  it.effect("pulls the handler only when the consumer pulls, never ahead of it", () => {
+    const { scheduler, drained } = drainable();
+    return Effect.gen(function* () {
       const opened = yield* gauge;
       yield* Deferred.succeed(opened.release, undefined);
       const client = yield* running(opened);
       const pull = yield* Stream.toPull(client.subscribe("meter_readings", {}));
       expect(yield* pull).toStrictEqual([{ n: 1 }]);
-      // A fiber that pulls ahead resumes through the scheduler, so it runs before this one resumes.
-      yield* Effect.yieldNow;
+      yield* drained;
       expect(opened.log).toStrictEqual(["pull 1"]);
       expect(yield* pull).toStrictEqual([{ n: 2 }]);
-      yield* Effect.yieldNow;
+      yield* drained;
       expect(opened.log).toStrictEqual(["pull 1", "pull 2"]);
-    }).pipe(Effect.scoped),
+    }).pipe(Effect.scoped, Effect.provideService(Scheduler.Scheduler, scheduler));
+  });
+
+  it.effect(
+    "stops a subscription whose consumer is interrupted while it opens, before the consumer ends",
+    () =>
+      Effect.gen(function* () {
+        const client = yield* running(yield* gauge);
+        let consumer: Fiber.Fiber<unknown, unknown> | undefined;
+        const forked: Array<Fiber.Fiber<unknown, unknown>> = [];
+        consumer = yield* Effect.forkChild(
+          Stream.runDrain(client.subscribe("meter_readings", {})).pipe(
+            // No rule or handler runs before the first pull, so the consumer's fork is the hook left.
+            // @effect-diagnostics-next-line experimentalApiUsage:off
+            Effect.provideService(Supervisor.Supervisor, {
+              onStart: (fiber, parent) => {
+                if (parent === undefined || parent !== consumer) return;
+                forked.push(fiber);
+                parent.interruptUnsafe();
+              },
+              onEnd: () => undefined,
+              onBlock: () => undefined,
+              onUnblock: () => undefined,
+            }),
+          ),
+        );
+        expect(Exit.hasInterrupts(yield* Fiber.await(consumer))).toBe(true);
+        expect(forked.length).toBeGreaterThan(0);
+        expect(forked.filter((fiber) => fiber.pollUnsafe() === undefined)).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

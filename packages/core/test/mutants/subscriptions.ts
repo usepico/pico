@@ -5,10 +5,12 @@ const owners = "packages/core/src/subscriptions.ts";
 const lifetime = "packages/core/src/subscription-lifetime.test.ts";
 const paused = "stops at shutdown a subscription whose consumer is not pulling";
 const late = "never starts the handler of a subscription that arrives once the core has shut down";
+const pulledOnDemand = "pulls the handler only when the consumer pulls";
 const decoder = "ends with Failed and logs it when the input decoder dies";
 const detached =
-  "const owner = yield* Effect.forkDetach(served(stream, services, demands), { startImmediately: true });";
-const runInSet = "const owner = yield* FiberSet.run(owners, served(stream, services, demands));";
+  "const owner = yield* Effect.forkDetach(served(stream, services, demands), { startImmediately: true }).pipe(";
+const runInSet =
+  "const owner = yield* FiberSet.run(owners, served(stream, services, demands)).pipe(";
 const scoped = "  }).pipe(Effect.scoped, withOwnServices(services));";
 const ownerEnd = "ended = Exit.isSuccess(exit) ? exit.value : Exit.failCause(exit.cause);";
 const cleanEnd = "ended = Exit.isSuccess(exit) ? exit.value : Exit.fail(Cause.Done());";
@@ -204,14 +206,31 @@ export default [
     find: "      const reply = yield* Queue.take(demands);\n      const pulled = yield* Effect.exit(pull);\n",
     replace:
       "      const pulled = yield* Effect.exit(pull);\n      const reply = yield* Queue.take(demands);\n",
-    catcher: { test: lifetime, title: "pulls the handler only when the consumer pulls" },
+    catcher: { test: lifetime, title: pulledOnDemand },
+  },
+  {
+    id: "a subscription pulls its handler ahead of its consumer some scheduler turns later",
+    file: owners,
+    find: "        ),\n      ),\n  }),\n);",
+    replace: "        ),\n      ).pipe(Stream.interruptWhen(Effect.never)),\n  }),\n);",
+    catcher: { test: lifetime, title: pulledOnDemand },
   },
   {
     id: "a consumer that stops leaves its subscription's handler running",
     file: owners,
-    find: "            yield* Scope.addFinalizer(scope, Fiber.interrupt(owner));\n",
+    find: "              Effect.tap((fiber) => Scope.addFinalizer(scope, Fiber.interrupt(fiber))),\n",
     replace: "",
     catcher: { test: tests, title: interrupts },
+  },
+  {
+    id: "a consumer interrupted while its subscription opens leaves the subscription running",
+    file: owners,
+    find: "              Effect.uninterruptible,\n",
+    replace: "",
+    catcher: {
+      test: lifetime,
+      title: "stops a subscription whose consumer is interrupted while it opens",
+    },
   },
   {
     id: "a client calls a stream query",

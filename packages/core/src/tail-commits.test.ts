@@ -277,6 +277,38 @@ describe("Transcript.tail and commits", () => {
   );
 
   it.effect(
+    "tails that start while core shuts down end by interruption, wherever the shutdown has got to when they start",
+    () =>
+      Effect.gen(function* () {
+        const file = yield* tempFile;
+        const s1 = sessionId("S1");
+        const scope = yield* Scope.make();
+        const core = yield* Layer.buildWithScope(probe({ database: file, plugins: held }), scope);
+        let closed = false;
+        const tails: Array<Fiber.Fiber<void>> = [];
+        const starting = yield* Effect.forkChild(
+          Effect.whileLoop({
+            while: () => !closed,
+            body: () =>
+              Effect.forkDetach(Stream.runDrain(Transcript.tail(Seq.make(0), { session: s1 })), {
+                startImmediately: true,
+              }).pipe(Effect.tap(Effect.yieldNow)),
+            step: (tail) => tails.push(tail),
+          }).pipe(Effect.provideContext(core)),
+          { startImmediately: true },
+        );
+        // Shutdown yields after every operation, so a tail starts between each two of them.
+        yield* Scope.close(scope, Exit.void).pipe(
+          Effect.provideService(Scheduler.MaxOpsBeforeYield, 1),
+        );
+        closed = true;
+        yield* Fiber.join(starting);
+        const exits = yield* Effect.forEach(tails, Fiber.await);
+        expect(exits.filter((exit) => !endedByInterruption(exit))).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
     "tails that ended hold no memory: 2000 more of them, half stopped after one row and half interrupted while waiting, leave the live heap as it was",
     () =>
       Effect.gen(function* () {

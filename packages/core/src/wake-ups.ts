@@ -6,12 +6,12 @@ import type { SessionId } from "@pico/plugin-api";
 
 export const wakeUps = Effect.gen(function* () {
   const tails = new Map<Queue.Queue<void>, SessionId | undefined>();
-  const reads = yield* FiberSet.make();
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       for (const wakeUp of tails.keys()) Queue.shutdownUnsafe(wakeUp);
     }),
   );
+  const reads = yield* FiberSet.make();
   return {
     register: (session: SessionId | undefined) =>
       Effect.acquireRelease(

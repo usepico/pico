@@ -161,6 +161,25 @@ export default [
     catcher: { test: commits, title: "a tail that waits for rows when core shuts down" },
   },
   {
+    id: "shutdown wakes the tails before it stops their reads",
+    file: "packages/core/src/wake-ups.ts",
+    find: `  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      for (const wakeUp of tails.keys()) Queue.shutdownUnsafe(wakeUp);
+    }),
+  );
+  const reads = yield* FiberSet.make();
+`,
+    replace: `  const reads = yield* FiberSet.make();
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      for (const wakeUp of tails.keys()) Queue.shutdownUnsafe(wakeUp);
+    }),
+  );
+`,
+    catcher: { test: commits, title: "tails that start while core shuts down" },
+  },
+  {
     id: "a tail reads pico.db after shutdown",
     file: "packages/core/src/wake-ups.ts",
     find: whileOpen,

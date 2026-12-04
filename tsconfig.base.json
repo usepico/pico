@@ -31,8 +31,11 @@
           "@effect/vitest",
           "effect/encoding/Toml",
           "effect/FileSystem",
+          "effect/net",
           "effect/Path",
           "effect/PlatformError",
+          "effect/rpc",
+          "effect/socket",
           "effect/sql"
         ],
         "diagnosticSeverity": {

@@ -48,6 +48,13 @@
         "effect": "catalog:",
       },
     },
+    "packages/protocol": {
+      "name": "@pico/protocol",
+      "dependencies": {
+        "@pico/plugin-api": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
   },
   "catalog": {
     "@decimalturn/toml-patch": "3.3.5",
@@ -197,6 +204,8 @@
     "@pico/host": ["@pico/host@workspace:packages/host"],
 
     "@pico/plugin-api": ["@pico/plugin-api@workspace:packages/plugin-api"],
+
+    "@pico/protocol": ["@pico/protocol@workspace:packages/protocol"],
 
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.3.4", "", { "os": "android", "cpu": "arm" }, "sha512-xCW8CkL/ualx/SbYqeG9iK87lJCZGDQ0soE+kaORJ0Bd+pHALyE4qK7BStmEAyYWLEzZ3/biSIpA6/7GDFvzIg=="],
 

@@ -72,6 +72,12 @@ const Smoke = Plugin.api("test/smoke", {
       input: Schema.Struct({ label: Schema.String, count: Schema.optionalKey(Schema.Int) }),
       output: Schema.Int,
     }),
+    quiet: Action.query({
+      description: "Answer 0, then stay open without another item, and leave a marker when it starts and when it stops.",
+      stream: true,
+      input: Schema.Struct({ label: Schema.String }),
+      output: Schema.Int,
+    }),
   },
 });
 
@@ -125,6 +131,12 @@ export default Plugin.define(Smoke, {
               Stream.ensuring(mark("ticks-stopped-" + label)),
             );
           },
+        },
+        quiet: {
+          run: ({ label }) =>
+            Stream.concat(Stream.fromEffect(Effect.as(mark("quiet-started-" + label), 0)), Stream.never).pipe(
+              Stream.ensuring(mark("quiet-stopped-" + label)),
+            ),
         },
       };
     }),

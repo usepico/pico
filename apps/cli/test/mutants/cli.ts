@@ -24,6 +24,9 @@ const offReason = "status shows why a plugin is off";
 const run = "starts a run with a fake model";
 const stdoutFailed = "exits 70 and names the error when stdout fails other than by closing";
 const conflicted = "enable and disable exit 1 with conflict: on stderr";
+const quietHead = "exits 141 without a word within 2 s when stdout's reader leaves a quiet stream";
+const readerStays = "keeps a quiet stream open while stdout's reader stays";
+const fileOrNull = "keeps a quiet stream open while stdout is a regular file or /dev/null";
 
 export default [
   {
@@ -454,5 +457,61 @@ export default [
     find: "      if (isConflict(output)) return yield* conflict;\n",
     replace: "",
     catcher: { test: plugins, title: conflicted },
+  },
+  {
+    id: "a subscription never watches stdout",
+    file: "apps/cli/src/subscribe-command.ts",
+    find: "    ).pipe(Effect.raceFirst(stdoutGone));\n",
+    replace: "    );\n",
+    catcher: { test: subscribes, title: quietHead },
+  },
+  {
+    id: "stdout is never polled",
+    file: "apps/cli/src/stdout-gone.ts",
+    find: "  if (libc === undefined) return Effect.never;\n",
+    replace: "  return Effect.never;\n",
+    catcher: { test: subscribes, title: quietHead },
+  },
+  {
+    id: "the poll asks for no events",
+    file: "apps/cli/src/stdout-gone.ts",
+    find: "    shorts[2] = POLLRDBAND;\n",
+    replace: "    shorts[2] = 0;\n",
+    catcher: { test: subscribes, title: quietHead },
+  },
+  {
+    id: "POLLHUP does not mean the reader left",
+    file: "apps/cli/src/stdout-gone.ts",
+    find: "(revents & (POLLERR | POLLHUP)) !== 0",
+    replace: "(revents & POLLERR) !== 0",
+    catcher: { test: subscribes, title: quietHead },
+  },
+  {
+    id: "a reader that left exits 70 with a message",
+    file: "apps/cli/src/stdout-gone.ts",
+    find: "Effect.andThen(Effect.fail(new StdoutClosed()))",
+    replace: 'Effect.andThen(Effect.die(new Error("the reader left")))',
+    catcher: { test: subscribes, title: quietHead },
+  },
+  {
+    id: "every poll means the reader left",
+    file: "apps/cli/src/stdout-gone.ts",
+    find: "until: (revents) => (revents & (POLLERR | POLLHUP)) !== 0,",
+    replace: "until: () => true,",
+    catcher: { test: subscribes, title: readerStays },
+  },
+  {
+    id: "any revents bit means the reader left",
+    file: "apps/cli/src/stdout-gone.ts",
+    find: "(revents & (POLLERR | POLLHUP)) !== 0",
+    replace: "revents !== 0",
+    catcher: { test: subscribes, title: fileOrNull },
+  },
+  {
+    id: "POLLNVAL means the reader left",
+    file: "apps/cli/src/stdout-gone.ts",
+    find: "(revents & (POLLERR | POLLHUP)) !== 0",
+    replace: "(revents & (POLLERR | POLLHUP | 0x20)) !== 0",
+    catcher: { test: subscribes, title: fileOrNull },
   },
 ];

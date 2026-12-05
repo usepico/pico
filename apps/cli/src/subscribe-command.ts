@@ -12,6 +12,7 @@ import { daemonClient, lostConnection } from "./daemon-connection.ts";
 import { Refused } from "./exit-code.ts";
 import { compactJson } from "./json-text.ts";
 import { printLines } from "./stdout.ts";
+import { stdoutGone } from "./stdout-gone.ts";
 
 export const subscribeCommand = Command.make(
   "subscribe",
@@ -30,7 +31,7 @@ export const subscribeCommand = Command.make(
           RpcClientError: (error) => Stream.fromEffect(lostConnection("")(error)),
         }),
       ),
-    );
+    ).pipe(Effect.raceFirst(stdoutGone));
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(

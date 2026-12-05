@@ -1192,7 +1192,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
 - **没有状态**：两次调用之间什么都不留，不重连，不重试。daemon 在两次调用之间重启，cli 什么都不用做。请求进行中连接断开，这次调用就以 69 结束；`call` 的消息说结果未知，可能生效了，也可能没有。
 - **运行**：`bun run cli <命令>`，也就是 `bun --no-install apps/cli/src/main.ts`。`apps/cli/package.json` 的 `bin` 把它登记为 `pico-agent`。还不编译成二进制，也不装进 PATH。
-- **依赖**：只 import `@pico/protocol`、effect 和 `@effect/platform-bun`，不 import host 和 core。命令行用 `effect/cli` 解析（[apps/cli/src/pico-agent.ts](../apps/cli/src/pico-agent.ts)），只留它的 `--help`，去掉 `--version`、`--wizard`、`--completions` 和 `--log-level`。
+- **依赖**：只 import `@pico/protocol`、effect 和 `@effect/platform-bun`，另有一个模块用 `bun:ffi` 查 stdout 的读端（见“及时退出”），不 import host 和 core。命令行用 `effect/cli` 解析（[apps/cli/src/pico-agent.ts](../apps/cli/src/pico-agent.ts)），只留它的 `--help`，去掉 `--version`、`--wizard`、`--completions` 和 `--log-level`。
 - **home**：`--home <dir>`，没有就用 `PICO_HOME`，都没有时是 `~/.pico-next`，和 daemon 的规则相同（第 15 节）。
 - **命令**：
 
@@ -1223,13 +1223,13 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
   - 69（sysexits 的 `EX_UNAVAILABLE`）：没有 daemon 回答：没有 `daemon.json`、连接被拒绝、token 被拒绝、没有回应、协议版本不同（消息写出两边的版本号），或者请求进行中连接断开。
   - 70（`EX_SOFTWARE`）：daemon 的回答里或者 cli 自己出了缺陷，或者写 stdout 出了管道关闭以外的错（比如磁盘满），stderr 写出这个错误。这样 1 只表示“daemon 回答了不行”。
   - 130：Ctrl-C 或 SIGTERM。
-  - 141：stdout 关了（写的时候得到 `EPIPE`），比如 `| head -1`。stderr 什么都不写。
+  - 141：stdout 关了（写的时候得到 `EPIPE`，或者 `subscribe` 用 `poll(2)` 查到读端走了），比如 `| head -1`。stderr 什么都不写。
 - **协议版本不同**：`daemon info` 照样打印正在跑的 daemon 的信息和它的版本，退出码 0；stdout 写完以后，stderr 再写出这个 `pico-agent` 的版本。升级以后 cli 可能比正在跑的 daemon 新，WSL 上的桌面自己核对版本。其他命令以 69 结束。
 - **及时退出**：结果打印完或者错误报告完，进程就退出，不管连接在什么状态。
   - 非 0 的退出由 `BunRuntime.runMain` 调用 `process.exit`。退出码 0 时它不调用，进程等事件循环空了才退出，所以 `connect` 断开时用 `terminate()`（第 16 节）。
   - 请求进行中 daemon 被 `kill -9` 或 SIGTERM，cli 马上得到连接错误。daemon 冻住时，RpcClient 的 ping 在冻住后 5 到 10 秒判定连接死了：每 5 秒检查一次，从最后收到的一帧算起超过 5 秒就断开（实测 10 秒）。连接时 daemon 已经冻住，打开连接 10 秒后超时。cli 自己不另设计时器。
   - Ctrl-C 和 SIGTERM 让 `runMain` 中断主 fiber，effect/rpc 发出 `Interrupt`，daemon 中断 handler 并跑它的 finalizer。effect/rpc 发 `Interrupt` 最多等 1 秒，所以冻住的 daemon 拖不住退出；实测 daemon 冻住时 Ctrl-C 后 30 毫秒退出。
-  - stdout 关了，cli 要到下一次写时才知道（管道的写端在写之前收不到通知）。所以 `subscribe ... | head -1` 在下一项到达时结束订阅，以 141 退出；一直没有新项的流会一直等。
+  - stdout 的读端走了：`call` 只写一次，写的时候得到 `EPIPE`。`subscribe` 开着时，在 macOS 和 Linux 上每 100 毫秒对 fd 1 做一次不等待的 `poll(2)`，和 coreutils 的 `tail -f`、`tee -p` 一样，通过 `bun:ffi` 调 libc（[apps/cli/src/stdout-gone.ts](../apps/cli/src/stdout-gone.ts) 的 `stdoutGone`）。看到 `POLLERR`（Linux）或 `POLLHUP`（macOS）就中断订阅，daemon 跑 handler 的 finalizer，cli 以 141 退出，所以一直没有新项的流在 `| head -1` 后面也会在 100 毫秒左右结束。`POLLNVAL` 不算，因为 macOS 对 `/dev/null` 也报它。其他平台、加载不了 libc 时，或者 stdout 是 macOS 上用 `mkfifo` 建的命名管道（poll 看不出读端走了），cli 要到下一次写才知道，一直没有新项的流会一直等。
 
 ## 19. 流式和 action 显示
 

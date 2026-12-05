@@ -141,7 +141,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         });
         yield* Effect.promise(() => Bun.write(at.plist, "<plist/>\n"));
         expect((yield* daemon.run("start")).stdout).toBe(
-          `${at.label} already runs the supervisor, pid ${supervisor}\nits plist changed; run pico-agent daemon stop, then start, to apply it\n${up}`,
+          `${at.label} already runs the supervisor, pid ${supervisor}\nthe running login item still uses its old plist: ${at.plist} changed; run pico-agent daemon stop, then pico-agent daemon start, to apply it\n${up}`,
         );
 
         expect(yield* daemon.run("stop")).toStrictEqual({
@@ -162,7 +162,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         );
         expect(yield* daemon.run("stop")).toStrictEqual({
           code: 0,
-          stdout: `pico was not running on ${home.home}\n`,
+          stdout: `nothing to stop: no login item was loaded for ${home.home}\n`,
           stderr: "",
         });
       }),
@@ -194,7 +194,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         expect(yield* daemon.run("start")).toStrictEqual({
           code: 1,
           stdout: "",
-          stderr: `pico-agent: a supervisor that launchd did not start runs on ${home.home} (pid ${byHand.pid}); stop it, then run pico-agent daemon start again\n`,
+          stderr: `pico-agent: the login item was not started: a supervisor that launchd did not start runs on ${home.home}, pid ${byHand.pid}; stop it, then run pico-agent daemon start again\n`,
         });
         expect(yield* launchd.calls).toBe(`${before}print ${at.service}\n`);
         yield* byHand.signal("SIGTERM");
@@ -204,7 +204,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         expect(yield* daemon.run("start")).toStrictEqual({
           code: 1,
           stdout: "",
-          stderr: `pico-agent: launchctl bootstrap gui/${at.uid} ${at.plist} exited 5: Bootstrap failed: 5: Input/output error\n`,
+          stderr: `pico-agent: launchd refused: launchctl bootstrap gui/${at.uid} ${at.plist} exited 5: Bootstrap failed: 5: Input/output error\n`,
         });
       }),
     90_000,
@@ -225,7 +225,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         expect(started).toStrictEqual({
           code: 0,
           stdout: [
-            "no login item was loaded, so restart started the daemon the way start does",
+            "started the daemon the way start does: no supervisor answered and no login item was loaded",
             `loaded ${at.label} from ${at.plist}`,
             `the daemon is up: pid ${first.pid}, ws://127.0.0.1:${first.port}/rpc`,
             "every plugin is on",
@@ -276,7 +276,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
           code: 1,
           stdout: "",
           stderr: [
-            `pico-agent: ${home.home}/user/pico.toml does not parse, so the daemon was not restarted:`,
+            `pico-agent: the daemon was not restarted: ${home.home}/user/pico.toml does not parse:`,
             "  line 2, column 14: Invalid value 'tru'",
             "  2 | enabled = tru",
             "",
@@ -291,7 +291,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         expect(started).toStrictEqual({
           code: 0,
           stdout: [
-            "no login item was loaded, so restart started the daemon the way start does",
+            "started the daemon the way start does: no supervisor answered and no login item was loaded",
             `loaded ${at.label} from ${at.plist}`,
             `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
             "every plugin is on",
@@ -321,7 +321,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         const url = `ws://127.0.0.1:${frozen.port}/rpc`;
         expect(yield* daemon.run("start")).toMatchObject({
           code: 69,
-          stderr: `pico-agent: the daemon is up at ${url}, but it did not answer plugins_list within 5s\n`,
+          stderr: `pico-agent: the daemon did not answer plugins_list within 5s: the supervisor reports it up at ${url}, pid ${frozen.pid}; restart it with pico-agent daemon restart\n`,
         });
         process.kill(frozen.pid, "SIGCONT");
 
@@ -330,11 +330,11 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         const stop = yield* daemon.agent("stop");
         expect(yield* stop.exited).toBe(69);
         expect(stop.stderr()).toBe(
-          `pico-agent: launchd did not answer: launchctl print ${at.service} did not finish within 10 s\n`,
+          `pico-agent: launchd did not answer: launchctl print ${at.service} did not finish within 10s\n`,
         );
         expect(yield* status.exited).toBe(0);
         expect(status.stdout()).toContain(
-          `\nlogin item: unknown: launchd did not answer: launchctl print ${at.service} did not finish within 10 s\nsupervisor: pid `,
+          `\nlogin item: unknown: launchd did not answer: launchctl print ${at.service} did not finish within 10s\nsupervisor: pid `,
         );
       }),
     90_000,

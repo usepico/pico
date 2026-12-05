@@ -46,7 +46,9 @@ const loadedLines = (agent: LaunchAgent, job: Job, changed: boolean) =>
     return [
       `${agent.label} already runs the supervisor, pid ${pid}`,
       ...(changed
-        ? [`its plist changed; run pico-agent daemon stop, then start, to apply it`]
+        ? [
+            `the running login item still uses its old plist: ${agent.file} changed; run pico-agent daemon stop, then pico-agent daemon start, to apply it`,
+          ]
         : []),
     ];
   });
@@ -66,15 +68,15 @@ export const startedLines = (dir: string, agent: LaunchAgent, job: Job) =>
   Effect.gen(function* () {
     if (!(yield* (yield* FileSystem.FileSystem).exists(agent.supervisor)))
       return yield* new CommandFailed({
-        message: `${agent.supervisor} does not exist; build it with bun run build:supervisor in the checkout`,
+        message: `the daemon was not started: ${agent.supervisor} does not exist; build it with bun run build:supervisor in the checkout`,
       });
     const answering = yield* Effect.option(supervisorStatus(dir));
     if (Option.isSome(answering) && answering.value.supervisorPid !== runningPid(job))
       return yield* new CommandFailed({
-        message: `a supervisor that launchd did not start runs on ${dir} (pid ${answering.value.supervisorPid}); stop it, then run pico-agent daemon start again`,
+        message: `the login item was not started: a supervisor that launchd did not start runs on ${dir}, pid ${answering.value.supervisorPid}; stop it, then run pico-agent daemon start again`,
       });
     const notes = yield* loadedLines(agent, job, yield* writePlist(agent));
-    const first = yield* answeringSupervisor(dir, `launchd started ${agent.label}`);
+    const first = yield* answeringSupervisor(dir, agent.label);
     const up = yield* launchUp(dir, first.launch);
     return [...notes, yield* upText(up)];
   });

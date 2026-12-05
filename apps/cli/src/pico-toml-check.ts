@@ -9,10 +9,11 @@ const position = /^(.*) at line (\d+), column (\d+)$/su;
 
 const unparsed = (file: string, text: string, message: string) => {
   const [, problem, line, column] = position.exec(message) ?? [];
-  if (problem === undefined) return `${file} does not parse: ${message}`;
+  if (problem === undefined)
+    return `the daemon was not restarted: ${file} does not parse: ${message}`;
   const source = text.split(/\r?\n/u)[Number(line) - 1] ?? "";
   return [
-    `${file} does not parse, so the daemon was not restarted:`,
+    `the daemon was not restarted: ${file} does not parse:`,
     `  line ${line}, column ${column}: ${problem}`,
     `  ${line} | ${source}`,
   ].join("\n");
@@ -28,7 +29,10 @@ export const parsedPicoToml = (home: string) =>
         () => Effect.succeed(""),
       ),
       Effect.mapError(
-        (error) => new CommandFailed({ message: `cannot read ${file}: ${error.message}` }),
+        (error) =>
+          new CommandFailed({
+            message: `the daemon was not restarted: cannot read ${file}: ${error.message}`,
+          }),
       ),
     );
     const parsed = Toml.parse(text);

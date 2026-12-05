@@ -20,7 +20,7 @@ describe("pico-agent daemon restart", () => {
           code: 1,
           stdout: "",
           stderr: [
-            `pico-agent: ${home.home}/user/pico.toml does not parse, so the daemon was not restarted:`,
+            `pico-agent: the daemon was not restarted: ${home.home}/user/pico.toml does not parse:`,
             "  line 2, column 14: Invalid value 'tru'",
             "  2 | enabled = tru",
             "",
@@ -77,7 +77,7 @@ describe("pico-agent daemon restart", () => {
           [
             "  daemon: stopped on a config error; fix it, then run pico-agent daemon restart",
             "  launches: 2, recent failures: 0",
-            "  last failure: launch 2: exit code 78: its config is wrong, so it stays stopped until a restart",
+            "  last failure: launch 2: stopped until a restart: exit code 78 means its config is wrong",
           ].join("\n"),
         );
         expect(failed.stderr).toContain(

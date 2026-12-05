@@ -4,6 +4,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import { CommandFailed, Unavailable } from "./exit-code.ts";
+import { durationText } from "./supervisor-status.ts";
 
 export type Job =
   | { readonly _tag: "NotLoaded" }
@@ -34,7 +35,7 @@ const launchctl = (args: ReadonlyArray<string>) =>
       orElse: () =>
         Effect.fail(
           new Unavailable({
-            message: `launchd did not answer: launchctl ${args.join(" ")} did not finish within ${answerWithin / 1000} s`,
+            message: `launchd did not answer: launchctl ${args.join(" ")} did not finish within ${durationText(answerWithin)}`,
           }),
         ),
     }),
@@ -46,7 +47,7 @@ const done = (args: ReadonlyArray<string>) =>
       ? Effect.void
       : Effect.fail(
           new CommandFailed({
-            message: `launchctl ${args.join(" ")} exited ${code}: ${(stderr || stdout).trim()}`,
+            message: `launchd refused: launchctl ${args.join(" ")} exited ${code}: ${(stderr || stdout).trim()}`,
           }),
         ),
   );

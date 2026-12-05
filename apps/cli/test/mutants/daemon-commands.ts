@@ -159,8 +159,8 @@ export default [
   {
     id: "a port that never answers is a defect",
     file: "apps/cli/src/supervisor-client.ts",
-    find: '      orElse: () => Effect.fail(new NoAnswer({ why: "no answer within 3 s" })),',
-    replace: '      orElse: () => Effect.die(new Error("no answer within 3 s")),',
+    find: '      orElse: () => Effect.fail(new NoAnswer({ why: "no answer within 3s" })),',
+    replace: '      orElse: () => Effect.die(new Error("no answer within 3s")),',
     catcher: { test: statuses, title: noSupervisor },
   },
   {
@@ -271,7 +271,7 @@ export default [
   {
     id: "the restart that starts the daemon does not say why",
     file: "apps/cli/src/restart-command.ts",
-    find: '      "no login item was loaded, so restart started the daemon the way start does",\n',
+    find: '      "started the daemon the way start does: no supervisor answered and no login item was loaded",\n',
     replace: "",
     catcher: { test: loginItem, title: restartStarts },
   },
@@ -301,8 +301,9 @@ export default [
   {
     id: "a daemon that does not answer plugins_list is a refusal",
     file: "apps/cli/src/daemon-up.ts",
-    find: "          new Unavailable({\n            message: `the daemon is up at",
-    replace: "          new CommandFailed({\n            message: `the daemon is up at",
+    find: "          new Unavailable({\n            message: `the daemon did not answer plugins_list",
+    replace:
+      "          new CommandFailed({\n            message: `the daemon did not answer plugins_list",
     catcher: { test: loginItem, title: bounded },
   },
   {
@@ -329,7 +330,7 @@ export default [
   {
     id: "stop returns before the supervisor exits",
     file: "apps/cli/src/stop-command.ts",
-    find: "    if (Option.isSome(job.pid)) yield* exited(job.pid.value);\n",
+    find: "    if (Option.isSome(job.pid)) yield* exited(dir, agent, job.pid.value);\n",
     replace: "",
     catcher: { test: loginItem, title: startStop },
   },

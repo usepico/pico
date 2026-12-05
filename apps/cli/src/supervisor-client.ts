@@ -60,28 +60,30 @@ const answered = (home: string, method: "GET" | "POST", route: string, expected:
   }).pipe(
     Effect.timeoutOrElse({
       duration: "3 seconds",
-      orElse: () => Effect.fail(new NoAnswer({ why: "no answer within 3 s" })),
+      orElse: () => Effect.fail(new NoAnswer({ why: "no answer within 3s" })),
     }),
-    Effect.catchTag("NoAnswer", ({ why }) =>
-      Effect.fail(new Unavailable({ message: `no supervisor answers on ${home}: ${why}` })),
-    ),
     Effect.provide(FetchHttpClient.layer),
   );
 
 const decodedBy =
-  <A, E>(home: string, decode: (body: unknown) => Effect.Effect<A, E>) =>
+  <A, E>(decode: (body: unknown) => Effect.Effect<A, E>) =>
   (body: unknown) =>
     decode(body).pipe(
-      Effect.mapError(
-        () =>
-          new Unavailable({
-            message: `no supervisor answers on ${home}: the answer is not a supervisor's`,
-          }),
-      ),
+      Effect.mapError(() => new NoAnswer({ why: "the answer is not a supervisor's" })),
     );
 
-export const supervisorStatus = (home: string) =>
-  answered(home, "GET", "/status", 200).pipe(Effect.flatMap(decodedBy(home, decodedStatus)));
+const unanswered = (home: string) =>
+  Effect.mapError(
+    ({ why }: NoAnswer) => new Unavailable({ message: `no supervisor answers on ${home}: ${why}` }),
+  );
+
+export const askedStatus = (home: string) =>
+  answered(home, "GET", "/status", 200).pipe(Effect.flatMap(decodedBy(decodedStatus)));
+
+export const supervisorStatus = (home: string) => askedStatus(home).pipe(unanswered(home));
 
 export const requestRestart = (home: string) =>
-  answered(home, "POST", "/restart", 202).pipe(Effect.flatMap(decodedBy(home, decodedRestart)));
+  answered(home, "POST", "/restart", 202).pipe(
+    Effect.flatMap(decodedBy(decodedRestart)),
+    unanswered(home),
+  );

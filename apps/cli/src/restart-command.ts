@@ -16,7 +16,7 @@ const startedInstead = (dir: string, unanswered: Unavailable) =>
     const job = yield* jobOf(agent.service);
     if (job._tag === "Loaded") return yield* startHint(unanswered);
     return [
-      "no login item was loaded, so restart started the daemon the way start does",
+      "started the daemon the way start does: no supervisor answered and no login item was loaded",
       ...(yield* startedLines(dir, agent, job)),
     ];
   });
@@ -36,6 +36,6 @@ export const restartCommand = Command.make(
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(
-    "Check that pico.toml parses, have the supervisor restart the daemon, wait until it is up, and print the plugins it turned off. On macOS, when no supervisor answers and no login item is loaded, do what start does.",
+    "Check that pico.toml parses, have the supervisor restart the daemon, wait until it is up, and print the plugins it turned off. On macOS, do what start does when no supervisor answers and no login item is loaded.",
   ),
 );

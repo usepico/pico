@@ -86,7 +86,7 @@ describe("pico-agent daemon status", () => {
           [
             "daemon: stopped on a config error; fix it, then run pico-agent daemon restart",
             "launches: 1, recent failures: 0",
-            "last failure: launch 1: exit code 78: its config is wrong, so it stays stopped until a restart",
+            "last failure: launch 1: stopped until a restart: exit code 78 means its config is wrong",
           ].join("\n"),
         );
         expect(status.stdout).toContain(
@@ -142,7 +142,7 @@ describe("pico-agent daemon status", () => {
         yield* Effect.promise(() =>
           Bun.write(control, `{"port":${silent.port},"token":"stale","pid":4242}`),
         );
-        const late = `pico-agent: no supervisor answers on ${home.home}: no answer within 3 s${hint}`;
+        const late = `pico-agent: no supervisor answers on ${home.home}: no answer within 3s${hint}`;
         expect(yield* daemon.run("status")).toStrictEqual({
           code: 69,
           stdout: found,

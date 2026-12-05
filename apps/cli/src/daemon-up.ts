@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { answered } from "./call-command.ts";
 import { CommandFailed, Unavailable } from "./exit-code.ts";
 import { offPluginsLines, PluginsList } from "./plugins-text.ts";
-import { supervisorStatus } from "./supervisor-client.ts";
+import { askedStatus, supervisorStatus } from "./supervisor-client.ts";
 import { durationText, statusLines, type SupervisorStatus } from "./supervisor-status.ts";
 
 const margin = 5000;
@@ -29,15 +29,15 @@ const notUp = (headline: string, status: SupervisorStatus) =>
 export const startHint = (error: Unavailable) =>
   new Unavailable({ message: `${error.message}; start it with pico-agent daemon start` });
 
-export const answeringSupervisor = (home: string, what: string) =>
+export const answeringSupervisor = (home: string, label: string) =>
   Effect.gen(function* () {
     const deadline = (yield* Clock.currentTimeMillis) + answerWithin;
     while (true) {
-      const status = yield* Effect.result(supervisorStatus(home));
+      const status = yield* Effect.result(askedStatus(home));
       if (status._tag === "Success") return status.success;
       if ((yield* Clock.currentTimeMillis) > deadline)
         return yield* new CommandFailed({
-          message: `${what}, but ${status.failure.message} after ${durationText(answerWithin)}; see ${home}/state/supervisor/launchd.log`,
+          message: `no supervisor answered on ${home} within ${durationText(answerWithin)} after launchd started ${label}: ${status.failure.why}; see ${home}/state/supervisor/launchd.log`,
         });
       yield* Effect.sleep(poll);
     }
@@ -67,7 +67,7 @@ const pluginsList = (status: Up) =>
       orElse: () =>
         Effect.fail(
           new Unavailable({
-            message: `the daemon is up at ${status.url}, but it did not answer plugins_list within ${durationText(listWithin)}`,
+            message: `the daemon did not answer plugins_list within ${durationText(listWithin)}: the supervisor reports it up at ${status.url}, pid ${status.pid}; restart it with pico-agent daemon restart`,
           }),
         ),
     }),

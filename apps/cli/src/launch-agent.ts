@@ -139,6 +139,6 @@ export const macOnly = (verb: string) =>
     ? Effect.void
     : Effect.fail(
         new Unavailable({
-          message: `pico-agent daemon ${verb} drives a macOS LaunchAgent, and this machine runs ${process.platform}`,
+          message: `pico-agent daemon ${verb} is not supported on ${process.platform}: it drives a macOS LaunchAgent`,
         }),
       );

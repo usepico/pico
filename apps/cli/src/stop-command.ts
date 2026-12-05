@@ -8,6 +8,7 @@ import { home } from "./home.ts";
 import { type LaunchAgent, launchAgentOf, macOnly } from "./launch-agent.ts";
 import { bootout, jobOf } from "./launchctl.ts";
 import { print } from "./stdout.ts";
+import { durationText } from "./supervisor-status.ts";
 
 const exitWithin = 30_000;
 
@@ -29,13 +30,13 @@ const alive = (pid: number) =>
     Effect.orElseSucceed(() => false),
   );
 
-const exited = (pid: number) =>
+const exited = (dir: string, agent: LaunchAgent, pid: number) =>
   Effect.gen(function* () {
     const deadline = (yield* Clock.currentTimeMillis) + exitWithin;
     while (yield* alive(pid)) {
       if ((yield* Clock.currentTimeMillis) > deadline)
         return yield* new CommandFailed({
-          message: `launchd unloaded the login item, but its supervisor, pid ${pid}, still runs after ${exitWithin / 1000} s`,
+          message: `the supervisor, pid ${pid}, did not exit: it still runs ${durationText(exitWithin)} after launchd unloaded ${agent.label}; see ${dir}/state/supervisor/launchd.log`,
         });
       yield* Effect.sleep("100 millis");
     }
@@ -52,11 +53,11 @@ export const stopCommand = Command.make(
     if (job._tag === "NotLoaded") {
       const leftover = yield* removedPlist(agent);
       return yield* print(
-        `pico was not running on ${dir}${leftover ? `; removed the leftover ${agent.file}` : ""}`,
+        `nothing to stop: no login item was loaded for ${dir}${leftover ? `; removed the leftover ${agent.file}` : ""}`,
       );
     }
     yield* bootout(agent.service);
-    if (Option.isSome(job.pid)) yield* exited(job.pid.value);
+    if (Option.isSome(job.pid)) yield* exited(dir, agent, job.pid.value);
     yield* removedPlist(agent);
     yield* print(
       `stopped pico on ${dir}: unloaded ${agent.label}${Option.match(job.pid, {

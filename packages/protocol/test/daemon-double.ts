@@ -158,6 +158,7 @@ const websocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 // other request with 401 and counts the connections it gets.
 export const badFrameAfterUpgrade = Effect.gen(function* () {
   let connections = 0;
+  const heads = new WeakMap<object, string>();
   const upgraded = new WeakSet<object>();
   const server = yield* Effect.acquireRelease(
     Effect.sync(() =>
@@ -169,19 +170,25 @@ export const badFrameAfterUpgrade = Effect.gen(function* () {
             connections += 1;
           },
           data: (socket, data) => {
-            const key = /sec-websocket-key: (.*)\r\n/i.exec(new TextDecoder().decode(data))?.[1];
-            if (upgraded.has(socket)) socket.write(new Uint8Array([0x83, 0x00]));
-            else if (key === undefined)
-              socket.end("HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n\r\n");
-            else {
-              upgraded.add(socket);
-              const accept = new Bun.CryptoHasher("sha1")
-                .update(`${key}${websocketGuid}`)
-                .digest("base64");
-              socket.write(
-                `HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ${accept}\r\n\r\n`,
-              );
+            if (upgraded.has(socket)) {
+              socket.write(new Uint8Array([0x83, 0x00]));
+              return;
             }
+            const head = `${heads.get(socket) ?? ""}${new TextDecoder().decode(data)}`;
+            heads.set(socket, head);
+            if (!head.includes("\r\n\r\n")) return;
+            const key = /sec-websocket-key: (.*)\r\n/i.exec(head)?.[1];
+            if (key === undefined) {
+              socket.end("HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\n\r\n");
+              return;
+            }
+            upgraded.add(socket);
+            const accept = new Bun.CryptoHasher("sha1")
+              .update(`${key}${websocketGuid}`)
+              .digest("base64");
+            socket.write(
+              `HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ${accept}\r\n\r\n`,
+            );
           },
         },
       }),

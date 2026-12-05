@@ -75,4 +75,25 @@ export default [
         "exits 0 as soon as its output is printed, also when the daemon froze after it answered",
     },
   },
+  {
+    id: "connect reconnects after the daemon drops the connection",
+    file: "packages/protocol/src/connect.ts",
+    find: "RpcClient.layerProtocolSocket({ retryPolicy: Schedule.recurs(0) })",
+    replace: "RpcClient.layerProtocolSocket()",
+    catcher: {
+      test: "apps/cli/src/daemon-loss.test.ts",
+      title: "opens one connection and never another",
+    },
+  },
+  {
+    id: "connect waits for the daemon to answer its close frame",
+    file: "packages/protocol/src/connect.ts",
+    find: "(socket) => Effect.sync(() => socket.terminate()),",
+    replace:
+      '(socket) => Effect.callback<void>((resume) => { socket.addEventListener("close", () => resume(Effect.void)); socket.close(1000); }),',
+    catcher: {
+      test: "apps/cli/src/subscribe.test.ts",
+      title: "on Ctrl-C exits 130 within 2 s also when the daemon is frozen",
+    },
+  },
 ];

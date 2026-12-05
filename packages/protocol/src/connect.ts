@@ -3,6 +3,7 @@ import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import { NotRunning } from "./not-running.ts";
@@ -28,7 +29,7 @@ const opened = (daemon: { readonly port: number; readonly token: string }) =>
   Effect.gen(function* () {
     const url = `${daemonUrl(daemon.port)}?token=${encodeURIComponent(daemon.token)}`;
     const protocol = yield* Layer.build(
-      RpcClient.layerProtocolSocket().pipe(
+      RpcClient.layerProtocolSocket({ retryPolicy: Schedule.recurs(0) }).pipe(
         Layer.provide(webSocket(url)),
         Layer.provide(RpcSerialization.layerNdjson),
       ),

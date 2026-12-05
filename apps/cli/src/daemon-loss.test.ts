@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import { daemonDouble } from "../test/daemon-double.ts";
 import {
   agent,
   cliMain,
@@ -100,6 +101,34 @@ describe("pico-agent when the daemon goes away mid-request", () => {
         expect(code).toBe(0);
         expect(Number(pipeline.stdout().trim())).toBe(`"${"x".repeat(length)}"\n`.length - 64);
         expect(millis).toBeLessThan(5_000);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "opens one connection and never another, also when the daemon drops it while the answer is still printing",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const length = 1_000_000;
+        const daemon = yield* daemonDouble(home.home, {
+          answer: Effect.succeed({ _tag: "Success", output: "x".repeat(length) }),
+          dropsAfterCall: true,
+        });
+        const pipeline = yield* spawned(
+          [
+            "bash",
+            "-c",
+            `"$0" --no-install "$1" call smoke_blob --home "$2" | { sleep 2; wc -c; }; exit "\${PIPESTATUS[0]}"`,
+            process.execPath,
+            cliMain,
+            home.home,
+          ],
+          home.root,
+        );
+        expect(yield* pipeline.exited).toBe(0);
+        expect(Number(pipeline.stdout().trim())).toBe(`"${"x".repeat(length)}"\n`.length);
+        expect(yield* daemon.connections).toBe(1);
       }),
     60_000,
   );

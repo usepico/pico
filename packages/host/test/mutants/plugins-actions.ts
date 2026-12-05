@@ -80,14 +80,14 @@ export default [
   },
   {
     id: "the action list of pico/plugins is offered to the model",
-    file: "packages/host/src/plugins-api.ts",
+    file: "packages/host/src/api/plugins.ts",
     find: 'expose: "never",\n      output: PluginsView,',
     replace: 'expose: "eager",\n      output: PluginsView,',
     catcher: { test: hostPlugins, title: hidden },
   },
   {
     id: "config_get is offered to the model",
-    file: "packages/host/src/config-api.ts",
+    file: "packages/host/src/api/config.ts",
     find: 'expose: "never",\n      input: Schema.Struct({ plugin: PluginId }),',
     replace: 'expose: "deferred",\n      input: Schema.Struct({ plugin: PluginId }),',
     catcher: { test: hostPlugins, title: hidden },

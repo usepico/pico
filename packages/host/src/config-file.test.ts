@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { type ActionFailed, Actions, PluginId } from "@pico/plugin-api";
-import * as Host from "@pico/host";
+import { Config, Plugins } from "@pico/host/api";
 import { definitions, homeWith } from "../test/boot.ts";
 import {
   chmodAt,
@@ -31,12 +31,12 @@ greeting = "Hi"
 [plugins."test/quiet"] # a table with only a comment
 `;
 
-const get = (plugin: PluginId) => Actions.call(Host.Config.actions.get, { plugin });
+const get = (plugin: PluginId) => Actions.call(Config.actions.get, { plugin });
 
 const setFine = (
   settings: { readonly limit: number; readonly greeting: string },
   revision: Effect.Success<ReturnType<typeof get>>["revision"],
-) => Actions.call(Host.Config.actions.set, { plugin: fine, settings, revision });
+) => Actions.call(Config.actions.set, { plugin: fine, settings, revision });
 
 const failure = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
   Effect.match(effect, { onSuccess: () => "it succeeded", onFailure: (error) => error.message });
@@ -53,7 +53,7 @@ describe("config_set", () => {
         const theirs = toml.replace('greeting = "Hi"', 'greeting = "Hey"');
         yield* other.afterNextRead(`${home}/user/pico.toml`, theirs);
         const result = yield* host.call(
-          Actions.call(Host.Config.actions.set, {
+          Actions.call(Config.actions.set, {
             plugin: fine,
             settings: { limit: 4, greeting: "Hi" },
             revision,
@@ -90,7 +90,7 @@ describe("config_set", () => {
       const home = yield* homeWith();
       const host = yield* hosted(home, { builtins: [definitions.probe] });
       const result = yield* host.call(
-        Actions.call(Host.Plugins.actions.disable, { plugin: PluginId.make("test/probe") }),
+        Actions.call(Plugins.actions.disable, { plugin: PluginId.make("test/probe") }),
       );
       expect(result._tag).toBe("Written");
       expect(yield* textAt(`${home}/user/pico.toml`)).toBe(
@@ -115,7 +115,7 @@ describe("config_set", () => {
         yield* chmodAt(`${home}/user`, 0o555);
         const result = yield* host
           .call(
-            Actions.call(Host.Config.actions.set, {
+            Actions.call(Config.actions.set, {
               plugin: fine,
               settings: { limit: 8, greeting: "Hi" },
               revision,
@@ -197,7 +197,7 @@ describe("config_set", () => {
       yield* linkAt(missing, `${home}/user/pico.toml`);
       const host = yield* hosted(home);
       const message = yield* host.call(
-        failure(Actions.call(Host.Plugins.actions.disable, { plugin: fine })),
+        failure(Actions.call(Plugins.actions.disable, { plugin: fine })),
       );
       expect(message).toBe(
         `${home}/user/pico.toml links to ${missing}, which does not exist, so the host left the link as it was`,

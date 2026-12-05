@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as References from "effect/References";
 import { Actions, PluginId } from "@pico/plugin-api";
-import * as Host from "@pico/host";
+import { Config, Plugins } from "@pico/host/api";
 import { homeWith } from "../test/boot.ts";
 import { writeAt } from "../test/files.ts";
 import { hosted, probe } from "../test/hosted.ts";
@@ -37,10 +37,10 @@ describe("plugins_list", () => {
         const host = yield* hosted(home);
         const pending = host.call(
           Effect.all([
-            Effect.map(Actions.call(Host.Plugins.actions.list, {}), (list) => list.restartPending),
+            Effect.map(Actions.call(Plugins.actions.list, {}), (list) => list.restartPending),
             ...["test/fine", "test/quiet"].map((plugin) =>
               Effect.map(
-                Actions.call(Host.Config.actions.get, { plugin: PluginId.make(plugin) }),
+                Actions.call(Config.actions.get, { plugin: PluginId.make(plugin) }),
                 (view) => view.restartPending,
               ),
             ),
@@ -57,7 +57,7 @@ describe("plugins_list", () => {
         yield* writeAt(`${home}/user/pico.toml`, `${toml}[plugins."test/nobody"]\n`);
         expect(yield* pending).toStrictEqual([true, false, false]);
         yield* writeAt(`${home}/user/pico.toml`, "[plugins\n");
-        expect(yield* host.call(Actions.call(Host.Plugins.actions.list, {}))).toStrictEqual({
+        expect(yield* host.call(Actions.call(Plugins.actions.list, {}))).toStrictEqual({
           ...host.report,
           restartPending: true,
         });

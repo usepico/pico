@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin, PluginId } from "@pico/plugin-api";
 import { Revision } from "./revision.ts";
-import { TomlTable } from "./toml-value.ts";
+import { TomlTable } from "./toml-table.ts";
 import { WriteResult } from "./write-result.ts";
 
 const ConfigView = Schema.Struct({

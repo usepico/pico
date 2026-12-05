@@ -5,7 +5,7 @@ import * as Formatter from "effect/Formatter";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { PluginId } from "@pico/plugin-api";
-import type { HostOffReason } from "./boot-report.ts";
+import type { HostOffReason } from "./api/plugin-report.ts";
 import type { Definition } from "./definition.ts";
 import type { Found, Source } from "./found-plugin.ts";
 import { isTable } from "./pico-toml.ts";

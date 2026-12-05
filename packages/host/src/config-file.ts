@@ -9,10 +9,11 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { ActionFailed, type PluginId } from "@pico/plugin-api";
 import { type PicoToml, parsedToml } from "./pico-toml.ts";
-import { type Revision, revisionOf } from "./revision.ts";
+import type { Revision } from "./api/revision.ts";
+import type { WriteResult } from "./api/write-result.ts";
+import { revisionOf } from "./revision.ts";
 import { tableEdited } from "./table-edit.ts";
 import { canonical } from "./toml-value.ts";
-import type { WriteResult } from "./write-result.ts";
 
 interface Text {
   readonly exists: boolean;

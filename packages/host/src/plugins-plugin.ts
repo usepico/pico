@@ -7,7 +7,7 @@ import type { Boot } from "./boot-report.ts";
 import type { Hosted } from "./config-plugin.ts";
 import { checkable, writable } from "./known-plugin.ts";
 import { accepted, settingsIn, tableOf } from "./plugin-table.ts";
-import { Plugins } from "./plugins-api.ts";
+import { Plugins } from "./api/plugins.ts";
 import { canonical } from "./toml-value.ts";
 
 const switched = (current: unknown, enabled: boolean) =>

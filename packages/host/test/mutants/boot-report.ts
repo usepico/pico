@@ -101,4 +101,14 @@ export default [
     replace: "    true\n",
     catcher: { test: report, title: "names no directory in the warning for a table whose key" },
   },
+  {
+    id: "an unknown table's warning leaves out the directories that did not load",
+    file: "packages/host/src/api/boot-warning.ts",
+    find: "    unloaded: Schema.Array(Schema.String),\n",
+    replace: "",
+    catcher: {
+      test: "apps/cli/src/plugins.test.ts",
+      title: "status lists each plugin on or off, the boot warnings",
+    },
+  },
 ];

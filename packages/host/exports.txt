@@ -2,8 +2,10 @@
 . BadConfig class
 . BootReport class
 . Client from @pico/core
-. Config const
 . HostPluginOff class
 . PluginConflict class
-. Plugins const
 . layer const
+./api BootWarning const+type
+./api Config const
+./api PluginReport const+type
+./api Plugins const

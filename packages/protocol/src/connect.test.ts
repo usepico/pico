@@ -2,9 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { connect, NotRunning, ProtocolMismatch } from "@pico/protocol";
-import { daemonDouble, tokenEcho } from "../test/daemon-double.ts";
+import { daemonDouble, tokenEcho, unfinishedRefusal } from "../test/daemon-double.ts";
 
 const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
 
@@ -109,6 +110,33 @@ describe("connect", () => {
           "/rpc?token=an-old-token",
         ]);
         expect(elsewhere.requested).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
+    "reads only the status of the plain request's answer and closes the request, also when its body never ends",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* unfinishedRefusal;
+        const fetch = yield* FetchHttpClient.Fetch;
+        const signals: Array<AbortSignal | null | undefined> = [];
+        const recording = Object.assign(
+          (...request: Parameters<typeof fetch>) => {
+            signals.push(request[1]?.signal);
+            return fetch(...request);
+          },
+          { preconnect: fetch.preconnect },
+        );
+        const error = yield* notRunning({ port: server.port, token }).pipe(
+          Effect.provideService(FetchHttpClient.Fetch, recording),
+        );
+        expect(signals.map((signal) => signal?.aborted)).toStrictEqual([true]);
+        expect(error.reason).toStrictEqual({
+          _tag: "Other",
+          port: server.port,
+          detail: "the websocket did not open, and a plain HTTP request got status 503",
+        });
+        yield* server.released;
       }),
   );
 

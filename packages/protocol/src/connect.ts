@@ -53,7 +53,9 @@ const isRefused = Schema.is(Schema.Struct({ code: Schema.Literal("ECONNREFUSED")
 // A websocket that fails to open reports no status, so one plain request to the same URL with the
 // same token tells a free port from a process that refuses the token.
 const unopened = (daemon: Daemon): Effect.Effect<NotRunningReason> =>
-  HttpClient.get(`http://127.0.0.1:${daemon.port}/rpc${tokenQuery(daemon)}`).pipe(
+  Effect.flatMap(HttpClient.HttpClient, (client) =>
+    HttpClient.withScope(client).get(`http://127.0.0.1:${daemon.port}/rpc${tokenQuery(daemon)}`),
+  ).pipe(
     Effect.map(({ status }): NotRunningReason =>
       status === 401
         ? { _tag: "TokenRefused", port: daemon.port }
@@ -63,6 +65,8 @@ const unopened = (daemon: Daemon): Effect.Effect<NotRunningReason> =>
             detail: `the websocket did not open, and a plain HTTP request got status ${status}`,
           },
     ),
+    // An unscoped response keeps its connection open until garbage collection.
+    Effect.scoped,
     Effect.catch((error) =>
       Effect.succeed<NotRunningReason>(
         isRefused(error.reason.cause)

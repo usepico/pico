@@ -91,3 +91,31 @@ export const tokenEcho = Effect.gen(function* () {
   );
   return { port: Number(server.url.port), requests: Effect.sync(() => requests) };
 });
+
+// A server that refuses any websocket with 400 and answers a plain request with 503 and a body it
+// never finishes. released completes when the client drops that body.
+export const unfinishedRefusal = Effect.gen(function* () {
+  const released = yield* Deferred.make<void>();
+  const server = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) =>
+          request.headers.get("upgrade") === null
+            ? new Response(
+                new ReadableStream({
+                  start: (body) => body.enqueue(new TextEncoder().encode("first")),
+                  cancel: () => {
+                    Deferred.doneUnsafe(released, Effect.void);
+                  },
+                }),
+                { status: 503 },
+              )
+            : new Response(null, { status: 400 }),
+      }),
+    ),
+    (server) => Effect.promise(() => server.stop(true)),
+  );
+  return { port: Number(server.url.port), released: Deferred.await(released) };
+});

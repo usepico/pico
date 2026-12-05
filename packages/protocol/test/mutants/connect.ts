@@ -13,6 +13,7 @@ const frozen = "exits 69 within 15 s saying the daemon may be frozen";
 const redirected = "fails with NotRunning naming the 3xx status, and follows no redirect";
 const unanswered =
   "fails with NotRunning, NoAnswer, when the process on the port refuses the websocket";
+const released = "reads only the status of the plain request's answer and closes the request";
 const closed =
   "fails with NotRunning naming only the close code, not the reason the other side gave";
 
@@ -134,8 +135,8 @@ export default [
   {
     id: "the probe leaves out the token",
     file: "packages/protocol/src/connect.ts",
-    find: "HttpClient.get(`http://127.0.0.1:${daemon.port}/rpc${tokenQuery(daemon)}`)",
-    replace: "HttpClient.get(`http://127.0.0.1:${daemon.port}/rpc`)",
+    find: "`http://127.0.0.1:${daemon.port}/rpc${tokenQuery(daemon)}`",
+    replace: "`http://127.0.0.1:${daemon.port}/rpc`",
     catcher: { test: connectTest, title: refused },
   },
   {
@@ -254,5 +255,12 @@ export default [
     replace:
       '    case "SocketCloseError":\n      return Effect.flatMap(unopened(daemon), (reason) => Effect.fail(new NotRunning({ reason })));\n',
     catcher: { test: connectTest, title: closed },
+  },
+  {
+    id: "the probe leaves the connection of its answer open",
+    file: "packages/protocol/src/connect.ts",
+    find: "HttpClient.withScope(client).get(",
+    replace: "client.get(",
+    catcher: { test: connectTest, title: released },
   },
 ];

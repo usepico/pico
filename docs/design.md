@@ -1122,7 +1122,7 @@ sequenceDiagram
 - 契约在 `plugin-api`，编码在 `protocol`，daemon 负责传输。
 - **传输**：daemon 在 `ws://127.0.0.1:<port>/rpc` 上用 websocket 提供 `PicoRpcs`，消息用 ndjson 编码。端口和 token 在 `daemon.json` 里（第 15 节“进程”）。
   - **token**：客户端在升级请求上用查询参数带上 token：`ws://127.0.0.1:<port>/rpc?token=<token>`。浏览器的 `WebSocket` 设不了请求头，所以用查询参数，Jupyter 和 VS Code server 也是这样。daemon 在升级之前检查 token，比较的时间和内容无关。没带或者带错的请求得到 401，不升级，所以一条 RPC 消息也不读。日志不写 token，也不写带查询参数的请求地址。别的路径得到 404。
-  - **连接**：`@pico/protocol` 的 `connect({ port, token })` 打开连接，先调用 `Initialize`。版本不同时以 `ProtocolMismatch` 失败，消息里写出两边的版本号；连不上或者 token 被拒绝时以 `NotRunning` 失败。`readDaemonFile(home)` 读 `daemon.json`，没有这个文件也是 `NotRunning`。effect 的 RpcClient 断线后一直用同一个地址重连，所以一直连着的客户端（比如以后的桌面 app）在 daemon 重启后要重新读 `daemon.json`。`pico-agent` 每次调用都重新读它，从不重连。
+  - **连接**：`@pico/protocol` 的 `connect({ port, token })` 打开连接，先调用 `Initialize`。版本不同时以 `ProtocolMismatch` 失败，消息里写出两边的版本号；连不上或者 token 被拒绝时以 `NotRunning` 失败。`readDaemonFile(home)` 读 `daemon.json`，没有这个文件也是 `NotRunning`。`connect`（[packages/protocol/src/connect.ts](../packages/protocol/src/connect.ts)）关掉 effect RpcClient 默认的重连：连接断开以后，进行中的和以后的请求都以连接错误失败。重启的 daemon 换了端口和 token，用旧地址重连也连不上，所以一直连着的客户端（比如以后的桌面 app）重新读 `daemon.json`，再调用 `connect`。`pico-agent` 每次调用都重新读它。
   - **断开**：`connect` 的 scope 关闭时，客户端用 Bun 的 `terminate()` 直接断开 TCP 连接，不等 daemon 回关闭帧。冻住（SIGSTOP）的 daemon 不回关闭帧，`close()` 会让连接停在关闭中大约 33 秒，进程也一直退不出去（实测，Bun 1.4.5）。
   - **空闲超时**：一个连接 120 秒收不到客户端的任何数据，daemon 就断开它（Bun websocket 的 `idleTimeout`），断开会中断这个连接上的调用和订阅。超时之前 Bun 先 ping 客户端，活着的客户端不用应用代码就会回 pong，所以只有冻住的客户端会被断开；effect 的 RpcClient 另外每 5 秒发一次 RPC 的 `Ping`。订阅自己没有超时：活着但不拉的客户端是背压，不是死连接。
   - **关机**：客户端看到连接断开，正在进行的 `call` 和订阅都得到连接错误（第 13 节“关机”）。
@@ -1214,17 +1214,17 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 - **输出**：stdout 只放结果，错误、警告和日志都写 stderr。
   - `call`：成功时把 output 写成 2 空格缩进的 JSON 加换行，不管 stdout 是不是终端，所以模型、脚本和人拿到的是同样的字节。失败时 stderr 写 `<code>: <message>`，code 是 `Outcome` 里的小写写法。
   - `subscribe`：每一项写成一行紧凑的 JSON，到一项写一项。流以 `ActionFailed` 结束时，stderr 写 `<code>: <message>`，code 是 reason 的小写（`Invalid` 写成 `invalid`）。
-  - `plugins`：默认给人看：每个 plugin 一行，带 id、开没开和来源，关着的下一行写原因；然后是启动警告，最后一行说要不要重启。`--json` 把 action 的 output 写成 2 空格缩进的 JSON。
+  - `plugins`：默认给人看：每个 plugin 一行，带 id、开没开和来源，关着的下一行写原因；然后是启动警告，最后一行说要不要重启。启动警告是 `plugins_list` 回答的一部分，和 `--json` 一样写在 stdout，不算 cli 自己的警告。`--json` 把 action 的 output 写成 2 空格缩进的 JSON。`plugins enable|disable` 得到 `Conflict`（daemon 写 `pico.toml` 时文件被别人改了，什么都没写）时，stderr 写 `conflict: <message>`，退出码 1；`--json` 照样把 output 写到 stdout。
   - `daemon info`：文字给 home、pid、url 和协议版本，从不给 token。`--json` 打印 `{ home, pid, url, protocolVersion, token }`。WSL 上的桌面每次连接前跑 `wsl.exe -d <distro> -- pico-agent daemon info --json`，拿 url 和 token。只有这一处打印 token。
 - **退出码**按谁失败来分，不按失败的种类（[apps/cli/src/exit-code.ts](../apps/cli/src/exit-code.ts)），`pico-agent --help` 也列出它们：
   - 0：`call` 成功，`subscribe` 的流结束，`daemon info` 或 `plugins` 打印完。
-  - 1：daemon 回答了“不行”：`call` 得到 `Failure`（`failed`、`invalid`、`denied`、`timeout`、`interrupted`），或者流以 `ActionFailed` 结束。
+  - 1：daemon 回答了“不行”：`call` 得到 `Failure`（`failed`、`invalid`、`denied`、`timeout`、`interrupted`），流以 `ActionFailed` 结束，或者 `plugins enable|disable` 得到 `Conflict`。和 `git push` 被拒绝时一样，没写成就不算成功。
   - 2：用法错误，什么都没发出去。
   - 69（sysexits 的 `EX_UNAVAILABLE`）：没有 daemon 回答：没有 `daemon.json`、连接被拒绝、token 被拒绝、没有回应、协议版本不同（消息写出两边的版本号），或者请求进行中连接断开。
-  - 70（`EX_SOFTWARE`）：daemon 的回答里或者 cli 自己出了缺陷。这样 1 只表示“daemon 回答了不行”。
+  - 70（`EX_SOFTWARE`）：daemon 的回答里或者 cli 自己出了缺陷，或者写 stdout 出了管道关闭以外的错（比如磁盘满），stderr 写出这个错误。这样 1 只表示“daemon 回答了不行”。
   - 130：Ctrl-C 或 SIGTERM。
-  - 141：stdout 关了，比如 `| head -1`。stderr 什么都不写。
-- **协议版本不同**：`daemon info` 照样打印正在跑的 daemon 的信息和它的版本，退出码 0，stderr 写出这个 `pico-agent` 的版本：升级以后 cli 可能比正在跑的 daemon 新，WSL 上的桌面自己核对版本。其他命令以 69 结束。
+  - 141：stdout 关了（写的时候得到 `EPIPE`），比如 `| head -1`。stderr 什么都不写。
+- **协议版本不同**：`daemon info` 照样打印正在跑的 daemon 的信息和它的版本，退出码 0；stdout 写完以后，stderr 再写出这个 `pico-agent` 的版本。升级以后 cli 可能比正在跑的 daemon 新，WSL 上的桌面自己核对版本。其他命令以 69 结束。
 - **及时退出**：结果打印完或者错误报告完，进程就退出，不管连接在什么状态。
   - 非 0 的退出由 `BunRuntime.runMain` 调用 `process.exit`。退出码 0 时它不调用，进程等事件循环空了才退出，所以 `connect` 断开时用 `terminate()`（第 16 节）。
   - 请求进行中 daemon 被 `kill -9` 或 SIGTERM，cli 马上得到连接错误。daemon 冻住时，RpcClient 的 ping 在冻住后 5 到 10 秒判定连接死了：每 5 秒检查一次，从最后收到的一帧算起超过 5 秒就断开（实测 10 秒）。连接时 daemon 已经冻住，打开连接 10 秒后超时。cli 自己不另设计时器。

@@ -6,6 +6,8 @@ const lifetime = "packages/core/src/subscription-lifetime.test.ts";
 const paused = "stops at shutdown a subscription whose consumer is not pulling";
 const late = "never starts the handler of a subscription that arrives once the core has shut down";
 const pulledOnDemand = "pulls the handler only when the consumer pulls";
+const repulled =
+  "gives the pull after an interrupted pull the item the interrupted pull was waiting for";
 const decoder = "ends with Failed and logs it when the input decoder dies";
 const detached =
   "const owner = yield* Effect.forkDetach(served(stream, services, demands), { startImmediately: true }).pipe(";
@@ -196,7 +198,7 @@ export default [
   {
     id: "shutdown leaves a consumer waiting in a pull waiting",
     file: owners,
-    find: "              if (waiting !== undefined) Deferred.doneUnsafe(waiting, ended);\n",
+    find: "              if (unread !== undefined) Deferred.doneUnsafe(unread, ended);\n",
     replace: "",
     catcher: { test: tests, title: shutdown },
   },
@@ -213,6 +215,20 @@ export default [
     file: owners,
     find: "        ),\n      ),\n  }),\n);",
     replace: "        ),\n      ).pipe(Stream.interruptWhen(Effect.never)),\n  }),\n);",
+    catcher: { test: lifetime, title: pulledOnDemand },
+  },
+  {
+    id: "a pull after an interrupted pull asks the handler for the next item",
+    file: owners,
+    find: "              if (unread === undefined) {\n",
+    replace: "              if (true) {\n",
+    catcher: { test: lifetime, title: repulled },
+  },
+  {
+    id: "a pull reads again the item the pull before it read",
+    file: owners,
+    find: "                unread = undefined;\n",
+    replace: "",
     catcher: { test: lifetime, title: pulledOnDemand },
   },
   {

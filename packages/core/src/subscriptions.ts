@@ -46,7 +46,7 @@ export const subscriptions: Effect.Effect<Subscriptions, never, Scope.Scope> = E
         Channel.fromTransform((_upstream, scope) =>
           Effect.gen(function* () {
             const demands = yield* Queue.unbounded<Reply<A, E>>();
-            let waiting: Reply<A, E> | undefined;
+            let unread: Reply<A, E> | undefined;
             let ended: Pulled<A, E> | undefined;
             const owner = yield* FiberSet.run(owners, served(stream, services, demands)).pipe(
               Effect.tap((fiber) => Scope.addFinalizer(scope, Fiber.interrupt(fiber))),
@@ -54,14 +54,18 @@ export const subscriptions: Effect.Effect<Subscriptions, never, Scope.Scope> = E
             );
             owner.addObserver((exit) => {
               ended = Exit.isSuccess(exit) ? exit.value : Exit.failCause(exit.cause);
-              if (waiting !== undefined) Deferred.doneUnsafe(waiting, ended);
+              if (unread !== undefined) Deferred.doneUnsafe(unread, ended);
             });
             return Effect.suspend(() => {
               if (ended !== undefined) return ended;
-              const reply = Deferred.makeUnsafe<Arr.NonEmptyReadonlyArray<A>, E | Cause.Done>();
-              waiting = reply;
-              Queue.offerUnsafe(demands, reply);
-              return Deferred.await(reply);
+              if (unread === undefined) {
+                unread = Deferred.makeUnsafe<Arr.NonEmptyReadonlyArray<A>, E | Cause.Done>();
+                Queue.offerUnsafe(demands, unread);
+              }
+              return Effect.map(Deferred.await(unread), (chunk) => {
+                unread = undefined;
+                return chunk;
+              });
             });
           }),
         ),

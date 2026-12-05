@@ -21,6 +21,11 @@ const Meter = Plugin.api("test/meter", {
       stream: true,
       output: Schema.Struct({ n: Schema.Int }),
     }),
+    held: Action.query({
+      description: "Readings 1 and 2, where reading 1 waits until the gauge opens.",
+      stream: true,
+      output: Schema.Struct({ n: Schema.Int }),
+    }),
   },
 });
 
@@ -28,12 +33,16 @@ interface Gauge {
   readonly log: Array<string>;
   readonly stopping: Deferred.Deferred<void>;
   readonly release: Deferred.Deferred<void>;
+  readonly holding: Deferred.Deferred<void>;
+  readonly open: Deferred.Deferred<void>;
 }
 
 const gauge = Effect.all({
   log: Effect.sync((): Array<string> => []),
   stopping: Deferred.make<void>(),
   release: Deferred.make<void>(),
+  holding: Deferred.make<void>(),
+  open: Deferred.make<void>(),
 });
 
 const yieldsPerReading = 20;
@@ -45,7 +54,7 @@ const reading = (log: Array<string>) =>
     return { n: log.length };
   });
 
-const meter = ({ log, stopping, release }: Gauge) =>
+const meter = ({ log, stopping, release, holding, open }: Gauge) =>
   Plugin.define(Meter, {
     setup: () =>
       Effect.as(
@@ -61,6 +70,18 @@ const meter = ({ log, stopping, release }: Gauge) =>
                     Effect.andThen(Effect.sync(() => log.push("handler stopped"))),
                   ),
                 ),
+              ),
+          },
+          held: {
+            run: () =>
+              Stream.concat(
+                Stream.fromEffect(
+                  Deferred.succeed(holding, undefined).pipe(
+                    Effect.andThen(Deferred.await(open)),
+                    Effect.as({ n: 1 }),
+                  ),
+                ),
+                Stream.make({ n: 2 }),
               ),
           },
         },
@@ -111,6 +132,22 @@ describe("Core.Client subscribe", () => {
       expect(opened.log).toStrictEqual(["pull 1", "pull 2"]);
     }).pipe(Effect.scoped, Effect.provideService(Scheduler.Scheduler, scheduler));
   });
+
+  it.effect(
+    "gives the pull after an interrupted pull the item the interrupted pull was waiting for",
+    () =>
+      Effect.gen(function* () {
+        const opened = yield* gauge;
+        const client = yield* running(opened);
+        const pull = yield* Stream.toPull(client.subscribe("meter_held", {}));
+        const interrupted = yield* Effect.forkChild(pull);
+        yield* Deferred.await(opened.holding);
+        yield* Fiber.interrupt(interrupted);
+        yield* Deferred.succeed(opened.open, undefined);
+        expect(yield* pull).toStrictEqual([{ n: 1 }]);
+        expect(yield* pull).toStrictEqual([{ n: 2 }]);
+      }).pipe(Effect.scoped),
+  );
 
   it.effect(
     "stops a subscription whose consumer is interrupted while it opens, before the consumer ends",

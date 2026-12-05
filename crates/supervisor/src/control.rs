@@ -51,10 +51,17 @@ impl Responder {
         let _ = self.reply.send(reply);
     }
 
-    pub fn send_and_wait_until_read(self, reply: Reply) {
-        if self.reply.send(reply).is_ok() {
-            let _ = self.client_closed.recv_timeout(DELIVERY_WAIT);
-        }
+    pub fn send_watched(self, reply: Reply) -> Handoff {
+        let _ = self.reply.send(reply);
+        Handoff(self.client_closed)
+    }
+}
+
+pub struct Handoff(mpsc::Receiver<()>);
+
+impl Handoff {
+    pub fn done(&self) -> bool {
+        !matches!(self.0.try_recv(), Err(mpsc::TryRecvError::Empty))
     }
 }
 
@@ -64,7 +71,7 @@ const MAX_CONNECTIONS: usize = 8;
 const REQUEST_DEADLINE: Duration = Duration::from_secs(2);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
-const DELIVERY_WAIT: Duration = Duration::from_secs(1);
+pub const DELIVERY_WAIT: Duration = Duration::from_secs(1);
 const MAX_HEAD: usize = 16 * 1024;
 const MAX_BODY: usize = 64 * 1024;
 

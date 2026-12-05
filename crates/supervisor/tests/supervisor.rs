@@ -365,6 +365,58 @@ fn a_restart_the_daemon_requests_for_itself_reaches_it_before_its_sigterm() {
 }
 
 #[test]
+fn restart_clients_that_hold_their_connections_hold_up_neither_status_nor_shutdown() {
+    let sandbox = Sandbox::new("held-restarts");
+    let mut supervisor = sandbox.spawn("ok", &["--stop-grace-ms", "1000"]);
+    let up = sandbox.wait_state("up", |_| true);
+    let (port, token) = sandbox.control().unwrap();
+    let restart = format!("POST /restart HTTP/1.1\r\nAuthorization: Bearer {token}\r\n\r\n");
+
+    let asked = Instant::now();
+    let held: Vec<TcpStream> = (0..6)
+        .map(|_| {
+            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            stream.write_all(restart.as_bytes()).unwrap();
+            stream
+        })
+        .collect();
+    for mut stream in &held {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 202"), "{answer}");
+        assert!(answer.ends_with(r#"{"launch":2}"#), "{answer}");
+    }
+    let replied = asked.elapsed();
+    assert!(replied < Duration::from_millis(500), "{replied:?}");
+
+    let asked = Instant::now();
+    let stopping = sandbox.status().unwrap();
+    assert!(
+        asked.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert_eq!(
+        (stopping["state"].as_str(), stopping["pid"].as_u64()),
+        (Some("stopping"), Some(pid_of(&up)))
+    );
+
+    let asked = Instant::now();
+    supervisor.signal(libc::SIGTERM);
+    assert_eq!(supervisor.wait_exit(Duration::from_secs(5)).code(), Some(0));
+    assert!(
+        asked.elapsed() < Duration::from_millis(1000),
+        "{:?}",
+        asked.elapsed()
+    );
+    assert!(!alive(pid_of(&up)));
+    drop(held);
+}
+
+#[test]
 fn exit_78_is_not_retried_status_shows_its_stderr_and_a_restart_launches_at_once() {
     let sandbox = Sandbox::new("config");
     let config = sandbox.root.join("pico.toml");

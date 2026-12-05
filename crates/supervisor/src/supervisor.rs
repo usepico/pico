@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::{
     bootlog::BootLog,
-    control::{self, Command, Reply, Responder},
+    control::{self, Command, Handoff, Reply, Responder},
     daemon::{self, CONFIG_EXIT_CODE, Daemon},
     home::Home,
     lock,
@@ -46,13 +46,38 @@ enum Phase {
     },
     Stopping {
         daemon: Daemon,
-        deadline: Instant,
-        killed: bool,
+        stop: Stop,
     },
     Backoff {
         until: Instant,
     },
     Stopped,
+}
+
+enum Stop {
+    AwaitingHandoff { until: Instant, reply: Handoff },
+    Terminated { kill_at: Instant },
+    Killed,
+}
+
+impl Stop {
+    fn advance(&mut self, daemon: &mut Daemon, now: Instant, grace: Duration) {
+        match self {
+            Stop::AwaitingHandoff { until, reply } => {
+                if reply.done() || now >= *until {
+                    daemon.terminate();
+                    *self = Stop::Terminated {
+                        kill_at: now + grace,
+                    };
+                }
+            }
+            Stop::Terminated { kill_at } if now >= *kill_at => {
+                daemon.kill();
+                *self = Stop::Killed;
+            }
+            Stop::Terminated { .. } | Stop::Killed => {}
+        }
+    }
 }
 
 struct Failure {
@@ -129,9 +154,6 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
     while !shutdown::requested() {
         if let Ok(event) = inbox.recv_timeout(TICK) {
             supervisor.dispatch(event);
-            while let Ok(event) = inbox.try_recv() {
-                supervisor.dispatch(event);
-            }
         }
         if !shutdown::requested() {
             supervisor.tick();
@@ -183,18 +205,13 @@ impl Supervisor {
                     self.exited(status, Some(up_for), stderr);
                 }
             }
-            Phase::Stopping {
-                daemon,
-                deadline,
-                killed,
-            } => {
+            Phase::Stopping { daemon, stop } => {
                 if let Some(status) = daemon.exited() {
                     self.last_exit =
                         Some(format!("{} (stopped for a restart)", exit_reason(status)));
                     self.launch_now();
-                } else if !*killed && now >= *deadline {
-                    daemon.kill();
-                    *killed = true;
+                } else {
+                    stop.advance(daemon, now, timing.stop_grace);
                 }
             }
         }
@@ -327,24 +344,28 @@ impl Supervisor {
 
     fn restart(&mut self, responder: Responder) {
         let next = self.launch + 1;
-        responder.send_and_wait_until_read(Reply::accepted(json!({ "launch": next })));
+        let reply = Reply::accepted(json!({ "launch": next }));
         self.failures.reset();
-        let now = Instant::now();
         match std::mem::replace(&mut self.phase, Phase::Stopped) {
             Phase::Starting { daemon, .. } | Phase::Up { daemon, .. } => {
-                daemon.terminate();
                 self.boots.record(
                     "restart",
                     json!({ "launch": next, "stopping": daemon.pid() }),
                 );
                 self.phase = Phase::Stopping {
                     daemon,
-                    deadline: now + self.options.timing.stop_grace,
-                    killed: false,
+                    stop: Stop::AwaitingHandoff {
+                        until: Instant::now() + control::DELIVERY_WAIT,
+                        reply: responder.send_watched(reply),
+                    },
                 };
             }
-            stopping @ Phase::Stopping { .. } => self.phase = stopping,
+            stopping @ Phase::Stopping { .. } => {
+                responder.send(reply);
+                self.phase = stopping;
+            }
             Phase::Backoff { .. } | Phase::Stopped => {
+                responder.send(reply);
                 self.boots.record("restart", json!({ "launch": next }));
                 self.launch_now();
             }

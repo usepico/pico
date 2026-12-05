@@ -335,8 +335,8 @@ export default [
   {
     id: "plugins status --json prints text",
     file: "apps/cli/src/plugins-command.ts",
-    find: "json ? yield* prettyJson(output) : pluginsText(yield* Effect.orDie(decodedList(output)))",
-    replace: "pluginsText(yield* Effect.orDie(decodedList(output)))",
+    find: "    if (json) return yield* print(yield* prettyJson(output));\n",
+    replace: "",
     catcher: { test: plugins, title: status },
   },
   {

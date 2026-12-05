@@ -3,7 +3,6 @@ import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Plugins } from "@pico/host/api";
 import { answered } from "./call-command.ts";
 import { Refused } from "./exit-code.ts";
 import { prettyJson } from "./json-text.ts";
@@ -19,8 +18,9 @@ const pluginArgument = Argument.String("plugin").pipe(
   Argument.withDescription("The plugin's id, such as acme/notes"),
 );
 
-const decodedList = Schema.decodeUnknownEffect(Plugins.actions.list.output);
-const decodedWrite = Schema.decodeUnknownEffect(Plugins.actions.enable.output);
+// Plugin.api derives each action's input JSON Schema as @pico/host/api loads, about 6 ms that call,
+// subscribe and daemon info do not need to pay.
+const hostApi = Effect.promise(() => import("@pico/host/api"));
 
 const conflict = new Refused({
   code: "conflict",
@@ -31,10 +31,13 @@ const statusCommand = Command.make(
   "status",
   { json: jsonFlag },
   Effect.fnUntraced(function* ({ json }) {
+    const { Plugins } = yield* hostApi;
     const output = yield* answered({ action: Plugins.actions.list.name, input: {} });
-    yield* print(
-      json ? yield* prettyJson(output) : pluginsText(yield* Effect.orDie(decodedList(output))),
+    if (json) return yield* print(yield* prettyJson(output));
+    const list = yield* Effect.orDie(
+      Schema.decodeUnknownEffect(Plugins.actions.list.output)(output),
     );
+    yield* print(pluginsText(list));
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(
@@ -47,9 +50,12 @@ const switchCommand = (verb: "enable" | "disable", enabled: boolean) =>
     verb,
     { plugin: pluginArgument, json: jsonFlag },
     Effect.fnUntraced(function* ({ plugin, json }) {
+      const { Plugins } = yield* hostApi;
       const output = yield* answered({ action: Plugins.actions[verb].name, input: { plugin } });
       if (json) yield* print(yield* prettyJson(output));
-      const written = yield* Effect.orDie(decodedWrite(output));
+      const written = yield* Effect.orDie(
+        Schema.decodeUnknownEffect(Plugins.actions[verb].output)(output),
+      );
       if (written._tag === "Conflict") return yield* conflict;
       if (json) return;
       yield* print(

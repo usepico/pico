@@ -36,7 +36,6 @@
           "effect/net",
           "effect/Path",
           "effect/PlatformError",
-          "effect/reactivity",
           "effect/rpc",
           "effect/socket",
           "effect/sql",

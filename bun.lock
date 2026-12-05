@@ -23,7 +23,6 @@
       "name": "@pico/daemon",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@effect/sql-sqlite-bun": "catalog:",
         "@pico/host": "workspace:*",
         "@pico/protocol": "workspace:*",
         "effect": "catalog:",

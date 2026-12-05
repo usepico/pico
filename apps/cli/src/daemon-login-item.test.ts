@@ -53,6 +53,10 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         const daemon = runIn(home, launchd.env);
 
         const started = yield* daemon.run("start");
+        const log = yield* Effect.promise(() =>
+          Bun.file(`${at.real}/state/supervisor/launchd.log`).text().catch(String),
+        );
+        expect(started.code, `${started.stderr}\nlaunchd.log:\n${log}`).toBe(0);
         const file = yield* daemonFileOf(home.home);
         const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\nevery plugin is on\n`;
         expect(started).toStrictEqual({

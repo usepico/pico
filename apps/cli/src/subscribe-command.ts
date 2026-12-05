@@ -1,23 +1,22 @@
+import * as Argument from "effect/cli/Argument";
 import * as Cause from "effect/Cause";
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import {
-  actionArgument,
-  inputArgument,
-  parsedInput,
-  sessionFlag,
-  sessionOf,
-} from "./call-command.ts";
+import { inputArgument, parsedInput, sessionFlag, sessionOf } from "./call-command.ts";
 import { daemonClient, lostConnection } from "./daemon-connection.ts";
 import { Refused } from "./exit-code.ts";
 import { compactJson } from "./json-text.ts";
 import { printLines } from "./stdout.ts";
 import { stdoutGone } from "./stdout-gone.ts";
 
+const streamArgument = Argument.String("action").pipe(
+  Argument.withDescription("The stream query's name, such as plugins_watch"),
+);
+
 export const subscribeCommand = Command.make(
   "subscribe",
-  { action: actionArgument, input: inputArgument, session: sessionFlag },
+  { action: streamArgument, input: inputArgument, session: sessionFlag },
   Effect.fnUntraced(function* ({ action, input, session }) {
     const payload = { action, input: yield* parsedInput(input), ...sessionOf(session) };
     const client = yield* daemonClient;

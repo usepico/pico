@@ -12,7 +12,7 @@ import { print } from "./stdout.ts";
 type CallPayload = typeof Call.payloadSchema.Type;
 type SessionId = NonNullable<CallPayload["session"]>;
 
-export const actionArgument = Argument.String("action").pipe(
+const actionArgument = Argument.String("action").pipe(
   Argument.withDescription("The action's name, such as plugins_list"),
 );
 

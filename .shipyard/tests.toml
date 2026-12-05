@@ -44,6 +44,16 @@ daemon = [
   "packages/protocol/src/**",
   "bun.lock",
 ]
+# runs apps/cli as a process against apps/daemon, with the packages the daemon loads
+cli = [
+  "apps/cli/**",
+  "apps/daemon/src/**",
+  "packages/core/src/**",
+  "packages/host/src/**",
+  "packages/plugin-api/src/**",
+  "packages/protocol/src/**",
+  "bun.lock",
+]
 
 [tests]
 "*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate --changed {base}"]
@@ -52,6 +62,9 @@ oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutate-cli = ["test:all scripts/mutate-cli.test.ts"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
+cli = [
+  "test:all apps/cli/src/call.test.ts apps/cli/src/daemon-info.test.ts apps/cli/src/daemon-loss.test.ts apps/cli/src/not-running.test.ts apps/cli/src/plugins.test.ts apps/cli/src/smoke.test.ts apps/cli/src/subscribe.test.ts",
+]
 daemon = [
   "test:all apps/daemon/src/daemon.test.ts apps/daemon/src/exit-code.test.ts apps/daemon/src/home-dir.test.ts apps/daemon/src/liveness.test.ts apps/daemon/src/shutdown.test.ts",
 ]

@@ -169,22 +169,8 @@ export default [
   {
     id: "the daemon ignores --home",
     file: "apps/daemon/src/home-dir.ts",
-    find: "  if (Option.isSome(given)) return path.resolve(given.value);\n",
-    replace: "",
-    catcher: { test: homes, title: "is --home, else PICO_HOME, else ~/.pico-next" },
-  },
-  {
-    id: "the daemon ignores PICO_HOME",
-    file: "apps/daemon/src/home-dir.ts",
-    find: "  if (Option.isSome(env)) return path.resolve(env.value);\n",
-    replace: "",
-    catcher: { test: homes, title: "is --home, else PICO_HOME, else ~/.pico-next" },
-  },
-  {
-    id: "the default home is the old pico's",
-    file: "apps/daemon/src/home-dir.ts",
-    find: '".pico-next"',
-    replace: '".pico"',
+    find: "resolveHome(yield* homeArgument(yield* (yield* Stdio.Stdio).args))",
+    replace: "resolveHome(yield* homeArgument([]))",
     catcher: { test: homes, title: "is --home, else PICO_HOME, else ~/.pico-next" },
   },
   {

@@ -21,6 +21,7 @@
   },
   "type": "module",
   "scripts": {
+    "cli": "bun --no-install apps/cli/src/main.ts",
     "daemon": "bun --no-install apps/daemon/src/main.ts",
     "exports": "bun scripts/export-lists.ts",
     "fmt": "oxfmt",

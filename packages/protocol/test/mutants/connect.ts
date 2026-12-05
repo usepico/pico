@@ -29,11 +29,23 @@ export default [
   {
     id: "a refused connection leaves connect waiting for a reconnect",
     file: "packages/protocol/src/connect.ts",
-    find: "      .pipe(Effect.mapError((error) => new NotRunning({ message: error.message })));",
-    replace: "      .pipe(Effect.retry({ while: () => true }), Effect.orDie);",
+    find: "      .pipe(\n        Effect.catch((error) =>\n",
+    replace:
+      "      .pipe(\n        Effect.retry({ while: () => true }),\n        Effect.catch((error) =>\n",
     catcher: {
       test: connectTest,
       title: "fails with NotRunning when the daemon refuses the token",
+    },
+  },
+  {
+    id: "connect calls a daemon answer it cannot decode not running",
+    file: "packages/protocol/src/connect.ts",
+    find: '          error.reason._tag === "RpcClientDefect"\n',
+    replace: "          false\n",
+    catcher: {
+      test: "apps/cli/src/not-running.test.ts",
+      title:
+        "exits 70, not 69 with not running, when the daemon's answer to Initialize does not decode",
     },
   },
   {
@@ -63,5 +75,37 @@ export default [
     find: '  "NotRunning",\n',
     replace: '  "Unreachable",\n',
     catcher: { test: fileTest, title: reads },
+  },
+  {
+    id: "connect waits for a frozen daemon's close frame",
+    file: "packages/protocol/src/connect.ts",
+    find: "(socket) => Effect.sync(() => socket.terminate()),",
+    replace: "(socket) => Effect.sync(() => socket.close(1000)),",
+    catcher: {
+      test: "apps/cli/src/daemon-loss.test.ts",
+      title:
+        "exits 0 as soon as its output is printed, also when the daemon froze after it answered",
+    },
+  },
+  {
+    id: "connect reconnects after the daemon drops the connection",
+    file: "packages/protocol/src/connect.ts",
+    find: "RpcClient.layerProtocolSocket({ retryPolicy: Schedule.recurs(0) })",
+    replace: "RpcClient.layerProtocolSocket()",
+    catcher: {
+      test: "apps/cli/src/daemon-loss.test.ts",
+      title: "opens one connection and never another",
+    },
+  },
+  {
+    id: "connect waits for the daemon to answer its close frame",
+    file: "packages/protocol/src/connect.ts",
+    find: "(socket) => Effect.sync(() => socket.terminate()),",
+    replace:
+      '(socket) => Effect.callback<void>((resume) => { socket.addEventListener("close", () => resume(Effect.void)); socket.close(1000); }),',
+    catcher: {
+      test: "apps/cli/src/subscribe.test.ts",
+      title: "on Ctrl-C exits 130 within 2 s also when the daemon is frozen",
+    },
   },
 ];

@@ -81,7 +81,7 @@ describe("plugins_enable and plugins_disable", () => {
         const host = yield* hosted(home);
         const unloaded = PluginId.make("test/switch");
         expect(yield* host.call(failure(enable(unloaded)))).toBe(
-          "test/switch did not load from the daemon's builtins, so the host cannot check its settings",
+          "the host cannot check the settings of test/switch: it did not load from the daemon's builtins",
         );
         expect((yield* host.call(disable(unloaded)))._tag).toBe("Written");
         for (const id of ["pico/config", "pico/plugins"]) {

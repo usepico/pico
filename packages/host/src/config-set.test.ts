@@ -239,7 +239,7 @@ every = 1
           );
         expect(yield* set("test/broken")).toBe("no plugin the host found has the id test/broken");
         expect(yield* set("test/switch")).toBe(
-          "test/switch did not load from the daemon's builtins, so the host cannot check its settings",
+          "the host cannot check the settings of test/switch: it did not load from the daemon's builtins",
         );
         expect(yield* set("pico/config")).toBe(
           "pico/config is part of the host: it is always on and takes no settings",

@@ -49,7 +49,7 @@ describe("Host.layer", () => {
             dir: misfit("leaky"),
             id: "test/leaky",
             status: broken(
-              "its action leaky_gauge streams, so it must be a query with expose never, not a query with expose eager; its action leaky_alarms streams, so it must be a query with expose never, not a command with expose never",
+              "its streaming action leaky_gauge must be a query with expose never, but it is a query with expose eager; its streaming action leaky_alarms must be a query with expose never, but it is a command with expose never",
             ),
           },
           {

@@ -200,7 +200,7 @@ describe("config_set", () => {
         failure(Actions.call(Plugins.actions.disable, { plugin: fine })),
       );
       expect(message).toBe(
-        `${home}/user/pico.toml links to ${missing}, which does not exist, so the host left the link as it was`,
+        `${home}/user/pico.toml: the host left the link as it was, because it links to ${missing}, which does not exist`,
       );
       expect(yield* kindAt(`${home}/user/pico.toml`)).toBe("SymbolicLink");
       expect(yield* namesIn(`${home}/user`)).toStrictEqual(["pico.toml", "plugins"]);

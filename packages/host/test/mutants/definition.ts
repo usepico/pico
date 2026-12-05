@@ -113,4 +113,12 @@ export default [
     replace: "",
     catcher: { test: misfits, title: unusable },
   },
+  {
+    id: "a misshapen stream says why before the rule it breaks",
+    file: "packages/host/src/definition.ts",
+    find: "`its streaming action ${name} must be a query with expose never, but it is a ${kind} with expose ${expose}`",
+    replace:
+      "`its action ${name} streams, so it must be a query with expose never, not a ${kind} with expose ${expose}`",
+    catcher: { test: misfits, title: unusable },
+  },
 ];

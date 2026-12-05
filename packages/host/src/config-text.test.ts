@@ -346,7 +346,7 @@ prompt = "short"
       yield* writeBytesAt(file, latin1);
       const host = yield* hosted(home);
       expect(yield* host.call(failure(set(fine, { limit: 4 })))).toBe(
-        `${file} is not UTF-8, so the host left it as it was`,
+        `${file}: the host left it as it was, because it is not UTF-8`,
       );
       expect([...(yield* bytesAt(file))]).toStrictEqual([...latin1]);
     }),

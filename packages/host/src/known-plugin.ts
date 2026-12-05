@@ -66,7 +66,7 @@ export const checkable = (
       ? Effect.succeed(plugin.definition)
       : Effect.fail(
           ActionFailed.failed(
-            `${id} did not load from ${placeOf(plugin.source)}, so the host cannot check its settings`,
+            `the host cannot check the settings of ${id}: it did not load from ${placeOf(plugin.source)}`,
           ),
         ),
   );

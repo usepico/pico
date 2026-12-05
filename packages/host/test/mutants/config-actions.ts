@@ -552,4 +552,27 @@ export default [
     replace: 'Schema.Finite.pipe(Schema.brand("Revision"))',
     catcher: { test: set, title: stale },
   },
+  {
+    id: "a write through a dangling pico.toml link says why before what the host left",
+    file: "packages/host/src/config-file.ts",
+    find: "`${file}: the host left the link as it was, because it links to ${link}, which does not exist`",
+    replace:
+      "`${file} links to ${link}, which does not exist, so the host left the link as it was`",
+    catcher: { test: written, title: dangling },
+  },
+  {
+    id: "a write to a pico.toml that is not UTF-8 says why before what the host left",
+    file: "packages/host/src/config-file.ts",
+    find: "`${file}: the host left it as it was, because it is not UTF-8`",
+    replace: "`${file} is not UTF-8, so the host left it as it was`",
+    catcher: { test: text, title: latin },
+  },
+  {
+    id: "a write for a plugin that did not load says why before what the host cannot check",
+    file: "packages/host/src/known-plugin.ts",
+    find: "`the host cannot check the settings of ${id}: it did not load from ${placeOf(plugin.source)}`",
+    replace:
+      "`${id} did not load from ${placeOf(plugin.source)}, so the host cannot check its settings`",
+    catcher: { test: set, title: refused },
+  },
 ];

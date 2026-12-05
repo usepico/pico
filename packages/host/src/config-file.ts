@@ -121,7 +121,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
             now.text !== before.text ||
             resolved !== target;
           if (changed) return yield* Effect.as(removed, now);
-          yield* Effect.ensuring(fs.rename(temporary, target), wrote);
+          yield* fs.rename(temporary, target).pipe(Effect.uninterruptible, Effect.ensuring(wrote));
           return undefined;
         }).pipe(Effect.onError(() => removed));
       }).pipe(Effect.mapError((error) => (error instanceof ActionFailed ? error : failed(error))));

@@ -1,13 +1,16 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
+import * as Scheduler from "effect/Scheduler";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Actions, PluginId } from "@pico/plugin-api";
 import * as Host from "@pico/host";
 import { homeWith } from "../test/boot.ts";
+import { drainable } from "../test/drain.ts";
 import { interloper, writeAt } from "../test/files.ts";
 import { liveObjects } from "../test/heap.ts";
 import { hosted, probe } from "../test/hosted.ts";
@@ -63,9 +66,10 @@ describe("plugins_watch", () => {
   );
 
   it.effect(
-    "gives the new output after a plugins_disable write whose caller is interrupted once pico.toml is replaced",
-    () =>
-      Effect.gen(function* () {
+    "gives the new output after a plugins_disable write whose caller is interrupted while pico.toml is being replaced",
+    () => {
+      const { scheduler, drained } = drainable();
+      return Effect.gen(function* () {
         const other = interloper();
         const home = yield* homeWith({ toml, user: { probe } });
         const host = yield* hosted(home, { fileSystem: other.layer });
@@ -77,15 +81,18 @@ describe("plugins_watch", () => {
         );
         expect(yield* Queue.take(items)).toMatchObject({ restartPending: false });
 
-        const replaced = yield* Deferred.make<void>();
-        yield* other.afterNextRename(() =>
-          Effect.andThen(Deferred.succeed(replaced, undefined), Effect.never),
+        const renaming = yield* Deferred.make<void>();
+        const land = yield* Deferred.make<void>();
+        yield* other.landNextRenameAfter(
+          Effect.andThen(Deferred.succeed(renaming, undefined), Deferred.await(land)),
         );
         const disabling = yield* Effect.forkChild(
           host.client.call("plugins_disable", { plugin: quiet }),
         );
-        yield* Deferred.await(replaced);
-        yield* Fiber.interrupt(disabling);
+        yield* Deferred.await(renaming);
+        yield* Effect.sync(() => disabling.interruptUnsafe());
+        yield* drained;
+        yield* Deferred.succeed(land, undefined);
         const disabled = yield* Queue.take(items);
         expect(disabled).toMatchObject({ restartPending: true });
         expect(disabled).toStrictEqual(
@@ -93,7 +100,9 @@ describe("plugins_watch", () => {
             outcome._tag === "Success" ? outcome.output : outcome,
           ),
         );
-      }),
+        expect(Exit.hasInterrupts(yield* Fiber.await(disabling))).toBe(true);
+      }).pipe(Effect.provideService(Scheduler.Scheduler, scheduler));
+    },
   );
 
   it.effect("keeps pushing to a subscriber while another subscriber stops pulling", () =>

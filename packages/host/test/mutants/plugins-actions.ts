@@ -16,6 +16,8 @@ const failsBoot =
 const plugins = "packages/host/src/plugins-plugin.ts";
 const watch = "packages/host/src/plugins-watch.test.ts";
 const watched = "gives the plugins_list output first, then the new output after each";
+const interruptedWrite =
+  "gives the new output after a plugins_disable write whose caller is interrupted while pico.toml is being replaced";
 const report = "packages/host/src/boot-report.ts";
 
 export default [
@@ -192,19 +194,24 @@ export default [
   {
     id: "plugins_watch never pushes after its first item",
     file: "packages/host/src/config-file.ts",
-    find: "yield* Effect.ensuring(fs.rename(temporary, target), wrote);",
-    replace: "yield* fs.rename(temporary, target);",
+    find: "yield* fs.rename(temporary, target).pipe(Effect.uninterruptible, Effect.ensuring(wrote));",
+    replace: "yield* fs.rename(temporary, target).pipe(Effect.uninterruptible);",
     catcher: { test: watch, title: watched },
   },
   {
-    id: "plugins_watch misses a write whose caller is interrupted once pico.toml is replaced",
+    id: "plugins_watch misses a write whose caller is interrupted while pico.toml is being replaced",
     file: "packages/host/src/config-file.ts",
-    find: "yield* Effect.ensuring(fs.rename(temporary, target), wrote);",
-    replace: "yield* fs.rename(temporary, target);\n          yield* wrote;",
-    catcher: {
-      test: watch,
-      title: "gives the new output after a plugins_disable write whose caller is interrupted",
-    },
+    find: "yield* fs.rename(temporary, target).pipe(Effect.uninterruptible, Effect.ensuring(wrote));",
+    replace:
+      "yield* fs.rename(temporary, target).pipe(Effect.uninterruptible);\n          yield* wrote;",
+    catcher: { test: watch, title: interruptedWrite },
+  },
+  {
+    id: "plugins_watch rereads pico.toml before the rename of a write whose caller is interrupted lands",
+    file: "packages/host/src/config-file.ts",
+    find: ".pipe(Effect.uninterruptible, Effect.ensuring(wrote));",
+    replace: ".pipe(Effect.ensuring(wrote));",
+    catcher: { test: watch, title: interruptedWrite },
   },
   {
     id: "plugins_watch holds every write for a subscriber that stops pulling",

@@ -16,6 +16,8 @@ const unanswered =
 const released = "reads only the status of the plain request's answer and closes the request";
 const closed =
   "fails with NotRunning naming only the close code, not the reason the other side gave";
+const silent =
+  "fails with NotRunning, NoAnswer, when the websocket opens and the other side sends nothing";
 const proxied = "goes straight to daemon.json's port, never through the proxy";
 
 export default [
@@ -43,9 +45,9 @@ export default [
   {
     id: "a refused connection leaves connect waiting for a reconnect",
     file: "packages/protocol/src/connect.ts",
-    find: "      .pipe(Effect.catch((error) => unreachable(daemon, error)));",
+    find: "      .pipe(\n        Effect.catch((error) =>",
     replace:
-      "      .pipe(Effect.retry({ while: () => true }), Effect.catch((error) => unreachable(daemon, error)));",
+      "      .pipe(\n        Effect.retry({ while: () => true }),\n        Effect.catch((error) =>",
     catcher: { test: connectTest, title: refused },
   },
   {
@@ -101,8 +103,8 @@ export default [
   {
     id: "connect reconnects after the daemon drops the connection",
     file: "packages/protocol/src/connect.ts",
-    find: "RpcClient.layerProtocolSocket({ retryPolicy: Schedule.recurs(0) })",
-    replace: "RpcClient.layerProtocolSocket()",
+    find: "        retryPolicy: Schedule.recurs(0),\n",
+    replace: "",
     catcher: {
       test: "apps/cli/src/daemon-loss.test.ts",
       title: "opens one connection and never another",
@@ -270,5 +272,12 @@ export default [
     find: '{ redirect: "manual", proxy: false }',
     replace: '{ redirect: "manual" }',
     catcher: { test: causes, title: proxied },
+  },
+  {
+    id: "a websocket that opens and then stays silent reads as another failure",
+    file: "packages/protocol/src/connect.ts",
+    find: "  if (pingTimedOut) return Effect.fail(new NotRunning({ reason: noAnswer(daemon) }));\n",
+    replace: "",
+    catcher: { test: connectTest, title: silent },
   },
 ];

@@ -5,7 +5,12 @@ import * as Fiber from "effect/Fiber";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { connect, NotRunning, ProtocolMismatch } from "@pico/protocol";
-import { daemonDouble, tokenEcho, unfinishedRefusal } from "../test/daemon-double.ts";
+import {
+  daemonDouble,
+  silentAfterUpgrade,
+  tokenEcho,
+  unfinishedRefusal,
+} from "../test/daemon-double.ts";
 
 const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
 
@@ -159,6 +164,25 @@ describe("connect", () => {
         expect(error.message).toBe(
           `port ${daemon.port} took the connection but sent no answer within 10s, so the daemon may be frozen`,
         );
+      }),
+  );
+
+  it.effect(
+    "fails with NotRunning, NoAnswer, when the websocket opens and the other side sends nothing until the RPC ping times out",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* silentAfterUpgrade;
+        const failing = yield* Effect.forkChild(notRunning({ port: server.port, token }));
+        yield* server.opened;
+        yield* TestClock.adjust("5 seconds");
+        yield* server.pinged;
+        yield* TestClock.adjust("5 seconds");
+        const error = yield* Fiber.join(failing);
+        expect(error.reason).toStrictEqual({
+          _tag: "NoAnswer",
+          port: server.port,
+          after: Duration.seconds(10),
+        });
       }),
   );
 

@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as RpcClient from "effect/rpc/RpcClient";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -92,7 +93,12 @@ const unopened = (daemon: Daemon): Effect.Effect<NotRunningReason> =>
 const other = (daemon: Daemon, detail: string) =>
   Effect.fail(new NotRunning({ reason: { _tag: "Other", port: daemon.port, detail } }));
 
-const unreachable = (daemon: Daemon, error: RpcClientError.RpcClientError) => {
+const unreachable = (
+  daemon: Daemon,
+  error: RpcClientError.RpcClientError,
+  pingTimedOut: boolean,
+) => {
+  if (pingTimedOut) return Effect.fail(new NotRunning({ reason: noAnswer(daemon) }));
   switch (error.reason._tag) {
     case "RpcClientDefect":
       return Effect.die(error);
@@ -117,16 +123,21 @@ const unreachable = (daemon: Daemon, error: RpcClientError.RpcClientError) => {
 const opened = (daemon: Daemon) =>
   Effect.gen(function* () {
     const url = `${daemonUrl(daemon.port)}${tokenQuery(daemon)}`;
+    const pingTimedOut = yield* Ref.make(false);
     const protocol = yield* Layer.build(
-      RpcClient.layerProtocolSocket({ retryPolicy: Schedule.recurs(0) }).pipe(
-        Layer.provide(webSocket(url)),
-        Layer.provide(RpcSerialization.layerNdjson),
-      ),
+      RpcClient.layerProtocolSocket({
+        retryPolicy: Schedule.recurs(0),
+        onPingTimeout: Ref.set(pingTimedOut, true),
+      }).pipe(Layer.provide(webSocket(url)), Layer.provide(RpcSerialization.layerNdjson)),
     );
     const client = yield* Effect.provideContext(RpcClient.make(PicoRpcs), protocol);
     const answer = yield* client
       .Initialize({ protocolVersion })
-      .pipe(Effect.catch((error) => unreachable(daemon, error)));
+      .pipe(
+        Effect.catch((error) =>
+          Effect.flatMap(Ref.get(pingTimedOut), (silent) => unreachable(daemon, error, silent)),
+        ),
+      );
     if (answer.protocolVersion !== protocolVersion)
       return yield* new ProtocolMismatch({
         daemon: answer.protocolVersion,

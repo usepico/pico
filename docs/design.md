@@ -1129,7 +1129,7 @@ sequenceDiagram
       - 连接被拒（`ECONNREFUSED`）是 `NothingListens`：端口上没有进程，daemon 没在运行，`daemon.json` 是死掉的 daemon 留下的。
       - 回答 401 是 `TokenRefused`：端口现在属于别的进程，这个 home 的 daemon 没在运行。一个 home 只有一个 daemon（home 锁），daemon 开始监听后会重写 `daemon.json`（第 15 节），所以拒绝这个 token 的不是这个 home 的 daemon。手改了 `daemon.json` 里的 token 时这个推断不成立，所以消息先说看到的：端口上的进程拒绝了这个 home 的 `daemon.json` 里的 token。
       - 别的状态码或者别的错误是 `Other`，`detail` 写出状态码或者错误的种类。这个请求不跟重定向，3xx 也是 `Other`：跟了的话，token 会被送到 `Location` 指的地方，那边的 401 也会被当成这个端口拒绝了 token。
-    - `NoAnswer`：端口收下了连接，10 秒内没有回答（打开超时，或者上面那个请求超时），比如 daemon 被 SIGSTOP 冻住了。`connect` 的参数带了 pid 时（cli 传 `daemon.json` 里的），消息写出它。打开超时不再发 HTTP 请求。
+    - `NoAnswer`：端口收下了连接，10 秒内没有回答（打开超时，上面那个请求超时，或者 websocket 打开以后一帧都没收到、RpcClient 的 ping 在打开后 10 秒超时），比如 daemon 被 SIGSTOP 冻住了。`connect` 的参数带了 pid 时（cli 传 `daemon.json` 里的），消息写出它。打开超时不再发 HTTP 请求。
     - `Other`：其他情况，比如连接打开以后 `Initialize` 之前连接断了，`detail` 写出关闭码或者错误的种类。连接打开以后不再发上面那个 HTTP 请求。
   - **断开**：`connect` 的 scope 关闭时，客户端用 Bun 的 `terminate()` 直接断开 TCP 连接，不等 daemon 回关闭帧。冻住（SIGSTOP）的 daemon 不回关闭帧，`close()` 会让连接停在关闭中大约 33 秒，进程也一直退不出去（实测，Bun 1.4.5）。
   - **空闲超时**：一个连接 120 秒收不到客户端的任何数据，daemon 就断开它（Bun websocket 的 `idleTimeout`），断开会中断这个连接上的调用和订阅。超时之前 Bun 先 ping 客户端，活着的客户端不用应用代码就会回 pong，所以只有冻住的客户端会被断开；effect 的 RpcClient 另外每 5 秒发一次 RPC 的 `Ping`。订阅自己没有超时：活着但不拉的客户端是背压，不是死连接。
@@ -1237,7 +1237,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 - **协议版本不同**：`daemon info` 照样打印正在跑的 daemon 的信息和它的版本，退出码 0；stdout 写完以后，stderr 再写出这个 `pico-agent` 的版本。升级以后 cli 可能比正在跑的 daemon 新，WSL 上的桌面自己核对版本。其他命令以 69 结束。
 - **及时退出**：结果打印完或者错误报告完，进程就退出，不管连接在什么状态。
   - 非 0 的退出由 `BunRuntime.runMain` 调用 `process.exit`。退出码 0 时它不调用，进程等事件循环空了才退出，所以 `connect` 断开时用 `terminate()`（第 16 节）。
-  - 请求进行中 daemon 被 `kill -9` 或 SIGTERM，cli 马上得到连接错误。daemon 冻住时，RpcClient 的 ping 在冻住后 5 到 10 秒判定连接死了：每 5 秒检查一次，从最后收到的一帧算起超过 5 秒就断开（实测 10 秒）。连接时 daemon 已经冻住，打开连接 10 秒后超时，以 69 结束，消息说 daemon 可能冻住了，并写出 `daemon.json` 里的 pid。cli 自己不另设计时器。
+  - 请求进行中 daemon 被 `kill -9` 或 SIGTERM，cli 马上得到连接错误。daemon 冻住时，RpcClient 的 ping 在冻住后 5 到 10 秒判定连接死了：每 5 秒检查一次，从最后收到的一帧算起超过 5 秒就断开（实测 10 秒）。连接时 daemon 已经冻住，打开连接 10 秒后超时，以 69 结束，消息说 daemon 可能冻住了，并写出 `daemon.json` 里的 pid。连接打开以后、回答 `Initialize` 之前冻住的，ping 在打开后 10 秒判定连接死了，结果相同。cli 自己不另设计时器。
   - Ctrl-C 和 SIGTERM 让 `runMain` 中断主 fiber，effect/rpc 发出 `Interrupt`，daemon 中断 handler 并跑它的 finalizer。effect/rpc 发 `Interrupt` 最多等 1 秒，所以冻住的 daemon 拖不住退出；实测 daemon 冻住时 Ctrl-C 后 30 毫秒退出。
   - stdout 的读端走了：`call` 只写一次，写的时候得到 `EPIPE`。`subscribe` 开着时，在 macOS 和 Linux 上每 100 毫秒对 fd 1 做一次不等待的 `poll(2)`，和 coreutils 的 `tail -f`、`tee -p` 一样，通过 `bun:ffi` 调 libc（[apps/cli/src/stdout-gone.ts](../apps/cli/src/stdout-gone.ts) 的 `stdoutGone`）。看到 `POLLERR`（Linux）或 `POLLHUP`（macOS）就中断订阅，daemon 跑 handler 的 finalizer，cli 以 141 退出，所以一直没有新项的流在 `| head -1` 后面也会在 100 毫秒左右结束。`POLLNVAL` 不算，因为 macOS 对 `/dev/null` 也报它。其他平台、加载不了 libc 时，或者 stdout 是 macOS 上用 `mkfifo` 建的命名管道（poll 看不出读端走了），cli 要到下一次写才知道，一直没有新项的流会一直等。stdout 是 socket、读端只关掉读的方向（`shutdown(SHUT_RD)`）时也一样：它和一直开着却从不读的读端分不出来，macOS 上和 TCP 上 poll 什么都不报，写也照样成功（实测；Linux 的 unix socket 上零字节的写会得到 `EPIPE`，cli 不做这种写），所以一直没有新项的 `subscribe` 要到下一次写才结束。整个关掉的 socket 查得到，poll 报 `POLLHUP`。
 

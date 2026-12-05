@@ -119,3 +119,34 @@ export const unfinishedRefusal = Effect.gen(function* () {
   );
   return { port: Number(server.url.port), released: Deferred.await(released) };
 });
+
+// A server that opens any websocket and then sends nothing. opened completes when it opens one,
+// pinged when the client's first RPC ping arrives on it.
+export const silentAfterUpgrade = Effect.gen(function* () {
+  const opened = yield* Deferred.make<void>();
+  const pinged = yield* Deferred.make<void>();
+  const server = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request, server) =>
+          server.upgrade(request) ? undefined : new Response(null, { status: 400 }),
+        websocket: {
+          open: () => {
+            Deferred.doneUnsafe(opened, Effect.void);
+          },
+          message: (_socket, message) => {
+            if (String(message).includes('"Ping"')) Deferred.doneUnsafe(pinged, Effect.void);
+          },
+        },
+      }),
+    ),
+    (server) => Effect.promise(() => server.stop(true)),
+  );
+  return {
+    port: Number(server.url.port),
+    opened: Deferred.await(opened),
+    pinged: Deferred.await(pinged),
+  };
+});

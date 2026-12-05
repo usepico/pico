@@ -159,6 +159,7 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
             supervisor.tick();
         }
     }
+    drop(inbox);
     let stopped = supervisor.stop_for_shutdown();
     control.remove_file();
     supervisor
@@ -372,10 +373,26 @@ impl Supervisor {
     }
 
     fn stop_for_shutdown(&mut self) -> String {
+        let now = Instant::now();
+        let grace = self.options.timing.stop_grace;
         match std::mem::replace(&mut self.phase, Phase::Stopped) {
+            Phase::Stopping {
+                daemon,
+                stop: Stop::Terminated { kill_at },
+            } => daemon.stop_by(kill_at),
+            Phase::Stopping {
+                daemon,
+                stop: Stop::Killed,
+            } => daemon.stop_by(now),
             Phase::Starting { daemon, .. }
             | Phase::Up { daemon, .. }
-            | Phase::Stopping { daemon, .. } => daemon.stop(self.options.timing.stop_grace),
+            | Phase::Stopping {
+                daemon,
+                stop: Stop::AwaitingHandoff { .. },
+            } => {
+                daemon.terminate();
+                daemon.stop_by(now + grace)
+            }
             Phase::Backoff { .. } | Phase::Stopped => "no daemon ran".into(),
         }
     }

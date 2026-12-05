@@ -543,6 +543,67 @@ fn sigterm_or_sigint_stops_the_daemon_within_the_stop_grace_and_the_supervisor_e
 }
 
 #[test]
+fn a_shutdown_during_a_restart_keeps_the_restart_s_kill_deadline_and_answers_503_while_it_stops() {
+    let sandbox = Sandbox::new("shutdown-restarting");
+    let mut supervisor = sandbox.spawn("ignore-term", &["--stop-grace-ms", "2000"]);
+    let up = sandbox.wait_state("up", |_| true);
+    let asked = Instant::now();
+    assert_eq!(sandbox.restart(), 2);
+    std::thread::sleep(Duration::from_millis(1000));
+
+    supervisor.signal(libc::SIGTERM);
+    let signalled = Instant::now();
+    let (_, body) = wait_for(
+        "a 503 from the stopping supervisor",
+        Duration::from_millis(500),
+        || {
+            sandbox
+                .request("GET", "/status")
+                .filter(|(status, _)| *status == 503)
+        },
+    );
+    assert!(
+        signalled.elapsed() < Duration::from_millis(500),
+        "{:?}",
+        signalled.elapsed()
+    );
+    assert_eq!(body["error"], "the supervisor is stopping");
+    assert_eq!(supervisor.wait_exit(Duration::from_secs(5)).code(), Some(0));
+    assert!(
+        asked.elapsed() < Duration::from_millis(2600),
+        "the stop grace started over at the shutdown: {:?}",
+        asked.elapsed()
+    );
+    assert!(!alive(pid_of(&up)));
+    let stop = sandbox.events("supervisor-stop");
+    assert!(
+        stop[0]["daemon"]
+            .as_str()
+            .unwrap()
+            .starts_with("killed after the stop grace"),
+        "{stop:?}"
+    );
+    assert_eq!(sandbox.events("launch").len(), 1);
+}
+
+#[test]
+fn help_prints_the_usage_and_exits_0_before_or_after_run() {
+    for args in [
+        &["--help"][..],
+        &["run", "--help"],
+        &["run", "--home", "/nowhere", "-h"],
+    ] {
+        let output = Command::new(SUPERVISOR).args(args).output().unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(output.status.code(), Some(0), "{args:?}: {stdout}");
+        assert!(
+            stdout.starts_with("usage: pico-supervisor run --home DIR"),
+            "{args:?}: {stdout}"
+        );
+    }
+}
+
+#[test]
 fn a_second_supervisor_on_one_home_is_refused_and_leaves_the_first_alone() {
     let sandbox = Sandbox::new("single");
     let _first = sandbox.spawn("ok", &[]);

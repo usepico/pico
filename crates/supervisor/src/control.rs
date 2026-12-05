@@ -278,9 +278,15 @@ fn route(request: &Request, token: &str, deliver: &Deliver) -> (Reply, Option<mp
             client_closed,
         },
     );
-    let reply = replied
-        .recv_timeout(REPLY_TIMEOUT)
-        .unwrap_or_else(|_| Reply::error(503, "the supervisor did not answer in time"));
+    let reply = match replied.recv_timeout(REPLY_TIMEOUT) {
+        Ok(reply) => reply,
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            Reply::error(503, "the supervisor is stopping")
+        }
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            Reply::error(503, "the supervisor did not answer in time")
+        }
+    };
     (reply, Some(closed))
 }
 

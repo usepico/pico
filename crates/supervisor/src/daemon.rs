@@ -102,13 +102,12 @@ impl Daemon {
             .unwrap_or_default()
     }
 
-    pub fn stop(mut self, grace: Duration) -> String {
-        self.terminate();
-        let deadline = Instant::now() + grace;
-        while Instant::now() < deadline {
+    pub fn stop_by(mut self, kill_at: Instant) -> String {
+        loop {
             match self.child.try_wait() {
                 Ok(Some(status)) => return describe(&status),
-                Ok(None) => std::thread::sleep(POLL),
+                Ok(None) if Instant::now() < kill_at => std::thread::sleep(POLL),
+                Ok(None) => break,
                 Err(error) => return error.to_string(),
             }
         }

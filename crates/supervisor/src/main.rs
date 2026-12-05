@@ -34,6 +34,11 @@ Timing flags take milliseconds:
 Exit codes: 0 stopped by SIGTERM or SIGINT; 1 another supervisor runs on the home, or the
 supervisor could not start; 2 usage error.";
 
+enum Parsed {
+    Run(Options),
+    Help,
+}
+
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
     let command = args
@@ -41,16 +46,19 @@ fn main() -> ExitCode {
         .map(|command| command.to_string_lossy().into_owned());
     match command.as_deref() {
         Some("run") => match parse_run(args.collect()) {
-            Ok(options) => supervisor::run(options),
+            Ok(Parsed::Run(options)) => supervisor::run(options),
+            Ok(Parsed::Help) => help(),
             Err(error) => usage_error(&error),
         },
-        Some("--help" | "-h") => {
-            println!("{USAGE}");
-            ExitCode::SUCCESS
-        }
+        Some("--help" | "-h") => help(),
         Some(other) => usage_error(&format!("unknown command {other}; the only command is run")),
         None => usage_error("no command; the only command is run"),
     }
+}
+
+fn help() -> ExitCode {
+    println!("{USAGE}");
+    ExitCode::SUCCESS
 }
 
 fn usage_error(error: &str) -> ExitCode {
@@ -58,7 +66,7 @@ fn usage_error(error: &str) -> ExitCode {
     ExitCode::from(2)
 }
 
-fn parse_run(args: Vec<OsString>) -> Result<Options, String> {
+fn parse_run(args: Vec<OsString>) -> Result<Parsed, String> {
     let mut home = None;
     let mut timing = Timing::default();
     let mut daemon_argv = Vec::new();
@@ -68,6 +76,9 @@ fn parse_run(args: Vec<OsString>) -> Result<Options, String> {
         if flag == "--" {
             daemon_argv.extend(args.by_ref());
             break;
+        }
+        if flag == "--help" || flag == "-h" {
+            return Ok(Parsed::Help);
         }
         let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
         let millis = || {
@@ -97,9 +108,9 @@ fn parse_run(args: Vec<OsString>) -> Result<Options, String> {
     if daemon_argv.is_empty() {
         return Err("run needs the daemon's command after --".into());
     }
-    Ok(Options {
+    Ok(Parsed::Run(Options {
         home: Home::new(home).map_err(|error| error.to_string())?,
         timing,
         daemon_argv,
-    })
+    }))
 }

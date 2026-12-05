@@ -10,20 +10,21 @@ import { type Call, PicoRpcs } from "@pico/protocol";
 type Outcome = typeof Call.successSchema.Type;
 
 // A daemon in the test's own process. It speaks the given protocol version, answers every Call with
-// the given answer, and counts the connections it accepts. With dropsAfterCall it closes the
-// connection 100 ms after it answers a Call.
+// the given answer, and counts the connections it accepts. drop closes the connections it holds and
+// every later one, and returns once the first has closed.
 export const daemonDouble = (
   home: string,
   options: {
     readonly version?: number;
     readonly answer?: Effect.Effect<Outcome>;
-    readonly dropsAfterCall?: boolean;
   } = {},
 ) =>
   Effect.gen(function* () {
     const version = options.version ?? 2;
     const answer = options.answer ?? Effect.succeed({ _tag: "Success", output: null });
-    const dropped = yield* Deferred.make<void>();
+    const dropping = yield* Deferred.make<void>();
+    const closed = yield* Deferred.make<void>();
+    const reconnected = yield* Deferred.make<void>();
     let connections = 0;
     const server = yield* BunHttpServer.make({
       hostname: "127.0.0.1",
@@ -34,27 +35,22 @@ export const daemonDouble = (
       Layer.merge(
         PicoRpcs.toLayer({
           Initialize: () => Effect.succeed({ protocolVersion: version }),
-          Call: () =>
-            options.dropsAfterCall === true
-              ? Effect.tap(answer, () =>
-                  Effect.forkDetach(
-                    Effect.delay(Deferred.succeed(dropped, undefined), "100 millis"),
-                  ),
-                )
-              : answer,
+          Call: () => answer,
           Subscribe: () => Stream.empty,
         }),
         RpcSerialization.layerNdjson,
       ),
     );
     yield* server.serve(
-      Effect.suspend(() => {
+      Effect.gen(function* () {
         connections += 1;
-        return Effect.provideContext(RpcServer.toHttpEffectWebsocket(PicoRpcs), served);
+        if (connections > 1) yield* Deferred.succeed(reconnected, undefined);
+        return yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(PicoRpcs), served);
       }).pipe(
         Effect.flatten,
-        Effect.raceFirst(Effect.andThen(Deferred.await(dropped), Effect.interrupt)),
+        Effect.raceFirst(Effect.andThen(Deferred.await(dropping), Effect.interrupt)),
         Effect.interruptible,
+        Effect.ensuring(Deferred.succeed(closed, undefined)),
       ),
     );
     const { address } = server;
@@ -65,7 +61,12 @@ export const daemonDouble = (
         `{"pid":4242,"port":${port},"token":"a-token-of-the-double","protocolVersion":${version}}`,
       ),
     );
-    return { port, connections: Effect.sync(() => connections) };
+    return {
+      port,
+      connections: Effect.sync(() => connections),
+      drop: Effect.andThen(Deferred.succeed(dropping, undefined), Deferred.await(closed)),
+      reconnected: Deferred.await(reconnected),
+    };
   });
 
 export const brokenAnswer = Effect.die(new Error("the daemon double broke"));

@@ -10,6 +10,7 @@ import { parsedJson, prettyJson } from "./json-text.ts";
 import { print } from "./stdout.ts";
 
 type CallPayload = typeof Call.payloadSchema.Type;
+type SessionId = NonNullable<CallPayload["session"]>;
 
 export const actionArgument = Argument.String("action").pipe(
   Argument.withDescription("The action's name, such as plugins_list"),
@@ -43,11 +44,8 @@ export const parsedInput = (input: Option.Option<string>) =>
     ),
   );
 
-export const given = <K extends string, A>(key: K, value: Option.Option<A>) =>
-  Option.match(value, {
-    onNone: () => ({}),
-    onSome: (present) => ({ [key]: present }) as { readonly [P in K]: A },
-  });
+export const sessionOf = (session: Option.Option<SessionId>) =>
+  Option.match(session, { onNone: () => ({}), onSome: (id) => ({ session: id }) });
 
 export const answered = Effect.fnUntraced(function* (payload: CallPayload) {
   const client = yield* daemonClient;
@@ -66,8 +64,8 @@ export const callCommand = Command.make(
     const output = yield* answered({
       action,
       input: yield* parsedInput(input),
-      ...given("session", session),
-      ...given("timeout", timeout),
+      ...sessionOf(session),
+      ...Option.match(timeout, { onNone: () => ({}), onSome: (millis) => ({ timeout: millis }) }),
     });
     yield* print(yield* prettyJson(output));
   }, Effect.scoped),

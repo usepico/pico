@@ -238,14 +238,14 @@ export default [
   {
     id: "--session never reaches the call's payload",
     file: "apps/cli/src/call-command.ts",
-    find: '      ...given("session", session),\n      ...given("timeout", timeout),\n',
-    replace: '      ...given("timeout", timeout),\n',
+    find: "      ...sessionOf(session),\n",
+    replace: "",
     catcher: { test: calls, title: payload },
   },
   {
     id: "--timeout never reaches the call's payload",
     file: "apps/cli/src/call-command.ts",
-    find: '      ...given("timeout", timeout),\n',
+    find: "      ...Option.match(timeout, { onNone: () => ({}), onSome: (millis) => ({ timeout: millis }) }),\n",
     replace: "",
     catcher: { test: calls, title: payload },
   },
@@ -279,7 +279,7 @@ export default [
   {
     id: "--session never reaches the subscription's payload",
     file: "apps/cli/src/subscribe-command.ts",
-    find: ', ...given("session", session) };',
+    find: ", ...sessionOf(session) };",
     replace: " };",
     catcher: { test: smoke, title: run },
   },

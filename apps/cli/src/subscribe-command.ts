@@ -1,7 +1,13 @@
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
-import { actionArgument, given, inputArgument, parsedInput, sessionFlag } from "./call-command.ts";
+import {
+  actionArgument,
+  inputArgument,
+  parsedInput,
+  sessionFlag,
+  sessionOf,
+} from "./call-command.ts";
 import { daemonClient, lostConnection } from "./daemon-connection.ts";
 import { Refused } from "./exit-code.ts";
 import { compactJson } from "./json-text.ts";
@@ -11,7 +17,7 @@ export const subscribeCommand = Command.make(
   "subscribe",
   { action: actionArgument, input: inputArgument, session: sessionFlag },
   Effect.fnUntraced(function* ({ action, input, session }) {
-    const payload = { action, input: yield* parsedInput(input), ...given("session", session) };
+    const payload = { action, input: yield* parsedInput(input), ...sessionOf(session) };
     const client = yield* daemonClient;
     yield* printLines(
       client.Subscribe(payload).pipe(

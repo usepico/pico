@@ -175,7 +175,7 @@ describe("pico-agent plugins", () => {
           answer: Effect.succeed({ _tag: "Success", output: { _tag: "Conflict", revision: "r2" } }),
         });
         const conflict =
-          "conflict: pico.toml changed while the daemon wrote it, so nothing was written; run it again\n";
+          "conflict: nothing was written: pico.toml changed while the daemon wrote it; run it again\n";
         expect(
           yield* ran(home.root, ["plugins", "enable", "acme/notes", "--home", home.home]),
         ).toStrictEqual({ code: 1, stdout: "", stderr: conflict });

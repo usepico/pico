@@ -20,7 +20,7 @@ describe("readDaemonFile", () => {
         expect(missing).toMatchObject({
           _tag: "NotRunning",
           reason: { _tag: "NoDaemonFile", file: `${home}/state/daemon.json` },
-          message: `there is no ${home}/state/daemon.json, so the daemon is not running`,
+          message: `the daemon is not running: ${home}/state/daemon.json does not exist`,
         });
         yield* fs.makeDirectory(`${home}/state`);
         yield* fs.writeFileString(

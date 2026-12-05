@@ -53,7 +53,7 @@ describe("connect", () => {
         expect(error).toBeInstanceOf(NotRunning);
         expect(error.reason).toStrictEqual({ _tag: "TokenRefused", port: daemon.port });
         expect(error.message).toBe(
-          `the process on port ${daemon.port} refused the token in this home's daemon.json, so the port belongs to another process and this home's daemon is not running`,
+          `the daemon is not running: the process on port ${daemon.port} refused this home's token (another process now holds the port)`,
         );
         expect(daemon.requested).toStrictEqual([
           "/rpc?token=an-old-token",
@@ -71,7 +71,7 @@ describe("connect", () => {
       expect(error).toBeInstanceOf(NotRunning);
       expect(error.reason).toStrictEqual({ _tag: "NothingListens", port });
       expect(error.message).toBe(
-        `nothing listens on port ${port}, so the daemon is not running and its daemon.json is left from a daemon that died`,
+        `the daemon is not running: nothing listens on port ${port} (its daemon.json is left from a daemon that died)`,
       );
     }),
   );
@@ -163,7 +163,7 @@ describe("connect", () => {
           after: Duration.seconds(10),
         });
         expect(error.message).toBe(
-          `port ${daemon.port} took the connection but sent no answer within 10s, so the daemon may be frozen`,
+          `the daemon did not answer within 10s: port ${daemon.port} took the connection but sent nothing; it may be frozen`,
         );
       }),
   );

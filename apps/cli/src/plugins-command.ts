@@ -39,8 +39,7 @@ const writtenText = (
       return Effect.fail(
         new Refused({
           code: "conflict",
-          message:
-            "pico.toml changed while the daemon wrote it, so nothing was written; run it again",
+          message: "nothing was written: pico.toml changed while the daemon wrote it; run it again",
         }),
       );
   }

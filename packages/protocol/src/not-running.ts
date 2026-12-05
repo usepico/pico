@@ -17,13 +17,13 @@ export type NotRunningReason = typeof NotRunningReason.Type;
 const reasonText = (reason: NotRunningReason): string => {
   switch (reason._tag) {
     case "NoDaemonFile":
-      return `there is no ${reason.file}, so the daemon is not running`;
+      return `the daemon is not running: ${reason.file} does not exist`;
     case "NothingListens":
-      return `nothing listens on port ${reason.port}, so the daemon is not running and its daemon.json is left from a daemon that died`;
+      return `the daemon is not running: nothing listens on port ${reason.port} (its daemon.json is left from a daemon that died)`;
     case "TokenRefused":
-      return `the process on port ${reason.port} refused the token in this home's daemon.json, so the port belongs to another process and this home's daemon is not running`;
+      return `the daemon is not running: the process on port ${reason.port} refused this home's token (another process now holds the port)`;
     case "NoAnswer":
-      return `port ${reason.port} took the connection but sent no answer within ${Duration.format(reason.after)}, so the daemon${reason.pid === undefined ? "" : ` (pid ${reason.pid})`} may be frozen`;
+      return `the daemon${reason.pid === undefined ? "" : ` (pid ${reason.pid})`} did not answer within ${Duration.format(reason.after)}: port ${reason.port} took the connection but sent nothing; it may be frozen`;
     case "Other":
       return `cannot reach the daemon on port ${reason.port}: ${reason.detail}`;
   }

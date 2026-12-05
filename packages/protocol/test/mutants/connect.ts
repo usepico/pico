@@ -189,32 +189,33 @@ export default [
   {
     id: "a missing daemon.json is said like a free port",
     file: "packages/protocol/src/not-running.ts",
-    find: "      return `there is no ${reason.file}, so the daemon is not running`;",
+    find: "      return `the daemon is not running: ${reason.file} does not exist`;",
     replace:
-      "      return `nothing listens on port ${reason.file}, so the daemon is not running and its daemon.json is left from a daemon that died`;",
+      "      return `the daemon is not running: nothing listens on port ${reason.file} (its daemon.json is left from a daemon that died)`;",
     catcher: { test: causes, title: said },
   },
   {
     id: "a free port is said like a refused token",
     file: "packages/protocol/src/not-running.ts",
-    find: "      return `nothing listens on port ${reason.port}, so the daemon is not running and its daemon.json is left from a daemon that died`;",
+    find: "      return `the daemon is not running: nothing listens on port ${reason.port} (its daemon.json is left from a daemon that died)`;",
     replace:
-      "      return `the process on port ${reason.port} refused the token in this home's daemon.json, so the port belongs to another process and this home's daemon is not running`;",
+      "      return `the daemon is not running: the process on port ${reason.port} refused this home's token (another process now holds the port)`;",
     catcher: { test: causes, title: said },
   },
   {
     id: "a refused token is said like a free port",
     file: "packages/protocol/src/not-running.ts",
-    find: "      return `the process on port ${reason.port} refused the token in this home's daemon.json, so the port belongs to another process and this home's daemon is not running`;",
+    find: "      return `the daemon is not running: the process on port ${reason.port} refused this home's token (another process now holds the port)`;",
     replace:
-      "      return `nothing listens on port ${reason.port}, so the daemon is not running and its daemon.json is left from a daemon that died`;",
+      "      return `the daemon is not running: nothing listens on port ${reason.port} (its daemon.json is left from a daemon that died)`;",
     catcher: { test: causes, title: said },
   },
   {
     id: "a frozen daemon is said to be not running",
     file: "packages/protocol/src/not-running.ts",
-    find: 'so the daemon${reason.pid === undefined ? "" : ` (pid ${reason.pid})`} may be frozen',
-    replace: "so the daemon is not running",
+    find: "did not answer within ${Duration.format(reason.after)}: port ${reason.port} took the connection but sent nothing; it may be frozen",
+    replace:
+      "is not running: port ${reason.port} took the connection but sent nothing within ${Duration.format(reason.after)}",
     catcher: { test: causes, title: frozen },
   },
   {

@@ -207,6 +207,40 @@ export default [
     },
   },
   {
+    id: "plugins_watch holds every write for a subscriber that stops pulling",
+    file: "packages/host/src/config-file.ts",
+    find: "PubSub.sliding<void>({ capacity: 1, replay: 1 })",
+    replace: "PubSub.unbounded<void>({ replay: 1 })",
+    catcher: {
+      test: watch,
+      title: "holds at most one write for a subscriber that stops pulling",
+    },
+  },
+  {
+    id: "plugins_watch stops pushing to every subscriber once one stops pulling",
+    file: "packages/host/src/config-file.ts",
+    find: "PubSub.sliding<void>({ capacity: 1, replay: 1 })",
+    replace: "PubSub.dropping<void>({ capacity: 1, replay: 1 })",
+    catcher: {
+      test: watch,
+      title: "keeps pushing to a subscriber while another subscriber stops pulling",
+    },
+  },
+  {
+    id: "plugins_watch gives a subscriber nothing until the next write",
+    file: "packages/host/src/config-file.ts",
+    find: "{ capacity: 1, replay: 1 }",
+    replace: "{ capacity: 1 }",
+    catcher: { test: watch, title: watched },
+  },
+  {
+    id: "plugins_watch gives a subscriber nothing before the first write",
+    file: "packages/host/src/config-file.ts",
+    find: "    yield* wrote;\n",
+    replace: "",
+    catcher: { test: watch, title: watched },
+  },
+  {
     id: "plugins_watch pushes after a write that leaves its value as it was",
     file: plugins,
     find: "              Stream.changes,\n",

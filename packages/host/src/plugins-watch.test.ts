@@ -9,6 +9,7 @@ import { Actions, PluginId } from "@pico/plugin-api";
 import * as Host from "@pico/host";
 import { homeWith } from "../test/boot.ts";
 import { interloper, writeAt } from "../test/files.ts";
+import { liveObjects } from "../test/heap.ts";
 import { hosted, probe } from "../test/hosted.ts";
 
 const quiet = PluginId.make("test/quiet");
@@ -92,6 +93,56 @@ describe("plugins_watch", () => {
             outcome._tag === "Success" ? outcome.output : outcome,
           ),
         );
+      }),
+  );
+
+  it.effect("keeps pushing to a subscriber while another subscriber stops pulling", () =>
+    Effect.gen(function* () {
+      const home = yield* homeWith({ toml, user: { probe } });
+      const host = yield* hosted(home);
+      const paused = yield* Stream.toPull(host.client.subscribe("plugins_watch", {}));
+      expect(yield* paused).toMatchObject([{ restartPending: false }]);
+      const items = yield* Queue.unbounded<Schema.Json>();
+      yield* Effect.forkChild(
+        Stream.runForEach(host.client.subscribe("plugins_watch", {}), (item) =>
+          Queue.offer(items, item),
+        ),
+      );
+      expect(yield* Queue.take(items)).toMatchObject({ restartPending: false });
+
+      yield* host.client.call("plugins_disable", { plugin: quiet });
+      expect(yield* Queue.take(items)).toMatchObject({ restartPending: true });
+      yield* host.client.call("plugins_enable", { plugin: quiet });
+      expect(yield* Queue.take(items)).toMatchObject({ restartPending: false });
+    }),
+  );
+
+  it.effect(
+    "holds at most one write for a subscriber that stops pulling: 1000 more plugins_* writes leave the live heap as it was, and its next pull gives the current output",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ toml, user: { probe } });
+        const host = yield* hosted(home);
+        const pull = yield* Stream.toPull(host.client.subscribe("plugins_watch", {}));
+        expect(yield* pull).toMatchObject([{ restartPending: false }]);
+        const round = Effect.forEach(
+          Array.from({ length: 1000 }, (_, index) =>
+            index % 2 === 0 ? "plugins_disable" : "plugins_enable",
+          ),
+          (action) => host.client.call(action, { plugin: quiet }),
+          { discard: true },
+        );
+        yield* round;
+        const before = liveObjects();
+        yield* round;
+        expect(liveObjects() - before).toBeLessThan(500);
+
+        yield* host.client.call("plugins_disable", { plugin: quiet });
+        expect(yield* pull).toStrictEqual([
+          yield* Effect.map(host.client.call("plugins_list", {}), (outcome) =>
+            outcome._tag === "Success" ? outcome.output : outcome,
+          ),
+        ]);
       }),
   );
 });

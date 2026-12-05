@@ -2,10 +2,11 @@ import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
+import * as PubSub from "effect/PubSub";
 import * as Random from "effect/Random";
 import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
-import * as SubscriptionRef from "effect/SubscriptionRef";
+import * as Stream from "effect/Stream";
 import { ActionFailed, type PluginId } from "@pico/plugin-api";
 import { type PicoToml, parsedToml } from "./pico-toml.ts";
 import { type Revision, revisionOf } from "./revision.ts";
@@ -55,8 +56,9 @@ const temporaryBeside = (target: string) =>
 export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: string) =>
   Effect.gen(function* () {
     const lock = yield* Semaphore.make(1);
-    const writes = yield* SubscriptionRef.make(0);
-    const wrote = SubscriptionRef.update(writes, (count) => count + 1);
+    const writes = yield* PubSub.sliding<void>({ capacity: 1, replay: 1 });
+    const wrote = PubSub.publish(writes, undefined);
+    yield* wrote;
     const failed = (error: { readonly message: string }) =>
       ActionFailed.failed(`${file}: ${error.message}`);
     const textNow: Effect.Effect<Text, ActionFailed> = fs.readFile(file).pipe(
@@ -161,7 +163,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
         }),
       );
 
-    return { read, writeTable, written: SubscriptionRef.changes(writes) };
+    return { read, writeTable, written: Stream.fromPubSub(writes) };
   });
 
 export type ConfigFile = Effect.Success<ReturnType<typeof configFile>>;

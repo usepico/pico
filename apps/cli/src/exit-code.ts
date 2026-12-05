@@ -32,8 +32,14 @@ export class StdoutFailed extends Schema.TaggedError<
 >()("StdoutFailed", { message: Schema.String }) {}
 
 export const exitCodes = [
-  [0, "the answer is printed: a call succeeded, a stream ended, or info or plugins printed"],
-  [1, "the daemon answered no: the call or the stream failed; stderr has <code>: <message>"],
+  [
+    0,
+    "the answer is printed: a call succeeded, a stream ended, info printed, or plugins met no Conflict",
+  ],
+  [
+    1,
+    "the daemon answered no: a call or stream failed, or plugins hit a Conflict; stderr has <code>: <message>",
+  ],
   [2, "usage error, such as an unknown command or flag, or input that is not JSON; nothing sent"],
   [69, "no daemon answered: not running, token or protocol refused, or the connection dropped"],
   [70, "a defect in the daemon's answer or in pico-agent, or stdout failed other than by closing"],

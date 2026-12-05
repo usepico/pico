@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import type { Plugins } from "@pico/host/api";
 import { answered } from "./call-command.ts";
 import { Refused } from "./exit-code.ts";
+import { hostApi } from "./host-api.ts";
 import { prettyJson } from "./json-text.ts";
 import { pluginsText } from "./plugins-text.ts";
 import { print } from "./stdout.ts";
@@ -18,10 +19,6 @@ const jsonFlag = Flag.Boolean("json").pipe(
 const pluginArgument = Argument.String("plugin").pipe(
   Argument.withDescription("The plugin's id, such as acme/notes"),
 );
-
-// Plugin.api derives each action's input JSON Schema as @pico/host/api loads, about 6 ms that call,
-// subscribe and daemon info do not need to pay.
-const hostApi = Effect.promise(() => import("@pico/host/api"));
 
 type WriteResult = typeof Plugins.actions.enable.output.Type;
 

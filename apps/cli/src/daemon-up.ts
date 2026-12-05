@@ -3,7 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { answered } from "./call-command.ts";
 import { CommandFailed, Unavailable } from "./exit-code.ts";
-import { offPluginsLines, PluginsList } from "./plugins-text.ts";
+import { hostApi } from "./host-api.ts";
+import { offPluginsLines } from "./plugins-text.ts";
 import { type Job, runningPid } from "./launchctl.ts";
 import { supervisorStatus } from "./supervisor-client.ts";
 import { durationText, statusLines, type SupervisorStatus } from "./supervisor-status.ts";
@@ -13,8 +14,6 @@ const poll = "100 millis";
 const listWithin = 5000;
 
 type Up = Extract<SupervisorStatus, { readonly state: "up" }>;
-
-const decodedList = Schema.decodeUnknownEffect(PluginsList);
 
 const failedLaunch = (status: SupervisorStatus, launch: number) =>
   (status.state === "backoff" || status.state === "stopped") &&
@@ -54,8 +53,8 @@ export const launchUp = (home: string, launch: number) =>
     }
   });
 
-const pluginsList = (status: Up) =>
-  answered({ action: "plugins_list", input: {} }).pipe(
+const pluginsList = (status: Up, action: string) =>
+  answered({ action, input: {} }).pipe(
     Effect.timeoutOrElse({
       duration: listWithin,
       orElse: () =>
@@ -69,7 +68,11 @@ const pluginsList = (status: Up) =>
 
 export const upText = (status: Up) =>
   Effect.gen(function* () {
-    const list = yield* Effect.orDie(decodedList(yield* pluginsList(status)));
+    const { Plugins } = yield* hostApi;
+    const output = yield* pluginsList(status, Plugins.actions.list.name);
+    const list = yield* Effect.orDie(
+      Schema.decodeUnknownEffect(Plugins.actions.list.output)(output),
+    );
     return [`the daemon is up: pid ${status.pid}, ${status.url}`, ...offPluginsLines(list)].join(
       "\n",
     );

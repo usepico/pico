@@ -78,9 +78,9 @@ export const pluginsText = (list: PluginsView): string => {
   ].join("\n");
 };
 
-export const offPluginsLines = (list: typeof PluginsList.Type): ReadonlyArray<string> => {
+export const offPluginsLines = (list: PluginsView): ReadonlyArray<string> => {
   const off = list.plugins.flatMap((row) =>
-    row.status.reason === undefined
+    row.status._tag === "On"
       ? []
       : [`  ${row.id ?? sourceText(row)}: ${reasonText(row.status.reason)}`],
   );

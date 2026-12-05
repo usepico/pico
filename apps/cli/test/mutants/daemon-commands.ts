@@ -83,6 +83,13 @@ export default [
     catcher: { test: restarts, title: notStarted },
   },
   {
+    id: "the cli never loads @pico/host/api",
+    file: "apps/cli/src/host-api.ts",
+    find: 'Effect.promise(() => import("@pico/host/api"))',
+    replace: 'Effect.die(new Error("@pico/host/api is not loaded"))',
+    catcher: { test: restarts, title: offAtBoot },
+  },
+  {
     id: "restart leaves out the plugins that are off",
     file: "apps/cli/src/daemon-up.ts",
     find: ", ...offPluginsLines(list)]",
@@ -92,7 +99,7 @@ export default [
   {
     id: "every plugin reads as on",
     file: "apps/cli/src/plugins-text.ts",
-    find: "    row.status.reason === undefined\n      ? []",
+    find: '    row.status._tag === "On"\n      ? []',
     replace: "    true\n      ? []",
     catcher: { test: restarts, title: offAtBoot },
   },

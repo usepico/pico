@@ -224,6 +224,13 @@ export default [
     catcher: { test: liveness, title: frozen },
   },
   {
+    id: "shutdown keeps reading open connections until their clients close them",
+    file: "apps/daemon/src/listener.ts",
+    find: "      disablePreemptiveShutdown: true,\n",
+    replace: "",
+    catcher: { test: shutdown, title: sigterm },
+  },
+  {
     id: "the rpc route cannot be interrupted, so shutdown cannot end its connections",
     file: "apps/daemon/src/rpc-route.ts",
     find: "  }).pipe(Effect.interruptible);",

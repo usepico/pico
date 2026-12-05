@@ -84,6 +84,7 @@ export const spawned = (
         stderr: stderr.text,
         exited,
         running: Effect.sync(() => child.exitCode === null && child.signalCode === null),
+        kill: (signal: Signal) => child.kill(signal),
         signal: (signal: Signal) => Effect.sync(() => child.kill(signal)),
         printed: (text: string) =>
           until(

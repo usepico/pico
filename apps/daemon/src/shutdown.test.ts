@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -13,6 +14,7 @@ import {
   spawned,
   until,
 } from "../test/daemon-process.ts";
+import { rawConnection } from "../test/raw-connection.ts";
 
 const failureTag = (exit: Exit.Exit<unknown, unknown>) =>
   Exit.isFailure(exit) ? Cause.squash(exit.cause) : exit;
@@ -32,18 +34,28 @@ describe("pico-daemon on SIGTERM", () => {
           Stream.runDrain(client.Subscribe({ action: "probe_ticks", input: { label: "open" } })),
         );
         yield* until(exists(markerIn(home, "slow-started")), "the slow call's handler");
+        const raw = yield* rawConnection(port, (yield* daemonFileOf(home)).token);
+        expect(raw.call("probe_mark", { label: "before" })).toBe(true);
+        yield* until(exists(markerIn(home, "before")), "a call on the open connection");
 
-        yield* daemon.signal("SIGTERM");
-        yield* until(exists(markerIn(home, "slow-interrupted")), "the slow call's interrupt");
-        const late = yield* Effect.exit(
-          client
-            .Call({ action: "probe_mark", input: { label: "late" } })
-            .pipe(Effect.timeout("5 seconds")),
-        );
+        const late: Array<string> = [];
+        const sendLate = () => {
+          const label = `late-${late.length}`;
+          if (raw.call("probe_mark", { label })) late.push(label);
+        };
+        daemon.kill("SIGTERM");
+        sendLate();
+        const lateUntil = (yield* Clock.currentTimeMillis) + 2000;
+        while (raw.closedWith() === undefined && (yield* Clock.currentTimeMillis) < lateUntil) {
+          yield* Effect.sleep("1 millis");
+          sendLate();
+        }
         expect(yield* daemon.exited).toBe(0);
 
-        expect(Exit.isFailure(late)).toBe(true);
-        expect(yield* exists(markerIn(home, "late"))).toBe(false);
+        expect(late.length).toBeGreaterThan(0);
+        const reached = yield* Effect.filter(late, (label) => exists(markerIn(home, label)));
+        expect(reached).toStrictEqual([]);
+        expect(raw.closedWith()).toBe(1001);
         expect(failureTag(yield* Fiber.await(slow))).toMatchObject({ _tag: "RpcClientError" });
         expect(failureTag(yield* Fiber.await(ticks))).toMatchObject({ _tag: "RpcClientError" });
         expect(yield* exists(markerIn(home, "ticks-stopped-open"))).toBe(true);

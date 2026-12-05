@@ -138,16 +138,30 @@ export default [
   {
     id: "a subscription never ends for the calls its handler made",
     file: source,
-    find: "    Stream.ensuring(Deferred.succeed(link.returned, undefined)),\n",
+    find: "      yield* Effect.addFinalizer(() => Deferred.succeed(link.returned, undefined));\n",
     replace: "",
     catcher: { test: tests, title: interrupts },
   },
   {
+    id: "a call from a stream handler's release starts a chain of its own",
+    file: source,
+    find: "      yield* Effect.addFinalizer(() => Deferred.succeed(link.returned, undefined));\n",
+    replace: "",
+    also: [
+      {
+        find: "    Stream.provideService(CallChain, link),\n",
+        replace:
+          "    Stream.provideService(CallChain, link),\n    Stream.ensuring(Deferred.succeed(link.returned, undefined)),\n",
+      },
+    ],
+    catcher: { test: tests, title: "counts as a call until the handler's resources are released" },
+  },
+  {
     id: "a subscription writes to pico.db",
     file: source,
-    find: "    Stream.ensuring(Deferred.succeed(link.returned, undefined)),\n",
+    find: "    Stream.provideService(CallChain, link),\n",
     replace:
-      '    Stream.ensuring(Deferred.succeed(link.returned, undefined)),\n    Stream.onStart(call.session === undefined ? Effect.void : Effect.ignore(Effect.provideContext(Sessions.send(call.session, { id: InputId.make("01KDVDNAZT5A3CSKN9TJ5H6DKD"), text: "subscribed" }), entry.services))),\n',
+      '    Stream.provideService(CallChain, link),\n    Stream.onStart(call.session === undefined ? Effect.void : Effect.ignore(Effect.provideContext(Sessions.send(call.session, { id: InputId.make("01KDVDNAZT5A3CSKN9TJ5H6DKD"), text: "subscribed" }), entry.services))),\n',
     also: [
       {
         find: 'import type { ActionFailed, Call, HandlerServices, Outcome } from "@pico/plugin-api";',

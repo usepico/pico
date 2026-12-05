@@ -47,6 +47,7 @@ export const subscription = (
 ): Stream.Stream<Schema.Json, ActionFailed, HandlerServices> =>
   Stream.unwrap(
     Effect.gen(function* () {
+      yield* Effect.addFinalizer(() => Deferred.succeed(link.returned, undefined));
       if (!entry.stream)
         return refused(
           "invalid",
@@ -72,5 +73,4 @@ export const subscription = (
       Stream.fromEffect(Effect.flatMap(died(call, entry, cause), raised)),
     ),
     Stream.provideService(CallChain, link),
-    Stream.ensuring(Deferred.succeed(link.returned, undefined)),
   );

@@ -27,7 +27,7 @@ import {
 } from "@pico/plugin-api";
 import { errors, firstRun, s1 } from "../test/conversation.ts";
 import { tempFile } from "../test/fixtures.ts";
-import { handlers, settled, viewOf } from "../test/plugins.ts";
+import { type CallView, handlers, plugin, settled, viewOf } from "../test/plugins.ts";
 import { probe } from "../test/probe.ts";
 import { script } from "../test/script.ts";
 import { call, linesOf, models, reply, scripted, text } from "../test/scripted.ts";
@@ -38,6 +38,11 @@ const Door = Plugin.api("test/door", {
   actions: {
     wait: Action.command({
       description: "Wait until the test opens the door.",
+      output: Schema.Struct({}),
+    }),
+    note: Action.command({
+      description: "Record the call as its handler sees it.",
+      expose: "never",
       output: Schema.Struct({}),
     }),
   },
@@ -57,6 +62,11 @@ const Feed = Plugin.api("test/feed", {
       description: "The call as its handler sees it.",
       stream: true,
       output: Schema.Struct({ id: Schema.String, by: Schema.Json, root: Schema.Json }),
+    }),
+    released: Action.query({
+      description: "Give one reading from a resource whose release calls door_note.",
+      stream: true,
+      output: Schema.Struct({ level: Schema.Number }),
     }),
     held: Action.query({
       description: "Wait at the door in the background, say so once, and never end.",
@@ -103,15 +113,17 @@ interface Gate {
   readonly entered: Deferred.Deferred<void>;
   readonly interrupted: Deferred.Deferred<void>;
   readonly stopped: Deferred.Deferred<void>;
+  readonly noted: Deferred.Deferred<CallView>;
 }
 
 const gate = Effect.all({
   entered: Deferred.make<void>(),
   interrupted: Deferred.make<void>(),
   stopped: Deferred.make<void>(),
+  noted: Deferred.make<CallView>(),
 });
 
-const door = ({ entered, interrupted }: Gate) =>
+const door = ({ entered, interrupted, noted }: Gate) =>
   Plugin.define(Door, {
     setup: () =>
       Effect.succeed({
@@ -122,6 +134,7 @@ const door = ({ entered, interrupted }: Gate) =>
               Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
             ),
         },
+        note: { run: (_input, call) => Effect.as(Deferred.succeed(noted, viewOf(call)), {}) },
       }),
   });
 
@@ -144,6 +157,17 @@ const feed = (opened: Gate) =>
             ),
         },
         seen: { run: (_input, call) => Stream.make(viewOf(call)) },
+        released: {
+          run: () =>
+            Stream.unwrap(
+              Effect.as(
+                Effect.acquireRelease(Effect.void, () =>
+                  Effect.ignore(Actions.call(Door.actions.note, {})),
+                ),
+                Stream.make({ level: 40 }),
+              ),
+            ),
+        },
         held: {
           run: (_input, call) =>
             Stream.fromEffect(
@@ -399,6 +423,25 @@ describe("Core.Client subscribe", () => {
           expect(Exit.hasInterrupts(yield* Fiber.await(fiber))).toBe(true);
           expect(yield* Deferred.isDone(opened.stopped)).toBe(true);
           yield* Deferred.await(opened.interrupted);
+        }),
+      ),
+  );
+
+  it.effect(
+    "counts as a call until the handler's resources are released after its stream ends: a call from a release is its child, with root Client",
+    () =>
+      withFeed((opened) =>
+        Effect.gen(function* () {
+          const { subscribe } = yield* Core.Client;
+          expect(yield* Stream.runCollect(subscribe("feed_released", {}))).toStrictEqual([
+            { level: 40 },
+          ]);
+          expect(yield* Deferred.await(opened.noted)).toStrictEqual({
+            id: "client-1/1",
+            by: plugin("test/feed"),
+            root: client,
+            parent: "client-1",
+          });
         }),
       ),
   );

@@ -1,4 +1,5 @@
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -9,11 +10,14 @@ import * as Stream from "effect/Stream";
 import { PicoRpcs } from "@pico/protocol";
 
 // A daemon that answers a request without its token, or any other request it cannot upgrade, with
-// the refusal status, 401 unless given.
+// the refusal status, 401 unless given, and the location when given. With unanswered, it never
+// answers a plain request, one that asks for no upgrade; probed completes when one arrives.
 export const daemonDouble = (options: {
   readonly token: string;
   readonly version: number;
   readonly refusal?: number;
+  readonly location?: string;
+  readonly unanswered?: true;
 }) =>
   Effect.gen(function* () {
     const server = yield* BunHttpServer.make({
@@ -33,19 +37,51 @@ export const daemonDouble = (options: {
     );
     const rpc = yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(PicoRpcs), served);
     const requested: Array<string> = [];
+    const probed = yield* Deferred.make<void>();
     yield* server.serve(
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         requested.push(request.url);
+        if (request.headers.upgrade === undefined) {
+          yield* Deferred.succeed(probed, undefined);
+          if (options.unanswered) return yield* Effect.never;
+        }
         const url = new URL(request.url, "http://127.0.0.1");
         return url.pathname === "/rpc" && url.searchParams.get("token") === options.token
           ? yield* rpc
-          : HttpServerResponse.empty({ status: options.refusal ?? 401 });
+          : HttpServerResponse.empty({
+              status: options.refusal ?? 401,
+              headers: options.location === undefined ? undefined : { location: options.location },
+            });
       }).pipe(Effect.interruptible),
     );
     const { address } = server;
     return {
       port: address._tag === "UnixPathAddress" ? 0 : address.port,
       requested,
+      probed: Deferred.await(probed),
     };
   });
+
+// A server that opens any websocket and closes it at once, with a reason that holds the token the
+// request carried.
+export const tokenEcho = Effect.acquireRelease(
+  Effect.sync(() =>
+    Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      fetch: (request, server) =>
+        server.upgrade(request, {
+          data: new URL(request.url).searchParams.get("token") ?? "",
+        })
+          ? undefined
+          : new Response(null, { status: 400 }),
+      websocket: {
+        data: "" as string,
+        open: (socket) => socket.close(1000, `token=${socket.data}`),
+        message: () => {},
+      },
+    }),
+  ),
+  (server) => Effect.promise(() => server.stop(true)),
+).pipe(Effect.map((server) => ({ port: Number(server.url.port) })));

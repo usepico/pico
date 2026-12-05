@@ -10,6 +10,11 @@ const answered = "fails with NotRunning naming the status when the process on th
 const causes = "apps/cli/src/not-running.test.ts";
 const said = "exits 69 and says why when there is no daemon.json";
 const frozen = "exits 69 within 15 s saying the daemon may be frozen";
+const redirected = "fails with NotRunning naming the 3xx status, and follows no redirect";
+const unanswered =
+  "fails with NotRunning, NoAnswer, when the process on the port refuses the websocket";
+const closed =
+  "fails with NotRunning naming only the close code, not the reason the other side gave";
 
 export default [
   {
@@ -220,5 +225,26 @@ export default [
     find: '{ reason: { _tag: "NoDaemonFile", file } }',
     replace: '{ reason: { _tag: "NoDaemonFile", file: "daemon.json" } }',
     catcher: { test: fileTest, title: reads },
+  },
+  {
+    id: "the probe follows a redirect",
+    file: "packages/protocol/src/connect.ts",
+    find: '    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),\n',
+    replace: "",
+    catcher: { test: connectTest, title: redirected },
+  },
+  {
+    id: "the probe waits for an answer without end",
+    file: "packages/protocol/src/connect.ts",
+    find: "    Effect.timeoutOrElse({\n      duration: answerWithin,\n      orElse: () => Effect.succeed(noAnswer(daemon)),\n    }),\n    Effect.provideService(",
+    replace: "    Effect.provideService(",
+    catcher: { test: connectTest, title: unanswered },
+  },
+  {
+    id: "a websocket closed before Initialize is answered names the reason the other side gave",
+    file: "packages/protocol/src/connect.ts",
+    find: "`the connection closed with code ${error.reason.code} before the daemon answered`",
+    replace: "error.message",
+    catcher: { test: connectTest, title: closed },
   },
 ];

@@ -78,8 +78,12 @@ const unopened = (daemon: Daemon): Effect.Effect<NotRunningReason> =>
       duration: answerWithin,
       orElse: () => Effect.succeed(noAnswer(daemon)),
     }),
+    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
     Effect.provide(FetchHttpClient.layer),
   );
+
+const other = (daemon: Daemon, detail: string) =>
+  Effect.fail(new NotRunning({ reason: { _tag: "Other", port: daemon.port, detail } }));
 
 const unreachable = (daemon: Daemon, error: RpcClientError.RpcClientError) => {
   switch (error.reason._tag) {
@@ -90,9 +94,15 @@ const unreachable = (daemon: Daemon, error: RpcClientError.RpcClientError) => {
         error.reason.kind === "Timeout" ? Effect.succeed(noAnswer(daemon)) : unopened(daemon),
         (reason) => Effect.fail(new NotRunning({ reason })),
       );
+    case "SocketCloseError":
+      return other(
+        daemon,
+        `the connection closed with code ${error.reason.code} before the daemon answered`,
+      );
     default:
-      return Effect.fail(
-        new NotRunning({ reason: { _tag: "Other", port: daemon.port, detail: error.message } }),
+      return other(
+        daemon,
+        `the connection failed with ${error.reason._tag} before the daemon answered`,
       );
   }
 };

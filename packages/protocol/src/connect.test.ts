@@ -1,7 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import { connect, NotRunning, ProtocolMismatch } from "@pico/protocol";
-import { daemonDouble } from "../test/daemon-double.ts";
+import { daemonDouble, tokenEcho } from "../test/daemon-double.ts";
 
 const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
 
@@ -81,6 +84,68 @@ describe("connect", () => {
         expect(error.message).toBe(
           `cannot reach the daemon on port ${daemon.port}: the websocket did not open, and a plain HTTP request got status 503`,
         );
+      }),
+  );
+
+  it.effect(
+    "fails with NotRunning naming the 3xx status, and follows no redirect, when the process on the port answers the plain request with one",
+    () =>
+      Effect.gen(function* () {
+        const elsewhere = yield* daemonDouble({ token: "another-token", version: 2 });
+        const daemon = yield* daemonDouble({
+          token,
+          version: 2,
+          refusal: 302,
+          location: `http://127.0.0.1:${elsewhere.port}/rpc?token=an-old-token`,
+        });
+        const error = yield* notRunning({ port: daemon.port, token: "an-old-token" });
+        expect(error.reason).toStrictEqual({
+          _tag: "Other",
+          port: daemon.port,
+          detail: "the websocket did not open, and a plain HTTP request got status 302",
+        });
+        expect(daemon.requested).toStrictEqual([
+          "/rpc?token=an-old-token",
+          "/rpc?token=an-old-token",
+        ]);
+        expect(elsewhere.requested).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
+    "fails with NotRunning, NoAnswer, when the process on the port refuses the websocket and leaves the plain request unanswered for 10 s",
+    () =>
+      Effect.gen(function* () {
+        const daemon = yield* daemonDouble({ token, version: 2, unanswered: true });
+        const failing = yield* Effect.forkChild(
+          notRunning({ port: daemon.port, token: "an-old-token" }),
+        );
+        yield* daemon.probed;
+        yield* TestClock.adjust("10 seconds");
+        const error = yield* Fiber.join(failing);
+        expect(error.reason).toStrictEqual({
+          _tag: "NoAnswer",
+          port: daemon.port,
+          after: Duration.seconds(10),
+        });
+        expect(error.message).toBe(
+          `port ${daemon.port} took the connection but sent no answer within 10s, so the daemon may be frozen`,
+        );
+      }),
+  );
+
+  it.effect(
+    "fails with NotRunning naming only the close code, not the reason the other side gave, when the websocket closes before Initialize is answered",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* tokenEcho;
+        const error = yield* notRunning({ port: server.port, token });
+        expect(error.reason).toStrictEqual({
+          _tag: "Other",
+          port: server.port,
+          detail: "the connection closed with code 1000 before the daemon answered",
+        });
+        expect(error.message).not.toContain(token);
       }),
   );
 });

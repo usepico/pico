@@ -78,6 +78,12 @@ const Smoke = Plugin.api("test/smoke", {
       input: Schema.Struct({ label: Schema.String }),
       output: Schema.Int,
     }),
+    interrupted: Action.query({
+      description: "Count from 0 to below count, then end the stream with an interrupt.",
+      stream: true,
+      input: Schema.Struct({ count: Schema.Int }),
+      output: Schema.Int,
+    }),
   },
 });
 
@@ -137,6 +143,9 @@ export default Plugin.define(Smoke, {
             Stream.concat(Stream.fromEffect(Effect.as(mark("quiet-started-" + label), 0)), Stream.never).pipe(
               Stream.ensuring(mark("quiet-stopped-" + label)),
             ),
+        },
+        interrupted: {
+          run: ({ count }) => Stream.concat(Stream.range(0, count - 1), Stream.fromEffect(Effect.interrupt)),
         },
       };
     }),

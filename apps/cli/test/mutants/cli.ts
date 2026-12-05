@@ -296,6 +296,13 @@ export default [
     catcher: { test: subscribes, title: ended },
   },
   {
+    id: "a stream the daemon interrupts exits 130 without a word",
+    file: "apps/cli/src/subscribe-command.ts",
+    find: "        Stream.catchCauseIf(Cause.hasInterruptsOnly, () =>\n",
+    replace: "        Stream.catchCauseIf(() => false, () =>\n",
+    catcher: { test: subscribes, title: ended },
+  },
+  {
     id: "a failed stream's code keeps its case",
     file: "apps/cli/src/subscribe-command.ts",
     find: "code: failed.reason._tag.toLowerCase()",

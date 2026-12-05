@@ -16,7 +16,7 @@ import {
 
 describe("pico-agent subscribe", () => {
   it.live(
-    "prints each item as one line of compact JSON in order and exits 0 when the stream ends, and exits 1 with <code>: <message> when it fails",
+    "prints each item as one line of compact JSON in order and exits 0 when the stream ends, and exits 1 with <code>: <message> when it fails or the daemon interrupts it",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith();
@@ -36,6 +36,19 @@ describe("pico-agent subscribe", () => {
           code: 1,
           stdout: "",
           stderr: "invalid: unknown action smoke_tiks; closest: smoke_ticks\n",
+        });
+        expect(
+          yield* ran(home.root, [
+            "subscribe",
+            "smoke_interrupted",
+            '{"count":2}',
+            "--home",
+            home.home,
+          ]),
+        ).toStrictEqual({
+          code: 1,
+          stdout: "0\n1\n",
+          stderr: "interrupted: the daemon interrupted the stream\n",
         });
       }),
     60_000,

@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
@@ -22,6 +23,11 @@ export const subscribeCommand = Command.make(
     const client = yield* daemonClient;
     yield* printLines(
       client.Subscribe(payload).pipe(
+        Stream.catchCauseIf(Cause.hasInterruptsOnly, () =>
+          Stream.fail(
+            new Refused({ code: "interrupted", message: "the daemon interrupted the stream" }),
+          ),
+        ),
         Stream.mapEffect(compactJson),
         Stream.catchTags({
           ActionFailed: (failed) =>

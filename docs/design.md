@@ -1213,16 +1213,16 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 - **用法错误先查**：未知的命令或选项、缺参数、不是 JSON 的 input、不是 `SessionId` 的 `--session`、不是正整数的 `--timeout`，都在连接之前报错。`--session` 和 `--timeout` 用 `Call` 的 payload schema 检查（[apps/cli/src/call-command.ts](../apps/cli/src/call-command.ts)），因为 daemon 把解码不了的 payload 变成缺陷（第 16 节），带不回好懂的消息。
 - **输出**：stdout 只放结果，错误、警告和日志都写 stderr。
   - `call`：成功时把 output 写成 2 空格缩进的 JSON 加换行，不管 stdout 是不是终端，所以模型、脚本和人拿到的是同样的字节。失败时 stderr 写 `<code>: <message>`，code 是 `Outcome` 里的小写写法。
-  - `subscribe`：每一项写成一行紧凑的 JSON，到一项写一项。流以 `ActionFailed` 结束时，stderr 写 `<code>: <message>`，code 是 reason 的小写（`Invalid` 写成 `invalid`）。
+  - `subscribe`：每一项写成一行紧凑的 JSON，到一项写一项。流以 `ActionFailed` 结束时，stderr 写 `<code>: <message>`，code 是 reason 的小写（`Invalid` 写成 `invalid`）。daemon 让流以中断结束时（第 16 节），stderr 写 `interrupted: the daemon interrupted the stream`，和 `call` 得到 `interrupted` 一样。
   - `plugins`：默认给人看：每个 plugin 一行，带 id、开没开和来源，关着的下一行写原因；然后是启动警告，最后一行说要不要重启。启动警告是 `plugins_list` 回答的一部分，和 `--json` 一样写在 stdout，不算 cli 自己的警告。`--json` 把 action 的 output 写成 2 空格缩进的 JSON。`plugins enable|disable` 得到 `Conflict`（daemon 写 `pico.toml` 时文件被别人改了，什么都没写）时，stderr 写 `conflict: <message>`，退出码 1；`--json` 照样把 output 写到 stdout。
   - `daemon info`：文字给 home、pid、url 和协议版本，从不给 token。`--json` 打印 `{ home, pid, url, protocolVersion, token }`。WSL 上的桌面每次连接前跑 `wsl.exe -d <distro> -- pico-agent daemon info --json`，拿 url 和 token。只有这一处打印 token。
 - **退出码**按谁失败来分，不按失败的种类（[apps/cli/src/exit-code.ts](../apps/cli/src/exit-code.ts)），`pico-agent --help` 也列出它们：
   - 0：`call` 成功，`subscribe` 的流结束，`daemon info` 打印完，或者 `plugins` 打印完且没有遇到 `Conflict`。
-  - 1：daemon 回答了“不行”：`call` 得到 `Failure`（`failed`、`invalid`、`denied`、`timeout`、`interrupted`），流以 `ActionFailed` 结束，或者 `plugins enable|disable` 得到 `Conflict`。和 `git push` 被拒绝时一样，没写成就不算成功。
+  - 1：daemon 回答了“不行”：`call` 得到 `Failure`（`failed`、`invalid`、`denied`、`timeout`、`interrupted`），流以 `ActionFailed` 或者 daemon 那边的中断结束，或者 `plugins enable|disable` 得到 `Conflict`。和 `git push` 被拒绝时一样，没写成就不算成功。
   - 2：用法错误，什么都没发出去。
   - 69（sysexits 的 `EX_UNAVAILABLE`）：没有 daemon 回答：没有 `daemon.json`、连接被拒绝、token 被拒绝、没有回应、协议版本不同（消息写出两边的版本号），或者请求进行中连接断开。
   - 70（`EX_SOFTWARE`）：daemon 的回答里或者 cli 自己出了缺陷，或者写 stdout 出了管道关闭以外的错（比如磁盘满），stderr 写出这个错误。这样 1 只表示“daemon 回答了不行”。
-  - 130：Ctrl-C 或 SIGTERM。
+  - 130：这个 `pico-agent` 收到 Ctrl-C 或 SIGTERM。
   - 141：stdout 关了（写的时候得到 `EPIPE`，或者 `subscribe` 用 `poll(2)` 查到读端走了），比如 `| head -1`。stderr 什么都不写。
 - **协议版本不同**：`daemon info` 照样打印正在跑的 daemon 的信息和它的版本，退出码 0；stdout 写完以后，stderr 再写出这个 `pico-agent` 的版本。升级以后 cli 可能比正在跑的 daemon 新，WSL 上的桌面自己核对版本。其他命令以 69 结束。
 - **及时退出**：结果打印完或者错误报告完，进程就退出，不管连接在什么状态。

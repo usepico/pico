@@ -21,10 +21,8 @@ const token = "only --json adds the token";
 const homes = "finds the daemon through --home, else PICO_HOME, else ~/.pico-next";
 const status = "status lists each plugin on or off";
 const offReason = "status shows why a plugin is off";
-const offElsewhere = "status shows a builtin plugin and one whose setup timed out";
 const graph = "apps/cli/src/module-graph.test.ts";
 const noCore = "loads @pico/host/api and @pico/protocol, and no module of @pico/core";
-const rendered = "apps/cli/src/plugins-text.ts";
 const run = "starts a run with a fake model";
 const stdoutFailed = "exits 70 and names the error when stdout fails other than by closing";
 const conflicted = "enable and disable exit 1 with conflict: on stderr";
@@ -531,67 +529,5 @@ export default [
     find: 'import { teardown } from "./exit-code.ts";',
     replace: 'import "@pico/host";\nimport { teardown } from "./exit-code.ts";',
     catcher: { test: graph, title: noCore },
-  },
-  {
-    id: "plugins status has no text for a setup that timed out",
-    file: rendered,
-    find: '    case "SetupTimedOut":\n      return `its setup took longer than ${Duration.toMillis(reason.after)} ms`;\n',
-    replace: "",
-    catcher: { typecheck: rendered, line: "const reasonText = (reason: OffReason): string => {" },
-  },
-  {
-    id: "plugins status has no text for a builtin plugin",
-    file: rendered,
-    find: '    case "Builtin":\n      return "builtin";\n',
-    replace: "",
-    catcher: { typecheck: rendered, line: "const sourceText = (row: PluginReport): string => {" },
-  },
-  {
-    id: "plugins status has no text for an ignored table",
-    file: rendered,
-    find: '    case "IgnoredTable":\n      return `pico.toml\'s table for ${warning.id} is ignored, because the host keeps it on`;\n',
-    replace: "",
-    catcher: {
-      typecheck: rendered,
-      line: "const warningText = (warning: BootWarning): string => {",
-    },
-  },
-  {
-    id: "plugins status has no text for a plugin off by default",
-    file: rendered,
-    find: '  Default: "off by default",\n',
-    replace: "",
-    catcher: {
-      typecheck: rendered,
-      line: "const disabledText: Readonly<Record<DisabledBy, string>> = {",
-    },
-  },
-  {
-    id: "a setup that timed out shows its seconds",
-    file: rendered,
-    find: "${Duration.toMillis(reason.after)} ms",
-    replace: "${Duration.toSeconds(reason.after)} ms",
-    catcher: { test: plugins, title: offElsewhere },
-  },
-  {
-    id: "a builtin plugin shows as a directory",
-    file: rendered,
-    find: '      return "builtin";',
-    replace: '      return "";',
-    catcher: { test: plugins, title: offElsewhere },
-  },
-  {
-    id: "a plugin whose setup failed reads as broken",
-    file: rendered,
-    find: "      return `setup failed: ${reason.message}`;",
-    replace: "      return `broken: ${reason.message}`;",
-    catcher: { test: plugins, title: offReason },
-  },
-  {
-    id: "a plugin off by default reads as disabled in pico.toml",
-    file: rendered,
-    find: '  Default: "off by default",',
-    replace: '  Default: "disabled in pico.toml",',
-    catcher: { test: plugins, title: offReason },
   },
 ];

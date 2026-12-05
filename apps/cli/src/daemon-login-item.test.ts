@@ -41,6 +41,16 @@ const place = (home: { readonly root: string; readonly home: string }) =>
 
 const supervisorPid = (status: string) => Number(/^supervisor: pid (\d+)$/mu.exec(status)?.[1]);
 
+const writeToml = (home: { readonly home: string }, text: string) =>
+  Effect.promise(() => Bun.write(`${home.home}/user/pico.toml`, text));
+
+const refusedPort = () => {
+  const closed = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => {} } });
+  const port = closed.port;
+  closed.stop(true);
+  return port;
+};
+
 describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop", () => {
   it.live(
     "start writes the plist and bootstraps it, waits for the daemon and prints it; a second start leaves the job alone; stop boots it out, waits for the supervisor and removes the plist",
@@ -241,6 +251,57 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
           `\nlogin item: loaded, launchd runs pid ${supervisorPid(status)} (${at.label})\n`,
         );
         expect(status).toContain("\nlaunches: 2, recent failures: 0\n");
+      }),
+    90_000,
+  );
+
+  it.live(
+    "restart with no supervisor and no loaded login item refuses a pico.toml that does not parse before it touches launchd, then does what start does over a stale control.json",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const daemon = runIn(home, launchd.env);
+        yield* Effect.promise(() =>
+          Bun.write(
+            `${home.home}/state/supervisor/control.json`,
+            `{"port":${refusedPort()},"token":"stale","pid":4242}`,
+          ),
+        );
+        yield* writeToml(home, '[plugins."acme/notes"]\nenabled = tru\n');
+
+        expect(yield* daemon.run("restart")).toStrictEqual({
+          code: 1,
+          stdout: "",
+          stderr: [
+            `pico-agent: ${home.home}/user/pico.toml does not parse, so the daemon was not restarted:`,
+            "  line 2, column 14: Invalid value 'tru'",
+            "  2 | enabled = tru",
+            "",
+          ].join("\n"),
+        });
+        expect(yield* launchd.calls).toBe("");
+        expect(yield* Effect.promise(() => Bun.file(at.plist).exists())).toBe(false);
+
+        yield* writeToml(home, "");
+        const started = yield* daemon.run("restart");
+        const file = yield* daemonFileOf(home.home);
+        expect(started).toStrictEqual({
+          code: 0,
+          stdout: [
+            "no login item was loaded, so restart started the daemon the way start does",
+            `loaded ${at.label} from ${at.plist}`,
+            `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
+            "every plugin is on",
+            "",
+          ].join("\n"),
+          stderr: "",
+        });
+        expect(yield* launchd.calls).toBe(
+          `print ${at.service}\nbootstrap gui/${at.uid} ${at.plist}\n`,
+        );
       }),
     90_000,
   );

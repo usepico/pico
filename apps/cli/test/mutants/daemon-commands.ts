@@ -12,6 +12,7 @@ const noSupervisor = "exits 69 from status and restart";
 const startStop = "start writes the plist and bootstraps it";
 const kickstarted = "start kickstarts a loaded job";
 const restartStarts = "restart does what start does";
+const fallbackRefuses = "restart with no supervisor and no loaded login item refuses";
 const bounded = "start exits 69 when the daemon it finds up does not answer plugins_list";
 
 export default [
@@ -273,6 +274,22 @@ export default [
     find: '      "no login item was loaded, so restart started the daemon the way start does",\n',
     replace: "",
     catcher: { test: loginItem, title: restartStarts },
+  },
+  {
+    id: "restart checks pico.toml only when a supervisor answers",
+    file: "apps/cli/src/restart-command.ts",
+    find: "    yield* parsedPicoToml(dir);\n    const restarting = yield* Effect.result(requestRestart(dir));\n",
+    replace:
+      '    const restarting = yield* Effect.result(requestRestart(dir));\n    if (restarting._tag === "Success") yield* parsedPicoToml(dir);\n',
+    catcher: { test: loginItem, title: fallbackRefuses },
+  },
+  {
+    id: "restart starts the daemon only when there is no control.json",
+    file: "apps/cli/src/restart-command.ts",
+    find: '    if (process.platform !== "darwin") return yield* startHint(unanswered);\n',
+    replace:
+      '    if (process.platform !== "darwin" || !unanswered.message.includes(": there is no "))\n      return yield* startHint(unanswered);\n',
+    catcher: { test: loginItem, title: fallbackRefuses },
   },
   {
     id: "plugins_list after ready has no bound",

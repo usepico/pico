@@ -61,13 +61,33 @@ export default [
     },
   },
   {
-    id: "(query, Stream) a query handler returns a Stream [Handler ignores stream]",
+    id: "(query, Stream) a query handler returns a Stream [a query takes a StreamHandler]",
     file: "packages/plugin-api/src/action.ts",
-    find: '= D["stream"] extends true',
-    replace: "= true extends true",
+    find: "  ? CallHandler<D>\n  :",
+    replace: "  ? StreamHandler<D>\n  :",
     catcher: {
       typecheck: "packages/plugin-api/test/misuses.ts",
       line: "// @ts-expect-error (query, Stream) a query's handler returns an Effect",
+    },
+  },
+  {
+    id: "(stream, boolean) an action that may stream takes an Effect handler [an ambiguous stream takes a CallHandler]",
+    file: "packages/plugin-api/src/action.ts",
+    find: '    : Invalid<"stream: true or no stream, the same in every member of the spec">;',
+    replace: "    : CallHandler<D>;",
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "// @ts-expect-error (stream, boolean) an action that may stream has no Effect handler",
+    },
+  },
+  {
+    id: "(stream, union) an action that may not stream takes a Stream handler [an ambiguous stream takes a StreamHandler]",
+    file: "packages/plugin-api/src/action.ts",
+    find: '    : Invalid<"stream: true or no stream, the same in every member of the spec">;',
+    replace: "    : StreamHandler<D>;",
+    catcher: {
+      typecheck: "packages/plugin-api/test/misuses.ts",
+      line: "// @ts-expect-error (stream, union) an action that may not stream has no Stream handler",
     },
   },
   {

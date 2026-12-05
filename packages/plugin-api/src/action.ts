@@ -146,9 +146,11 @@ interface StreamHandler<D extends AnyAction> {
   readonly timeout?: never;
 }
 
-export type Handler<D extends AnyAction> = D["stream"] extends true
-  ? StreamHandler<D>
-  : CallHandler<D>;
+export type Handler<D extends AnyAction> = [D["stream"]] extends [false]
+  ? CallHandler<D>
+  : [D["stream"]] extends [true]
+    ? StreamHandler<D>
+    : Invalid<"stream: true or no stream, the same in every member of the spec">;
 
 export const Action = {
   query: <const S extends QuerySpec | StreamSpec>(

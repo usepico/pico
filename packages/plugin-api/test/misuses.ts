@@ -455,6 +455,24 @@ export const streamedQuery = Plugin.define(Feed, {
   // @ts-expect-error (query, Stream) a query's handler returns an Effect
   setup: () => Effect.succeed({ lines, last: lines }),
 });
+declare const streaming: boolean;
+const Wavering = Plugin.api("pico/wavering", {
+  actions: {
+    lines: Action.query({ description: "The lines logged.", stream: streaming, output: Note }),
+  },
+});
+export const waveringStream = Plugin.define(Wavering, {
+  // @ts-expect-error (stream, boolean) an action that may stream has no Effect handler
+  setup: () => Effect.succeed({ lines: last }),
+});
+declare const linesSpec:
+  | { readonly description: string; readonly output: typeof Note }
+  | { readonly description: string; readonly output: typeof Note; readonly stream: true };
+const Spliced = Plugin.api("pico/spliced", { actions: { lines: Action.query(linesSpec) } });
+export const splicedStream = Plugin.define(Spliced, {
+  // @ts-expect-error (stream, union) an action that may not stream has no Stream handler
+  setup: () => Effect.succeed({ lines }),
+});
 // @ts-expect-error (stream, Actions.call) a plugin cannot call a stream query
 export const calledStream = Actions.call(Feed.actions.lines, { after: 0 });
 // @ts-expect-error (stream, Actions.find) a plugin cannot find a stream query to call

@@ -153,5 +153,7 @@ describe("plugins_watch", () => {
           ),
         ]);
       }),
+    // 2000 pico.toml writes and four full collections take about 2 s alone and more under a loaded test:all.
+    30_000,
   );
 });

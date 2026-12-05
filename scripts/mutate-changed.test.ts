@@ -89,7 +89,7 @@ const nothing = {
 };
 
 const instruction =
-  "Add a mutant for each new or changed behavior in these files to the package's catalog (packages/<package>/test/mutants/, or scripts/mutants/ for scripts), with `file` set to the source file and the test that pins the behavior as its catcher. No flag, comment or list skips a file.";
+  "Add a mutant for each new or changed behavior in these files to the package's catalog (packages/<package>/test/mutants/, apps/<app>/test/mutants/, or scripts/mutants/ for scripts), with `file` set to the source file and the test that pins the behavior as its catcher. No flag, comment or list skips a file.";
 
 describe("mutate --changed", () => {
   it("says there is nothing to check when a change adds only comments, imports and re-exports, a multi-line import among them", async () => {
@@ -165,6 +165,7 @@ export class Greeter {
       "packages/demo/src/name.ts": "export type Name = string;\n",
       "packages/demo/src/view.tsx":
         "export const View = (name: string) => <p title={name}>hi</p>; // greets\n",
+      "apps/demo/src/serve.ts": "export const port = 0;\n",
       "scripts/banner.ts":
         '/*\n++ hi\n */\nexport const banner = "hi";\nexport const loud = banner.toUpperCase();\n',
       'scripts/a "new"\n\tcafé.ts': "\n// Says hi.\nexport const hi = 1;\n",
@@ -174,6 +175,7 @@ export class Greeter {
         ["R091", "scripts/hello.ts", "scripts/greet.ts"],
         ["M", "packages/demo/src/name.ts"],
         ["M", "packages/demo/src/view.tsx"],
+        ["A", "apps/demo/src/serve.ts"],
         ["M", "scripts/banner.ts"],
         ["A", 'scripts/a "new"\n\tcafé.ts'],
       ),
@@ -195,12 +197,12 @@ export class Greeter {
     expect(result).toStrictEqual({
       gated: { kind: "checked", uncovered, report: undefined },
       lines: [
-        "mutate --changed abc1234: 5 changed source files, 0 added or changed mutants",
+        "mutate --changed abc1234: 6 changed source files, 0 added or changed mutants",
         ...uncovered.flatMap((path) => [path, "  no added or changed mutant"]),
       ],
       exit: 1,
       rendered: [
-        "mutate --changed: 5 source files gained code that no added or changed mutant points at:",
+        "mutate --changed: 6 source files gained code that no added or changed mutant points at:",
         ...uncovered.map((path) => `  ${path}`),
         instruction,
       ],
@@ -240,6 +242,9 @@ export class Greeter {
       "packages/demo/test/helpers.ts",
       "scripts/mutants/greet.ts",
       "packages/demo/test/mutants/greet.ts",
+      "apps/demo/src/serve.test.ts",
+      "apps/demo/test/helpers.ts",
+      "apps/demo/test/mutants/greet.ts",
       "packages/demo/README.ts.md",
       "docs/two.ts",
       "scripts/greet.ts",

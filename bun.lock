@@ -19,6 +19,15 @@
         "vitest": "catalog:",
       },
     },
+    "apps/daemon": {
+      "name": "@pico/daemon",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@pico/host": "workspace:*",
+        "@pico/protocol": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "packages/core": {
       "name": "@pico/core",
       "dependencies": {
@@ -53,6 +62,9 @@
       "dependencies": {
         "@pico/plugin-api": "workspace:*",
         "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
       },
     },
   },
@@ -200,6 +212,8 @@
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.96.0", "", { "os": "win32", "cpu": "x64" }, "sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA=="],
 
     "@pico/core": ["@pico/core@workspace:packages/core"],
+
+    "@pico/daemon": ["@pico/daemon@workspace:apps/daemon"],
 
     "@pico/host": ["@pico/host@workspace:packages/host"],
 

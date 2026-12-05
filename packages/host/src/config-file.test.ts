@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { type ActionFailed, Actions, PluginId } from "@pico/plugin-api";
 import * as Host from "@pico/host";
-import { homeWith, roots } from "../test/boot.ts";
+import { definitions, homeWith } from "../test/boot.ts";
 import {
   chmodAt,
   dirAt,
@@ -88,7 +88,7 @@ describe("config_set", () => {
   it.effect("creates user/ and pico.toml readable only by the user when the home has none", () =>
     Effect.gen(function* () {
       const home = yield* homeWith();
-      const host = yield* hosted(home, { builtins: roots.probes });
+      const host = yield* hosted(home, { builtins: [definitions.probe] });
       const result = yield* host.call(
         Actions.call(Host.Plugins.actions.disable, { plugin: PluginId.make("test/probe") }),
       );

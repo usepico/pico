@@ -3,6 +3,7 @@
   "private": true,
   "workspaces": {
     "packages": [
+      "apps/*",
       "packages/*"
     ],
     "catalog": {
@@ -20,6 +21,7 @@
   },
   "type": "module",
   "scripts": {
+    "daemon": "bun --no-install apps/daemon/src/main.ts",
     "exports": "bun scripts/export-lists.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",

@@ -29,14 +29,17 @@
           "@effect/platform-bun",
           "@effect/sql-sqlite-bun",
           "@effect/vitest",
+          "effect/crypto",
           "effect/encoding/Toml",
           "effect/FileSystem",
+          "effect/http",
           "effect/net",
           "effect/Path",
           "effect/PlatformError",
           "effect/rpc",
           "effect/socket",
-          "effect/sql"
+          "effect/sql",
+          "effect/Stdio"
         ],
         "diagnosticSeverity": {
           "preferNamespaceImport": "error",

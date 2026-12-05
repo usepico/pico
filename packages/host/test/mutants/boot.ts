@@ -2,7 +2,7 @@ const report = "packages/host/src/boot-report.test.ts";
 const dirs = "packages/host/src/plugin-dirs.test.ts";
 const conflict = "packages/host/src/plugin-conflict.test.ts";
 const defaults = "boots a home without pico.toml or state";
-const sameId = "fails the boot naming every directory that defines the same plugin id";
+const sameId = "fails the boot naming every place that defines the same plugin id";
 const sameName = "fails the boot naming the plugins that would start with one name";
 const misnamed = "turns off a plugin whose directory is not named for its id";
 const plan = "packages/host/src/plan.test.ts";
@@ -21,7 +21,10 @@ export default [
     file: "packages/host/src/layer.ts",
     find: "Effect.catchIf(isNotFound, () => Effect.succeed([]))",
     replace: "Effect.tap(() => Effect.void)",
-    catcher: { test: report, title: defaults },
+    catcher: {
+      test: report,
+      title: "never sets up a plugin whose table in pico.toml says enabled = false",
+    },
   },
   {
     id: "one id in two directories boots",
@@ -40,7 +43,7 @@ export default [
   {
     id: "a plugin turned off shares its name too",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueNames([...atHost, ...directories(started)]);",
+    find: "yield* uniqueNames([...atHost, ...startedAt(started)]);",
     replace: "yield* uniqueNames([...atHost, ...located(found)]);",
     catcher: { test: conflict, title: sameName },
   },

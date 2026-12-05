@@ -1,0 +1,14 @@
+{
+  "name": "@pico/daemon",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/daemon.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@pico/host": "workspace:*",
+    "@pico/protocol": "workspace:*",
+    "effect": "catalog:"
+  }
+}

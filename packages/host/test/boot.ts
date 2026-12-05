@@ -7,11 +7,37 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as LogLevel from "effect/LogLevel";
 import * as Host from "@pico/host";
+import fine from "./roots/builtin/fine/src/index.ts";
+import needy from "./roots/builtin/needy/src/index.ts";
+import quiet from "./roots/builtin/quiet/src/index.ts";
+import strict from "./roots/builtin/strict/src/index.ts";
+import switchable from "./roots/builtin/switch/src/index.ts";
+import browser from "./roots/defaults/browser/src/index.ts";
+import after from "./roots/hooked/after/src/index.ts";
+import before from "./roots/hooked/before/src/index.ts";
+import impostor from "./roots/impostors/config/src/index.ts";
+import namesake from "./roots/namesakes/notes/src/index.ts";
+import probe from "./roots/probes/probe/src/index.ts";
+import twin from "./roots/twins/twin/src/index.ts";
+import usurper from "./roots/usurpers/config/src/index.ts";
 
 const fixtures = `${import.meta.dirname}/roots`;
 
+export type Builtins = Parameters<typeof Host.layer>[0]["builtins"];
+
+type Report = Host.BootReport["Service"];
+
+type Found<Row = Report["plugins"][number]> = Row extends { readonly _tag: "Host" }
+  ? never
+  : Omit<Row, "_tag">;
+
+export const builtins: Builtins = [fine, needy, quiet, strict, switchable];
+
+export const definitions = { browser, after, before, impostor, namesake, probe, twin, usurper };
+
 export const roots = {
   builtin: `${fixtures}/builtin`,
+  unusable: `${fixtures}/unusable`,
   twins: `${fixtures}/twins`,
   malformed: `${fixtures}/malformed`,
   namesakes: `${fixtures}/namesakes`,
@@ -52,7 +78,7 @@ export const homeWith = (
     return home;
   }).pipe(Effect.provide(platform));
 
-export const booted = (home: string, builtins: string = roots.builtin) =>
+export const booted = (home: string, given: Builtins = builtins) =>
   Effect.gen(function* () {
     const setups: Array<ReadonlyArray<unknown>> = [];
     const alerts: Array<ReadonlyArray<unknown>> = [];
@@ -62,16 +88,16 @@ export const booted = (home: string, builtins: string = roots.builtin) =>
       if (LogLevel.isGreaterThanOrEqualTo(logLevel, "Warn")) alerts.push(lines);
     });
     const report = yield* Effect.scoped(
-      Effect.map(Layer.build(Host.layer({ home, builtins })), (context) =>
+      Effect.map(Layer.build(Host.layer({ home, builtins: given })), (context) =>
         Context.get(context, Host.BootReport),
       ),
     ).pipe(Effect.provide(Layer.merge(Logger.layer([collector]), platform)));
     return {
-      plugins: report.plugins.flatMap((row) =>
-        row._tag === "Directory"
-          ? [{ dir: row.dir, ...(row.id === undefined ? {} : { id: row.id }), status: row.status }]
-          : [],
-      ),
+      plugins: report.plugins.flatMap((row): ReadonlyArray<Found> => {
+        if (row._tag === "Host") return [];
+        const { _tag, ...found } = row;
+        return [found];
+      }),
       hosted: report.plugins.filter((row) => row._tag === "Host"),
       warnings: report.warnings,
       setups,
@@ -79,14 +105,21 @@ export const booted = (home: string, builtins: string = roots.builtin) =>
     };
   });
 
-export const bootFailure = (home: string, builtins: string = roots.builtin) =>
+export const bootFailure = (home: string, given: Builtins = builtins) =>
   Effect.flip(
-    Effect.flatMap(booted(home, builtins), ({ plugins }) =>
+    Effect.flatMap(booted(home, given), ({ plugins }) =>
       Effect.die(new Error(`expected the boot to fail, but it reported ${plugins.length} plugins`)),
     ),
   );
 
-export const builtin = (name: string) => `${roots.builtin}/${name}`;
+export const inUser = (home: string, name: string) => `${home}/user/plugins/${name}`;
+
+export const unusable = {
+  bare: `${roots.unusable}/bare`,
+  broken: `${roots.unusable}/broken`,
+  loose: `${roots.unusable}/loose`,
+  stray: `${roots.unusable}/stray`,
+};
 
 type Row = { readonly id?: string; readonly status: unknown };
 

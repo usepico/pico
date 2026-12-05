@@ -1218,6 +1218,8 @@ declare const Sessions: {
 
 **关机**：daemon 收到 supervisor 的 SIGTERM 时，不再开始新的工作，停掉所有 fiber，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。
 
+- 拒绝新工作是 daemon 的事，按这个顺序：先停 RPC，新来的连接请求得到 503，已经打开的连接上也不再读请求；再断开所有连接，正在进行的客户端调用和订阅都被中断，客户端得到连接错误（第 16 节）；listener 关掉以后删掉 `daemon.json`；然后关 host，也就是下面 core 的关机；最后释放 home 锁，以 0 退出（第 15 节“进程”）。所以 core 关机时，不会再有客户端的请求到达 handler。SIGINT（开发时在终端按 Ctrl-C）走同一条路。
+
 - 关机时 run 只会写一种 entry：关机停到它之前就已经结束的调用的结果。调用结束指它的 handler 结束了：返回、失败、中断自己，或者超时后清理完。handler fork 出去的 fiber 在这之后才清理，不改变结局；core 等它们清理完再往下走，所以关机也等它们。每个调用的结局只定一次，看哪件事先发生：handler 结束，还是 core 停下这个调用（关机、中断、删除，或者父调用结束）。handler 先结束的，从它结束到结果写进 `pico.db` 这一段，core 在另起的 fiber 里做，停止碰不到它：core 编码 output、算出结果、写 `Direct` 或 `Nested`，关机等它写完；run 在库里还开着，所以写入检查让它通过。关机先停下所有 run 的 fiber，再等每个 handler 已经结束、core 还没做完这一段的调用，不管它是在哪个 fiber 里发起的（比如 handler 用 `Effect.forkDetach` 起的 fiber 里的 `Delegate.call`），最后才关 plugin 和 `pico.db`。run 的 fiber 停下时，模型发起的调用和它们经 `Delegate` 发起的子调用都已经定了结局，所以这之后不会再有要写的结果。output 的编码在这一段里，schema 自己打开可中断的区域，停止也进不去：schema 里的编码转换不结束，关机就一直等它，和不理会中断的 handler 一样。core 先停下的，按还在跑的调用处理，之后 handler 怎么结束都不改变：模型直接发起的调用不写 `Direct`，启动后按上面的恢复处理；子调用得到 `interrupted`，不写 `Nested`。除此之外不写任何 entry：不补 `interrupted`，也不写 run-end。这和中断不同。
 - plugin 在关机时（比如在它的 finalizer 里）发的 input 照样连同 run-start 写进去，但不再开始 run，由下次启动时的恢复接上。
 - 还开着的 `Transcript.tail` 以中断结束，不管它在哪个 fiber 里消费。core 先中断 tail 正在进行的读（包括在等 `pico.db` 连接的读），等它们停下再关 `pico.db`，所以之后 tail 不再读它（第 17 节）。
@@ -1233,9 +1235,9 @@ declare const Sessions: {
 - 监听别的 plugin 定义的 hook，只需要 import 它的 `/api`，不算依赖。对方被关掉，这个 hook 就不再触发。
 - 调用时仍然用 schema 校验 input 和 output。
 - 启用哪些 plugin，在启动时一次算出来。一个 daemon 进程里这组 plugin 不变。
-  - host 先算三种关掉的原因：`pico.toml` 里这个 plugin 的表写了 `enabled = false`，或者表里没写 `enabled`、plugin 声明了默认关（`Disabled`，用 `by` 记来源：`Config` 是 `pico.toml` 关的，`Default` 是默认关）；设置不合它的 settings schema（`BadSettings`）；目录里没有能用的 plugin（`Broken`），比如模块 import 失败，import 超过 1 分钟没完成，默认导出不是 `Plugin.define(...)` 的值，或者目录名不等于 id 的 `<name>`。被 host 关掉的 plugin 不交给 core。
+  - host 先算三种关掉的原因：`pico.toml` 里这个 plugin 的表写了 `enabled = false`，或者表里没写 `enabled`、plugin 声明了默认关（`Disabled`，用 `by` 记来源：`Config` 是 `pico.toml` 关的，`Default` 是默认关）；设置不合它的 settings schema（`BadSettings`）；没有能用的 plugin（`Broken`），比如目录里的模块 import 失败，import 超过 1 分钟没完成，默认导出或者内置 plugin 的定义不是 core 能用的 `Plugin.define(...)` 的值，或者目录名不等于 id 的 `<name>`。被 host 关掉的 plugin 不交给 core。
   - core 再算另外三种：`requires` 里的 plugin 没开（`Requires`），setup 失败（`SetupFailed`），setup 超过 1 分钟（`SetupTimedOut`）。
-  - host 把两边合成一张表：找到的每个 plugin 目录一行，带目录、id（`Broken` 的目录可能读不出 id）和状态。关着的 plugin 恰好带一个原因。一个 plugin 同时有几个 host 的原因时，`Broken` 优先，其次 `Disabled`，最后 `BadSettings`。这个顺序只在 host 读得出开关时适用：`[plugins."<id>"]` 不是表，或者 `enabled` 不是 `true` 或 `false`，host 分不清用户要开还是要关，所以不管 plugin 默认开不开，都是 `BadSettings`，原因指出写错的那一项。按默认值报 `Disabled` 会把 `"pico/browser" = true` 这种写错藏起来。
+  - host 把两边合成一张表：每个内置 plugin 一行，带 id 和状态；找到的每个 plugin 目录一行，带目录、id（`Broken` 的目录可能读不出 id）和状态。关着的 plugin 恰好带一个原因。一个 plugin 同时有几个 host 的原因时，`Broken` 优先，其次 `Disabled`，最后 `BadSettings`。这个顺序只在 host 读得出开关时适用：`[plugins."<id>"]` 不是表，或者 `enabled` 不是 `true` 或 `false`，host 分不清用户要开还是要关，所以不管 plugin 默认开不开，都是 `BadSettings`，原因指出写错的那一项。按默认值报 `Disabled` 会把 `"pico/browser" = true` 这种写错藏起来。
   - 关掉一个 plugin 前，设置页提示哪些 plugin 会跟着关。
 
 ## 15. 进程、重启和 config
@@ -1258,6 +1260,14 @@ flowchart TD
 - **两个客户端**，都走控制 socket：
   - `pico daemon start|stop|restart|status`：cli 直接连 supervisor，不经过 daemon，所以 daemon 卡住或没起来时也能用。
   - `pico/daemon` plugin：提供 `daemon_status`（query）、`daemon_restart`（command，不可重放）和 `daemon_stop`（`expose: never`，模型看不到）。模型停掉 daemon 以后，没有东西能再把它启动起来。`start` 不是 action，因为那时 daemon 不在。
+- **daemon 进程**：`bun --no-install apps/daemon/src/main.ts [--home <dir>]`，也就是 `bun run daemon`。`--no-install` 让 Bun 不替 plugin 安装缺的包。
+  - **home**：`--home` 给的目录，没有就用环境变量 `PICO_HOME`，都没有时是 `~/.pico-next`。切换到新 pico 以前不用 `~/.pico`，那是旧版 pico 的。
+  - **home 锁**：daemon 先在 `<home>/state/daemon.lock` 上拿一把独占锁（SQLite 的 `locking_mode = EXCLUSIVE` 加 `BEGIN EXCLUSIVE`），再建 host，一直拿到退出。锁是操作系统的文件锁，进程死了就自动放开，崩溃不留下要清理的东西。daemon 把锁的句柄放在一个 scope 里，由它的 finalizer 关闭，所以句柄一直有引用：没有引用的 SQLite 句柄会被垃圾回收关掉，锁也就跟着放开了。锁被别的 daemon 拿着时启动失败：退出码 1，stderr 写出“另一个 daemon 拿着这个 home”，读得到 `daemon.json` 时再写出它记的 pid。这个 pid 不一定是拿着锁的那个：被 `kill -9` 的 daemon 留下的 `daemon.json` 记着死掉的 pid，直到下一个 daemon 启动完重写它，所以 stderr 只说这是最后一份 `daemon.json` 记的 pid。启动失败时不打印就绪行，也不写 `daemon.json`。两个同时启动的 daemon 只有一个拿得到锁，所以不会有两个 daemon 打开同一个 `pico.db`。
+  - **先启动，后监听**：所有 setup 返回以后（第 13 节第 1 步），daemon 才在 `127.0.0.1` 上监听一个随机端口（端口 0），从不用固定端口，也不监听别的地址。
+  - **token**：每次启动生成一个新的随机 token，32 个字节，来自密码学安全的随机源，写成 base64url。客户端每个连接都要带上它（第 16 节）。
+  - **`daemon.json`**：开始监听以后，daemon 把 `{ pid, port, token, protocolVersion }` 写进 `<home>/state/daemon.json`，权限 0600。写法和 `pico.toml` 一样：在旁边独占创建一个临时文件，再改名过去，所以读的人不会读到写了一半的文件，这个路径上的符号链接也不会被写穿。正常关机时，listener 关掉以后删掉它，但只删还写着自己 token 的那份。崩溃留下的文件是过期的，下次启动会覆盖它。客户端连不上，或者 token 被拒绝，就当 daemon 没在跑。`@pico/protocol` 导出这个文件的 schema、读它的函数和连接函数（第 16 节）。
+  - **就绪行**：`daemon.json` 写好以后，daemon 在 stdout 打印一行 `pico-daemon ready ws://127.0.0.1:<port>/rpc`，不带 token。这和旧版 daemon 的就绪行相同，旧版 supervisor 按前缀 `pico-daemon ready` 匹配。日志都写到 stderr。
+  - **退出码**：SIGTERM 或 SIGINT 关机后是 0；关机时有 plugin 死掉（比如它的 finalizer 出了缺陷），退出码是 1，stderr 写出 `pico-daemon: <原因>`；只有中断的关机 stderr 没有这一行。`pico.toml` 解析不了（`BadConfig`）和 plugin 冲突（`PluginConflict`）是 78（sysexits 的 `EX_CONFIG`），这两种要用户改文件，supervisor 不重试；其他启动失败（比如 `DatabaseTooNew`、`HostPluginOff`、home 建不出来、home 锁被拿着、参数不对）是 1。启动失败时 stderr 写出原因，不打印就绪行，也不写 `daemon.json`。75 留给 supervisor 的重启请求。
 
 ### 重启
 
@@ -1296,7 +1306,7 @@ flowchart TD
   - 没有哪个 plugin 有这个 id 的表：忽略，启动时给出一条警告。键是合法的 plugin id 时，警告带上目录名等于它的 `<name>` 的每个 `Broken` 目录，不管这个目录读没读出 id。比如 `user/plugins/notes` import 失败时，`[plugins."acme/notes"]` 的警告指向这个目录，提示去看它的状态。键不是合法的 plugin id 时（比如 `notes`、`BAD/notes`），照样警告，但不指向任何目录。
   - `plugins` 以外的顶层键各给一条警告，启动照常。以后读别的顶层键的 PR（比如 daemon 读 `[relay]`）把它加进 host 认识的键。
 
-- **home 的目录**：home 放在哪由 daemon 决定，开发和测试用临时目录。host 启动时建好 `state/`，core 在每个 plugin 的 setup 之前建好它的数据目录。
+- **home 的目录**：home 放在哪由 daemon 决定（见上面“进程”），开发和测试用临时目录。host 启动时建好 `state/`，core 在每个 plugin 的 setup 之前建好它的数据目录。
 
   ```tree
   - <home>
@@ -1305,6 +1315,8 @@ flowchart TD
       - plugins: 你自己的 plugin，一个 plugin 一个目录；没有这个目录就是没有
     - state
       - pico.db
+      - daemon.lock: home 锁
+      - daemon.json: 正在跑的 daemon 的 pid、端口和 token
     - data
       - <name>: 一个 plugin 的数据目录，也就是它的 `PluginData.dir`
   ```
@@ -1315,8 +1327,8 @@ flowchart TD
   - `pico/plugins`：`plugins_list`、`plugins_hooks`（query），`plugins_enable`、`plugins_disable`（command）。
   - 永远开着，没有设置。它们的表里写 `enabled = false` 会被忽略；表里除了 `enabled = true` 还有别的内容（包括 `enabled = false`，或者不是表），启动时给一条 `IgnoredTable` 警告，忽略这张表。core 没能启动其中一个时（比如它的 setup 失败），启动失败，报 `HostPluginOff`，带这个 plugin 的 id 和 core 给的原因。以后的 `pico/pico` 经 `requires` 依赖它们，所以它们开着是启动成功的一部分。
   - 所有 action 都声明 `expose: "never"`，不进 `context.actions`，模型看不到。设置页和 cli 经 RPC 按名字调用；模型只能经过以后的 `pico/pico` plugin 调用。`@pico/host` 导出两个 api 值 `Config` 和 `Plugins`，调用它们的 plugin 把它们写进 `requires`，用 `Actions.call` 带类型调用。
-  - 它们的 id 和 `<name>`（`config`、`plugins`）参加启动时同一个 id 和同一个 `<name>` 的检查。找到的 plugin 的 id 是 `pico/config`，或者它要启动、`<name>` 是 `config`（比如 `acme/config`），启动失败，报出 host 和那个目录。
-  - 它们没有目录。状态表里每一行带来源：`Host` 是 host 自己的 plugin，带 id；`Directory` 是找到的 plugin 目录，带目录，可能带 id。
+  - 它们的 id 和 `<name>`（`config`、`plugins`）参加启动时同一个 id 和同一个 `<name>` 的检查。找到的 plugin 的 id 是 `pico/config`，或者它要启动、`<name>` 是 `config`（比如 `acme/config`），启动失败，报出 host 和那个 plugin 的来源（内置 plugin，或者它的目录）。
+  - 它们没有目录。状态表里每一行带来源：`Host` 是 host 自己的 plugin，带 id；`Builtin` 是 daemon 交给 host 的内置 plugin，带 id；`Directory` 是找到的 plugin 目录，带目录，可能带 id。
   - core 在载入时就开始 `afterStartup` 的工作和恢复 run，这时 host 还没建好状态表。`plugins_list` 和 `plugins_hooks` 等 host 建好状态表再返回，所以不会读到空表。
 - **action 的形状**：
 
@@ -1337,7 +1349,7 @@ flowchart TD
     plugins_enable(input: { plugin: PluginId }): WriteResult;
     plugins_disable(input: { plugin: PluginId }): WriteResult;
     plugins_list(): {
-      plugins: ReadonlyArray<PluginReport>; // one row per plugin, Host or Directory
+      plugins: ReadonlyArray<PluginReport>; // one row per plugin: Host, Builtin or Directory
       warnings: ReadonlyArray<BootWarning>;
       restartPending: boolean; // pico.toml differs from what boot read
     };
@@ -1373,8 +1385,8 @@ flowchart TD
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
 - **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
 - **某个 plugin 的 setup 失败，或者超过 1 分钟**：core 只关掉这个 plugin，依赖它的 plugin 跟着关。`requires` 里的 plugin 没有加载时，也这样关掉这个 plugin 和依赖它的 plugin。原因同样显示在 `pico daemon status` 和 UI 里。
-- **整组 plugin 有冲突时启动失败**，报出涉及的每个 plugin：同一个 id 出现在两个目录里（两个找 plugin 的地方各一个；目录名不等于 `<name>` 的目录不算，见第 20 节）；两个 host 交给 core 的 plugin（没被 host 关掉的，见第 14 节）`<name>` 相同（第 20 节）。这一步在 core 算 `Requires` 之前，所以 core 之后会关掉的 plugin 也算在内。要留下哪一个，就在另一个的表里写 `enabled = false`。
-- **整个 `pico.toml` 解析不了**：daemon 以 config 错误码退出，supervisor 不重试，`pico daemon status` 显示出错的行和列。
+- **整组 plugin 有冲突时启动失败**，报出涉及的每个 plugin：同一个 id 出现在两处（内置 plugin 和 `<home>/user/plugins/` 各一个，内置的报成“the daemon's builtins”；目录名不等于 `<name>` 的目录不算，见第 20 节）；两个 host 交给 core 的 plugin（没被 host 关掉的，见第 14 节）`<name>` 相同（第 20 节）。这一步在 core 算 `Requires` 之前，所以 core 之后会关掉的 plugin 也算在内。要留下哪一个，就在另一个的表里写 `enabled = false`。
+- **整个 `pico.toml` 解析不了**：daemon 以 config 错误码 78 退出，supervisor 不重试，`pico daemon status` 显示出错的行和列。
 
 ## 16. RPC
 
@@ -1434,7 +1446,7 @@ sequenceDiagram
   - **失败**：订阅以 `ActionFailed` 结束。handler 失败，不管它带哪种 reason，都变成 `Failed`，消息不变，和 `call` 的 `failed` 一样（第 11 节）。一项不合 output schema、编码出来不是 JSON、或者 handler 崩溃，也是 `Failed`，并写日志。`Invalid`、`Denied` 和 `Timeout` 只来自 core 或规则。
   - **结束**：
     - handler 的流结束，订阅就正常结束。客户端把它当作“plugin 推完了”，不重新订阅。比如你展开一个还在进行的折叠块，run 结束时，plugin 推出最终值，然后结束它的流。
-    - 客户端中断这个流的 fiber 时，effect/rpc 发送 `Interrupt`；连接断开时，daemon 自己发现断开。两种情况下 daemon 都中断 handler，handler 的 finalizer 照常执行。客户端被冻住但连接没断时不会清理，所以 daemon 要有自己的空闲超时。
+    - 客户端中断这个流的 fiber 时，effect/rpc 发送 `Interrupt`；连接断开时，daemon 自己发现断开。两种情况下 daemon 都中断 handler，handler 的 finalizer 照常执行。客户端被冻住但连接没断时不会清理，所以 daemon 有自己的空闲超时（见下面“传输”）。
     - 关机时，core 在关掉 plugin 之前中断每个还开着的订阅的 handler，等它停下、finalizer 跑完，不管客户端这时在不在拉。不理会中断的 handler 让关机一直等，和第 13 节的调用一样。客户端正在等下一项的，马上得到中断；没在拉的，下次拉时得到中断。订阅以中断结束，不会正常结束，所以客户端知道要重新订阅。远程客户端通常先看到连接断开，结果一样。
     - 关机开始以后才到的订阅不启动 handler，直接以中断结束。
     - 订阅没有超时。
@@ -1444,6 +1456,11 @@ sequenceDiagram
   - **只有客户端订阅**：plugin 没有 `Actions.subscribe`，模型和 `Delegate` 也不能订阅。core 不把 stream query 放进 `context.actions`，`call` 它得到 `invalid`。hook 自己把 stream query 加进 `context.actions` 的，模型看到的是一个只会回答 `invalid` 的 action。
 - **daemon 重启**：连接断开。正在进行的 `call` 得到连接错误，结果未知。客户端不自动重试 command，只有离线待发队列按幂等键重发（第 18 节）；query 可以重试。客户端重连后重新订阅：最新值的流先推当前值，feed 从客户端记下的游标推起。
 - 契约在 `plugin-api`，编码在 `protocol`，daemon 负责传输。
+- **传输**：daemon 在 `ws://127.0.0.1:<port>/rpc` 上用 websocket 提供 `PicoRpcs`，消息用 ndjson 编码。端口和 token 在 `daemon.json` 里（第 15 节“进程”）。
+  - **token**：客户端在升级请求上用查询参数带上 token：`ws://127.0.0.1:<port>/rpc?token=<token>`。浏览器的 `WebSocket` 设不了请求头，所以用查询参数，Jupyter 和 VS Code server 也是这样。daemon 在升级之前检查 token，比较的时间和内容无关。没带或者带错的请求得到 401，不升级，所以一条 RPC 消息也不读。日志不写 token，也不写带查询参数的请求地址。别的路径得到 404。
+  - **连接**：`@pico/protocol` 的 `connect({ port, token })` 打开连接，先调用 `Initialize`。版本不同时以 `ProtocolMismatch` 失败，消息里写出两边的版本号；连不上或者 token 被拒绝时以 `NotRunning` 失败。`readDaemonFile(home)` 读 `daemon.json`，没有这个文件也是 `NotRunning`。effect 的 RpcClient 断线后一直用同一个地址重连，所以客户端在 daemon 重启后要重新读 `daemon.json`。
+  - **空闲超时**：一个连接 120 秒收不到客户端的任何数据，daemon 就断开它（Bun websocket 的 `idleTimeout`），断开会中断这个连接上的调用和订阅。超时之前 Bun 先 ping 客户端，活着的客户端不用应用代码就会回 pong，所以只有冻住的客户端会被断开；effect 的 RpcClient 另外每 5 秒发一次 RPC 的 `Ping`。订阅自己没有超时：活着但不拉的客户端是背压，不是死连接。
+  - **关机**：客户端看到连接断开，正在进行的 `call` 和订阅都得到连接错误（第 13 节“关机”）。
 
 ## 17. 读 transcript 和搜索
 
@@ -1541,7 +1558,7 @@ declare const Transcript: {
 
 ## 20. 命名
 
-- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个 host 交给 core 的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的目录（第 15 节）。
+- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个 host 交给 core 的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的来源（第 15 节）。
 - **action**：`<name>_<verb>`，两部分都是 kebab，比如 `job_list`、`automation_log-entries`。模型 provider 不允许名字里有点。`read`、`write`、`edit`、`bash` 保留原名，不做特殊检查。
   - 推最新值的 stream query 叫 `<name>_watch`，比如 `plugins_watch` 推 `plugins_list` 的值。feed 用名词命名，暂时没有约定。
 - **hook 和 event**：core 的是 `<阶段>.<动作>`，hook 有 `context.init`、`context.entry`、`action.call`，event 有 `model.delta`。plugin 的是 `<name>.<hook>`，比如 `compaction.summary-prompt`。不带版本后缀，不兼容的修改换一个新名字。
@@ -1556,9 +1573,10 @@ declare const Transcript: {
 
 - 一个 plugin 一个目录：`src/index.ts`、只放数据的 `src/api.ts`、`AGENTS.md`，测试放在代码旁边。
 - plugin 的术语和规则写在它自己的 `AGENTS.md` 里。
-- host 在两个地方找 plugin：内置目录（daemon 传进来）和 `<home>/user/plugins/`。这两个地方的每个子目录都是一个 plugin 目录，按名字排序；文件、`node_modules` 和名字以点开头的跳过。
+- host 在两个地方找 plugin：daemon 交给它的内置 plugin 列表，和 `<home>/user/plugins/`。内置 plugin 是一份 `Plugin.define(...)` 值的列表，不是目录，每一个都过和 import 进来的模块一样的检查，不能用的是 `Broken`。读不出合法 id 的内置 plugin 让启动失败，因为状态表里它那一行要带 id；内置 plugin 是 daemon 的代码，这是 daemon 的缺陷。开关和设置的规则和用户的 plugin 一样（第 15 节）。`<home>/user/plugins/` 的每个子目录都是一个 plugin 目录，按名字排序；文件、`node_modules` 和名字以点开头的跳过。
+- 用户的 plugin 不需要 `node_modules`：host import 第一个用户 plugin 之前，在这个进程里注册一个 `Bun.plugin`，把 `effect` 和 `@pico/plugin-api` 的每个导出子路径（展开 `package.json` 里 `exports` 的 `*`，跳过值是 `null` 的）映射到 daemon 自己正在用的模块。所以 plugin 拿到的 `Effect` 和 daemon 的是同一个。plugin 自己带了这两个包的时候，映射过的子路径照样用 daemon 的；没映射的子路径 import 失败，plugin 是 `Broken`：同一个 `Bun.plugin` 拒绝加载真实路径落在 `node_modules/effect/` 或 `node_modules/@pico/plugin-api/` 下、又不在 daemon 自己那份里的文件。这条检查有一个已知的缺口：plugin 的这两个包如果是符号链接，指向任何 `node_modules` 之外的目录（比如 `bun link` 到一份源码），真实路径里就没有这一段，plugin 能加载那一份里 daemon 没映射的子路径。按文件所属的包名检查能补上这个缺口，但 Bun 运行时的 `onLoad` 不能把文件交回默认的加载器，自己返回文件内容又会让 CommonJS 模块的默认导出失效，所以 pico 不做这个检查。别的包按普通的方式解析，找不到就 import 失败，plugin 也是 `Broken`。pico 从不替 plugin 安装依赖。
 - plugin 目录里要有 `package.json` 和 `src/index.ts`，`src/index.ts` 默认导出 `Plugin.define(...)` 的值。host 启动时一个一个 import 每个 plugin 目录的 `src/index.ts`，关着的也 import。缺文件、import 失败、import 超过 1 分钟没完成、默认导出不是 `Plugin.define(...)` 的值、目录名不等于 id 的 `<name>` 的目录不让启动失败，它在状态表里关着，原因是 `Broken`，带着出错的原因（第 14 节）；语法错误列出每一处的文件、行和列。import 超时后 host 不再等它，接着 import 下一个目录；那个模块停不下来，会在后台继续跑。
-- 目录名必须等于 id 的 `<name>`，内置目录和 `<home>/user/plugins/` 都一样。不相等的目录是 `Broken`，原因写明目录名和 id 的 `<name>`，比如“目录是 `notes-old`，但 id `acme/notes` 的 `<name>` 是 `notes`”。这种目录不参加同一个 id 的检查：把 `notes` 复制成 `notes-old`，启动照常，`notes` 开着，`notes-old` 关着。它的 id 仍算找到的 id，`pico.toml` 里这个 id 的表不给警告。所以同一个找 plugin 的地方里，两个能用的目录不会有相同的 id 或 `<name>`，这两种冲突只出现在内置目录和 `<home>/user/plugins/` 之间。
+- `<home>/user/plugins/` 里的目录名必须等于 id 的 `<name>`。不相等的目录是 `Broken`，原因写明目录名和 id 的 `<name>`，比如“目录是 `notes-old`，但 id `acme/notes` 的 `<name>` 是 `notes`”。这种目录不参加同一个 id 的检查：把 `notes` 复制成 `notes-old`，启动照常，`notes` 开着，`notes-old` 关着。它的 id 仍算找到的 id，`pico.toml` 里这个 id 的表不给警告。所以 `<home>/user/plugins/` 里两个能用的目录不会有相同的 id 或 `<name>`，这两种冲突只出现在内置 plugin 和 `<home>/user/plugins/` 之间（两个内置 plugin 用了同一个 id 也是冲突，这是 daemon 的缺陷）。
 
 ## 21. 测试
 

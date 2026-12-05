@@ -31,16 +31,19 @@ export default [
   {
     id: "a plugin turned off by the host reports On",
     file: "packages/host/src/boot-report.ts",
-    find: 'status: { _tag: "Off", reason },',
-    replace: 'status: { _tag: "On" },',
+    find: '{ _tag: "Off", reason: plan.reason }',
+    replace: '{ _tag: "On" }',
     catcher: { test: report, title: disabled },
   },
   {
     id: "a host-off row loses its id",
     file: "packages/host/src/boot-report.ts",
-    find: "            ...(id === undefined ? {} : { id }),\n",
-    replace: "",
-    catcher: { test: report, title: disabled },
+    find: "rowOf(plan.source, plan.id, ",
+    replace: "rowOf(plan.source, undefined, ",
+    catcher: {
+      test: "packages/host/src/plan.test.ts",
+      title: "applies the default of a plugin in <home>/user/plugins",
+    },
   },
   {
     id: "the report ignores core's statuses",
@@ -59,14 +62,14 @@ export default [
   {
     id: "an unknown table names no directory that did not load",
     file: "packages/host/src/boot-report.ts",
-    find: "? [plugin.dir]",
+    find: "? [plugin.source.dir]",
     replace: "? []",
     catcher: { test: report, title: unloaded },
   },
   {
     id: "an unknown table names every directory that did not load",
     file: "packages/host/src/boot-report.ts",
-    find: "path.basename(plugin.dir) === nameOf(key)",
+    find: "path.basename(plugin.source.dir) === nameOf(key)",
     replace: "true",
     catcher: { test: report, title: unloaded },
   },

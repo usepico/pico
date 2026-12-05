@@ -1,0 +1,67 @@
+const connectTest = "packages/protocol/src/connect.test.ts";
+const fileTest = "packages/protocol/src/daemon-file.test.ts";
+const opens = "opens /rpc with the token as a query parameter";
+const mismatch = "fails with ProtocolMismatch naming both versions";
+const reads = "reads the pid, port, token and protocol version";
+
+export default [
+  {
+    id: "connect presents no token",
+    file: "packages/protocol/src/connect.ts",
+    find: "?token=${encodeURIComponent(daemon.token)}",
+    replace: "",
+    catcher: { test: connectTest, title: opens },
+  },
+  {
+    id: "connect accepts a daemon of any protocol version",
+    file: "packages/protocol/src/connect.ts",
+    find: "if (answer.protocolVersion !== protocolVersion)",
+    replace: "if (false)",
+    catcher: { test: connectTest, title: mismatch },
+  },
+  {
+    id: "ProtocolMismatch names only the daemon's version",
+    file: "packages/protocol/src/protocol-mismatch.ts",
+    find: ", and this client speaks version ${this.client}",
+    replace: "",
+    catcher: { test: connectTest, title: mismatch },
+  },
+  {
+    id: "a refused connection leaves connect waiting for a reconnect",
+    file: "packages/protocol/src/connect.ts",
+    find: "      .pipe(Effect.mapError((error) => new NotRunning({ message: error.message })));",
+    replace: "      .pipe(Effect.retry({ while: () => true }), Effect.orDie);",
+    catcher: {
+      test: connectTest,
+      title: "fails with NotRunning when the daemon refuses the token",
+    },
+  },
+  {
+    id: "daemon.json is read from the home's root",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: 'path.join(path.resolve(home), "state", "daemon.json")',
+    replace: 'path.join(path.resolve(home), "daemon.json")',
+    catcher: { test: fileTest, title: reads },
+  },
+  {
+    id: "a missing daemon.json fails as a file error",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: '(error) => error.reason._tag === "NotFound",',
+    replace: "() => false,",
+    catcher: { test: fileTest, title: reads },
+  },
+  {
+    id: "daemon.json drops its token",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: "  token: Schema.String,\n",
+    replace: "",
+    catcher: { test: fileTest, title: reads },
+  },
+  {
+    id: "NotRunning goes by another tag",
+    file: "packages/protocol/src/not-running.ts",
+    find: '  "NotRunning",\n',
+    replace: '  "Unreachable",\n',
+    catcher: { test: fileTest, title: reads },
+  },
+];

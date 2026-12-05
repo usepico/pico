@@ -2,22 +2,24 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { PluginId } from "@pico/plugin-api";
+import { placeOf } from "./found-plugin.ts";
 import { nameOf } from "./plugin-name.ts";
 
 const Located = Schema.Union([
   Schema.TaggedStruct("Directory", { id: PluginId, dir: Schema.String }),
+  Schema.TaggedStruct("Builtin", { id: PluginId }),
   Schema.TaggedStruct("Host", { id: PluginId }),
 ]);
 type Located = typeof Located.Type;
 
-const placeOf = (plugin: Located) => (plugin._tag === "Host" ? "the host" : plugin.dir);
+const locatedPlace = (plugin: Located) => (plugin._tag === "Host" ? "the host" : placeOf(plugin));
 
 export class DuplicateId extends Schema.TaggedError<
   DuplicateId,
   { readonly brand: unique symbol }
 >()("DuplicateId", { id: PluginId, plugins: Schema.Array(Located) }) {
   override get message() {
-    return `${this.id} is defined in more than one place: ${this.plugins.map(placeOf).join(", ")}`;
+    return `${this.id} is defined in more than one place: ${this.plugins.map(locatedPlace).join(", ")}`;
   }
 }
 
@@ -26,7 +28,9 @@ export class SharedName extends Schema.TaggedError<SharedName, { readonly brand:
   { sharedName: Schema.String, plugins: Schema.Array(Located) },
 ) {
   override get message() {
-    const plugins = this.plugins.map((plugin) => `${plugin.id} (${placeOf(plugin)})`).join(", ");
+    const plugins = this.plugins
+      .map((plugin) => `${plugin.id} (${locatedPlace(plugin)})`)
+      .join(", ");
     return `${plugins} would all start with the name ${this.sharedName}, which names a plugin's data directory, keys and actions`;
   }
 }

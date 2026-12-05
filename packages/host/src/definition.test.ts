@@ -2,7 +2,18 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { booted, homeWith, roots } from "../test/boot.ts";
 
-const misfit = (name: string) => `${roots.misfits}/${name}`;
+const misfits = [
+  "astray",
+  "cyclic",
+  "either",
+  "forged",
+  "lazy",
+  "leaky",
+  "older",
+  "snare",
+  "sound",
+  "trap",
+];
 const broken = (message: string) => ({ _tag: "Off", reason: { _tag: "Broken", message } });
 const reservesEnabled =
   "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off";
@@ -14,8 +25,10 @@ describe("Host.layer", () => {
       Effect.gen(function* () {
         const home = yield* homeWith({
           toml: '[plugins."test/sound"]\nmode = "nested"\nfeature = { enabled = true }\n\n[plugins."test/cyclic"]\nlabel = "ok"\n',
+          user: Object.fromEntries(misfits.map((name) => [name, `${roots.misfits}/${name}`])),
         });
-        const report = yield* booted(home, roots.misfits);
+        const misfit = (name: string) => `${home}/user/plugins/${name}`;
+        const report = yield* booted(home, []);
         expect(report.plugins).toStrictEqual([
           {
             dir: misfit("astray"),

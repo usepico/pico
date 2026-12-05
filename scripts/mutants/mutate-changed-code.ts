@@ -32,8 +32,8 @@ export default [
   {
     id: "scripts are not source files",
     file: "scripts/mutate-changed.ts",
-    find: "(?:packages\\/[^/]+\\/src|scripts)",
-    replace: "(?:packages\\/[^/]+\\/src)",
+    find: "(?:(?:apps|packages)\\/[^/]+\\/src|scripts)",
+    replace: "(?:(?:apps|packages)\\/[^/]+\\/src)",
     catcher: {
       test: "scripts/mutate-changed.test.ts",
       title: "fails naming each source file that gained code",

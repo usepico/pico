@@ -6,18 +6,23 @@ import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import type * as PlatformError from "effect/PlatformError";
 import * as Core from "@pico/core";
+import type { PluginId } from "@pico/plugin-api";
 import { type Boot, bootReport, bootWarnings } from "./boot-report.ts";
+import { builtinsIn } from "./builtin-plugins.ts";
 import { Config } from "./config-api.ts";
 import { configFile } from "./config-file.ts";
 import { configPlugin } from "./config-plugin.ts";
+import type { Definition } from "./definition.ts";
+import { type Found, idOf, type Source } from "./found-plugin.ts";
 import { homeAt } from "./home.ts";
 import { knownPlugins } from "./known-plugin.ts";
 import { picoToml } from "./pico-toml.ts";
 import { type Planned, planOf } from "./plan.ts";
 import { uniqueIds, uniqueNames } from "./plugin-conflict.ts";
-import { type Found, idOf, pluginsIn } from "./plugin-dirs.ts";
+import { pluginsIn } from "./plugin-dirs.ts";
 import { Plugins } from "./plugins-api.ts";
 import { pluginsPlugin } from "./plugins-plugin.ts";
+import { shareModules } from "./shared-modules.ts";
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
@@ -25,24 +30,30 @@ const hosted = [Config.id, Plugins.id];
 
 const atHost = hosted.map((id) => ({ _tag: "Host", id }) as const);
 
+const locatedAt = (source: Source, id: PluginId) => ({ ...source, id });
+
 const located = (plugins: ReadonlyArray<Found>) =>
   plugins.flatMap((plugin) => {
     const id = idOf(plugin);
-    return id === undefined ? [] : [{ _tag: "Directory", id, dir: plugin.dir } as const];
+    return id === undefined ? [] : [locatedAt(plugin.source, id)];
   });
 
-const directories = (plans: ReadonlyArray<Extract<Planned, { readonly _tag: "Start" }>>) =>
-  plans.map(({ dir, definition }) => ({ _tag: "Directory", id: definition.api.id, dir }) as const);
+const startedAt = (plans: ReadonlyArray<Extract<Planned, { readonly _tag: "Start" }>>) =>
+  plans.map(({ source, definition }) => locatedAt(source, definition.api.id));
 
-export const layer = (options: { readonly home: string; readonly builtins: string }) =>
+export const layer = (options: {
+  readonly home: string;
+  readonly builtins: ReadonlyArray<Definition>;
+}) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = homeAt(path, options.home);
       const toml = yield* picoToml(home.picoToml);
+      yield* shareModules;
       const found = [
-        ...(yield* pluginsIn(path.resolve(options.builtins))),
+        ...(yield* builtinsIn(options.builtins)),
         ...(yield* pluginsIn(home.plugins).pipe(
           Effect.catchIf(isNotFound, () => Effect.succeed([])),
         )),
@@ -50,7 +61,7 @@ export const layer = (options: { readonly home: string; readonly builtins: strin
       yield* uniqueIds([...atHost, ...located(found.filter(({ _tag }) => _tag !== "Misnamed"))]);
       const planned = yield* Effect.forEach(found, (plugin) => planOf(plugin, toml.plugins));
       const started = planned.flatMap((plan) => (plan._tag === "Start" ? [plan] : []));
-      yield* uniqueNames([...atHost, ...directories(started)]);
+      yield* uniqueNames([...atHost, ...startedAt(started)]);
       const warnings = bootWarnings(path, toml, hosted, found);
       yield* fs.makeDirectory(home.state, { recursive: true });
       const booted = yield* Deferred.make<Boot>();

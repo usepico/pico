@@ -1,0 +1,53 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as BunPath from "@effect/platform-bun/BunPath";
+import * as BunRuntime from "@effect/platform-bun/BunRuntime";
+import * as BunStdio from "@effect/platform-bun/BunStdio";
+import * as Console from "effect/Console";
+import * as Context from "effect/Context";
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as Host from "@pico/host";
+import { daemonUrl, protocolVersion } from "@pico/protocol";
+import { removeDaemonFile, writeDaemonFile } from "./daemon-file.ts";
+import { reported, teardown } from "./exit-code.ts";
+import { homeDir } from "./home-dir.ts";
+import { holdHomeLock } from "./home-lock.ts";
+import { listen } from "./listener.ts";
+import { makeToken } from "./token.ts";
+
+const builtins: Parameters<typeof Host.layer>[0]["builtins"] = [];
+
+const platform = Layer.mergeAll(
+  BunFileSystem.layer,
+  BunPath.layer,
+  BunStdio.layer,
+  SecureRandom.layerWebCrypto,
+);
+
+const daemon = (idleSeconds: number) =>
+  Effect.gen(function* () {
+    const home = yield* homeDir;
+    yield* holdHomeLock(home);
+    yield* Effect.addFinalizer(() => Effect.logInfo("closed the host"));
+    const host = yield* Layer.build(Host.layer({ home, builtins }));
+    yield* Effect.addFinalizer(() => Effect.logInfo("closing the host"));
+    const token = yield* makeToken;
+    yield* Effect.addFinalizer(() => removeDaemonFile(home, token));
+    const client = Context.get(host, Host.Client);
+    const port = yield* listen({ client, token, idleSeconds });
+    yield* writeDaemonFile(home, { pid: process.pid, port, token, protocolVersion });
+    yield* Console.log(`pico-daemon ready ${daemonUrl(port)}`);
+    return yield* Effect.never;
+  }).pipe(Effect.scoped);
+
+export const runDaemon = (options: { readonly idleSeconds: number }) =>
+  BunRuntime.runMain(
+    daemon(options.idleSeconds).pipe(
+      Effect.onError(reported),
+      Effect.provide(platform),
+      Effect.provideService(Logger.LogToStderr, true),
+    ),
+    { disableErrorReporting: true, teardown },
+  );

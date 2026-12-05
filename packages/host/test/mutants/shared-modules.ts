@@ -30,4 +30,25 @@ export default [
     replace: "return [[specifier, file ?? path.join(dir, `dist${subpath.slice(1)}.js`)] as const];",
     catcher: { test: daemon, title: boots },
   },
+  {
+    id: "a plugin loads its own copy of effect for a subpath the host does not share",
+    file: "packages/host/src/shared-modules.ts",
+    find: "      build.onLoad({ filter: copy }, ({ path }) => {\n",
+    replace: "      void (({ path }: { readonly path: string }) => {\n",
+    catcher: { test: daemon, title: boots },
+  },
+  {
+    id: "a plugin loads its own copy of @pico/plugin-api for a subpath the host does not share",
+    file: "packages/host/src/shared-modules.ts",
+    find: ".*/node_modules/(${alternatives(sharedPackages)})/`",
+    replace: '.*/node_modules/(${alternatives(["effect"])})/`',
+    catcher: { test: daemon, title: boots },
+  },
+  {
+    id: "the host refuses its own copy of effect to plugins",
+    file: "packages/host/src/shared-modules.ts",
+    find: "`^(?!${alternatives(ownDirs.map((dir) => `${dir}/`))}).*/node_modules/",
+    replace: "`^.*/node_modules/",
+    catcher: { test: daemon, title: boots },
+  },
 ];

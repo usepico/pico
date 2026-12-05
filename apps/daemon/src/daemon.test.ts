@@ -40,7 +40,7 @@ describe("pico-daemon", () => {
     "boots a home, prints one ready line once daemon.json holds its port and token, and serves PicoRpcs only to a client that presents the token",
     () =>
       Effect.gen(function* () {
-        const home = yield* homeWith(["probe", "lonely", "inner"]);
+        const home = yield* homeWith(["probe", "lonely", "inner", "own-effect", "own-api"]);
         yield* Effect.promise(() => Bun.write(`${home}/elsewhere`, "untouched\n"));
         yield* linkAt(`${home}/elsewhere`, `${home}/state/daemon.json`);
         const daemon = yield* spawned("main", ["--home", home]);
@@ -90,9 +90,30 @@ describe("pico-daemon", () => {
               reason: { _tag: "Broken", message: expect.stringContaining("left-pad") },
             },
           },
+          {
+            dir: `${home}/user/plugins/own-api`,
+            status: {
+              _tag: "Off",
+              reason: {
+                _tag: "Broken",
+                message: expect.stringContaining("own-api/node_modules/@pico/plugin-api/own.js"),
+              },
+            },
+          },
+          {
+            dir: `${home}/user/plugins/own-effect`,
+            status: {
+              _tag: "Off",
+              reason: {
+                _tag: "Broken",
+                message: expect.stringContaining("own-effect/node_modules/effect/own.js"),
+              },
+            },
+          },
           { dir: `${home}/user/plugins/probe`, id: "test/probe", status: { _tag: "On" } },
         ]);
         expect(yield* exists(`${home}/user/plugins/lonely/node_modules`)).toBe(false);
+        expect(daemon.stderr()).not.toContain("the plugin's own");
         expect(outputOf(yield* client.Call({ action: "probe_hello", input: {} }))).toStrictEqual({
           sameEffect: true,
         });

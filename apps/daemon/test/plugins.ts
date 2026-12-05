@@ -1,5 +1,5 @@
-// User plugins for a temporary home. Each one lives outside the repo with no node_modules, so
-// effect and @pico/plugin-api reach it only through the daemon's shared modules.
+// User plugins for a temporary home. Each one lives outside the repo, so effect and @pico/plugin-api
+// reach it only through the daemon's shared modules; the own-* plugins also bring their own copy.
 const manifest = '{ "private": true, "type": "module" }\n';
 
 const probe = `
@@ -139,13 +139,49 @@ import { Plugin } from "@pico/plugin-api";
 export default Plugin.define(Plugin.api("acme/config", {}), { setup: () => Effect.void });
 `;
 
-const sources = { probe, lonely, inner, sleepy, config };
+const ownEffect = `
+import * as Effect from "effect/Effect";
+import { copy } from "effect/internal/own";
+import { Plugin } from "@pico/plugin-api";
 
-export type PluginName = keyof typeof sources;
+export default Plugin.define(Plugin.api("test/own-effect", {}), {
+  setup: () => Effect.logInfo(copy),
+});
+`;
+
+const ownApi = `
+import * as Effect from "effect/Effect";
+import { Plugin } from "@pico/plugin-api";
+import { copy } from "@pico/plugin-api/own";
+
+export default Plugin.define(Plugin.api("test/own-api", {}), {
+  setup: () => Effect.logInfo(copy),
+});
+`;
+
+const copyOf = (name: string): Readonly<Record<string, string>> => ({
+  [`node_modules/${name}/package.json`]: JSON.stringify({
+    name,
+    type: "module",
+    exports: { "./internal/own": "./own.js", "./own": "./own.js" },
+  }),
+  [`node_modules/${name}/own.js`]: `export const copy = "the plugin's own ${name} loaded";\n`,
+});
+
+const plugins = {
+  probe: { "src/index.ts": probe },
+  lonely: { "src/index.ts": lonely },
+  inner: { "src/index.ts": inner },
+  sleepy: { "src/index.ts": sleepy },
+  config: { "src/index.ts": config },
+  "own-effect": { "src/index.ts": ownEffect, ...copyOf("effect") },
+  "own-api": { "src/index.ts": ownApi, ...copyOf("@pico/plugin-api") },
+};
+
+export type PluginName = keyof typeof plugins;
 
 export const writePlugins = async (home: string, names: ReadonlyArray<PluginName>) => {
-  for (const name of names) {
-    await Bun.write(`${home}/user/plugins/${name}/package.json`, manifest);
-    await Bun.write(`${home}/user/plugins/${name}/src/index.ts`, sources[name]);
-  }
+  for (const name of names)
+    for (const [file, text] of Object.entries({ "package.json": manifest, ...plugins[name] }))
+      await Bun.write(`${home}/user/plugins/${name}/${file}`, text);
 };

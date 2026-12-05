@@ -48,7 +48,7 @@ const subpathsOf = (dir: string, exports: Readonly<Record<string, unknown>>) =>
         : [],
   );
 
-const exportsOf = (name: string, from: string) =>
+const sharedPackage = (name: string, from: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -56,26 +56,45 @@ const exportsOf = (name: string, from: string) =>
     const { exports } = yield* Schema.decodeEffect(Manifest)(
       yield* fs.readFileString(path.join(dir, "package.json")),
     );
-    return subpathsOf(dir, exports).flatMap((subpath) => {
+    const modules = subpathsOf(dir, exports).flatMap((subpath) => {
       const specifier = `${name}${subpath.slice(1)}`;
       const file = resolved(specifier, from);
       return file === undefined ? [] : [[specifier, file] as const];
     });
+    return { dir, modules };
   });
+
+const alternatives = (texts: ReadonlyArray<string>) =>
+  texts.map((text) => RegExp.escape(text)).join("|");
+
+// Bun's runtime onResolve does not fire for bare specifiers, so a plugin's own copy is caught when
+// one of its files loads.
+const otherCopies = (ownDirs: ReadonlyArray<string>) =>
+  new RegExp(
+    `^(?!${alternatives(ownDirs.map((dir) => `${dir}/`))}).*/node_modules/(${alternatives(sharedPackages)})/`,
+    "u",
+  );
 
 let shared = false;
 
 export const shareModules = Effect.gen(function* () {
   if (shared) return;
   const from = import.meta.dirname;
-  const table = (yield* Effect.forEach(sharedPackages, (name) => exportsOf(name, from))).flat();
+  const packages = yield* Effect.forEach(sharedPackages, (name) => sharedPackage(name, from));
   if (shared) return;
   shared = true;
+  const copy = otherCopies(packages.map(({ dir }) => dir));
   Bun.plugin({
     name: "pico-shared-modules",
     setup: (build) => {
-      for (const [specifier, file] of table)
-        build.module(specifier, async () => ({ exports: await import(file), loader: "object" }));
+      for (const { modules } of packages)
+        for (const [specifier, file] of modules)
+          build.module(specifier, async () => ({ exports: await import(file), loader: "object" }));
+      build.onLoad({ filter: copy }, ({ path }) => {
+        throw new Error(
+          `plugins share the daemon's ${copy.exec(path)?.[1]}, so the daemon does not load another copy of it: ${path}`,
+        );
+      });
     },
   });
 });

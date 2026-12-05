@@ -5,10 +5,19 @@ import { UsageError } from "./exit-code.ts";
 
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
+const unreadable = (cause: unknown) =>
+  new UsageError({
+    message: `cannot read stdin: ${cause instanceof Error ? cause.message : String(cause)}`,
+  });
+
 export const stdinText = Effect.gen(function* () {
   const stdio = yield* Stdio.Stdio;
   const bytes = yield* Stream.mkUint8Array(stdio.stdin).pipe(
-    Effect.mapError((error) => new UsageError({ message: `cannot read stdin: ${error.message}` })),
+    Effect.mapError((error) =>
+      unreadable(error.reason.cause instanceof Error ? error.reason.cause : error),
+    ),
+    // Bun's process.stdin throws EISDIR at once on a directory, and effect's NodeStream lets it out as a defect.
+    Effect.catchDefect((defect) => Effect.fail(unreadable(defect))),
   );
   return yield* Effect.try({
     try: () => utf8.decode(bytes),

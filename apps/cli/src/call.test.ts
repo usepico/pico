@@ -8,6 +8,7 @@ import {
   homeWith,
   parsedJson,
   ran,
+  ranWithDirectoryStdin,
   ranWithUnwritableStdout,
   spawned,
   type Stdin,
@@ -129,7 +130,26 @@ describe("pico-agent call", () => {
   );
 
   it.live(
-    "exits 2 on a usage error before it reads daemon.json: an unknown flag or command, a missing argument, input that is not JSON, a bad --session or --timeout, and with - a stdin that is empty, not UTF-8 or not JSON",
+    "exits 69 naming only the close code, not the daemon's close reason, when the daemon drops an input over 16 MiB",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        yield* daemonOn(home);
+        const input = new TextEncoder().encode(`{ "value": "${"x".repeat(17_000_000)}" }`);
+        expect(
+          yield* ran(home.root, ["call", "smoke_echo", "-", "--home", home.home], {}, input),
+        ).toStrictEqual({
+          code: 69,
+          stdout: "",
+          stderr:
+            "pico-agent: lost the connection to the daemon (closed with code 1009); the call may or may not have taken effect\n",
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 2 on a usage error before it reads daemon.json: an unknown flag or command, a missing argument, input that is not JSON, a bad --session or --timeout, and with - a stdin that is empty, not UTF-8, not JSON or a directory",
     () =>
       Effect.gen(function* () {
         const { root, home } = yield* homeWith([]);
@@ -181,6 +201,15 @@ describe("pico-agent call", () => {
           expect(answer.stderr).toContain(message);
           expect(answer.stderr).not.toContain("not running");
         }
+        const directory = yield* ranWithDirectoryStdin(root, [
+          "call",
+          "plugins_list",
+          "-",
+          "--home",
+          home,
+        ]);
+        expect(directory.code).toBe(2);
+        expect(directory.stderr).toMatch(/^pico-agent: cannot read stdin: EISDIR[^\n]*\n$/u);
       }),
     60_000,
   );

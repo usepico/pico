@@ -194,6 +194,16 @@ export default [
     catcher: { test: losses, title: killed },
   },
   {
+    id: "a lost connection names the reason the daemon gave for closing it",
+    file: "apps/cli/src/daemon-connection.ts",
+    find: "lost the connection to the daemon (${seen(error.reason)})",
+    replace: "lost the connection to the daemon (${error.message})",
+    catcher: {
+      test: calls,
+      title: "exits 69 naming only the close code, not the daemon's close reason",
+    },
+  },
+  {
     id: "a lost call does not say its result is unknown",
     file: "apps/cli/src/call-command.ts",
     find: 'lostConnection("; the call may or may not have taken effect")',
@@ -356,8 +366,8 @@ export default [
   {
     id: "an off plugin's reason is left out",
     file: "apps/cli/src/plugins-text.ts",
-    find: "on ? [line] : [line, `  ${reasonText(row.status.reason)}`]",
-    replace: "[line]",
+    find: '      return { word: "off", why: [`  ${reasonText(status.reason)}`] };',
+    replace: '      return { word: "off", why: [] };',
     catcher: { test: plugins, title: offReason },
   },
   {
@@ -463,8 +473,8 @@ export default [
   {
     id: "a conflict exits 0 as if it wrote",
     file: "apps/cli/src/plugins-command.ts",
-    find: '      if (written._tag === "Conflict") return yield* conflict;\n',
-    replace: "",
+    find: "const text = yield* writtenText(written, plugin, enabled);",
+    replace: 'const text = yield* writtenText({ ...written, _tag: "Written" }, plugin, enabled);',
     catcher: { test: plugins, title: conflicted },
   },
   {

@@ -38,6 +38,9 @@ export const daemonClient = Effect.flatMap(daemonFile, ({ file }) =>
   ),
 );
 
+const seen = (reason: RpcClientError.RpcClientError["reason"]) =>
+  reason._tag === "SocketCloseError" ? `closed with code ${reason.code}` : reason._tag;
+
 export const lostConnection =
   (consequence: string) =>
   (error: RpcClientError.RpcClientError): Effect.Effect<never, Unavailable> =>
@@ -45,6 +48,6 @@ export const lostConnection =
       ? Effect.die(error)
       : Effect.fail(
           new Unavailable({
-            message: `lost the connection to the daemon (${error.message})${consequence}`,
+            message: `lost the connection to the daemon (${seen(error.reason)})${consequence}`,
           }),
         );

@@ -55,4 +55,11 @@ export default [
     ],
     catcher: { test: subscribes, title: stdinStream },
   },
+  {
+    id: "a stdin that cannot be read is a defect",
+    file: "apps/cli/src/stdin.ts",
+    find: "    Effect.catchDefect((defect) => Effect.fail(unreadable(defect))),\n",
+    replace: "",
+    catcher: { test: calls, title: usage },
+  },
 ];

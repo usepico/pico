@@ -51,13 +51,23 @@ const warningText = (warning: BootWarning): string => {
   }
 };
 
+const statusText = (
+  status: PluginReport["status"],
+): { readonly word: string; readonly why: ReadonlyArray<string> } => {
+  switch (status._tag) {
+    case "On":
+      return { word: "on ", why: [] };
+    case "Off":
+      return { word: "off", why: [`  ${reasonText(status.reason)}`] };
+  }
+};
+
 export const pluginsText = (list: PluginsView): string => {
   const ids = list.plugins.map((row) => row.id ?? "(no id)");
   const width = Math.max(0, ...ids.map((id) => id.length));
   const rows = list.plugins.flatMap((row, index) => {
-    const on = row.status._tag === "On";
-    const line = `${(ids[index] ?? "").padEnd(width)}  ${on ? "on " : "off"}  ${sourceText(row)}`;
-    return on ? [line] : [line, `  ${reasonText(row.status.reason)}`];
+    const { word, why } = statusText(row.status);
+    return [`${(ids[index] ?? "").padEnd(width)}  ${word}  ${sourceText(row)}`, ...why];
   });
   return [
     ...rows,

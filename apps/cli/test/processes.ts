@@ -145,15 +145,16 @@ export const ran = (
     }),
   );
 
-// stdout is the root directory opened read-only, so every write to it fails with EBADF.
-export const ranWithUnwritableStdout = (root: string, args: ReadonlyArray<string>) =>
+// The root directory opened read-only as stdin or stdout: reading it fails with EISDIR, and every
+// write to it fails with EBADF.
+const ranWithDirectoryAs = (fd: 0 | 1) => (root: string, args: ReadonlyArray<string>) =>
   Effect.scoped(
     Effect.gen(function* () {
       const cli = yield* spawned(
         [
           "bash",
           "-c",
-          'exec "$@" 1<"$0"',
+          `exec "$@" ${fd}<"$0"`,
           root,
           process.execPath,
           "--no-install",
@@ -166,6 +167,9 @@ export const ranWithUnwritableStdout = (root: string, args: ReadonlyArray<string
       return { code, stderr: cli.stderr() };
     }),
   );
+
+export const ranWithDirectoryStdin = ranWithDirectoryAs(0);
+export const ranWithUnwritableStdout = ranWithDirectoryAs(1);
 
 export const parsedJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 

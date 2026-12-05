@@ -279,4 +279,25 @@ export default [
     replace: 'Schema.TaggedStruct("Off", {})',
     catcher: { test: "apps/cli/src/plugins.test.ts", title: "status shows why a plugin is off" },
   },
+  {
+    id: "host's WriteResult gains a tag the cli has no text for",
+    file: "packages/host/src/api/write-result.ts",
+    find: '  Schema.TaggedStruct("Conflict", { revision: Revision }),\n',
+    replace:
+      '  Schema.TaggedStruct("Conflict", { revision: Revision }),\n  Schema.TaggedStruct("Unchanged", { revision: Revision }),\n',
+    catcher: {
+      typecheck: "apps/cli/src/plugins-command.ts",
+      line: "): Effect.Effect<string, Refused> => {",
+    },
+  },
+  {
+    id: "host's plugin status gains a tag the cli has no text for",
+    file: "packages/host/src/api/plugin-report.ts",
+    find: '  Schema.TaggedStruct("On", {}),\n',
+    replace: '  Schema.TaggedStruct("On", {}),\n  Schema.TaggedStruct("Starting", {}),\n',
+    catcher: {
+      typecheck: "apps/cli/src/plugins-text.ts",
+      line: "): { readonly word: string; readonly why: ReadonlyArray<string> } => {",
+    },
+  },
 ];

@@ -1123,14 +1123,14 @@ sequenceDiagram
 - **传输**：daemon 在 `ws://127.0.0.1:<port>/rpc` 上用 websocket 提供 `PicoRpcs`，消息用 ndjson 编码。端口和 token 在 `daemon.json` 里（第 15 节“进程”）。
   - **token**：客户端在升级请求上用查询参数带上 token：`ws://127.0.0.1:<port>/rpc?token=<token>`。浏览器的 `WebSocket` 设不了请求头，所以用查询参数，Jupyter 和 VS Code server 也是这样。daemon 在升级之前检查 token，比较的时间和内容无关。没带或者带错的请求得到 401，不升级，所以一条 RPC 消息也不读。日志不写 token，也不写带查询参数的请求地址。别的路径得到 404。
   - **连接**：`@pico/protocol` 的 `connect({ port, token, pid? })` 打开连接，先调用 `Initialize`。版本不同时以 `ProtocolMismatch` 失败，消息里写出两边的版本号；连不上或者 token 被拒绝时以 `NotRunning` 失败（见下面“为什么连不上”）。对 `Initialize` 的回答解码不了（`RpcClientDefect`）时，那边有东西在回答，只是答不对，所以 `connect` 以缺陷结束，不说 `NotRunning`。`readDaemonFile(home)` 读 `daemon.json`，没有这个文件也是 `NotRunning`。`connect`（[packages/protocol/src/connect.ts](../packages/protocol/src/connect.ts)）关掉 effect RpcClient 默认的重连：连接断开以后，进行中的和以后的请求都以连接错误失败。重启的 daemon 换了端口和 token，用旧地址重连也连不上，所以一直连着的客户端（比如以后的桌面 app）重新读 `daemon.json`，再调用 `connect`。`pico-agent` 每次调用都重新读它。
-  - **为什么连不上**：`NotRunning`（[packages/protocol/src/not-running.ts](../packages/protocol/src/not-running.ts)）的 `reason` 是一个带 tag 的 union，外壳可以按它分支；`message` 由 `reason` 得出，两者不会不一致。消息是一行英文，先说看到了什么（端口，冻住时还有 pid），再说这意味着什么，从不写 token 和带 token 的地址。
+  - **为什么连不上**：`NotRunning`（[packages/protocol/src/not-running.ts](../packages/protocol/src/not-running.ts)）的 `reason` 是一个带 tag 的 union，外壳可以按它分支；`message` 由 `reason` 得出，两者不会不一致。消息是一行英文，先说看到了什么（端口，冻住时还有 pid），再说这意味着什么，从不写 token 和带 token 的地址。`detail` 只写客户端自己得出的值：状态码、关闭码、错误的种类。端口上的进程给的文字（比如 websocket 的关闭原因）一概不写，因为那个进程收到了 token，可以把它放进这段文字。
     - `NoDaemonFile`：没有 `daemon.json`，daemon 没在运行。
     - websocket 没打开、也不是超时：effect 的 `fromWebSocket` 把打开之前的任何错误都换成同一句 `SocketOpenError`，Bun 看到的原因（401 还是连接被拒）丢了，浏览器的 `WebSocket` 本来也不报原因。所以这时 `connect` 对同一个地址发一个普通的 HTTP 请求（effect 的 `FetchHttpClient`），带着同一个 token，只发一次，只在这条失败的路上发，最多等 10 秒。带 token 是因为不带的话，这个 home 自己的 daemon 也回答 401。
       - 连接被拒（`ECONNREFUSED`）是 `NothingListens`：端口上没有进程，daemon 没在运行，`daemon.json` 是死掉的 daemon 留下的。
       - 回答 401 是 `TokenRefused`：端口现在属于别的进程，这个 home 的 daemon 没在运行。一个 home 只有一个 daemon（home 锁），daemon 开始监听后会重写 `daemon.json`（第 15 节），所以拒绝这个 token 的不是这个 home 的 daemon。手改了 `daemon.json` 里的 token 时这个推断不成立，所以消息先说看到的：端口上的进程拒绝了这个 home 的 `daemon.json` 里的 token。
-      - 别的状态码或者别的错误是 `Other`，`detail` 写出状态码或者错误的种类。
+      - 别的状态码或者别的错误是 `Other`，`detail` 写出状态码或者错误的种类。这个请求不跟重定向，3xx 也是 `Other`：跟了的话，token 会被送到 `Location` 指的地方，那边的 401 也会被当成这个端口拒绝了 token。
     - `NoAnswer`：端口收下了连接，10 秒内没有回答（打开超时，或者上面那个请求超时），比如 daemon 被 SIGSTOP 冻住了。`connect` 的参数带了 pid 时（cli 传 `daemon.json` 里的），消息写出它。打开超时不再发 HTTP 请求。
-    - `Other`：其他情况，比如连接打开以后 `Initialize` 之前连接断了，`detail` 写出看到的错误。
+    - `Other`：其他情况，比如连接打开以后 `Initialize` 之前连接断了，`detail` 写出关闭码或者错误的种类。连接打开以后不再发上面那个 HTTP 请求。
   - **断开**：`connect` 的 scope 关闭时，客户端用 Bun 的 `terminate()` 直接断开 TCP 连接，不等 daemon 回关闭帧。冻住（SIGSTOP）的 daemon 不回关闭帧，`close()` 会让连接停在关闭中大约 33 秒，进程也一直退不出去（实测，Bun 1.4.5）。
   - **空闲超时**：一个连接 120 秒收不到客户端的任何数据，daemon 就断开它（Bun websocket 的 `idleTimeout`），断开会中断这个连接上的调用和订阅。超时之前 Bun 先 ping 客户端，活着的客户端不用应用代码就会回 pong，所以只有冻住的客户端会被断开；effect 的 RpcClient 另外每 5 秒发一次 RPC 的 `Ping`。订阅自己没有超时：活着但不拉的客户端是背压，不是死连接。
   - **关机**：客户端看到连接断开，正在进行的 `call` 和订阅都得到连接错误（第 13 节“关机”）。
@@ -1198,7 +1198,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
 `pico-agent`（[apps/cli/src/main.ts](../apps/cli/src/main.ts)）是 daemon 的一次性客户端：每次调用读 `daemon.json`，用 `connect` 开一个连接（先跑 `Initialize`），发一个请求，打印回答，然后退出。
 
-- **没有状态**：两次调用之间什么都不留，不重连，不重试。daemon 在两次调用之间重启，cli 什么都不用做。请求进行中连接断开，这次调用就以 69 结束；`call` 的消息说结果未知，可能生效了，也可能没有。
+- **没有状态**：两次调用之间什么都不留，不重连，不重试。daemon 在两次调用之间重启，cli 什么都不用做。请求进行中连接断开，这次调用就以 69 结束，消息在括号里写出关闭码或者错误的种类，不写 daemon 给的关闭原因（理由同第 16 节“为什么连不上”）；`call` 的消息说结果未知，可能生效了，也可能没有。
 - **运行**：`bun run cli <命令>`，也就是 `bun --no-install apps/cli/src/main.ts`。`apps/cli/package.json` 的 `bin` 把它登记为 `pico-agent`。还不编译成二进制，也不装进 PATH。
 - **依赖**：只 import `@pico/protocol`、`@pico/host/api`、effect 和 `@effect/platform-bun`，另有一个模块用 `bun:ffi` 查 stdout 的读端（见“及时退出”）。`@pico/host/api` 只放 schema 和 api 值（第 15 节），cli 用它解码 `plugins_*` 的回答，再按每个 tag 写出文字（[apps/cli/src/plugins-text.ts](../apps/cli/src/plugins-text.ts)），所以 host 加一个新 tag 时 cli 的类型检查不过。只有 `plugins` 命令用到它，也只在这时动态载入它：`Plugin.api` 载入时为每个 action 算 input 的 JSON Schema，大约 6 毫秒（实测），`call`、`subscribe` 和 `daemon info` 不用付。cli 从不载入 core：[apps/cli/src/module-graph.test.ts](../apps/cli/src/module-graph.test.ts) 用 Bun 的打包器从 `main.ts` 沿运行时的 import 走一遍，走到 `packages/core` 下的任何模块就失败。命令行用 `effect/cli` 解析（[apps/cli/src/pico-agent.ts](../apps/cli/src/pico-agent.ts)），只留它的 `--help`，去掉 `--version`、`--wizard`、`--completions` 和 `--log-level`。
 - **home**：`--home <dir>`，没有就用 `PICO_HOME`，都没有时是 `~/.pico-next`，和 daemon 的规则相同（第 15 节）。
@@ -1215,12 +1215,12 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
   - `call` 发 `Call`，`subscribe` 发 `Subscribe`（第 16 节）。input 是一个 JSON 参数，不给就是 `{}`。`--timeout` 是 payload 的 `timeout`，优先于 action 自己的超时；不给就用 action 自己的。
   - **从 stdin 读 input**：input 参数写成 `-` 时，cli 在连接之前读完整个 stdin（[apps/cli/src/stdin.ts](../apps/cli/src/stdin.ts) 的 `stdinText`），按 UTF-8 解码，当作那一个 JSON 值，比如 `pico-agent call foo - <<'EOF'`，下一行起是 JSON，最后一行是 `EOF`。不写 `-` 时 cli 从不读 stdin，所以 stdin 是终端或者一个一直没人写的管道时，cli 也不等。stdin 是终端时写了 `-`，cli 等到 Ctrl-D。要显式写 `-` 是因为：Linux（WSL 也一样）不收 131,072 字节以上的单个参数（`MAX_ARG_STRLEN`），macOS 收得下 1 MB；heredoc 也让模型不用处理 shell 的引号。kubectl 的 `-f -`、gh 的 `--input -`、curl 的 `-d @-` 也都要显式写出 stdin。
-  - **一个请求最多 16 MiB**：daemon 的 websocket 用 Bun 默认的 `maxPayloadLength`，16 MiB（16,777,216 字节），daemon 没改它。`Call` 的请求要装下写成紧凑 JSON 的 input 和大约 200 字节的其他字段，所以 input 超过大约 16 MiB 时，daemon 收到这条消息就断开连接（关闭码 1009，`Received too big message`），cli 以 69 结束，消息是 `lost the connection to the daemon (SocketCloseError: 1009: Received too big message); the call may or may not have taken effect`。这时 daemon 没有解码这个请求，调用其实没有生效（实测，20 MB 的 input）。
+  - **一个请求最多 16 MiB**：daemon 的 websocket 用 Bun 默认的 `maxPayloadLength`，16 MiB（16,777,216 字节），daemon 没改它。`Call` 的请求要装下写成紧凑 JSON 的 input 和大约 200 字节的其他字段，所以 input 超过大约 16 MiB 时，daemon 收到这条消息就断开连接（关闭码 1009，`Received too big message`），cli 以 69 结束，消息是 `lost the connection to the daemon (closed with code 1009); the call may or may not have taken effect`。这时 daemon 没有解码这个请求，调用其实没有生效（实测，20 MB 的 input）。
   - `plugins` 调用 `plugins_list`、`plugins_enable { plugin }` 和 `plugins_disable { plugin }`（第 15 节）。
   - `daemon info` 读 `daemon.json` 并跑 `Initialize`。连不上时和别的命令一样，以 69 结束并说出原因。
   - cli 是客户端，`expose: "never"` 的 action 也能调用（第 11 节）。模型在 bash 里跑 `pico-agent` 也一样，cli 不是安全边界。
 
-- **用法错误先查**：未知的命令或选项、缺参数、不是 JSON 的 input、不是 `SessionId` 的 `--session`、不是正整数的 `--timeout`，都在连接之前报错。input 写成 `-` 时，stdin 是空的或者只有空白（包括 `< /dev/null` 和关掉的 stdin）、不是 UTF-8（不替换坏字节）、不是 JSON，也在连接之前以 2 结束，消息说的是 stdin：`stdin is empty; - reads the input as JSON from stdin`、`stdin is not UTF-8`、`stdin is not JSON: <原因>`，读 stdin 出错是 `cannot read stdin: <错误>`。`-` 和 JSON 参数一起给，或者给不收 input 的命令（比如 `plugins status -`），是多出来的参数，同样以 2 结束。`--session` 和 `--timeout` 用 `Call` 的 payload schema 检查（[apps/cli/src/call-command.ts](../apps/cli/src/call-command.ts)），因为 daemon 把解码不了的 payload 变成缺陷（第 16 节），带不回好懂的消息。
+- **用法错误先查**：未知的命令或选项、缺参数、不是 JSON 的 input、不是 `SessionId` 的 `--session`、不是正整数的 `--timeout`，都在连接之前报错。input 写成 `-` 时，stdin 是空的或者只有空白（包括 `< /dev/null` 和关掉的 stdin）、不是 UTF-8（不替换坏字节）、不是 JSON，也在连接之前以 2 结束，消息说的是 stdin：`stdin is empty; - reads the input as JSON from stdin`、`stdin is not UTF-8`、`stdin is not JSON: <原因>`，读 stdin 出错（比如 stdin 是一个目录）是 `cannot read stdin: <错误>`。`-` 和 JSON 参数一起给，或者给不收 input 的命令（比如 `plugins status -`），是多出来的参数，同样以 2 结束。`--session` 和 `--timeout` 用 `Call` 的 payload schema 检查（[apps/cli/src/call-command.ts](../apps/cli/src/call-command.ts)），因为 daemon 把解码不了的 payload 变成缺陷（第 16 节），带不回好懂的消息。
 - **输出**：stdout 只放结果，错误、警告和日志都写 stderr。
   - `call`：成功时把 output 写成 2 空格缩进的 JSON 加换行，不管 stdout 是不是终端，所以模型、脚本和人拿到的是同样的字节。失败时 stderr 写 `<code>: <message>`，code 是 `Outcome` 里的小写写法。
   - `subscribe`：每一项写成一行紧凑的 JSON，到一项写一项。流以 `ActionFailed` 结束时，stderr 写 `<code>: <message>`，code 是 reason 的小写（`Invalid` 写成 `invalid`）。daemon 让流以中断结束时（第 16 节），stderr 写 `interrupted: the daemon interrupted the stream`，和 `call` 得到 `interrupted` 一样。

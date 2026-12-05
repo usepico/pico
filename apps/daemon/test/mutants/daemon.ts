@@ -21,16 +21,21 @@ export default [
     catcher: { test: daemon, title: boots },
   },
   {
-    id: "the daemon opens a listener before the host is built",
+    id: "the daemon listens while the host boots and holds each request until it has booted",
     file: "apps/daemon/src/daemon.ts",
     find: "    const host = yield* Layer.build(Host.layer({ home, builtins }));\n",
     replace:
-      '    const early = yield* BunHttpServer.make({ hostname: "127.0.0.1", port: 0 });\n    yield* Effect.logInfo(`listening on ${early.address.toString()}`);\n    const host = yield* Layer.build(Host.layer({ home, builtins }));\n',
+      "    const booting = yield* Effect.forkScoped(Layer.build(Host.layer({ home, builtins })));\n    const booted = Effect.map(Fiber.join(booting), (host) => Context.get(host, Host.Client));\n",
     also: [
       {
-        find: 'import * as Console from "effect/Console";',
+        find: "    const client = Context.get(host, Host.Client);\n",
         replace:
-          'import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";\nimport * as Console from "effect/Console";',
+          '    const client = {\n      call: (...args) => Effect.flatMap(booted, (booted) => booted.call(...args)),\n      subscribe: (...args) => Stream.unwrap(Effect.map(booted, (booted) => booted.subscribe(...args))),\n    } as Host.Client["Service"];\n',
+      },
+      {
+        find: 'import * as Effect from "effect/Effect";',
+        replace:
+          'import * as Effect from "effect/Effect";\nimport * as Fiber from "effect/Fiber";\nimport * as Stream from "effect/Stream";',
       },
     ],
     catcher: { test: daemon, title: setupFirst },

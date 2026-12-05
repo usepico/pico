@@ -286,6 +286,13 @@ export default [
     catcher: { test: daemon, title: boots },
   },
   {
+    id: "every start gets the same token",
+    file: "apps/daemon/src/token.ts",
+    find: "  Base64Url.encode,\n);",
+    replace: '  () => "a".repeat(43),\n);',
+    catcher: { test: daemon, title: locked },
+  },
+  {
     id: "the token has 64 bits",
     file: "apps/daemon/src/token.ts",
     find: "const tokenBytes = 32;",

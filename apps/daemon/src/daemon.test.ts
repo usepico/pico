@@ -168,7 +168,7 @@ describe("pico-daemon", () => {
   );
 
   it.live(
-    "refuses to start on a home another daemon holds, even after that daemon collected its garbage, while a daemon on another home listens on a port of its own",
+    "refuses to start on a home another daemon holds, even after that daemon collected its garbage, while a daemon on another home listens on a port and with a token of its own",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith(["probe"]);
@@ -188,8 +188,10 @@ describe("pico-daemon", () => {
           `another daemon holds ${home}; the last daemon.json there names pid ${first.pid}`,
         );
         expect(yield* daemonFileOf(home)).toStrictEqual(file);
-        const other = yield* spawned("shortIdle", ["--home", yield* homeWith()]);
+        const otherHome = yield* homeWith();
+        const other = yield* spawned("shortIdle", ["--home", otherHome]);
         expect(yield* other.ready).not.toBe(port);
+        expect((yield* daemonFileOf(otherHome)).token).not.toBe(file.token);
         expect(yield* first.running).toBe(true);
       }),
     60_000,

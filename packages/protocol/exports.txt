@@ -1,4 +1,11 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
+. DaemonFile const+type
+. NotRunning class
 . PicoRpcs class
+. ProtocolMismatch class
+. connect const
+. daemonFileIn const
+. daemonUrl const
 . handlers const
 . protocolVersion const
+. readDaemonFile const

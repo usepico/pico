@@ -1,0 +1,87 @@
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Path from "effect/Path";
+import * as Schema from "effect/Schema";
+import { Unavailable } from "./exit-code.ts";
+import { SupervisorStatus } from "./supervisor-status.ts";
+
+const ControlFile = Schema.Struct({ port: Schema.Int, token: Schema.String, pid: Schema.Int });
+const Restarting = Schema.Struct({ launch: Schema.Int });
+
+const decodedControl = Schema.decodeUnknownEffect(Schema.fromJsonString(ControlFile));
+const decodedStatus = Schema.decodeUnknownEffect(SupervisorStatus);
+const decodedRestart = Schema.decodeUnknownEffect(Restarting);
+
+class NoAnswer extends Schema.TaggedError<NoAnswer, { readonly brand: unique symbol }>()(
+  "NoAnswer",
+  { why: Schema.String },
+) {}
+
+const controlFile = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = path.join(home, "state", "supervisor", "control.json");
+    const text = yield* fs.readFileString(file).pipe(
+      Effect.mapError(
+        (error) =>
+          new NoAnswer({
+            why: error.reason._tag === "NotFound" ? `there is no ${file}` : `cannot read ${file}`,
+          }),
+      ),
+    );
+    return yield* decodedControl(text).pipe(
+      Effect.mapError(() => new NoAnswer({ why: `${file} is not a supervisor's control file` })),
+    );
+  });
+
+const answered = (home: string, method: "GET" | "POST", route: string, expected: number) =>
+  Effect.gen(function* () {
+    const { port, token } = yield* controlFile(home);
+    const client = yield* HttpClient.HttpClient;
+    const request = HttpClientRequest.make(method)(`http://127.0.0.1:${port}${route}`).pipe(
+      HttpClientRequest.bearerToken(token),
+    );
+    const response = yield* client
+      .execute(request)
+      .pipe(Effect.mapError(() => new NoAnswer({ why: `nothing answers on port ${port}` })));
+    if (response.status === 401)
+      return yield* new NoAnswer({ why: `the program on port ${port} refused the token` });
+    if (response.status !== expected)
+      return yield* new NoAnswer({
+        why: `the program on port ${port} answered ${response.status}`,
+      });
+    return yield* response.json.pipe(
+      Effect.mapError(() => new NoAnswer({ why: `the program on port ${port} answered no JSON` })),
+    );
+  }).pipe(
+    Effect.timeoutOrElse({
+      duration: "3 seconds",
+      orElse: () => Effect.fail(new NoAnswer({ why: "no answer within 3 s" })),
+    }),
+    Effect.catchTag("NoAnswer", ({ why }) =>
+      Effect.fail(new Unavailable({ message: `no supervisor answers on ${home}: ${why}` })),
+    ),
+    Effect.provide(FetchHttpClient.layer),
+  );
+
+const decodedBy =
+  <A, E>(home: string, decode: (body: unknown) => Effect.Effect<A, E>) =>
+  (body: unknown) =>
+    decode(body).pipe(
+      Effect.mapError(
+        () =>
+          new Unavailable({
+            message: `no supervisor answers on ${home}: the answer is not a supervisor's`,
+          }),
+      ),
+    );
+
+export const supervisorStatus = (home: string) =>
+  answered(home, "GET", "/status", 200).pipe(Effect.flatMap(decodedBy(home, decodedStatus)));
+
+export const requestRestart = (home: string) =>
+  answered(home, "POST", "/restart", 202).pipe(Effect.flatMap(decodedBy(home, decodedRestart)));

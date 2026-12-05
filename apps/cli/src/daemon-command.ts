@@ -6,7 +6,11 @@ import * as Option from "effect/Option";
 import { daemonUrl, type ProtocolMismatch, protocolVersion } from "@pico/protocol";
 import { daemonFile, mismatchText, reached } from "./daemon-connection.ts";
 import { prettyJson } from "./json-text.ts";
+import { restartCommand } from "./restart-command.ts";
+import { startCommand } from "./start-command.ts";
+import { statusCommand } from "./status-command.ts";
 import { print } from "./stdout.ts";
+import { stopCommand } from "./stop-command.ts";
 
 const infoCommand = Command.make(
   "info",
@@ -51,6 +55,8 @@ const infoCommand = Command.make(
 );
 
 export const daemonCommand = Command.make("daemon").pipe(
-  Command.withDescription("Show the running daemon."),
-  Command.withSubcommands([infoCommand]),
+  Command.withDescription(
+    "Show the running daemon, or start, stop, restart or show the supervisor that runs it.",
+  ),
+  Command.withSubcommands([startCommand, stopCommand, restartCommand, statusCommand, infoCommand]),
 );

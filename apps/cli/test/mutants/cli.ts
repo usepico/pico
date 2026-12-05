@@ -69,14 +69,14 @@ export default [
   {
     id: "the help leaves out exit code 69",
     file: "apps/cli/src/exit-code.ts",
-    find: '  [69, "no daemon answered',
-    replace: '  // [69, "no daemon answered',
+    find: '    69,\n    "no daemon or supervisor answered',
+    replace: '    690,\n    "no daemon or supervisor answered',
     catcher: { test: calls, title: help },
   },
   {
     id: "a refusal exits 70",
     file: "apps/cli/src/exit-code.ts",
-    find: "  if (failure instanceof Refused) return 1;\n",
+    find: "  if (failure instanceof Refused || failure instanceof CommandFailed) return 1;\n",
     replace: "",
     catcher: { test: calls, title: failure },
   },

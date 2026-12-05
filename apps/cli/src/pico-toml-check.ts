@@ -1,0 +1,37 @@
+import * as Toml from "effect/encoding/Toml";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as Result from "effect/Result";
+import { CommandFailed } from "./exit-code.ts";
+
+const position = /^(.*) at line (\d+), column (\d+)$/su;
+
+const unparsed = (file: string, text: string, message: string) => {
+  const [, problem, line, column] = position.exec(message) ?? [];
+  if (problem === undefined) return `${file} does not parse: ${message}`;
+  const source = text.split(/\r?\n/u)[Number(line) - 1] ?? "";
+  return [
+    `${file} does not parse, so the daemon was not restarted:`,
+    `  line ${line}, column ${column}: ${problem}`,
+    `  ${line} | ${source}`,
+  ].join("\n");
+};
+
+export const parsedPicoToml = (home: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const file = (yield* Path.Path).join(home, "user", "pico.toml");
+    const text = yield* fs.readFileString(file).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeed(""),
+      ),
+      Effect.mapError(
+        (error) => new CommandFailed({ message: `cannot read ${file}: ${error.message}` }),
+      ),
+    );
+    const parsed = Toml.parse(text);
+    if (Result.isFailure(parsed))
+      return yield* new CommandFailed({ message: unparsed(file, text, parsed.failure.message) });
+  });

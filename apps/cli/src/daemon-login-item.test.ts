@@ -1,0 +1,198 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { daemonFileOf, homeWith } from "../test/processes.ts";
+import {
+  checkout,
+  fakeLaunchd,
+  runIn,
+  statusOf,
+  supervisorBinary,
+  supervisorOn,
+} from "../test/supervisor.ts";
+
+const realPath = (path: string) =>
+  Effect.promise(async () => (await Bun.$`realpath ${path}`.text()).trim());
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const place = (home: { readonly root: string; readonly home: string }) =>
+  Effect.gen(function* () {
+    yield* Effect.promise(() => Bun.write(`${home.home}/user/.made`, ""));
+    const real = yield* realPath(home.home);
+    const digest = new Bun.CryptoHasher("sha256").update(real).digest("hex").slice(0, 12);
+    const label = `dev.pico.agent.supervisor.${digest}`;
+    const uid = process.getuid?.() ?? 0;
+    return {
+      real,
+      label,
+      uid,
+      plist: `${home.root}/Library/LaunchAgents/${label}.plist`,
+      service: `gui/${uid}/${label}`,
+      checkout: yield* realPath(checkout),
+    };
+  });
+
+const supervisorPid = (status: string) => Number(/^supervisor: pid (\d+)$/mu.exec(status)?.[1]);
+
+describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop", () => {
+  it.live(
+    "start writes the plist and bootstraps it, waits for the daemon and prints it; a second start leaves the job alone; stop boots it out, waits for the supervisor and removes the plist",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const daemon = runIn(home, launchd.env);
+
+        const started = yield* daemon.run("start");
+        const file = yield* daemonFileOf(home.home);
+        const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\nevery plugin is on\n`;
+        expect(started).toStrictEqual({
+          code: 0,
+          stdout: `loaded ${at.label} from ${at.plist}\n${up}`,
+          stderr: "",
+        });
+        expect(yield* launchd.calls).toBe(
+          `print ${at.service}\nbootstrap gui/${at.uid} ${at.plist}\n`,
+        );
+        const bun = process.execPath;
+        const path = `${bun.slice(0, bun.lastIndexOf("/"))}:/opt/homebrew/bin:/usr/local/bin:${home.root}/.local/bin:${home.root}/.cargo/bin:${home.root}/.bun/bin:/usr/bin:/bin:/usr/sbin:/sbin`;
+        expect(yield* Effect.promise(() => Bun.file(at.plist).text()))
+          .toBe(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>${at.label}</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>${at.checkout}/target/release/pico-supervisor</string>
+    <string>run</string>
+    <string>--home</string>
+    <string>${at.real}</string>
+    <string>--</string>
+    <string>${bun}</string>
+    <string>--no-install</string>
+    <string>${at.checkout}/apps/daemon/src/main.ts</string>
+    <string>--home</string>
+    <string>${at.real}</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>${at.checkout}</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>${home.root}</string>
+    <key>PICO_HOME</key>
+    <string>${at.real}</string>
+    <key>PATH</key>
+    <string>${path}</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ExitTimeOut</key>
+  <integer>20</integer>
+  <key>ProcessType</key>
+  <string>Interactive</string>
+  <key>StandardOutPath</key>
+  <string>${at.real}/state/supervisor/launchd.log</string>
+  <key>StandardErrorPath</key>
+  <string>${at.real}/state/supervisor/launchd.log</string>
+</dict>
+</plist>
+`);
+        const status = yield* statusOf(home, launchd.env);
+        const supervisor = supervisorPid(status);
+        expect(status).toContain(
+          `\nlogin item: loaded, launchd runs pid ${supervisor} (${at.label})\nsupervisor: pid ${supervisor}\n`,
+        );
+
+        expect(yield* daemon.run("start")).toStrictEqual({
+          code: 0,
+          stdout: `${at.label} already runs the supervisor, pid ${supervisor}\n${up}`,
+          stderr: "",
+        });
+        yield* Effect.promise(() => Bun.write(at.plist, "<plist/>\n"));
+        expect((yield* daemon.run("start")).stdout).toBe(
+          `${at.label} already runs the supervisor, pid ${supervisor}\nits plist changed; run pico-agent daemon stop, then start, to apply it\n${up}`,
+        );
+
+        expect(yield* daemon.run("stop")).toStrictEqual({
+          code: 0,
+          stdout: `stopped pico on ${home.home}: unloaded ${at.label}, and its supervisor, pid ${supervisor}, exited\n`,
+          stderr: "",
+        });
+        expect([alive(supervisor), alive(file.pid)]).toStrictEqual([false, false]);
+        expect(yield* Effect.promise(() => Bun.file(at.plist).exists())).toBe(false);
+        expect(yield* launchd.calls).toBe(
+          [
+            `print ${at.service}`,
+            `bootstrap gui/${at.uid} ${at.plist}`,
+            ...Array.from({ length: 4 }, () => `print ${at.service}`),
+            `bootout ${at.service}`,
+            "",
+          ].join("\n"),
+        );
+        expect(yield* daemon.run("stop")).toStrictEqual({
+          code: 0,
+          stdout: `pico was not running on ${home.home}\n`,
+          stderr: "",
+        });
+      }),
+    90_000,
+  );
+
+  it.live(
+    "start kickstarts a loaded job that is not running, refuses a supervisor that launchd did not start, and exits 1 when launchctl refuses",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const daemon = runIn(home, launchd.env);
+        expect((yield* daemon.run("start")).code).toBe(0);
+        const first = supervisorPid(yield* statusOf(home, launchd.env));
+        process.kill(-first, "SIGKILL");
+        const restarted = yield* daemon.run("start");
+        expect(restarted).toMatchObject({ code: 0, stderr: "" });
+        expect(restarted.stdout).toMatch(
+          new RegExp(`^started ${at.label}\\nthe daemon is up: `, "u"),
+        );
+        expect(yield* launchd.calls).toContain(`\nkickstart ${at.service}\n`);
+        expect((yield* daemon.run("stop")).code).toBe(0);
+
+        const byHand = yield* supervisorOn(home, launchd.env);
+        const before = yield* launchd.calls;
+        expect(yield* daemon.run("start")).toStrictEqual({
+          code: 1,
+          stdout: "",
+          stderr: `pico-agent: a supervisor that launchd did not start runs on ${home.home} (pid ${byHand.pid}); stop it, then run pico-agent daemon start again\n`,
+        });
+        expect(yield* launchd.calls).toBe(`${before}print ${at.service}\n`);
+        yield* byHand.signal("SIGTERM");
+        expect(yield* byHand.exited).toBe(0);
+
+        yield* launchd.refuse;
+        expect(yield* daemon.run("start")).toStrictEqual({
+          code: 1,
+          stdout: "",
+          stderr: `pico-agent: launchctl bootstrap gui/${at.uid} ${at.plist} exited 5: Bootstrap failed: 5: Input/output error\n`,
+        });
+      }),
+    90_000,
+  );
+});

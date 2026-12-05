@@ -16,6 +16,11 @@ export class UsageError extends Schema.TaggedError<UsageError, { readonly brand:
   { message: Schema.String },
 ) {}
 
+export class CommandFailed extends Schema.TaggedError<
+  CommandFailed,
+  { readonly brand: unique symbol }
+>()("CommandFailed", { message: Schema.String }) {}
+
 export class Unavailable extends Schema.TaggedError<
   Unavailable,
   { readonly brand: unique symbol }
@@ -38,17 +43,20 @@ export const exitCodes = [
   ],
   [
     1,
-    "the daemon answered no: a call or stream failed, or plugins hit a Conflict; stderr has <code>: <message>",
+    "the daemon answered no: a call or stream failed, or plugins hit a Conflict; stderr has <code>: <message>; or a daemon command was refused: pico.toml does not parse, the daemon did not come up, or launchctl refused",
   ],
   [2, "usage error, such as an unknown command or flag, or input that is not JSON; nothing sent"],
-  [69, "no daemon answered: not running, token or protocol refused, or the connection dropped"],
+  [
+    69,
+    "no daemon or supervisor answered: not running, token or protocol refused, or the connection dropped; or no login item on this platform",
+  ],
   [70, "a defect in the daemon's answer or in pico-agent, or stdout failed other than by closing"],
   [130, "interrupted by Ctrl-C or SIGTERM"],
   [141, "stdout closed, for example by | head"],
 ] as const;
 
 const failureCode = (failure: unknown): number => {
-  if (failure instanceof Refused) return 1;
+  if (failure instanceof Refused || failure instanceof CommandFailed) return 1;
   if (failure instanceof UsageError) return 2;
   if (failure instanceof Unavailable) return 69;
   return 70;
@@ -77,7 +85,11 @@ export const reported = (cause: Cause.Cause<unknown>) => {
     return Console.error(`pico-agent: cannot write to stdout: ${failure.message}`);
   if (Cause.hasDies(cause)) return Console.error(`pico-agent: ${Cause.pretty(cause)}`);
   if (failure instanceof Refused) return Console.error(`${failure.code}: ${failure.message}`);
-  if (failure instanceof UsageError || failure instanceof Unavailable)
+  if (
+    failure instanceof UsageError ||
+    failure instanceof Unavailable ||
+    failure instanceof CommandFailed
+  )
     return Console.error(`pico-agent: ${failure.message}`);
   if (isHelp(failure)) return Effect.void;
   return Console.error(`pico-agent: ${Cause.pretty(cause)}`);

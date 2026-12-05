@@ -1,0 +1,152 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { daemonFileOf, daemonOn, homeWith } from "../test/processes.ts";
+import { fakeLaunchd, runIn, statusOf, supervisorOn } from "../test/supervisor.ts";
+
+const labelOf = (home: string) =>
+  Effect.promise(async () => {
+    await Bun.write(`${home}/user/.made`, "");
+    const real = await Bun.$`realpath ${home}`.text();
+    const digest = new Bun.CryptoHasher("sha256").update(real.trim()).digest("hex");
+    return `dev.pico.agent.supervisor.${digest.slice(0, 12)}`;
+  });
+
+const writeToml = (home: { readonly home: string }, text: string) =>
+  Effect.promise(() => Bun.write(`${home.home}/user/pico.toml`, text));
+
+const quiet = ["--backoff-ms", "60000", "--backoff-max-ms", "60000"];
+
+describe("pico-agent daemon status", () => {
+  it.live(
+    "shows the login item, the supervisor, and the daemon up with its pid, url and uptime",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        const supervisor = yield* supervisorOn(home, env);
+        const file = yield* daemonFileOf(home.home);
+        const status = yield* runIn(home, env).run("status");
+        expect(status).toMatchObject({ code: 0, stderr: "" });
+        const lines = status.stdout.split("\n");
+        expect(lines.slice(0, 3)).toStrictEqual([
+          `home: ${home.home}`,
+          `login item: not loaded (${yield* labelOf(home.home)})`,
+          `supervisor: pid ${supervisor.pid}`,
+        ]);
+        expect(lines[3]).toMatch(
+          new RegExp(
+            `^daemon: up, pid ${file.pid}, ws://127\\.0\\.0\\.1:${file.port}/rpc, up for \\d+(?: ms|s)$`,
+            "u",
+          ),
+        );
+        expect(lines.slice(4)).toStrictEqual(["launches: 1, recent failures: 0", ""]);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "shows a daemon backing off in a crash loop, with the stderr that names the daemon a dead supervisor left on the home; a restart after it is gone brings it up",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        const left = yield* daemonOn(home);
+        yield* supervisorOn(home, env, {
+          flags: ["--backoff-ms", "400", "--backoff-max-ms", "60000"],
+          until: /^launches: 3, recent failures: 3, a crash loop$/mu,
+        });
+        const status = yield* statusOf(home, env);
+        expect(status).toMatch(
+          /\ndaemon: backing off after a failure; the next launch is in \d+(?: ms|s)\nlaunches: 3, recent failures: 3, a crash loop\nlast failure: launch 3: exited before ready: exit code 1\n/u,
+        );
+        expect(status).toContain(
+          `\n  pico-daemon: another daemon holds ${home.home}; the last daemon.json there names pid ${left.pid}\n`,
+        );
+
+        yield* left.signal("SIGTERM");
+        expect(yield* left.exited).toBe(0);
+        expect((yield* runIn(home, env).run("restart")).code).toBe(0);
+        const after = yield* statusOf(home, env);
+        expect(after).toMatch(/\ndaemon: up, pid \d+, ws:.*\nlaunches: 4, recent failures: 0\n$/u);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "shows a daemon stopped on exit 78, with the line of pico.toml it failed on",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* writeToml(home, "[plugins\n");
+        yield* supervisorOn(home, env, { flags: quiet, until: /^daemon: stopped/mu });
+        const status = yield* runIn(home, env).run("status");
+        expect(status).toMatchObject({ code: 0, stderr: "" });
+        expect(status.stdout).toContain(
+          [
+            "daemon: stopped on a config error; fix it, then run pico-agent daemon restart",
+            "launches: 1, recent failures: 0",
+            "last failure: launch 1: exit code 78: its config is wrong, so it stays stopped until a restart",
+          ].join("\n"),
+        );
+        expect(status.stdout).toContain(
+          `\n  pico-daemon: ${home.home}/user/pico.toml at line 1, column 9: Expected ']'\n`,
+        );
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 69 from status and restart when no supervisor answers: no control.json, a refused port, or a port whose program never answers",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        const daemon = runIn(home, env);
+        const control = `${home.home}/state/supervisor/control.json`;
+        const found = `home: ${home.home}\nlogin item: not loaded (${yield* labelOf(home.home)})\n`;
+        const hint = "; start it with pico-agent daemon start\n";
+        const absent = `pico-agent: no supervisor answers on ${home.home}: there is no ${control}${hint}`;
+        expect(yield* daemon.run("status")).toStrictEqual({
+          code: 69,
+          stdout: found,
+          stderr: absent,
+        });
+        expect(yield* daemon.run("restart")).toStrictEqual({
+          code: 69,
+          stdout: "",
+          stderr: absent,
+        });
+
+        const closed = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => {} } });
+        const refusedPort = closed.port;
+        closed.stop(true);
+        yield* Effect.promise(() =>
+          Bun.write(control, `{"port":${refusedPort},"token":"stale","pid":4242}`),
+        );
+        expect(yield* daemon.run("status")).toStrictEqual({
+          code: 69,
+          stdout: found,
+          stderr: `pico-agent: no supervisor answers on ${home.home}: nothing answers on port ${refusedPort}${hint}`,
+        });
+
+        const silent = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => {} } }),
+          ),
+          (server) => Effect.sync(() => server.stop(true)),
+        );
+        yield* Effect.promise(() =>
+          Bun.write(control, `{"port":${silent.port},"token":"stale","pid":4242}`),
+        );
+        const late = `pico-agent: no supervisor answers on ${home.home}: no answer within 3 s${hint}`;
+        expect(yield* daemon.run("status")).toStrictEqual({
+          code: 69,
+          stdout: found,
+          stderr: late,
+        });
+        expect(yield* daemon.run("restart")).toStrictEqual({ code: 69, stdout: "", stderr: late });
+      }),
+    60_000,
+  );
+});

@@ -1,0 +1,108 @@
+// A stand-in for launchctl that runs the jobs it bootstraps as launchd would: in a process group of
+// their own, with the plist's environment, directory and log. It never touches the real launchd.
+// It keeps its jobs under $FAKE_LAUNCHD and appends each call's arguments to $FAKE_LAUNCHD/calls,
+// one line per call. While $FAKE_LAUNCHD/refuse exists, bootstrap fails as launchd's does.
+const state = Bun.env["FAKE_LAUNCHD"] ?? "";
+const [verb = "", target = "", file = ""] = Bun.argv.slice(2);
+
+interface Plist {
+  readonly Label: string;
+  readonly ProgramArguments: ReadonlyArray<string>;
+  readonly WorkingDirectory: string;
+  readonly EnvironmentVariables: Readonly<Record<string, string>>;
+  readonly StandardErrorPath: string;
+}
+
+interface Job {
+  readonly plist: string;
+  readonly pid: number | undefined;
+}
+
+const say = (text: string) => Bun.write(Bun.stdout, `${text}\n`);
+const complain = (text: string) => Bun.write(Bun.stderr, `${text}\n`);
+
+const labelOf = (service: string) => service.split("/").at(-1) ?? "";
+const jobFile = (label: string) => `${state}/jobs/${label}.json`;
+
+const jobOf = async (label: string): Promise<Job | undefined> => {
+  const stored = Bun.file(jobFile(label));
+  return (await stored.exists()) ? ((await stored.json()) as Job) : undefined;
+};
+
+const alive = (pid: number | undefined) => {
+  if (pid === undefined) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const launched = async (path: string): Promise<Job> => {
+  const converted = Bun.spawnSync(["plutil", "-convert", "json", "-o", "-", path]);
+  const plist = JSON.parse(converted.stdout.toString()) as Plist;
+  const appended = 'exec "$@" >>"$0" 2>&1';
+  const child = Bun.spawn(
+    ["/bin/sh", "-c", appended, plist.StandardErrorPath, ...plist.ProgramArguments],
+    {
+      cwd: plist.WorkingDirectory,
+      env: { ...plist.EnvironmentVariables },
+      stdin: "ignore",
+      detached: true,
+    },
+  );
+  child.unref();
+  await Bun.write(`${state}/pids/${child.pid}`, "");
+  const job = { plist: path, pid: child.pid };
+  await Bun.write(jobFile(plist.Label), JSON.stringify(job));
+  return job;
+};
+
+const label = labelOf(verb === "bootstrap" ? "" : target);
+const calls = Bun.file(`${state}/calls`);
+const earlier = (await calls.exists()) ? await calls.text() : "";
+await Bun.write(calls, `${earlier}${Bun.argv.slice(2).join(" ")}\n`);
+switch (verb) {
+  case "print": {
+    const job = await jobOf(label);
+    if (job === undefined) {
+      await complain(`Could not find service "${label}" in domain for user gui`);
+      process.exit(113);
+    }
+    await say(alive(job.pid) ? `\tstate = running\n\tpid = ${job.pid}` : "\tstate = not running");
+    break;
+  }
+  case "bootstrap": {
+    if (await Bun.file(`${state}/refuse`).exists()) {
+      await complain("Bootstrap failed: 5: Input/output error");
+      process.exit(5);
+    }
+    const converted = Bun.spawnSync(["plutil", "-extract", "Label", "raw", file]);
+    if ((await jobOf(converted.stdout.toString().trim())) !== undefined) {
+      await complain("Bootstrap failed: 5: Input/output error");
+      process.exit(5);
+    }
+    await launched(file);
+    break;
+  }
+  case "kickstart": {
+    const job = await jobOf(label);
+    if (job === undefined) process.exit(113);
+    if (!alive(job.pid)) await launched(job.plist);
+    break;
+  }
+  case "bootout": {
+    const job = await jobOf(label);
+    if (job === undefined) {
+      await complain("Boot-out failed: 3: No such process");
+      process.exit(3);
+    }
+    if (alive(job.pid) && job.pid !== undefined) process.kill(job.pid, "SIGTERM");
+    await Bun.file(jobFile(label)).delete();
+    break;
+  }
+  default:
+    await complain(`fake launchctl: unknown verb ${verb}`);
+    process.exit(64);
+}

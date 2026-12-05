@@ -1,0 +1,54 @@
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Stream from "effect/Stream";
+import { CommandFailed } from "./exit-code.ts";
+
+export type Job =
+  | { readonly _tag: "NotLoaded" }
+  | { readonly _tag: "Loaded"; readonly pid: Option.Option<number> };
+
+const text = <E>(stream: Stream.Stream<Uint8Array, E>) =>
+  Stream.mkString(Stream.decodeText(stream));
+
+const launchctl = (args: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    const handle = yield* spawner.spawn(ChildProcess.make("launchctl", args));
+    const [stdout, stderr] = yield* Effect.all([text(handle.stdout), text(handle.stderr)], {
+      concurrency: 2,
+    });
+    return { code: Number(yield* handle.exitCode), stdout, stderr };
+  }).pipe(
+    Effect.scoped,
+    Effect.mapError(
+      (error) => new CommandFailed({ message: `could not run launchctl: ${error.message}` }),
+    ),
+  );
+
+const done = (args: ReadonlyArray<string>) =>
+  Effect.flatMap(launchctl(args), ({ code, stdout, stderr }) =>
+    code === 0
+      ? Effect.void
+      : Effect.fail(
+          new CommandFailed({
+            message: `launchctl ${args.join(" ")} exited ${code}: ${(stderr || stdout).trim()}`,
+          }),
+        ),
+  );
+
+const pidLine = /^\s*pid = (\d+)$/mu;
+
+export const jobOf = (service: string) =>
+  Effect.map(launchctl(["print", service]), ({ code, stdout }): Job => {
+    if (code !== 0) return { _tag: "NotLoaded" };
+    const pid = pidLine.exec(stdout)?.[1];
+    return { _tag: "Loaded", pid: Option.map(Option.fromUndefinedOr(pid), Number) };
+  });
+
+export const bootstrap = (domain: string, file: string) => done(["bootstrap", domain, file]);
+
+export const kickstart = (service: string) => done(["kickstart", service]);
+
+export const bootout = (service: string) => done(["bootout", service]);

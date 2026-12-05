@@ -3,11 +3,13 @@ import * as Option from "effect/Option";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
-import { CommandFailed } from "./exit-code.ts";
+import { CommandFailed, Unavailable } from "./exit-code.ts";
 
 export type Job =
   | { readonly _tag: "NotLoaded" }
   | { readonly _tag: "Loaded"; readonly pid: Option.Option<number> };
+
+const answerWithin = 10_000;
 
 const text = <E>(stream: Stream.Stream<Uint8Array, E>) =>
   Stream.mkString(Stream.decodeText(stream));
@@ -15,7 +17,9 @@ const text = <E>(stream: Stream.Stream<Uint8Array, E>) =>
 const launchctl = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const handle = yield* spawner.spawn(ChildProcess.make("launchctl", args));
+    const handle = yield* spawner.spawn(
+      ChildProcess.make("launchctl", args, { forceKillAfter: "1 second" }),
+    );
     const [stdout, stderr] = yield* Effect.all([text(handle.stdout), text(handle.stderr)], {
       concurrency: 2,
     });
@@ -25,6 +29,15 @@ const launchctl = (args: ReadonlyArray<string>) =>
     Effect.mapError(
       (error) => new CommandFailed({ message: `could not run launchctl: ${error.message}` }),
     ),
+    Effect.timeoutOrElse({
+      duration: answerWithin,
+      orElse: () =>
+        Effect.fail(
+          new Unavailable({
+            message: `launchd did not answer: launchctl ${args.join(" ")} did not finish within ${answerWithin / 1000} s`,
+          }),
+        ),
+    }),
   );
 
 const done = (args: ReadonlyArray<string>) =>

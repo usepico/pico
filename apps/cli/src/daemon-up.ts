@@ -10,6 +10,7 @@ import { durationText, statusLines, type SupervisorStatus } from "./supervisor-s
 const margin = 5000;
 const poll = "100 millis";
 const answerWithin = 15_000;
+const listWithin = 5000;
 
 type Up = Extract<SupervisorStatus, { readonly state: "up" }>;
 
@@ -59,11 +60,22 @@ export const launchUp = (home: string, launch: number) =>
     }
   });
 
+const pluginsList = (status: Up) =>
+  answered({ action: "plugins_list", input: {} }).pipe(
+    Effect.timeoutOrElse({
+      duration: listWithin,
+      orElse: () =>
+        Effect.fail(
+          new Unavailable({
+            message: `the daemon is up at ${status.url}, but it did not answer plugins_list within ${durationText(listWithin)}`,
+          }),
+        ),
+    }),
+  );
+
 export const upText = (status: Up) =>
   Effect.gen(function* () {
-    const list = yield* Effect.orDie(
-      decodedList(yield* answered({ action: "plugins_list", input: {} })),
-    );
+    const list = yield* Effect.orDie(decodedList(yield* pluginsList(status)));
     return [`the daemon is up: pid ${status.pid}, ${status.url}`, ...offPluginsLines(list)].join(
       "\n",
     );

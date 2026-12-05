@@ -43,6 +43,7 @@ export const fakeLaunchd = (root: string) =>
       env: { PATH: `${root}/bin:${Bun.env["PATH"] ?? ""}`, FAKE_LAUNCHD: state },
       calls: Effect.promise(() => Bun.file(`${state}/calls`).text()),
       refuse: Effect.promise(() => Bun.write(`${state}/refuse`, "")),
+      hang: Effect.promise(() => Bun.write(`${state}/hang`, "")),
     };
   });
 

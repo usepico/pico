@@ -1,7 +1,8 @@
 // A stand-in for launchctl that runs the jobs it bootstraps as launchd would: in a process group of
 // their own, with the plist's environment, directory and log. It never touches the real launchd.
 // It keeps its jobs under $FAKE_LAUNCHD and appends each call's arguments to $FAKE_LAUNCHD/calls,
-// one line per call. While $FAKE_LAUNCHD/refuse exists, bootstrap fails as launchd's does.
+// one line per call. While $FAKE_LAUNCHD/refuse exists, bootstrap fails as launchd's does; while
+// $FAKE_LAUNCHD/hang exists, every call hangs.
 const state = Bun.env["FAKE_LAUNCHD"] ?? "";
 const [verb = "", target = "", file = ""] = Bun.argv.slice(2);
 
@@ -63,6 +64,7 @@ const label = labelOf(verb === "bootstrap" ? "" : target);
 const calls = Bun.file(`${state}/calls`);
 const earlier = (await calls.exists()) ? await calls.text() : "";
 await Bun.write(calls, `${earlier}${Bun.argv.slice(2).join(" ")}\n`);
+if (await Bun.file(`${state}/hang`).exists()) await Bun.sleep(3_600_000);
 switch (verb) {
   case "print": {
     const job = await jobOf(label);

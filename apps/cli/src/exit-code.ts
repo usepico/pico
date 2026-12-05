@@ -48,7 +48,7 @@ export const exitCodes = [
   [2, "usage error, such as an unknown command or flag, or input that is not JSON; nothing sent"],
   [
     69,
-    "no daemon or supervisor answered: not running, token or protocol refused, or the connection dropped; or no login item on this platform",
+    "no daemon or supervisor answered: not running, token or protocol refused, the connection dropped, or no answer in time; or launchd did not answer, or no login item on this platform",
   ],
   [70, "a defect in the daemon's answer or in pico-agent, or stdout failed other than by closing"],
   [130, "interrupted by Ctrl-C or SIGTERM"],

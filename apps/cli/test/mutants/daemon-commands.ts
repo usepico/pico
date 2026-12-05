@@ -11,6 +11,7 @@ const configStop = "shows a daemon stopped on exit 78";
 const noSupervisor = "exits 69 from status and restart";
 const startStop = "start writes the plist and bootstraps it";
 const kickstarted = "start kickstarts a loaded job";
+const bounded = "start exits 69 when the daemon it finds up does not answer plugins_list";
 
 export default [
   {
@@ -250,6 +251,34 @@ export default [
     find: "    if (Option.isSome(answering) && answering.value.supervisorPid !== runningPid(job))\n",
     replace: "    if (Option.isSome(answering) && false)\n",
     catcher: { test: loginItem, title: kickstarted },
+  },
+  {
+    id: "plugins_list after ready has no bound",
+    file: "apps/cli/src/daemon-up.ts",
+    find: "      duration: listWithin,",
+    replace: "      duration: listWithin * 100,",
+    catcher: { test: loginItem, title: bounded },
+  },
+  {
+    id: "a daemon that does not answer plugins_list is a refusal",
+    file: "apps/cli/src/daemon-up.ts",
+    find: "          new Unavailable({\n            message: `the daemon is up at",
+    replace: "          new CommandFailed({\n            message: `the daemon is up at",
+    catcher: { test: loginItem, title: bounded },
+  },
+  {
+    id: "launchctl has no bound",
+    file: "apps/cli/src/launchctl.ts",
+    find: "      duration: answerWithin,",
+    replace: "      duration: answerWithin * 100,",
+    catcher: { test: loginItem, title: bounded },
+  },
+  {
+    id: "a launchctl that does not finish is a refusal",
+    file: "apps/cli/src/launchctl.ts",
+    find: "          new Unavailable({\n            message: `launchd did not answer",
+    replace: "          new CommandFailed({\n            message: `launchd did not answer",
+    catcher: { test: loginItem, title: bounded },
   },
   {
     id: "stop keeps the plist",

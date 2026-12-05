@@ -199,4 +199,38 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
       }),
     90_000,
   );
+
+  it.live(
+    "start exits 69 when the daemon it finds up does not answer plugins_list, and status and stop when launchctl does not finish",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const daemon = runIn(home, launchd.env);
+        expect((yield* daemon.run("start")).code).toBe(0);
+        const frozen = yield* daemonFileOf(home.home);
+        process.kill(frozen.pid, "SIGSTOP");
+        const url = `ws://127.0.0.1:${frozen.port}/rpc`;
+        expect(yield* daemon.run("start")).toMatchObject({
+          code: 69,
+          stderr: `pico-agent: the daemon is up at ${url}, but it did not answer plugins_list within 5s\n`,
+        });
+        process.kill(frozen.pid, "SIGCONT");
+
+        yield* launchd.hang;
+        const status = yield* daemon.agent("status");
+        const stop = yield* daemon.agent("stop");
+        expect(yield* stop.exited).toBe(69);
+        expect(stop.stderr()).toBe(
+          `pico-agent: launchd did not answer: launchctl print ${at.service} did not finish within 10 s\n`,
+        );
+        expect(yield* status.exited).toBe(0);
+        expect(status.stdout()).toContain(
+          `\nlogin item: unknown: launchd did not answer: launchctl print ${at.service} did not finish within 10 s\nsupervisor: pid `,
+        );
+      }),
+    90_000,
+  );
 });

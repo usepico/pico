@@ -72,6 +72,20 @@ export default [
     catcher: { test: misfits, title: unusable },
   },
   {
+    id: "a stream action may be a command",
+    file: "packages/host/src/definition.ts",
+    find: '(kind !== "query" || expose !== "never")',
+    replace: '(expose !== "never")',
+    catcher: { test: misfits, title: unusable },
+  },
+  {
+    id: "a stream action may be offered to the model",
+    file: "packages/host/src/definition.ts",
+    find: '(kind !== "query" || expose !== "never")',
+    replace: '(kind !== "query")',
+    catcher: { test: misfits, title: unusable },
+  },
+  {
     id: "a default export that fails its shape loses its id",
     file: "packages/host/src/definition.ts",
     find: "Effect.map(({ api }) => ({ id: api.id }))",

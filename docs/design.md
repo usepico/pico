@@ -951,7 +951,7 @@ const actions = {
 "log-tail": { run: ({ execution, after }) => logLines(db, execution, after) },
 ```
 
-stream query 写 `expose` 或 `timeout`，handler 写 `render` 或 `timeout`，stream query 的 handler 返回 `Effect`、普通 query 的 handler 返回 `Stream`，command 写 `stream`，plugin 用 `Actions.call` 或 `Actions.find` 调用 stream query，编译器都会报错。它的 `expose` 总是 `"never"`。
+stream query 写 `expose` 或 `timeout`，handler 写 `render` 或 `timeout`，stream query 的 handler 返回 `Effect`、普通 query 的 handler 返回 `Stream`，command 写 `stream`，plugin 用 `Actions.call` 或 `Actions.find` 调用 stream query，编译器都会报错。它的 `expose` 总是 `"never"`。编译器管不到手写的定义，所以 host 载入 plugin 时再查一遍：`stream: true` 的 action 不是 query，或者 `expose` 不是 `"never"`，这个 plugin 按 `Broken` 关掉，原因指出这个 action（第 14 节）。core 建 Context 时只按 `expose` 挑 action，有了这道检查，stream query 不会进 core 放进 `context.actions` 的 action。
 
 一次调用默认的超时是 core 的常数。要等得久的 action 声明自己的超时：固定的时长是数据，写在 `api.ts` 的定义里（`timeout: Duration.minutes(30)`）；按 input 算的是函数，写在 `index.ts` 里，和 `run` 放在一起：
 

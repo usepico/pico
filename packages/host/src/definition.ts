@@ -80,6 +80,18 @@ const checked = (exported: unknown): Effect.Effect<Definition, string> =>
           .map(({ name, plugin }) => `its action ${name} belongs to ${plugin}, not to ${api.id}`)
           .join("; "),
       );
+    const misshapenStreams = Object.values(api.actions).filter(
+      ({ stream, kind, expose }) => stream && (kind !== "query" || expose !== "never"),
+    );
+    if (misshapenStreams.length > 0)
+      return yield* Effect.fail(
+        misshapenStreams
+          .map(
+            ({ name, kind, expose }) =>
+              `its action ${name} streams, so it must be a query with expose never, not a ${kind} with expose ${expose}`,
+          )
+          .join("; "),
+      );
     if (settings !== undefined && declaresEnabled(SchemaAST.toEncoded(settings.ast)))
       return yield* Effect.fail(
         "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off",

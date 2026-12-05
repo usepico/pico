@@ -51,7 +51,9 @@ fn main() -> ExitCode {
             Err(error) => usage_error(&error),
         },
         Some("--help" | "-h") => help(),
-        Some(other) => usage_error(&format!("unknown command {other}; the only command is run")),
+        Some(other) => usage_error(&format!(
+            "unknown command '{other}'; the only command is run"
+        )),
         None => usage_error("no command; the only command is run"),
     }
 }
@@ -80,7 +82,9 @@ fn parse_run(args: Vec<OsString>) -> Result<Parsed, String> {
         if flag == "--help" || flag == "-h" {
             return Ok(Parsed::Help);
         }
-        let value = args.next().ok_or_else(|| format!("{flag} needs a value"))?;
+        let value = args
+            .next()
+            .ok_or_else(|| format!("'{flag}' needs a value"))?;
         let millis = || {
             value
                 .to_string_lossy()
@@ -88,7 +92,7 @@ fn parse_run(args: Vec<OsString>) -> Result<Parsed, String> {
                 .map(Duration::from_millis)
                 .map_err(|_| {
                     format!(
-                        "{flag} {} is not a number of milliseconds",
+                        "'{flag}' value '{}' is not a number of milliseconds",
                         value.to_string_lossy()
                     )
                 })
@@ -101,7 +105,7 @@ fn parse_run(args: Vec<OsString>) -> Result<Parsed, String> {
             "--stable-ms" => timing.stable_after = millis()?,
             "--crash-window-ms" => timing.crash_window = millis()?,
             "--stop-grace-ms" => timing.stop_grace = millis()?,
-            _ => return Err(format!("unknown flag {flag}")),
+            _ => return Err(format!("unknown flag '{flag}'")),
         }
     }
     let home = home.ok_or("run needs --home DIR")?;

@@ -240,12 +240,12 @@ fn a_killed_daemon_is_relaunched_and_answers_again() {
         (Some(2), Some(1))
     );
     assert_eq!(ping(second["url"].as_str().unwrap()), "pong\n");
-    assert_eq!(second["lastExit"], "killed by signal 9");
+    assert_eq!(second["lastExit"], "killed by signal 9 (SIGKILL)");
     let failed = sandbox.events("failed");
     assert_eq!(failed.len(), 1, "{failed:?}");
     let reason = failed[0]["reason"].as_str().unwrap();
     assert!(
-        reason.starts_with("exited after ") && reason.ends_with(" ms up: killed by signal 9"),
+        reason.starts_with("killed by signal 9 (SIGKILL) after ") && reason.ends_with(" ms up"),
         "{reason}"
     );
     let log = fs::read_to_string(sandbox.file("daemon.log")).unwrap();
@@ -323,7 +323,7 @@ fn a_requested_restart_replies_before_it_stops_the_daemon_and_never_counts_as_a_
     assert!(!alive(pid_of(&first)), "SIGKILL after the stop grace");
     assert_eq!(
         second["lastExit"],
-        "stopped for a restart: killed by signal 9"
+        "stopped for a restart: killed by signal 9 (SIGKILL)"
     );
     for launch in 3..=5 {
         assert_eq!(sandbox.restart(), launch);
@@ -448,14 +448,12 @@ fn exit_78_is_not_retried_status_shows_its_stderr_and_a_restart_launches_at_once
         (stopped["launch"].as_u64(), stopped["pid"].as_u64()),
         (Some(1), None)
     );
-    assert_eq!(stopped["lastExit"], "exit code 78");
+    assert_eq!(stopped["lastExit"], "exited with code 78");
     let failure = &stopped["lastFailure"];
     assert_eq!(failure["launch"], 1);
-    assert!(
-        failure["reason"]
-            .as_str()
-            .unwrap()
-            .starts_with("stopped until a restart: exit code 78")
+    assert_eq!(
+        failure["reason"],
+        "exited with code 78 (EX_CONFIG); not relaunched until a restart"
     );
     let line = format!(
         "pico-daemon: {} at line 1, column 1: Invalid value 'bad'\n",
@@ -498,7 +496,7 @@ fn a_daemon_that_never_prints_its_ready_line_is_killed_after_the_ready_timeout()
     let backoff = sandbox.wait_state("backoff", |_| true);
     assert_eq!(
         backoff["lastFailure"]["reason"],
-        "killed: not ready within 500 ms"
+        "start timed out after 500 ms without a ready line; killed it"
     );
     assert!(
         backoff["nextLaunchInMs"].as_u64().unwrap() > 50_000,
@@ -599,6 +597,30 @@ fn help_prints_the_usage_and_exits_0_before_or_after_run() {
         assert!(
             stdout.starts_with("usage: pico-supervisor run --home DIR"),
             "{args:?}: {stdout}"
+        );
+    }
+}
+
+#[test]
+fn a_usage_error_quotes_the_token_it_refuses_and_exits_2() {
+    for (args, error) in [
+        (
+            &["stage"][..],
+            "unknown command 'stage'; the only command is run",
+        ),
+        (&["run", "--frob", "x"], "unknown flag '--frob'"),
+        (&["run", "--home"], "'--home' needs a value"),
+        (
+            &["run", "--stop-grace-ms", "1s"],
+            "'--stop-grace-ms' value '1s' is not a number of milliseconds",
+        ),
+    ] {
+        let output = Command::new(SUPERVISOR).args(args).output().unwrap();
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {stderr}");
+        assert!(
+            stderr.starts_with(&format!("pico-supervisor: {error}\n\nusage: ")),
+            "{args:?}: {stderr}"
         );
     }
 }

@@ -191,7 +191,7 @@ impl Supervisor {
                     self.last_exit = Some(exit_reason(daemon.kill_and_reap()));
                     let stderr = daemon.stderr_tail();
                     let reason = format!(
-                        "killed: not ready within {} ms",
+                        "start timed out after {} ms without a ready line; killed it",
                         timing.ready_timeout.as_millis()
                     );
                     self.failed(None, reason, stderr);
@@ -230,7 +230,7 @@ impl Supervisor {
         let exit = exit_reason(status);
         self.last_exit = Some(exit.clone());
         if config_error {
-            let reason = format!("stopped until a restart: {exit} means its config is wrong");
+            let reason = format!("{exit} (EX_CONFIG); not relaunched until a restart");
             self.boots.record(
                 "stopped",
                 json!({ "launch": self.launch, "reason": reason }),
@@ -244,8 +244,8 @@ impl Supervisor {
             return;
         }
         let reason = match up_for {
-            None => format!("exited before ready: {exit}"),
-            Some(up) => format!("exited after {} ms up: {exit}", up.as_millis()),
+            None => format!("{exit} before it was ready"),
+            Some(up) => format!("{exit} after {} ms up", up.as_millis()),
         };
         self.failed(up_for, reason, stderr);
     }

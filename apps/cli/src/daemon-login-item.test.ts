@@ -201,6 +201,51 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
   );
 
   it.live(
+    "restart does what start does when no supervisor answers and no login item is loaded, then restarts through the supervisor it started",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const daemon = runIn(home, launchd.env);
+
+        const started = yield* daemon.run("restart");
+        const first = yield* daemonFileOf(home.home);
+        expect(started).toStrictEqual({
+          code: 0,
+          stdout: [
+            "no login item was loaded, so restart started the daemon the way start does",
+            `loaded ${at.label} from ${at.plist}`,
+            `the daemon is up: pid ${first.pid}, ws://127.0.0.1:${first.port}/rpc`,
+            "every plugin is on",
+            "",
+          ].join("\n"),
+          stderr: "",
+        });
+        expect(yield* Effect.promise(() => Bun.file(at.plist).exists())).toBe(true);
+        expect(yield* launchd.calls).toBe(
+          `print ${at.service}\nbootstrap gui/${at.uid} ${at.plist}\n`,
+        );
+
+        const restarted = yield* daemon.run("restart");
+        const second = yield* daemonFileOf(home.home);
+        expect(restarted).toStrictEqual({
+          code: 0,
+          stdout: `the daemon is up: pid ${second.pid}, ws://127.0.0.1:${second.port}/rpc\nevery plugin is on\n`,
+          stderr: "",
+        });
+        expect(second.pid).not.toBe(first.pid);
+        const status = yield* statusOf(home, launchd.env);
+        expect(status).toContain(
+          `\nlogin item: loaded, launchd runs pid ${supervisorPid(status)} (${at.label})\n`,
+        );
+        expect(status).toContain("\nlaunches: 2, recent failures: 0\n");
+      }),
+    90_000,
+  );
+
+  it.live(
     "start exits 69 when the daemon it finds up does not answer plugins_list, and status and stop when launchctl does not finish",
     () =>
       Effect.gen(function* () {

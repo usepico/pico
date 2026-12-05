@@ -32,7 +32,7 @@ const writePlist = (agent: LaunchAgent) =>
 const runningPid = (job: Job) =>
   job._tag === "Loaded" ? Option.getOrUndefined(job.pid) : undefined;
 
-const loaded = (agent: LaunchAgent, job: Job, changed: boolean) =>
+const loadedLines = (agent: LaunchAgent, job: Job, changed: boolean) =>
   Effect.gen(function* () {
     if (job._tag === "NotLoaded") {
       yield* bootstrap(agent.domain, agent.file);
@@ -51,32 +51,43 @@ const loaded = (agent: LaunchAgent, job: Job, changed: boolean) =>
     ];
   });
 
+// realPath fails on a home that does not exist yet, and the label hashes the real path.
+export const loginItemOf = (dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory((yield* Path.Path).join(dir, "state", "supervisor"), {
+      recursive: true,
+      mode: 0o700,
+    });
+    return yield* launchAgentOf(dir);
+  });
+
+export const startedLines = (dir: string, agent: LaunchAgent, job: Job) =>
+  Effect.gen(function* () {
+    if (!(yield* (yield* FileSystem.FileSystem).exists(agent.supervisor)))
+      return yield* new CommandFailed({
+        message: `${agent.supervisor} does not exist; build it with bun run build:supervisor in the checkout`,
+      });
+    const answering = yield* Effect.option(supervisorStatus(dir));
+    if (Option.isSome(answering) && answering.value.supervisorPid !== runningPid(job))
+      return yield* new CommandFailed({
+        message: `a supervisor that launchd did not start runs on ${dir} (pid ${answering.value.supervisorPid}); stop it, then run pico-agent daemon start again`,
+      });
+    const notes = yield* loadedLines(agent, job, yield* writePlist(agent));
+    const first = yield* answeringSupervisor(dir, `launchd started ${agent.label}`);
+    const up = yield* launchUp(dir, first.launch);
+    return [...notes, yield* upText(up)];
+  });
+
 export const startCommand = Command.make(
   "start",
   {},
   Effect.fnUntraced(function* () {
     yield* macOnly("start");
     const dir = yield* home;
-    const fs = yield* FileSystem.FileSystem;
-    yield* fs.makeDirectory((yield* Path.Path).join(dir, "state", "supervisor"), {
-      recursive: true,
-      mode: 0o700,
-    });
-    const agent = yield* launchAgentOf(dir);
-    if (!(yield* fs.exists(agent.supervisor)))
-      return yield* new CommandFailed({
-        message: `${agent.supervisor} does not exist; build it with bun run build:supervisor in the checkout`,
-      });
-    const job = yield* jobOf(agent.service);
-    const answering = yield* Effect.option(supervisorStatus(dir));
-    if (Option.isSome(answering) && answering.value.supervisorPid !== runningPid(job))
-      return yield* new CommandFailed({
-        message: `a supervisor that launchd did not start runs on ${dir} (pid ${answering.value.supervisorPid}); stop it, then run pico-agent daemon start again`,
-      });
-    const notes = yield* loaded(agent, job, yield* writePlist(agent));
-    const first = yield* answeringSupervisor(dir, `launchd started ${agent.label}`);
-    const up = yield* launchUp(dir, first.launch);
-    yield* print([...notes, yield* upText(up)].join("\n"));
+    const agent = yield* loginItemOf(dir);
+    const lines = yield* startedLines(dir, agent, yield* jobOf(agent.service));
+    yield* print(lines.join("\n"));
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(

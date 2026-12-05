@@ -97,14 +97,17 @@ describe("pico-agent daemon status", () => {
   );
 
   it.live(
-    "exits 69 from status and restart when no supervisor answers: no control.json, a refused port, or a port whose program never answers",
+    "exits 69 from status and restart when no supervisor answers and the login item is loaded: no control.json, a refused port, or a port whose program never answers",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith([]);
-        const { env } = yield* fakeLaunchd(home.root);
+        const launchd = yield* fakeLaunchd(home.root);
+        const { env } = launchd;
         const daemon = runIn(home, env);
         const control = `${home.home}/state/supervisor/control.json`;
-        const found = `home: ${home.home}\nlogin item: not loaded (${yield* labelOf(home.home)})\n`;
+        const label = yield* labelOf(home.home);
+        yield* launchd.loadedNotRunning(label);
+        const found = `home: ${home.home}\nlogin item: loaded, not running (${label})\n`;
         const hint = "; start it with pico-agent daemon start\n";
         const absent = `pico-agent: no supervisor answers on ${home.home}: there is no ${control}${hint}`;
         expect(yield* daemon.run("status")).toStrictEqual({

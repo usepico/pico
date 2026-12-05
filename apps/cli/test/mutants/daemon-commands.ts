@@ -11,6 +11,7 @@ const configStop = "shows a daemon stopped on exit 78";
 const noSupervisor = "exits 69 from status and restart";
 const startStop = "start writes the plist and bootstraps it";
 const kickstarted = "start kickstarts a loaded job";
+const restartStarts = "restart does what start does";
 const bounded = "start exits 69 when the daemon it finds up does not answer plugins_list";
 
 export default [
@@ -251,6 +252,27 @@ export default [
     find: "    if (Option.isSome(answering) && answering.value.supervisorPid !== runningPid(job))\n",
     replace: "    if (Option.isSome(answering) && false)\n",
     catcher: { test: loginItem, title: kickstarted },
+  },
+  {
+    id: "restart without a supervisor exits 69 though no login item is loaded",
+    file: "apps/cli/src/restart-command.ts",
+    find: 'if (job._tag === "Loaded")',
+    replace: 'if (job._tag === "Loaded" || true)',
+    catcher: { test: loginItem, title: restartStarts },
+  },
+  {
+    id: "restart without a supervisor starts over a loaded login item",
+    file: "apps/cli/src/restart-command.ts",
+    find: 'if (job._tag === "Loaded")',
+    replace: 'if (job._tag === "NotLoaded")',
+    catcher: { test: statuses, title: noSupervisor },
+  },
+  {
+    id: "the restart that starts the daemon does not say why",
+    file: "apps/cli/src/restart-command.ts",
+    find: '      "no login item was loaded, so restart started the daemon the way start does",\n',
+    replace: "",
+    catcher: { test: loginItem, title: restartStarts },
   },
   {
     id: "plugins_list after ready has no bound",

@@ -44,6 +44,10 @@ export const fakeLaunchd = (root: string) =>
       calls: Effect.promise(() => Bun.file(`${state}/calls`).text()),
       refuse: Effect.promise(() => Bun.write(`${state}/refuse`, "")),
       hang: Effect.promise(() => Bun.write(`${state}/hang`, "")),
+      loadedNotRunning: (label: string) =>
+        Effect.promise(() =>
+          Bun.write(`${state}/jobs/${label}.json`, JSON.stringify({ plist: "" })),
+        ),
     };
   });
 

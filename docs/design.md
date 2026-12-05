@@ -1192,7 +1192,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
 - **没有状态**：两次调用之间什么都不留，不重连，不重试。daemon 在两次调用之间重启，cli 什么都不用做。请求进行中连接断开，这次调用就以 69 结束；`call` 的消息说结果未知，可能生效了，也可能没有。
 - **运行**：`bun run cli <命令>`，也就是 `bun --no-install apps/cli/src/main.ts`。`apps/cli/package.json` 的 `bin` 把它登记为 `pico-agent`。还不编译成二进制，也不装进 PATH。
-- **依赖**：只 import `@pico/protocol`、effect 和 `@effect/platform-bun`，另有一个模块用 `bun:ffi` 查 stdout 的读端（见“及时退出”），不 import host 和 core。命令行用 `effect/cli` 解析（[apps/cli/src/pico-agent.ts](../apps/cli/src/pico-agent.ts)），只留它的 `--help`，去掉 `--version`、`--wizard`、`--completions` 和 `--log-level`。
+- **依赖**：只 import `@pico/protocol`、`@pico/host/api`、effect 和 `@effect/platform-bun`，另有一个模块用 `bun:ffi` 查 stdout 的读端（见“及时退出”）。`@pico/host/api` 只放 schema 和 api 值（第 15 节），cli 用它解码 `plugins_*` 的回答，再按每个 tag 写出文字（[apps/cli/src/plugins-text.ts](../apps/cli/src/plugins-text.ts)），所以 host 加一个新 tag 时 cli 的类型检查不过。cli 从不载入 core：[apps/cli/src/module-graph.test.ts](../apps/cli/src/module-graph.test.ts) 用 Bun 的打包器从 `main.ts` 沿运行时的 import 走一遍，走到 `packages/core` 下的任何模块就失败。命令行用 `effect/cli` 解析（[apps/cli/src/pico-agent.ts](../apps/cli/src/pico-agent.ts)），只留它的 `--help`，去掉 `--version`、`--wizard`、`--completions` 和 `--log-level`。
 - **home**：`--home <dir>`，没有就用 `PICO_HOME`，都没有时是 `~/.pico-next`，和 daemon 的规则相同（第 15 节）。
 - **命令**：
 

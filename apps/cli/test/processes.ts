@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { readDaemonFile } from "@pico/protocol";
-import { writePlugins } from "./plugins.ts";
+import { type PluginName, writePlugins } from "./plugins.ts";
 
 const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
 
@@ -92,7 +92,7 @@ export const spawned = (
     })),
   );
 
-export const homeWith = (plugins: ReadonlyArray<"smoke"> = ["smoke"]) =>
+export const homeWith = (plugins: ReadonlyArray<PluginName> = ["smoke"]) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "pico-agent-" });

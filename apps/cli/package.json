@@ -7,6 +7,7 @@
   "type": "module",
   "dependencies": {
     "@effect/platform-bun": "catalog:",
+    "@pico/host": "workspace:*",
     "@pico/protocol": "workspace:*",
     "effect": "catalog:"
   }

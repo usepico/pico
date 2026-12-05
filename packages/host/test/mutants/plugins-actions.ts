@@ -262,4 +262,21 @@ export default [
       "              Stream.take(1),\n              Stream.mapEffect(() => listed),\n              Stream.concat(Stream.never),\n",
     catcher: { test: watch, title: watched },
   },
+  {
+    id: "@pico/host/api loads @pico/core",
+    file: "packages/host/src/api/plugins.ts",
+    find: 'import * as Schema from "effect/Schema";',
+    replace: 'import * as Schema from "effect/Schema";\nimport "@pico/core";',
+    catcher: {
+      test: "apps/cli/src/module-graph.test.ts",
+      title: "loads @pico/host/api and @pico/protocol, and no module of @pico/core",
+    },
+  },
+  {
+    id: "an off plugin's report leaves out why it is off",
+    file: "packages/host/src/api/plugin-report.ts",
+    find: 'Schema.TaggedStruct("Off", { reason: Schema.Union([HostOffReason, CoreOffReason]) })',
+    replace: 'Schema.TaggedStruct("Off", {})',
+    catcher: { test: "apps/cli/src/plugins.test.ts", title: "status shows why a plugin is off" },
+  },
 ];

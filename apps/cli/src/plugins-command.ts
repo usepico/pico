@@ -3,10 +3,11 @@ import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import { Plugins } from "@pico/host/api";
 import { answered } from "./call-command.ts";
 import { Refused } from "./exit-code.ts";
 import { prettyJson } from "./json-text.ts";
-import { PluginsList, pluginsText, WriteResult } from "./plugins-text.ts";
+import { pluginsText } from "./plugins-text.ts";
 import { print } from "./stdout.ts";
 
 const jsonFlag = Flag.Boolean("json").pipe(
@@ -18,9 +19,8 @@ const pluginArgument = Argument.String("plugin").pipe(
   Argument.withDescription("The plugin's id, such as acme/notes"),
 );
 
-const decodedList = Schema.decodeUnknownEffect(PluginsList);
-const decodedWrite = Schema.decodeUnknownEffect(WriteResult);
-const isConflict = Schema.is(Schema.TaggedStruct("Conflict", {}));
+const decodedList = Schema.decodeUnknownEffect(Plugins.actions.list.output);
+const decodedWrite = Schema.decodeUnknownEffect(Plugins.actions.enable.output);
 
 const conflict = new Refused({
   code: "conflict",
@@ -31,7 +31,7 @@ const statusCommand = Command.make(
   "status",
   { json: jsonFlag },
   Effect.fnUntraced(function* ({ json }) {
-    const output = yield* answered({ action: "plugins_list", input: {} });
+    const output = yield* answered({ action: Plugins.actions.list.name, input: {} });
     yield* print(
       json ? yield* prettyJson(output) : pluginsText(yield* Effect.orDie(decodedList(output))),
     );
@@ -47,11 +47,11 @@ const switchCommand = (verb: "enable" | "disable", enabled: boolean) =>
     verb,
     { plugin: pluginArgument, json: jsonFlag },
     Effect.fnUntraced(function* ({ plugin, json }) {
-      const output = yield* answered({ action: `plugins_${verb}`, input: { plugin } });
+      const output = yield* answered({ action: Plugins.actions[verb].name, input: { plugin } });
       if (json) yield* print(yield* prettyJson(output));
-      if (isConflict(output)) return yield* conflict;
+      const written = yield* Effect.orDie(decodedWrite(output));
+      if (written._tag === "Conflict") return yield* conflict;
       if (json) return;
-      yield* Effect.orDie(decodedWrite(output));
       yield* print(
         `wrote enabled = ${enabled} for ${plugin} in pico.toml; it takes effect when the daemon restarts`,
       );

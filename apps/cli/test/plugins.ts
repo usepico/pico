@@ -152,7 +152,41 @@ export default Plugin.define(Smoke, {
 });
 `;
 
-const plugins = { smoke: { "src/index.ts": smoke } };
+// One plugin for each reason a plugin can be off within a test's time; a setup that times out takes
+// a minute.
+const offPlugin = (id: string, options: string) => `
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Plugin } from "@pico/plugin-api";
+
+export default Plugin.define(Plugin.api("${id}", {}), { ${options} });
+`;
+
+const plugins = {
+  smoke: { "src/index.ts": smoke },
+  idle: {
+    "src/index.ts": offPlugin("test/idle", "defaultEnabled: false, setup: () => Effect.void"),
+  },
+  strict: {
+    "src/index.ts": offPlugin(
+      "test/strict",
+      "settings: Schema.Struct({ limit: Schema.Int }), setup: () => Effect.void",
+    ),
+  },
+  broken: { "src/index.ts": 'import "a-package-no-home-has";\n' },
+  failing: {
+    "src/index.ts": offPlugin(
+      "test/failing",
+      'setup: () => Effect.die(new Error("the notes database is locked"))',
+    ),
+  },
+  needy: {
+    "src/index.ts": offPlugin(
+      "test/needy",
+      'requires: [Plugin.api("test/absent", {})], setup: () => Effect.void',
+    ),
+  },
+};
 
 export type PluginName = keyof typeof plugins;
 

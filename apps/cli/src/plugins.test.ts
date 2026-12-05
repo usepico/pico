@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import type { Plugins } from "@pico/host/api";
 import { daemonDouble } from "../test/daemon-double.ts";
 import { daemonOn, homeWith, parsedJson, ran } from "../test/processes.ts";
 
@@ -62,19 +63,94 @@ describe("pico-agent plugins", () => {
   );
 
   it.live(
-    "status shows why a plugin is off",
+    "status shows why a plugin is off for each reason a daemon gives within a test, and each boot warning",
     () =>
       Effect.gen(function* () {
-        const home = yield* homeWith();
+        const home = yield* homeWith(["smoke", "idle", "strict", "broken", "failing", "needy"]);
         yield* Effect.promise(() =>
-          Bun.write(`${home.home}/user/pico.toml`, '[plugins."test/smoke"]\nenabled = false\n'),
+          Bun.write(
+            `${home.home}/user/pico.toml`,
+            [
+              'colour = "red"',
+              '[plugins."test/smoke"]',
+              "enabled = false",
+              '[plugins."test/strict"]',
+              'limit = "many"',
+              '[plugins."acme/broken"]',
+              '[plugins."pico/config"]',
+              "enabled = false",
+              "",
+            ].join("\n"),
+          ),
         );
         yield* daemonOn(home);
-        expect(
-          (yield* ran(home.root, ["plugins", "status", "--home", home.home])).stdout,
-        ).toContain(
-          `test/smoke    off  ${home.home}/user/plugins/smoke\n  disabled in pico.toml\n`,
-        );
+        const dir = (name: string) => `${home.home}/user/plugins/${name}`;
+        const status = yield* ran(home.root, ["plugins", "status", "--home", home.home]);
+        expect({
+          ...status,
+          stdout: status.stdout.replace(/ imported from \S+\n/u, " imported from <file>\n"),
+        }).toStrictEqual({
+          code: 0,
+          stdout: [
+            "pico/config   on   host",
+            "pico/plugins  on   host",
+            `(no id)       off  ${dir("broken")}`,
+            "  broken: its src/index.ts failed to import: Cannot find package 'a-package-no-home-has' imported from <file>",
+            `test/failing  off  ${dir("failing")}`,
+            "  setup failed: the notes database is locked",
+            `test/idle     off  ${dir("idle")}`,
+            "  off by default",
+            `test/needy    off  ${dir("needy")}`,
+            "  requires test/absent, which is off",
+            `test/smoke    off  ${dir("smoke")}`,
+            "  disabled in pico.toml",
+            `test/strict   off  ${dir("strict")}`,
+            "  bad settings: Expected number",
+            '  at ["limit"]',
+            "warning: pico.toml has the top-level key colour, which pico does not read",
+            `warning: pico.toml has a table for acme/broken, and no plugin has that id; ${dir("broken")} did not load`,
+            "warning: pico.toml's table for pico/config is ignored, because the host keeps it on",
+            "restart pending: no",
+            "",
+          ].join("\n"),
+          stderr: "",
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "status shows a builtin plugin and one whose setup timed out, which a test's daemon cannot give",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const list: typeof Plugins.actions.list.output.Encoded = {
+          plugins: [
+            { _tag: "Builtin", id: "acme/notes", status: { _tag: "On" } },
+            {
+              _tag: "Directory",
+              dir: "/home/user/plugins/slow",
+              id: "acme/slow",
+              status: { _tag: "Off", reason: { _tag: "SetupTimedOut", after: 60_000 } },
+            },
+          ],
+          warnings: [],
+          restartPending: true,
+        };
+        yield* daemonDouble(home.home, {
+          answer: Effect.succeed({ _tag: "Success", output: list }),
+        });
+        expect(yield* ran(home.root, ["plugins", "status", "--home", home.home])).toStrictEqual({
+          code: 0,
+          stdout: [
+            "acme/notes  on   builtin",
+            "acme/slow   off  /home/user/plugins/slow",
+            "  its setup took longer than 60000 ms",
+            "restart pending: yes, pico.toml changed since the daemon started",
+            "",
+          ].join("\n"),
+          stderr: "",
+        });
       }),
     60_000,
   );

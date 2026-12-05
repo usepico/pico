@@ -843,7 +843,7 @@ const run = ({ code }) =>
   4. 名字不存在，是 `invalid`（`unknown action …`，附上最接近的名字，见上面的“谁调用，记不记录”，候选只有能从代码里调用的 action）。不在外层那次请求的 `context.actions` 里，是 `invalid`（`… was not offered to the model`）。提供给了模型、但自己也委托的 action，是 `invalid`（`… calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`），因为模型常常把 `action_run` 包进 repl 的代码里。这几种都不跑 `action.call`。
   5. 之后和其他调用走同一条执行路径（`action.call`、解码 input、执行一次）。超时按上面的顺序取：`Delegate.call` 的 `CallOptions`，action 自己声明的，core 的 10 分钟；同时不超过父调用剩下的时间。
 - **记录**：
-  - 得到结果的 `Delegate.call` 都写一条 `Nested`，`invalid` 和 `denied` 也写，和 `Direct` 一样。只有结果是 `interrupted` 的不写：run 已经关了（上面第 3 步），子调用被父调用切断（见下一条），或者子调用的 handler 中断了自己。
+  - `Delegate.call` 的结果写一条 `Nested`，`invalid` 和 `denied` 也写，和 `Direct` 一样，比如第 4 步的几种 `invalid`。两类结果不写。一类是还没分到子调用 id（第 2 步）就被拒绝的 `invalid`：不在模型发起的调用里（上面“只在模型发起的调用里能用”），或者名字为空、input 不是 JSON（上面第 1 步）。另一类是 `interrupted`：run 已经关了（上面第 3 步），子调用被父调用切断（见下一条），或者子调用的 handler 中断了自己。另外，写入被拒绝时什么结果都不写（见下面“写入被拒绝时”那一条）。
   - `Nested` 里的 `input` 是 `Delegate.call` 开始时那份 input 的副本。之后调用方改自己的对象，或者子调用的 handler 改它解码出来的 input，记录都不变。
   - 写入和 `Direct` 结果走同一个写库检查（第 9 节）。子调用的 handler 结束以后，到结果写进 `pico.db` 为止，这一段停止碰不到（output 的编码也在这一段里），关机时也会写完，不管 `Delegate.call` 是在哪个 fiber 里发起的（第 13 节）。
   - 写入被拒绝时（run 已经被中断，或者 session 已经被删除），什么也不写，`Delegate.call` 照样返回算出的结果和文字。

@@ -9,3 +9,4 @@
 . handlers const
 . protocolVersion const
 . readDaemonFile const
+. resolveHome const

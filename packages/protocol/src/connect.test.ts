@@ -135,7 +135,7 @@ describe("connect", () => {
   );
 
   it.effect(
-    "fails with NotRunning naming only the close code, not the reason the other side gave, when the websocket closes before Initialize is answered",
+    "fails with NotRunning naming only the close code, not the reason the other side gave, and sends no plain request, when the websocket closes before Initialize is answered",
     () =>
       Effect.gen(function* () {
         const server = yield* tokenEcho;
@@ -146,6 +146,7 @@ describe("connect", () => {
           detail: "the connection closed with code 1000 before the daemon answered",
         });
         expect(error.message).not.toContain(token);
+        expect(yield* server.requests).toBe(1);
       }),
   );
 });

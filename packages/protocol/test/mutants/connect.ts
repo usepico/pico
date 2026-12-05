@@ -247,4 +247,12 @@ export default [
     replace: "error.message",
     catcher: { test: connectTest, title: closed },
   },
+  {
+    id: "a websocket closed after it opened is probed",
+    file: "packages/protocol/src/connect.ts",
+    find: '    case "SocketCloseError":\n',
+    replace:
+      '    case "SocketCloseError":\n      return Effect.flatMap(unopened(daemon), (reason) => Effect.fail(new NotRunning({ reason })));\n',
+    catcher: { test: connectTest, title: closed },
+  },
 ];

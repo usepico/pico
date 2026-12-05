@@ -64,24 +64,30 @@ export const daemonDouble = (options: {
   });
 
 // A server that opens any websocket and closes it at once, with a reason that holds the token the
-// request carried.
-export const tokenEcho = Effect.acquireRelease(
-  Effect.sync(() =>
-    Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: (request, server) =>
-        server.upgrade(request, {
-          data: new URL(request.url).searchParams.get("token") ?? "",
-        })
-          ? undefined
-          : new Response(null, { status: 400 }),
-      websocket: {
-        data: "" as string,
-        open: (socket) => socket.close(1000, `token=${socket.data}`),
-        message: () => {},
-      },
-    }),
-  ),
-  (server) => Effect.promise(() => server.stop(true)),
-).pipe(Effect.map((server) => ({ port: Number(server.url.port) })));
+// request carried. It counts the requests it gets.
+export const tokenEcho = Effect.gen(function* () {
+  let requests = 0;
+  const server = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request, server) => {
+          requests += 1;
+          return server.upgrade(request, {
+            data: new URL(request.url).searchParams.get("token") ?? "",
+          })
+            ? undefined
+            : new Response(null, { status: 400 });
+        },
+        websocket: {
+          data: "" as string,
+          open: (socket) => socket.close(1000, `token=${socket.data}`),
+          message: () => {},
+        },
+      }),
+    ),
+    (server) => Effect.promise(() => server.stop(true)),
+  );
+  return { port: Number(server.url.port), requests: Effect.sync(() => requests) };
+});

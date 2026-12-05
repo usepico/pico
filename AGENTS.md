@@ -86,6 +86,17 @@ the Effect services and `Schema` instead. Only `scripts/**` may use Node built-i
 - No doc comments on exports. Find callers with LSP references, not prose.
 - Every `TODO` names the condition that makes it actionable.
 
+## Messages
+
+Before writing a message a person or a model reads, such as an error, a status line, help text or a
+refusal, look up how established tools word the same situation, by running them or reading their
+source. Follow the convention most of them share, and cite the precedents in the PR body.
+
+Model-facing text, meaning action descriptions, schema field descriptions, prompts, instructions,
+and failure messages a model reads, is written after reading the writing-for-agents skill. The PR
+body quotes every such text in full under a "Model-facing text" heading, and the user reviews it
+before merge.
+
 ## Terms
 
 Use these names in code, UI text, docs, and PRs. Plugin terms such as turn, job, space, and

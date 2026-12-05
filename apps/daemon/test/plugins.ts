@@ -4,6 +4,7 @@ const manifest = '{ "private": true, "type": "module" }\n';
 
 const probe = `
 import * as Effect from "effect/Effect";
+import * as HashRing from "effect/HashRing";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -12,8 +13,8 @@ import { Action, Json, Plugin, PluginData } from "@pico/plugin-api";
 const Probe = Plugin.api("test/probe", {
   actions: {
     hello: Action.query({
-      description: "Say whether this plugin sees the daemon's effect.",
-      output: Schema.Struct({ sameEffect: Schema.Boolean }),
+      description: "Say whether this plugin sees the daemon's effect, also in a module the daemon never loads.",
+      output: Schema.Struct({ sameEffect: Schema.Boolean, hashRing: Schema.Boolean }),
     }),
     ticks: Action.query({
       description: "Count every 100 ms until the subscriber stops.",
@@ -56,7 +57,13 @@ export default Plugin.define(Probe, {
             ),
       );
       return {
-        hello: { run: () => Effect.succeed({ sameEffect: Json === Schema.Json }) },
+        hello: {
+          run: () =>
+            Effect.succeed({
+              sameEffect: Json === Schema.Json,
+              hashRing: HashRing.isHashRing(HashRing.make()),
+            }),
+        },
         ticks: {
           run: ({ label }) =>
             Stream.fromSchedule(Schedule.spaced("100 millis")).pipe(

@@ -116,6 +116,7 @@ describe("pico-daemon", () => {
         expect(daemon.stderr()).not.toContain("the plugin's own");
         expect(outputOf(yield* client.Call({ action: "probe_hello", input: {} }))).toStrictEqual({
           sameEffect: true,
+          hashRing: true,
         });
 
         const ticks = yield* Stream.runCollect(

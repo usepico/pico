@@ -211,8 +211,8 @@ export default [
   {
     id: "a held home does not name the daemon that holds it",
     file: "apps/daemon/src/home-lock.ts",
-    find: "`another daemon (pid ${pid}) runs on ${home}`",
-    replace: "`another daemon runs on ${home}`",
+    find: "`another daemon holds ${home}; the last daemon.json there names pid ${pid}`",
+    replace: "`another daemon holds ${home}`",
     catcher: { test: daemon, title: locked },
   },
   {

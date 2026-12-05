@@ -184,7 +184,9 @@ describe("pico-daemon", () => {
         );
         expect(second.stdout()).toBe("");
         expect(yield* second.exited).toBe(1);
-        expect(second.stderr()).toContain(`another daemon (pid ${first.pid}) runs on ${home}`);
+        expect(second.stderr()).toContain(
+          `another daemon holds ${home}; the last daemon.json there names pid ${first.pid}`,
+        );
         expect(yield* daemonFileOf(home)).toStrictEqual(file);
         const other = yield* spawned("shortIdle", ["--home", yield* homeWith()]);
         expect(yield* other.ready).not.toBe(port);

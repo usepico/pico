@@ -12,8 +12,10 @@ export class HomeLocked extends Schema.TaggedError<HomeLocked, { readonly brand:
 
 const holder = (home: string) =>
   readDaemonFile(home).pipe(
-    Effect.map(({ pid }) => `another daemon (pid ${pid}) runs on ${home}`),
-    Effect.orElseSucceed(() => `another daemon is starting on ${home}`),
+    Effect.map(
+      ({ pid }) => `another daemon holds ${home}; the last daemon.json there names pid ${pid}`,
+    ),
+    Effect.orElseSucceed(() => `another daemon holds ${home}`),
   );
 
 export class LockFailed extends Schema.TaggedError<LockFailed, { readonly brand: unique symbol }>()(

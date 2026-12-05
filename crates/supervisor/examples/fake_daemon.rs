@@ -51,6 +51,11 @@ fn main() {
             serve();
             sleep_forever();
         }
+        ("flood", bytes) => {
+            let flood = vec![b'x'; bytes.parse().expect("a byte count")];
+            std::io::stderr().write_all(&flood).expect("write stderr");
+            std::process::exit(1);
+        }
         ("restart-self", counter) => {
             let count: u32 = std::fs::read_to_string(counter)
                 .ok()

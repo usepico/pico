@@ -25,12 +25,12 @@ impl DaemonLog {
         })
     }
 
-    pub fn write_line(&mut self, line: &[u8]) {
-        let len = line.len() as u64;
+    pub fn append(&mut self, bytes: &[u8]) {
+        let len = bytes.len() as u64;
         if self.size > 0 && self.size + len > self.limit {
             let _ = self.rotate();
         }
-        if self.file.write_all(line).is_ok() {
+        if self.file.write_all(bytes).is_ok() {
             self.size += len;
         }
     }
@@ -74,7 +74,7 @@ mod tests {
             "four 1234\n",
             "five\n",
         ] {
-            log.write_line(line.as_bytes());
+            log.append(line.as_bytes());
         }
         assert_eq!(read(&older), "three 123\nfour 1234\n");
         assert_eq!(read(&path), "five\n");
@@ -87,10 +87,10 @@ mod tests {
         let path = dir.join("daemon.log");
         std::fs::write(&path, "x".repeat(30)).unwrap();
         let mut log = DaemonLog::open(&path, 20).unwrap();
-        log.write_line(b"a line longer than the whole limit\n");
+        log.append(b"a line longer than the whole limit\n");
         assert_eq!(read(&dir.join("daemon.log.1")), "x".repeat(30));
         assert_eq!(read(&path), "a line longer than the whole limit\n");
-        log.write_line(b"next\n");
+        log.append(b"next\n");
         assert_eq!(read(&path), "next\n");
         std::fs::remove_dir_all(dir).unwrap();
     }

@@ -17,6 +17,7 @@ pub const CONFIG_EXIT_CODE: i32 = 78;
 
 const TAIL_WAIT: Duration = Duration::from_millis(500);
 const POLL: Duration = Duration::from_millis(50);
+const PIECE_BYTES: usize = 64 * 1024;
 
 pub struct Daemon {
     child: Child,
@@ -47,8 +48,8 @@ impl Daemon {
         if let Some(stdout) = child.stdout.take() {
             let log = Arc::clone(&log);
             std::thread::spawn(move || {
-                each_line(stdout, log, |line| {
-                    if let Some(url) = line.trim_end().strip_prefix(READY_PREFIX) {
+                each_piece(stdout, PIECE_BYTES, &log, |piece| {
+                    if let Some(url) = piece.trim_end().strip_prefix(READY_PREFIX) {
                         on_ready(url.trim().to_owned());
                     }
                 });
@@ -57,9 +58,9 @@ impl Daemon {
         if let Some(pipe) = child.stderr.take() {
             let tail = Arc::clone(&stderr);
             std::thread::spawn(move || {
-                each_line(pipe, log, |line| {
+                each_piece(pipe, PIECE_BYTES, &log, |piece| {
                     if let Ok(mut tail) = tail.lock() {
-                        tail.push(line);
+                        tail.push(piece);
                     }
                 });
                 let _ = closed.send(());
@@ -118,18 +119,19 @@ impl Daemon {
     }
 }
 
-fn each_line(pipe: impl Read, log: Arc<Mutex<DaemonLog>>, mut on_line: impl FnMut(&str)) {
+fn each_piece(pipe: impl Read, cap: usize, log: &Mutex<DaemonLog>, mut on_piece: impl FnMut(&str)) {
     let mut reader = BufReader::new(pipe);
-    let mut line = Vec::new();
-    while reader
-        .read_until(b'\n', &mut line)
+    let mut piece = Vec::new();
+    while (&mut reader)
+        .take(cap as u64)
+        .read_until(b'\n', &mut piece)
         .is_ok_and(|read| read > 0)
     {
         if let Ok(mut log) = log.lock() {
-            log.write_line(&line);
+            log.append(&piece);
         }
-        on_line(&String::from_utf8_lossy(&line));
-        line.clear();
+        on_piece(&String::from_utf8_lossy(&piece));
+        piece.clear();
     }
 }
 
@@ -148,5 +150,46 @@ pub fn describe(status: &ExitStatus) -> String {
         (Some(code), _) => format!("exit code {code}"),
         (None, Some(signal)) => format!("killed by signal {signal}"),
         (None, None) => status.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn output_reaches_the_log_and_its_reader_in_pieces_no_longer_than_the_cap() {
+        let dir = std::env::temp_dir().join(format!(
+            "pico-supervisor-daemon-pieces-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("daemon.log");
+        let log = Mutex::new(DaemonLog::open(&path, 40).unwrap());
+        let output = format!("short\n{}\nunterminated {}", "x".repeat(25), "y".repeat(12));
+        let mut pieces = Vec::new();
+        each_piece(output.as_bytes(), 10, &log, |piece| {
+            pieces.push(piece.to_owned());
+        });
+        assert_eq!(
+            pieces,
+            [
+                "short\n",
+                "xxxxxxxxxx",
+                "xxxxxxxxxx",
+                "xxxxx\n",
+                "unterminat",
+                "ed yyyyyyy",
+                "yyyyy"
+            ]
+        );
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+        assert_eq!(
+            read(&dir.join("daemon.log.1")),
+            format!("short\n{}\n", "x".repeat(25))
+        );
+        assert_eq!(read(&path), format!("unterminated {}", "y".repeat(12)));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

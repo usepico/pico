@@ -417,6 +417,24 @@ fn restart_clients_that_hold_their_connections_hold_up_neither_status_nor_shutdo
 }
 
 #[test]
+fn a_long_unterminated_stderr_line_keeps_daemon_log_within_its_limit_and_status_answers() {
+    let sandbox = Sandbox::new("flood");
+    let flood = 13 * 1024 * 1024;
+    let _supervisor = sandbox.spawn(
+        &format!("flood:{flood}"),
+        &["--backoff-ms", "60000", "--backoff-max-ms", "60000"],
+    );
+    let backoff = sandbox.wait_state("backoff", |_| true);
+    let size = |name: &str| fs::metadata(sandbox.file(name)).unwrap().len();
+    let (log, older) = (size("daemon.log"), size("daemon.log.1"));
+    let limit = 10 * 1024 * 1024;
+    assert!(log <= limit && older <= limit, "{log} {older}");
+    assert!(log + older > flood, "{log} {older}");
+    let stderr = backoff["lastFailure"]["stderr"].as_str().unwrap();
+    assert_eq!(stderr, format!("{}\n", "x".repeat(4096)));
+}
+
+#[test]
 fn exit_78_is_not_retried_status_shows_its_stderr_and_a_restart_launches_at_once() {
     let sandbox = Sandbox::new("config");
     let config = sandbox.root.join("pico.toml");

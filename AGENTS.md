@@ -14,6 +14,10 @@ When the work needs something the design leaves out or decides differently, stop
 before you build it. Lay out the options with their costs and benefits, and recommend one. A PR
 that changes behavior the design states updates `docs/design.md` in the same PR.
 
+The design links to code that already exists, by file path and symbol name, and never copies it. A
+sketch of something not built yet stays in the design until the PR that builds it replaces the
+sketch with a link.
+
 ## Protected files
 
 Change `AGENTS.md` and `README.md` only when the user asks for that change.

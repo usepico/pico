@@ -36,8 +36,10 @@ supervisor could not start; 2 usage error.";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
-    let command = args.next();
-    match command.as_ref().and_then(|command| command.to_str()) {
+    let command = args
+        .next()
+        .map(|command| command.to_string_lossy().into_owned());
+    match command.as_deref() {
         Some("run") => match parse_run(args.collect()) {
             Ok(options) => supervisor::run(options),
             Err(error) => usage_error(&error),
@@ -46,7 +48,8 @@ fn main() -> ExitCode {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
-        _ => usage_error("the only command is run"),
+        Some(other) => usage_error(&format!("unknown command {other}; the only command is run")),
+        None => usage_error("no command; the only command is run"),
     }
 }
 
@@ -72,7 +75,12 @@ fn parse_run(args: Vec<OsString>) -> Result<Options, String> {
                 .to_string_lossy()
                 .parse::<u64>()
                 .map(Duration::from_millis)
-                .map_err(|_| format!("{flag} takes milliseconds"))
+                .map_err(|_| {
+                    format!(
+                        "{flag} {} is not a number of milliseconds",
+                        value.to_string_lossy()
+                    )
+                })
         };
         match flag.as_str() {
             "--home" => home = Some(PathBuf::from(&value)),

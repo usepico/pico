@@ -102,7 +102,7 @@ pub fn run(options: Options) -> ExitCode {
     match supervise(options) {
         Ok(code) => code,
         Err(error) => {
-            eprintln!("pico-supervisor: {error}");
+            eprintln!("pico-supervisor: did not start: {error}");
             ExitCode::FAILURE
         }
     }
@@ -119,7 +119,7 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
             .map(|pid| format!("; its control.json names pid {pid}"))
             .unwrap_or_default();
         eprintln!(
-            "pico-supervisor: another supervisor runs on {}{holder}",
+            "pico-supervisor: did not start: another supervisor runs on {}{holder}",
             home.root().display()
         );
         return Ok(ExitCode::FAILURE);
@@ -190,7 +190,7 @@ impl Supervisor {
                     self.last_exit = Some(exit_reason(daemon.kill_and_reap()));
                     let stderr = daemon.stderr_tail();
                     let reason = format!(
-                        "not ready within {} ms, so it was killed",
+                        "killed: not ready within {} ms",
                         timing.ready_timeout.as_millis()
                     );
                     self.failed(None, reason, stderr);
@@ -208,7 +208,7 @@ impl Supervisor {
             Phase::Stopping { daemon, stop } => {
                 if let Some(status) = daemon.exited() {
                     self.last_exit =
-                        Some(format!("{} (stopped for a restart)", exit_reason(status)));
+                        Some(format!("stopped for a restart: {}", exit_reason(status)));
                     self.launch_now();
                 } else {
                     stop.advance(daemon, now, timing.stop_grace);
@@ -229,8 +229,7 @@ impl Supervisor {
         let exit = exit_reason(status);
         self.last_exit = Some(exit.clone());
         if config_error {
-            let reason =
-                format!("{exit}: its config is wrong, so it stays stopped until a restart");
+            let reason = format!("stopped until a restart: {exit} means its config is wrong");
             self.boots.record(
                 "stopped",
                 json!({ "launch": self.launch, "reason": reason }),
@@ -245,7 +244,7 @@ impl Supervisor {
         }
         let reason = match up_for {
             None => format!("exited before ready: {exit}"),
-            Some(up) => format!("{exit} after {} ms up", up.as_millis()),
+            Some(up) => format!("exited after {} ms up: {exit}", up.as_millis()),
         };
         self.failed(up_for, reason, stderr);
     }

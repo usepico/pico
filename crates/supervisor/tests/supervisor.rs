@@ -243,11 +243,10 @@ fn a_killed_daemon_is_relaunched_and_answers_again() {
     assert_eq!(second["lastExit"], "killed by signal 9");
     let failed = sandbox.events("failed");
     assert_eq!(failed.len(), 1, "{failed:?}");
+    let reason = failed[0]["reason"].as_str().unwrap();
     assert!(
-        failed[0]["reason"]
-            .as_str()
-            .unwrap()
-            .starts_with("killed by signal 9 after ")
+        reason.starts_with("exited after ") && reason.ends_with(" ms up: killed by signal 9"),
+        "{reason}"
     );
     let log = fs::read_to_string(sandbox.file("daemon.log")).unwrap();
     assert!(log.contains("fake-daemon argv: --behavior ok"), "{log}");
@@ -324,7 +323,7 @@ fn a_requested_restart_replies_before_it_stops_the_daemon_and_never_counts_as_a_
     assert!(!alive(pid_of(&first)), "SIGKILL after the stop grace");
     assert_eq!(
         second["lastExit"],
-        "killed by signal 9 (stopped for a restart)"
+        "stopped for a restart: killed by signal 9"
     );
     for launch in 3..=5 {
         assert_eq!(sandbox.restart(), launch);
@@ -456,7 +455,7 @@ fn exit_78_is_not_retried_status_shows_its_stderr_and_a_restart_launches_at_once
         failure["reason"]
             .as_str()
             .unwrap()
-            .contains("stays stopped until a restart")
+            .starts_with("stopped until a restart: exit code 78")
     );
     let line = format!(
         "pico-daemon: {} at line 1, column 1: Invalid value 'bad'\n",
@@ -499,7 +498,7 @@ fn a_daemon_that_never_prints_its_ready_line_is_killed_after_the_ready_timeout()
     let backoff = sandbox.wait_state("backoff", |_| true);
     assert_eq!(
         backoff["lastFailure"]["reason"],
-        "not ready within 500 ms, so it was killed"
+        "killed: not ready within 500 ms"
     );
     assert!(
         backoff["nextLaunchInMs"].as_u64().unwrap() > 50_000,
@@ -555,7 +554,7 @@ fn a_second_supervisor_on_one_home_is_refused_and_leaves_the_first_alone() {
     assert_eq!(second.wait_exit(Duration::from_secs(10)).code(), Some(1));
     let stderr = fs::read_to_string(stderr).unwrap();
     let expected = format!(
-        "another supervisor runs on {}; its control.json names pid {}",
+        "did not start: another supervisor runs on {}; its control.json names pid {}",
         sandbox.home.display(),
         before["supervisorPid"]
     );

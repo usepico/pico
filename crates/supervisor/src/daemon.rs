@@ -113,7 +113,7 @@ impl Daemon {
             }
         }
         match self.kill_and_reap() {
-            Ok(status) => format!("killed after the stop grace ({})", describe(&status)),
+            Ok(status) => format!("killed after the stop grace: {}", describe(&status)),
             Err(error) => error.to_string(),
         }
     }

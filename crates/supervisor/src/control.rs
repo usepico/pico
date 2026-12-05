@@ -296,13 +296,16 @@ fn command_of(request: &Request, token: &str) -> Result<Command, Reply> {
     {
         return Err(Reply::error(
             401,
-            "present the token from the supervisor's control.json",
+            "the token is missing or wrong; send the one in the supervisor's control.json",
         ));
     }
     match (request.method.as_str(), request.path.as_str()) {
         ("GET", "/status") => Ok(Command::Status),
         ("POST", "/restart") => Ok(Command::Restart),
-        _ => Err(Reply::error(404, "routes: GET /status, POST /restart")),
+        (method, path) => Err(Reply::error(
+            404,
+            &format!("no route {method} {path}; the routes are GET /status and POST /restart"),
+        )),
     }
 }
 

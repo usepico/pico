@@ -314,7 +314,7 @@ export default [
     file: "apps/cli/src/stdout.ts",
     find: "      Sink.mapError(stdio.stdout(), stdoutError),\n",
     replace: "      stdio.stdout(),\n",
-    catcher: { test: subscribes, title: head },
+    catcher: { test: calls, title: stdoutFailed },
   },
   {
     id: "a printed line has no newline",
@@ -428,7 +428,7 @@ export default [
     file: "apps/cli/src/stdout.ts",
     find: "isBrokenPipe(error.reason.cause)",
     replace: "false",
-    catcher: { test: subscribes, title: head },
+    catcher: { test: calls, title: stdoutFailed },
   },
   {
     id: "a failed stdout says nothing",

@@ -91,15 +91,11 @@ export const client = (
         subscribe: (action, input, options) =>
           Stream.suspend(() => {
             const entry = named(action);
-            if (entry === undefined)
-              return held.open(Stream.fromEffect(raised(unknown(action))), Context.empty());
-            return held.open(
-              Stream.unwrap(
-                Effect.map(opened(entry, options?.session), ({ call, link }) =>
-                  subscription(entry, actionCall, { call, link, input }),
-                ),
+            if (entry === undefined) return Stream.fromEffect(raised(unknown(action)));
+            return Stream.unwrap(
+              Effect.map(opened(entry, options?.session), ({ call, link }) =>
+                held.open(subscription(entry, actionCall, { call, input }), entry.services, link),
               ),
-              entry.services,
             );
           }),
       }),

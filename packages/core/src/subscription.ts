@@ -1,5 +1,4 @@
 import * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -7,12 +6,10 @@ import * as Stream from "effect/Stream";
 import type { ActionFailed, Call, HandlerServices, Outcome } from "@pico/plugin-api";
 import { decide, type Registration } from "./action-call.ts";
 import { raised } from "./actions.ts";
-import { CallChain, type Link } from "./call-chain.ts";
 import { type Code, died, failure, handlerFailure, logged, type Registered } from "./invoke.ts";
 
 export interface Subscriber {
   readonly call: Call;
-  readonly link: Link;
   readonly input: Schema.Json;
 }
 
@@ -43,11 +40,10 @@ const itemOf = (call: Call, entry: Registered, item: unknown) =>
 export const subscription = (
   entry: Registered,
   handlers: ReadonlyArray<Registration>,
-  { call, link, input }: Subscriber,
+  { call, input }: Subscriber,
 ): Stream.Stream<Schema.Json, ActionFailed, HandlerServices> =>
   Stream.unwrap(
     Effect.gen(function* () {
-      yield* Effect.addFinalizer(() => Deferred.succeed(link.returned, undefined));
       if (!entry.stream)
         return refused(
           "invalid",
@@ -72,5 +68,4 @@ export const subscription = (
     Stream.catchCauseIf(Cause.hasDies, (cause) =>
       Stream.fromEffect(Effect.flatMap(died(call, entry, cause), raised)),
     ),
-    Stream.provideService(CallChain, link),
   );

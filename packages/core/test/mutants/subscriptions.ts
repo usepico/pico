@@ -9,11 +9,19 @@ const pulledOnDemand = "pulls the handler only when the consumer pulls";
 const repulled =
   "gives the pull after an interrupted pull the item the interrupted pull was waiting for";
 const decoder = "ends with Failed and logs it when the input decoder dies";
+const released = "keeps a subscription a call until its handler's resources are released";
+const ruled = "runs a call from a handler's release through the action.call rules";
+const releases = "packages/core/src/subscription-release.test.ts";
 const detached =
-  "const owner = yield* Effect.forkDetach(served(stream, services, demands), { startImmediately: true }).pipe(";
+  "const owner = yield* Effect.forkDetach(served(stream, services, link, demands), { startImmediately: true }).pipe(";
 const runInSet =
-  "const owner = yield* FiberSet.run(owners, served(stream, services, demands)).pipe(";
-const scoped = "  }).pipe(Effect.scoped, withOwnServices(services));";
+  "const owner = yield* FiberSet.run(owners, served(stream, services, link, demands)).pipe(";
+const scoped = "  }).pipe(\n    Effect.scoped,\n";
+const ownServices = "    withOwnServices(services),\n  );\n";
+const ownerContext =
+  "    Effect.scoped,\n    Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n    Effect.provideService(CallChain, link),\n";
+const pullContext =
+  "    Effect.provideService(CallChain, link),\n    Effect.scoped,\n    Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n";
 const ownerEnd = "ended = Exit.isSuccess(exit) ? exit.value : Exit.failCause(exit.cause);";
 const cleanEnd = "ended = Exit.isSuccess(exit) ? exit.value : Exit.fail(Cause.Done());";
 const causeType = 'import type * as Cause from "effect/Cause";';
@@ -82,8 +90,8 @@ export default [
   {
     id: "a subscription skips the action.call rules",
     file: client,
-    find: "subscription(entry, actionCall, { call, link, input }),",
-    replace: "subscription(entry, [], { call, link, input }),",
+    find: "subscription(entry, actionCall, { call, input })",
+    replace: "subscription(entry, [], { call, input })",
     catcher: { test: tests, title: rules },
   },
   {
@@ -103,8 +111,8 @@ export default [
   {
     id: "a subscription to an unknown name ends as if the stream were done",
     file: client,
-    find: "return held.open(Stream.fromEffect(raised(unknown(action))), Context.empty());",
-    replace: "return held.open(Stream.empty, Context.empty());",
+    find: "if (entry === undefined) return Stream.fromEffect(raised(unknown(action)));",
+    replace: "if (entry === undefined) return Stream.empty;",
     catcher: { test: tests, title: "refuses with Invalid a name no plugin registered" },
   },
   {
@@ -130,38 +138,47 @@ export default [
   },
   {
     id: "a stream handler's calls are not its children",
-    file: source,
-    find: "    Stream.provideService(CallChain, link),\n",
+    file: owners,
+    find: "    Effect.provideService(CallChain, link),\n",
     replace: "",
     catcher: { test: tests, title: interrupts },
   },
   {
     id: "a subscription never ends for the calls its handler made",
-    file: source,
-    find: "      yield* Effect.addFinalizer(() => Deferred.succeed(link.returned, undefined));\n",
+    file: owners,
+    find: "    Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n",
     replace: "",
     catcher: { test: tests, title: interrupts },
   },
   {
-    id: "a call from a stream handler's release starts a chain of its own",
-    file: source,
-    find: "      yield* Effect.addFinalizer(() => Deferred.succeed(link.returned, undefined));\n",
-    replace: "",
-    also: [
-      {
-        find: "    Stream.provideService(CallChain, link),\n",
-        replace:
-          "    Stream.provideService(CallChain, link),\n    Stream.ensuring(Deferred.succeed(link.returned, undefined)),\n",
-      },
-    ],
-    catcher: { test: tests, title: "counts as a call until the handler's resources are released" },
+    id: "a subscription stops being a call before its handler's resources are released",
+    file: owners,
+    find: "    Effect.scoped,\n    Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n",
+    replace:
+      "    Effect.ensuring(Deferred.succeed(link.returned, undefined)),\n    Effect.scoped,\n",
+    catcher: { test: releases, title: released },
+  },
+  {
+    id: "a call from a stream finalizer that runs when the subscription closes starts a chain of its own",
+    file: owners,
+    find: ownerContext,
+    replace: pullContext,
+    catcher: { test: releases, title: released },
+  },
+  {
+    id: "the action.call rules see a call from a handler's release as rooted at the plugin",
+    file: owners,
+    find: ownerContext,
+    replace: pullContext,
+    catcher: { test: releases, title: ruled },
   },
   {
     id: "a subscription writes to pico.db",
     file: source,
-    find: "    Stream.provideService(CallChain, link),\n",
+    find: catchDefects,
     replace:
-      '    Stream.provideService(CallChain, link),\n    Stream.onStart(call.session === undefined ? Effect.void : Effect.ignore(Effect.provideContext(Sessions.send(call.session, { id: InputId.make("01KDVDNAZT5A3CSKN9TJ5H6DKD"), text: "subscribed" }), entry.services))),\n',
+      catchDefects +
+      '    Stream.onStart(call.session === undefined ? Effect.void : Effect.ignore(Effect.provideContext(Sessions.send(call.session, { id: InputId.make("01KDVDNAZT5A3CSKN9TJ5H6DKD"), text: "subscribed" }), entry.services))),\n',
     also: [
       {
         find: 'import type { ActionFailed, Call, HandlerServices, Outcome } from "@pico/plugin-api";',
@@ -190,7 +207,7 @@ export default [
     file: owners,
     find: scoped,
     replace:
-      "  }).pipe((body) => Effect.flatMap(Scope.make(), (scope) => body.pipe(Scope.provide(scope), Effect.onExit((exit) => Effect.asVoid(Effect.forkDetach(Scope.close(scope, exit)))))), withOwnServices(services));",
+      "  }).pipe(\n    (body) => Effect.flatMap(Scope.make(), (scope) => body.pipe(Scope.provide(scope), Effect.onExit((exit) => Effect.asVoid(Effect.forkDetach(Scope.close(scope, exit)))))),\n",
     catcher: { test: lifetime, title: paused },
   },
   {
@@ -293,8 +310,8 @@ export default [
   {
     id: "a stream handler sees its caller's services",
     file: owners,
-    find: scoped,
-    replace: "  }).pipe(Effect.scoped) as never;",
+    find: ownServices,
+    replace: "  ) as never;\n",
     catcher: {
       test: "packages/core/src/own-services.test.ts",
       title: "sees only its own plugin services",
@@ -304,7 +321,8 @@ export default [
     id: "a stream handler's finalizers see the services of the fiber that closes its scope",
     file: owners,
     find: scoped,
-    replace: "  }).pipe(withOwnServices(services), Effect.scoped);",
+    replace: "  }).pipe(\n    withOwnServices(services),\n    Effect.scoped,\n",
+    also: [{ find: ownServices, replace: "  );\n" }],
     catcher: {
       test: "packages/core/src/own-services.test.ts",
       title: "sees only its own plugin services",

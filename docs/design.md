@@ -1438,7 +1438,7 @@ sequenceDiagram
     - 关机时，core 在关掉 plugin 之前中断每个还开着的订阅的 handler，等它停下、finalizer 跑完，不管客户端这时在不在拉。不理会中断的 handler 让关机一直等，和第 13 节的调用一样。客户端正在等下一项的，马上得到中断；没在拉的，下次拉时得到中断。订阅以中断结束，不会正常结束，所以客户端知道要重新订阅。远程客户端通常先看到连接断开，结果一样。
     - 关机开始以后才到的订阅不启动 handler，直接以中断结束。
     - 订阅没有超时。
-  - **handler 里的调用**：订阅一直算一个调用，直到它的流结束、handler 拿的资源也都释放完。handler 用 `Actions.call` 发起的调用是它的子调用，释放资源时发起的也是，`root` 都是 `Client`；订阅结束时它们跟着结束（第 11 节“调用链”）。
+  - **handler 里的调用**：订阅一直算一个调用，直到它的流结束、handler 拿的资源也都释放完。handler 用 `Actions.call` 发起的调用是它的子调用，释放资源时发起的也是，`root` 都是 `Client`，不管资源怎么释放（`Stream.ensuring`、`Stream.onExit`、`Effect.acquireRelease`），也不管订阅怎么结束（流结束、客户端停下或中断、关机）；订阅结束时它们跟着结束（第 11 节“调用链”）。
   - **背压**：用 effect/rpc 默认的 ack。daemon 每发出一块（`Chunk`），要等客户端回 `Ack` 才拉 handler 的下一块。core 自己不提前拉：`Client.subscribe` 的消费者拉一次，core 才拉 handler 一次。客户端把收到的项放进自己的缓冲（默认 16 项），放进去才回 `Ack`；缓冲满了就不回，daemon 就停住。所以慢客户端让 handler 停下来，项不会在 daemon 里堆积。effect/rpc 的 HTTP 协议不发 ack（`supportsAck: false`），所以背压要用 socket 或 websocket 协议，P2 用 websocket。
   - **线上的形状**：`PicoRpcs` 里的 `Subscribe` 是 `stream: true` 的 RPC，payload 是 `{ action, input, session? }`，没有 `timeout`。多出的键和 `Call` 一样，让这次请求以缺陷结束，不调用任何 action。每一项是 JSON 值，错误是 plugin-api 的 `ActionFailed`。effect/rpc 用 `Chunk` 消息送项，用 `Exit` 送结束：正常结束、带 reason 的 `ActionFailed`、中断，或者缺陷。
   - **只有客户端订阅**：plugin 没有 `Actions.subscribe`，模型和 `Delegate` 也不能订阅。core 不把 stream query 放进 `context.actions`，`call` 它得到 `invalid`。hook 自己把 stream query 加进 `context.actions` 的，模型看到的是一个只会回答 `invalid` 的 action。

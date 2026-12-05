@@ -10,6 +10,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
+import { CallChain, type Link } from "./call-chain.ts";
 import { withOwnServices } from "./own-services.ts";
 
 type Pulled<A, E> = Exit.Exit<Arr.NonEmptyReadonlyArray<A>, E | Cause.Done>;
@@ -20,12 +21,14 @@ export interface Subscriptions {
   readonly open: <A, E, R>(
     stream: Stream.Stream<A, E, R>,
     services: Context.Context<R>,
+    link: Link,
   ) => Stream.Stream<A, E>;
 }
 
 const served = <A, E, R>(
   stream: Stream.Stream<A, E, R>,
   services: Context.Context<R>,
+  link: Link,
   demands: Queue.Dequeue<Reply<A, E>>,
 ): Effect.Effect<Pulled<A, E>> =>
   Effect.gen(function* () {
@@ -36,19 +39,24 @@ const served = <A, E, R>(
       Deferred.doneUnsafe(reply, pulled);
       if (Exit.isFailure(pulled)) return pulled;
     }
-  }).pipe(Effect.scoped, withOwnServices(services));
+  }).pipe(
+    Effect.scoped,
+    Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+    Effect.provideService(CallChain, link),
+    withOwnServices(services),
+  );
 
 export const subscriptions: Effect.Effect<Subscriptions, never, Scope.Scope> = Effect.map(
   FiberSet.make(),
   (owners) => ({
-    open: <A, E, R>(stream: Stream.Stream<A, E, R>, services: Context.Context<R>) =>
+    open: <A, E, R>(stream: Stream.Stream<A, E, R>, services: Context.Context<R>, link: Link) =>
       Stream.fromChannel(
         Channel.fromTransform((_upstream, scope) =>
           Effect.gen(function* () {
             const demands = yield* Queue.unbounded<Reply<A, E>>();
             let unread: Reply<A, E> | undefined;
             let ended: Pulled<A, E> | undefined;
-            const owner = yield* FiberSet.run(owners, served(stream, services, demands)).pipe(
+            const owner = yield* FiberSet.run(owners, served(stream, services, link, demands)).pipe(
               Effect.tap((fiber) => Scope.addFinalizer(scope, Fiber.interrupt(fiber))),
               Effect.uninterruptible,
             );

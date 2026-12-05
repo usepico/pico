@@ -14,6 +14,10 @@ key = true
 [[setup]]
 run = ["bun", "install", "--frozen-lockfile"]
 
+# apps/cli's daemon tests run the release supervisor; building it in the tests would race.
+[[setup]]
+run = ["bun", "run", "build:supervisor"]
+
 [commands]
 "fmt:check" = ["bun", "run", "fmt:check"]
 lint = ["bun", "run", "lint"]

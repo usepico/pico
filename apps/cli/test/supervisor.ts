@@ -3,25 +3,15 @@ import { agent, daemonMain, ran, spawned, until } from "./processes.ts";
 
 export const checkout = `${import.meta.dirname}/../../..`;
 
-let built: Promise<string> | undefined;
-
-// Every test file that runs the supervisor builds it once; cargo's lock serializes the builds.
-export const supervisorBinary = Effect.promise(
-  () =>
-    (built ??= (async () => {
-      const cargo = Bun.spawn(
-        ["cargo", "build", "--release", "--locked", "-p", "pico-supervisor"],
-        {
-          cwd: checkout,
-          stdout: "ignore",
-          stderr: "pipe",
-        },
-      );
-      if ((await cargo.exited) !== 0)
-        throw new Error(`cargo build failed: ${await new Response(cargo.stderr).text()}`);
-      return `${checkout}/target/release/pico-supervisor`;
-    })()),
-);
+// Each cargo build copies the binary to target/release again, even when nothing changed, so a
+// build in one test file would pull the binary from under a test that runs it in another. The
+// tests therefore run the binary that bun run build:supervisor made, as shipyard's setup does.
+export const supervisorBinary = Effect.promise(async () => {
+  const binary = `${checkout}/target/release/pico-supervisor`;
+  if (!(await Bun.file(binary).exists()))
+    throw new Error(`${binary} does not exist; run bun run build:supervisor first`);
+  return binary;
+});
 
 type Home = { readonly root: string; readonly home: string };
 

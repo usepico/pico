@@ -58,8 +58,19 @@ export default [
   {
     id: "a stdin that cannot be read is a defect",
     file: "apps/cli/src/stdin.ts",
-    find: "    Effect.catchDefect((defect) => Effect.fail(unreadable(defect))),\n",
+    find: "    Effect.catchDefect((defect) =>\n      isSystemError(defect) ? Effect.fail(unreadable(defect)) : Effect.die(defect),\n    ),\n",
     replace: "",
     catcher: { test: calls, title: usage },
+  },
+  {
+    id: "every defect in the stdin stream is a usage error",
+    file: "apps/cli/src/stdin.ts",
+    find: "isSystemError(defect) ? Effect.fail(unreadable(defect)) : Effect.die(defect)",
+    replace: "Effect.fail(unreadable(defect))",
+    catcher: {
+      test: calls,
+      title:
+        "exits 70 with the fault, not 2, when reading stdin fails without an error the system reports",
+    },
   },
 ];

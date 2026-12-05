@@ -214,6 +214,35 @@ describe("pico-agent call", () => {
     60_000,
   );
 
+  it.live(
+    "exits 70 with the fault, not 2, when reading stdin fails without an error the system reports",
+    () =>
+      Effect.gen(function* () {
+        const { root, home } = yield* homeWith([]);
+        const cli = yield* spawned(
+          [
+            process.execPath,
+            "--no-install",
+            "--preload",
+            `${import.meta.dirname}/../test/stdin-defect.ts`,
+            cliMain,
+            "call",
+            "plugins_list",
+            "-",
+            "--home",
+            home,
+          ],
+          root,
+          {},
+          new TextEncoder().encode("{}"),
+        );
+        expect(yield* cli.exited).toBe(70);
+        expect(cli.stderr()).toMatch(
+          /^pico-agent: Error: an invented fault while reading stdin\n/u,
+        );
+      }),
+  );
+
   it.live("lists each exit code in its help", () =>
     Effect.gen(function* () {
       const { root } = yield* homeWith([]);

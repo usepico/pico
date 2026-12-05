@@ -8,7 +8,10 @@ import { durationText } from "./supervisor-status.ts";
 
 export type Job =
   | { readonly _tag: "NotLoaded" }
-  | { readonly _tag: "Loaded"; readonly pid: Option.Option<number> };
+  | { readonly _tag: "Loaded"; readonly pid: Option.Option<number>; readonly runs: number };
+
+export const runningPid = (job: Job) =>
+  job._tag === "Loaded" ? Option.getOrUndefined(job.pid) : undefined;
 
 const answerWithin = 10_000;
 
@@ -47,18 +50,24 @@ const done = (args: ReadonlyArray<string>) =>
       ? Effect.void
       : Effect.fail(
           new CommandFailed({
-            message: `launchd refused: launchctl ${args.join(" ")} exited ${code}: ${(stderr || stdout).trim()}`,
+            message: `launchd refused: launchctl ${args.join(" ")} exited with ${code}: ${(stderr || stdout).trim()}`,
           }),
         ),
   );
 
 const pidLine = /^\s*pid = (\d+)$/mu;
+const runsLine = /^\s*runs = (\d+)$/mu;
 
 export const jobOf = (service: string) =>
   Effect.map(launchctl(["print", service]), ({ code, stdout }): Job => {
     if (code !== 0) return { _tag: "NotLoaded" };
     const pid = pidLine.exec(stdout)?.[1];
-    return { _tag: "Loaded", pid: Option.map(Option.fromUndefinedOr(pid), Number) };
+    const runs = runsLine.exec(stdout)?.[1];
+    return {
+      _tag: "Loaded",
+      pid: Option.map(Option.fromUndefinedOr(pid), Number),
+      runs: runs === undefined ? 0 : Number(runs),
+    };
   });
 
 export const bootstrap = (domain: string, file: string) => done(["bootstrap", domain, file]);

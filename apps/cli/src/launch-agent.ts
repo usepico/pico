@@ -3,7 +3,7 @@ import * as Digest from "effect/crypto/Digest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
-import { Unavailable } from "./exit-code.ts";
+import { CommandFailed, Unavailable } from "./exit-code.ts";
 
 export interface Place {
   readonly home: string;
@@ -134,11 +134,23 @@ export const launchAgentOf = (home: string) =>
     return launchAgent(place, digest);
   });
 
+export const removedPlist = (agent: LaunchAgent) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    if (!(yield* fs.exists(agent.file))) return false;
+    yield* fs.remove(agent.file);
+    return true;
+  }).pipe(
+    Effect.mapError(
+      (error) => new CommandFailed({ message: `cannot remove ${agent.file}: ${error.message}` }),
+    ),
+  );
+
 export const macOnly = (verb: string) =>
   process.platform === "darwin"
     ? Effect.void
     : Effect.fail(
         new Unavailable({
-          message: `pico-agent daemon ${verb} is not supported on ${process.platform}: it drives a macOS LaunchAgent`,
+          message: `pico-agent daemon ${verb} is supported only on macOS`,
         }),
       );

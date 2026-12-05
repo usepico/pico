@@ -17,6 +17,7 @@ interface Plist {
 interface Job {
   readonly plist: string;
   readonly pid: number | undefined;
+  readonly runs: number | undefined;
 }
 
 const say = (text: string) => Bun.write(Bun.stdout, `${text}\n`);
@@ -40,7 +41,7 @@ const alive = (pid: number | undefined) => {
   }
 };
 
-const launched = async (path: string): Promise<Job> => {
+const launched = async (path: string, runs: number): Promise<Job> => {
   const converted = Bun.spawnSync(["plutil", "-convert", "json", "-o", "-", path]);
   const plist = JSON.parse(converted.stdout.toString()) as Plist;
   const appended = 'exec "$@" >>"$0" 2>&1';
@@ -55,7 +56,7 @@ const launched = async (path: string): Promise<Job> => {
   );
   child.unref();
   await Bun.write(`${state}/pids/${child.pid}`, "");
-  const job = { plist: path, pid: child.pid };
+  const job = { plist: path, pid: child.pid, runs: runs + 1 };
   await Bun.write(jobFile(plist.Label), JSON.stringify(job));
   return job;
 };
@@ -72,7 +73,12 @@ switch (verb) {
       await complain(`Could not find service "${label}" in domain for user gui`);
       process.exit(113);
     }
-    await say(alive(job.pid) ? `\tstate = running\n\tpid = ${job.pid}` : "\tstate = not running");
+    const runs = `\truns = ${job.runs ?? 0}`;
+    await say(
+      alive(job.pid)
+        ? `\tstate = running\n${runs}\n\tpid = ${job.pid}`
+        : `\tstate = not running\n${runs}`,
+    );
     break;
   }
   case "bootstrap": {
@@ -85,13 +91,13 @@ switch (verb) {
       await complain("Bootstrap failed: 5: Input/output error");
       process.exit(5);
     }
-    await launched(file);
+    await launched(file, 0);
     break;
   }
   case "kickstart": {
     const job = await jobOf(label);
     if (job === undefined) process.exit(113);
-    if (!alive(job.pid)) await launched(job.plist);
+    if (!alive(job.pid)) await launched(job.plist, job.runs ?? 0);
     break;
   }
   case "bootout": {

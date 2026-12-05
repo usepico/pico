@@ -3,6 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import { Unavailable } from "./exit-code.ts";
@@ -10,10 +11,12 @@ import { SupervisorStatus } from "./supervisor-status.ts";
 
 const ControlFile = Schema.Struct({ port: Schema.Int, token: Schema.String, pid: Schema.Int });
 const Restarting = Schema.Struct({ launch: Schema.Int });
+const Refusal = Schema.Struct({ error: Schema.String });
 
 const decodedControl = Schema.decodeUnknownEffect(Schema.fromJsonString(ControlFile));
 const decodedStatus = Schema.decodeUnknownEffect(SupervisorStatus);
 const decodedRestart = Schema.decodeUnknownEffect(Restarting);
+const decodedRefusal = Schema.decodeUnknownEffect(Refusal);
 
 class NoAnswer extends Schema.TaggedError<NoAnswer, { readonly brand: unique symbol }>()(
   "NoAnswer",
@@ -50,10 +53,15 @@ const answered = (home: string, method: "GET" | "POST", route: string, expected:
       .pipe(Effect.mapError(() => new NoAnswer({ why: `nothing answers on port ${port}` })));
     if (response.status === 401)
       return yield* new NoAnswer({ why: `the program on port ${port} refused the token` });
-    if (response.status !== expected)
+    if (response.status !== expected) {
+      const refusal = yield* Effect.option(Effect.flatMap(response.json, decodedRefusal));
       return yield* new NoAnswer({
-        why: `the program on port ${port} answered ${response.status}`,
+        why: `the program on port ${port} answered ${response.status}${Option.match(refusal, {
+          onNone: () => "",
+          onSome: ({ error }) => `: ${error}`,
+        })}`,
       });
+    }
     return yield* response.json.pipe(
       Effect.mapError(() => new NoAnswer({ why: `the program on port ${port} answered no JSON` })),
     );

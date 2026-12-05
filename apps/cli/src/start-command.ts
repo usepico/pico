@@ -3,11 +3,12 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import { answeringSupervisor, launchUp, upText } from "./daemon-up.ts";
+import { launchUp, upText } from "./daemon-up.ts";
 import { CommandFailed } from "./exit-code.ts";
 import { home } from "./home.ts";
 import { type LaunchAgent, launchAgentOf, macOnly } from "./launch-agent.ts";
-import { bootstrap, type Job, jobOf, kickstart } from "./launchctl.ts";
+import { bootstrap, type Job, jobOf, kickstart, runningPid } from "./launchctl.ts";
+import { launchdLogSize, loginItemSupervisor } from "./login-item-supervisor.ts";
 import { print } from "./stdout.ts";
 import { supervisorStatus } from "./supervisor-client.ts";
 
@@ -29,9 +30,6 @@ const writePlist = (agent: LaunchAgent) =>
     ),
   );
 
-const runningPid = (job: Job) =>
-  job._tag === "Loaded" ? Option.getOrUndefined(job.pid) : undefined;
-
 const loadedLines = (agent: LaunchAgent, job: Job, changed: boolean) =>
   Effect.gen(function* () {
     if (job._tag === "NotLoaded") {
@@ -47,7 +45,7 @@ const loadedLines = (agent: LaunchAgent, job: Job, changed: boolean) =>
       `${agent.label} already runs the supervisor, pid ${pid}`,
       ...(changed
         ? [
-            `the running login item still uses its old plist: ${agent.file} changed; run pico-agent daemon stop, then pico-agent daemon start, to apply it`,
+            `warning: ${agent.file} changed on disk; run pico-agent daemon stop, then pico-agent daemon start, to load it`,
           ]
         : []),
     ];
@@ -75,8 +73,9 @@ export const startedLines = (dir: string, agent: LaunchAgent, job: Job) =>
       return yield* new CommandFailed({
         message: `the login item was not started: a supervisor that launchd did not start runs on ${dir}, pid ${answering.value.supervisorPid}; stop it, then run pico-agent daemon start again`,
       });
+    const logOffset = yield* launchdLogSize(dir);
     const notes = yield* loadedLines(agent, job, yield* writePlist(agent));
-    const first = yield* answeringSupervisor(dir, agent.label);
+    const first = yield* loginItemSupervisor(dir, agent, job, logOffset);
     const up = yield* launchUp(dir, first.launch);
     return [...notes, yield* upText(up)];
   });

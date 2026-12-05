@@ -1,7 +1,7 @@
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { startHint } from "./daemon-up.ts";
+import { withNextStep } from "./daemon-up.ts";
 import { home } from "./home.ts";
 import { launchAgentOf } from "./launch-agent.ts";
 import { jobOf } from "./launchctl.ts";
@@ -9,27 +9,34 @@ import { print } from "./stdout.ts";
 import { supervisorStatus } from "./supervisor-client.ts";
 import { statusLines } from "./supervisor-status.ts";
 
-const loginItemText = (dir: string) =>
+const loginItemState = (dir: string) =>
   Effect.gen(function* () {
-    if (process.platform !== "darwin") return `not supported on ${process.platform}`;
+    if (process.platform !== "darwin")
+      return { text: `not supported on ${process.platform}`, job: undefined };
     const agent = yield* launchAgentOf(dir);
     const job = yield* jobOf(agent.service);
-    if (job._tag === "NotLoaded") return `not loaded (${agent.label})`;
-    return Option.match(job.pid, {
-      onNone: () => `loaded, not running (${agent.label})`,
-      onSome: (pid) => `loaded, launchd runs pid ${pid} (${agent.label})`,
-    });
-  }).pipe(Effect.catch((error) => Effect.succeed(`unknown: ${error.message}`)));
+    const text =
+      job._tag === "NotLoaded"
+        ? `not loaded (${agent.label})`
+        : Option.match(job.pid, {
+            onNone: () => `loaded, not running (${agent.label})`,
+            onSome: (pid) => `loaded, launchd runs pid ${pid} (${agent.label})`,
+          });
+    return { text, job };
+  }).pipe(
+    Effect.catch((error) => Effect.succeed({ text: `unknown: ${error.message}`, job: undefined })),
+  );
 
 export const statusCommand = Command.make(
   "status",
   {},
   Effect.fnUntraced(function* () {
     const dir = yield* home;
-    const found = [`home: ${dir}`, `login item: ${yield* loginItemText(dir)}`];
+    const loginItem = yield* loginItemState(dir);
+    const found = [`home: ${dir}`, `login item: ${loginItem.text}`];
     const status = yield* supervisorStatus(dir).pipe(
       Effect.catchTag("Unavailable", (error) =>
-        Effect.andThen(print(found.join("\n")), Effect.fail(startHint(error))),
+        Effect.andThen(print(found.join("\n")), Effect.fail(withNextStep(error, loginItem.job))),
       ),
     );
     yield* print([...found, ...statusLines(status)].join("\n"));

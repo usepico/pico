@@ -4,12 +4,12 @@ import * as Schema from "effect/Schema";
 import { answered } from "./call-command.ts";
 import { CommandFailed, Unavailable } from "./exit-code.ts";
 import { offPluginsLines, PluginsList } from "./plugins-text.ts";
-import { askedStatus, supervisorStatus } from "./supervisor-client.ts";
+import { type Job, runningPid } from "./launchctl.ts";
+import { supervisorStatus } from "./supervisor-client.ts";
 import { durationText, statusLines, type SupervisorStatus } from "./supervisor-status.ts";
 
 const margin = 5000;
 const poll = "100 millis";
-const answerWithin = 15_000;
 const listWithin = 5000;
 
 type Up = Extract<SupervisorStatus, { readonly state: "up" }>;
@@ -26,22 +26,16 @@ const notUp = (headline: string, status: SupervisorStatus) =>
     message: [headline, ...statusLines(status).map((line) => `  ${line}`)].join("\n"),
   });
 
-export const startHint = (error: Unavailable) =>
-  new Unavailable({ message: `${error.message}; start it with pico-agent daemon start` });
-
-export const answeringSupervisor = (home: string, label: string) =>
-  Effect.gen(function* () {
-    const deadline = (yield* Clock.currentTimeMillis) + answerWithin;
-    while (true) {
-      const status = yield* Effect.result(askedStatus(home));
-      if (status._tag === "Success") return status.success;
-      if ((yield* Clock.currentTimeMillis) > deadline)
-        return yield* new CommandFailed({
-          message: `no supervisor answered on ${home} within ${durationText(answerWithin)} after launchd started ${label}: ${status.failure.why}; see ${home}/state/supervisor/launchd.log`,
-        });
-      yield* Effect.sleep(poll);
-    }
+export const withNextStep = (unanswered: Unavailable, job: Job | undefined) => {
+  if (job === undefined) return unanswered;
+  const pid = runningPid(job);
+  return new Unavailable({
+    message:
+      pid === undefined
+        ? `${unanswered.message}; start it with pico-agent daemon start`
+        : `${unanswered.message}; launchd runs pid ${pid} for the login item: replace it with pico-agent daemon stop, then pico-agent daemon start`,
   });
+};
 
 export const launchUp = (home: string, launch: number) =>
   Effect.gen(function* () {

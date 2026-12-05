@@ -1,6 +1,6 @@
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
-import { launchUp, startHint, upText } from "./daemon-up.ts";
+import { launchUp, upText, withNextStep } from "./daemon-up.ts";
 import type { Unavailable } from "./exit-code.ts";
 import { home } from "./home.ts";
 import { jobOf } from "./launchctl.ts";
@@ -11,12 +11,12 @@ import { requestRestart } from "./supervisor-client.ts";
 
 const startedInstead = (dir: string, unanswered: Unavailable) =>
   Effect.gen(function* () {
-    if (process.platform !== "darwin") return yield* startHint(unanswered);
+    if (process.platform !== "darwin") return yield* unanswered;
     const agent = yield* loginItemOf(dir);
     const job = yield* jobOf(agent.service);
-    if (job._tag === "Loaded") return yield* startHint(unanswered);
+    if (job._tag === "Loaded") return yield* withNextStep(unanswered, job);
     return [
-      "started the daemon the way start does: no supervisor answered and no login item was loaded",
+      `no login item is loaded for ${dir}, starting it`,
       ...(yield* startedLines(dir, agent, job)),
     ];
   });

@@ -39,13 +39,19 @@ export const fakeLaunchd = (root: string) =>
         ),
       ),
     );
+    const calls = Effect.promise(() => Bun.file(`${state}/calls`).text());
+    const job = (label: string, fields: string) =>
+      Effect.promise(() => Bun.write(`${state}/jobs/${label}.json`, `{"plist":""${fields}}`));
     return {
       env: { PATH: `${root}/bin:${Bun.env["PATH"] ?? ""}`, FAKE_LAUNCHD: state },
-      calls: Effect.promise(() => Bun.file(`${state}/calls`).text()),
+      calls,
+      changes: Effect.map(calls, (text) =>
+        text.split("\n").filter((line) => line !== "" && !line.startsWith("print ")),
+      ),
       refuse: Effect.promise(() => Bun.write(`${state}/refuse`, "")),
       hang: Effect.promise(() => Bun.write(`${state}/hang`, "")),
-      loadedNotRunning: (label: string) =>
-        Effect.promise(() => Bun.write(`${state}/jobs/${label}.json`, '{"plist":""}')),
+      loadedNotRunning: (label: string) => job(label, ""),
+      loadedRunning: (label: string, pid: number) => job(label, `,"pid":${pid},"runs":1`),
     };
   });
 

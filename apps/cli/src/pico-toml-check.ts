@@ -9,13 +9,13 @@ const position = /^(.*) at line (\d+), column (\d+)$/su;
 
 const unparsed = (file: string, text: string, message: string) => {
   const [, problem, line, column] = position.exec(message) ?? [];
-  if (problem === undefined)
-    return `the daemon was not restarted: ${file} does not parse: ${message}`;
+  if (problem === undefined || line === undefined || column === undefined)
+    return `the daemon was not restarted: ${file}: ${message}`;
   const source = text.split(/\r?\n/u)[Number(line) - 1] ?? "";
   return [
-    `the daemon was not restarted: ${file} does not parse:`,
-    `  line ${line}, column ${column}: ${problem}`,
+    `the daemon was not restarted: ${file}:${line}:${column}: ${problem}`,
     `  ${line} | ${source}`,
+    `  ${" ".repeat(line.length)} | ${" ".repeat(Number(column) - 1)}^`,
   ].join("\n");
 };
 

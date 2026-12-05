@@ -14,6 +14,9 @@ const kickstarted = "start kickstarts a loaded job";
 const restartStarts = "restart does what start does";
 const fallbackRefuses = "restart with no supervisor and no loaded login item refuses";
 const bounded = "start exits 69 when the daemon it finds up does not answer plugins_list";
+const exitedAtOnce = "start unloads the login item and removes its plist";
+const silentLoginItem = "when launchd runs a supervisor that does not answer";
+const stopping = "exits 69 while the supervisor stops";
 
 export default [
   {
@@ -166,14 +169,14 @@ export default [
   {
     id: "status prints nothing when no supervisor answers",
     file: "apps/cli/src/status-command.ts",
-    find: 'Effect.andThen(print(found.join("\\n")), Effect.fail(startHint(error)))',
-    replace: "Effect.fail(startHint(error))",
+    find: 'Effect.andThen(print(found.join("\\n")), Effect.fail(withNextStep(error, loginItem.job)))',
+    replace: "Effect.fail(withNextStep(error, loginItem.job))",
     catcher: { test: statuses, title: noSupervisor },
   },
   {
     id: "status leaves out the login item",
     file: "apps/cli/src/status-command.ts",
-    find: "    const found = [`home: ${dir}`, `login item: ${yield* loginItemText(dir)}`];\n",
+    find: "    const found = [`home: ${dir}`, `login item: ${loginItem.text}`];\n",
     replace: "    const found = [`home: ${dir}`];\n",
     catcher: { test: statuses, title: statusUp },
   },
@@ -271,7 +274,7 @@ export default [
   {
     id: "the restart that starts the daemon does not say why",
     file: "apps/cli/src/restart-command.ts",
-    find: '      "started the daemon the way start does: no supervisor answered and no login item was loaded",\n',
+    find: "      `no login item is loaded for ${dir}, starting it`,\n",
     replace: "",
     catcher: { test: loginItem, title: restartStarts },
   },
@@ -286,9 +289,9 @@ export default [
   {
     id: "restart starts the daemon only when there is no control.json",
     file: "apps/cli/src/restart-command.ts",
-    find: '    if (process.platform !== "darwin") return yield* startHint(unanswered);\n',
+    find: '    if (process.platform !== "darwin") return yield* unanswered;\n',
     replace:
-      '    if (process.platform !== "darwin" || !unanswered.message.includes(": there is no "))\n      return yield* startHint(unanswered);\n',
+      '    if (process.platform !== "darwin" || !unanswered.message.includes(": there is no "))\n      return yield* unanswered;\n',
     catcher: { test: loginItem, title: fallbackRefuses },
   },
   {
@@ -333,5 +336,110 @@ export default [
     find: "    if (Option.isSome(job.pid)) yield* exited(dir, agent, job.pid.value);\n",
     replace: "",
     catcher: { test: loginItem, title: startStop },
+  },
+  {
+    id: "start leaves loaded a login item whose supervisor exited before it answered",
+    file: "apps/cli/src/login-item-supervisor.ts",
+    find: "    yield* bootout(agent.service);\n",
+    replace: "",
+    catcher: { test: loginItem, title: exitedAtOnce },
+  },
+  {
+    id: "start keeps the plist of a login item it unloads",
+    file: "apps/cli/src/login-item-supervisor.ts",
+    find: "    yield* removedPlist(agent);\n",
+    replace: "",
+    catcher: { test: loginItem, title: exitedAtOnce },
+  },
+  {
+    id: "start never notices that the login item's supervisor exited",
+    file: "apps/cli/src/login-item-supervisor.ts",
+    find: "      if (ended(yield* jobOf(agent.service), before))\n",
+    replace: "      if (ended(yield* jobOf(agent.service), before) && false)\n",
+    catcher: { test: loginItem, title: exitedAtOnce },
+  },
+  {
+    id: "the unload leaves out what the supervisor wrote to launchd.log",
+    file: "apps/cli/src/login-item-supervisor.ts",
+    find: "    const output = yield* loggedSince(home, offset);\n",
+    replace: "    const output: ReadonlyArray<string> = [];\n",
+    catcher: { test: loginItem, title: exitedAtOnce },
+  },
+  {
+    id: "a kickstarted run counts as ended once it runs",
+    file: "apps/cli/src/login-item-supervisor.ts",
+    find: "job.runs - (Option.isSome(job.pid) ? 1 : 0)",
+    replace: "job.runs - 1",
+    catcher: { test: loginItem, title: kickstarted },
+  },
+  {
+    id: "the run that already runs counts as the next one",
+    file: "apps/cli/src/login-item-supervisor.ts",
+    find: "job.runs - (Option.isSome(job.pid) ? 1 : 0)",
+    replace: "job.runs",
+    catcher: { test: loginItem, title: silentLoginItem },
+  },
+  {
+    id: "start's timeout says launchd started a supervisor it already ran",
+    file: "apps/cli/src/login-item-supervisor.ts",
+    find: "      pid === undefined\n        ? `no supervisor answered",
+    replace: "      true\n        ? `no supervisor answered",
+    catcher: { test: loginItem, title: silentLoginItem },
+  },
+  {
+    id: "the hint says to start a login item that launchd runs",
+    file: "apps/cli/src/daemon-up.ts",
+    find: "      pid === undefined\n        ? `${unanswered.message}; start it",
+    replace: "      true\n        ? `${unanswered.message}; start it",
+    catcher: { test: loginItem, title: silentLoginItem },
+  },
+  {
+    id: "start shows launchd.log lines from before it began",
+    file: "apps/cli/src/start-command.ts",
+    find: "    const logOffset = yield* launchdLogSize(dir);\n",
+    replace: "    const logOffset = 0;\n",
+    catcher: { test: loginItem, title: exitedAtOnce },
+  },
+  {
+    id: "start leaves out the warning that the plist changed",
+    file: "apps/cli/src/start-command.ts",
+    find: "            `warning: ${agent.file} changed on disk; run pico-agent daemon stop, then pico-agent daemon start, to load it`,\n",
+    replace: "",
+    catcher: { test: loginItem, title: startStop },
+  },
+  {
+    id: "launchd's run count is never read",
+    file: "apps/cli/src/launchctl.ts",
+    find: "      runs: runs === undefined ? 0 : Number(runs),",
+    replace: "      runs: 0,",
+    catcher: { test: loginItem, title: exitedAtOnce },
+  },
+  {
+    id: "removing a plist that is not there fails",
+    file: "apps/cli/src/launch-agent.ts",
+    find: "    if (!(yield* fs.exists(agent.file))) return false;\n",
+    replace: "",
+    catcher: { test: loginItem, title: startStop },
+  },
+  {
+    id: "the pico.toml refusal has no caret under the column",
+    file: "apps/cli/src/pico-toml-check.ts",
+    find: '    `  ${" ".repeat(line.length)} | ${" ".repeat(Number(column) - 1)}^`,\n',
+    replace: "",
+    catcher: { test: restarts, title: badToml },
+  },
+  {
+    id: "stop says no login item was loaded",
+    file: "apps/cli/src/stop-command.ts",
+    find: "nothing to stop: no login item is loaded for",
+    replace: "nothing to stop: no login item was loaded for",
+    catcher: { test: loginItem, title: startStop },
+  },
+  {
+    id: "an error answer's message is left out",
+    file: "apps/cli/src/supervisor-client.ts",
+    find: "          onSome: ({ error }) => `: ${error}`,",
+    replace: '          onSome: () => "",',
+    catcher: { test: statuses, title: stopping },
   },
 ];

@@ -1,28 +1,15 @@
 import * as Clock from "effect/Clock";
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import { CommandFailed } from "./exit-code.ts";
 import { home } from "./home.ts";
-import { type LaunchAgent, launchAgentOf, macOnly } from "./launch-agent.ts";
+import { type LaunchAgent, launchAgentOf, macOnly, removedPlist } from "./launch-agent.ts";
 import { bootout, jobOf } from "./launchctl.ts";
 import { print } from "./stdout.ts";
 import { durationText } from "./supervisor-status.ts";
 
 const exitWithin = 30_000;
-
-const removedPlist = (agent: LaunchAgent) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    if (!(yield* fs.exists(agent.file))) return false;
-    yield* fs.remove(agent.file);
-    return true;
-  }).pipe(
-    Effect.mapError(
-      (error) => new CommandFailed({ message: `cannot remove ${agent.file}: ${error.message}` }),
-    ),
-  );
 
 const alive = (pid: number) =>
   Effect.try(() => process.kill(pid, 0)).pipe(
@@ -53,7 +40,7 @@ export const stopCommand = Command.make(
     if (job._tag === "NotLoaded") {
       const leftover = yield* removedPlist(agent);
       return yield* print(
-        `nothing to stop: no login item was loaded for ${dir}${leftover ? `; removed the leftover ${agent.file}` : ""}`,
+        `nothing to stop: no login item is loaded for ${dir}${leftover ? `; removed the leftover ${agent.file}` : ""}`,
       );
     }
     yield* bootout(agent.service);

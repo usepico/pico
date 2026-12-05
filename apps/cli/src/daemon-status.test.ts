@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { daemonFileOf, daemonOn, homeWith } from "../test/processes.ts";
+import { daemonFileOf, daemonOn, homeWith, until } from "../test/processes.ts";
 import { fakeLaunchd, runIn, statusOf, supervisorOn } from "../test/supervisor.ts";
 
 const labelOf = (home: string) =>
@@ -57,7 +57,7 @@ describe("pico-agent daemon status", () => {
         });
         const status = yield* statusOf(home, env);
         expect(status).toMatch(
-          /\ndaemon: backing off after a failure; the next launch is in \d+(?: ms|s)\nlaunches: 3, recent failures: 3, a crash loop\nlast failure: launch 3: exited before ready: exit code 1\n/u,
+          /\ndaemon: backing off after a failure; the next launch is in \d+(?: ms|s)\nlaunches: 3, recent failures: 3, a crash loop\nlast failure: launch 3: exited with code 1 before it was ready\n/u,
         );
         expect(status).toContain(
           `\n  pico-daemon: another daemon holds ${home.home}; the last daemon.json there names pid ${left.pid}\n`,
@@ -86,12 +86,41 @@ describe("pico-agent daemon status", () => {
           [
             "daemon: stopped on a config error; fix it, then run pico-agent daemon restart",
             "launches: 1, recent failures: 0",
-            "last failure: launch 1: stopped until a restart: exit code 78 means its config is wrong",
+            "last failure: launch 1: exited with code 78 (EX_CONFIG); not relaunched until a restart",
           ].join("\n"),
         );
         expect(status.stdout).toContain(
           `\n  pico-daemon: ${home.home}/user/pico.toml at line 1, column 9: Expected ']'\n`,
         );
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 69 while the supervisor stops, with the supervisor's own 503 message",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        const supervisor = yield* supervisorOn(home, env, { flags: ["--stop-grace-ms", "20000"] });
+        const { port } = yield* Effect.promise(
+          () =>
+            Bun.file(`${home.home}/state/supervisor/control.json`).json() as Promise<{
+              readonly port: number;
+            }>,
+        );
+        process.kill((yield* daemonFileOf(home.home)).pid, "SIGSTOP");
+        yield* supervisor.signal("SIGTERM");
+        const status = runIn(home, env).run("status");
+        yield* until(
+          Effect.map(status, ({ stderr }) => stderr.includes(" answered 503")),
+          "status to find the supervisor stopping",
+        );
+        expect(yield* status).toStrictEqual({
+          code: 69,
+          stdout: `home: ${home.home}\nlogin item: not loaded (${yield* labelOf(home.home)})\n`,
+          stderr: `pico-agent: no supervisor answers on ${home.home}: the program on port ${port} answered 503: the supervisor is stopping; start it with pico-agent daemon start\n`,
+        });
       }),
     60_000,
   );

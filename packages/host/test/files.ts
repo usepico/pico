@@ -1,5 +1,7 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as PlatformError from "effect/PlatformError";
@@ -40,6 +42,8 @@ export const interloper = () => {
   let armed: { readonly file: string; readonly text: string | Uint8Array } | undefined;
   let resolving: { readonly file: string; readonly text: string } | undefined;
   let missing: { readonly file: string; readonly run: Created } | undefined;
+  let renaming: Effect.Effect<void> | undefined;
+  const reading = new Set<Deferred.Deferred<void>>();
   let creating:
     | {
         readonly dirs: ReadonlyArray<string>;
@@ -64,7 +68,15 @@ export const interloper = () => {
       FileSystem.make({
         ...real,
         readFile: (path) =>
-          real.readFile(path).pipe(
+          Effect.acquireUseRelease(
+            Effect.tap(Deferred.make<void>(), (read) => Effect.sync(() => reading.add(read))),
+            () => real.readFile(path),
+            (read) =>
+              Effect.andThen(
+                Effect.sync(() => reading.delete(read)),
+                Deferred.succeed(read, undefined),
+              ),
+          ).pipe(
             Effect.tap(() => {
               const next = armed;
               if (next === undefined || next.file !== path) return Effect.void;
@@ -88,6 +100,25 @@ export const interloper = () => {
             resolving = undefined;
             return real.writeFileString(path, next.text);
           }),
+        // An OS rename lands whatever happens to its caller, and a read already under way sees the old file.
+        rename: (from, to) => {
+          const until = renaming;
+          if (until === undefined) return real.rename(from, to);
+          renaming = undefined;
+          const inFlight = `${from}.in-flight`;
+          const lands = until.pipe(
+            Effect.andThen(
+              Effect.suspend(() => Effect.forEach([...reading], Deferred.await, { discard: true })),
+            ),
+            Effect.andThen(real.rename(inFlight, to)),
+          );
+          return real
+            .rename(from, inFlight)
+            .pipe(
+              Effect.andThen(Effect.forkDetach(lands, { startImmediately: true })),
+              Effect.flatMap(Fiber.join),
+            );
+        },
         open: (path, options) => {
           const next = nextCreate(path, options?.flag);
           if (next === undefined) return real.open(path, options);
@@ -110,6 +141,10 @@ export const interloper = () => {
     Effect.sync(() => {
       missing = { file, run };
     });
+  const landNextRenameAfter = (until: Effect.Effect<void>) =>
+    Effect.sync(() => {
+      renaming = until;
+    });
   const nextCreateIn = (dir: string, before: boolean, run: Created) =>
     Effect.map(
       onDisk((fs) => fs.realPath(dir)),
@@ -124,6 +159,7 @@ export const interloper = () => {
     afterNextRead,
     afterNextMiss,
     afterNextResolve,
+    landNextRenameAfter,
     beforeNextCreateIn,
     afterNextCreateIn,
   };

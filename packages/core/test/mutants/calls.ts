@@ -84,8 +84,8 @@ export default [
   {
     id: "an interrupted call reaches its typed caller as ActionFailed",
     file: "packages/core/src/actions.ts",
-    find: "            ? Effect.interrupt\n",
-    replace: "            ? Effect.fail(ActionFailed.failed(outcome.message))\n",
+    find: "    ? Effect.interrupt\n",
+    replace: "    ? Effect.fail(ActionFailed.failed(failed.message))\n",
     catcher: { test: actions, title: "interrupting its caller" },
   },
   {
@@ -318,7 +318,7 @@ export default [
   {
     id: "ActionFailed gives invalid",
     file: "packages/core/src/invoke.ts",
-    find: 'ActionFailed: (error) => Effect.succeed(failure("failed", error.reason.message)),',
+    find: "ActionFailed: (error) => Effect.succeed(handlerFailure(error)),",
     replace: 'ActionFailed: (error) => Effect.succeed(failure("invalid", error.reason.message)),',
     catcher: { test: outcomes, title: "is failed with the handler's own message" },
   },

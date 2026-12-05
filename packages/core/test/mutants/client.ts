@@ -11,23 +11,22 @@ export default [
   {
     id: "the core layer outputs no Client",
     file: "packages/core/src/layer.ts",
-    find: "        client(state, started.actionCall),\n",
-    replace: "",
+    find: "hookOrders(started), clients)",
+    replace: "hookOrders(started))",
     catcher: { test: client, title: named },
   },
   {
     id: "a client's call is by the plugin that owns the action",
     file: source,
-    find: "            by,\n            root: by,\n",
-    replace:
-      '            by: { _tag: "Plugin", id: entry.action.plugin },\n            root: by,\n',
+    find: "          by,\n          root: by,\n",
+    replace: '          by: { _tag: "Plugin", id: entry.action.plugin },\n          root: by,\n',
     catcher: { test: client, title: named },
   },
   {
     id: "a client's call has the plugin that owns the action as its root",
     file: source,
-    find: "            root: by,\n",
-    replace: '            root: { _tag: "Plugin", id: entry.action.plugin },\n',
+    find: "          root: by,\n",
+    replace: '          root: { _tag: "Plugin", id: entry.action.plugin },\n',
     catcher: { test: client, title: rules },
   },
   {
@@ -57,9 +56,9 @@ export default [
   {
     id: "a client cannot call an action never offered to the model",
     file: source,
-    find: "const entry = isActionName(action) ? state.registry.get(action) : undefined;",
+    find: "      isActionName(action) ? state.registry.get(action) : undefined;",
     replace:
-      'const entry = isActionName(action) ? [state.registry.get(action)].find((found) => found?.action.expose !== "never") : undefined;',
+      '      isActionName(action) ? [state.registry.get(action)].find((found) => found?.action.expose !== "never") : undefined;',
     catcher: { test: client, title: named },
   },
   {
@@ -73,8 +72,9 @@ export default [
   {
     id: "a client's session never reaches its call",
     file: source,
-    find: "            session: options?.session,\n",
-    replace: "            session: undefined,\n",
+    find: "const { call, link } = yield* opened(entry, options?.session);\n            return yield* linked(",
+    replace:
+      "const { call, link } = yield* opened(entry, undefined);\n            return yield* linked(",
     catcher: { test: client, title: "needs a session for an action that declares one" },
   },
   {

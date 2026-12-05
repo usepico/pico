@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
 import {
   Actions,
   type HandlerServices,
@@ -31,6 +32,12 @@ export default Plugin.define(Probe, {
           probedAt(dir).resolve({ listed, services });
         }),
       );
-      return { ping: { run: () => Effect.succeed("pong") } };
+      return {
+        ping: { run: () => Effect.succeed("pong") },
+        ticks: {
+          run: ({ after, until }) =>
+            Stream.range(after + 1, until).pipe(Stream.map((n) => ({ n }))),
+        },
+      };
     }),
 });

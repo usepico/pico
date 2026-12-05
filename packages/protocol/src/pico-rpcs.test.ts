@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Socket from "effect/socket/Socket";
+import * as Stream from "effect/Stream";
 import type * as Schema from "effect/Schema";
 import { type CallOptions, type Outcome, SessionId } from "@pico/plugin-api";
 import { handlers } from "@pico/protocol";
@@ -20,12 +21,14 @@ interface Heard {
 
 const answering = (answer: (action: string) => Outcome) => {
   const heard: Array<Heard> = [];
-  const served = handlers((action, input, options) =>
-    Effect.sync(() => {
-      heard.push({ action, input, options });
-      return answer(action);
-    }),
-  );
+  const served = handlers({
+    call: (action, input, options) =>
+      Effect.sync(() => {
+        heard.push({ action, input, options });
+        return answer(action);
+      }),
+    subscribe: () => Stream.empty,
+  });
   return { heard, served };
 };
 
@@ -56,17 +59,17 @@ const outcomes: ReadonlyArray<Outcome> = [
 
 describe("PicoRpcs over ndjson", () => {
   it.effect(
-    "answers Initialize with the daemon's protocol version, 1, whatever the client sent",
+    "answers Initialize with the daemon's protocol version, 2, whatever the client sent",
     () =>
       Effect.gen(function* () {
         const { served } = answering(() => added);
         const { socket } = yield* wire(served);
         const client = yield* connect(socket);
         expect(yield* client.Initialize({ protocolVersion: 99 })).toStrictEqual({
-          protocolVersion: 1,
+          protocolVersion: 2,
         });
         expect(yield* client.Initialize({ protocolVersion: 1 })).toStrictEqual({
-          protocolVersion: 1,
+          protocolVersion: 2,
         });
       }),
   );
@@ -196,7 +199,7 @@ describe("PicoRpcs over ndjson", () => {
       );
       yield* reader.pull;
       expect(messages(lines.fromDaemon)).toStrictEqual([
-        { _tag: "Exit", requestId: "1", exit: { _tag: "Success", value: { protocolVersion: 1 } } },
+        { _tag: "Exit", requestId: "1", exit: { _tag: "Success", value: { protocolVersion: 2 } } },
       ]);
     }),
   );
@@ -205,12 +208,14 @@ describe("PicoRpcs over ndjson", () => {
     Effect.gen(function* () {
       const started = yield* Deferred.make<void>();
       const stopped = yield* Deferred.make<void>();
-      const served = handlers(() =>
-        Deferred.succeed(started, undefined).pipe(
-          Effect.andThen(Effect.never),
-          Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
-        ),
-      );
+      const served = handlers({
+        call: () =>
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+          ),
+        subscribe: () => Stream.empty,
+      });
       const { socket } = yield* wire(served);
       const client = yield* connect(socket);
       const call = yield* Effect.forkChild(client.Call({ action: "notes_print", input: {} }));
@@ -225,12 +230,14 @@ describe("PicoRpcs over ndjson", () => {
     Effect.gen(function* () {
       const started = yield* Deferred.make<void>();
       const stopped = yield* Deferred.make<void>();
-      const served = handlers(() =>
-        Deferred.succeed(started, undefined).pipe(
-          Effect.andThen(Effect.never),
-          Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
-        ),
-      );
+      const served = handlers({
+        call: () =>
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() => Deferred.succeed(stopped, undefined)),
+          ),
+        subscribe: () => Stream.empty,
+      });
       const { socket, lines } = yield* wire(served);
       const client = yield* connect(socket);
       const call = yield* Effect.forkChild(client.Call({ action: "notes_print", input: {} }));

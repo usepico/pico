@@ -33,6 +33,13 @@ describe("Host.layer", () => {
           },
           { dir: misfit("lazy"), id: "test/lazy", status: broken(reservesEnabled) },
           {
+            dir: misfit("leaky"),
+            id: "test/leaky",
+            status: broken(
+              "its action leaky_gauge streams, so it must be a query with expose never, not a query with expose eager; its action leaky_alarms streams, so it must be a query with expose never, not a command with expose never",
+            ),
+          },
+          {
             dir: misfit("older"),
             id: "test/older",
             status: broken(

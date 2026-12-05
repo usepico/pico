@@ -14,6 +14,10 @@ const named = "fails the boot naming the host and the directory";
 const failsBoot =
   "fail the boot with HostPluginOff, naming the plugin and core's reason, when core does not start one";
 const plugins = "packages/host/src/plugins-plugin.ts";
+const watch = "packages/host/src/plugins-watch.test.ts";
+const watched = "gives the plugins_list output first, then the new output after each";
+const interruptedWrite =
+  "gives the new output after a plugins_disable write whose caller is interrupted while pico.toml is being replaced";
 const report = "packages/host/src/boot-report.ts";
 
 export default [
@@ -77,8 +81,8 @@ export default [
   {
     id: "the action list of pico/plugins is offered to the model",
     file: "packages/host/src/plugins-api.ts",
-    find: 'expose: "never",\n      output: Schema.Struct({',
-    replace: 'expose: "eager",\n      output: Schema.Struct({',
+    find: 'expose: "never",\n      output: PluginsView,',
+    replace: 'expose: "eager",\n      output: PluginsView,',
     catcher: { test: hostPlugins, title: hidden },
   },
   {
@@ -186,5 +190,76 @@ export default [
     find: "but ${Core.offMessage(this.reason)}",
     replace: "but it is off",
     catcher: { test: hostPlugins, title: failsBoot },
+  },
+  {
+    id: "plugins_watch never pushes after its first item",
+    file: "packages/host/src/config-file.ts",
+    find: "yield* fs.rename(temporary, target).pipe(Effect.uninterruptible, Effect.ensuring(wrote));",
+    replace: "yield* fs.rename(temporary, target).pipe(Effect.uninterruptible);",
+    catcher: { test: watch, title: watched },
+  },
+  {
+    id: "plugins_watch misses a write whose caller is interrupted while pico.toml is being replaced",
+    file: "packages/host/src/config-file.ts",
+    find: "yield* fs.rename(temporary, target).pipe(Effect.uninterruptible, Effect.ensuring(wrote));",
+    replace:
+      "yield* fs.rename(temporary, target).pipe(Effect.uninterruptible);\n          yield* wrote;",
+    catcher: { test: watch, title: interruptedWrite },
+  },
+  {
+    id: "plugins_watch rereads pico.toml before the rename of a write whose caller is interrupted lands",
+    file: "packages/host/src/config-file.ts",
+    find: ".pipe(Effect.uninterruptible, Effect.ensuring(wrote));",
+    replace: ".pipe(Effect.ensuring(wrote));",
+    catcher: { test: watch, title: interruptedWrite },
+  },
+  {
+    id: "plugins_watch holds every write for a subscriber that stops pulling",
+    file: "packages/host/src/config-file.ts",
+    find: "PubSub.sliding<void>({ capacity: 1, replay: 1 })",
+    replace: "PubSub.unbounded<void>({ replay: 1 })",
+    catcher: {
+      test: watch,
+      title: "holds at most one write for a subscriber that stops pulling",
+    },
+  },
+  {
+    id: "plugins_watch stops pushing to every subscriber once one stops pulling",
+    file: "packages/host/src/config-file.ts",
+    find: "PubSub.sliding<void>({ capacity: 1, replay: 1 })",
+    replace: "PubSub.dropping<void>({ capacity: 1, replay: 1 })",
+    catcher: {
+      test: watch,
+      title: "keeps pushing to a subscriber while another subscriber stops pulling",
+    },
+  },
+  {
+    id: "plugins_watch gives a subscriber nothing until the next write",
+    file: "packages/host/src/config-file.ts",
+    find: "{ capacity: 1, replay: 1 }",
+    replace: "{ capacity: 1 }",
+    catcher: { test: watch, title: watched },
+  },
+  {
+    id: "plugins_watch gives a subscriber nothing before the first write",
+    file: "packages/host/src/config-file.ts",
+    find: "    yield* wrote;\n",
+    replace: "",
+    catcher: { test: watch, title: watched },
+  },
+  {
+    id: "plugins_watch pushes after a write that leaves its value as it was",
+    file: plugins,
+    find: "              Stream.changes,\n",
+    replace: "",
+    catcher: { test: watch, title: watched },
+  },
+  {
+    id: "plugins_watch pushes only the boot report",
+    file: plugins,
+    find: "              Stream.mapEffect(() => listed),\n",
+    replace:
+      "              Stream.take(1),\n              Stream.mapEffect(() => listed),\n              Stream.concat(Stream.never),\n",
+    catcher: { test: watch, title: watched },
   },
 ];

@@ -42,11 +42,11 @@ pico 是一个跑在你自己机器上的、可扩展的 agent harness。pico �
 
 各层能 import 什么：
 
-- **`plugin-api`**：不依赖其他 pico 包。它的每一个导出都是对 plugin 作者的承诺。它只放和 core 打交道的东西：session、Context、action、hook、失效 key，以及操作这些东西的 helper，比如 `State.of`、`System.put`、`Messages.set`。存储、migration 这类 plugin 自己的事不放进去。
+- **`plugin-api`**：不依赖其他 pico 包。它的每一个导出都是对 plugin 作者的承诺。它只放和 core 打交道的东西：session、Context、action、hook，以及操作这些东西的 helper，比如 `State.of`、`System.put`、`Messages.set`。存储、migration 这类 plugin 自己的事不放进去。
 - **`core`**：只依赖 `plugin-api`。
 - **`host`**：依赖 `core` 和 `plugin-api`。它只做组装和策略，不放功能逻辑。
 - **`protocol`**：只依赖 `plugin-api`。只有 daemon、外壳和 cli 会用它。
-- **`sqlite`**：只依赖 `plugin-api`。它打开 plugin 数据目录里的 SQLite 文件，处理 pragma 和 migration，每个写事务提交后让这个 plugin 的 key 失效（第 16 节）。用别的存储的 plugin 不用它。
+- **`sqlite`**：只依赖 `plugin-api`。它打开 plugin 数据目录里的 SQLite 文件，处理 pragma 和 migration。用别的存储的 plugin 不用它。
 - **plugin**：在 pico 的包里，只 import `@pico/plugin-api`、`@pico/sqlite` 这类只依赖 `plugin-api` 的辅助包，以及其他 plugin 的 `/api` 入口。
 - **`apps/*`**：依赖 `host` 和 `protocol`。客户端通过 action 使用功能。
 - **`crates/supervisor`**：独立的 Rust 程序，不依赖任何 pico 包。cli 和 `pico/daemon` plugin 通过它的控制 socket 使用它（第 15 节）。
@@ -249,8 +249,8 @@ seq   kind           data
 ## 7. plugin 自己的库
 
 - **每个 plugin 一个数据目录** `<data>/<name>/`，由 host 分配，plugin 用 plugin-api 的 `PluginData.dir` 拿到它。里面放什么、用什么存储，由 plugin 自己决定。
-  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(migrations)` 处理 pragma 和 migration，并在每个写事务提交后调用 `Keys.changed("<name>")`。
-  - 用别的存储的 plugin，数据变了以后自己调用 `Keys.changed`（第 16 节）。
+  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(migrations)` 处理 pragma 和 migration。
+  - 想让界面实时看到数据变化的 plugin，自己写一个 stream query，在自己写完数据以后推出新值（第 16 节）。
 - **卸载 plugin 就是删掉它的目录。** `pico.db` 不受影响。
 - **用 transcript 里的 id 关联数据**：session id、input id、call id 或 seq。
 - **先写 plugin 数据，再写它关联的 core entry。** 比如 chat 发一条带图的消息：先调用 `image_attach` 写图片那一行，再调用 `Sessions.send` 写 input。两步之间崩溃，只会留下一行没人用的图片记录。用同一个 input id 重发，也不会重复。
@@ -934,6 +934,25 @@ const actions = {
 };
 ```
 
+声明了 `stream: true` 的 query 是 stream query。它的 handler 返回 `Stream`，不返回 `Effect`，每一项都按 output schema 编码。只有客户端能订阅它（第 16 节），谁也不能 `call` 它：
+
+```ts
+// api.ts
+const actions = {
+  "log-tail": Action.query({
+    description: "Lines an execution logs after `after`, then each new line as it arrives.",
+    stream: true, // no expose, no timeout: it is never offered to the model and never times out
+    input: Schema.Struct({ execution: ExecutionId, after: Schema.Int }),
+    output: LogEntry,
+  }),
+};
+
+// index.ts: run returns Stream<LogEntry, ActionFailed, HandlerServices>; no render, no timeout
+"log-tail": { run: ({ execution, after }) => logLines(db, execution, after) },
+```
+
+stream query 写 `expose` 或 `timeout`，handler 写 `render` 或 `timeout`，stream query 的 handler 返回 `Effect`、普通 query 的 handler 返回 `Stream`，command 写 `stream`，plugin 用 `Actions.call` 或 `Actions.find` 调用 stream query，编译器都会报错。它的 `expose` 总是 `"never"`。编译器管不到手写的定义，所以 host 载入 plugin 时再查一遍：`stream: true` 的 action 不是 query，或者 `expose` 不是 `"never"`，这个 plugin 按 `Broken` 关掉，原因指出这个 action（第 14 节）。core 建 Context 时只按 `expose` 挑 action，有了这道检查，stream query 不会进 core 放进 `context.actions` 的 action。
+
 一次调用默认的超时是 core 的常数。要等得久的 action 声明自己的超时：固定的时长是数据，写在 `api.ts` 的定义里（`timeout: Duration.minutes(30)`）；按 input 算的是函数，写在 `index.ts` 里，和 `run` 放在一起：
 
 ```ts
@@ -975,7 +994,7 @@ declare class ActionFailed {
 core 把结果统一成 `Outcome`（第 6 节）。每种 `code` 各有一个来源：
 
 - **`failed`**：handler 自己失败（`ActionFailed`），或者崩了。handler 只能产生这一种 code：它抛出的 `ActionFailed` 不管带哪种 reason，比如原样传出下游调用的 `Denied`，都记成 `failed`，消息不变。其他几种都来自 core 或 hook。
-- **`invalid`**：action 名字不存在、没有提供给模型、input 不合 schema，或者缺 session。
+- **`invalid`**：action 名字不存在、没有提供给模型、input 不合 schema、缺 session、`call` 一个 stream query，或者 `subscribe` 一个不是 stream query 的 action。
 - **`denied`**：`action.call` 的 handler 返回 `Block`，比如权限检查。
 - **`interrupted`**：调用被中断，比如 run 被中断，或者 daemon 崩溃、重启后恢复时补写。
 - **`timeout`**：调用超过了它的超时。
@@ -1009,6 +1028,7 @@ const invoke = (
     if (action === undefined) return failure("invalid", `unknown action ${call.action}`);
     if (offered !== undefined && !offered.some((a) => a.name === call.action))
       return failure("invalid", `${call.action} was not offered to the model`); // model and Delegate calls
+    if (action.stream) return failure("invalid", `${call.action} is a stream query`); // only a client subscribes
     if (action.session && call.session === undefined)
       return failure("invalid", `${call.action} needs a session`);
     const decision = yield* decide(call, input); // action.call handlers; the first Block wins
@@ -1035,7 +1055,7 @@ input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的
   - 模型选定名字的调用，不管是 tool call、`action_run` 还是代码里的调用，都用同一个名字和同一份 input，走同一次查找和同一条执行路径，被调用的 action 得到同样的结果和同样的文字。模型没有第二种调用写法要学。
   - 名字不存在时，消息后面附上最多 3 个最接近的、提供给模型的名字，比如 `unknown action web/fetch; closest offered: web_fetch`。比较前先把 `/`、`-` 这类分隔符都当成 `_`，去掉多出来的 plugin 前缀（`pico/session_spawn` 最接近 `session_spawn`）；没有足够接近的名字时不附。名字按这个规则写成 `_` 分隔以后超过 128 个字符，也不附：这样再长的名字也不会让比较占住 daemon。
   - `action_run` 是 action-discovery 的普通 action，声明 `delegates: true`，core 和 provider 都不认识这个名字。只转发的委托 action（例如 `action_run`）声明 `timeout: Duration.infinity`：它自己不设上限，被调用的 action 按它自己的超时结束。
-- **plugin**：`Actions.call(Job.actions.cancel, { id }, { session })`，带类型，返回 output 或者 `ActionFailed`。action 声明了 `session: true` 时，类型要求调用方给 `session`。对方 plugin 必须在 `requires` 里。不写进 transcript。
+- **plugin**：`Actions.call(Job.actions.cancel, { id }, { session })`，带类型，返回 output 或者 `ActionFailed`。action 声明了 `session: true` 时，类型要求调用方给 `session`。对方 plugin 必须在 `requires` 里。不写进 transcript。plugin 不能调用 stream query，也没有 `Actions.subscribe`：类型不接受 stream query，绕过类型调用得到 `invalid`。
 - **客户端**：RPC 的 `call` 和 `subscribe`（第 16 节），`by` 和 `root` 都是 `Client`，没有 `parent`。不检查有没有提供给模型，`expose: "never"` 的 action 也能调用。名字不存在时，消息后面附上最多 3 个最接近的名字，比如 `unknown action plugns_list; closest: plugins_list`：比较规则和上面模型调用的相同，候选是所有已注册的 action。不写进 transcript。
 
 调用方可以带一个 `CallOptions`。以后要加的选项也放进它，第一个候选是离线待发队列的幂等键（第 23 节）：
@@ -1056,7 +1076,7 @@ const timeoutOf = (options, declared, input, fallback) =>
 
 规则：
 
-- **两种 action**：query 可以订阅、结果可以缓存、崩溃后可以重放。command 只能 `call`，只有声明了 `replaySafe` 才在崩溃后重放。
+- **两种 action**：query 用 `call` 调用，结果可以缓存，崩溃后可以重放；stream query 是声明了 `stream: true` 的 query，只能由客户端 `subscribe`（第 16 节）。command 只能 `call`，只有声明了 `replaySafe` 才在崩溃后重放。
 - **分页读取**：`after`、`limit` 是 plugin 自己定义的 input 字段，core 不知道游标。带 `limit` 的分页 query 结果有上限，可以交给模型。
 - **多余的字段默认拒收**，调用得到 `invalid`。
 - **不收 input 的 action 不写 `input`。** 这时它的 input 是空的 JSON 对象：`{}` 以外的值，包括带字段的对象、字符串、数字和数组，都得到 `invalid`，handler 不执行。消息说出多出来的字段，比如 `job_list rejects its input: it takes no fields, and it got verbose`。提供给模型的 schema 是 `{"type":"object","additionalProperties":false}`。
@@ -1343,7 +1363,7 @@ flowchart TD
     - 旧文件里只有注释的每一行都留下。删掉一个键时，只删它自己的行：值占多行时，连同值里各行的行尾注释一起删；只有注释的行留在原处。多行字符串里以 `#` 开头的行是字符串的内容，不是注释，跟着值走。
     - 原来写成多行字符串（`"""` 或 `'''`）的值，改了以后还是多行字符串，引号不变，只有变了的行变。`'''` 装不下新值时（新值里有 `'''`、控制字符，或者不是文件本身的换行），改用 `"""` 加转义。没变的行原样保留，包括用户自己写的转义：新旧两个值逐行对齐，每个没变的行用它在旧文件里自己的写法，和结束引号在同一行的最后一行也一样。例外：源码里用行尾反斜杠把一行接到下一行，或者在一行源码里写了转义的 `\n`，这几行和值的行对不上；同一个字符串里别的行变了时，这几行按新值重写，不保留原来的写法，值读回来还是对的。
     - 改完先用 effect 的 TOML 解析器读回来。读回来不等于“原文件只把这张表换成新值”，或者旧文件的某行注释不见了，就不写，调用失败。这次改动删掉的行加上新加的行超过 1000 行时也不写，调用失败；这个数按最后要写进文件的文字和原文件逐行比较来算，新接在末尾的表、值里只改了空格的行都算在内。不写时，消息说明原因，并让用户自己改文件。
-  - 原子替换：临时文件写在目标文件旁边，名字带随机数，只在这个路径不存在时新建（独占创建），所以不会经过已有的文件或符号链接写到别处。权限和目标文件相同，fsync 以后再改名。失败或冲突时只删这次调用自己建的临时文件。`pico.toml` 是符号链接时，目标是它指向的文件，链接保持不变；改名前再解析一次链接，指向的文件变了就返回 `Conflict`，两个文件都不动。链接指向的文件不存在时，写失败，链接不动。没有 `pico.toml` 时，建好 `user/` 和权限为 0600 的文件。这次调用读完以后、改名前那次读之前，那个路径上出现了文件或指向已有文件的链接，返回 `Conflict`，带上新文件里这张表的 revision，它保持原样；出现的是指向不存在文件的链接时，建临时文件之前看到就按上一条失败，之后看到就返回 `Conflict`，链接都不动。
+  - 原子替换：临时文件写在目标文件旁边，名字带随机数，只在这个路径不存在时新建（独占创建），所以不会经过已有的文件或符号链接写到别处。权限和目标文件相同，fsync 以后再改名。改名一旦开始，调用方被中断也要等它落地，然后才通知 `plugins_watch` 重读，所以重读不会早于改名。失败或冲突时只删这次调用自己建的临时文件。`pico.toml` 是符号链接时，目标是它指向的文件，链接保持不变；改名前再解析一次链接，指向的文件变了就返回 `Conflict`，两个文件都不动。链接指向的文件不存在时，写失败，链接不动。没有 `pico.toml` 时，建好 `user/` 和权限为 0600 的文件。这次调用读完以后、改名前那次读之前，那个路径上出现了文件或指向已有文件的链接，返回 `Conflict`，带上新文件里这张表的 revision，它保持原样；出现的是指向不存在文件的链接时，建临时文件之前看到就按上一条失败，之后看到就返回 `Conflict`，链接都不动。
   - host 一次只执行一个写，`config_set`、`plugins_enable` 和 `plugins_disable` 共用。改名之前先解析链接，再读一次文件，和这次调用读到的不同（包括它已经不是合法的 UTF-8），就返回 `Conflict`，删掉临时文件，文件保持另一个写入者写的内容。另一个写入者写的文件既不是 UTF-8、又解析不了时，调用失败并报出解析的行和列，不返回 `Conflict`，文件同样不动。比较和改名之间只有这一次读；手改恰好落在这次读和改名之间时会被覆盖。这个窗口很短，接受它。
   - 失败的情况：找不到这个 id；目录没能用的 plugin（host 拿不到它的 settings schema）；host 自己的 plugin；文件现在解析不了（报出行和列，文件不动）；文件不是合法的 UTF-8（TOML 要求 UTF-8，文件不动；启动时照旧读它）。
   - host 只 import plugin 的模块来拿 settings schema，不跑 setup，所以关着的 plugin 也能校验。
@@ -1367,30 +1387,30 @@ interface Rpc {
     options?: CallOptions & { session?: SessionId },
   ): Effect<Outcome>;
   subscribe(
-    action: ActionName,
+    action: string, // any name; an unknown one ends the stream with ActionFailed
     input: Json,
     options?: { session?: SessionId },
-  ): Stream<Json, ActionFailed>; // queries only
+  ): Stream<Json, ActionFailed>; // stream queries only
 }
 ```
 
-automation 面板用这两种方式：
+automation 面板用这两种方式。`automation_list` 是给模型和一次性读取用的 query，`automation_watch` 是推同一个值的 stream query：
 
 ```mermaid
 sequenceDiagram
   participant C as 客户端
   participant D as daemon
-  C->>D: subscribe(automation_list)
+  C->>D: subscribe(automation_watch)
   D-->>C: 当前列表
   C->>D: call(automation_pause)
   D-->>C: ok
-  Note over D: automation.db 提交
+  Note over D: automation plugin 写完自己的库，它的 automation_watch 推出新值
   D-->>C: 新列表
   C->>D: Interrupt
 ```
 
 - **`call`**：一问一答，按名字调用任何 action，包括 `expose: "never"` 的。daemon 把它交给 core 的客户端入口 `Client.call`（由 `@pico/host` 转出），所以调用方是 `Client`，不写进 transcript（第 11 节“谁调用，记不记录”）。
-  - **线上的形状**：`@pico/protocol` 导出 effect/rpc 的 `RpcGroup` `PicoRpcs`。过程 `Call` 的 payload 是 `{ action, input, session?, timeout? }`，成功值是 plugin-api 的 `Outcome`，没有错误通道：每种失败都是一个 `Outcome`。`handlers(call)` 把 `Initialize` 和 `Call` 接到一个 call 函数上，daemon 传入 `Client.call`。
+  - **线上的形状**：`@pico/protocol` 导出 effect/rpc 的 `RpcGroup` `PicoRpcs`。过程 `Call` 的 payload 是 `{ action, input, session?, timeout? }`，成功值是 plugin-api 的 `Outcome`，没有错误通道：每种失败都是一个 `Outcome`。`handlers({ call, subscribe })` 把 `Initialize`、`Call` 和 `Subscribe` 接到 daemon 传入的 `Client` 上。
   - `action` 是任意字符串，不是 `ActionName`。名字不存在或者不合法，也要得到带最接近名字的 `invalid`；payload 解码失败只能变成请求的缺陷，带不回 `Outcome`。
   - `input` 是 JSON 值本身，不是字符串。`session` 是 `SessionId`。
   - `timeout` 是正整数毫秒，daemon 把它解码成 `Duration`，它优先于 action 自己声明的超时（第 11 节）。线上没有“无限”：不给 `timeout`，就用 action 自己的。
@@ -1400,21 +1420,29 @@ sequenceDiagram
   - 消息用 ndjson 编码，和旧版 daemon 一样。
   - **客户端中断**：客户端中断这次 `call` 的 fiber 时，effect/rpc 发送 `Interrupt`；连接断开时，不发消息，daemon 自己发现断开。两种情况下 daemon 都中断这次调用，handler 跟着停下，没有结果，也不写 entry。
 - **协议版本**：`PicoRpcs` 里还有过程 `Initialize`，payload 是 `{ protocolVersion }`，返回 daemon 自己的 `{ protocolVersion }`，不管客户端发的是多少。
-  - 版本是一个整数，从 1 开始，`@pico/protocol` 把它导出为 `protocolVersion`。
+  - 版本是一个整数，从 1 开始，`@pico/protocol` 把它导出为 `protocolVersion`。加了 `Subscribe` 以后是 2。
   - 客户端连上以后先调用 `Initialize`。版本不同时，客户端断开，提示里写出两边的版本号。
   - daemon 不记每个连接的状态，也不要求 `Initialize` 先到。它只支持一个版本。
   - `PicoRpcs` 或它用到的 schema（包括 plugin-api 的 `Outcome`）有任何改动，版本号加一。effect 升级改了 effect/rpc 的消息格式，也加一。
-- **`subscribe`**：只能订阅 query，订阅 command 得到 `invalid`。daemon 先推当前值；query 依赖的 key 失效后重新执行，值变了就推完整的新值。action、input 和 session 都相同的订阅共享一次执行。
-- **不漏掉失效**：daemon 先登记 query 的依赖，再执行它。执行期间依赖失效了，就再执行一次，所以订阅不会停在旧值上。
-- **失效**：
-  - 用 `@pico/sqlite` 的 plugin，库每提交一个写事务，`<name>` 失效。用别的存储的 plugin，数据变了以后自己调用 `Keys.changed("<name>")`。query 默认依赖自己 plugin 的 key。
-  - query 通过 `Transcript` 读一个 session，就依赖这个 session。core 往这个 session 追加 entry 时，它失效。
-  - 只放在内存里的状态（比如流式预览）用 `Keys.changed` 手动失效。
-  - 需要更细的粒度时，plugin 声明 `<name>.<key>`。
-- **游标不归 core 管。** 订阅的 input 一直不变，所以带 `after` 的订阅，每次推的都是 `after` 之后的全部结果。谁来推进游标，待定。
-- **取消订阅**：客户端中断这个流的 fiber。effect/rpc 会自动发送 `Interrupt`，服务端在约 1 毫秒内清理（实测）。连接断开也会清理。客户端被冻住但连接没断时不会清理，所以 daemon 要有自己的空闲超时。
-- **服务端结束订阅**：比如你展开一个还在进行的折叠块，run 结束时，服务端推送最终值，然后关闭这个订阅。query 怎么告诉 daemon“这是最终值”，待定。
-- **daemon 重启**：连接断开。正在进行的 `call` 得到连接错误，结果未知。客户端不自动重试 command，只有离线待发队列按幂等键重发（第 18 节）；query 可以重试。客户端重连后重新订阅，订阅先推当前值。
+- **`subscribe`**：只能订阅 stream query（第 11 节）。daemon 把它交给 core 的客户端入口 `Client.subscribe`（由 `@pico/host` 转出），所以调用方是 `Client`，不写进 transcript，不检查有没有提供给模型。
+  - **推什么由 plugin 决定。** stream query 的 handler 返回一个 `Stream`，core 按 output schema 编码每一项再交给客户端。core 不重新执行 handler，不缓存，也不让两个订阅共享一次执行：每个订阅各跑一次 handler。
+  - **两种流**，plugin-api 里没有字段区分它们，区别只在 handler 和 input 怎么写：
+    - **最新值**：第一项是当前值，之后每一项替换前一项，值没变就不推。客户端慢的时候可能跳过中间的值，但它收到的最后一项总是当前值。比如 `plugins_watch` 先推 `plugins_list` 现在的输出，之后每次 `config_*` 或 `plugins_*` 写了 `pico.toml`，输出变了就推新的。同一个值既要给模型、又要实时给界面的，写成两个 action：一个 query 和一个 `<name>_watch` stream query，比如 `plugins_list` 和 `plugins_watch`。
+    - **feed**：推 input 里 `after` 之后的项，之后来一项推一项。没有“已经追上”的标记：客户端先 `call` 一次拿到初始数据和最后的游标，再从这个游标订阅，和 Kubernetes 的 list 加 watch 一样。
+  - **游标不归 core 管。** `after` 是 plugin 自己定义的 input 字段，core 不记任何游标。客户端记住收到的最后一个游标，断线或 daemon 重启后带着它重新订阅。
+  - **检查和 `call` 一样**：名字不存在得到 `Invalid`，消息附上最多 3 个最接近的已注册名字；不是 stream query、缺 session、input 不合 schema（包括多余的字段）也都是 `Invalid`。`action.call` 的规则在 handler 开始前跑一次，用的 `CallFacts` 和 `call` 的相同，`by` 和 `root` 都是 `Client`；`Block` 得到 `Denied`；handler 拿到的是规则改写后再解码的 input。
+  - **失败**：订阅以 `ActionFailed` 结束。handler 失败，不管它带哪种 reason，都变成 `Failed`，消息不变，和 `call` 的 `failed` 一样（第 11 节）。一项不合 output schema、编码出来不是 JSON、或者 handler 崩溃，也是 `Failed`，并写日志。`Invalid`、`Denied` 和 `Timeout` 只来自 core 或规则。
+  - **结束**：
+    - handler 的流结束，订阅就正常结束。客户端把它当作“plugin 推完了”，不重新订阅。比如你展开一个还在进行的折叠块，run 结束时，plugin 推出最终值，然后结束它的流。
+    - 客户端中断这个流的 fiber 时，effect/rpc 发送 `Interrupt`；连接断开时，daemon 自己发现断开。两种情况下 daemon 都中断 handler，handler 的 finalizer 照常执行。客户端被冻住但连接没断时不会清理，所以 daemon 要有自己的空闲超时。
+    - 关机时，core 在关掉 plugin 之前中断每个还开着的订阅的 handler，等它停下、finalizer 跑完，不管客户端这时在不在拉。不理会中断的 handler 让关机一直等，和第 13 节的调用一样。客户端正在等下一项的，马上得到中断；没在拉的，下次拉时得到中断。订阅以中断结束，不会正常结束，所以客户端知道要重新订阅。远程客户端通常先看到连接断开，结果一样。
+    - 关机开始以后才到的订阅不启动 handler，直接以中断结束。
+    - 订阅没有超时。
+  - **handler 里的调用**：订阅一直算一个调用，直到它的流结束、handler 拿的资源也都释放完。handler 用 `Actions.call` 发起的调用是它的子调用，释放资源时发起的也是，`root` 都是 `Client`，不管资源怎么释放（`Stream.ensuring`、`Stream.onExit`、`Effect.acquireRelease`），也不管订阅怎么结束（流结束、客户端停下或中断、关机）；订阅结束时它们跟着结束（第 11 节“调用链”）。
+  - **背压**：用 effect/rpc 默认的 ack。daemon 每发出一块（`Chunk`），要等客户端回 `Ack` 才拉 handler 的下一块。core 自己不提前拉：`Client.subscribe` 的消费者拉一次，core 才拉 handler 一次。客户端把收到的项放进自己的缓冲（默认 16 项），放进去才回 `Ack`；缓冲满了就不回，daemon 就停住。所以慢客户端让 handler 停下来，项不会在 daemon 里堆积。effect/rpc 的 HTTP 协议不发 ack（`supportsAck: false`），所以背压要用 socket 或 websocket 协议，P2 用 websocket。
+  - **线上的形状**：`PicoRpcs` 里的 `Subscribe` 是 `stream: true` 的 RPC，payload 是 `{ action, input, session? }`，没有 `timeout`。多出的键和 `Call` 一样，让这次请求以缺陷结束，不调用任何 action。每一项是 JSON 值，错误是 plugin-api 的 `ActionFailed`。effect/rpc 用 `Chunk` 消息送项，用 `Exit` 送结束：正常结束、带 reason 的 `ActionFailed`、中断，或者缺陷。
+  - **只有客户端订阅**：plugin 没有 `Actions.subscribe`，模型和 `Delegate` 也不能订阅。core 不把 stream query 放进 `context.actions`，`call` 它得到 `invalid`。hook 自己把 stream query 加进 `context.actions` 的，模型看到的是一个只会回答 `invalid` 的 action。
+- **daemon 重启**：连接断开。正在进行的 `call` 得到连接错误，结果未知。客户端不自动重试 command，只有离线待发队列按幂等键重发（第 18 节）；query 可以重试。客户端重连后重新订阅：最新值的流先推当前值，feed 从客户端记下的游标推起。
 - 契约在 `plugin-api`，编码在 `protocol`，daemon 负责传输。
 
 ## 17. 读 transcript 和搜索
@@ -1477,8 +1505,8 @@ declare const Transcript: {
 
 ## 18. 客户端
 
-- **通用缓存**：外壳的客户端运行时替所有 plugin 缓存数据。query 的结果按 (action, input, session) 存，离线的 command 放进带幂等键的待发队列。打开页面先显示缓存，再由订阅更新。不用定时器轮询。
-- **Effect UI**：plugin UI 用 Effect UI，也就是 effect 包里的 `effect/ui`（effect 4.2.0 起提供，标为 unstable），版本跟着 effect 走。不先写 React 版本。它的 Query 对应订阅 query。
+- **通用缓存**：外壳的客户端运行时替所有 plugin 缓存数据。query 的结果按 (action, input, session) 存，离线的 command 放进带幂等键的待发队列。打开页面先显示缓存，再由 stream query 的订阅更新。不用定时器轮询。
+- **Effect UI**：plugin UI 用 Effect UI，也就是 effect 包里的 `effect/ui`（effect 4.2.0 起提供，标为 unstable），版本跟着 effect 走。不先写 React 版本。它的 stream Query 对应 stream query 的订阅。
 - **chat 是一个真正的 plugin**：数据只走 `call` 和 `subscribe`。space、归档、已读位置都是它的 action。
 - **外壳**只负责加载 plugin、导航、设置、配对。
 - **先做原型**：用 Effect UI 写 automation 面板，在桌面（Electron）和手机（native 宿主）上跑通，再写 chat。
@@ -1489,7 +1517,7 @@ declare const Transcript: {
 
 - 流式显示模型的文字和思考过程。action 调用的参数不流式。
 - provider 在生成时把片段交给 core，core 把它们作为 event `model.delta` 发出。它是可以丢的内存通知，plugin 改不了它。
-- chat plugin 累积这些片段，用一个 query 交给客户端，每一批片段用 `Keys.changed` 触发推送。重连时，这个 query 返回累积的全文。
+- chat plugin 累积这些片段，用一个 stream query 交给客户端，每攒一批片段推一次。重连时客户端重新订阅，plugin 先推累积的全文，再推之后的片段。
 - 每个片段带它所属那次模型调用的 id。写进 `pico.db` 的 model-result 替换这次调用的预览；`Error` 或者新的一次调用开始时，丢掉旧调用的预览，所以重试前不会留着作废的半段文字，晚到的旧片段也混不进来。
 - 预览是尽力而为：daemon 重启或者漏掉了片段，预览就不完整，等 model-result 写进来再替换成完整的回复。
 - 片段攒一段时间再推，大约 50 到 100 毫秒，具体数字要实测。
@@ -1513,12 +1541,12 @@ declare const Transcript: {
 
 ## 20. 命名
 
-- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录、失效 key 和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个 host 交给 core 的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的目录（第 15 节）。
+- **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个 host 交给 core 的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的目录（第 15 节）。
 - **action**：`<name>_<verb>`，两部分都是 kebab，比如 `job_list`、`automation_log-entries`。模型 provider 不允许名字里有点。`read`、`write`、`edit`、`bash` 保留原名，不做特殊检查。
+  - 推最新值的 stream query 叫 `<name>_watch`，比如 `plugins_watch` 推 `plugins_list` 的值。feed 用名词命名，暂时没有约定。
 - **hook 和 event**：core 的是 `<阶段>.<动作>`，hook 有 `context.init`、`context.entry`、`action.call`，event 有 `model.delta`。plugin 的是 `<name>.<hook>`，比如 `compaction.summary-prompt`。不带版本后缀，不兼容的修改换一个新名字。
 - **entry kind**：只有 core 的 6 种，用 kebab：`input`、`run-start`、`model-result`、`action-result`、`resume`、`run-end`。plugin 不定义 entry kind。
 - **union 的 tag**：PascalCase，比如 `Direct`、`Continue`、`Transient`。
-- **失效 key**：`<name>.<key>`。
 - **config 表头**：`[plugins."pico/automation"]`。表里的 `enabled` 是保留的键，和 `Plugin.define` 的 `defaultEnabled` 对应（第 15 节）。
 - **数据目录**：`<data>/<name>/`，`<data>` 是 `<home>/data`。
 - **字段名**：action 的 input 和 output 字段、config 的键用 camelCase，因为它们是 TypeScript 的属性名。kebab 只用在当作字符串匹配的名字上。
@@ -1572,11 +1600,8 @@ declare const Transcript: {
 - profile 是否从 session plugin 拆出来，单独做成一个 plugin。
 - 两个默认超时（action 10 分钟，hook handler 10 秒）是推测的数字，实现时按真实的调用时长再定。
 - plugin 的设置和密钥用什么 schema。
-- 谁来推进订阅的游标：客户端运行时，还是 action 自己的 state。
-- query 怎么告诉 daemon 一个值是最终值，好让服务端结束订阅。
 - 正在跑的 action 怎么把进度交给 UI，比如 bash 跑到一半的输出。
 - plugin 怎么为自己的 action 提供摘要行和详情组件。
-- 订阅每次重新执行都经过 `action.call`，每次调用都逐条匹配规则，这两项开销都没测过。
 - 一个 action 并行发出多个子调用时，子调用的编号在崩溃重放时可能对不上。
 - 流式预览的合并间隔和字节开销。
 - Context 里的图片字节占多少内存。

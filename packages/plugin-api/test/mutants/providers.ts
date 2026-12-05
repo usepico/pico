@@ -32,8 +32,8 @@ export default [
   {
     id: "setup cannot register a provider",
     file: "packages/plugin-api/src/setup-services.ts",
-    find: "export type SetupServices = PluginData | Hooks | Providers | Transcript | Keys | Lifecycle;",
-    replace: "export type SetupServices = PluginData | Hooks | Transcript | Keys | Lifecycle;",
+    find: "export type SetupServices = PluginData | Hooks | Providers | Transcript | Lifecycle;",
+    replace: "export type SetupServices = PluginData | Hooks | Transcript | Lifecycle;",
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: '    Providers.register("echoing", {',
@@ -42,9 +42,9 @@ export default [
   {
     id: "a handler can register and reach a provider",
     file: "packages/plugin-api/src/handler-services.ts",
-    find: "export type HandlerServices = Sessions | Transcript | Actions | Keys | PluginData | Hooks;",
+    find: "export type HandlerServices = Sessions | Transcript | Actions | PluginData | Hooks;",
     replace:
-      'export type HandlerServices = Sessions | Transcript | Actions | Keys | PluginData | Hooks | import("./providers.ts").Providers;',
+      'export type HandlerServices = Sessions | Transcript | Actions | PluginData | Hooks | import("./providers.ts").Providers;',
     catcher: {
       typecheck: "packages/plugin-api/test/misuses.ts",
       line: "// @ts-expect-error (handler) a handler cannot register or reach a provider",

@@ -12,7 +12,6 @@ import {
   Hook,
   Hooks,
   InputId,
-  Keys,
   ParentNotFound,
   Plugin,
   PluginData,
@@ -80,7 +79,6 @@ const core = Layer.mergeAll(
     call: (action) =>
       Effect.succeed({ outcome: { _tag: "Success", output: null }, text: `ran ${action}` }),
   }),
-  Layer.succeed(Keys, { changed: () => Effect.void }),
   Layer.succeed(PluginData, { dir: "/data/notes" }),
   Layer.succeed(Hooks, {
     context: () => Effect.void,

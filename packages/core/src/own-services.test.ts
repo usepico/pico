@@ -5,13 +5,14 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as Core from "@pico/core";
 import {
   Action,
   Actions,
   Decision,
   Delegate,
   Hooks,
-  Keys,
   Lifecycle,
   Plugin,
   PluginData,
@@ -32,7 +33,6 @@ const visible = Effect.map(
     Actions: present(Actions),
     Delegate: present(Delegate),
     Hooks: present(Hooks),
-    Keys: present(Keys),
     Lifecycle: present(Lifecycle),
     PluginData: present(PluginData),
     Providers: present(Providers),
@@ -52,7 +52,6 @@ const ambient = Context.mergeAll(
   Context.make(Actions, {} as never),
   Context.make(Delegate, {} as never),
   Context.make(Hooks, {} as never),
-  Context.make(Keys, {} as never),
   Context.make(Lifecycle, {} as never),
   Context.make(PluginData, {} as never),
   Context.make(Providers, {} as never),
@@ -74,6 +73,11 @@ const Peek = Plugin.api("test/peek", {
     sneak: Action.command({
       description: "Reach for Delegate though this action does not delegate.",
       output: Schema.Struct({}),
+    }),
+    watch: Action.query({
+      description: "Stream the plugin services a stream handler sees.",
+      stream: true,
+      output: Schema.Array(Schema.String),
     }),
   },
 });
@@ -97,6 +101,13 @@ const peek = (seen: Seen, worked: Deferred.Deferred<void>) =>
           peek: { run: () => visible },
           deep: { run: () => visible },
           sneak: { run: () => sneaked },
+          watch: {
+            run: () =>
+              Stream.fromEffect(visible).pipe(
+                Stream.concat(Stream.never),
+                Stream.ensuring(note(seen, "stream handler finalizer")),
+              ),
+          },
         };
       }),
   });
@@ -110,8 +121,8 @@ const failing = (seen: Seen) =>
       ),
   });
 
-const setupServices = ["Hooks", "Keys", "Lifecycle", "PluginData", "Providers", "Transcript"];
-const handlerServices = ["Actions", "Hooks", "Keys", "PluginData", "Sessions", "Transcript"];
+const setupServices = ["Hooks", "Lifecycle", "PluginData", "Providers", "Transcript"];
+const handlerServices = ["Actions", "Hooks", "PluginData", "Sessions", "Transcript"];
 
 describe("plugin code", () => {
   it.effect("sees only its own plugin services, whatever services surround the layer", () =>
@@ -121,10 +132,16 @@ describe("plugin code", () => {
       yield* Effect.gen(function* () {
         const names = yield* Actions.call(Peek.actions.peek, {});
         const delegating = yield* Actions.call(Peek.actions.deep, {});
+        const streamed = yield* Stream.runCollect(
+          Stream.take((yield* Core.Client).subscribe("peek_watch", {}), 1),
+        ).pipe(
+          Effect.flatMap(([names]) => Schema.decodeUnknownEffect(Peek.actions.watch.output)(names)),
+        );
         yield* Ref.update(seen, (all) => ({
           ...all,
           "action handler": names,
           "delegating action handler": delegating,
+          "stream handler": streamed,
         }));
         yield* Deferred.await(worked);
       }).pipe(
@@ -137,6 +154,8 @@ describe("plugin code", () => {
         "action.call handler": handlerServices,
         "action handler": handlerServices,
         "delegating action handler": [...handlerServices, "Delegate"].toSorted(),
+        "stream handler": handlerServices,
+        "stream handler finalizer": handlerServices,
         "setup finalizer at shutdown": setupServices,
       });
     }).pipe(Effect.provideContext(ambient)),

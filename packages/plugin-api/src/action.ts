@@ -2,6 +2,7 @@ import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as JsonSchema from "effect/JsonSchema";
 import type * as Schema from "effect/Schema";
+import type * as Stream from "effect/Stream";
 import type { ActionFailed, Call } from "./call.ts";
 import type { Delegate } from "./delegate.ts";
 import type { EmptyObject } from "./empty-object.ts";
@@ -24,11 +25,19 @@ interface SpecFields {
 }
 
 interface QuerySpec extends SpecFields {
+  readonly stream?: false;
   readonly replaySafe?: never;
   readonly delegates?: never;
 }
 
+interface StreamSpec extends Omit<QuerySpec, "stream" | "expose" | "timeout"> {
+  readonly stream: true;
+  readonly expose?: never;
+  readonly timeout?: never;
+}
+
 interface CommandSpec extends SpecFields {
+  readonly stream?: never;
   readonly replaySafe?: boolean;
   readonly delegates?: boolean;
 }
@@ -65,7 +74,7 @@ type InputCheck<S> = S extends { readonly input: Schema.Struct<infer Fields> }
     : unknown
   : unknown;
 
-type AnySpec = QuerySpec | CommandSpec;
+type AnySpec = QuerySpec | StreamSpec | CommandSpec;
 
 export interface UnboundAction<K extends ActionKind = ActionKind, S extends AnySpec = AnySpec> {
   readonly kind: K;
@@ -84,7 +93,10 @@ export interface AnyAction {
   readonly timeout: Duration.Duration | undefined;
   readonly replaySafe: boolean;
   readonly delegates: boolean;
+  readonly stream: boolean;
 }
+
+export type CallableAction = AnyAction & { readonly stream: false };
 
 export interface ActionDef<
   Name extends string,
@@ -98,6 +110,7 @@ export interface ActionDef<
   readonly output: S["output"];
   readonly timeout: Field<S, "timeout", undefined>;
   readonly delegates: Field<S, "delegates", false>;
+  readonly stream: Field<S, "stream", false>;
 }
 
 export interface ActionSpec {
@@ -110,7 +123,7 @@ export interface ActionSpec {
 export type InputOf<D extends AnyAction> = D["input"]["Type"];
 export type OutputOf<D extends AnyAction> = D["output"]["Type"];
 
-export interface Handler<D extends AnyAction> {
+interface CallHandler<D extends AnyAction> {
   readonly run: (
     input: InputOf<D>,
     call: Call<D["session"]>,
@@ -125,8 +138,22 @@ export interface Handler<D extends AnyAction> {
     : never;
 }
 
+type Items<D extends AnyAction> = Stream.Stream<OutputOf<D>, ActionFailed, HandlerServices>;
+
+interface StreamHandler<D extends AnyAction> {
+  readonly run: (input: InputOf<D>, call: Call<D["session"]>) => Items<D>;
+  readonly render?: never;
+  readonly timeout?: never;
+}
+
+export type Handler<D extends AnyAction> = [D["stream"]] extends [false]
+  ? CallHandler<D>
+  : [D["stream"]] extends [true]
+    ? StreamHandler<D>
+    : Invalid<"stream: true or no stream, the same in every member of the spec">;
+
 export const Action = {
-  query: <const S extends QuerySpec>(
+  query: <const S extends QuerySpec | StreamSpec>(
     spec: S & NameCheck<S> & InputCheck<S>,
   ): UnboundAction<"query", S> => ({
     kind: "query",

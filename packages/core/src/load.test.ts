@@ -15,7 +15,6 @@ import {
   Decision,
   Hook,
   Hooks,
-  Keys,
   Lifecycle,
   Plugin,
   PluginData,
@@ -260,12 +259,10 @@ describe("Core.layer", () => {
       const Titles = Plugin.api("test/titles", { hooks: { title: Hook.define(Schema.String) } });
       expect(
         yield* Effect.all([
-          defectOf(Keys.changed("notes")),
           defectOf(Hooks.run(Titles.hooks.title, "Printer")),
           defectOf(Hooks.on(Titles.hooks.title, Effect.succeed)),
         ]),
       ).toStrictEqual([
-        "Keys.changed arrives with the RPC PR",
         "Hooks.run arrives with the first plugin-defined hook",
         "Hooks.on arrives with the first plugin-defined hook",
       ]);

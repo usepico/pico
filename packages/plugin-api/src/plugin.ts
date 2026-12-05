@@ -70,6 +70,7 @@ const bindAction = (
   const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`);
   const replaySafe = spec.replaySafe ?? false;
   const delegates = spec.delegates ?? false;
+  const stream = spec.stream ?? false;
   if (replaySafe && delegates) {
     throw new Error(`${name}: a command that delegates is not replaySafe`);
   }
@@ -85,13 +86,14 @@ const bindAction = (
     plugin,
     kind,
     description: spec.description,
-    expose: spec.expose ?? "deferred",
+    expose: stream ? "never" : (spec.expose ?? "deferred"),
     session: spec.session ?? false,
     input,
     output: spec.output,
     timeout: spec.timeout,
     replaySafe,
     delegates,
+    stream,
   };
 };
 

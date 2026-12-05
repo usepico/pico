@@ -27,7 +27,6 @@
 . InputId const+type
 . Invalid class
 . Json from effect/Schema
-. Keys class
 . Lifecycle class
 . Message const+type
 . ModelError const+type

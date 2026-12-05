@@ -38,6 +38,7 @@ const Action = Schema.Struct({
   timeout: Schema.UndefinedOr(Schema.declare(Duration.isDuration, { expected: "a Duration" })),
   replaySafe: Schema.Boolean,
   delegates: Schema.Boolean,
+  stream: Schema.Boolean,
 });
 
 const Dependency = Schema.Struct({ id: PluginId });
@@ -77,6 +78,18 @@ const checked = (exported: unknown): Effect.Effect<Definition, string> =>
       return yield* Effect.fail(
         strays
           .map(({ name, plugin }) => `its action ${name} belongs to ${plugin}, not to ${api.id}`)
+          .join("; "),
+      );
+    const misshapenStreams = Object.values(api.actions).filter(
+      ({ stream, kind, expose }) => stream && (kind !== "query" || expose !== "never"),
+    );
+    if (misshapenStreams.length > 0)
+      return yield* Effect.fail(
+        misshapenStreams
+          .map(
+            ({ name, kind, expose }) =>
+              `its action ${name} streams, so it must be a query with expose never, not a ${kind} with expose ${expose}`,
+          )
           .join("; "),
       );
     if (settings !== undefined && declaresEnabled(SchemaAST.toEncoded(settings.ast)))

@@ -71,6 +71,7 @@ describe("the plugins the host defines", () => {
           ["config_get", "never"],
           ["config_set", "never"],
           ["plugins_list", "never"],
+          ["plugins_watch", "never"],
           ["plugins_hooks", "never"],
           ["plugins_enable", "never"],
           ["plugins_disable", "never"],

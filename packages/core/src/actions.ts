@@ -19,7 +19,7 @@ import {
 } from "@pico/plugin-api";
 import { linked, type NextCall } from "./call-chain.ts";
 import type { Concluding } from "./concluding.ts";
-import { type Code, failure, invoke, type Registered } from "./invoke.ts";
+import { type Code, type Failure, failure, invoke, type Registered } from "./invoke.ts";
 import type { Startup } from "./startup.ts";
 
 export class UndeclaredDependency extends Schema.TaggedError<
@@ -46,6 +46,11 @@ const failures = {
   denied: (message) => new ActionFailed({ reason: new Denied({ message }) }),
   timeout: (message) => new ActionFailed({ reason: new Timeout({ message }) }),
 } satisfies Record<Exclude<Code, "interrupted">, (message: string) => ActionFailed>;
+
+export const raised = (failed: Failure): Effect.Effect<never, ActionFailed> =>
+  failed.code === "interrupted"
+    ? Effect.interrupt
+    : Effect.fail(failures[failed.code](failed.message));
 
 export const actionsFor = (
   caller: PluginId,
@@ -105,9 +110,7 @@ export const actionsFor = (
       Effect.flatMap((outcome) =>
         outcome._tag === "Success"
           ? Effect.orDie(Schema.decodeEffect(action.output)(outcome.output))
-          : outcome.code === "interrupted"
-            ? Effect.interrupt
-            : Effect.fail(failures[outcome.code](outcome.message)),
+          : raised(outcome),
       ),
     );
   return Context.make(

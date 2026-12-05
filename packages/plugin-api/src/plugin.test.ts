@@ -37,7 +37,7 @@ describe("Plugin.api", () => {
     expect(Workspace.actions.read.name).toBe("read");
   });
 
-  it("defaults an action to deferred, sessionless and not replay-safe", () => {
+  it("defaults an action to deferred, sessionless, not replay-safe and not streaming", () => {
     const Job = Plugin.api("pico/job", {
       actions: {
         list: Action.query({ description: "List jobs.", output: Empty }),
@@ -59,6 +59,7 @@ describe("Plugin.api", () => {
       session: false,
       replaySafe: false,
       delegates: false,
+      stream: false,
       timeout: undefined,
     });
     expect(Job.actions.cancel).toMatchObject({
@@ -68,8 +69,22 @@ describe("Plugin.api", () => {
       session: true,
       replaySafe: true,
       delegates: false,
+      stream: false,
       timeout: Duration.minutes(1),
     });
+  });
+
+  it("binds a stream query as a query that streams, which is never offered to the model, whatever expose it got", () => {
+    const spec = { description: "Each new log line.", stream: true, output: Empty } as const;
+    const Log = Plugin.api("pico/log", {
+      actions: {
+        tail: Action.query(spec),
+        follow: Action.query({ ...spec, ...({ expose: "eager" } as {}) }),
+      },
+    });
+    const bound = { kind: "query", stream: true, expose: "never", timeout: undefined };
+    expect(Log.actions.tail).toMatchObject(bound);
+    expect(Log.actions.follow).toMatchObject(bound);
   });
 
   it("rejects an id, a key or a name that the compiler could not see", () => {

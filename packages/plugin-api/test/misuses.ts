@@ -402,3 +402,78 @@ export const handlerRegisters = Plugin.define(Notes, {
       list,
     }),
 });
+
+const Feed = Plugin.api("pico/feed", {
+  actions: {
+    lines: Action.query({
+      description: "The lines logged after `after`, then each new line.",
+      stream: true,
+      input: Schema.Struct({ after: Schema.Int }),
+      output: Note,
+    }),
+    last: Action.query({ description: "The last line logged.", output: Note }),
+  },
+});
+const lines = { run: () => Stream.make({ text: "buy milk" }) };
+const last = { run: () => Effect.succeed({ text: "buy milk" }) };
+
+export const streamedCommand = Action.command({
+  description: "Print and report each page.",
+  // @ts-expect-error (stream, command) only a query streams
+  stream: true,
+  output: Note,
+});
+// @ts-expect-error (stream, timeout) a stream query has no timeout
+export const timedStream = Action.query({
+  description: "The lines logged after `after`, then each new line.",
+  stream: true,
+  timeout: Duration.minutes(5),
+  output: Note,
+});
+export const exposedStream = Action.query({
+  description: "The lines logged after `after`, then each new line.",
+  stream: true,
+  // @ts-expect-error (stream, expose) a stream query is never offered to the model
+  expose: "eager",
+  output: Note,
+});
+export const renderedStream = Plugin.define(Feed, {
+  setup: () =>
+    // @ts-expect-error (stream, render) a stream query has no render
+    Effect.succeed({ lines: { ...lines, render: (note: typeof Note.Type) => note.text }, last }),
+});
+export const timedStreamHandler = Plugin.define(Feed, {
+  setup: () =>
+    // @ts-expect-error (stream, handler timeout) a stream query has no timeout
+    Effect.succeed({ lines: { ...lines, timeout: () => Duration.minutes(5) }, last }),
+});
+export const effectStream = Plugin.define(Feed, {
+  // @ts-expect-error (stream, Effect) a stream query's handler returns a Stream
+  setup: () => Effect.succeed({ lines: last, last }),
+});
+export const streamedQuery = Plugin.define(Feed, {
+  // @ts-expect-error (query, Stream) a query's handler returns an Effect
+  setup: () => Effect.succeed({ lines, last: lines }),
+});
+declare const streaming: boolean;
+const Wavering = Plugin.api("pico/wavering", {
+  actions: {
+    lines: Action.query({ description: "The lines logged.", stream: streaming, output: Note }),
+  },
+});
+export const waveringStream = Plugin.define(Wavering, {
+  // @ts-expect-error (stream, boolean) an action that may stream has no Effect handler
+  setup: () => Effect.succeed({ lines: last }),
+});
+declare const linesSpec:
+  | { readonly description: string; readonly output: typeof Note }
+  | { readonly description: string; readonly output: typeof Note; readonly stream: true };
+const Spliced = Plugin.api("pico/spliced", { actions: { lines: Action.query(linesSpec) } });
+export const splicedStream = Plugin.define(Spliced, {
+  // @ts-expect-error (stream, union) an action that may not stream has no Stream handler
+  setup: () => Effect.succeed({ lines }),
+});
+// @ts-expect-error (stream, Actions.call) a plugin cannot call a stream query
+export const calledStream = Actions.call(Feed.actions.lines, { after: 0 });
+// @ts-expect-error (stream, Actions.find) a plugin cannot find a stream query to call
+export const foundStream = Actions.find(Feed.actions.lines);

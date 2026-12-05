@@ -1,7 +1,10 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
 import {
+  type ActionFailed,
   ActionName,
   type Call,
   type Caller,
@@ -11,10 +14,12 @@ import {
   type SessionId,
 } from "@pico/plugin-api";
 import type { Registration } from "./action-call.ts";
-import type { ActionsState } from "./actions.ts";
+import { type ActionsState, raised } from "./actions.ts";
 import { linked, rootLink } from "./call-chain.ts";
 import { closestNames } from "./closest-names.ts";
-import { failure, invoke } from "./invoke.ts";
+import { type Failure, failure, invoke, type Registered } from "./invoke.ts";
+import { subscription } from "./subscription.ts";
+import { subscriptions } from "./subscriptions.ts";
 
 export class Client extends Context.Service<
   Client,
@@ -24,6 +29,11 @@ export class Client extends Context.Service<
       input: Schema.Json,
       options?: CallOptions & { readonly session?: SessionId },
     ) => Effect.Effect<Outcome>;
+    readonly subscribe: (
+      action: string,
+      input: Schema.Json,
+      options?: { readonly session?: SessionId },
+    ) => Stream.Stream<Schema.Json, ActionFailed>;
   }
 >()("@pico/core/Client") {}
 
@@ -31,7 +41,7 @@ const by: Caller = { _tag: "Client" };
 
 const isActionName = Schema.is(ActionName);
 
-const unknownName = (action: string, names: ReadonlyArray<string>): Outcome => {
+const unknownName = (action: string, names: ReadonlyArray<string>): Failure => {
   const closest = closestNames(action, names);
   return failure(
     "invalid",
@@ -44,30 +54,50 @@ const unknownName = (action: string, names: ReadonlyArray<string>): Outcome => {
 export const client = (
   state: Pick<ActionsState, "registry" | "concluding">,
   actionCall: ReadonlyArray<Registration>,
-): Context.Context<Client> => {
-  let last = 0;
-  return Context.make(
-    Client,
-    Client.of({
-      call: (action, input, options) =>
-        Effect.gen(function* () {
-          const entry = isActionName(action) ? state.registry.get(action) : undefined;
-          if (entry === undefined) return unknownName(action, [...state.registry.keys()]);
-          const id = CallId.make(`client-${++last}`);
-          const link = yield* rootLink(id, by, state.concluding);
-          const call: Call = {
-            id,
-            action: entry.action.name,
-            session: options?.session,
-            by,
-            root: by,
-          };
-          return yield* linked(
-            link,
-            call.action,
-            invoke(entry, actionCall, { call, link, input, options }, () => Effect.void),
-          );
-        }),
-    }),
-  );
-};
+): Effect.Effect<Context.Context<Client>, never, Scope.Scope> =>
+  Effect.gen(function* () {
+    const held = yield* subscriptions;
+    let last = 0;
+    const named = (action: string) =>
+      isActionName(action) ? state.registry.get(action) : undefined;
+    const unknown = (action: string) => unknownName(action, [...state.registry.keys()]);
+    const opened = (entry: Registered, session: SessionId | undefined) =>
+      Effect.gen(function* () {
+        const id = CallId.make(`client-${++last}`);
+        const link = yield* rootLink(id, by, state.concluding);
+        const call: Call = {
+          id,
+          action: entry.action.name,
+          session,
+          by,
+          root: by,
+        };
+        return { call, link };
+      });
+    return Context.make(
+      Client,
+      Client.of({
+        call: (action, input, options) =>
+          Effect.gen(function* () {
+            const entry = named(action);
+            if (entry === undefined) return unknown(action);
+            const { call, link } = yield* opened(entry, options?.session);
+            return yield* linked(
+              link,
+              call.action,
+              invoke(entry, actionCall, { call, link, input, options }, () => Effect.void),
+            );
+          }),
+        subscribe: (action, input, options) =>
+          Stream.suspend(() => {
+            const entry = named(action);
+            if (entry === undefined) return Stream.fromEffect(raised(unknown(action)));
+            return Stream.unwrap(
+              Effect.map(opened(entry, options?.session), ({ call, link }) =>
+                held.open(subscription(entry, actionCall, { call, input }), entry.services, link),
+              ),
+            );
+          }),
+      }),
+    );
+  });

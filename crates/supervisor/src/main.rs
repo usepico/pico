@@ -4,6 +4,7 @@ compile_error!("pico-supervisor runs on Unix only: it signals the daemon and han
 mod bootlog;
 mod control;
 mod daemon;
+mod daemon_log;
 mod files;
 mod home;
 mod lock;

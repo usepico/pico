@@ -1,19 +1,20 @@
 use std::{
     ffi::OsString,
-    fs::File,
-    io::{self, BufRead, BufReader, Read, Write},
+    io::{self, BufRead, BufReader, Read},
     path::Path,
     process::{Child, Command, ExitStatus, Stdio},
     sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
 };
 
-use crate::tail::Tail;
+use crate::{
+    daemon_log::{self, DaemonLog},
+    tail::Tail,
+};
 
 pub const READY_PREFIX: &str = "pico-daemon ready ";
 pub const CONFIG_EXIT_CODE: i32 = 78;
 
-const LOG_ROTATE_BYTES: u64 = 10 * 1024 * 1024;
 const TAIL_WAIT: Duration = Duration::from_millis(500);
 const POLL: Duration = Duration::from_millis(50);
 
@@ -33,8 +34,7 @@ impl Daemon {
         let (program, args) = argv
             .split_first()
             .ok_or_else(|| io::Error::other("the daemon's command is empty"))?;
-        rotate(log);
-        let log = File::options().create(true).append(true).open(log)?;
+        let log = Arc::new(Mutex::new(DaemonLog::open(log, daemon_log::ROTATE_BYTES)?));
         let mut child = Command::new(program)
             .args(args)
             .env("PICO_HOME", home)
@@ -45,7 +45,7 @@ impl Daemon {
         let stderr = Arc::new(Mutex::new(Tail::default()));
         let (closed, stderr_closed) = mpsc::channel();
         if let Some(stdout) = child.stdout.take() {
-            let log = log.try_clone()?;
+            let log = Arc::clone(&log);
             std::thread::spawn(move || {
                 each_line(stdout, log, |line| {
                     if let Some(url) = line.trim_end().strip_prefix(READY_PREFIX) {
@@ -118,14 +118,16 @@ impl Daemon {
     }
 }
 
-fn each_line(pipe: impl Read, mut log: File, mut on_line: impl FnMut(&str)) {
+fn each_line(pipe: impl Read, log: Arc<Mutex<DaemonLog>>, mut on_line: impl FnMut(&str)) {
     let mut reader = BufReader::new(pipe);
     let mut line = Vec::new();
     while reader
         .read_until(b'\n', &mut line)
         .is_ok_and(|read| read > 0)
     {
-        let _ = log.write_all(&line);
+        if let Ok(mut log) = log.lock() {
+            log.write_line(&line);
+        }
         on_line(&String::from_utf8_lossy(&line));
         line.clear();
     }
@@ -146,11 +148,5 @@ pub fn describe(status: &ExitStatus) -> String {
         (Some(code), _) => format!("exit code {code}"),
         (None, Some(signal)) => format!("killed by signal {signal}"),
         (None, None) => status.to_string(),
-    }
-}
-
-fn rotate(log: &Path) {
-    if std::fs::metadata(log).is_ok_and(|meta| meta.len() > LOG_ROTATE_BYTES) {
-        let _ = std::fs::rename(log, log.with_extension("log.1"));
     }
 }

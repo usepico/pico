@@ -35,6 +35,15 @@ mutate-cli = [
 ]
 # runs the lint script with each lint: check replaced by a stub
 lint-script = ["package.json", "bun.lock"]
+# runs apps/daemon as a process, with the packages it loads and the user plugins it shares them with
+daemon = [
+  "apps/daemon/**",
+  "packages/core/src/**",
+  "packages/host/src/**",
+  "packages/plugin-api/src/**",
+  "packages/protocol/src/**",
+  "bun.lock",
+]
 
 [tests]
 "*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate --changed {base}"]
@@ -43,6 +52,9 @@ oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutate-cli = ["test:all scripts/mutate-cli.test.ts"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
+daemon = [
+  "test:all apps/daemon/src/daemon.test.ts apps/daemon/src/exit-code.test.ts apps/daemon/src/home-dir.test.ts apps/daemon/src/liveness.test.ts apps/daemon/src/shutdown.test.ts",
+]
 
 [groups]
 pr = { type = "touched" }

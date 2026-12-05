@@ -1,0 +1,66 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Stream from "effect/Stream";
+import { connect } from "@pico/protocol";
+import {
+  daemonFileOf,
+  exists,
+  homeWith,
+  markerIn,
+  spawned,
+  until,
+} from "../test/daemon-process.ts";
+
+const failureTag = (exit: Exit.Exit<unknown, unknown>) =>
+  Exit.isFailure(exit) ? Cause.squash(exit.cause) : exit;
+
+describe("pico-daemon on SIGTERM", () => {
+  it.live(
+    "stops reading requests and closes every connection, which interrupts calls and subscriptions, then removes daemon.json, closes the host and exits 0",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["probe"]);
+        const daemon = yield* spawned("shortIdle", ["--home", home]);
+        const port = yield* daemon.ready;
+        const client = yield* connect(yield* daemonFileOf(home));
+        yield* client.Call({ action: "probe_arm", input: { port } });
+        const slow = yield* Effect.forkChild(client.Call({ action: "probe_slow", input: {} }));
+        const ticks = yield* Effect.forkChild(
+          Stream.runDrain(client.Subscribe({ action: "probe_ticks", input: { label: "open" } })),
+        );
+        yield* until(exists(markerIn(home, "slow-started")), "the slow call's handler");
+
+        yield* daemon.signal("SIGTERM");
+        yield* until(exists(markerIn(home, "slow-interrupted")), "the slow call's interrupt");
+        const late = yield* Effect.exit(
+          client
+            .Call({ action: "probe_mark", input: { label: "late" } })
+            .pipe(Effect.timeout("5 seconds")),
+        );
+        expect(yield* daemon.exited).toBe(0);
+
+        expect(Exit.isFailure(late)).toBe(true);
+        expect(yield* exists(markerIn(home, "late"))).toBe(false);
+        expect(failureTag(yield* Fiber.await(slow))).toMatchObject({ _tag: "RpcClientError" });
+        expect(failureTag(yield* Fiber.await(ticks))).toMatchObject({ _tag: "RpcClientError" });
+        expect(yield* exists(markerIn(home, "ticks-stopped-open"))).toBe(true);
+        expect(yield* exists(markerIn(home, "port-refused"))).toBe(true);
+        expect(yield* exists(`${home}/state/daemon.json`)).toBe(false);
+        const log = daemon.stderr();
+        const order = [
+          "stopped listening",
+          "removed daemon.json",
+          "closing the host",
+          "test/probe closes; its port check was refused",
+          "closed the host",
+          "released the home lock",
+        ].map((line) => log.indexOf(line));
+        expect(order).toStrictEqual(order.toSorted((a, b) => a - b));
+        expect(order[0]).toBeGreaterThan(-1);
+      }),
+    60_000,
+  );
+});

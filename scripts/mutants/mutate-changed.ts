@@ -72,7 +72,7 @@ export default [
   {
     id: "the failure leaves out what to do",
     file: "scripts/mutate-changed.ts",
-    find: '              "Add a mutant for each new or changed behavior in these files to the package\'s catalog (packages/<package>/test/mutants/, or scripts/mutants/ for scripts), with `file` set to the source file and the test that pins the behavior as its catcher. No flag, comment or list skips a file.",\n',
+    find: '              "Add a mutant for each new or changed behavior in these files to the package\'s catalog (packages/<package>/test/mutants/, apps/<app>/test/mutants/, or scripts/mutants/ for scripts), with `file` set to the source file and the test that pins the behavior as its catcher. No flag, comment or list skips a file.",\n',
     replace: "",
     catcher: {
       test: "scripts/mutate-changed.test.ts",
@@ -127,6 +127,26 @@ export default [
     catcher: {
       test: "scripts/mutate-changed.test.ts",
       title: "refuses a tree with changes before it loads the change",
+    },
+  },
+  {
+    id: "an app's catalog is never loaded",
+    file: "scripts/mutate-changed.ts",
+    find: '  "apps/*/test/mutants/*.ts",\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "runs the mutant added for a changed file of an app, from the app's catalog",
+    },
+  },
+  {
+    id: "an app's source file needs no mutant",
+    file: "scripts/mutate-changed.ts",
+    find: "/^(?:(?:apps|packages)\\/[^/]+\\/src|scripts)\\/.+\\.tsx?$/su",
+    replace: "/^(?:packages\\/[^/]+\\/src|scripts)\\/.+\\.tsx?$/su",
+    catcher: {
+      test: "scripts/mutate-changed.test.ts",
+      title: "fails naming each source file that gained code",
     },
   },
 ];

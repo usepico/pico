@@ -183,6 +183,37 @@ describe("bun run mutate --changed", () => {
     });
   }, 30_000);
 
+  it("runs the mutant added for a changed file of an app, from the app's catalog", () => {
+    const appMutant = (id: string, find: string, replace: string, title: string) =>
+      `{ id: ${JSON.stringify(id)}, file: "apps/demo/src/greet.ts", find: ${JSON.stringify(find)}, replace: ${JSON.stringify(replace)}, catcher: { test: "apps/demo/src/greet.test.ts", title: ${JSON.stringify(title)} } }`;
+    const { root, base } = fixture({
+      "apps/demo/src/greet.ts": greet,
+      "apps/demo/src/greet.test.ts": greetTest,
+    });
+    commit(root, {
+      "apps/demo/src/greet.ts": shout,
+      "apps/demo/test/mutants/greet.ts": catalog([
+        appMutant("shout keeps the case", "toUpperCase()", "toLowerCase()", "shouts"),
+      ]),
+    });
+    expect(mutate(root, "--changed", base)).toStrictEqual({
+      code: 0,
+      stdout: [
+        `mutate --changed ${base}: 1 changed source files, 1 added or changed mutants`,
+        "apps/demo/src/greet.ts",
+        "  shout keeps the case",
+        expect.stringMatching(/^baseline demo: 1 of 1 catchers pass/u),
+        expect.stringMatching(/^caught {3}shout keeps the case {2}\(1 failed: shouts/u),
+        expect.stringMatching(/^demo: 1 mutants, 1 caught, 0 survived, 0 errors/u),
+        expect.stringMatching(/^total: 1 mutants/u),
+        "all 1 mutants caught",
+        "",
+      ],
+      stderr: "",
+      left: [],
+    });
+  }, 30_000);
+
   it("runs vitest without writing to the vitest caches in the node_modules it links", () => {
     const modules = modulesWithOwnCaches();
     const { root, base } = fixture(

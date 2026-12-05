@@ -11,9 +11,13 @@ import {
   type Workspace,
 } from "./mutate-runner.ts";
 
-export const catalogGlobs = ["packages/*/test/mutants/*.ts", "scripts/mutants/*.ts"];
+export const catalogGlobs = [
+  "apps/*/test/mutants/*.ts",
+  "packages/*/test/mutants/*.ts",
+  "scripts/mutants/*.ts",
+];
 
-const sourceFile = /^(?:packages\/[^/]+\/src|scripts)\/.+\.tsx?$/su;
+const sourceFile = /^(?:(?:apps|packages)\/[^/]+\/src|scripts)\/.+\.tsx?$/su;
 const testFile = /\.test\.tsx?$/u;
 const helperDir = /(?:^|\/)test\//u;
 
@@ -182,7 +186,7 @@ export const renderGated = (gated: Gated): ReadonlyArray<string> => {
           : [
               `mutate --changed: ${gated.uncovered.length} source files gained code that no added or changed mutant points at:`,
               ...gated.uncovered.map((path) => `  ${path}`),
-              "Add a mutant for each new or changed behavior in these files to the package's catalog (packages/<package>/test/mutants/, or scripts/mutants/ for scripts), with `file` set to the source file and the test that pins the behavior as its catcher. No flag, comment or list skips a file.",
+              "Add a mutant for each new or changed behavior in these files to the package's catalog (packages/<package>/test/mutants/, apps/<app>/test/mutants/, or scripts/mutants/ for scripts), with `file` set to the source file and the test that pins the behavior as its catcher. No flag, comment or list skips a file.",
             ]),
         ...(gated.report === undefined ? [] : render(gated.report)),
       ];

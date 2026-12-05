@@ -65,7 +65,10 @@ impl Sandbox {
     }
 
     fn spawn(&self, behavior: &str, flags: &[&str]) -> Supervised {
-        Supervised::start(self.command(behavior, flags), &self.root)
+        Supervised::start(
+            self.command(behavior, flags),
+            &self.root.join("supervisor.stderr"),
+        )
     }
 
     fn file(&self, name: &str) -> PathBuf {
@@ -132,11 +135,11 @@ struct Supervised {
 }
 
 impl Supervised {
-    fn start(mut command: Command, root: &Path) -> Self {
+    fn start(mut command: Command, stderr: &Path) -> Self {
         let log = fs::File::options()
             .create(true)
             .append(true)
-            .open(root.join("supervisor.stderr"))
+            .open(stderr)
             .unwrap();
         let child = command
             .process_group(0)
@@ -456,9 +459,10 @@ fn a_second_supervisor_on_one_home_is_refused_and_leaves_the_first_alone() {
     let before = sandbox.wait_state("up", |_| true);
     let control = fs::read(sandbox.file("control.json")).unwrap();
 
-    let output = sandbox.command("ok", &[]).output().unwrap();
-    assert_eq!(output.status.code(), Some(1));
-    let stderr = String::from_utf8_lossy(&output.stderr);
+    let stderr = sandbox.root.join("second.stderr");
+    let mut second = Supervised::start(sandbox.command("ok", &[]), &stderr);
+    assert_eq!(second.wait_exit(Duration::from_secs(10)).code(), Some(1));
+    let stderr = fs::read_to_string(stderr).unwrap();
     let expected = format!(
         "another supervisor runs on {}; its control.json names pid {}",
         sandbox.home.display(),

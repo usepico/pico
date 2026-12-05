@@ -344,6 +344,27 @@ fn a_requested_restart_replies_before_it_stops_the_daemon_and_never_counts_as_a_
 }
 
 #[test]
+fn a_restart_the_daemon_requests_for_itself_reaches_it_before_its_sigterm() {
+    let sandbox = Sandbox::new("self-restart");
+    let counter = sandbox.root.join("restarts");
+    let _supervisor = sandbox.spawn(&format!("restart-self:{}", counter.display()), &[]);
+    sandbox.wait_state("up", |status| status["launch"] == 6);
+    let log = fs::read_to_string(sandbox.file("daemon.log")).unwrap();
+    assert_eq!(
+        (
+            log.matches("fake-daemon got HTTP/1.1 202 Accepted\n")
+                .count(),
+            log.matches("fake-daemon sigterm after the restart reply\n")
+                .count(),
+            log.matches("fake-daemon sigterm before the restart reply\n")
+                .count(),
+        ),
+        (5, 5, 0),
+        "{log}"
+    );
+}
+
+#[test]
 fn exit_78_is_not_retried_status_shows_its_stderr_and_a_restart_launches_at_once() {
     let sandbox = Sandbox::new("config");
     let config = sandbox.root.join("pico.toml");
@@ -525,6 +546,57 @@ fn the_control_socket_refuses_a_missing_or_wrong_token_and_browser_requests() {
             TcpStream::connect_timeout(&SocketAddr::new(ip, port), Duration::from_secs(2));
         assert!(refused.is_err(), "the control port answered on {ip}");
     }
+}
+
+#[test]
+fn the_control_socket_serves_eight_connections_at_once_and_drops_a_request_not_complete_within_two_seconds()
+ {
+    let sandbox = Sandbox::new("control-limits");
+    let _supervisor = sandbox.spawn("ok", &[]);
+    let (port, token) = wait_for("control.json", Duration::from_secs(10), || {
+        sandbox.control()
+    });
+    let opened = Instant::now();
+    let mut slow: Vec<TcpStream> = (0..8)
+        .map(|_| {
+            let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            stream.write_all(b"GET /status HTTP/1.1\r\n").unwrap();
+            stream
+        })
+        .collect();
+    let status = format!("GET /status HTTP/1.1\r\nAuthorization: Bearer {token}\r\n\r\n");
+    let over = raw_request(port, &status).unwrap_or_default();
+    assert!(!over.starts_with("HTTP/1.1"), "{over}");
+    assert!(opened.elapsed() < Duration::from_millis(1500));
+
+    let senders: Vec<TcpStream> = slow.iter().map(|s| s.try_clone().unwrap()).collect();
+    std::thread::spawn(move || {
+        while opened.elapsed() < Duration::from_secs(5) {
+            for mut stream in &senders {
+                let _ = stream.write_all(b"x");
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+    });
+    for stream in &mut slow {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let mut answer = String::new();
+        let _ = stream.read_to_string(&mut answer);
+        assert!(answer.starts_with("HTTP/1.1 400"), "{answer}");
+        assert!(
+            answer.contains("the request did not arrive within 2000 ms"),
+            "{answer}"
+        );
+    }
+    let elapsed = opened.elapsed();
+    assert!(
+        elapsed >= Duration::from_millis(1900) && elapsed < Duration::from_millis(3500),
+        "{elapsed:?}"
+    );
+    drop(slow);
+    sandbox.wait_state("up", |_| true);
 }
 
 fn non_loopback_address() -> Option<IpAddr> {

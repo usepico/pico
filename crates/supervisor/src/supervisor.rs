@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::{
     bootlog::BootLog,
-    control::{self, Command, Reply},
+    control::{self, Command, Reply, Responder},
     daemon::{self, CONFIG_EXIT_CODE, Daemon},
     home::Home,
     lock,
@@ -31,7 +31,7 @@ enum Event {
         url: String,
         at: Instant,
     },
-    Control(Command, mpsc::Sender<Reply>),
+    Control(Command, Responder),
 }
 
 enum Phase {
@@ -149,10 +149,8 @@ impl Supervisor {
     fn dispatch(&mut self, event: Event) {
         match event {
             Event::Ready { launch, url, at } => self.on_ready(launch, url, at),
-            Event::Control(Command::Status, reply) => {
-                let _ = reply.send(Reply::ok(self.status()));
-            }
-            Event::Control(Command::Restart, reply) => self.restart(&reply),
+            Event::Control(Command::Status, responder) => responder.send(Reply::ok(self.status())),
+            Event::Control(Command::Restart, responder) => self.restart(responder),
         }
     }
 
@@ -327,9 +325,9 @@ impl Supervisor {
         };
     }
 
-    fn restart(&mut self, reply: &mpsc::Sender<Reply>) {
+    fn restart(&mut self, responder: Responder) {
         let next = self.launch + 1;
-        let _ = reply.send(Reply::accepted(json!({ "launch": next })));
+        responder.send_and_wait_until_read(Reply::accepted(json!({ "launch": next })));
         self.failures.reset();
         let now = Instant::now();
         match std::mem::replace(&mut self.phase, Phase::Stopped) {

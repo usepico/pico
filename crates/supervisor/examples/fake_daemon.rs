@@ -1,8 +1,11 @@
 use std::{
-    io::Write,
-    net::{Ipv4Addr, TcpListener},
+    io::{Read, Write},
+    net::{Ipv4Addr, TcpListener, TcpStream},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
+
+static REPLIED: AtomicBool = AtomicBool::new(false);
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -48,6 +51,23 @@ fn main() {
             serve();
             sleep_forever();
         }
+        ("restart-self", counter) => {
+            let count: u32 = std::fs::read_to_string(counter)
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+                .unwrap_or(0);
+            serve();
+            if count < 5 {
+                std::fs::write(counter, (count + 1).to_string()).expect("write the counter");
+                // SAFETY: the handler only reads an atomic and calls write(2) and _exit(2), which are
+                // async-signal-safe.
+                unsafe {
+                    libc::signal(libc::SIGTERM, on_term as *const () as libc::sighandler_t);
+                }
+                request_restart();
+            }
+            sleep_forever();
+        }
         (other, _) => panic!("unknown behavior {other}"),
     }
 }
@@ -61,6 +81,40 @@ fn serve() {
         }
     });
     println!("pico-daemon ready tcp://127.0.0.1:{port}");
+}
+
+extern "C" fn on_term(_: libc::c_int) {
+    let line: &[u8] = if REPLIED.load(Ordering::SeqCst) {
+        b"fake-daemon sigterm after the restart reply\n"
+    } else {
+        b"fake-daemon sigterm before the restart reply\n"
+    };
+    // SAFETY: write(2) and _exit(2) are async-signal-safe.
+    unsafe {
+        libc::write(2, line.as_ptr().cast(), line.len());
+        libc::_exit(0);
+    }
+}
+
+fn request_restart() {
+    let home = std::env::var("PICO_HOME").expect("PICO_HOME");
+    let control = std::fs::read(format!("{home}/state/supervisor/control.json")).expect("control");
+    let control: serde_json::Value = serde_json::from_slice(&control).expect("control json");
+    let port = u16::try_from(control["port"].as_u64().expect("port")).expect("port");
+    let token = control["token"].as_str().expect("token");
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("connect");
+    write!(
+        stream,
+        "POST /restart HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Length: 0\r\n\r\n"
+    )
+    .expect("send");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).expect("read");
+    REPLIED.store(true, Ordering::SeqCst);
+    eprintln!(
+        "fake-daemon got {}",
+        response.lines().next().unwrap_or_default()
+    );
 }
 
 fn sleep_forever() -> ! {

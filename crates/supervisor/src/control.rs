@@ -1,9 +1,13 @@
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
-    net::{Ipv4Addr, TcpListener, TcpStream},
+    net::{Ipv4Addr, Shutdown, TcpListener, TcpStream},
     path::PathBuf,
-    sync::{Arc, mpsc},
-    time::Duration,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -37,10 +41,30 @@ impl Reply {
     }
 }
 
-pub type Deliver = Arc<dyn Fn(Command, mpsc::Sender<Reply>) + Send + Sync>;
+pub struct Responder {
+    reply: mpsc::Sender<Reply>,
+    client_closed: mpsc::Receiver<()>,
+}
 
-const IO_TIMEOUT: Duration = Duration::from_secs(5);
+impl Responder {
+    pub fn send(self, reply: Reply) {
+        let _ = self.reply.send(reply);
+    }
+
+    pub fn send_and_wait_until_read(self, reply: Reply) {
+        if self.reply.send(reply).is_ok() {
+            let _ = self.client_closed.recv_timeout(DELIVERY_WAIT);
+        }
+    }
+}
+
+pub type Deliver = Arc<dyn Fn(Command, Responder) + Send + Sync>;
+
+const MAX_CONNECTIONS: usize = 8;
+const REQUEST_DEADLINE: Duration = Duration::from_secs(2);
+const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
+const DELIVERY_WAIT: Duration = Duration::from_secs(1);
 const MAX_HEAD: usize = 16 * 1024;
 const MAX_BODY: usize = 64 * 1024;
 
@@ -73,11 +97,19 @@ pub fn serve(home: &Home, deliver: Deliver) -> io::Result<Control> {
         info.to_string().as_bytes(),
     )?;
     let shared = Arc::new(token.clone());
+    let open = Arc::new(AtomicUsize::new(0));
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
+            if open.load(Ordering::SeqCst) >= MAX_CONNECTIONS {
+                continue;
+            }
+            let slot = Slot::take(&open);
             let token = Arc::clone(&shared);
             let deliver = Arc::clone(&deliver);
-            std::thread::spawn(move || handle(stream, &token, &deliver));
+            std::thread::spawn(move || {
+                let _slot = slot;
+                handle(stream, &token, &deliver);
+            });
         }
     });
     Ok(Control {
@@ -87,12 +119,43 @@ pub fn serve(home: &Home, deliver: Deliver) -> io::Result<Control> {
     })
 }
 
+struct Slot(Arc<AtomicUsize>);
+
+impl Slot {
+    fn take(open: &Arc<AtomicUsize>) -> Self {
+        open.fetch_add(1, Ordering::SeqCst);
+        Self(Arc::clone(open))
+    }
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+struct Deadline<'a> {
+    stream: &'a TcpStream,
+    until: Instant,
+}
+
+impl Read for Deadline<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let left = self.until.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
+        self.stream.set_read_timeout(Some(left))?;
+        (&mut &*self.stream).read(buf)
+    }
+}
+
 fn handle(mut stream: TcpStream, token: &str, deliver: &Deliver) {
-    let _ = stream.set_read_timeout(Some(IO_TIMEOUT));
-    let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
-    let reply = match read_request(&stream) {
+    let accepted = Instant::now();
+    let _ = stream.set_write_timeout(Some(WRITE_TIMEOUT));
+    let (reply, client_closed) = match read_request(&stream, accepted + REQUEST_DEADLINE) {
         Ok(request) => route(&request, token, deliver),
-        Err(message) => Reply::error(400, &message),
+        Err(message) => (Reply::error(400, &message), None),
     };
     let body = reply.body.to_string();
     let _ = write!(
@@ -102,6 +165,17 @@ fn handle(mut stream: TcpStream, token: &str, deliver: &Deliver) {
         reason(reply.status),
         body.len()
     );
+    let _ = stream.shutdown(Shutdown::Write);
+    let _ = io::copy(
+        &mut Deadline {
+            stream: &stream,
+            until: Instant::now() + DELIVERY_WAIT,
+        },
+        &mut io::sink(),
+    );
+    if let Some(client_closed) = client_closed {
+        let _ = client_closed.send(());
+    }
 }
 
 struct Request {
@@ -119,14 +193,25 @@ impl Request {
     }
 }
 
-fn read_request(stream: &TcpStream) -> Result<Request, String> {
-    let mut reader = BufReader::new(stream.take((MAX_HEAD + MAX_BODY) as u64));
+fn read_error(error: &io::Error) -> String {
+    match error.kind() {
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => format!(
+            "the request did not arrive within {} ms",
+            REQUEST_DEADLINE.as_millis()
+        ),
+        _ => error.to_string(),
+    }
+}
+
+fn read_request(stream: &TcpStream, until: Instant) -> Result<Request, String> {
+    let deadline = Deadline { stream, until };
+    let mut reader = BufReader::new(deadline.take((MAX_HEAD + MAX_BODY) as u64));
     let mut head = Vec::new();
     loop {
         let before = head.len();
         reader
             .read_until(b'\n', &mut head)
-            .map_err(|error| error.to_string())?;
+            .map_err(|error| read_error(&error))?;
         if head.len() == before {
             return Err("the request ended before its headers".into());
         }
@@ -168,13 +253,33 @@ fn read_request(stream: &TcpStream) -> Result<Request, String> {
     let mut body = vec![0; length];
     reader
         .read_exact(&mut body)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| read_error(&error))?;
     Ok(request)
 }
 
-fn route(request: &Request, token: &str, deliver: &Deliver) -> Reply {
+fn route(request: &Request, token: &str, deliver: &Deliver) -> (Reply, Option<mpsc::Sender<()>>) {
+    let command = match command_of(request, token) {
+        Ok(command) => command,
+        Err(refused) => return (refused, None),
+    };
+    let (reply, replied) = mpsc::channel();
+    let (closed, client_closed) = mpsc::channel();
+    deliver(
+        command,
+        Responder {
+            reply,
+            client_closed,
+        },
+    );
+    let reply = replied
+        .recv_timeout(REPLY_TIMEOUT)
+        .unwrap_or_else(|_| Reply::error(503, "the supervisor did not answer in time"));
+    (reply, Some(closed))
+}
+
+fn command_of(request: &Request, token: &str) -> Result<Command, Reply> {
     if request.header("origin").is_some() {
-        return Reply::error(403, "browser requests are refused");
+        return Err(Reply::error(403, "browser requests are refused"));
     }
     let presented = request
         .header("authorization")
@@ -182,17 +287,16 @@ fn route(request: &Request, token: &str, deliver: &Deliver) -> Reply {
     if !presented
         .is_some_and(|presented| same_secret(presented.trim().as_bytes(), token.as_bytes()))
     {
-        return Reply::error(401, "present the token from the supervisor's control.json");
+        return Err(Reply::error(
+            401,
+            "present the token from the supervisor's control.json",
+        ));
     }
-    let command = match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/status") => Command::Status,
-        ("POST", "/restart") => Command::Restart,
-        _ => return Reply::error(404, "routes: GET /status, POST /restart"),
-    };
-    let (tx, rx) = mpsc::channel();
-    deliver(command, tx);
-    rx.recv_timeout(REPLY_TIMEOUT)
-        .unwrap_or_else(|_| Reply::error(503, "the supervisor did not answer in time"))
+    match (request.method.as_str(), request.path.as_str()) {
+        ("GET", "/status") => Ok(Command::Status),
+        ("POST", "/restart") => Ok(Command::Restart),
+        _ => Err(Reply::error(404, "routes: GET /status, POST /restart")),
+    }
 }
 
 fn same_secret(a: &[u8], b: &[u8]) -> bool {

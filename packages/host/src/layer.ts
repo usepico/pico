@@ -22,6 +22,7 @@ import { uniqueIds, uniqueNames } from "./plugin-conflict.ts";
 import { pluginsIn } from "./plugin-dirs.ts";
 import { Plugins } from "./plugins-api.ts";
 import { pluginsPlugin } from "./plugins-plugin.ts";
+import { shareModules } from "./shared-modules.ts";
 
 const isNotFound = (error: PlatformError.PlatformError) => error.reason._tag === "NotFound";
 
@@ -50,6 +51,7 @@ export const layer = (options: {
       const path = yield* Path.Path;
       const home = homeAt(path, options.home);
       const toml = yield* picoToml(home.picoToml);
+      yield* shareModules;
       const found = [
         ...(yield* builtinsIn(options.builtins)),
         ...(yield* pluginsIn(home.plugins).pipe(

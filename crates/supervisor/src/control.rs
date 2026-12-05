@@ -71,7 +71,7 @@ const MAX_CONNECTIONS: usize = 8;
 const REQUEST_DEADLINE: Duration = Duration::from_secs(2);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
-pub const DELIVERY_WAIT: Duration = Duration::from_secs(1);
+pub const HANDOFF_WAIT: Duration = Duration::from_secs(1);
 const MAX_HEAD: usize = 16 * 1024;
 const MAX_BODY: usize = 64 * 1024;
 
@@ -176,7 +176,7 @@ fn handle(mut stream: TcpStream, token: &str, deliver: &Deliver) {
     let _ = io::copy(
         &mut Deadline {
             stream: &stream,
-            until: Instant::now() + DELIVERY_WAIT,
+            until: Instant::now() + HANDOFF_WAIT,
         },
         &mut io::sink(),
     );

@@ -355,7 +355,7 @@ impl Supervisor {
                 self.phase = Phase::Stopping {
                     daemon,
                     stop: Stop::AwaitingHandoff {
-                        until: Instant::now() + control::DELIVERY_WAIT,
+                        until: Instant::now() + control::HANDOFF_WAIT,
                         reply: responder.send_watched(reply),
                     },
                 };

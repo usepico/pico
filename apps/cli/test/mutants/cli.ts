@@ -231,7 +231,7 @@ export default [
   {
     id: "input that is not JSON is a defect",
     file: "apps/cli/src/call-command.ts",
-    find: "    Effect.mapError(\n      (error) => new UsageError({ message: `the input is not JSON: ${error.message}` }),\n    ),\n",
+    find: "    Effect.mapError(\n      (error) => new UsageError({ message: `${source} is not JSON: ${error.message}` }),\n    ),\n",
     replace: "    Effect.orDie,\n",
     catcher: { test: calls, title: usage },
   },

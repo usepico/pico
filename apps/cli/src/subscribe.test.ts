@@ -54,6 +54,21 @@ describe("pico-agent subscribe", () => {
     60_000,
   );
 
+  it.live("reads the input as JSON from stdin when it is -", () =>
+    Effect.gen(function* () {
+      const home = yield* homeWith();
+      yield* daemonOn(home);
+      expect(
+        yield* ran(
+          home.root,
+          ["subscribe", "smoke_ticks", "-", "--home", home.home],
+          {},
+          new TextEncoder().encode('{ "label": "stdin", "count": 3 }\n'),
+        ),
+      ).toStrictEqual({ code: 0, stdout: "0\n1\n2\n", stderr: "" });
+    }),
+  );
+
   it.live(
     "on Ctrl-C ends the subscription, so the daemon runs the handler's finalizer, and exits 130",
     () =>

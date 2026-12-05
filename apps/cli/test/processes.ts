@@ -51,15 +51,20 @@ export type Signal = "SIGTERM" | "SIGINT" | "SIGSTOP" | "SIGCONT" | "SIGKILL";
 const signalGroup = (leader: number, signal: Signal) =>
   Effect.ignore(Effect.try(() => process.kill(-leader, signal)));
 
+// "pipe" gives the child a stdin that stays open and never gets a byte.
+export type Stdin = "ignore" | "pipe" | Uint8Array;
+
 export const spawned = (
   command: ReadonlyArray<string>,
   root: string,
   env: Readonly<Record<string, string>> = {},
+  stdin: Stdin = "ignore",
 ) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const child = Bun.spawn([...command], {
         cwd: root,
+        stdin,
         stdout: "pipe",
         stderr: "pipe",
         env: { ...inherited(root), ...env },
@@ -123,16 +128,18 @@ export const agent = (
   root: string,
   args: ReadonlyArray<string>,
   env: Readonly<Record<string, string>> = {},
-) => spawned([process.execPath, "--no-install", cliMain, ...args], root, env);
+  stdin: Stdin = "ignore",
+) => spawned([process.execPath, "--no-install", cliMain, ...args], root, env, stdin);
 
 export const ran = (
   root: string,
   args: ReadonlyArray<string>,
   env: Readonly<Record<string, string>> = {},
+  stdin: Stdin = "ignore",
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const cli = yield* agent(root, args, env);
+      const cli = yield* agent(root, args, env, stdin);
       const code = yield* cli.exited;
       return { code, stdout: cli.stdout(), stderr: cli.stderr() };
     }),

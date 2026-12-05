@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import {
+  agent,
   cliMain,
   daemonOn,
   homeWith,
@@ -9,6 +10,7 @@ import {
   ran,
   ranWithUnwritableStdout,
   spawned,
+  type Stdin,
 } from "../test/processes.ts";
 
 const session = "01J0SMKTEST000000000000000";
@@ -102,12 +104,39 @@ describe("pico-agent call", () => {
   );
 
   it.live(
-    "exits 2 on a usage error before it reads daemon.json: an unknown flag or command, a missing argument, input that is not JSON, a bad --session or --timeout",
+    "reads the input as JSON from stdin when it is -, so a 1 MB input reaches the action whole, and never reads stdin without -, so an open stdin does not delay a call",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        yield* daemonOn(home);
+        const value = "naïve café ".repeat(100_000);
+        const input = new TextEncoder().encode(`{ "value": "${value}" }\n`);
+        expect(input.length).toBeGreaterThan(1_000_000);
+        expect(
+          yield* ran(home.root, ["call", "smoke_echo", "-", "--home", home.home], {}, input),
+        ).toStrictEqual({ code: 0, stdout: `"${value}"\n`, stderr: "" });
+
+        const idle = yield* agent(
+          home.root,
+          ["call", "plugins_list", "--home", home.home],
+          {},
+          "pipe",
+        );
+        expect(yield* Effect.timeout(idle.exited, "10 seconds")).toBe(0);
+        expect(parsedJson(idle.stdout())).toMatchObject({ restartPending: false });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 2 on a usage error before it reads daemon.json: an unknown flag or command, a missing argument, input that is not JSON, a bad --session or --timeout, and with - a stdin that is empty, not UTF-8 or not JSON",
     () =>
       Effect.gen(function* () {
         const { root, home } = yield* homeWith([]);
-        const usage = (args: ReadonlyArray<string>) => ran(root, [...args, "--home", home]);
-        const cases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
+        const usage = (args: ReadonlyArray<string>, stdin: Stdin) =>
+          ran(root, [...args, "--home", home], {}, stdin);
+        const text = (value: string) => new TextEncoder().encode(value);
+        const cases: ReadonlyArray<readonly [ReadonlyArray<string>, string, Stdin?]> = [
           [["call", "plugins_list", "--sesion", session], "Unrecognized flag: --sesion"],
           [["call", "plugins_list", "{notes"], "the input is not JSON"],
           [["call", "plugins_list", "--session", "notes"], "Invalid value for flag --session"],
@@ -119,9 +148,31 @@ describe("pico-agent call", () => {
           [["plugins", "enable"], "Missing required argument: plugin"],
           [["--version"], "Unrecognized flag: --version"],
           [["--completions", "bash"], "Unrecognized flag: --completions"],
+          [
+            ["call", "plugins_list", "-"],
+            "pico-agent: stdin is empty; - reads the input as JSON from stdin\n",
+          ],
+          [
+            ["call", "plugins_list", "-"],
+            "pico-agent: stdin is empty; - reads the input as JSON from stdin\n",
+            text(" \n\t"),
+          ],
+          [
+            ["call", "plugins_list", "-"],
+            "pico-agent: stdin is not JSON: Expected a valid JSON string\n",
+            text("{notes"),
+          ],
+          [
+            ["call", "plugins_list", "-"],
+            "pico-agent: stdin is not UTF-8\n",
+            Uint8Array.of(0x22, 0xff, 0x22),
+          ],
+          [["subscribe", "plugins_watch", "-"], "pico-agent: stdin is not JSON", text("[1,")],
+          [["call", "plugins_list", "-", "{}"], 'Unexpected positional argument: "{}"', text("{}")],
+          [["plugins", "status", "-"], 'Unexpected positional argument: "-"', text("{}")],
         ];
-        for (const [args, message] of cases) {
-          const answer = yield* usage(args);
+        for (const [args, message, stdin = "ignore"] of cases) {
+          const answer = yield* usage(args, stdin);
           expect({ args, code: answer.code, stdout: answer.stdout }).toStrictEqual({
             args,
             code: 2,

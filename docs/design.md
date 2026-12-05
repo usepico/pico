@@ -1205,20 +1205,22 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 - **命令**：
 
   ```text
-  pico-agent call <action> [input-json] [--session <id>] [--timeout <ms>]
-  pico-agent subscribe <action> [input-json] [--session <id>]
+  pico-agent call <action> [input-json | -] [--session <id>] [--timeout <ms>]
+  pico-agent subscribe <action> [input-json | -] [--session <id>]
   pico-agent plugins status [--json]
   pico-agent plugins enable <plugin> [--json]
   pico-agent plugins disable <plugin> [--json]
   pico-agent daemon info [--json]
   ```
 
-  - `call` 发 `Call`，`subscribe` 发 `Subscribe`（第 16 节）。input 是一个 JSON 参数，不给就是 `{}`；还不从 stdin 读。`--timeout` 是 payload 的 `timeout`，优先于 action 自己的超时；不给就用 action 自己的。
+  - `call` 发 `Call`，`subscribe` 发 `Subscribe`（第 16 节）。input 是一个 JSON 参数，不给就是 `{}`。`--timeout` 是 payload 的 `timeout`，优先于 action 自己的超时；不给就用 action 自己的。
+  - **从 stdin 读 input**：input 参数写成 `-` 时，cli 在连接之前读完整个 stdin（[apps/cli/src/stdin.ts](../apps/cli/src/stdin.ts) 的 `stdinText`），按 UTF-8 解码，当作那一个 JSON 值，比如 `pico-agent call foo - <<'EOF'`，下一行起是 JSON，最后一行是 `EOF`。不写 `-` 时 cli 从不读 stdin，所以 stdin 是终端或者一个一直没人写的管道时，cli 也不等。stdin 是终端时写了 `-`，cli 等到 Ctrl-D。要显式写 `-` 是因为：Linux（WSL 也一样）不收 131,072 字节以上的单个参数（`MAX_ARG_STRLEN`），macOS 收得下 1 MB；heredoc 也让模型不用处理 shell 的引号。kubectl 的 `-f -`、gh 的 `--input -`、curl 的 `-d @-` 也都要显式写出 stdin。
+  - **一个请求最多 16 MiB**：daemon 的 websocket 用 Bun 默认的 `maxPayloadLength`，16 MiB（16,777,216 字节），daemon 没改它。`Call` 的请求要装下写成紧凑 JSON 的 input 和大约 200 字节的其他字段，所以 input 超过大约 16 MiB 时，daemon 收到这条消息就断开连接（关闭码 1009，`Received too big message`），cli 以 69 结束，消息是 `lost the connection to the daemon (SocketCloseError: 1009: Received too big message); the call may or may not have taken effect`。这时 daemon 没有解码这个请求，调用其实没有生效（实测，20 MB 的 input）。
   - `plugins` 调用 `plugins_list`、`plugins_enable { plugin }` 和 `plugins_disable { plugin }`（第 15 节）。
   - `daemon info` 读 `daemon.json` 并跑 `Initialize`。连不上时和别的命令一样，以 69 结束并说出原因。
   - cli 是客户端，`expose: "never"` 的 action 也能调用（第 11 节）。模型在 bash 里跑 `pico-agent` 也一样，cli 不是安全边界。
 
-- **用法错误先查**：未知的命令或选项、缺参数、不是 JSON 的 input、不是 `SessionId` 的 `--session`、不是正整数的 `--timeout`，都在连接之前报错。`--session` 和 `--timeout` 用 `Call` 的 payload schema 检查（[apps/cli/src/call-command.ts](../apps/cli/src/call-command.ts)），因为 daemon 把解码不了的 payload 变成缺陷（第 16 节），带不回好懂的消息。
+- **用法错误先查**：未知的命令或选项、缺参数、不是 JSON 的 input、不是 `SessionId` 的 `--session`、不是正整数的 `--timeout`，都在连接之前报错。input 写成 `-` 时，stdin 是空的或者只有空白（包括 `< /dev/null` 和关掉的 stdin）、不是 UTF-8（不替换坏字节）、不是 JSON，也在连接之前以 2 结束，消息说的是 stdin：`stdin is empty; - reads the input as JSON from stdin`、`stdin is not UTF-8`、`stdin is not JSON: <原因>`，读 stdin 出错是 `cannot read stdin: <错误>`。`-` 和 JSON 参数一起给，或者给不收 input 的命令（比如 `plugins status -`），是多出来的参数，同样以 2 结束。`--session` 和 `--timeout` 用 `Call` 的 payload schema 检查（[apps/cli/src/call-command.ts](../apps/cli/src/call-command.ts)），因为 daemon 把解码不了的 payload 变成缺陷（第 16 节），带不回好懂的消息。
 - **输出**：stdout 只放结果，错误、警告和日志都写 stderr。
   - `call`：成功时把 output 写成 2 空格缩进的 JSON 加换行，不管 stdout 是不是终端，所以模型、脚本和人拿到的是同样的字节。失败时 stderr 写 `<code>: <message>`，code 是 `Outcome` 里的小写写法。
   - `subscribe`：每一项写成一行紧凑的 JSON，到一项写一项。流以 `ActionFailed` 结束时，stderr 写 `<code>: <message>`，code 是 reason 的小写（`Invalid` 写成 `invalid`）。daemon 让流以中断结束时（第 16 节），stderr 写 `interrupted: the daemon interrupted the stream`，和 `call` 得到 `interrupted` 一样。

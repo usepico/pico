@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import { brokenAnswer, daemonDouble, garbledDouble } from "../test/daemon-double.ts";
+import { brokenAnswer, daemonDouble, garbledDouble, proxyDouble } from "../test/daemon-double.ts";
 import {
   daemonFileOf,
   daemonOn,
@@ -64,6 +64,33 @@ describe("pico-agent without a daemon that answers as it should", () => {
         expect(yield* listed).toStrictEqual(refusedBy(held));
       }),
     60_000,
+  );
+
+  it.live(
+    "goes straight to daemon.json's port, never through the proxy that HTTP_PROXY, http_proxy, ALL_PROXY or all_proxy names",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const port = yield* Effect.scoped(
+          Effect.map(daemonDouble(home.home), (daemon) => daemon.port),
+        );
+        const proxy = yield* proxyDouble;
+        expect(
+          yield* ran(home.root, ["call", "plugins_list", "--home", home.home], {
+            HTTP_PROXY: proxy.url,
+            http_proxy: proxy.url,
+            ALL_PROXY: proxy.url,
+            all_proxy: proxy.url,
+            NO_PROXY: "",
+            no_proxy: "",
+          }),
+        ).toStrictEqual(
+          notRunning(
+            `nothing listens on port ${port}, so the daemon is not running and its daemon.json is left from a daemon that died`,
+          ),
+        );
+        expect(yield* proxy.connections).toBe(0);
+      }),
   );
 
   it.live(

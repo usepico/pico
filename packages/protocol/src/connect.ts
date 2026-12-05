@@ -50,6 +50,9 @@ const noAnswer = (daemon: Daemon): NotRunningReason => ({
 
 const isRefused = Schema.is(Schema.Struct({ code: Schema.Literal("ECONNREFUSED") }));
 
+// Bun's fetch goes through the proxy that HTTP_PROXY or ALL_PROXY names unless proxy is false.
+const probeInit: BunFetchRequestInit = { redirect: "manual", proxy: false };
+
 // A websocket that fails to open reports no status, so one plain request to the same URL with the
 // same token tells a free port from a process that refuses the token.
 const unopened = (daemon: Daemon): Effect.Effect<NotRunningReason> =>
@@ -82,7 +85,7 @@ const unopened = (daemon: Daemon): Effect.Effect<NotRunningReason> =>
       duration: answerWithin,
       orElse: () => Effect.succeed(noAnswer(daemon)),
     }),
-    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),
+    Effect.provideService(FetchHttpClient.RequestInit, probeInit),
     Effect.provide(FetchHttpClient.layer),
   );
 

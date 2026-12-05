@@ -16,6 +16,7 @@ const unanswered =
 const released = "reads only the status of the plain request's answer and closes the request";
 const closed =
   "fails with NotRunning naming only the close code, not the reason the other side gave";
+const proxied = "goes straight to daemon.json's port, never through the proxy";
 
 export default [
   {
@@ -230,8 +231,8 @@ export default [
   {
     id: "the probe follows a redirect",
     file: "packages/protocol/src/connect.ts",
-    find: '    Effect.provideService(FetchHttpClient.RequestInit, { redirect: "manual" }),\n',
-    replace: "",
+    find: '{ redirect: "manual", proxy: false }',
+    replace: "{ proxy: false }",
     catcher: { test: connectTest, title: redirected },
   },
   {
@@ -262,5 +263,12 @@ export default [
     find: "HttpClient.withScope(client).get(",
     replace: "client.get(",
     catcher: { test: connectTest, title: released },
+  },
+  {
+    id: "the probe goes through the proxy the environment names",
+    file: "packages/protocol/src/connect.ts",
+    find: '{ redirect: "manual", proxy: false }',
+    replace: '{ redirect: "manual" }',
+    catcher: { test: causes, title: proxied },
   },
 ];

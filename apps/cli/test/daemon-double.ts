@@ -93,3 +93,31 @@ export const garbledDouble = (home: string) =>
       ),
     );
   });
+
+// A proxy that counts the connections it takes and answers whatever it gets with 401.
+export const proxyDouble = Effect.gen(function* () {
+  let connections = 0;
+  const listener = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.listen({
+        hostname: "127.0.0.1",
+        port: 0,
+        socket: {
+          open: () => {
+            connections += 1;
+          },
+          data: (socket) => {
+            socket.end(
+              "HTTP/1.1 401 Unauthorized\r\ncontent-length: 0\r\nconnection: close\r\n\r\n",
+            );
+          },
+        },
+      }),
+    ),
+    (listener) => Effect.sync(() => listener.stop(true)),
+  );
+  return {
+    url: `http://127.0.0.1:${listener.port}`,
+    connections: Effect.sync(() => connections),
+  };
+});

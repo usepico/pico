@@ -8,6 +8,7 @@ const watched = "pushes the plugins_list output through plugins_watch";
 const locked = "refuses to start on a home another daemon holds";
 const setupFirst = "opens no listener until every plugin's setup has returned";
 const sigterm = "stops reading requests and closes every connection";
+const dying = "exits 1 and prints the cause when a plugin dies while the host closes";
 const frozen = "drops a frozen client within the idle timeout";
 const configExit = "is 78 when the user's files must change";
 const otherExit = "is 1 for every other failure";
@@ -115,6 +116,27 @@ export default [
     replace:
       "Exit.isSuccess(exit) ? 0 : Cause.hasInterruptsOnly(exit.cause) ? 130 : exitCodeOf(exit.cause)",
     catcher: { test: daemon, title: boots },
+  },
+  {
+    id: "a plugin that dies while the host closes leaves a clean exit",
+    file: "apps/daemon/src/exit-code.ts",
+    find: "Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause) ? 0 : exitCodeOf(exit.cause)",
+    replace: "Exit.isSuccess(exit) || Cause.hasInterrupts(exit.cause) ? 0 : exitCodeOf(exit.cause)",
+    catcher: { test: shutdown, title: dying },
+  },
+  {
+    id: "a failure while the daemon shuts down goes unreported, because the interrupted fiber skips the report",
+    file: "apps/daemon/src/daemon.ts",
+    find: "      Effect.onError(reported),\n",
+    replace: "      Effect.tapCause(reported),\n",
+    catcher: { test: shutdown, title: dying },
+  },
+  {
+    id: "a clean SIGTERM prints its interrupt",
+    file: "apps/daemon/src/exit-code.ts",
+    find: "  if (Cause.hasInterruptsOnly(cause)) return Effect.void;\n",
+    replace: "",
+    catcher: { test: shutdown, title: sigterm },
   },
   {
     id: "a config error exits 1",

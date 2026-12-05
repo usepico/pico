@@ -1267,7 +1267,7 @@ flowchart TD
   - **token**：每次启动生成一个新的随机 token，32 个字节，来自密码学安全的随机源，写成 base64url。客户端每个连接都要带上它（第 16 节）。
   - **`daemon.json`**：开始监听以后，daemon 把 `{ pid, port, token, protocolVersion }` 写进 `<home>/state/daemon.json`，权限 0600。写法和 `pico.toml` 一样：在旁边独占创建一个临时文件，再改名过去，所以读的人不会读到写了一半的文件，这个路径上的符号链接也不会被写穿。正常关机时，listener 关掉以后删掉它，但只删还写着自己 token 的那份。崩溃留下的文件是过期的，下次启动会覆盖它。客户端连不上，或者 token 被拒绝，就当 daemon 没在跑。`@pico/protocol` 导出这个文件的 schema、读它的函数和连接函数（第 16 节）。
   - **就绪行**：`daemon.json` 写好以后，daemon 在 stdout 打印一行 `pico-daemon ready ws://127.0.0.1:<port>/rpc`，不带 token。这和旧版 daemon 的就绪行相同，旧版 supervisor 按前缀 `pico-daemon ready` 匹配。日志都写到 stderr。
-  - **退出码**：SIGTERM 或 SIGINT 关机后是 0；`pico.toml` 解析不了（`BadConfig`）和 plugin 冲突（`PluginConflict`）是 78（sysexits 的 `EX_CONFIG`），这两种要用户改文件，supervisor 不重试；其他启动失败（比如 `DatabaseTooNew`、`HostPluginOff`、home 建不出来、home 锁被拿着、参数不对）是 1。启动失败时 stderr 写出原因，不打印就绪行，也不写 `daemon.json`。75 留给 supervisor 的重启请求。
+  - **退出码**：SIGTERM 或 SIGINT 关机后是 0；关机时有 plugin 死掉（比如它的 finalizer 出了缺陷），退出码是 1，stderr 写出 `pico-daemon: <原因>`；只有中断的关机 stderr 没有这一行。`pico.toml` 解析不了（`BadConfig`）和 plugin 冲突（`PluginConflict`）是 78（sysexits 的 `EX_CONFIG`），这两种要用户改文件，supervisor 不重试；其他启动失败（比如 `DatabaseTooNew`、`HostPluginOff`、home 建不出来、home 锁被拿着、参数不对）是 1。启动失败时 stderr 写出原因，不打印就绪行，也不写 `daemon.json`。75 留给 supervisor 的重启请求。
 
 ### 重启
 

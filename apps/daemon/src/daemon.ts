@@ -45,7 +45,7 @@ const daemon = (idleSeconds: number) =>
 export const runDaemon = (options: { readonly idleSeconds: number }) =>
   BunRuntime.runMain(
     daemon(options.idleSeconds).pipe(
-      Effect.tapCause(reported),
+      Effect.onError(reported),
       Effect.provide(platform),
       Effect.provideService(Logger.LogToStderr, true),
     ),

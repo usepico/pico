@@ -146,6 +146,15 @@ import { Plugin } from "@pico/plugin-api";
 export default Plugin.define(Plugin.api("acme/config", {}), { setup: () => Effect.void });
 `;
 
+const dying = `
+import * as Effect from "effect/Effect";
+import { Plugin } from "@pico/plugin-api";
+
+export default Plugin.define(Plugin.api("test/dying", {}), {
+  setup: () => Effect.addFinalizer(() => Effect.die(new Error("test/dying broke while closing"))),
+});
+`;
+
 const ownEffect = `
 import * as Effect from "effect/Effect";
 import { copy } from "effect/internal/own";
@@ -181,6 +190,7 @@ const plugins = {
   inner: { "src/index.ts": inner },
   sleepy: { "src/index.ts": sleepy },
   config: { "src/index.ts": config },
+  dying: { "src/index.ts": dying },
   "own-effect": { "src/index.ts": ownEffect, ...copyOf("effect") },
   "own-api": { "src/index.ts": ownApi, ...copyOf("@pico/plugin-api") },
 };

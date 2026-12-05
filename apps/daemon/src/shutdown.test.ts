@@ -72,6 +72,22 @@ describe("pico-daemon on SIGTERM", () => {
         ].map((line) => log.indexOf(line));
         expect(order).toStrictEqual(order.toSorted((a, b) => a - b));
         expect(order[0]).toBeGreaterThan(-1);
+        expect(log).not.toContain("pico-daemon:");
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 1 and prints the cause when a plugin dies while the host closes",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["dying"]);
+        const daemon = yield* spawned("shortIdle", ["--home", home]);
+        yield* daemon.ready;
+        daemon.kill("SIGTERM");
+        expect(yield* daemon.exited).toBe(1);
+        expect(daemon.stderr()).toMatch(/^pico-daemon: .*test\/dying broke while closing$/mu);
+        expect(yield* exists(`${home}/state/daemon.json`)).toBe(false);
       }),
     60_000,
   );

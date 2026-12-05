@@ -67,8 +67,8 @@ const sharedPackage = (name: string, from: string) =>
 const alternatives = (texts: ReadonlyArray<string>) =>
   texts.map((text) => RegExp.escape(text)).join("|");
 
-// Bun's runtime onResolve does not fire for bare specifiers, so a plugin's own copy is caught when
-// one of its files loads.
+// Bun's runtime onResolve skips bare specifiers and onLoad cannot defer to the default loader, so
+// the guard matches real paths and misses a copy symlinked from outside any node_modules.
 const otherCopies = (ownDirs: ReadonlyArray<string>) =>
   new RegExp(
     `^(?!${alternatives(ownDirs.map((dir) => `${dir}/`))}).*/node_modules/(${alternatives(sharedPackages)})/`,

@@ -1,0 +1,33 @@
+import * as Command from "effect/cli/Command";
+import * as Effect from "effect/Effect";
+import * as Stream from "effect/Stream";
+import { actionArgument, given, inputArgument, parsedInput, sessionFlag } from "./call-command.ts";
+import { daemonClient, lostConnection } from "./daemon-connection.ts";
+import { Refused } from "./exit-code.ts";
+import { compactJson } from "./json-text.ts";
+import { printLines } from "./stdout.ts";
+
+export const subscribeCommand = Command.make(
+  "subscribe",
+  { action: actionArgument, input: inputArgument, session: sessionFlag },
+  Effect.fnUntraced(function* ({ action, input, session }) {
+    const payload = { action, input: yield* parsedInput(input), ...given("session", session) };
+    const client = yield* daemonClient;
+    yield* printLines(
+      client.Subscribe(payload).pipe(
+        Stream.mapEffect(compactJson),
+        Stream.catchTags({
+          ActionFailed: (failed) =>
+            Stream.fail(
+              new Refused({ code: failed.reason._tag.toLowerCase(), message: failed.message }),
+            ),
+          RpcClientError: (error) => Stream.fromEffect(lostConnection("")(error)),
+        }),
+      ),
+    );
+  }, Effect.scoped),
+).pipe(
+  Command.withDescription(
+    "Subscribe to a stream query and print each item as one line of JSON until the stream ends.",
+  ),
+);

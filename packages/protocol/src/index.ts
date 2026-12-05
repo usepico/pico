@@ -1,3 +1,4 @@
+export { Call } from "./call.ts";
 export { connect, daemonUrl } from "./connect.ts";
 export { DaemonFile, daemonFileIn, readDaemonFile } from "./daemon-file.ts";
 export { resolveHome } from "./home.ts";

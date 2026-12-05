@@ -1,0 +1,148 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as BunPath from "@effect/platform-bun/BunPath";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import { readDaemonFile } from "@pico/protocol";
+import { writePlugins } from "./plugins.ts";
+
+const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
+
+export const cliMain = `${import.meta.dirname}/../src/main.ts`;
+const daemonMain = `${import.meta.dirname}/../../daemon/src/main.ts`;
+
+const collected = (stream: ReadableStream<Uint8Array>) => {
+  let text = "";
+  const decoder = new TextDecoder();
+  const done = (async () => {
+    for await (const chunk of stream) text += decoder.decode(chunk, { stream: true });
+  })();
+  return { text: () => text, done };
+};
+
+export const until = (
+  check: Effect.Effect<boolean, unknown, never>,
+  what: string,
+  within: Duration.Input = "20 seconds",
+) =>
+  Effect.gen(function* () {
+    const deadline =
+      (yield* Clock.currentTimeMillis) + Duration.toMillis(Duration.fromInputUnsafe(within));
+    while (!(yield* check)) {
+      if ((yield* Clock.currentTimeMillis) > deadline)
+        return yield* Effect.die(new Error(`timed out waiting for ${what}`));
+      yield* Effect.sleep("20 millis");
+    }
+  });
+
+// HOME points at a temporary directory, so no process a test starts sees the user's own ~/.pico-next.
+const inherited = (root: string) => {
+  const { PICO_HOME: _ignored, ...rest } = Bun.env;
+  return { ...rest, HOME: root };
+};
+
+export type Signal = "SIGTERM" | "SIGINT" | "SIGSTOP" | "SIGCONT" | "SIGKILL";
+
+export const spawned = (
+  command: ReadonlyArray<string>,
+  root: string,
+  env: Readonly<Record<string, string>> = {},
+) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const child = Bun.spawn([...command], {
+        cwd: root,
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...inherited(root), ...env },
+      });
+      return { child, stdout: collected(child.stdout), stderr: collected(child.stderr) };
+    }),
+    ({ child }) =>
+      Effect.promise(() => {
+        child.kill("SIGCONT");
+        child.kill("SIGKILL");
+        return child.exited;
+      }),
+  ).pipe(
+    Effect.map(({ child, stdout, stderr }) => ({
+      pid: child.pid,
+      stdout: stdout.text,
+      stderr: stderr.text,
+      exited: Effect.promise(async () => {
+        const code = await child.exited;
+        await Promise.all([stdout.done, stderr.done]);
+        return code;
+      }),
+      running: Effect.sync(() => child.exitCode === null && child.signalCode === null),
+      signal: (signal: Signal) => Effect.sync(() => child.kill(signal)),
+      printed: (text: string) =>
+        until(
+          Effect.sync(() => stdout.text().includes(text)),
+          `${text} on stdout; stderr: ${stderr.text()}`,
+        ),
+    })),
+  );
+
+export const homeWith = (plugins: ReadonlyArray<"smoke"> = ["smoke"]) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: "pico-agent-" });
+    const home = `${root}/home`;
+    yield* Effect.promise(() => writePlugins(home, plugins));
+    return { root, home };
+  }).pipe(Effect.provide(platform));
+
+export const daemonOn = (home: { readonly root: string; readonly home: string }) =>
+  Effect.gen(function* () {
+    const daemon = yield* spawned(
+      [process.execPath, "--no-install", daemonMain, "--home", home.home],
+      home.root,
+    );
+    yield* until(
+      Effect.map(
+        daemon.running,
+        (running) => !running || daemon.stdout().startsWith("pico-daemon ready"),
+      ),
+      "the daemon's ready line",
+    );
+    if (!daemon.stdout().startsWith("pico-daemon ready"))
+      return yield* Effect.die(new Error(`the daemon did not start: ${daemon.stderr()}`));
+    return daemon;
+  });
+
+export const agent = (
+  root: string,
+  args: ReadonlyArray<string>,
+  env: Readonly<Record<string, string>> = {},
+) => spawned([process.execPath, "--no-install", cliMain, ...args], root, env);
+
+export const ran = (
+  root: string,
+  args: ReadonlyArray<string>,
+  env: Readonly<Record<string, string>> = {},
+) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const cli = yield* agent(root, args, env);
+      const code = yield* cli.exited;
+      return { code, stdout: cli.stdout(), stderr: cli.stderr() };
+    }),
+  );
+
+export const parsedJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
+
+export const daemonFileOf = (home: string) => readDaemonFile(home).pipe(Effect.provide(platform));
+
+export const exists = (path: string) => Effect.promise(() => Bun.file(path).exists());
+
+export const markerIn = (home: string, name: string) => `${home}/data/smoke/${name}`;
+
+export const exitedWithin = (process: { readonly exited: Effect.Effect<number> }, since: number) =>
+  Effect.gen(function* () {
+    const code = yield* process.exited;
+    return { code, millis: (yield* Clock.currentTimeMillis) - since };
+  });

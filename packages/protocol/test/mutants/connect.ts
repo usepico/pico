@@ -64,4 +64,15 @@ export default [
     replace: '  "Unreachable",\n',
     catcher: { test: fileTest, title: reads },
   },
+  {
+    id: "connect waits for a frozen daemon's close frame",
+    file: "packages/protocol/src/connect.ts",
+    find: "(socket) => Effect.sync(() => socket.terminate()),",
+    replace: "(socket) => Effect.sync(() => socket.close(1000)),",
+    catcher: {
+      test: "apps/cli/src/daemon-loss.test.ts",
+      title:
+        "exits 0 as soon as its output is printed, also when the daemon froze after it answered",
+    },
+  },
 ];

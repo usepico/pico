@@ -1,0 +1,13 @@
+{
+  "name": "@pico/cli",
+  "private": true,
+  "bin": {
+    "pico-agent": "./src/main.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@pico/protocol": "workspace:*",
+    "effect": "catalog:"
+  }
+}

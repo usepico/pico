@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions, InputId, PluginId, SessionId, Sessions } from "@pico/plugin-api";
 import * as Host from "@pico/host";
-import { bootFailure, booted, fieldsOf, homeWith, roots, statusOf } from "../test/boot.ts";
+import { bootFailure, booted, definitions, fieldsOf, homeWith, statusOf } from "../test/boot.ts";
 import { dirAt, writeAt } from "../test/files.ts";
 import { hookLogAt } from "../test/hook-log.ts";
 import { hosted, probe } from "../test/hosted.ts";
@@ -51,9 +51,10 @@ describe("the plugins the host defines", () => {
           settings: {},
           restartPending: false,
         });
-        expect(host.report.plugins.slice(0, 3).map(({ _tag }) => _tag)).toStrictEqual([
+        expect(host.report.plugins.map(({ _tag }) => _tag)).toStrictEqual([
           "Host",
           "Host",
+          ...Array.from({ length: 5 }, () => "Builtin"),
           "Directory",
         ]);
       }),
@@ -93,7 +94,7 @@ describe("the plugins the host defines", () => {
   it.effect("list each core hook's handlers in the order they run", () =>
     Effect.gen(function* () {
       const home = yield* homeWith({ user: { probe } });
-      const host = yield* hosted(home, { builtins: roots.hooked });
+      const host = yield* hosted(home, { builtins: [definitions.after, definitions.before] });
       expect(yield* host.call(Actions.call(Host.Plugins.actions.hooks, {}))).toStrictEqual([
         { hook: "context.init", handlers: [{ plugin: "test/before" }, { plugin: "test/probe" }] },
         { hook: "context.entry", handlers: [{ plugin: "test/before" }, { plugin: "test/probe" }] },

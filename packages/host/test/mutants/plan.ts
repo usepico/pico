@@ -91,7 +91,10 @@ export default [
     file: "packages/host/src/plan.ts",
     find: "        ...(found.id === undefined ? {} : { id: found.id }),\n",
     replace: "",
-    catcher: { test: report, title: defaults },
+    catcher: {
+      test: "packages/host/src/plugin-dirs.test.ts",
+      title: "turns off a copy of a plugin whose default export core cannot use",
+    },
   },
   {
     id: "a plugin's default is ignored",

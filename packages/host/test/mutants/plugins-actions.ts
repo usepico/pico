@@ -10,7 +10,7 @@ const unloaded = "disable a plugin that did not load but gave its id";
 const alwaysOn = "stay on and take no settings";
 const hidden = "offer none of their actions to the model";
 const order = "list each core hook's handlers in the order they run";
-const named = "fails the boot naming the host and the directory";
+const named = "fails the boot naming the host and the builtin or directory";
 const failsBoot =
   "fail the boot with HostPluginOff, naming the plugin and core's reason, when core does not start one";
 const plugins = "packages/host/src/plugins-plugin.ts";
@@ -137,8 +137,8 @@ export default [
   {
     id: "the report leaves out the plugins of the host",
     file: report,
-    find: "const report = { plugins: [...hostRows, ...dirRows], warnings };",
-    replace: "const report = { plugins: dirRows, warnings };",
+    find: "const report = { plugins: [...hostRows, ...foundRows], warnings };",
+    replace: "const report = { plugins: foundRows, warnings };",
     catcher: { test: hostPlugins, title: alwaysOn },
   },
   {
@@ -151,15 +151,15 @@ export default [
   {
     id: "a plugin may take the name of a plugin of the host",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueNames([...atHost, ...directories(started)]);",
-    replace: "yield* uniqueNames(directories(started));",
+    find: "yield* uniqueNames([...atHost, ...startedAt(started)]);",
+    replace: "yield* uniqueNames(startedAt(started));",
     catcher: { test: conflict, title: named },
   },
   {
     id: "a conflict names the host by a directory it does not have",
     file: "packages/host/src/plugin-conflict.ts",
-    find: '(plugin._tag === "Host" ? "the host" : plugin.dir)',
-    replace: '(plugin._tag === "Host" ? "pico" : plugin.dir)',
+    find: '(plugin._tag === "Host" ? "the host" : placeOf(plugin))',
+    replace: '(plugin._tag === "Host" ? "pico" : placeOf(plugin))',
     catcher: { test: conflict, title: named },
   },
   {

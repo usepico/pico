@@ -2,7 +2,7 @@ const report = "packages/host/src/boot-report.test.ts";
 const dirs = "packages/host/src/plugin-dirs.test.ts";
 const defaults = "boots a home without pico.toml or state";
 const disabled = "never sets up a plugin whose table in pico.toml says enabled = false";
-const skips = "reads each directory in <home>/user/plugins after the built-in root";
+const skips = "reads each directory in <home>/user/plugins after the builtins";
 
 export default [
   {

@@ -1,7 +1,7 @@
 const report = "packages/host/src/boot-report.test.ts";
 const conflict = "packages/host/src/plugin-conflict.test.ts";
 const defaults = "boots a home without pico.toml or state";
-const sameId = "fails the boot naming every directory that defines the same plugin id";
+const sameId = "fails the boot naming every place that defines the same plugin id";
 const sameName = "fails the boot naming the plugins that would start with one name";
 
 export default [

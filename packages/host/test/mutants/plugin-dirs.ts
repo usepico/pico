@@ -3,8 +3,8 @@ const dirs = "packages/host/src/plugin-dirs.test.ts";
 const conflict = "packages/host/src/plugin-conflict.test.ts";
 const thrown = "packages/host/src/thrown.test.ts";
 const defaults = "boots a home without pico.toml or state";
-const skips = "reads each directory in <home>/user/plugins after the built-in root";
-const sameId = "fails the boot naming every directory that defines the same plugin id";
+const skips = "reads each directory in <home>/user/plugins after the builtins";
+const sameId = "fails the boot naming every place that defines the same plugin id";
 const textless = "turns off a plugin that throws a value with no text form";
 const misnamed = "turns off a plugin whose directory is not named for its id";
 const copiedUnusable = "turns off a copy of a plugin whose default export core cannot use";
@@ -89,7 +89,7 @@ export default [
   },
   {
     id: "an unusable plugin's id is not known",
-    file: "packages/host/src/plugin-dirs.ts",
+    file: "packages/host/src/found-plugin.ts",
     find: 'found._tag === "Loaded" ? found.definition.api.id : found.id',
     replace: 'found._tag === "Loaded" ? found.definition.api.id : undefined',
     catcher: { test: conflict, title: sameId },

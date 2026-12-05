@@ -7,19 +7,19 @@ import * as Schema from "effect/Schema";
 import type { PluginId } from "@pico/plugin-api";
 import type { HostOffReason } from "./boot-report.ts";
 import type { Definition } from "./definition.ts";
+import type { Found, Source } from "./found-plugin.ts";
 import { isTable } from "./pico-toml.ts";
-import type { Found } from "./plugin-dirs.ts";
 
 export type Planned =
   | {
       readonly _tag: "Start";
-      readonly dir: string;
+      readonly source: Source;
       readonly definition: Definition;
       readonly settings: unknown;
     }
   | {
       readonly _tag: "Off";
-      readonly dir: string;
+      readonly source: Source;
       readonly id?: PluginId;
       readonly reason: HostOffReason;
     };
@@ -49,9 +49,13 @@ export const decoded = (
   );
 };
 
-const settled = (dir: string, definition: Definition, table: unknown): Effect.Effect<Planned> => {
+const settled = (
+  source: Source,
+  definition: Definition,
+  table: unknown,
+): Effect.Effect<Planned> => {
   const off = (reason: HostOffReason): Effect.Effect<Planned> =>
-    Effect.succeed({ _tag: "Off", dir, id: definition.api.id, reason });
+    Effect.succeed({ _tag: "Off", source, id: definition.api.id, reason });
   const bad = (message: string) => off({ _tag: "BadSettings", message });
   if (table !== undefined && !isTable(table))
     return bad(
@@ -68,7 +72,7 @@ const settled = (dir: string, definition: Definition, table: unknown): Effect.Ef
       return yield* off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" });
     const result = yield* decoded(definition.settings, settings);
     if (Result.isFailure(result)) return yield* bad(result.failure);
-    return { _tag: "Start", dir, definition, settings: result.success };
+    return { _tag: "Start", source, definition, settings: result.success };
   });
 };
 
@@ -79,8 +83,8 @@ export const planOf = (
   found._tag !== "Loaded"
     ? Effect.succeed({
         _tag: "Off",
-        dir: found.dir,
+        source: found.source,
         ...(found.id === undefined ? {} : { id: found.id }),
         reason: { _tag: "Broken", message: found.message },
       })
-    : settled(found.dir, found.definition, tables.get(found.definition.api.id));
+    : settled(found.source, found.definition, tables.get(found.definition.api.id));

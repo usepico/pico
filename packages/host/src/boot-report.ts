@@ -6,9 +6,9 @@ import type * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Core from "@pico/core";
 import { PluginId } from "@pico/plugin-api";
+import { type Found, idOf, type Source } from "./found-plugin.ts";
 import { isTable, type PicoToml } from "./pico-toml.ts";
 import type { Planned } from "./plan.ts";
-import { type Found, idOf } from "./plugin-dirs.ts";
 import { nameOf } from "./plugin-name.ts";
 
 const HostOffReason = Schema.Union([
@@ -36,6 +36,7 @@ export const PluginReport = Schema.Union([
     id: Schema.optionalKey(PluginId),
     status: PluginStatus,
   }),
+  Schema.TaggedStruct("Builtin", { id: PluginId, status: PluginStatus }),
   Schema.TaggedStruct("Host", { id: PluginId, status: PluginStatus }),
 ]);
 type PluginReport = typeof PluginReport.Type;
@@ -88,7 +89,11 @@ export const bootWarnings = (
   const unloaded = (key: string) =>
     isPluginId(key)
       ? found.flatMap((plugin) =>
-          plugin._tag !== "Loaded" && path.basename(plugin.dir) === nameOf(key) ? [plugin.dir] : [],
+          plugin._tag !== "Loaded" &&
+          plugin.source._tag === "Directory" &&
+          path.basename(plugin.source.dir) === nameOf(key)
+            ? [plugin.source.dir]
+            : [],
         )
       : [];
   return [
@@ -101,6 +106,11 @@ export const bootWarnings = (
       .map((id) => ({ _tag: "IgnoredTable", id }) as const),
   ];
 };
+
+const rowOf = (source: Source, id: PluginId | undefined, status: PluginStatus): PluginReport =>
+  source._tag === "Builtin"
+    ? { _tag: "Builtin", id: source.id, status }
+    : { _tag: "Directory", dir: source.dir, ...(id === undefined ? {} : { id }), status };
 
 export const bootReport = (
   hosted: ReadonlyArray<PluginId>,
@@ -125,25 +135,14 @@ export const bootReport = (
             : Effect.fail(new HostPluginOff({ id, reason: status.reason })),
         ),
       );
-      const dirRows = yield* Effect.forEach(planned, (plan): Effect.Effect<PluginReport> => {
-        if (plan._tag === "Off") {
-          const { dir, id, reason } = plan;
-          return Effect.succeed({
-            _tag: "Directory",
-            dir,
-            ...(id === undefined ? {} : { id }),
-            status: { _tag: "Off", reason },
-          });
-        }
-        const id = plan.definition.api.id;
-        return Effect.map(started(id), (status) => ({
-          _tag: "Directory",
-          dir: plan.dir,
-          id,
-          status,
-        }));
-      });
-      const report = { plugins: [...hostRows, ...dirRows], warnings };
+      const foundRows = yield* Effect.forEach(planned, (plan) =>
+        plan._tag === "Off"
+          ? Effect.succeed(rowOf(plan.source, plan.id, { _tag: "Off", reason: plan.reason }))
+          : Effect.map(started(plan.definition.api.id), (status) =>
+              rowOf(plan.source, plan.definition.api.id, status),
+            ),
+      );
+      const report = { plugins: [...hostRows, ...foundRows], warnings };
       yield* Deferred.succeed(booted, { report, hooks: yield* Core.HookOrders });
       return report;
     }),

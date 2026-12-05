@@ -2,14 +2,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { bootFailure, booted, builtin, homeWith, roots, setUp } from "../test/boot.ts";
+import { booted, homeWith, roots, setUp } from "../test/boot.ts";
 import { hangStarted } from "../test/hang.ts";
 
 const broken = (message: string) => ({ _tag: "Off", reason: { _tag: "Broken", message } });
 
 describe("Host.layer finding plugins", () => {
   it.effect(
-    "reads each directory in <home>/user/plugins after the built-in root, and skips files, node_modules and names that start with a dot",
+    "reads each directory in <home>/user/plugins after the builtins, and skips files, node_modules and names that start with a dot",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith({
@@ -22,16 +22,16 @@ describe("Host.layer finding plugins", () => {
           },
         });
         const report = yield* booted(home);
-        expect(report.plugins.map(({ dir }) => dir.slice(dir.lastIndexOf("/") + 1))).toStrictEqual([
-          "bare",
-          "broken",
-          "fine",
-          "loose",
-          "needy",
-          "quiet",
-          "stray",
-          "strict",
-          "switch",
+        expect(
+          report.plugins.map((row) =>
+            "dir" in row ? row.dir.slice(row.dir.lastIndexOf("/") + 1) : row.id,
+          ),
+        ).toStrictEqual([
+          "test/fine",
+          "test/needy",
+          "test/quiet",
+          "test/strict",
+          "test/switch",
           "gone",
           "notes",
         ]);
@@ -52,15 +52,16 @@ describe("Host.layer finding plugins", () => {
   );
 
   it.effect(
-    "turns off a plugin whose directory is not named for its id, in either root, and leaves it out of the duplicate id check",
+    "turns off a plugin whose directory is not named for its id, and leaves it out of the duplicate id check",
     () =>
       Effect.gen(function* () {
-        const home = yield* homeWith({ user: { "notes-old": `${roots.acme}/notes` } });
-        const report = yield* booted(home, roots.acme);
+        const home = yield* homeWith({
+          user: { notes: `${roots.acme}/notes`, "notes-old": `${roots.acme}/notes-old` },
+        });
+        const report = yield* booted(home, []);
         const misnamed = broken("its directory is notes-old, but its id acme/notes names notes");
         expect(report.plugins).toStrictEqual([
-          { dir: `${roots.acme}/notes`, id: "acme/notes", status: { _tag: "On" } },
-          { dir: `${roots.acme}/notes-old`, id: "acme/notes", status: misnamed },
+          { dir: `${home}/user/plugins/notes`, id: "acme/notes", status: { _tag: "On" } },
           { dir: `${home}/user/plugins/notes-old`, id: "acme/notes", status: misnamed },
         ]);
         expect(setUp(report)).toStrictEqual(["acme/notes set up"]);
@@ -74,7 +75,7 @@ describe("Host.layer finding plugins", () => {
         const twin = `${roots.malformed}/twin`;
         const home = yield* homeWith({ user: { twin, "twin-old": twin } });
         const report = yield* booted(home);
-        expect(report.plugins.filter(({ dir }) => dir.startsWith(home))).toStrictEqual([
+        expect(report.plugins.filter((row) => "dir" in row)).toStrictEqual([
           {
             dir: `${home}/user/plugins/twin`,
             id: "test/twin",
@@ -104,13 +105,6 @@ describe("Host.layer finding plugins", () => {
     }),
   );
 
-  it.effect("fails the boot when the built-in root does not exist", () =>
-    Effect.gen(function* () {
-      const error = yield* bootFailure(yield* homeWith(), `${roots.builtin}/missing`);
-      expect(error._tag).toBe("PlatformError");
-    }),
-  );
-
   it.effect(
     "turns off a plugin whose path has a ?, which Bun cannot import from, and says so without importing anything",
     () =>
@@ -122,7 +116,7 @@ describe("Host.layer finding plugins", () => {
           },
         });
         const report = yield* booted(home);
-        expect(report.plugins.filter(({ dir }) => dir.startsWith(home))).toStrictEqual([
+        expect(report.plugins.filter((row) => "dir" in row)).toStrictEqual([
           {
             dir: `${home}/user/plugins/hello?world`,
             status: {
@@ -143,19 +137,21 @@ describe("Host.layer finding plugins", () => {
     "gives each import 1 minute, then turns its plugin off and starts the plugins after it",
     () =>
       Effect.gen(function* () {
-        const home = yield* homeWith({ user: { fine: builtin("fine") } });
-        const boot = yield* Effect.forkChild(booted(home, roots.stalled));
+        const home = yield* homeWith({
+          user: { hang: `${roots.stalled}/hang`, notes: `${roots.acme}/notes` },
+        });
+        const boot = yield* Effect.forkChild(booted(home, []));
         yield* Effect.promise(() => hangStarted.promise);
         yield* TestClock.adjust("1 minute");
         const report = yield* Fiber.join(boot);
         expect(report.plugins).toStrictEqual([
           {
-            dir: `${roots.stalled}/hang`,
+            dir: `${home}/user/plugins/hang`,
             status: broken("its src/index.ts did not finish importing within 1m"),
           },
-          { dir: `${home}/user/plugins/fine`, id: "test/fine", status: { _tag: "On" } },
+          { dir: `${home}/user/plugins/notes`, id: "acme/notes", status: { _tag: "On" } },
         ]);
-        expect(setUp(report)).toStrictEqual(["test/fine set up"]);
+        expect(setUp(report)).toStrictEqual(["acme/notes set up"]);
       }),
   );
 
@@ -163,16 +159,19 @@ describe("Host.layer finding plugins", () => {
     "turns off a plugin whose module does not parse, with each parser message and where it points",
     () =>
       Effect.gen(function* () {
-        const report = yield* booted(yield* homeWith(), roots.typos);
+        const home = yield* homeWith({
+          user: { many: `${roots.typos}/many`, one: `${roots.typos}/one` },
+        });
+        const report = yield* booted(home, []);
         expect(report.plugins).toStrictEqual([
           {
-            dir: `${roots.typos}/many`,
+            dir: `${home}/user/plugins/many`,
             status: broken(
               'its src/index.ts failed to import: Parse error\n  Expected identifier but found "{" at input.ts:1:17\n  Expected ":" but found "const" at input.ts:2:1\n  Unexpected = at input.ts:2:7',
             ),
           },
           {
-            dir: `${roots.typos}/one`,
+            dir: `${home}/user/plugins/one`,
             status: broken("its src/index.ts failed to import: Unexpected ; at input.ts:1:19"),
           },
         ]);

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { booted, builtin, exists, homeWith, roots, setUp, statusOf } from "../test/boot.ts";
+import {
+  booted,
+  exists,
+  homeWith,
+  inUser,
+  roots,
+  setUp,
+  statusOf,
+  unusable,
+} from "../test/boot.ts";
 
 const broken = (message: string) => ({ _tag: "Off", reason: { _tag: "Broken", message } });
 const badSettings = (message: string) => ({
@@ -12,39 +21,34 @@ const requiresStrict = { _tag: "Off", reason: { _tag: "Requires", plugins: ["tes
 
 describe("Host.layer", () => {
   it.effect(
-    "boots a home without pico.toml or state: each plugin starts with its default settings, and each directory without a usable plugin is off with its reason",
+    "boots a home without pico.toml or state: each plugin starts with its default settings, and each builtin or directory without a usable plugin is off with its reason",
     () =>
       Effect.gen(function* () {
-        const home = yield* homeWith();
+        const home = yield* homeWith({ user: unusable });
         const report = yield* booted(home);
         expect(report.plugins).toStrictEqual([
-          { dir: builtin("bare"), status: broken("it has no src/index.ts") },
+          { id: "test/fine", status: { _tag: "On" } },
+          { id: "test/needy", status: requiresStrict },
+          { id: "test/quiet", status: { _tag: "On" } },
+          { id: "test/strict", status: badSettings('Missing key\n  at ["limit"]') },
           {
-            dir: builtin("broken"),
+            id: "test/switch",
+            status: broken(
+              "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off",
+            ),
+          },
+          { dir: inUser(home, "bare"), status: broken("it has no src/index.ts") },
+          {
+            dir: inUser(home, "broken"),
             status: broken(
               "its src/index.ts failed to import: the broken fixture fails while it loads",
             ),
           },
-          { dir: builtin("fine"), id: "test/fine", status: { _tag: "On" } },
-          { dir: builtin("loose"), status: broken("it has no package.json") },
-          { dir: builtin("needy"), id: "test/needy", status: requiresStrict },
-          { dir: builtin("quiet"), id: "test/quiet", status: { _tag: "On" } },
+          { dir: inUser(home, "loose"), status: broken("it has no package.json") },
           {
-            dir: builtin("stray"),
+            dir: inUser(home, "stray"),
             status: broken(
               'its default export is not a Plugin.define(...) value: Missing key\n  at ["api"]',
-            ),
-          },
-          {
-            dir: builtin("strict"),
-            id: "test/strict",
-            status: badSettings('Missing key\n  at ["limit"]'),
-          },
-          {
-            dir: builtin("switch"),
-            id: "test/switch",
-            status: broken(
-              "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off",
             ),
           },
         ]);
@@ -161,21 +165,33 @@ describe("Host.layer", () => {
             '[plugins."acme/notes"]',
             "limit = 1",
             '[plugins."test/broken"]',
-            '[plugins."other/switch"]',
+            '[plugins."other/either"]',
             '[plugins."acme/draft"]',
             '[plugins."other/fine"]',
+            '[plugins."other/twin"]',
           ].join("\n"),
-          user: { notes: builtin("broken"), draft: `${roots.twins}/twin` },
+          user: {
+            notes: unusable.broken,
+            broken: unusable.broken,
+            either: `${roots.misfits}/either`,
+            draft: `${roots.twins}/twin`,
+            twin: `${roots.twins}/twin`,
+          },
         });
         const report = yield* booted(home);
         expect(report.warnings).toStrictEqual([
           { _tag: "UnknownPlugin", id: "acme/notes", unloaded: [`${home}/user/plugins/notes`] },
-          { _tag: "UnknownPlugin", id: "test/broken", unloaded: [builtin("broken")] },
-          { _tag: "UnknownPlugin", id: "other/switch", unloaded: [builtin("switch")] },
+          { _tag: "UnknownPlugin", id: "test/broken", unloaded: [`${home}/user/plugins/broken`] },
+          { _tag: "UnknownPlugin", id: "other/either", unloaded: [`${home}/user/plugins/either`] },
           { _tag: "UnknownPlugin", id: "acme/draft", unloaded: [`${home}/user/plugins/draft`] },
           { _tag: "UnknownPlugin", id: "other/fine", unloaded: [] },
+          { _tag: "UnknownPlugin", id: "other/twin", unloaded: [] },
         ]);
-        expect(setUp(report)).toStrictEqual(["test/fine set up", "test/quiet set up"]);
+        expect(setUp(report)).toStrictEqual([
+          "test/fine set up",
+          "test/quiet set up",
+          "test/twin set up",
+        ]);
       }),
   );
 
@@ -185,7 +201,7 @@ describe("Host.layer", () => {
       Effect.gen(function* () {
         const home = yield* homeWith({
           toml: '[plugins."notes"]\n\n[plugins."BAD/notes"]\n\n[plugins."scope/notes"]\n',
-          user: { notes: builtin("broken") },
+          user: { notes: unusable.broken },
         });
         const report = yield* booted(home);
         expect(report.warnings).toStrictEqual([

@@ -3,7 +3,7 @@ const conflict = "packages/host/src/plugin-conflict.test.ts";
 const misfits = "packages/host/src/definition.test.ts";
 const thrown = "packages/host/src/thrown.test.ts";
 const defaults = "boots a home without pico.toml or state";
-const sameId = "fails the boot naming every directory that defines the same plugin id";
+const sameId = "fails the boot naming every place that defines the same plugin id";
 const unusable = "turns off each plugin whose default export core cannot use";
 const textless = "turns off a plugin that throws a value with no text form";
 

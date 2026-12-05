@@ -7,6 +7,7 @@ import { Call } from "@pico/protocol";
 import { daemonClient, lostConnection } from "./daemon-connection.ts";
 import { Refused, UsageError } from "./exit-code.ts";
 import { parsedJson, prettyJson } from "./json-text.ts";
+import { stdinText } from "./stdin.ts";
 import { print } from "./stdout.ts";
 
 type CallPayload = typeof Call.payloadSchema.Type;
@@ -18,7 +19,9 @@ const actionArgument = Argument.String("action").pipe(
 
 export const inputArgument = Argument.String("input-json").pipe(
   Argument.optional,
-  Argument.withDescription("The action's input as one JSON value; {} when left out"),
+  Argument.withDescription(
+    "The action's input as one JSON value, or - to read it from stdin; {} when left out; up to about 16 MiB",
+  ),
 );
 
 export const sessionFlag = Flag.String("session").pipe(
@@ -37,12 +40,23 @@ const timeoutFlag = Flag.Int("timeout").pipe(
   ),
 );
 
-export const parsedInput = (input: Option.Option<string>) =>
-  parsedJson(Option.getOrElse(input, () => "{}")).pipe(
+const parsedFrom = (source: string, text: string) =>
+  parsedJson(text).pipe(
     Effect.mapError(
-      (error) => new UsageError({ message: `the input is not JSON: ${error.message}` }),
+      (error) => new UsageError({ message: `${source} is not JSON: ${error.message}` }),
     ),
   );
+
+export const parsedInput = Effect.fnUntraced(function* (input: Option.Option<string>) {
+  const text = Option.getOrElse(input, () => "{}");
+  if (text !== "-") return yield* parsedFrom("the input", text);
+  const stdin = yield* stdinText;
+  if (stdin.trim() === "")
+    return yield* new UsageError({
+      message: "stdin is empty; - reads the input as JSON from stdin",
+    });
+  return yield* parsedFrom("stdin", stdin);
+});
 
 export const sessionOf = (session: Option.Option<SessionId>) =>
   Option.match(session, { onNone: () => ({}), onSome: (id) => ({ session: id }) });

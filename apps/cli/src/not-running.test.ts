@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import { brokenAnswer, daemonDouble, garbledDouble } from "../test/daemon-double.ts";
+import { brokenAnswer, daemonDouble, garbledDouble, proxyDouble } from "../test/daemon-double.ts";
 import {
   daemonFileOf,
   daemonOn,
@@ -9,38 +10,104 @@ import {
   ranWithUnwritableStdout,
 } from "../test/processes.ts";
 
-const notRunning = /^pico-agent: the daemon is not running: .+\n$/u;
+const notRunning = (stderr: string) => ({
+  code: 69,
+  stdout: "",
+  stderr: `pico-agent: ${stderr}\n`,
+});
 
 describe("pico-agent without a daemon that answers as it should", () => {
   it.live(
-    "exits 69 with not running when there is no daemon.json, when daemon.json outlived its daemon, and when the daemon refuses the token",
+    "exits 69 and says why when there is no daemon.json, when the daemon refuses the token, when nothing listens on daemon.json's port, and when another home's daemon holds it; daemon info says the same",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith();
         const listed = ran(home.root, ["call", "plugins_list", "--home", home.home]);
-        expect(yield* listed).toStrictEqual({
-          code: 69,
-          stdout: "",
-          stderr: `pico-agent: the daemon is not running: there is no ${home.home}/state/daemon.json\n`,
-        });
+        const info = ran(home.root, ["daemon", "info", "--home", home.home]);
+        const missing = notRunning(
+          `the daemon is not running: ${home.home}/state/daemon.json does not exist`,
+        );
+        expect(yield* listed).toStrictEqual(missing);
+        expect(yield* info).toStrictEqual(missing);
 
         const daemon = yield* daemonOn(home);
         const file = yield* Effect.promise(() => Bun.file(`${home.home}/state/daemon.json`).text());
-        const { token } = yield* daemonFileOf(home.home);
+        const { port, token } = yield* daemonFileOf(home.home);
+        const refusedBy = (port: number) =>
+          notRunning(
+            `the daemon is not running: the process on port ${port} refused this home's token (another process now holds the port)`,
+          );
         yield* Effect.promise(() =>
           Bun.write(`${home.home}/state/daemon.json`, file.replace(token, `${token.slice(1)}x`)),
         );
-        const refused = yield* listed;
-        expect(refused).toMatchObject({ code: 69, stdout: "" });
-        expect(refused.stderr).toMatch(notRunning);
-        expect(refused.stderr).not.toContain(token.slice(1));
+        expect(yield* listed).toStrictEqual(refusedBy(port));
+        expect(yield* info).toStrictEqual(refusedBy(port));
 
         yield* Effect.promise(() => Bun.write(`${home.home}/state/daemon.json`, file));
         yield* daemon.signal("SIGKILL");
         yield* daemon.exited;
-        const stale = yield* listed;
-        expect(stale).toMatchObject({ code: 69, stdout: "" });
-        expect(stale.stderr).toMatch(notRunning);
+        const free = notRunning(
+          `the daemon is not running: nothing listens on port ${port} (its daemon.json is left from a daemon that died)`,
+        );
+        expect(yield* listed).toStrictEqual(free);
+        expect(yield* info).toStrictEqual(free);
+
+        const other = { root: home.root, home: `${home.root}/other` };
+        yield* daemonOn(other);
+        const held = (yield* daemonFileOf(other.home)).port;
+        yield* Effect.promise(() =>
+          Bun.write(
+            `${home.home}/state/daemon.json`,
+            file.replace(`"port":${port}`, `"port":${held}`),
+          ),
+        );
+        expect(yield* listed).toStrictEqual(refusedBy(held));
+      }),
+    60_000,
+  );
+
+  it.live(
+    "goes straight to daemon.json's port, never through the proxy that HTTP_PROXY, http_proxy, ALL_PROXY or all_proxy names",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const port = yield* Effect.scoped(
+          Effect.map(daemonDouble(home.home), (daemon) => daemon.port),
+        );
+        const proxy = yield* proxyDouble;
+        expect(
+          yield* ran(home.root, ["call", "plugins_list", "--home", home.home], {
+            HTTP_PROXY: proxy.url,
+            http_proxy: proxy.url,
+            ALL_PROXY: proxy.url,
+            all_proxy: proxy.url,
+            NO_PROXY: "",
+            no_proxy: "",
+          }),
+        ).toStrictEqual(
+          notRunning(
+            `the daemon is not running: nothing listens on port ${port} (its daemon.json is left from a daemon that died)`,
+          ),
+        );
+        expect(yield* proxy.connections).toBe(0);
+      }),
+  );
+
+  it.live(
+    "exits 69 within 15 s saying the daemon may be frozen, with its pid, when the port takes the connection and never answers",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const daemon = yield* daemonOn(home);
+        const { port } = yield* daemonFileOf(home.home);
+        yield* daemon.signal("SIGSTOP");
+        const since = yield* Clock.currentTimeMillis;
+        expect(yield* ran(home.root, ["call", "plugins_list", "--home", home.home])).toStrictEqual(
+          notRunning(
+            `the daemon (pid ${daemon.pid}) did not answer within 10s: port ${port} took the connection but sent nothing; it may be frozen`,
+          ),
+        );
+        expect((yield* Clock.currentTimeMillis) - since).toBeLessThan(15_000);
       }),
     60_000,
   );

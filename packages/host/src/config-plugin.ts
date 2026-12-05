@@ -3,7 +3,7 @@ import * as Formatter from "effect/Formatter";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ActionFailed, Invalid, Plugin } from "@pico/plugin-api";
-import { Config } from "./config-api.ts";
+import { Config } from "./api/config.ts";
 import type { ConfigFile } from "./config-file.ts";
 import { checkable, type KnownPlugin, type KnownPlugins, known } from "./known-plugin.ts";
 import { isTable, type PicoToml } from "./pico-toml.ts";

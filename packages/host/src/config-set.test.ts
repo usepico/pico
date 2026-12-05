@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { ActionFailed, Actions, PluginId } from "@pico/plugin-api";
-import * as Host from "@pico/host";
+import { Config, Plugins } from "@pico/host/api";
 import { booted, homeWith, roots, statusOf } from "../test/boot.ts";
 import { textAt, writeAt } from "../test/files.ts";
 import { hosted, probe } from "../test/hosted.ts";
@@ -21,12 +21,12 @@ greeting = "Hi"
 [plugins."test/quiet"] # a table with only a comment
 `;
 
-const get = (plugin: PluginId) => Actions.call(Host.Config.actions.get, { plugin });
+const get = (plugin: PluginId) => Actions.call(Config.actions.get, { plugin });
 
 const setFine = (
   settings: { readonly limit: number; readonly greeting: string },
   revision: Effect.Success<ReturnType<typeof get>>["revision"],
-) => Actions.call(Host.Config.actions.set, { plugin: fine, settings, revision });
+) => Actions.call(Config.actions.set, { plugin: fine, settings, revision });
 
 const failure = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
   Effect.match(effect, { onSuccess: () => "it succeeded", onFailure: (error) => error.message });
@@ -49,7 +49,7 @@ describe("config_set", () => {
           restartPending: false,
         });
         const written = yield* host.call(
-          Actions.call(Host.Config.actions.set, {
+          Actions.call(Config.actions.set, {
             plugin: fine,
             settings: { limit: 5, greeting: "Hi" },
             revision: before.revision,
@@ -80,7 +80,7 @@ describe("config_set", () => {
         const { revision } = yield* host.call(get(fine));
         const set = (settings: Readonly<Record<string, string | number | boolean>>) =>
           host.call(
-            failure(Actions.call(Host.Config.actions.set, { plugin: fine, settings, revision })),
+            failure(Actions.call(Config.actions.set, { plugin: fine, settings, revision })),
           );
         expect(yield* set({ limit: "many" })).toBe(
           'test/fine rejects these settings: Expected number\n  at ["limit"]',
@@ -94,7 +94,7 @@ describe("config_set", () => {
         expect(
           yield* host.call(
             failure(
-              Actions.call(Host.Config.actions.set, {
+              Actions.call(Config.actions.set, {
                 plugin: fine,
                 settings: { limit: null } as never,
                 revision,
@@ -113,7 +113,7 @@ describe("config_set", () => {
       const { revision } = yield* host.call(get(fine));
       const set = (limit: number) =>
         host.call(
-          Actions.call(Host.Config.actions.set, {
+          Actions.call(Config.actions.set, {
             plugin: fine,
             settings: { limit },
             revision,
@@ -134,12 +134,12 @@ describe("config_set", () => {
       const results = yield* host.call(
         Effect.all(
           [
-            Actions.call(Host.Config.actions.set, {
+            Actions.call(Config.actions.set, {
               plugin: fine,
               settings: { limit: 7, greeting: "Hi" },
               revision: ofFine.revision,
             }),
-            Actions.call(Host.Config.actions.set, {
+            Actions.call(Config.actions.set, {
               plugin: strict,
               settings: { limit: 2 },
               revision: ofStrict.revision,
@@ -180,7 +180,7 @@ every = 1
         });
         expect(before.settings).toStrictEqual(before.table);
         const result = yield* host.call(
-          Actions.call(Host.Config.actions.set, {
+          Actions.call(Config.actions.set, {
             plugin: clock,
             settings: {
               since: "1979-05-27T07:32:00.000Z",
@@ -207,7 +207,7 @@ every = 1
       yield* writeAt(`${home}/user/pico.toml`, broken);
       const message = yield* host.call(
         failure(
-          Actions.call(Host.Config.actions.set, {
+          Actions.call(Config.actions.set, {
             plugin: fine,
             settings: { limit: 4 },
             revision,
@@ -229,7 +229,7 @@ every = 1
           host.call(
             Effect.flatMap(get(PluginId.make("pico/config")), ({ revision }) =>
               failure(
-                Actions.call(Host.Config.actions.set, {
+                Actions.call(Config.actions.set, {
                   plugin: PluginId.make(plugin),
                   settings: {},
                   revision,
@@ -258,7 +258,7 @@ every = 1
         });
         const host = yield* hosted(home);
         expect(
-          (yield* host.call(Actions.call(Host.Plugins.actions.disable, { plugin: fine })))._tag,
+          (yield* host.call(Actions.call(Plugins.actions.disable, { plugin: fine })))._tag,
         ).toBe("Written");
         const next = yield* booted(home);
         expect(statusOf(next, "test/fine")).toStrictEqual({
@@ -283,7 +283,7 @@ greeting = "Hi"    # another, further right
         const home = yield* homeWith({ toml: aligned, user: { probe } });
         const host = yield* hosted(home);
         const quiet = PluginId.make("test/quiet");
-        yield* host.call(Actions.call(Host.Plugins.actions.disable, { plugin: quiet }));
+        yield* host.call(Actions.call(Plugins.actions.disable, { plugin: quiet }));
         expect(yield* textAt(`${home}/user/pico.toml`)).toBe(`${aligned}enabled = false\n`);
       }),
   );
@@ -300,7 +300,7 @@ greeting = "Hi"    # another, further right
         const flags = PluginId.make("test/flags");
         const { revision } = yield* host.call(get(flags));
         const set = (settings: Readonly<Record<string, boolean>>) =>
-          host.call(Actions.call(Host.Config.actions.set, { plugin: flags, settings, revision }));
+          host.call(Actions.call(Config.actions.set, { plugin: flags, settings, revision }));
         expect(yield* failure(set({ verbose: true, enabled: false }))).toBe(
           "test/flags: enabled is not a setting; plugins_enable and plugins_disable turn a plugin on and off",
         );
@@ -332,7 +332,7 @@ greeting = "Hi"    # another, further right
           _tag: "Off",
           reason: { _tag: "BadSettings" },
         });
-        yield* host.call(Actions.call(Host.Plugins.actions.disable, { plugin: fine }));
+        yield* host.call(Actions.call(Plugins.actions.disable, { plugin: fine }));
         const now = yield* host.call(get(fine));
         expect((yield* host.call(setFine({ limit: 4, greeting: "Hi" }, now.revision)))._tag).toBe(
           "Written",
@@ -362,7 +362,7 @@ Hi"""
       const host = yield* hosted(home);
       const { revision } = yield* host.call(get(fine));
       const result = yield* host.call(
-        Actions.call(Host.Config.actions.set, {
+        Actions.call(Config.actions.set, {
           plugin: fine,
           settings: { greeting: "Hi" },
           revision,
@@ -420,7 +420,7 @@ greeting = "Hi  there"    # another, further right
             Array.from({ length: count }, (_, index) => [`${prefix}${index}`, "v"]),
           );
         const set = (above: number, below: number) =>
-          Actions.call(Host.Config.actions.set, {
+          Actions.call(Config.actions.set, {
             plugin: texts,
             settings: {
               prompt: "p",

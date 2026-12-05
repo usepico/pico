@@ -187,7 +187,7 @@ export default [
   },
   {
     id: "a conflict does not encode",
-    file: "packages/host/src/write-result.ts",
+    file: "packages/host/src/api/write-result.ts",
     find: 'Schema.TaggedStruct("Conflict", { revision: Revision })',
     replace: 'Schema.TaggedStruct("Stale", { revision: Revision })',
     catcher: { test: set, title: stale },
@@ -537,5 +537,19 @@ export default [
     find: "if (current !== undefined && !isTable(current))",
     replace: "if (false)",
     catcher: { test: set, title: nonTable },
+  },
+  {
+    id: "config_set takes null as a TOML value",
+    file: "packages/host/src/api/toml-table.ts",
+    find: "  Schema.Boolean,\n",
+    replace: "  Schema.Boolean,\n  Schema.Null,\n",
+    catcher: { test: set, title: rejects },
+  },
+  {
+    id: "a revision is a number on the wire",
+    file: "packages/host/src/api/revision.ts",
+    find: 'Schema.String.pipe(Schema.brand("Revision"))',
+    replace: 'Schema.Finite.pipe(Schema.brand("Revision"))',
+    catcher: { test: set, title: stale },
   },
 ];

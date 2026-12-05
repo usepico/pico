@@ -2,13 +2,16 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import {
+  agent,
   cliMain,
   daemonOn,
   homeWith,
   parsedJson,
   ran,
+  ranWithDirectoryStdin,
   ranWithUnwritableStdout,
   spawned,
+  type Stdin,
 } from "../test/processes.ts";
 
 const session = "01J0SMKTEST000000000000000";
@@ -102,12 +105,58 @@ describe("pico-agent call", () => {
   );
 
   it.live(
-    "exits 2 on a usage error before it reads daemon.json: an unknown flag or command, a missing argument, input that is not JSON, a bad --session or --timeout",
+    "reads the input as JSON from stdin when it is -, so a 1 MB input reaches the action whole, and never reads stdin without -, so an open stdin does not delay a call",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        yield* daemonOn(home);
+        const value = "naïve café ".repeat(100_000);
+        const input = new TextEncoder().encode(`{ "value": "${value}" }\n`);
+        expect(input.length).toBeGreaterThan(1_000_000);
+        expect(
+          yield* ran(home.root, ["call", "smoke_echo", "-", "--home", home.home], {}, input),
+        ).toStrictEqual({ code: 0, stdout: `"${value}"\n`, stderr: "" });
+
+        const idle = yield* agent(
+          home.root,
+          ["call", "plugins_list", "--home", home.home],
+          {},
+          "pipe",
+        );
+        expect(yield* Effect.timeout(idle.exited, "10 seconds")).toBe(0);
+        expect(parsedJson(idle.stdout())).toMatchObject({ restartPending: false });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 69 naming only the close code, not the daemon's close reason, when the daemon drops an input over 16 MiB",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        yield* daemonOn(home);
+        const input = new TextEncoder().encode(`{ "value": "${"x".repeat(17_000_000)}" }`);
+        expect(
+          yield* ran(home.root, ["call", "smoke_echo", "-", "--home", home.home], {}, input),
+        ).toStrictEqual({
+          code: 69,
+          stdout: "",
+          stderr:
+            "pico-agent: lost the connection to the daemon (closed with code 1009); the call may or may not have taken effect\n",
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 2 on a usage error before it reads daemon.json: an unknown flag or command, a missing argument, input that is not JSON, a bad --session or --timeout, and with - a stdin that is empty, not UTF-8, not JSON or a directory",
     () =>
       Effect.gen(function* () {
         const { root, home } = yield* homeWith([]);
-        const usage = (args: ReadonlyArray<string>) => ran(root, [...args, "--home", home]);
-        const cases: ReadonlyArray<readonly [ReadonlyArray<string>, string]> = [
+        const usage = (args: ReadonlyArray<string>, stdin: Stdin) =>
+          ran(root, [...args, "--home", home], {}, stdin);
+        const text = (value: string) => new TextEncoder().encode(value);
+        const cases: ReadonlyArray<readonly [ReadonlyArray<string>, string, Stdin?]> = [
           [["call", "plugins_list", "--sesion", session], "Unrecognized flag: --sesion"],
           [["call", "plugins_list", "{notes"], "the input is not JSON"],
           [["call", "plugins_list", "--session", "notes"], "Invalid value for flag --session"],
@@ -119,9 +168,31 @@ describe("pico-agent call", () => {
           [["plugins", "enable"], "Missing required argument: plugin"],
           [["--version"], "Unrecognized flag: --version"],
           [["--completions", "bash"], "Unrecognized flag: --completions"],
+          [
+            ["call", "plugins_list", "-"],
+            "pico-agent: stdin is empty; - reads the input as JSON from stdin\n",
+          ],
+          [
+            ["call", "plugins_list", "-"],
+            "pico-agent: stdin is empty; - reads the input as JSON from stdin\n",
+            text(" \n\t"),
+          ],
+          [
+            ["call", "plugins_list", "-"],
+            "pico-agent: stdin is not JSON: Expected a valid JSON string\n",
+            text("{notes"),
+          ],
+          [
+            ["call", "plugins_list", "-"],
+            "pico-agent: stdin is not UTF-8\n",
+            Uint8Array.of(0x22, 0xff, 0x22),
+          ],
+          [["subscribe", "plugins_watch", "-"], "pico-agent: stdin is not JSON", text("[1,")],
+          [["call", "plugins_list", "-", "{}"], 'Unexpected positional argument: "{}"', text("{}")],
+          [["plugins", "status", "-"], 'Unexpected positional argument: "-"', text("{}")],
         ];
-        for (const [args, message] of cases) {
-          const answer = yield* usage(args);
+        for (const [args, message, stdin = "ignore"] of cases) {
+          const answer = yield* usage(args, stdin);
           expect({ args, code: answer.code, stdout: answer.stdout }).toStrictEqual({
             args,
             code: 2,
@@ -130,8 +201,46 @@ describe("pico-agent call", () => {
           expect(answer.stderr).toContain(message);
           expect(answer.stderr).not.toContain("not running");
         }
+        const directory = yield* ranWithDirectoryStdin(root, [
+          "call",
+          "plugins_list",
+          "-",
+          "--home",
+          home,
+        ]);
+        expect(directory.code).toBe(2);
+        expect(directory.stderr).toMatch(/^pico-agent: cannot read stdin: EISDIR[^\n]*\n$/u);
       }),
     60_000,
+  );
+
+  it.live(
+    "exits 70 with the fault, not 2, when reading stdin fails without an error the system reports",
+    () =>
+      Effect.gen(function* () {
+        const { root, home } = yield* homeWith([]);
+        const cli = yield* spawned(
+          [
+            process.execPath,
+            "--no-install",
+            "--preload",
+            `${import.meta.dirname}/../test/stdin-defect.ts`,
+            cliMain,
+            "call",
+            "plugins_list",
+            "-",
+            "--home",
+            home,
+          ],
+          root,
+          {},
+          new TextEncoder().encode("{}"),
+        );
+        expect(yield* cli.exited).toBe(70);
+        expect(cli.stderr()).toMatch(
+          /^pico-agent: Error: an invented fault while reading stdin\n/u,
+        );
+      }),
   );
 
   it.live("lists each exit code in its help", () =>

@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { readDaemonFile } from "@pico/protocol";
-import { writePlugins } from "./plugins.ts";
+import { type PluginName, writePlugins } from "./plugins.ts";
 
 const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
 
@@ -51,15 +51,20 @@ export type Signal = "SIGTERM" | "SIGINT" | "SIGSTOP" | "SIGCONT" | "SIGKILL";
 const signalGroup = (leader: number, signal: Signal) =>
   Effect.ignore(Effect.try(() => process.kill(-leader, signal)));
 
+// "pipe" gives the child a stdin that stays open and never gets a byte.
+export type Stdin = "ignore" | "pipe" | Uint8Array;
+
 export const spawned = (
   command: ReadonlyArray<string>,
   root: string,
   env: Readonly<Record<string, string>> = {},
+  stdin: Stdin = "ignore",
 ) =>
   Effect.acquireRelease(
     Effect.sync(() => {
       const child = Bun.spawn([...command], {
         cwd: root,
+        stdin,
         stdout: "pipe",
         stderr: "pipe",
         env: { ...inherited(root), ...env },
@@ -92,7 +97,7 @@ export const spawned = (
     })),
   );
 
-export const homeWith = (plugins: ReadonlyArray<"smoke"> = ["smoke"]) =>
+export const homeWith = (plugins: ReadonlyArray<PluginName> = ["smoke"]) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "pico-agent-" });
@@ -123,30 +128,33 @@ export const agent = (
   root: string,
   args: ReadonlyArray<string>,
   env: Readonly<Record<string, string>> = {},
-) => spawned([process.execPath, "--no-install", cliMain, ...args], root, env);
+  stdin: Stdin = "ignore",
+) => spawned([process.execPath, "--no-install", cliMain, ...args], root, env, stdin);
 
 export const ran = (
   root: string,
   args: ReadonlyArray<string>,
   env: Readonly<Record<string, string>> = {},
+  stdin: Stdin = "ignore",
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const cli = yield* agent(root, args, env);
+      const cli = yield* agent(root, args, env, stdin);
       const code = yield* cli.exited;
       return { code, stdout: cli.stdout(), stderr: cli.stderr() };
     }),
   );
 
-// stdout is the root directory opened read-only, so every write to it fails with EBADF.
-export const ranWithUnwritableStdout = (root: string, args: ReadonlyArray<string>) =>
+// The root directory opened read-only as stdin or stdout: reading it fails with EISDIR, and every
+// write to it fails with EBADF.
+const ranWithDirectoryAs = (fd: 0 | 1) => (root: string, args: ReadonlyArray<string>) =>
   Effect.scoped(
     Effect.gen(function* () {
       const cli = yield* spawned(
         [
           "bash",
           "-c",
-          'exec "$@" 1<"$0"',
+          `exec "$@" ${fd}<"$0"`,
           root,
           process.execPath,
           "--no-install",
@@ -159,6 +167,9 @@ export const ranWithUnwritableStdout = (root: string, args: ReadonlyArray<string
       return { code, stderr: cli.stderr() };
     }),
   );
+
+export const ranWithDirectoryStdin = ranWithDirectoryAs(0);
+export const ranWithUnwritableStdout = ranWithDirectoryAs(1);
 
 export const parsedJson = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 

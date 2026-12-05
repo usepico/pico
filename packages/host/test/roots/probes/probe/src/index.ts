@@ -8,7 +8,7 @@ import {
   Plugin,
   PluginData,
 } from "@pico/plugin-api";
-import { Config, Plugins } from "../../../../../src/index.ts";
+import { Config, Plugins } from "../../../../../src/api/index.ts";
 import { offeredAt, probedAt } from "../../../../probes.ts";
 import { Probe } from "./api.ts";
 

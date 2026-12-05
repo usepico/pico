@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin, PluginId, Rule } from "@pico/plugin-api";
-import { BootWarning, PluginReport } from "./boot-report.ts";
+import { BootWarning } from "./boot-warning.ts";
+import { PluginReport } from "./plugin-report.ts";
 import { WriteResult } from "./write-result.ts";
 
 const Switch = Schema.Struct({ plugin: PluginId });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { type ActionFailed, Actions, PluginId } from "@pico/plugin-api";
-import * as Host from "@pico/host";
+import { Config, Plugins } from "@pico/host/api";
 import { booted, homeWith, roots, statusOf } from "../test/boot.ts";
 import { textAt } from "../test/files.ts";
 import { hosted, probe } from "../test/hosted.ts";
@@ -14,8 +14,8 @@ const toml = `# switches
 enabled = true   # on for now
 `;
 
-const enable = (plugin: PluginId) => Actions.call(Host.Plugins.actions.enable, { plugin });
-const disable = (plugin: PluginId) => Actions.call(Host.Plugins.actions.disable, { plugin });
+const enable = (plugin: PluginId) => Actions.call(Plugins.actions.enable, { plugin });
+const disable = (plugin: PluginId) => Actions.call(Plugins.actions.disable, { plugin });
 
 const failure = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
   Effect.match(effect, { onSuccess: () => "it succeeded", onFailure: (error) => error.message });
@@ -28,13 +28,13 @@ describe("plugins_enable and plugins_disable", () => {
         const home = yield* homeWith({ toml, user: { probe } });
         const host = yield* hosted(home);
         const result = yield* host.call(disable(quiet));
-        const after = yield* host.call(Actions.call(Host.Config.actions.get, { plugin: quiet }));
+        const after = yield* host.call(Actions.call(Config.actions.get, { plugin: quiet }));
         expect(result).toStrictEqual({ _tag: "Written", revision: after.revision });
         expect(yield* textAt(`${home}/user/pico.toml`)).toBe(
           toml.replace("enabled = true", "enabled = false"),
         );
         expect(statusOf(host.report, "test/quiet")).toStrictEqual({ _tag: "On" });
-        const listed = yield* host.call(Actions.call(Host.Plugins.actions.list, {}));
+        const listed = yield* host.call(Actions.call(Plugins.actions.list, {}));
         expect(listed.restartPending).toBe(true);
         expect(statusOf(listed, "test/quiet")).toStrictEqual({ _tag: "On" });
         const next = yield* booted(home);
@@ -58,11 +58,9 @@ describe("plugins_enable and plugins_disable", () => {
           'test/strict rejects these settings: Missing key\n  at ["limit"]',
         );
         expect(yield* textAt(`${home}/user/pico.toml`)).toBe(toml);
-        const { revision } = yield* host.call(
-          Actions.call(Host.Config.actions.get, { plugin: strict }),
-        );
+        const { revision } = yield* host.call(Actions.call(Config.actions.get, { plugin: strict }));
         yield* host.call(
-          Actions.call(Host.Config.actions.set, {
+          Actions.call(Config.actions.set, {
             plugin: strict,
             settings: { limit: 2 },
             revision,

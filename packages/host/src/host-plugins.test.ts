@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions, InputId, PluginId, SessionId, Sessions } from "@pico/plugin-api";
 import * as Host from "@pico/host";
+import { Config, Plugins } from "@pico/host/api";
 import { bootFailure, booted, definitions, fieldsOf, homeWith, statusOf } from "../test/boot.ts";
 import { dirAt, writeAt } from "../test/files.ts";
 import { hookLogAt } from "../test/hook-log.ts";
@@ -43,7 +44,7 @@ describe("the plugins the host defines", () => {
         });
         const host = yield* hosted(home);
         const config = yield* host.call(
-          Actions.call(Host.Config.actions.get, { plugin: PluginId.make("pico/config") }),
+          Actions.call(Config.actions.get, { plugin: PluginId.make("pico/config") }),
         );
         expect(config).toStrictEqual({
           table: { enabled: false },
@@ -64,10 +65,7 @@ describe("the plugins the host defines", () => {
     "offer none of their actions to the model, which reaches them only through another plugin",
     () =>
       Effect.gen(function* () {
-        const actions = [
-          ...Object.values(Host.Config.actions),
-          ...Object.values(Host.Plugins.actions),
-        ];
+        const actions = [...Object.values(Config.actions), ...Object.values(Plugins.actions)];
         expect(actions.map(({ name, expose }) => [name, expose])).toStrictEqual([
           ["config_get", "never"],
           ["config_set", "never"],
@@ -95,7 +93,7 @@ describe("the plugins the host defines", () => {
     Effect.gen(function* () {
       const home = yield* homeWith({ user: { probe } });
       const host = yield* hosted(home, { builtins: [definitions.after, definitions.before] });
-      expect(yield* host.call(Actions.call(Host.Plugins.actions.hooks, {}))).toStrictEqual([
+      expect(yield* host.call(Actions.call(Plugins.actions.hooks, {}))).toStrictEqual([
         { hook: "context.init", handlers: [{ plugin: "test/before" }, { plugin: "test/probe" }] },
         { hook: "context.entry", handlers: [{ plugin: "test/before" }, { plugin: "test/probe" }] },
         {

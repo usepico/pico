@@ -14,13 +14,15 @@ const ended = "prints each item as one line of compact JSON in order";
 const ctrlC = "on Ctrl-C ends the subscription";
 const head = "exits 141 without a word when stdout closes";
 const killed = "exits 69 within 2 s from a call and a subscription when the daemon is killed";
-const notRunning = "exits 69 with not running when there is no daemon.json";
+const notRunning = "exits 69 and says why when there is no daemon.json";
 const mismatch = "exits 69 naming both protocol versions";
 const defect = "exits 70 and prints the defect";
 const token = "only --json adds the token";
 const homes = "finds the daemon through --home, else PICO_HOME, else ~/.pico-next";
 const status = "status lists each plugin on or off";
 const offReason = "status shows why a plugin is off";
+const graph = "apps/cli/src/module-graph.test.ts";
+const noCore = "loads @pico/host/api and @pico/protocol, and no module of @pico/core";
 const run = "starts a run with a fake model";
 const stdoutFailed = "exits 70 and names the error when stdout fails other than by closing";
 const conflicted = "enable and disable exit 1 with conflict: on stderr";
@@ -159,14 +161,14 @@ export default [
   {
     id: "a missing daemon.json does not say the daemon is not running",
     file: "apps/cli/src/daemon-connection.ts",
-    find: "              ? `the daemon is not running: ${error.message}`",
-    replace: "              ? `cannot read the daemon.json of ${dir}: ${error.message}`",
+    find: "              ? error.message\n",
+    replace: "              ? `cannot read the daemon.json of ${dir}: ${error.message}`\n",
     catcher: { test: absent, title: notRunning },
   },
   {
     id: "a refused connection exits 70",
     file: "apps/cli/src/daemon-connection.ts",
-    find: '    Effect.catchTag("NotRunning", (error) =>\n      Effect.fail(new Unavailable({ message: `the daemon is not running: ${error.message}` })),\n    ),\n',
+    find: '    Effect.catchTag("NotRunning", (error) =>\n      Effect.fail(new Unavailable({ message: error.message })),\n    ),\n',
     replace: "",
     catcher: { test: absent, title: notRunning },
   },
@@ -190,6 +192,16 @@ export default [
     find: '    error.reason._tag === "RpcClientDefect"',
     replace: "    true",
     catcher: { test: losses, title: killed },
+  },
+  {
+    id: "a lost connection names the reason the daemon gave for closing it",
+    file: "apps/cli/src/daemon-connection.ts",
+    find: "lost the connection to the daemon (${seen(error.reason)})",
+    replace: "lost the connection to the daemon (${error.message})",
+    catcher: {
+      test: calls,
+      title: "exits 69 naming only the close code, not the daemon's close reason",
+    },
   },
   {
     id: "a lost call does not say its result is unknown",
@@ -229,7 +241,7 @@ export default [
   {
     id: "input that is not JSON is a defect",
     file: "apps/cli/src/call-command.ts",
-    find: "    Effect.mapError(\n      (error) => new UsageError({ message: `the input is not JSON: ${error.message}` }),\n    ),\n",
+    find: "    Effect.mapError(\n      (error) => new UsageError({ message: `${source} is not JSON: ${error.message}` }),\n    ),\n",
     replace: "    Effect.orDie,\n",
     catcher: { test: calls, title: usage },
   },
@@ -333,15 +345,15 @@ export default [
   {
     id: "plugins status --json prints text",
     file: "apps/cli/src/plugins-command.ts",
-    find: "json ? yield* prettyJson(output) : pluginsText(yield* Effect.orDie(decodedList(output)))",
-    replace: "pluginsText(yield* Effect.orDie(decodedList(output)))",
+    find: "    if (json) return yield* print(yield* prettyJson(output));\n",
+    replace: "",
     catcher: { test: plugins, title: status },
   },
   {
     id: "plugins disable enables",
     file: "apps/cli/src/plugins-command.ts",
-    find: "answered({ action: `plugins_${verb}`, input: { plugin } })",
-    replace: 'answered({ action: "plugins_enable", input: { plugin } })',
+    find: "answered({ action: Plugins.actions[verb].name, input: { plugin } })",
+    replace: "answered({ action: Plugins.actions.enable.name, input: { plugin } })",
     catcher: { test: plugins, title: status },
   },
   {
@@ -354,15 +366,15 @@ export default [
   {
     id: "an off plugin's reason is left out",
     file: "apps/cli/src/plugins-text.ts",
-    find: "row.status.reason === undefined ? [line] : [line, `  ${reasonText(row.status.reason)}`]",
-    replace: "[line]",
+    find: '      return { word: "off", why: [`  ${reasonText(status.reason)}`] };',
+    replace: '      return { word: "off", why: [] };',
     catcher: { test: plugins, title: offReason },
   },
   {
     id: "a plugin disabled in pico.toml reads as off by default",
     file: "apps/cli/src/plugins-text.ts",
-    find: 'reason.by === "Config"',
-    replace: "false",
+    find: '  Config: "disabled in pico.toml",',
+    replace: '  Config: "off by default",',
     catcher: { test: plugins, title: offReason },
   },
   {
@@ -461,8 +473,8 @@ export default [
   {
     id: "a conflict exits 0 as if it wrote",
     file: "apps/cli/src/plugins-command.ts",
-    find: "      if (isConflict(output)) return yield* conflict;\n",
-    replace: "",
+    find: "const text = yield* writtenText(written, plugin, enabled);",
+    replace: 'const text = yield* writtenText({ ...written, _tag: "Written" }, plugin, enabled);',
     catcher: { test: plugins, title: conflicted },
   },
   {
@@ -520,5 +532,12 @@ export default [
     find: "(revents & (POLLERR | POLLHUP)) !== 0",
     replace: "(revents & (POLLERR | POLLHUP | 0x20)) !== 0",
     catcher: { test: subscribes, title: fileOrNull },
+  },
+  {
+    id: "pico-agent loads @pico/host and with it @pico/core",
+    file: "apps/cli/src/main.ts",
+    find: 'import { teardown } from "./exit-code.ts";',
+    replace: 'import "@pico/host";\nimport { teardown } from "./exit-code.ts";',
+    catcher: { test: graph, title: noCore },
   },
 ];

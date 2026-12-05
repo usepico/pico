@@ -80,14 +80,14 @@ export default [
   },
   {
     id: "the action list of pico/plugins is offered to the model",
-    file: "packages/host/src/plugins-api.ts",
+    file: "packages/host/src/api/plugins.ts",
     find: 'expose: "never",\n      output: PluginsView,',
     replace: 'expose: "eager",\n      output: PluginsView,',
     catcher: { test: hostPlugins, title: hidden },
   },
   {
     id: "config_get is offered to the model",
-    file: "packages/host/src/config-api.ts",
+    file: "packages/host/src/api/config.ts",
     find: 'expose: "never",\n      input: Schema.Struct({ plugin: PluginId }),',
     replace: 'expose: "deferred",\n      input: Schema.Struct({ plugin: PluginId }),',
     catcher: { test: hostPlugins, title: hidden },
@@ -261,5 +261,43 @@ export default [
     replace:
       "              Stream.take(1),\n              Stream.mapEffect(() => listed),\n              Stream.concat(Stream.never),\n",
     catcher: { test: watch, title: watched },
+  },
+  {
+    id: "@pico/host/api loads @pico/core",
+    file: "packages/host/src/api/plugins.ts",
+    find: 'import * as Schema from "effect/Schema";',
+    replace: 'import * as Schema from "effect/Schema";\nimport "@pico/core";',
+    catcher: {
+      test: "apps/cli/src/module-graph.test.ts",
+      title: "loads @pico/host/api and @pico/protocol, and no module of @pico/core",
+    },
+  },
+  {
+    id: "an off plugin's report leaves out why it is off",
+    file: "packages/host/src/api/plugin-report.ts",
+    find: 'Schema.TaggedStruct("Off", { reason: Schema.Union([HostOffReason, CoreOffReason]) })',
+    replace: 'Schema.TaggedStruct("Off", {})',
+    catcher: { test: "apps/cli/src/plugins.test.ts", title: "status shows why a plugin is off" },
+  },
+  {
+    id: "host's WriteResult gains a tag the cli has no text for",
+    file: "packages/host/src/api/write-result.ts",
+    find: '  Schema.TaggedStruct("Conflict", { revision: Revision }),\n',
+    replace:
+      '  Schema.TaggedStruct("Conflict", { revision: Revision }),\n  Schema.TaggedStruct("Unchanged", { revision: Revision }),\n',
+    catcher: {
+      typecheck: "apps/cli/src/plugins-command.ts",
+      line: "): Effect.Effect<string, Refused> => {",
+    },
+  },
+  {
+    id: "host's plugin status gains a tag the cli has no text for",
+    file: "packages/host/src/api/plugin-report.ts",
+    find: '  Schema.TaggedStruct("On", {}),\n',
+    replace: '  Schema.TaggedStruct("On", {}),\n  Schema.TaggedStruct("Starting", {}),\n',
+    catcher: {
+      typecheck: "apps/cli/src/plugins-text.ts",
+      line: "): { readonly word: string; readonly why: ReadonlyArray<string> } => {",
+    },
   },
 ];

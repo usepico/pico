@@ -12,7 +12,7 @@ export const daemonFile = Effect.gen(function* () {
         new Unavailable({
           message:
             error._tag === "NotRunning"
-              ? `the daemon is not running: ${error.message}`
+              ? error.message
               : `cannot read the daemon.json of ${dir}: ${error.message}`,
         }),
     ),
@@ -26,7 +26,7 @@ export const mismatchText = (mismatch: ProtocolMismatch) =>
 export const reached = (file: DaemonFile) =>
   connect(file).pipe(
     Effect.catchTag("NotRunning", (error) =>
-      Effect.fail(new Unavailable({ message: `the daemon is not running: ${error.message}` })),
+      Effect.fail(new Unavailable({ message: error.message })),
     ),
   );
 
@@ -38,6 +38,9 @@ export const daemonClient = Effect.flatMap(daemonFile, ({ file }) =>
   ),
 );
 
+const seen = (reason: RpcClientError.RpcClientError["reason"]) =>
+  reason._tag === "SocketCloseError" ? `closed with code ${reason.code}` : reason._tag;
+
 export const lostConnection =
   (consequence: string) =>
   (error: RpcClientError.RpcClientError): Effect.Effect<never, Unavailable> =>
@@ -45,6 +48,6 @@ export const lostConnection =
       ? Effect.die(error)
       : Effect.fail(
           new Unavailable({
-            message: `lost the connection to the daemon (${error.message})${consequence}`,
+            message: `lost the connection to the daemon (${seen(error.reason)})${consequence}`,
           }),
         );

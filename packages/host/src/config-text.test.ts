@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { type ActionFailed, Actions, PluginId } from "@pico/plugin-api";
-import * as Host from "@pico/host";
+import { Config, Plugins } from "@pico/host/api";
 import { homeWith, roots } from "../test/boot.ts";
 import { bytesAt, interloper, textAt, writeAt, writeBytesAt } from "../test/files.ts";
 import { hosted, probe } from "../test/hosted.ts";
@@ -10,11 +10,11 @@ const fine = PluginId.make("test/fine");
 const texts = PluginId.make("test/texts");
 const withTexts = { probe, texts: `${roots.settings}/texts` };
 
-const get = (plugin: PluginId) => Actions.call(Host.Config.actions.get, { plugin });
+const get = (plugin: PluginId) => Actions.call(Config.actions.get, { plugin });
 
 const set = (plugin: PluginId, settings: Readonly<Record<string, unknown>>) =>
   Effect.flatMap(get(plugin), ({ revision }) =>
-    Actions.call(Host.Config.actions.set, { plugin, settings: settings as never, revision }),
+    Actions.call(Config.actions.set, { plugin, settings: settings as never, revision }),
   );
 
 const failure = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
@@ -66,7 +66,7 @@ limit = 2
         const host = yield* hosted(home);
         const file = `${home}/user/pico.toml`;
         yield* host.call(
-          Actions.call(Host.Plugins.actions.enable, { plugin: PluginId.make("test/strict") }),
+          Actions.call(Plugins.actions.enable, { plugin: PluginId.make("test/strict") }),
         );
         expect(yield* textAt(file)).toBe(`# switches
 [plugins."test/strict"]
@@ -79,7 +79,7 @@ enabled = true
 # the end of my switches
 `);
         yield* host.call(
-          Actions.call(Host.Plugins.actions.disable, { plugin: PluginId.make("test/quiet") }),
+          Actions.call(Plugins.actions.disable, { plugin: PluginId.make("test/quiet") }),
         );
         expect(yield* textAt(file)).toBe(`# switches
 [plugins."test/strict"]
@@ -366,7 +366,7 @@ prompt = "short"
         const { revision } = yield* host.call(get(fine));
         yield* other.afterNextRead(file, theirs);
         const result = yield* host.call(
-          Actions.call(Host.Config.actions.set, { plugin: fine, settings: { limit: 4 }, revision }),
+          Actions.call(Config.actions.set, { plugin: fine, settings: { limit: 4 }, revision }),
         );
         expect(result).toStrictEqual({ _tag: "Conflict", revision });
         expect([...(yield* bytesAt(file))]).toStrictEqual([...theirs]);

@@ -9,7 +9,7 @@ import * as Core from "@pico/core";
 import type { PluginId } from "@pico/plugin-api";
 import { type Boot, bootReport, bootWarnings } from "./boot-report.ts";
 import { builtinsIn } from "./builtin-plugins.ts";
-import { Config } from "./config-api.ts";
+import { Config } from "./api/config.ts";
 import { configFile } from "./config-file.ts";
 import { configPlugin } from "./config-plugin.ts";
 import type { Definition } from "./definition.ts";
@@ -20,7 +20,7 @@ import { picoToml } from "./pico-toml.ts";
 import { type Planned, planOf } from "./plan.ts";
 import { uniqueIds, uniqueNames } from "./plugin-conflict.ts";
 import { pluginsIn } from "./plugin-dirs.ts";
-import { Plugins } from "./plugins-api.ts";
+import { Plugins } from "./api/plugins.ts";
 import { pluginsPlugin } from "./plugins-plugin.ts";
 import { shareModules } from "./shared-modules.ts";
 

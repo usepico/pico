@@ -63,7 +63,7 @@ describe("pico-agent daemon info", () => {
           fallback.home,
         );
         expect(yield* homeOf([], { PICO_HOME: `${root}/elsewhere` })).toContain(
-          `there is no ${root}/elsewhere/state/daemon.json`,
+          `${root}/elsewhere/state/daemon.json does not exist`,
         );
       }),
     60_000,

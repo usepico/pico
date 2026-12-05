@@ -8,7 +8,7 @@ import * as Scheduler from "effect/Scheduler";
 import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Actions, PluginId } from "@pico/plugin-api";
-import * as Host from "@pico/host";
+import { Config, Plugins } from "@pico/host/api";
 import { homeWith } from "../test/boot.ts";
 import { drainable } from "../test/drain.ts";
 import { interloper, writeAt } from "../test/files.ts";
@@ -46,18 +46,16 @@ describe("plugins_watch", () => {
         expect(first).toMatchObject({ restartPending: false });
 
         yield* writeAt(`${home}/user/pico.toml`, toml.replace("limit = 3", "limit = 4"));
-        yield* host.call(Actions.call(Host.Plugins.actions.disable, { plugin: quiet }));
+        yield* host.call(Actions.call(Plugins.actions.disable, { plugin: quiet }));
         const disabled = yield* Queue.take(items);
         expect(disabled).toStrictEqual(yield* listed);
         expect(disabled).toMatchObject({ restartPending: true });
 
-        const { revision } = yield* host.call(
-          Actions.call(Host.Config.actions.get, { plugin: fine }),
-        );
+        const { revision } = yield* host.call(Actions.call(Config.actions.get, { plugin: fine }));
         yield* host.call(
-          Actions.call(Host.Config.actions.set, { plugin: fine, settings: { limit: 3 }, revision }),
+          Actions.call(Config.actions.set, { plugin: fine, settings: { limit: 3 }, revision }),
         );
-        yield* host.call(Actions.call(Host.Plugins.actions.enable, { plugin: quiet }));
+        yield* host.call(Actions.call(Plugins.actions.enable, { plugin: quiet }));
         const restored = yield* Queue.take(items);
         expect(restored).toStrictEqual(yield* listed);
         expect(restored).toMatchObject({ restartPending: false });

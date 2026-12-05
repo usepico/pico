@@ -970,8 +970,8 @@ flowchart TD
 - **就绪**：daemon 的 stdout 出现就绪行 `pico-daemon ready <url>`，这次启动就成功了。60 秒内没有就绪行，supervisor SIGKILL 它，算一次失败。
 - **崩溃和退避**（[crates/supervisor/src/policy.rs](../crates/supervisor/src/policy.rs)，沿用旧版 supervisor 的策略）：supervisor 没要求的退出都算失败，退出码 0 也算；就绪前退出和就绪超时也算。连续失败时，下次启动前依次等 1、2、4 秒……最多 60 秒；daemon 连续跑满 60 秒后再失败，从 1 秒重新算。5 分钟内失败 3 次是崩溃循环，status 标出它，退避照常。计时都能用 `run` 的参数改短，测试就这样做。
 - **退出码 78 不重试**：daemon 以 78 退出（`BadConfig`、`PluginConflict`）时，supervisor 不再启动它，状态变成 `stopped`，带着原因，等 `restart`。
-- **重启**：重启请求先得到回复，回复里是这次要启动的 launch 的编号。supervisor 写完回复、关掉自己这一半连接，等客户端读完并关掉连接（最多 1 秒，不读的客户端拖不住重启），然后才给 daemon 发 SIGTERM，所以请求重启自己的 daemon 在 SIGTERM 之前已经拿到回复。之后它等 daemon 退出（停止宽限后 SIGKILL），再启动新的。等待期间状态是 `stopping`，控制 socket 照常回答。重启进行中又来一个重启，回复同一个编号，不多重启一次。daemon 处在 `backoff` 或 `stopped` 时，重启马上启动它。重启清零失败计数，supervisor 要求的退出不算失败。
-- **启动诊断**：daemon 不另开通道。supervisor 把 daemon 的 stdout 和 stderr 写进 `daemon.log`（[crates/supervisor/src/daemon_log.rs](../crates/supervisor/src/daemon_log.rs)；daemon 跑着时也一样，再写一行会超过 10 MB 时先把它换成 `daemon.log.1`，只留一份），并留着当前这次启动 stderr 的最后 20 行（最多 4 KB）。一次启动失败（就绪前退出、超时、78、就绪后崩溃）时，原因和这段 stderr 成为 status 的 `lastFailure`。所以 daemon 起不来时，`pico-agent daemon status` 也显示出错的 `pico.toml` 行，或者拿着 home 锁的那个 daemon 的 pid。
+- **重启**：重启请求先得到回复，回复里是这次要启动的 launch 的编号。supervisor 写完回复、关掉自己这一半连接，等客户端关掉连接，最多等 1 秒，然后才给 daemon 发 SIGTERM。像 `fetch` 这样的客户端读完回复就关连接，所以请求重启自己的 daemon 在 SIGTERM 之前已经拿到回复。1 秒内不关连接的客户端可能还没读到回复就收到 SIGTERM，这时按下面“重启”一节的规则，这次调用启动后得到 `interrupted`。这 1 秒属于 `stopping` 状态，supervisor 不停下来等它：status 照常马上回答，supervisor 收到 SIGTERM 或 SIGINT 时也不等这 1 秒，马上停 daemon。停止宽限从发出 SIGTERM 算起，到了 daemon 还没退出就 SIGKILL；daemon 退出后再启动新的。重启进行中又来一个重启，回复同一个编号，不多重启一次。daemon 处在 `backoff` 或 `stopped` 时，重启马上启动它。重启清零失败计数，supervisor 要求的退出不算失败。
+- **启动诊断**：daemon 不另开通道。supervisor 按段读 daemon 的 stdout 和 stderr：一段读到换行为止，最长 64 KB，更长的行和不换行的输出切成几段，所以一行再长也撑不大 supervisor 的内存。每一段写进 `daemon.log`（[crates/supervisor/src/daemon_log.rs](../crates/supervisor/src/daemon_log.rs)；daemon 跑着时也一样，再写一段会超过 10 MB 时先把它换成 `daemon.log.1`，只留一份，所以 `daemon.log` 不超过 10 MB）。supervisor 还留着当前这次启动 stderr 的最后 20 段（最多 4 KB）。一次启动失败（就绪前退出、超时、78、就绪后崩溃）时，原因和这段 stderr 成为 status 的 `lastFailure`。所以 daemon 起不来时，`pico-agent daemon status` 也显示出错的 `pico.toml` 行，或者拿着 home 锁的那个 daemon 的 pid。
 - **status** 是一个 camelCase 的 JSON：`state`（`starting`、`up`、`stopping`、`backoff` 或 `stopped`）、`launch`（当前或最后一次启动的编号）、daemon 的 `pid`、`url`、`uptimeMs`、`nextLaunchInMs`、`restarts`、`lastExit`、`crashesInWindow`、`crashLoop`、`lastFailure`（`launch`、`reason`、`stderr`）、`supervisorPid`、`home`、`daemonArgv`、`readyTimeoutMs` 和 `stopGraceMs`，从不带 token。cli 的 schema 是 [apps/cli/src/supervisor-status.ts](../apps/cli/src/supervisor-status.ts) 的 `SupervisorStatus`；P5 的 `apps/daemon` 用到它时，它和读控制 socket 的客户端一起搬进 `@pico/protocol`。
 - **实例锁**：supervisor 在 `<home>/state/supervisor/supervisor.lock` 上拿一把独占文件锁，一直拿到退出。拿不到时，stderr 写出 `another supervisor runs on <home>`（读得到 `control.json` 时带上它记的 pid），以 1 退出。过期的 `control.json`（端口没人监听，或者被别的程序占了）不挡新的 supervisor：锁是另一个文件，新的 supervisor 启动时覆盖 `control.json`。
 - **客户端**：
@@ -1039,7 +1039,7 @@ flowchart TD
         - supervisor.lock: supervisor 的实例锁
         - control.json: 控制 socket 的端口、token 和 supervisor 的 pid，权限 0600
         - boots.log: 每次启动、就绪、失败和重启一行 JSON
-        - daemon.log: daemon 的 stdout 和 stderr，再写一行会超过 10 MB 时先换成 daemon.log.1
+        - daemon.log: daemon 的 stdout 和 stderr，再写一段（最长 64 KB）会超过 10 MB 时先换成 daemon.log.1
         - launchd.log: 登录项启动的 supervisor 自己的输出
     - data
       - <name>: 一个 plugin 的数据目录，也就是它的 `PluginData.dir`

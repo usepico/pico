@@ -37,7 +37,13 @@ const opened = (daemon: { readonly port: number; readonly token: string }) =>
     const client = yield* Effect.provideContext(RpcClient.make(PicoRpcs), protocol);
     const answer = yield* client
       .Initialize({ protocolVersion })
-      .pipe(Effect.mapError((error) => new NotRunning({ message: error.message })));
+      .pipe(
+        Effect.catch((error) =>
+          error.reason._tag === "RpcClientDefect"
+            ? Effect.die(error)
+            : Effect.fail(new NotRunning({ message: error.message })),
+        ),
+      );
     if (answer.protocolVersion !== protocolVersion)
       return yield* new ProtocolMismatch({
         daemon: answer.protocolVersion,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { brokenAnswer, daemonDouble } from "../test/daemon-double.ts";
+import { brokenAnswer, daemonDouble, garbledDouble } from "../test/daemon-double.ts";
 import {
   daemonFileOf,
   daemonOn,
@@ -112,5 +112,18 @@ describe("pico-agent without a daemon that answers as it should", () => {
       expect(broken).toMatchObject({ code: 70, stdout: "" });
       expect(broken.stderr).toMatch(/^pico-agent: .*the daemon double broke/u);
     }),
+  );
+
+  it.live(
+    "exits 70, not 69 with not running, when the daemon's answer to Initialize does not decode",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        yield* garbledDouble(home.home);
+        const garbled = yield* ran(home.root, ["call", "plugins_list", "--home", home.home]);
+        expect(garbled).toMatchObject({ code: 70, stdout: "" });
+        expect(garbled.stderr).toMatch(/^pico-agent: /u);
+        expect(garbled.stderr).not.toContain("not running");
+      }),
   );
 });

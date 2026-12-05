@@ -70,3 +70,26 @@ export const daemonDouble = (
   });
 
 export const brokenAnswer = Effect.die(new Error("the daemon double broke"));
+
+// A server that answers every frame with a line that is not JSON, so the client cannot decode it.
+export const garbledDouble = (home: string) =>
+  Effect.gen(function* () {
+    const server = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch: (request, server) =>
+            server.upgrade(request) ? undefined : new Response(null, { status: 400 }),
+          websocket: { message: (socket) => void socket.send("this is not json\n") },
+        }),
+      ),
+      (server) => Effect.promise(() => server.stop(true)),
+    );
+    yield* Effect.promise(() =>
+      Bun.write(
+        `${home}/state/daemon.json`,
+        `{"pid":4242,"port":${server.port},"token":"a-token-of-the-double","protocolVersion":2}`,
+      ),
+    );
+  });

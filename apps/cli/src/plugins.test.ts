@@ -120,7 +120,7 @@ describe("pico-agent plugins", () => {
   );
 
   it.live(
-    "status shows a builtin plugin and one whose setup timed out, which a test's daemon cannot give",
+    "status shows a builtin plugin, one whose setup timed out and one that requires two plugins, which a test's daemon cannot give",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith([]);
@@ -133,6 +133,15 @@ describe("pico-agent plugins", () => {
               id: "acme/slow",
               status: { _tag: "Off", reason: { _tag: "SetupTimedOut", after: 60_000 } },
             },
+            {
+              _tag: "Directory",
+              dir: "/home/user/plugins/digest",
+              id: "acme/digest",
+              status: {
+                _tag: "Off",
+                reason: { _tag: "Requires", plugins: ["acme/mail", "acme/feeds"] },
+              },
+            },
           ],
           warnings: [],
           restartPending: true,
@@ -143,9 +152,11 @@ describe("pico-agent plugins", () => {
         expect(yield* ran(home.root, ["plugins", "status", "--home", home.home])).toStrictEqual({
           code: 0,
           stdout: [
-            "acme/notes  on   builtin",
-            "acme/slow   off  /home/user/plugins/slow",
+            "acme/notes   on   builtin",
+            "acme/slow    off  /home/user/plugins/slow",
             "  its setup took longer than 60000 ms",
+            "acme/digest  off  /home/user/plugins/digest",
+            "  requires acme/mail, acme/feeds, which are off",
             "restart pending: yes, pico.toml changed since the daemon started",
             "",
           ].join("\n"),

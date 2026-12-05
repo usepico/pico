@@ -23,7 +23,9 @@ const reasonText = (reason: OffReason): string => {
     case "SetupTimedOut":
       return `its setup took longer than ${Duration.toMillis(reason.after)} ms`;
     case "Requires":
-      return `requires ${reason.plugins.join(", ")}, which is off`;
+      return reason.plugins.length === 1
+        ? `requires ${reason.plugins[0]}, which is off`
+        : `requires ${reason.plugins.join(", ")}, which are off`;
   }
 };
 

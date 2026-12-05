@@ -1,6 +1,6 @@
 const plugins = "apps/cli/src/plugins.test.ts";
 const offReason = "status shows why a plugin is off";
-const offElsewhere = "status shows a builtin plugin and one whose setup timed out";
+const offElsewhere = "status shows a builtin plugin, one whose setup timed out";
 const rendered = "apps/cli/src/plugins-text.ts";
 
 export default [
@@ -65,5 +65,12 @@ export default [
     find: '  Default: "off by default",',
     replace: '  Default: "disabled in pico.toml",',
     catcher: { test: plugins, title: offReason },
+  },
+  {
+    id: "a plugin that requires two plugins says which is off",
+    file: rendered,
+    find: "which are off`",
+    replace: "which is off`",
+    catcher: { test: plugins, title: offElsewhere },
   },
 ];

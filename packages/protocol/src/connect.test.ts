@@ -6,6 +6,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 import { connect, NotRunning, ProtocolMismatch } from "@pico/protocol";
 import {
+  badFrameAfterUpgrade,
   daemonDouble,
   silentAfterUpgrade,
   tokenEcho,
@@ -199,6 +200,22 @@ describe("connect", () => {
         });
         expect(error.message).not.toContain(token);
         expect(yield* server.requests).toBe(1);
+      }),
+  );
+
+  it.effect(
+    "fails with NotRunning naming only the kind of error, not the websocket's own text, and sends no plain request, when the websocket fails after it opened and before Initialize is answered",
+    () =>
+      Effect.gen(function* () {
+        const server = yield* badFrameAfterUpgrade;
+        const error = yield* notRunning({ port: server.port, token });
+        expect(error.reason).toStrictEqual({
+          _tag: "Other",
+          port: server.port,
+          detail: "the connection failed with SocketReadError before the daemon answered",
+        });
+        expect(error.message).not.toContain(token);
+        expect(yield* server.connections).toBe(1);
       }),
   );
 });

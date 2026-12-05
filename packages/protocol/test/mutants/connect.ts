@@ -19,6 +19,7 @@ const closed =
 const silent =
   "fails with NotRunning, NoAnswer, when the websocket opens and the other side sends nothing";
 const proxied = "goes straight to daemon.json's port, never through the proxy";
+const failed = "fails with NotRunning naming only the kind of error, not the websocket's own text";
 
 export default [
   {
@@ -279,5 +280,28 @@ export default [
     find: "  if (pingTimedOut) return Effect.fail(new NotRunning({ reason: noAnswer(daemon) }));\n",
     replace: "",
     catcher: { test: connectTest, title: silent },
+  },
+  {
+    id: "a websocket that fails before Initialize is answered names the error's message",
+    file: "packages/protocol/src/connect.ts",
+    find: "`the connection failed with ${error.reason._tag} before the daemon answered`",
+    replace: "error.message",
+    catcher: { test: connectTest, title: failed },
+  },
+  {
+    id: "a websocket that fails before Initialize is answered names the websocket's own text, which holds the token",
+    file: "packages/protocol/src/connect.ts",
+    find: "`the connection failed with ${error.reason._tag} before the daemon answered`",
+    replace:
+      "String((error.reason as { readonly cause?: { readonly message?: unknown } }).cause?.message)",
+    catcher: { test: connectTest, title: failed },
+  },
+  {
+    id: "a websocket that fails after it opened is probed",
+    file: "packages/protocol/src/connect.ts",
+    find: "    default:\n",
+    replace:
+      "    default:\n      return Effect.flatMap(unopened(daemon), (reason) => Effect.fail(new NotRunning({ reason })));\n",
+    catcher: { test: connectTest, title: failed },
   },
 ];

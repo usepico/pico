@@ -1,3 +1,4 @@
+const runs = "packages/core/src/runs.test.ts";
 const interrupt = "packages/core/src/interrupt.test.ts";
 const remove = "packages/core/src/sessions-delete.test.ts";
 const recovery = "packages/core/src/recovery.test.ts";
@@ -51,8 +52,8 @@ export default [
   {
     id: "a refused write logs an error",
     file: "packages/core/src/runs.ts",
-    find: 'Effect.logDebug("the run is closed in pico.db, so it stops")',
-    replace: 'Effect.logError("the run is closed in pico.db, so it stops")',
+    find: 'Effect.logDebug("the run stops: it is closed in pico.db")',
+    replace: 'Effect.logError("the run stops: it is closed in pico.db")',
     catcher: { test: interrupt, title: selfCall },
   },
   {
@@ -393,5 +394,20 @@ export default [
       },
     ],
     catcher: { test: sessionsSend, title: "whose commit fails while a second send waits" },
+  },
+  {
+    id: "a run closed in pico.db says why before it stops",
+    file: "packages/core/src/runs.ts",
+    find: '"the run stops: it is closed in pico.db"',
+    replace: '"the run is closed in pico.db, so it stops"',
+    catcher: { test: sessionsSend, title: "interrupted at any step loads the session" },
+  },
+  {
+    id: "a run that could not end joins the row it leaves open to the failure with so",
+    file: "packages/core/src/runs.ts",
+    find: '"the run could not end; it stays open in pico.db until an interrupt closes it or recovery resumes it"',
+    replace:
+      '"the run could not end, so it stays open in pico.db until an interrupt closes it or recovery resumes it"',
+    catcher: { test: runs, title: "commits its run-end with the next run's run-start" },
   },
 ];

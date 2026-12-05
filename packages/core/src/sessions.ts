@@ -19,7 +19,7 @@ export const sessionsFor = (
         Effect.gen(function* () {
           if ((yield* InContextHook).running)
             return yield* Effect.die(
-              `${from} sent an input from inside a context hook; a context hook cannot append to pico.db, so send it outside the hook`,
+              `${from} cannot send an input from inside a context hook: a context hook cannot append to pico.db; send it outside the hook`,
             );
           return yield* runs.send(session, { ...input, from });
         }).pipe(Effect.catchTag(["SqlError", "SchemaError"], Effect.die)),

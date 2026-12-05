@@ -34,7 +34,7 @@ const run = (
   Effect.suspend(() => {
     const keep = (cause: Cause.Cause<unknown>) =>
       Effect.logWarning(
-        `the context.${step} hook of ${registration.owner} failed, so the Context keeps what it had before it`,
+        `the context.${step} hook of ${registration.owner} failed; the Context keeps what it had before the hook`,
         cause,
       ).pipe(Effect.annotateLogs({ plugin: registration.owner }), Effect.as(previous));
     const timeout = registration.options.timeout ?? hookTimeout;

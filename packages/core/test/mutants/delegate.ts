@@ -341,7 +341,7 @@ export default [
   {
     id: "a delegating action named from code is said not to be offered",
     file: "packages/core/src/delegate.ts",
-    find: "`${action} calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`",
+    find: "`${action} cannot be called from inside another call: it calls actions by name itself; call the action you want by its own name`",
     replace: "`${action} was not offered to the model`",
     catcher: { test: delegate, title: refused },
   },
@@ -503,5 +503,13 @@ export default [
       title:
         "writes the row of a delegated call whose handler returned while a fiber it forked cleans up",
     },
+  },
+  {
+    id: "a delegating action named from code says why before what it refuses",
+    file: "packages/core/src/delegate.ts",
+    find: "`${action} cannot be called from inside another call: it calls actions by name itself; call the action you want by its own name`",
+    replace:
+      "`${action} calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`",
+    catcher: { test: delegate, title: refused },
   },
 ];

@@ -168,7 +168,7 @@ describe("a run that stops on an error inside the loop", () => {
           ]);
           expect(logs).toStrictEqual([
             "the run stopped on an error",
-            "the run could not end, so it stays open in pico.db until an interrupt closes it or recovery resumes it",
+            "the run could not end; it stays open in pico.db until an interrupt closes it or recovery resumes it",
           ]);
         }),
       ),
@@ -253,7 +253,7 @@ describe("the end of a run", () => {
             "Reply Yes.",
           ]);
           expect(logs).toStrictEqual([
-            "the run could not end, so it stays open in pico.db until an interrupt closes it or recovery resumes it",
+            "the run could not end; it stays open in pico.db until an interrupt closes it or recovery resumes it",
           ]);
         }),
       ),

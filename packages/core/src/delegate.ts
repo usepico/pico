@@ -63,7 +63,7 @@ export const delegates = (
             write,
             failure(
               "invalid",
-              `${action} calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`,
+              `${action} cannot be called from inside another call: it calls actions by name itself; call the action you want by its own name`,
             ),
           );
         const chosen = offeredEntry(state.registry, action, nestable);

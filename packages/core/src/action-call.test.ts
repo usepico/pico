@@ -62,8 +62,8 @@ const withCount = <A, E>(
 
 const warnings = <A, E, R>(body: (logs: ReadonlyArray<string>) => Effect.Effect<A, E, R>) => {
   const logs: string[] = [];
-  const collector = Logger.make<unknown, void>(({ logLevel }) => {
-    logs.push(logLevel);
+  const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
+    logs.push(`${logLevel}: ${String(Array.isArray(message) ? message[0] : message)}`);
   });
   return Effect.provide(body(logs), Logger.layer([collector]));
 };
@@ -156,7 +156,10 @@ describe("action.call handlers", () => {
               text: "git status",
               runs: 1,
             });
-            expect(logs).toStrictEqual(["Warn", "Warn"]);
+            expect(logs).toStrictEqual([
+              "Warn: an action.call handler of test/a failed; count_count continues",
+              "Warn: an action.call handler of test/b failed; count_count continues",
+            ]);
           }),
         [
           handlers(A, [{ handler: () => Effect.fail("the review service is down") }]),
@@ -178,7 +181,9 @@ describe("action.call handlers", () => {
             expect(fiber.pollUnsafe()).toBe(undefined);
             yield* TestClock.adjust("1 milli");
             expect(yield* Fiber.join(fiber)).toStrictEqual({ text: "git status", runs: 1 });
-            expect(logs).toStrictEqual(["Warn"]);
+            expect(logs).toStrictEqual([
+              "Warn: an action.call handler of test/a failed; count_count continues",
+            ]);
           }),
         [handlers(A, [{ handler: () => Effect.never }])],
       ),

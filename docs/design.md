@@ -840,7 +840,7 @@ const run = ({ code }) =>
   1. 名字是空字符串，或者 input 不是 JSON，这次调用存不进 `pico.db`：得到 `invalid`，什么也不执行，不写 entry。input 只读一次，复制成普通的 JSON 再检查，之后的执行和记录都用这份副本，所以 Proxy 或 getter 第二次读到别的值也没有影响。读的时候抛错（比如 Proxy 的 trap 抛错）也算不是 JSON。
   2. 子调用的 id 是 `<parent>/<n>`，比如 `c2/1`。`n` 和这个调用的其他子调用（handler 用 `Actions.call` 发起的调用）共用一个计数器，所以 id 不会重复，但可能跳号：handler 先发起一次 `Actions.call`，它的第一个 `Delegate.call` 就是 `c2/2`。
   3. 先确认 run 还开着（第 9 节）。关了就得到 `interrupted`：不跑 `action.call`，不执行，不写 entry。
-  4. 名字不存在，是 `invalid`（`unknown action …`，附上最接近的名字，见上面的“谁调用，记不记录”，候选只有能从代码里调用的 action）。不在外层那次请求的 `context.actions` 里，是 `invalid`（`… was not offered to the model`）。提供给了模型、但自己也委托的 action，是 `invalid`（`… calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`），因为模型常常把 `action_run` 包进 repl 的代码里。这几种都不跑 `action.call`。
+  4. 名字不存在，是 `invalid`（`unknown action …`，附上最接近的名字，见上面的“谁调用，记不记录”，候选只有能从代码里调用的 action）。不在外层那次请求的 `context.actions` 里，是 `invalid`（`… was not offered to the model`）。提供给了模型、但自己也委托的 action，是 `invalid`（`… cannot be called from inside another call: it calls actions by name itself; call the action you want by its own name`），因为模型常常把 `action_run` 包进 repl 的代码里。这几种都不跑 `action.call`。
   5. 之后和其他调用走同一条执行路径（`action.call`、解码 input、执行一次）。超时按上面的顺序取：`Delegate.call` 的 `CallOptions`，action 自己声明的，core 的 10 分钟；同时不超过父调用剩下的时间。
 - **记录**：
   - `Delegate.call` 的结果写一条 `Nested`，`invalid` 和 `denied` 也写，和 `Direct` 一样，比如第 4 步的几种 `invalid`。两类结果不写。一类是还没分到子调用 id（第 2 步）就被拒绝的 `invalid`：不在模型发起的调用里（上面“只在模型发起的调用里能用”），或者名字为空、input 不是 JSON（上面第 1 步）。另一类是 `interrupted`：run 已经关了（上面第 3 步），子调用被父调用切断（见下面“父调用结束，子调用跟着结束”），或者子调用的 handler 中断了自己。另外，写入被拒绝时什么结果都不写（见下面“写入被拒绝时”那一条）。

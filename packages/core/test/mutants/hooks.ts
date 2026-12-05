@@ -278,4 +278,12 @@ export default [
     replace: "    const started = { ...(yield* startup.started), actionCall: [] };\n",
     catcher: { test: orders, title: reported },
   },
+  {
+    id: "a failing action.call handler's warning joins the call going on to the failure with so",
+    file: "packages/core/src/action-call.ts",
+    find: "`an action.call handler of ${registration.owner} failed; ${call.action} continues`",
+    replace:
+      "`an action.call handler of ${registration.owner} failed, so ${call.action} continues`",
+    catcher: { test: hooks, title: "count as Continue and are logged" },
+  },
 ];

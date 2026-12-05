@@ -47,7 +47,7 @@ export const subscription = (
       if (!entry.stream)
         return refused(
           "invalid",
-          `${call.action} is not a stream query, so it cannot be subscribed to; call it instead`,
+          `${call.action} cannot be subscribed to: it is not a stream query; call it instead`,
         );
       const { action, handler } = entry;
       if (action.session && call.session === undefined)

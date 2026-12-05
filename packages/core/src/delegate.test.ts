@@ -324,7 +324,7 @@ describe("Delegate.call in a call the model made", () => {
           "invalid: counter_hidden was not offered to the model",
           "invalid: counter_shown was not offered to the model",
           "invalid: counter_nest was not offered to the model",
-          "invalid: script_run calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name",
+          "invalid: script_run cannot be called from inside another call: it calls actions by name itself; call the action you want by its own name",
         ];
         expect(
           delegated(entries).map(({ action, outcome }) => ({ action, outcome })),

@@ -80,10 +80,7 @@ export const actionsFor = (
           const handlers = yield* state.startup.handlers(caller, action.name);
           const entry = state.registry.get(action.name);
           if (entry === undefined || entry.action.plugin !== action.plugin)
-            return failure(
-              "invalid",
-              `${action.plugin} is not loaded, so ${action.name} cannot run`,
-            );
+            return failure("invalid", `${action.name} cannot run: ${action.plugin} is not loaded`);
           const encoded = yield* Effect.result(
             Schema.encodeUnknownEffect(action.input)(input, {
               disableChecks: true,

@@ -218,7 +218,7 @@ describe("Actions.call", () => {
       Effect.gen(function* () {
         expect(Option.isNone(yield* Actions.find(Echo.actions.echo))).toBe(true);
         expect(yield* settled(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe(
-          "Invalid: test/echo is not loaded, so echo_echo cannot run",
+          "Invalid: echo_echo cannot run: test/echo is not loaded",
         );
       }).pipe(Effect.provide(probe({ optional: [Echo] }))),
   );
@@ -243,7 +243,7 @@ describe("Actions.call", () => {
         yield* Effect.gen(function* () {
           expect(Option.isNone(yield* Actions.find(Absent.actions.run))).toBe(true);
           expect(yield* settled(Actions.call(Absent.actions.run, {}))).toBe(
-            "Invalid: test/absent is not loaded, so shared_run cannot run",
+            "Invalid: shared_run cannot run: test/absent is not loaded",
           );
           expect(yield* Ref.get(ran)).toBe(0);
         }).pipe(Effect.provide(probe({ plugins: [present], optional: [Absent] })));

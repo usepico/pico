@@ -296,7 +296,7 @@ describe("Core.Client subscribe", () => {
       Effect.gen(function* () {
         const { subscribe } = yield* Core.Client;
         expect(yield* ending(subscribe("feed_count", {}))).toBe(
-          "Invalid: feed_count is not a stream query, so it cannot be subscribed to; call it instead",
+          "Invalid: feed_count cannot be subscribed to: it is not a stream query; call it instead",
         );
       }),
     ),
@@ -452,7 +452,7 @@ describe("Core.Client subscribe", () => {
 describe("a stream query", () => {
   const ticks = { action: "feed_ticks", input: { after: 0 } };
   const refused =
-    "invalid: feed_ticks is a stream query, which a client subscribes to; nothing can call it";
+    "invalid: feed_ticks cannot be called: it is a stream query, which a client subscribes to";
 
   it.effect("gets invalid from Client.call", () =>
     withFeed(() =>

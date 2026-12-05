@@ -132,7 +132,7 @@ export const invoke = <E>(
       if (entry.stream)
         return failure(
           "invalid",
-          `${call.action} is a stream query, which a client subscribes to; nothing can call it`,
+          `${call.action} cannot be called: it is a stream query, which a client subscribes to`,
         );
       const { action, handler } = entry;
       if (action.session && call.session === undefined)

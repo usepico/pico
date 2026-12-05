@@ -25,7 +25,7 @@ describe("pico-agent without a daemon that answers as it should", () => {
         const listed = ran(home.root, ["call", "plugins_list", "--home", home.home]);
         const info = ran(home.root, ["daemon", "info", "--home", home.home]);
         const missing = notRunning(
-          `the daemon is not running: ${home.home}/state/daemon.json does not exist`,
+          `the daemon is not running: ${home.home}/state/daemon.json does not exist; start it with pico-agent daemon start`,
         );
         expect(yield* listed).toStrictEqual(missing);
         expect(yield* info).toStrictEqual(missing);
@@ -35,7 +35,7 @@ describe("pico-agent without a daemon that answers as it should", () => {
         const { port, token } = yield* daemonFileOf(home.home);
         const refusedBy = (port: number) =>
           notRunning(
-            `the daemon is not running: the process on port ${port} refused this home's token (another process now holds the port)`,
+            `the daemon is not running: the process on port ${port} refused this home's token (another process now holds the port); start it with pico-agent daemon start`,
           );
         yield* Effect.promise(() =>
           Bun.write(`${home.home}/state/daemon.json`, file.replace(token, `${token.slice(1)}x`)),
@@ -47,7 +47,7 @@ describe("pico-agent without a daemon that answers as it should", () => {
         yield* daemon.signal("SIGKILL");
         yield* daemon.exited;
         const free = notRunning(
-          `the daemon is not running: nothing listens on port ${port} (its daemon.json is left from a daemon that died)`,
+          `the daemon is not running: nothing listens on port ${port} (its daemon.json is left from a daemon that died); start it with pico-agent daemon start`,
         );
         expect(yield* listed).toStrictEqual(free);
         expect(yield* info).toStrictEqual(free);
@@ -86,7 +86,7 @@ describe("pico-agent without a daemon that answers as it should", () => {
           }),
         ).toStrictEqual(
           notRunning(
-            `the daemon is not running: nothing listens on port ${port} (its daemon.json is left from a daemon that died)`,
+            `the daemon is not running: nothing listens on port ${port} (its daemon.json is left from a daemon that died); start it with pico-agent daemon start`,
           ),
         );
         expect(yield* proxy.connections).toBe(0);
@@ -104,7 +104,7 @@ describe("pico-agent without a daemon that answers as it should", () => {
         const since = yield* Clock.currentTimeMillis;
         expect(yield* ran(home.root, ["call", "plugins_list", "--home", home.home])).toStrictEqual(
           notRunning(
-            `the daemon (pid ${daemon.pid}) did not answer within 10s: port ${port} took the connection but sent nothing; it may be frozen`,
+            `the daemon (pid ${daemon.pid}) did not answer within 10s: port ${port} took the connection but sent nothing; it may be frozen; restart it with pico-agent daemon restart`,
           ),
         );
         expect((yield* Clock.currentTimeMillis) - since).toBeLessThan(15_000);

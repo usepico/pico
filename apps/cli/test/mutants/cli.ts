@@ -15,6 +15,7 @@ const ctrlC = "on Ctrl-C ends the subscription";
 const head = "exits 141 without a word when stdout closes";
 const killed = "exits 69 within 2 s from a call and a subscription when the daemon is killed";
 const notRunning = "exits 69 and says why when there is no daemon.json";
+const frozen = "exits 69 within 15 s saying the daemon may be frozen";
 const mismatch = "exits 69 naming both protocol versions";
 const defect = "exits 70 and prints the defect";
 const token = "only --json adds the token";
@@ -161,16 +162,45 @@ export default [
   {
     id: "a missing daemon.json does not say the daemon is not running",
     file: "apps/cli/src/daemon-connection.ts",
-    find: "              ? error.message\n",
-    replace: "              ? `cannot read the daemon.json of ${dir}: ${error.message}`\n",
+    find: "        ? unreachable(error)\n",
+    replace:
+      "        ? new Unavailable({ message: `cannot read the daemon.json of ${dir}: ${error.message}` })\n",
     catcher: { test: absent, title: notRunning },
   },
   {
     id: "a refused connection exits 70",
     file: "apps/cli/src/daemon-connection.ts",
-    find: '    Effect.catchTag("NotRunning", (error) =>\n      Effect.fail(new Unavailable({ message: error.message })),\n    ),\n',
-    replace: "",
+    find: 'Effect.catchTag("NotRunning", (error) => Effect.fail(unreachable(error)))',
+    replace: "Effect.tap(() => Effect.void)",
     catcher: { test: absent, title: notRunning },
+  },
+  {
+    id: "a missing daemon.json gets no hint",
+    file: "apps/cli/src/daemon-connection.ts",
+    find: '  NoDaemonFile: "; start it with pico-agent daemon start",',
+    replace: '  NoDaemonFile: "",',
+    catcher: { test: absent, title: notRunning },
+  },
+  {
+    id: "a port nothing listens on gets no hint",
+    file: "apps/cli/src/daemon-connection.ts",
+    find: '  NothingListens: "; start it with pico-agent daemon start",',
+    replace: '  NothingListens: "",',
+    catcher: { test: absent, title: notRunning },
+  },
+  {
+    id: "a refused token gets no hint",
+    file: "apps/cli/src/daemon-connection.ts",
+    find: '  TokenRefused: "; start it with pico-agent daemon start",',
+    replace: '  TokenRefused: "",',
+    catcher: { test: absent, title: notRunning },
+  },
+  {
+    id: "a daemon that does not answer gets no hint",
+    file: "apps/cli/src/daemon-connection.ts",
+    find: '  NoAnswer: "; restart it with pico-agent daemon restart",',
+    replace: '  NoAnswer: "",',
+    catcher: { test: absent, title: frozen },
   },
   {
     id: "a protocol mismatch exits 70",

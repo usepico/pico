@@ -12,13 +12,24 @@ import { protocolVersion } from "./protocol-version.ts";
 
 export const daemonUrl = (port: number) => `ws://127.0.0.1:${port}/rpc`;
 
+// Bun's close() waits about 30 s for a frozen daemon's close frame and keeps the process alive.
+const webSocket = (url: string) =>
+  Layer.effect(
+    Socket.Socket,
+    Socket.fromWebSocket(
+      Effect.acquireRelease(
+        Effect.sync(() => new WebSocket(url)),
+        (socket) => Effect.sync(() => socket.terminate()),
+      ),
+    ),
+  );
+
 const opened = (daemon: { readonly port: number; readonly token: string }) =>
   Effect.gen(function* () {
     const url = `${daemonUrl(daemon.port)}?token=${encodeURIComponent(daemon.token)}`;
     const protocol = yield* Layer.build(
       RpcClient.layerProtocolSocket().pipe(
-        Layer.provide(Socket.layerWebSocket(url)),
-        Layer.provide(Socket.layerWebSocketConstructorGlobal),
+        Layer.provide(webSocket(url)),
         Layer.provide(RpcSerialization.layerNdjson),
       ),
     );

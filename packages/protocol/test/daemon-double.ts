@@ -8,7 +8,13 @@ import * as RpcServer from "effect/rpc/RpcServer";
 import * as Stream from "effect/Stream";
 import { PicoRpcs } from "@pico/protocol";
 
-export const daemonDouble = (options: { readonly token: string; readonly version: number }) =>
+// A daemon that answers a request without its token, or any other request it cannot upgrade, with
+// the refusal status, 401 unless given.
+export const daemonDouble = (options: {
+  readonly token: string;
+  readonly version: number;
+  readonly refusal?: number;
+}) =>
   Effect.gen(function* () {
     const server = yield* BunHttpServer.make({
       hostname: "127.0.0.1",
@@ -34,7 +40,7 @@ export const daemonDouble = (options: { readonly token: string; readonly version
         const url = new URL(request.url, "http://127.0.0.1");
         return url.pathname === "/rpc" && url.searchParams.get("token") === options.token
           ? yield* rpc
-          : HttpServerResponse.empty({ status: 401 });
+          : HttpServerResponse.empty({ status: options.refusal ?? 401 });
       }).pipe(Effect.interruptible),
     );
     const { address } = server;

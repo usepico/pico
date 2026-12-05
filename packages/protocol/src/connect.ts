@@ -1,17 +1,30 @@
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import * as RpcClient from "effect/rpc/RpcClient";
+import type * as RpcClientError from "effect/rpc/RpcClientError";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as Schedule from "effect/Schedule";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
-import { NotRunning } from "./not-running.ts";
+import { NotRunning, type NotRunningReason } from "./not-running.ts";
 import { PicoRpcs } from "./pico-rpcs.ts";
 import { ProtocolMismatch } from "./protocol-mismatch.ts";
 import { protocolVersion } from "./protocol-version.ts";
 
+interface Daemon {
+  readonly port: number;
+  readonly token: string;
+  readonly pid?: number;
+}
+
 export const daemonUrl = (port: number) => `ws://127.0.0.1:${port}/rpc`;
+
+const answerWithin = Duration.seconds(10);
 
 // Bun's close() waits about 30 s for a frozen daemon's close frame and keeps the process alive.
 const webSocket = (url: string) =>
@@ -22,12 +35,71 @@ const webSocket = (url: string) =>
         Effect.sync(() => new WebSocket(url)),
         (socket) => Effect.sync(() => socket.terminate()),
       ),
+      { openTimeout: answerWithin },
     ),
   );
 
-const opened = (daemon: { readonly port: number; readonly token: string }) =>
+const tokenQuery = (daemon: Daemon) => `?token=${encodeURIComponent(daemon.token)}`;
+
+const noAnswer = (daemon: Daemon): NotRunningReason => ({
+  _tag: "NoAnswer",
+  port: daemon.port,
+  ...(daemon.pid === undefined ? {} : { pid: daemon.pid }),
+  after: answerWithin,
+});
+
+const isRefused = Schema.is(Schema.Struct({ code: Schema.Literal("ECONNREFUSED") }));
+
+// A websocket that fails to open reports no status, so one plain request to the same URL with the
+// same token tells a free port from a process that refuses the token.
+const unopened = (daemon: Daemon): Effect.Effect<NotRunningReason> =>
+  HttpClient.get(`http://127.0.0.1:${daemon.port}/rpc${tokenQuery(daemon)}`).pipe(
+    Effect.map(({ status }): NotRunningReason =>
+      status === 401
+        ? { _tag: "TokenRefused", port: daemon.port }
+        : {
+            _tag: "Other",
+            port: daemon.port,
+            detail: `the websocket did not open, and a plain HTTP request got status ${status}`,
+          },
+    ),
+    Effect.catch((error) =>
+      Effect.succeed<NotRunningReason>(
+        isRefused(error.reason.cause)
+          ? { _tag: "NothingListens", port: daemon.port }
+          : {
+              _tag: "Other",
+              port: daemon.port,
+              detail: `the websocket did not open, and a plain HTTP request failed with ${error.reason._tag}`,
+            },
+      ),
+    ),
+    Effect.timeoutOrElse({
+      duration: answerWithin,
+      orElse: () => Effect.succeed(noAnswer(daemon)),
+    }),
+    Effect.provide(FetchHttpClient.layer),
+  );
+
+const unreachable = (daemon: Daemon, error: RpcClientError.RpcClientError) => {
+  switch (error.reason._tag) {
+    case "RpcClientDefect":
+      return Effect.die(error);
+    case "SocketOpenError":
+      return Effect.flatMap(
+        error.reason.kind === "Timeout" ? Effect.succeed(noAnswer(daemon)) : unopened(daemon),
+        (reason) => Effect.fail(new NotRunning({ reason })),
+      );
+    default:
+      return Effect.fail(
+        new NotRunning({ reason: { _tag: "Other", port: daemon.port, detail: error.message } }),
+      );
+  }
+};
+
+const opened = (daemon: Daemon) =>
   Effect.gen(function* () {
-    const url = `${daemonUrl(daemon.port)}?token=${encodeURIComponent(daemon.token)}`;
+    const url = `${daemonUrl(daemon.port)}${tokenQuery(daemon)}`;
     const protocol = yield* Layer.build(
       RpcClient.layerProtocolSocket({ retryPolicy: Schedule.recurs(0) }).pipe(
         Layer.provide(webSocket(url)),
@@ -37,13 +109,7 @@ const opened = (daemon: { readonly port: number; readonly token: string }) =>
     const client = yield* Effect.provideContext(RpcClient.make(PicoRpcs), protocol);
     const answer = yield* client
       .Initialize({ protocolVersion })
-      .pipe(
-        Effect.catch((error) =>
-          error.reason._tag === "RpcClientDefect"
-            ? Effect.die(error)
-            : Effect.fail(new NotRunning({ message: error.message })),
-        ),
-      );
+      .pipe(Effect.catch((error) => unreachable(daemon, error)));
     if (answer.protocolVersion !== protocolVersion)
       return yield* new ProtocolMismatch({
         daemon: answer.protocolVersion,
@@ -52,7 +118,7 @@ const opened = (daemon: { readonly port: number; readonly token: string }) =>
     return client;
   });
 
-export const connect = (daemon: { readonly port: number; readonly token: string }) =>
+export const connect = (daemon: Daemon) =>
   Effect.gen(function* () {
     const scope = yield* Scope.fork(yield* Effect.scope, "sequential");
     return yield* opened(daemon).pipe(

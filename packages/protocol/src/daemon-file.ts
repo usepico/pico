@@ -24,7 +24,7 @@ export const readDaemonFile = (home: string) =>
     const text = yield* fs.readFileString(file).pipe(
       Effect.catchIf(
         (error) => error.reason._tag === "NotFound",
-        () => Effect.fail(new NotRunning({ message: `there is no ${file}` })),
+        () => Effect.fail(new NotRunning({ reason: { _tag: "NoDaemonFile", file } })),
       ),
     );
     return yield* decoded(text);

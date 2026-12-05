@@ -14,7 +14,7 @@ const ended = "prints each item as one line of compact JSON in order";
 const ctrlC = "on Ctrl-C ends the subscription";
 const head = "exits 141 without a word when stdout closes";
 const killed = "exits 69 within 2 s from a call and a subscription when the daemon is killed";
-const notRunning = "exits 69 with not running when there is no daemon.json";
+const notRunning = "exits 69 and says why when there is no daemon.json";
 const mismatch = "exits 69 naming both protocol versions";
 const defect = "exits 70 and prints the defect";
 const token = "only --json adds the token";
@@ -163,14 +163,14 @@ export default [
   {
     id: "a missing daemon.json does not say the daemon is not running",
     file: "apps/cli/src/daemon-connection.ts",
-    find: "              ? `the daemon is not running: ${error.message}`",
-    replace: "              ? `cannot read the daemon.json of ${dir}: ${error.message}`",
+    find: "              ? error.message\n",
+    replace: "              ? `cannot read the daemon.json of ${dir}: ${error.message}`\n",
     catcher: { test: absent, title: notRunning },
   },
   {
     id: "a refused connection exits 70",
     file: "apps/cli/src/daemon-connection.ts",
-    find: '    Effect.catchTag("NotRunning", (error) =>\n      Effect.fail(new Unavailable({ message: `the daemon is not running: ${error.message}` })),\n    ),\n',
+    find: '    Effect.catchTag("NotRunning", (error) =>\n      Effect.fail(new Unavailable({ message: error.message })),\n    ),\n',
     replace: "",
     catcher: { test: absent, title: notRunning },
   },
@@ -549,7 +549,7 @@ export default [
   {
     id: "plugins status has no text for an ignored table",
     file: rendered,
-    find: "    case \"IgnoredTable\":\n      return `pico.toml's table for ${warning.id} is ignored, because the host keeps it on`;\n",
+    find: '    case "IgnoredTable":\n      return `pico.toml\'s table for ${warning.id} is ignored, because the host keeps it on`;\n',
     replace: "",
     catcher: {
       typecheck: rendered,

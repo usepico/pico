@@ -3,6 +3,13 @@ const fileTest = "packages/protocol/src/daemon-file.test.ts";
 const opens = "opens /rpc with the token as a query parameter";
 const mismatch = "fails with ProtocolMismatch naming both versions";
 const reads = "reads the pid, port, token and protocol version";
+const refused =
+  "fails with NotRunning, TokenRefused, when the process on the port refuses the token";
+const free = "fails with NotRunning, NothingListens, when nothing listens on the port";
+const answered = "fails with NotRunning naming the status when the process on the port answers";
+const causes = "apps/cli/src/not-running.test.ts";
+const said = "exits 69 and says why when there is no daemon.json";
+const frozen = "exits 69 within 15 s saying the daemon may be frozen";
 
 export default [
   {
@@ -29,19 +36,16 @@ export default [
   {
     id: "a refused connection leaves connect waiting for a reconnect",
     file: "packages/protocol/src/connect.ts",
-    find: "      .pipe(\n        Effect.catch((error) =>\n",
+    find: "      .pipe(Effect.catch((error) => unreachable(daemon, error)));",
     replace:
-      "      .pipe(\n        Effect.retry({ while: () => true }),\n        Effect.catch((error) =>\n",
-    catcher: {
-      test: connectTest,
-      title: "fails with NotRunning when the daemon refuses the token",
-    },
+      "      .pipe(Effect.retry({ while: () => true }), Effect.catch((error) => unreachable(daemon, error)));",
+    catcher: { test: connectTest, title: refused },
   },
   {
     id: "connect calls a daemon answer it cannot decode not running",
     file: "packages/protocol/src/connect.ts",
-    find: '          error.reason._tag === "RpcClientDefect"\n',
-    replace: "          false\n",
+    find: '    case "RpcClientDefect":\n      return Effect.die(error);\n',
+    replace: "",
     catcher: {
       test: "apps/cli/src/not-running.test.ts",
       title:
@@ -107,5 +111,114 @@ export default [
       test: "apps/cli/src/subscribe.test.ts",
       title: "on Ctrl-C exits 130 within 2 s also when the daemon is frozen",
     },
+  },
+  {
+    id: "every websocket that does not open reads as a frozen daemon",
+    file: "packages/protocol/src/connect.ts",
+    find: 'error.reason.kind === "Timeout" ? Effect.succeed(noAnswer(daemon)) : unopened(daemon)',
+    replace: "Effect.succeed(noAnswer(daemon))",
+    catcher: { test: connectTest, title: refused },
+  },
+  {
+    id: "a websocket that times out opening is probed too",
+    file: "packages/protocol/src/connect.ts",
+    find: 'error.reason.kind === "Timeout" ? Effect.succeed(noAnswer(daemon)) : unopened(daemon)',
+    replace: "unopened(daemon)",
+    catcher: { test: causes, title: frozen },
+  },
+  {
+    id: "the probe leaves out the token",
+    file: "packages/protocol/src/connect.ts",
+    find: "HttpClient.get(`http://127.0.0.1:${daemon.port}/rpc${tokenQuery(daemon)}`)",
+    replace: "HttpClient.get(`http://127.0.0.1:${daemon.port}/rpc`)",
+    catcher: { test: connectTest, title: refused },
+  },
+  {
+    id: "connect probes the port also when the websocket opens",
+    file: "packages/protocol/src/connect.ts",
+    find: "    const client = yield* Effect.provideContext(RpcClient.make(PicoRpcs), protocol);\n",
+    replace:
+      "    const client = yield* Effect.provideContext(RpcClient.make(PicoRpcs), protocol);\n    yield* unopened(daemon);\n",
+    catcher: { test: connectTest, title: opens },
+  },
+  {
+    id: "a free port reads as another failure",
+    file: "packages/protocol/src/connect.ts",
+    find: "isRefused(error.reason.cause)",
+    replace: "false",
+    catcher: { test: connectTest, title: free },
+  },
+  {
+    id: "any answer to the probe reads as a refused token",
+    file: "packages/protocol/src/connect.ts",
+    find: "status === 401",
+    replace: "status >= 400",
+    catcher: { test: connectTest, title: answered },
+  },
+  {
+    id: "the probe's other status goes unnamed",
+    file: "packages/protocol/src/connect.ts",
+    find: "a plain HTTP request got status ${status}",
+    replace: "a plain HTTP request got an answer",
+    catcher: { test: connectTest, title: answered },
+  },
+  {
+    id: "connect waits for a frozen daemon past 10 s",
+    file: "packages/protocol/src/connect.ts",
+    find: "const answerWithin = Duration.seconds(10);",
+    replace: "const answerWithin = Duration.seconds(20);",
+    catcher: { test: causes, title: frozen },
+  },
+  {
+    id: "a frozen daemon's message leaves out its pid",
+    file: "packages/protocol/src/connect.ts",
+    find: "  ...(daemon.pid === undefined ? {} : { pid: daemon.pid }),\n",
+    replace: "",
+    catcher: { test: causes, title: frozen },
+  },
+  {
+    id: "a missing daemon.json is said like a free port",
+    file: "packages/protocol/src/not-running.ts",
+    find: "      return `there is no ${reason.file}, so the daemon is not running`;",
+    replace:
+      "      return `nothing listens on port ${reason.file}, so the daemon is not running and its daemon.json is left from a daemon that died`;",
+    catcher: { test: causes, title: said },
+  },
+  {
+    id: "a free port is said like a refused token",
+    file: "packages/protocol/src/not-running.ts",
+    find: "      return `nothing listens on port ${reason.port}, so the daemon is not running and its daemon.json is left from a daemon that died`;",
+    replace:
+      "      return `the process on port ${reason.port} refused the token in this home's daemon.json, so the port belongs to another process and this home's daemon is not running`;",
+    catcher: { test: causes, title: said },
+  },
+  {
+    id: "a refused token is said like a free port",
+    file: "packages/protocol/src/not-running.ts",
+    find: "      return `the process on port ${reason.port} refused the token in this home's daemon.json, so the port belongs to another process and this home's daemon is not running`;",
+    replace:
+      "      return `nothing listens on port ${reason.port}, so the daemon is not running and its daemon.json is left from a daemon that died`;",
+    catcher: { test: causes, title: said },
+  },
+  {
+    id: "a frozen daemon is said to be not running",
+    file: "packages/protocol/src/not-running.ts",
+    find: 'so the daemon${reason.pid === undefined ? "" : ` (pid ${reason.pid})`} may be frozen',
+    replace: "so the daemon is not running",
+    catcher: { test: causes, title: frozen },
+  },
+  {
+    id: "another failure leaves out what was seen",
+    file: "packages/protocol/src/not-running.ts",
+    find: "      return `cannot reach the daemon on port ${reason.port}: ${reason.detail}`;",
+    replace: "      return `cannot reach the daemon on port ${reason.port}`;",
+    catcher: { test: connectTest, title: answered },
+  },
+  {
+    id: "a missing daemon.json names no file",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: '{ reason: { _tag: "NoDaemonFile", file } }',
+    replace: '{ reason: { _tag: "NoDaemonFile", file: "daemon.json" } }',
+    catcher: { test: fileTest, title: reads },
   },
 ];

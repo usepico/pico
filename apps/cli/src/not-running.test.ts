@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { brokenAnswer, daemonDouble, garbledDouble } from "../test/daemon-double.ts";
 import {
@@ -9,38 +10,77 @@ import {
   ranWithUnwritableStdout,
 } from "../test/processes.ts";
 
-const notRunning = /^pico-agent: the daemon is not running: .+\n$/u;
+const notRunning = (stderr: string) => ({
+  code: 69,
+  stdout: "",
+  stderr: `pico-agent: ${stderr}\n`,
+});
 
 describe("pico-agent without a daemon that answers as it should", () => {
   it.live(
-    "exits 69 with not running when there is no daemon.json, when daemon.json outlived its daemon, and when the daemon refuses the token",
+    "exits 69 and says why when there is no daemon.json, when the daemon refuses the token, when nothing listens on daemon.json's port, and when another home's daemon holds it; daemon info says the same",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith();
         const listed = ran(home.root, ["call", "plugins_list", "--home", home.home]);
-        expect(yield* listed).toStrictEqual({
-          code: 69,
-          stdout: "",
-          stderr: `pico-agent: the daemon is not running: there is no ${home.home}/state/daemon.json\n`,
-        });
+        const info = ran(home.root, ["daemon", "info", "--home", home.home]);
+        const missing = notRunning(
+          `there is no ${home.home}/state/daemon.json, so the daemon is not running`,
+        );
+        expect(yield* listed).toStrictEqual(missing);
+        expect(yield* info).toStrictEqual(missing);
 
         const daemon = yield* daemonOn(home);
         const file = yield* Effect.promise(() => Bun.file(`${home.home}/state/daemon.json`).text());
-        const { token } = yield* daemonFileOf(home.home);
+        const { port, token } = yield* daemonFileOf(home.home);
+        const refusedBy = (port: number) =>
+          notRunning(
+            `the process on port ${port} refused the token in this home's daemon.json, so the port belongs to another process and this home's daemon is not running`,
+          );
         yield* Effect.promise(() =>
           Bun.write(`${home.home}/state/daemon.json`, file.replace(token, `${token.slice(1)}x`)),
         );
-        const refused = yield* listed;
-        expect(refused).toMatchObject({ code: 69, stdout: "" });
-        expect(refused.stderr).toMatch(notRunning);
-        expect(refused.stderr).not.toContain(token.slice(1));
+        expect(yield* listed).toStrictEqual(refusedBy(port));
+        expect(yield* info).toStrictEqual(refusedBy(port));
 
         yield* Effect.promise(() => Bun.write(`${home.home}/state/daemon.json`, file));
         yield* daemon.signal("SIGKILL");
         yield* daemon.exited;
-        const stale = yield* listed;
-        expect(stale).toMatchObject({ code: 69, stdout: "" });
-        expect(stale.stderr).toMatch(notRunning);
+        const free = notRunning(
+          `nothing listens on port ${port}, so the daemon is not running and its daemon.json is left from a daemon that died`,
+        );
+        expect(yield* listed).toStrictEqual(free);
+        expect(yield* info).toStrictEqual(free);
+
+        const other = { root: home.root, home: `${home.root}/other` };
+        yield* daemonOn(other);
+        const held = (yield* daemonFileOf(other.home)).port;
+        yield* Effect.promise(() =>
+          Bun.write(
+            `${home.home}/state/daemon.json`,
+            file.replace(`"port":${port}`, `"port":${held}`),
+          ),
+        );
+        expect(yield* listed).toStrictEqual(refusedBy(held));
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 69 within 15 s saying the daemon may be frozen, with its pid, when the port takes the connection and never answers",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const daemon = yield* daemonOn(home);
+        const { port } = yield* daemonFileOf(home.home);
+        yield* daemon.signal("SIGSTOP");
+        const since = yield* Clock.currentTimeMillis;
+        expect(yield* ran(home.root, ["call", "plugins_list", "--home", home.home])).toStrictEqual(
+          notRunning(
+            `port ${port} took the connection but sent no answer within 10s, so the daemon (pid ${daemon.pid}) may be frozen`,
+          ),
+        );
+        expect((yield* Clock.currentTimeMillis) - since).toBeLessThan(15_000);
       }),
     60_000,
   );

@@ -22,6 +22,8 @@ const homes = "finds the daemon through --home, else PICO_HOME, else ~/.pico-nex
 const status = "status lists each plugin on or off";
 const offReason = "status shows why a plugin is off";
 const run = "starts a run with a fake model";
+const stdoutFailed = "exits 70 and names the error when stdout fails other than by closing";
+const conflicted = "enable and disable exit 1 with conflict: on stderr";
 
 export default [
   {
@@ -34,15 +36,15 @@ export default [
   {
     id: "pico-agent keeps effect/cli's built-in flags",
     file: "apps/cli/src/pico-agent.ts",
-    find: "      CliConfig.layer({ builtIns: [GlobalFlag.Help] }),\n",
-    replace: "      CliConfig.layer({}),\n",
+    find: "CliConfig.layer({ builtIns: [GlobalFlag.Help] })",
+    replace: "CliConfig.layer({})",
     catcher: { test: calls, title: usage },
   },
   {
     id: "a usage error prints the whole help on stdout",
     file: "apps/cli/src/pico-agent.ts",
-    find: "      helpPresenter,\n",
-    replace: "",
+    find: ", helpPresenter).pipe(",
+    replace: ").pipe(",
     catcher: { test: calls, title: usage },
   },
   {
@@ -132,8 +134,8 @@ export default [
   {
     id: "a closed stdout prints its error",
     file: "apps/cli/src/exit-code.ts",
-    find: "if (failure instanceof StdoutClosed || isHelp(failure)) return Effect.void;",
-    replace: "if (isHelp(failure)) return Effect.void;",
+    find: "  if (failure instanceof StdoutClosed) return Effect.void;\n",
+    replace: "",
     catcher: { test: subscribes, title: head },
   },
   {
@@ -307,7 +309,7 @@ export default [
   {
     id: "a closed stdout passes its error through",
     file: "apps/cli/src/stdout.ts",
-    find: "      Sink.mapError(stdio.stdout(), () => new StdoutClosed()),\n",
+    find: "      Sink.mapError(stdio.stdout(), stdoutError),\n",
     replace: "      stdio.stdout(),\n",
     catcher: { test: subscribes, title: head },
   },
@@ -335,7 +337,7 @@ export default [
   {
     id: "plugins enable --json prints text",
     file: "apps/cli/src/plugins-command.ts",
-    find: "      if (json) return yield* print(yield* prettyJson(output));\n",
+    find: "      if (json) yield* print(yield* prettyJson(output));\n",
     replace: "",
     catcher: { test: plugins, title: status },
   },
@@ -385,15 +387,72 @@ export default [
   {
     id: "daemon info exits 70 on a protocol mismatch",
     file: "apps/cli/src/daemon-command.ts",
-    find: '      Effect.catchTag("ProtocolMismatch", (mismatch) =>',
-    replace: '      Effect.catchTag("NotAMismatch" as "ProtocolMismatch", (mismatch) =>',
+    find: 'Effect.catchTag("ProtocolMismatch", Effect.succeedSome)',
+    replace: 'Effect.catchTag("NotAMismatch" as "ProtocolMismatch", Effect.succeedSome)',
     catcher: { test: absent, title: mismatch },
   },
   {
     id: "daemon info prints this pico-agent's version on a mismatch",
     file: "apps/cli/src/daemon-command.ts",
-    find: "mismatch.daemon),",
-    replace: "mismatch.client),",
+    find: "onSome: ({ daemon }) => daemon,",
+    replace: "onSome: ({ client }) => client,",
     catcher: { test: absent, title: mismatch },
+  },
+  {
+    id: "help ignores a failed stdout",
+    file: "apps/cli/src/help.ts",
+    find: ").pipe(Effect.provideService(Stdio.Stdio, stdio), Effect.orDie);",
+    replace: ").pipe(Effect.provideService(Stdio.Stdio, stdio), Effect.ignore);",
+    catcher: { test: calls, title: stdoutFailed },
+  },
+  {
+    id: "help on a closed stdout exits 70",
+    file: "apps/cli/src/exit-code.ts",
+    find: "  if (failure instanceof StdoutClosed) return 141;\n  if (Cause.hasDies(cause)) return 70;\n",
+    replace:
+      "  if (Cause.hasDies(cause)) return 70;\n  if (failure instanceof StdoutClosed) return 141;\n",
+    catcher: { test: calls, title: stdoutFailed },
+  },
+  {
+    id: "every stdout error exits 141 without a word",
+    file: "apps/cli/src/stdout.ts",
+    find: "isBrokenPipe(error.reason.cause)",
+    replace: "true",
+    catcher: { test: calls, title: stdoutFailed },
+  },
+  {
+    id: "a closed stdout exits 70 with a message",
+    file: "apps/cli/src/stdout.ts",
+    find: "isBrokenPipe(error.reason.cause)",
+    replace: "false",
+    catcher: { test: subscribes, title: head },
+  },
+  {
+    id: "a failed stdout says nothing",
+    file: "apps/cli/src/exit-code.ts",
+    find: "  if (failure instanceof StdoutFailed)\n    return Console.error(`pico-agent: cannot write to stdout: ${failure.message}`);\n",
+    replace: "",
+    catcher: { test: calls, title: stdoutFailed },
+  },
+  {
+    id: "daemon info warns of a mismatch before stdout takes its answer",
+    file: "apps/cli/src/daemon-command.ts",
+    find: "    if (Option.isSome(mismatch))\n      yield* Console.error(`pico-agent: ${mismatchText(mismatch.value)}`);\n",
+    replace: "",
+    also: [
+      {
+        find: "    yield* print(\n",
+        replace:
+          "    if (Option.isSome(mismatch))\n      yield* Console.error(`pico-agent: ${mismatchText(mismatch.value)}`);\n    yield* print(\n",
+      },
+    ],
+    catcher: { test: absent, title: mismatch },
+  },
+  {
+    id: "a conflict exits 0 as if it wrote",
+    file: "apps/cli/src/plugins-command.ts",
+    find: "      if (isConflict(output)) return yield* conflict;\n",
+    replace: "",
+    catcher: { test: plugins, title: conflicted },
   },
 ];

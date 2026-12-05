@@ -26,12 +26,17 @@ export class StdoutClosed extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()("StdoutClosed", {}) {}
 
+export class StdoutFailed extends Schema.TaggedError<
+  StdoutFailed,
+  { readonly brand: unique symbol }
+>()("StdoutFailed", { message: Schema.String }) {}
+
 export const exitCodes = [
   [0, "the answer is printed: a call succeeded, a stream ended, or info or plugins printed"],
   [1, "the daemon answered no: the call or the stream failed; stderr has <code>: <message>"],
   [2, "usage error, such as an unknown command or flag, or input that is not JSON; nothing sent"],
   [69, "no daemon answered: not running, token or protocol refused, or the connection dropped"],
-  [70, "a defect in the daemon's answer or in pico-agent"],
+  [70, "a defect in the daemon's answer or in pico-agent, or stdout failed other than by closing"],
   [130, "interrupted by Ctrl-C or SIGTERM"],
   [141, "stdout closed, for example by | head"],
 ] as const;
@@ -40,7 +45,6 @@ const failureCode = (failure: unknown): number => {
   if (failure instanceof Refused) return 1;
   if (failure instanceof UsageError) return 2;
   if (failure instanceof Unavailable) return 69;
-  if (failure instanceof StdoutClosed) return 141;
   return 70;
 };
 
@@ -49,8 +53,9 @@ const isHelp = (failure: unknown): failure is CliError.ShowHelp =>
 
 const exitCodeOf = (cause: Cause.Cause<unknown>): number => {
   if (Cause.hasInterruptsOnly(cause)) return 130;
-  if (Cause.hasDies(cause)) return 70;
   const failure = Cause.squash(cause);
+  if (failure instanceof StdoutClosed) return 141;
+  if (Cause.hasDies(cause)) return 70;
   if (isHelp(failure)) return failure.errors.length > 0 ? 2 : 0;
   return failureCode(failure);
 };
@@ -61,10 +66,13 @@ export const teardown: Runtime.Teardown = (exit, onExit) =>
 export const reported = (cause: Cause.Cause<unknown>) => {
   if (Cause.hasInterruptsOnly(cause)) return Effect.void;
   const failure = Cause.squash(cause);
+  if (failure instanceof StdoutClosed) return Effect.void;
+  if (failure instanceof StdoutFailed)
+    return Console.error(`pico-agent: cannot write to stdout: ${failure.message}`);
   if (Cause.hasDies(cause)) return Console.error(`pico-agent: ${Cause.pretty(cause)}`);
   if (failure instanceof Refused) return Console.error(`${failure.code}: ${failure.message}`);
   if (failure instanceof UsageError || failure instanceof Unavailable)
     return Console.error(`pico-agent: ${failure.message}`);
-  if (failure instanceof StdoutClosed || isHelp(failure)) return Effect.void;
+  if (isHelp(failure)) return Effect.void;
   return Console.error(`pico-agent: ${Cause.pretty(cause)}`);
 };

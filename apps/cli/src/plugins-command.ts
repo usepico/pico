@@ -4,6 +4,7 @@ import * as Flag from "effect/cli/Flag";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { answered } from "./call-command.ts";
+import { Refused } from "./exit-code.ts";
 import { prettyJson } from "./json-text.ts";
 import { PluginsList, pluginsText, WriteResult } from "./plugins-text.ts";
 import { print } from "./stdout.ts";
@@ -19,6 +20,12 @@ const pluginArgument = Argument.String("plugin").pipe(
 
 const decodedList = Schema.decodeUnknownEffect(PluginsList);
 const decodedWrite = Schema.decodeUnknownEffect(WriteResult);
+const isConflict = Schema.is(Schema.TaggedStruct("Conflict", {}));
+
+const conflict = new Refused({
+  code: "conflict",
+  message: "pico.toml changed while the daemon wrote it, so nothing was written; run it again",
+});
 
 const statusCommand = Command.make(
   "status",
@@ -41,12 +48,12 @@ const switchCommand = (verb: "enable" | "disable", enabled: boolean) =>
     { plugin: pluginArgument, json: jsonFlag },
     Effect.fnUntraced(function* ({ plugin, json }) {
       const output = yield* answered({ action: `plugins_${verb}`, input: { plugin } });
-      if (json) return yield* print(yield* prettyJson(output));
-      const written = yield* Effect.orDie(decodedWrite(output));
+      if (json) yield* print(yield* prettyJson(output));
+      if (isConflict(output)) return yield* conflict;
+      if (json) return;
+      yield* Effect.orDie(decodedWrite(output));
       yield* print(
-        written._tag === "Written"
-          ? `wrote enabled = ${enabled} for ${plugin} in pico.toml; it takes effect when the daemon restarts`
-          : `pico.toml changed while pico-agent wrote it, so nothing was written; run it again`,
+        `wrote enabled = ${enabled} for ${plugin} in pico.toml; it takes effect when the daemon restarts`,
       );
     }, Effect.scoped),
   ).pipe(

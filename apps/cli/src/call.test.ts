@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import { daemonOn, homeWith, parsedJson, ran } from "../test/processes.ts";
+import {
+  cliMain,
+  daemonOn,
+  homeWith,
+  parsedJson,
+  ran,
+  ranWithUnwritableStdout,
+  spawned,
+} from "../test/processes.ts";
 
 const session = "01J0SMKTEST000000000000000";
 
@@ -144,5 +152,42 @@ describe("pico-agent call", () => {
         "",
       ]);
     }),
+  );
+
+  it.live(
+    "exits 70 and names the error when stdout fails other than by closing, and 141 without a word when its help meets a closed stdout",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        yield* daemonOn(home);
+        const failed = {
+          code: 70,
+          stderr: "pico-agent: cannot write to stdout: EBADF: bad file descriptor, write\n",
+        };
+        expect(
+          yield* ranWithUnwritableStdout(home.root, [
+            "call",
+            "smoke_echo",
+            '{"value":1}',
+            "--home",
+            home.home,
+          ]),
+        ).toStrictEqual(failed);
+        expect(yield* ranWithUnwritableStdout(home.root, ["--help"])).toStrictEqual(failed);
+
+        const closed = yield* spawned(
+          [
+            "bash",
+            "-c",
+            `{ sleep 1; exec "$0" --no-install "$1" --help; } | true; exit "\${PIPESTATUS[0]}"`,
+            process.execPath,
+            cliMain,
+          ],
+          home.root,
+        );
+        expect(yield* closed.exited).toBe(141);
+        expect(closed.stderr()).toBe("");
+      }),
+    60_000,
   );
 });

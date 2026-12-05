@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import {
   agent,
   cliMain,
   daemonOn,
   exists,
+  exitedWithin,
   homeWith,
   markerIn,
   ran,
@@ -57,6 +59,32 @@ describe("pico-agent subscribe", () => {
         expect(yield* cli.exited).toBe(130);
         expect(cli.stderr()).toBe("");
         yield* until(exists(markerIn(home.home, "ticks-stopped-interrupted")), "the finalizer");
+      }),
+    60_000,
+  );
+
+  it.live(
+    "on Ctrl-C exits 130 within 2 s also when the daemon is frozen, and the daemon runs the handler's finalizer once it thaws",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        const daemon = yield* daemonOn(home);
+        const cli = yield* agent(home.root, [
+          "subscribe",
+          "smoke_ticks",
+          '{"label":"frozen"}',
+          "--home",
+          home.home,
+        ]);
+        yield* cli.printed("1\n");
+        yield* daemon.signal("SIGSTOP");
+        yield* cli.signal("SIGINT");
+        const { code, millis } = yield* exitedWithin(cli, yield* Clock.currentTimeMillis);
+        expect(code).toBe(130);
+        expect(millis).toBeLessThan(2_000);
+        expect(cli.stderr()).toBe("");
+        yield* daemon.signal("SIGCONT");
+        yield* until(exists(markerIn(home.home, "ticks-stopped-frozen")), "the finalizer");
       }),
     60_000,
   );

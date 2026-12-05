@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { daemonDouble } from "../test/daemon-double.ts";
 import { daemonOn, homeWith, parsedJson, ran } from "../test/processes.ts";
 
 describe("pico-agent plugins", () => {
@@ -74,6 +75,37 @@ describe("pico-agent plugins", () => {
         ).toContain(
           `test/smoke    off  ${home.home}/user/plugins/smoke\n  disabled in pico.toml\n`,
         );
+      }),
+    60_000,
+  );
+
+  it.live(
+    "enable and disable exit 1 with conflict: on stderr when pico.toml changed under the write, and --json still prints the output",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        yield* daemonDouble(home.home, {
+          answer: Effect.succeed({ _tag: "Success", output: { _tag: "Conflict", revision: "r2" } }),
+        });
+        const conflict =
+          "conflict: pico.toml changed while the daemon wrote it, so nothing was written; run it again\n";
+        expect(
+          yield* ran(home.root, ["plugins", "enable", "acme/notes", "--home", home.home]),
+        ).toStrictEqual({ code: 1, stdout: "", stderr: conflict });
+        expect(
+          yield* ran(home.root, [
+            "plugins",
+            "disable",
+            "acme/notes",
+            "--json",
+            "--home",
+            home.home,
+          ]),
+        ).toStrictEqual({
+          code: 1,
+          stdout: '{\n  "_tag": "Conflict",\n  "revision": "r2"\n}\n',
+          stderr: conflict,
+        });
       }),
     60_000,
   );

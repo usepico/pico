@@ -24,10 +24,8 @@ const root = Command.make("pico-agent").pipe(
 export const picoAgent = Command.run(root, { version: `protocol ${protocolVersion}` }).pipe(
   Effect.onError(reported),
   Effect.provide(
-    Layer.mergeAll(
-      BunServices.layer,
-      CliConfig.layer({ builtIns: [GlobalFlag.Help] }),
-      helpPresenter,
+    Layer.mergeAll(CliConfig.layer({ builtIns: [GlobalFlag.Help] }), helpPresenter).pipe(
+      Layer.provideMerge(BunServices.layer),
     ),
   ),
 );

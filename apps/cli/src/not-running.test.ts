@@ -1,7 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { daemonDouble } from "../test/daemon-double.ts";
-import { daemonFileOf, daemonOn, homeWith, ran } from "../test/processes.ts";
+import { brokenAnswer, daemonDouble } from "../test/daemon-double.ts";
+import {
+  daemonFileOf,
+  daemonOn,
+  homeWith,
+  ran,
+  ranWithUnwritableStdout,
+} from "../test/processes.ts";
 
 const notRunning = /^pico-agent: the daemon is not running: .+\n$/u;
 
@@ -60,7 +66,7 @@ describe("pico-agent without a daemon that answers as it should", () => {
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith([]);
-        const file = yield* daemonDouble(home.home, 3);
+        const file = yield* daemonDouble(home.home, { version: 3 });
         const mismatch =
           "pico-agent: the daemon speaks protocol version 3, and this pico-agent speaks version 2\n";
         expect(yield* ran(home.root, ["call", "plugins_list", "--home", home.home])).toStrictEqual({
@@ -82,6 +88,18 @@ describe("pico-agent without a daemon that answers as it should", () => {
           ].join("\n"),
           stderr: mismatch,
         });
+        expect(
+          yield* ranWithUnwritableStdout(home.root, [
+            "daemon",
+            "info",
+            "--json",
+            "--home",
+            home.home,
+          ]),
+        ).toStrictEqual({
+          code: 70,
+          stderr: "pico-agent: cannot write to stdout: EBADF: bad file descriptor, write\n",
+        });
       }),
     60_000,
   );
@@ -89,7 +107,7 @@ describe("pico-agent without a daemon that answers as it should", () => {
   it.live("exits 70 and prints the defect when the daemon's answer is one", () =>
     Effect.gen(function* () {
       const home = yield* homeWith([]);
-      yield* daemonDouble(home.home, 2, true);
+      yield* daemonDouble(home.home, { answer: brokenAnswer });
       const broken = yield* ran(home.root, ["call", "plugins_list", "--home", home.home]);
       expect(broken).toMatchObject({ code: 70, stdout: "" });
       expect(broken.stderr).toMatch(/^pico-agent: .*the daemon double broke/u);

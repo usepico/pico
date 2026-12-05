@@ -2,7 +2,8 @@ import * as Command from "effect/cli/Command";
 import * as Flag from "effect/cli/Flag";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
-import { daemonUrl, protocolVersion } from "@pico/protocol";
+import * as Option from "effect/Option";
+import { daemonUrl, type ProtocolMismatch, protocolVersion } from "@pico/protocol";
 import { daemonFile, mismatchText, reached } from "./daemon-connection.ts";
 import { prettyJson } from "./json-text.ts";
 import { print } from "./stdout.ts";
@@ -17,13 +18,19 @@ const infoCommand = Command.make(
   },
   Effect.fnUntraced(function* ({ json }) {
     const { home, file } = yield* daemonFile;
-    const version = yield* reached(file).pipe(
-      Effect.as(protocolVersion),
-      Effect.catchTag("ProtocolMismatch", (mismatch) =>
-        Effect.as(Console.error(`pico-agent: ${mismatchText(mismatch)}`), mismatch.daemon),
-      ),
+    const mismatch = yield* reached(file).pipe(
+      Effect.as(Option.none<ProtocolMismatch>()),
+      Effect.catchTag("ProtocolMismatch", Effect.succeedSome),
     );
-    const info = { home, pid: file.pid, url: daemonUrl(file.port), protocolVersion: version };
+    const info = {
+      home,
+      pid: file.pid,
+      url: daemonUrl(file.port),
+      protocolVersion: Option.match(mismatch, {
+        onNone: () => protocolVersion,
+        onSome: ({ daemon }) => daemon,
+      }),
+    };
     yield* print(
       json
         ? yield* prettyJson({ ...info, token: file.token })
@@ -34,6 +41,8 @@ const infoCommand = Command.make(
             `protocol version: ${info.protocolVersion}`,
           ].join("\n"),
     );
+    if (Option.isSome(mismatch))
+      yield* Console.error(`pico-agent: ${mismatchText(mismatch.value)}`);
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(

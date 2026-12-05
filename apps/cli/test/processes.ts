@@ -46,6 +46,11 @@ const inherited = (root: string) => {
 
 export type Signal = "SIGTERM" | "SIGINT" | "SIGSTOP" | "SIGCONT" | "SIGKILL";
 
+// Killing bash leaves the other processes of its pipeline running, so each child leads its own
+// process group and the release signals the whole group. The group is gone once all of it exited.
+const signalGroup = (leader: number, signal: Signal) =>
+  Effect.ignore(Effect.try(() => process.kill(-leader, signal)));
+
 export const spawned = (
   command: ReadonlyArray<string>,
   root: string,
@@ -58,15 +63,15 @@ export const spawned = (
         stdout: "pipe",
         stderr: "pipe",
         env: { ...inherited(root), ...env },
+        detached: true,
       });
       return { child, stdout: collected(child.stdout), stderr: collected(child.stderr) };
     }),
     ({ child }) =>
-      Effect.promise(() => {
-        child.kill("SIGCONT");
-        child.kill("SIGKILL");
-        return child.exited;
-      }),
+      signalGroup(child.pid, "SIGCONT").pipe(
+        Effect.andThen(signalGroup(child.pid, "SIGKILL")),
+        Effect.andThen(Effect.promise(() => child.exited)),
+      ),
   ).pipe(
     Effect.map(({ child, stdout, stderr }) => ({
       pid: child.pid,

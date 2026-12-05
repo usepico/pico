@@ -967,7 +967,7 @@ flowchart TD
   - `pico daemon start|stop|restart|status`：cli 直接连 supervisor，不经过 daemon，所以 daemon 卡住或没起来时也能用。
   - `pico/daemon` plugin：提供 `daemon_status`（query）、`daemon_restart`（command，不可重放）和 `daemon_stop`（`expose: never`，模型看不到）。模型停掉 daemon 以后，没有东西能再把它启动起来。`start` 不是 action，因为那时 daemon 不在。
 - **daemon 进程**：`bun --no-install apps/daemon/src/main.ts [--home <dir>]`，也就是 `bun run daemon`。`--no-install` 让 Bun 不替 plugin 安装缺的包。
-  - **home**：`--home` 给的目录，没有就用环境变量 `PICO_HOME`，都没有时是 `~/.pico-next`。切换到新 pico 以前不用 `~/.pico`，那是旧版 pico 的。
+  - **home**：`--home` 给的目录，没有就用环境变量 `PICO_HOME`，都没有时是 `~/.pico-next`。切换到新 pico 以前不用 `~/.pico`，那是旧版 pico 的。daemon 和 `pico-agent`（第 18 节）用同一条规则 `resolveHome`（[packages/protocol/src/home.ts](../packages/protocol/src/home.ts)），各自解析自己的参数。
   - **home 锁**：daemon 先在 `<home>/state/daemon.lock` 上拿一把独占锁（SQLite 的 `locking_mode = EXCLUSIVE` 加 `BEGIN EXCLUSIVE`），再建 host，一直拿到退出。锁是操作系统的文件锁，进程死了就自动放开，崩溃不留下要清理的东西。daemon 把锁的句柄放在一个 scope 里，由它的 finalizer 关闭，所以句柄一直有引用：没有引用的 SQLite 句柄会被垃圾回收关掉，锁也就跟着放开了。锁被别的 daemon 拿着时启动失败：退出码 1，stderr 写出“另一个 daemon 拿着这个 home”，读得到 `daemon.json` 时再写出它记的 pid。这个 pid 不一定是拿着锁的那个：被 `kill -9` 的 daemon 留下的 `daemon.json` 记着死掉的 pid，直到下一个 daemon 启动完重写它，所以 stderr 只说这是最后一份 `daemon.json` 记的 pid。启动失败时不打印就绪行，也不写 `daemon.json`。两个同时启动的 daemon 只有一个拿得到锁，所以不会有两个 daemon 打开同一个 `pico.db`。
   - **先启动，后监听**：所有 setup 返回以后（第 13 节第 1 步），daemon 才在 `127.0.0.1` 上监听一个随机端口（端口 0），从不用固定端口，也不监听别的地址。
   - **token**：每次启动生成一个新的随机 token，32 个字节，来自密码学安全的随机源，写成 base64url。客户端每个连接都要带上它（第 16 节）。
@@ -1118,11 +1118,12 @@ sequenceDiagram
   - **背压**：用 effect/rpc 默认的 ack。daemon 每发出一块（`Chunk`），要等客户端回 `Ack` 才拉 handler 的下一块。core 自己不提前拉：`Client.subscribe` 的消费者拉一次，core 才拉 handler 一次。客户端把收到的项放进自己的缓冲（默认 16 项），放进去才回 `Ack`；缓冲满了就不回，daemon 就停住。所以慢客户端让 handler 停下来，项不会在 daemon 里堆积。effect/rpc 的 HTTP 协议不发 ack（`supportsAck: false`），所以背压要用 socket 或 websocket 协议，P2 用 websocket。
   - **线上的形状**：`PicoRpcs` 里的 `Subscribe` 是 `stream: true` 的 RPC，payload 是 `{ action, input, session? }`，没有 `timeout`。多出的键和 `Call` 一样，让这次请求以缺陷结束，不调用任何 action。每一项是 JSON 值，错误是 plugin-api 的 `ActionFailed`。effect/rpc 用 `Chunk` 消息送项，用 `Exit` 送结束：正常结束、带 reason 的 `ActionFailed`、中断，或者缺陷。
   - **只有客户端订阅**：plugin 没有 `Actions.subscribe`，模型和 `Delegate` 也不能订阅。core 不把 stream query 放进 `context.actions`，`call` 它得到 `invalid`。hook 自己把 stream query 加进 `context.actions` 的，模型看到的是一个只会回答 `invalid` 的 action。
-- **daemon 重启**：连接断开。正在进行的 `call` 得到连接错误，结果未知。客户端不自动重试 command，只有离线待发队列按幂等键重发（第 18 节）；query 可以重试。客户端重连后重新订阅：最新值的流先推当前值，feed 从客户端记下的游标推起。
+- **daemon 重启**：连接断开。正在进行的 `call` 得到连接错误，结果未知。客户端不自动重试 command，只有离线待发队列按幂等键重发（第 18 节）；query 可以重试。一直连着的客户端重连后重新订阅：最新值的流先推当前值，feed 从客户端记下的游标推起。`pico-agent` 不重连也不重试，连接断开就以 69 退出（第 18 节）。
 - 契约在 `plugin-api`，编码在 `protocol`，daemon 负责传输。
 - **传输**：daemon 在 `ws://127.0.0.1:<port>/rpc` 上用 websocket 提供 `PicoRpcs`，消息用 ndjson 编码。端口和 token 在 `daemon.json` 里（第 15 节“进程”）。
   - **token**：客户端在升级请求上用查询参数带上 token：`ws://127.0.0.1:<port>/rpc?token=<token>`。浏览器的 `WebSocket` 设不了请求头，所以用查询参数，Jupyter 和 VS Code server 也是这样。daemon 在升级之前检查 token，比较的时间和内容无关。没带或者带错的请求得到 401，不升级，所以一条 RPC 消息也不读。日志不写 token，也不写带查询参数的请求地址。别的路径得到 404。
-  - **连接**：`@pico/protocol` 的 `connect({ port, token })` 打开连接，先调用 `Initialize`。版本不同时以 `ProtocolMismatch` 失败，消息里写出两边的版本号；连不上或者 token 被拒绝时以 `NotRunning` 失败。`readDaemonFile(home)` 读 `daemon.json`，没有这个文件也是 `NotRunning`。effect 的 RpcClient 断线后一直用同一个地址重连，所以客户端在 daemon 重启后要重新读 `daemon.json`。
+  - **连接**：`@pico/protocol` 的 `connect({ port, token })` 打开连接，先调用 `Initialize`。版本不同时以 `ProtocolMismatch` 失败，消息里写出两边的版本号；连不上或者 token 被拒绝时以 `NotRunning` 失败。`readDaemonFile(home)` 读 `daemon.json`，没有这个文件也是 `NotRunning`。effect 的 RpcClient 断线后一直用同一个地址重连，所以一直连着的客户端（比如以后的桌面 app）在 daemon 重启后要重新读 `daemon.json`。`pico-agent` 每次调用都重新读它，从不重连。
+  - **断开**：`connect` 的 scope 关闭时，客户端用 Bun 的 `terminate()` 直接断开 TCP 连接，不等 daemon 回关闭帧。冻住（SIGSTOP）的 daemon 不回关闭帧，`close()` 会让连接停在关闭中大约 33 秒，进程也一直退不出去（实测，Bun 1.4.5）。
   - **空闲超时**：一个连接 120 秒收不到客户端的任何数据，daemon 就断开它（Bun websocket 的 `idleTimeout`），断开会中断这个连接上的调用和订阅。超时之前 Bun 先 ping 客户端，活着的客户端不用应用代码就会回 pong，所以只有冻住的客户端会被断开；effect 的 RpcClient 另外每 5 秒发一次 RPC 的 `Ping`。订阅自己没有超时：活着但不拉的客户端是背压，不是死连接。
   - **关机**：客户端看到连接断开，正在进行的 `call` 和订阅都得到连接错误（第 13 节“关机”）。
 
@@ -1185,6 +1186,51 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 - **外壳**只负责加载 plugin、导航、设置、配对。
 - **先做原型**：用 Effect UI 写 automation 面板，在桌面（Electron）和手机（native 宿主）上跑通，再写 chat。
 
+### 命令行 `pico-agent`
+
+`pico-agent`（[apps/cli/src/main.ts](../apps/cli/src/main.ts)）是 daemon 的一次性客户端：每次调用读 `daemon.json`，用 `connect` 开一个连接（先跑 `Initialize`），发一个请求，打印回答，然后退出。
+
+- **没有状态**：两次调用之间什么都不留，不重连，不重试。daemon 在两次调用之间重启，cli 什么都不用做。请求进行中连接断开，这次调用就以 69 结束；`call` 的消息说结果未知，可能生效了，也可能没有。
+- **运行**：`bun run cli <命令>`，也就是 `bun --no-install apps/cli/src/main.ts`。`apps/cli/package.json` 的 `bin` 把它登记为 `pico-agent`。还不编译成二进制，也不装进 PATH。
+- **依赖**：只 import `@pico/protocol`、effect 和 `@effect/platform-bun`，不 import host 和 core。命令行用 `effect/cli` 解析（[apps/cli/src/pico-agent.ts](../apps/cli/src/pico-agent.ts)），只留它的 `--help`，去掉 `--version`、`--wizard`、`--completions` 和 `--log-level`。
+- **home**：`--home <dir>`，没有就用 `PICO_HOME`，都没有时是 `~/.pico-next`，和 daemon 的规则相同（第 15 节）。
+- **命令**：
+
+  ```text
+  pico-agent call <action> [input-json] [--session <id>] [--timeout <ms>]
+  pico-agent subscribe <action> [input-json] [--session <id>]
+  pico-agent plugins status [--json]
+  pico-agent plugins enable <plugin> [--json]
+  pico-agent plugins disable <plugin> [--json]
+  pico-agent daemon info [--json]
+  ```
+
+  - `call` 发 `Call`，`subscribe` 发 `Subscribe`（第 16 节）。input 是一个 JSON 参数，不给就是 `{}`；还不从 stdin 读。`--timeout` 是 payload 的 `timeout`，优先于 action 自己的超时；不给就用 action 自己的。
+  - `plugins` 调用 `plugins_list`、`plugins_enable { plugin }` 和 `plugins_disable { plugin }`（第 15 节）。
+  - `daemon info` 读 `daemon.json` 并跑 `Initialize`。
+  - cli 是客户端，`expose: "never"` 的 action 也能调用（第 11 节）。模型在 bash 里跑 `pico-agent` 也一样，cli 不是安全边界。
+
+- **用法错误先查**：未知的命令或选项、缺参数、不是 JSON 的 input、不是 `SessionId` 的 `--session`、不是正整数的 `--timeout`，都在连接之前报错。`--session` 和 `--timeout` 用 `Call` 的 payload schema 检查（[apps/cli/src/call-command.ts](../apps/cli/src/call-command.ts)），因为 daemon 把解码不了的 payload 变成缺陷（第 16 节），带不回好懂的消息。
+- **输出**：stdout 只放结果，错误、警告和日志都写 stderr。
+  - `call`：成功时把 output 写成 2 空格缩进的 JSON 加换行，不管 stdout 是不是终端，所以模型、脚本和人拿到的是同样的字节。失败时 stderr 写 `<code>: <message>`，code 是 `Outcome` 里的小写写法。
+  - `subscribe`：每一项写成一行紧凑的 JSON，到一项写一项。流以 `ActionFailed` 结束时，stderr 写 `<code>: <message>`，code 是 reason 的小写（`Invalid` 写成 `invalid`）。
+  - `plugins`：默认给人看：每个 plugin 一行，带 id、开没开和来源，关着的下一行写原因；然后是启动警告，最后一行说要不要重启。`--json` 把 action 的 output 写成 2 空格缩进的 JSON。
+  - `daemon info`：文字给 home、pid、url 和协议版本，从不给 token。`--json` 打印 `{ home, pid, url, protocolVersion, token }`。WSL 上的桌面每次连接前跑 `wsl.exe -d <distro> -- pico-agent daemon info --json`，拿 url 和 token。只有这一处打印 token。
+- **退出码**按谁失败来分，不按失败的种类（[apps/cli/src/exit-code.ts](../apps/cli/src/exit-code.ts)），`pico-agent --help` 也列出它们：
+  - 0：`call` 成功，`subscribe` 的流结束，`daemon info` 或 `plugins` 打印完。
+  - 1：daemon 回答了“不行”：`call` 得到 `Failure`（`failed`、`invalid`、`denied`、`timeout`、`interrupted`），或者流以 `ActionFailed` 结束。
+  - 2：用法错误，什么都没发出去。
+  - 69（sysexits 的 `EX_UNAVAILABLE`）：没有 daemon 回答：没有 `daemon.json`、连接被拒绝、token 被拒绝、没有回应、协议版本不同（消息写出两边的版本号），或者请求进行中连接断开。
+  - 70（`EX_SOFTWARE`）：daemon 的回答里或者 cli 自己出了缺陷。这样 1 只表示“daemon 回答了不行”。
+  - 130：Ctrl-C 或 SIGTERM。
+  - 141：stdout 关了，比如 `| head -1`。stderr 什么都不写。
+- **协议版本不同**：`daemon info` 照样打印正在跑的 daemon 的信息和它的版本，退出码 0，stderr 写出这个 `pico-agent` 的版本：升级以后 cli 可能比正在跑的 daemon 新，WSL 上的桌面自己核对版本。其他命令以 69 结束。
+- **及时退出**：结果打印完或者错误报告完，进程就退出，不管连接在什么状态。
+  - 非 0 的退出由 `BunRuntime.runMain` 调用 `process.exit`。退出码 0 时它不调用，进程等事件循环空了才退出，所以 `connect` 断开时用 `terminate()`（第 16 节）。
+  - 请求进行中 daemon 被 `kill -9` 或 SIGTERM，cli 马上得到连接错误。daemon 冻住时，RpcClient 的 ping 在冻住后 5 到 10 秒判定连接死了：每 5 秒检查一次，从最后收到的一帧算起超过 5 秒就断开（实测 10 秒）。连接时 daemon 已经冻住，打开连接 10 秒后超时。cli 自己不另设计时器。
+  - Ctrl-C 和 SIGTERM 让 `runMain` 中断主 fiber，effect/rpc 发出 `Interrupt`，daemon 中断 handler 并跑它的 finalizer。effect/rpc 发 `Interrupt` 最多等 1 秒，所以冻住的 daemon 拖不住退出；实测 daemon 冻住时 Ctrl-C 后 30 毫秒退出。
+  - stdout 关了，cli 要到下一次写时才知道（管道的写端在写之前收不到通知）。所以 `subscribe ... | head -1` 在下一项到达时结束订阅，以 141 退出；一直没有新项的流会一直等。
+
 ## 19. 流式和 action 显示
 
 **流式**：
@@ -1215,6 +1261,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
 ## 20. 命名
 
+- **命令行**：程序叫 `pico-agent`。`pico` 只作为给人用的别名，因为 macOS 自带的 `/usr/bin/pico` 是一个编辑器；agent 的 shell 里不跑 `pico`。
 - **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个 host 交给 core 的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的来源（第 15 节）。
 - **action**：`<name>_<verb>`，两部分都是 kebab，比如 `job_list`、`automation_log-entries`。模型 provider 不允许名字里有点。`read`、`write`、`edit`、`bash` 保留原名，不做特殊检查。
   - 推最新值的 stream query 叫 `<name>_watch`，比如 `plugins_watch` 推 `plugins_list` 的值。feed 用名词命名，暂时没有约定。

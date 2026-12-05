@@ -363,7 +363,7 @@ flowchart TD
   D -->|有等着的 input| S
 ```
 
-循环在 `runs`（[packages/core/src/runs.ts](../packages/core/src/runs.ts)），重试的等待和停滞上限在 `retryOf`（[packages/core/src/retry.ts](../packages/core/src/retry.ts)）。
+循环在 `runs`（[packages/core/src/runs.ts](../packages/core/src/runs.ts)），重试的等待和停滞上限在 `retryOf`、`stalledAt`（[packages/core/src/retry.ts](../packages/core/src/retry.ts)）。启动时的恢复先写一条 `resume` entry，再用同一个 `stalledAt` 判断有没有到停滞上限，这一步在 `resume`（[packages/core/src/recovery.ts](../packages/core/src/recovery.ts)）。
 
 - **只在模型调用期间持有 session。** 循环从调用模型到追加它的 model-result 持有这个 CachedSession，执行 action 时不持有（第 12 节）。这次调用看到的 Context 和 `seen` 在持有时取出；之后执行这条回复里的调用时，检查“提供给模型的 action”用的也是这份 Context 的 `context.actions`。
 - `changed` 表示 apply 这条 entry 时，有 plugin 改了 `model`、`system`、`actions` 或 `messages`。core 只看对象是不是同一个，不做深比较。
@@ -781,7 +781,7 @@ flowchart TD
 4. 用 action 的 input schema 解码规则改写后的 input，不合 schema 是 `invalid`。
 5. 按下面“规则”里的超时执行 handler，只执行一次。超时是 `timeout`。
 6. 用 output schema 编码 handler 的结果，得到 `Success`。handler 失败（`ActionFailed`）、崩溃或者 output 编码失败，都是 `failed`；崩溃和编码失败还写一条日志。
-7. 模型和 `Delegate` 发起的调用把结果追加成 action-result；plugin 和客户端的调用直接拿到结果。从 handler 结束到这一行写进 `pico.db`，停止碰不到它（第 13 节）。
+7. 模型发起的调用把结果追加成一条 `Direct` action-result。`Delegate` 发起的调用追加成一条 `Nested`，但有不写 entry 的情况，比如外层不是模型发起的调用、名字是空字符串或 input 不是 JSON、结果是 `interrupted`（包括 run 已经关了），全部列在下面“Delegate”的规则里。两种写入都先确认 run 还开着（第 9 节），确认不通过就不写。plugin 和客户端的调用直接拿到结果，不写 entry。从 handler 结束到结果写进 `pico.db`，停止碰不到它（第 13 节）。
 
 input 在 `action.call` 之后才解码，所以修复参数的 plugin 拿到的是原始 input，能把不合 schema 的参数修好。
 
@@ -858,7 +858,7 @@ core 私有的 `CachedSession`、`sessionCache`（[packages/core/src/session-cac
 
 - `context`：这个 session 的 Context。
 - `lastSeq`：最后 apply 的 entry 的 seq。每次取出时，先从 `pico.db` 读出比它大的 entry，按顺序 apply（第 8 节）。
-- `stalls`：上一次进展以来的 `resume` 和 `Error` 条数（第 9 节“停滞上限”）。
+- `stalls`：从上一次进展（一条 `Reply` 或一条 action-result）和这个 run 的 run-start 中较晚的那一条算起，`resume` 和 `Error` 的条数（第 9 节“停滞上限”）。apply run-start 时清零，所以停滞过的 run 之后的新 run 从 0 开始。
 - `reply`：最后一条 `Reply` 的 seq 和它每个调用的 action 名字。apply 结果时用它找 action 的 `render`，把结果放在这条回复后面。
 
 plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`send` 返回这条 input 的 seq，`from` 由 core 填（第 6 节）；`delete` 删掉这个 session、它的子 session 和它们的 entry（第 13 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
@@ -1036,7 +1036,7 @@ flowchart TD
   - 它们的 id 和 `<name>`（`config`、`plugins`）参加启动时同一个 id 和同一个 `<name>` 的检查。找到的 plugin 的 id 是 `pico/config`，或者它要启动、`<name>` 是 `config`（比如 `acme/config`），启动失败，报出 host 和那个 plugin 的来源（内置 plugin，或者它的目录）。
   - 它们没有目录。状态表里每一行带来源：`Host` 是 host 自己的 plugin，带 id；`Builtin` 是 daemon 交给 host 的内置 plugin，带 id；`Directory` 是找到的 plugin 目录，带目录，可能带 id。
   - core 在载入时就开始 `afterStartup` 的工作和恢复 run，这时 host 还没建好状态表。`plugins_list` 和 `plugins_hooks` 等 host 建好状态表再返回，所以不会读到空表。
-- **action 的形状**：`Config`、`ConfigView`（[packages/host/src/config-api.ts](../packages/host/src/config-api.ts)）定义 `config_get` 和 `config_set`；`Plugins`、`PluginsView`、`HookView`（[packages/host/src/plugins-api.ts](../packages/host/src/plugins-api.ts)）定义 `plugins_list`、`plugins_watch`、`plugins_hooks`、`plugins_enable` 和 `plugins_disable`。用到的类型是 `WriteResult`（[packages/host/src/write-result.ts](../packages/host/src/write-result.ts)），`Revision`（[packages/host/src/revision.ts](../packages/host/src/revision.ts)），`PluginReport`、`BootWarning`（[packages/host/src/boot-report.ts](../packages/host/src/boot-report.ts)）和 `TomlTable`（[packages/host/src/toml-value.ts](../packages/host/src/toml-value.ts)）。
+- **action 的形状**：`Config`、`ConfigView`（[packages/host/src/config-api.ts](../packages/host/src/config-api.ts)）里，`Config` 的 action 键是 `get`、`set`；`Plugins`、`PluginsView`、`HookView`（[packages/host/src/plugins-api.ts](../packages/host/src/plugins-api.ts)）里，`Plugins` 的 action 键是 `list`、`watch`、`hooks`、`enable`、`disable`。action 名默认是 plugin id 的 `<name>` 加 `_` 加键（第 20 节），所以这些键就是 `config_get`、`config_set`、`plugins_list`、`plugins_watch`、`plugins_hooks`、`plugins_enable` 和 `plugins_disable`。用到的类型是 `WriteResult`（[packages/host/src/write-result.ts](../packages/host/src/write-result.ts)），`Revision`（[packages/host/src/revision.ts](../packages/host/src/revision.ts)），`PluginReport`、`BootWarning`（[packages/host/src/boot-report.ts](../packages/host/src/boot-report.ts)）和 `TomlTable`（[packages/host/src/toml-value.ts](../packages/host/src/toml-value.ts)）。
   - 写文件的三个 action 返回 `WriteResult`：`Written` 带写完以后这张表的 revision；`Conflict` 带这张表现在的 revision，文件不动。
   - `config_get` 的 `table` 是这个 plugin 的表在文件里现在的样子，没有表时是 `{}`。它是 JSON，装不下的 TOML 值写成文字：带时区的日期时间写成 ISO 8601（`1979-05-27T07:32:00.000Z`），`inf`、`-inf`、`nan` 写成这三个字。不带时区的日期和时间本来就是文字。
   - `settings` 只在 host 启动了这个 plugin 时有，是 host 启动它时用的设置，按它的 settings schema 编码，默认值也在里面。host 自己的 plugin 是 `{}`。

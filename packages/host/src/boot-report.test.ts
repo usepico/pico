@@ -1,6 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import {
+  type Builtins,
   booted,
   exists,
   homeWith,
@@ -10,12 +13,14 @@ import {
   statusOf,
   unusable,
 } from "../test/boot.ts";
+import fine from "../test/roots/builtin/fine/src/index.ts";
 
 const broken = (message: string) => ({ _tag: "Off", reason: { _tag: "Broken", message } });
 const badSettings = (message: string) => ({
   _tag: "Off",
   reason: { _tag: "BadSettings", message },
 });
+const unchecked = (builtin: object) => builtin as Builtins[number];
 const disabled = { _tag: "Off", reason: { _tag: "Disabled", by: "Config" } };
 const requiresStrict = { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/strict"] } };
 
@@ -62,6 +67,33 @@ describe("Host.layer", () => {
         expect(report.warnings).toStrictEqual([]);
         expect(yield* exists(`${home}/state/pico.db`)).toBe(true);
       }),
+  );
+
+  it.effect("fails the boot when a builtin has no plugin id the host can read", () =>
+    Effect.gen(function* () {
+      const failures = yield* Effect.forEach(
+        [
+          unchecked({ ...fine, api: { ...fine.api, id: "Not Valid" } }),
+          unchecked({ ...fine, api: {} }),
+          {
+            ...fine,
+            get api(): Builtins[number]["api"] {
+              throw new Error("the api getter throws");
+            },
+          },
+        ],
+        (builtin) =>
+          Effect.gen(function* () {
+            const exit = yield* Effect.exit(booted(yield* homeWith(), [builtin]));
+            return Exit.isFailure(exit) ? Cause.squash(exit.cause) : exit.value.plugins;
+          }),
+      );
+      expect(failures.map((failure) => failure instanceof Error && failure.message)).toStrictEqual([
+        'a builtin has no plugin id the host can read: its default export is not a Plugin.define(...) value: Expected a plugin id, <scope>/<name> in lowercase kebab\n  at ["api"]["id"]',
+        'a builtin has no plugin id the host can read: its default export is not a Plugin.define(...) value: Missing key\n  at ["api"]["id"]',
+        "a builtin has no plugin id the host can read: its default export threw while the host read it: the api getter throws",
+      ]);
+    }),
   );
 
   it.effect("never sets up a plugin whose table in pico.toml says enabled = false", () =>

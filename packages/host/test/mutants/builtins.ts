@@ -18,16 +18,26 @@ export default [
   {
     id: "a builtin starts without the checks an imported module gets",
     file: "packages/host/src/builtin-plugins.ts",
-    find: "Effect.match(definitionIn(builtin), {",
-    replace: "Effect.match(Effect.succeed(builtin), {",
+    find: "Effect.matchEffect(definitionIn(builtin), {",
+    replace: "Effect.matchEffect(Effect.succeed(builtin), {",
     catcher: { test: report, title: defaults },
   },
   {
     id: "a builtin core cannot use gives no id for the duplicate id check",
     file: "packages/host/src/builtin-plugins.ts",
-    find: '({ _tag: "Broken", source, id: source.id, message })',
-    replace: '({ _tag: "Broken", source, message })',
+    find: '({ _tag: "Broken", source: { _tag: "Builtin", id }, id, message })',
+    replace: '({ _tag: "Broken", source: { _tag: "Builtin", id }, message })',
     catcher: { test: conflict, title: sameId },
+  },
+  {
+    id: "a builtin without a plugin id boots as a Broken row that plugins_list cannot encode",
+    file: "packages/host/src/builtin-plugins.ts",
+    find: "id === undefined",
+    replace: "false",
+    catcher: {
+      test: report,
+      title: "fails the boot when a builtin has no plugin id the host can read",
+    },
   },
   {
     id: "a conflict names a builtin by the host",

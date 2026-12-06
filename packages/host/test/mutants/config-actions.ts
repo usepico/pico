@@ -555,9 +555,16 @@ export default [
   {
     id: "a write through a dangling pico.toml link says why before what the host left",
     file: "packages/host/src/config-file.ts",
-    find: "`nothing was written to ${file}: it links to ${link}, which does not exist`",
+    find: "`nothing was written to ${file}: it links to ${link}, which does not exist; the host left the link as it was`",
     replace:
       "`${file} links to ${link}, which does not exist, so the host left the link as it was`",
+    catcher: { test: written, title: dangling },
+  },
+  {
+    id: "a write through a dangling pico.toml link drops that the host left the link",
+    file: "packages/host/src/config-file.ts",
+    find: "which does not exist; the host left the link as it was`",
+    replace: "which does not exist`",
     catcher: { test: written, title: dangling },
   },
   {

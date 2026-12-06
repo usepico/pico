@@ -85,7 +85,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
       if (now.exists) return now;
       const link = yield* fs.readLink(file);
       return yield* ActionFailed.failed(
-        `nothing was written to ${file}: it links to ${link}, which does not exist`,
+        `nothing was written to ${file}: it links to ${link}, which does not exist; the host left the link as it was`,
       );
     });
 

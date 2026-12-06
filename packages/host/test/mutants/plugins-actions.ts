@@ -164,7 +164,7 @@ export default [
   },
   {
     id: "a restart is pending only when a plugin's table changed",
-    file: "packages/host/src/pico-toml.ts",
+    file: "packages/host/src/api/pico-toml.ts",
     find: "    document: parsed.success,\n",
     replace: "    document: {},\n",
     catcher: { test: list, title: pending },

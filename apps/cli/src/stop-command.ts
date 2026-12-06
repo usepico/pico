@@ -7,7 +7,7 @@ import { home } from "./home.ts";
 import { type LaunchAgent, launchAgentOf, macOnly, removedPlist } from "./launch-agent.ts";
 import { bootout, jobOf } from "./launchctl.ts";
 import { print } from "./stdout.ts";
-import { durationText } from "./supervisor-status.ts";
+import { durationText } from "./duration-text.ts";
 
 const exitWithin = 30_000;
 

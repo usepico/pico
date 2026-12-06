@@ -1,6 +1,6 @@
 import * as Predicate from "effect/Predicate";
 import type * as Schema from "effect/Schema";
-import { isTable } from "./pico-toml.ts";
+import { isTable } from "./api/pico-toml.ts";
 
 export const canonical = (value: unknown): string => {
   if (Predicate.isDate(value)) return `date(${value.toISOString()})`;

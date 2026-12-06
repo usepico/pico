@@ -1,12 +1,10 @@
 import * as CliOutput from "effect/cli/CliOutput";
-import * as Toml from "effect/encoding/Toml";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
+import type { BadConfig } from "@pico/host/api";
 import { CommandFailed } from "./exit-code.ts";
-
-const position = /^(.*) at line (\d+), column (\d+)$/su;
+import { hostApi } from "./host-api.ts";
 
 const caretPadding = (before: string) =>
   before
@@ -14,28 +12,23 @@ const caretPadding = (before: string) =>
     .map((part) => " ".repeat(CliOutput.displayWidth(part)))
     .join("\t");
 
-const unparsed = (file: string, text: string, message: string) => {
-  const [, problem, line, column] = position.exec(message) ?? [];
-  if (problem === undefined || line === undefined || column === undefined)
-    return `the daemon was not restarted: ${file}: ${message}`;
-  const source = text.split(/\r?\n/u)[Number(line) - 1] ?? "";
+const refusal = (text: string, { file, problem, at }: BadConfig) => {
+  if (at === undefined) return `the daemon was not restarted: ${file}: ${problem}`;
+  const source = text.split(/\r?\n/u)[at.line - 1] ?? "";
+  const line = String(at.line);
   return [
-    `the daemon was not restarted: ${file}:${line}:${column}: ${problem}`,
+    `the daemon was not restarted: ${file}:${line}:${at.column}: ${problem}`,
     `  ${line} | ${source}`,
     // effect's Toml counts the column in UTF-16 code units.
-    `  ${" ".repeat(line.length)} | ${caretPadding(source.slice(0, Number(column) - 1))}^`,
+    `  ${" ".repeat(line.length)} | ${caretPadding(source.slice(0, at.column - 1))}^`,
   ].join("\n");
 };
 
 export const parsedPicoToml = (home: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
+    const { parsedToml, picoTomlText } = yield* hostApi;
     const file = (yield* Path.Path).join(home, "user", "pico.toml");
-    const text = yield* fs.readFileString(file).pipe(
-      Effect.catchIf(
-        (error) => error.reason._tag === "NotFound",
-        () => Effect.succeed(""),
-      ),
+    const text = yield* picoTomlText(file).pipe(
       Effect.mapError(
         (error) =>
           new CommandFailed({
@@ -43,7 +36,7 @@ export const parsedPicoToml = (home: string) =>
           }),
       ),
     );
-    const parsed = Toml.parse(text);
+    const parsed = parsedToml(file, text);
     if (Result.isFailure(parsed))
-      return yield* new CommandFailed({ message: unparsed(file, text, parsed.failure.message) });
+      return yield* new CommandFailed({ message: refusal(text, parsed.failure) });
   });

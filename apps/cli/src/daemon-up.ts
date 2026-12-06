@@ -8,10 +8,11 @@ import { type Job, runningPid } from "./launchctl.ts";
 import {
   type NoSupervisor,
   supervisorAnswer,
+  type SupervisorStatus,
   type SupervisorToken,
-  unavailable,
-} from "./supervisor-client.ts";
-import { durationText, statusLines, type SupervisorStatus } from "./supervisor-status.ts";
+} from "@pico/protocol";
+import { durationText } from "./duration-text.ts";
+import { statusLines } from "./status-lines.ts";
 
 const poll = "100 millis";
 const listWithin = 5000;
@@ -27,6 +28,8 @@ const notUp = (headline: string, status: SupervisorStatus) =>
   new CommandFailed({
     message: [headline, ...statusLines(status).map((line) => `  ${line}`)].join("\n"),
   });
+
+export const unavailable = ({ message }: NoSupervisor) => new Unavailable({ message });
 
 export const withNextStep = (unanswered: NoSupervisor, job: Job | undefined) => {
   if (job === undefined || unanswered.reason === "Stopping") return unavailable(unanswered);

@@ -80,9 +80,9 @@ export const pluginsText = (list: PluginsView): string => {
 
 export const offPluginsLines = (list: PluginsView): ReadonlyArray<string> => {
   const off = list.plugins.flatMap((row) =>
-    row.status._tag === "On"
+    row.status._tag === "On" || row.status.reason._tag === "Disabled"
       ? []
       : [`  ${row.id ?? sourceText(row)}: ${reasonText(row.status.reason)}`],
   );
-  return off.length === 0 ? ["every plugin is on"] : ["off at boot:", ...off];
+  return off.length === 0 ? [] : ["off at boot:", ...off];
 };

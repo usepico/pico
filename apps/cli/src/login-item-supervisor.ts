@@ -5,8 +5,8 @@ import * as Option from "effect/Option";
 import { CommandFailed } from "./exit-code.ts";
 import { type LaunchAgent, removedPlist } from "./launch-agent.ts";
 import { bootout, type Job, jobOf, runningPid } from "./launchctl.ts";
-import { askedStatus } from "./supervisor-client.ts";
-import { durationText, type SupervisorStatus } from "./supervisor-status.ts";
+import { supervisorStatus, type SupervisorStatus } from "@pico/protocol";
+import { durationText } from "./duration-text.ts";
 
 const answerWithin = 15_000;
 const shownLines = 5;
@@ -68,7 +68,7 @@ const silent = (home: string, agent: LaunchAgent, job: Job, why: string) => {
 export const askedFirst = (home: string) =>
   Effect.gen(function* () {
     const deadline = (yield* Clock.currentTimeMillis) + answerWithin;
-    return { deadline, answer: yield* Effect.result(askedStatus(home)) };
+    return { deadline, answer: yield* Effect.result(supervisorStatus(home)) };
   });
 
 type Waited =
@@ -88,7 +88,7 @@ export const loginItemSupervisor = (
     let why = unanswered.why;
     const polled = Effect.gen(function* () {
       while (true) {
-        const status = yield* Effect.result(askedStatus(home));
+        const status = yield* Effect.result(supervisorStatus(home));
         const job = yield* jobOf(agent.service);
         if (status._tag === "Success" && status.success.supervisorPid === runningPid(job))
           return { _tag: "Answered", status: status.success } as const;

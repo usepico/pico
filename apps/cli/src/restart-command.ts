@@ -1,12 +1,12 @@
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
-import { launchUp, upText, withNextStep } from "./daemon-up.ts";
+import { type NoSupervisor, requestRestart } from "@pico/protocol";
+import { launchUp, unavailable, upText, withNextStep } from "./daemon-up.ts";
 import { home } from "./home.ts";
 import { jobOf } from "./launchctl.ts";
 import { parsedPicoToml } from "./pico-toml-check.ts";
 import { loginItemOf, started } from "./start-command.ts";
 import { print } from "./stdout.ts";
-import { type NoSupervisor, requestRestart, unavailable } from "./supervisor-client.ts";
 
 const startedInstead = (dir: string, unanswered: NoSupervisor) =>
   Effect.gen(function* () {

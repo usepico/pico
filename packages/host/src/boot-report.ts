@@ -9,7 +9,7 @@ import { PluginId } from "@pico/plugin-api";
 import type { BootWarning } from "./api/boot-warning.ts";
 import { CoreOffReason, type PluginReport, type PluginStatus } from "./api/plugin-report.ts";
 import { type Found, idOf, type Source } from "./found-plugin.ts";
-import { isTable, type PicoToml } from "./pico-toml.ts";
+import { isTable, type PicoToml } from "./api/pico-toml.ts";
 import type { Planned } from "./plan.ts";
 import { nameOf } from "./plugin-name.ts";
 

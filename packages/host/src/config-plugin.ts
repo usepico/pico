@@ -8,7 +8,7 @@ import { Config } from "./api/config.ts";
 import type { Boot } from "./boot-report.ts";
 import type { ConfigFile } from "./config-file.ts";
 import { checkable, type KnownPlugin, type KnownPlugins, known } from "./known-plugin.ts";
-import { isTable, type PicoToml } from "./pico-toml.ts";
+import { isTable, type PicoToml } from "./api/pico-toml.ts";
 import { accepted, settingsIn, tableOf } from "./plugin-table.ts";
 import { revisionOf } from "./revision.ts";
 import { canonical, jsonOf, restored } from "./toml-value.ts";
@@ -64,7 +64,7 @@ export const configPlugin = ({ file, boot, plugins }: Hosted, booted: Deferred.D
               if (Object.hasOwn(settings, "enabled"))
                 return yield* new ActionFailed({
                   reason: new Invalid({
-                    message: `${id}: enabled is not a setting; plugins_enable and plugins_disable turn a plugin on and off`,
+                    message: `${id}: enabled is not a setting; turn the plugin on or off as a separate change`,
                   }),
                 });
               return yield* file.writeTable(id, (current) =>
@@ -72,7 +72,7 @@ export const configPlugin = ({ file, boot, plugins }: Hosted, booted: Deferred.D
                   if (revisionOf(current) !== revision) return { _tag: "Stale" } as const;
                   if (current !== undefined && !isTable(current))
                     return yield* ActionFailed.failed(
-                      `${id}: pico.toml sets it to ${Formatter.format(current)}, which is not a table of settings; plugins_enable and plugins_disable write a table in its place, or edit the file by hand`,
+                      `${id}: pico.toml sets it to ${Formatter.format(current)}, which is not a table of settings; turn the plugin on or off to put a table in its place, or edit the file by hand`,
                     );
                   const table = tableOf(current);
                   const kept = tableOf(restored(settingsIn(table), settings));

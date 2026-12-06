@@ -14,7 +14,15 @@ import {
   testingEntry,
 } from "./test-import-rules.ts";
 
-type LayerName = "plugin-api" | "core" | "host" | "protocol" | "sqlite" | "plugin" | "app";
+type LayerName =
+  | "plugin-api"
+  | "core"
+  | "host"
+  | "protocol"
+  | "sqlite"
+  | "plugin"
+  | "daemon"
+  | "app";
 
 interface Layer {
   readonly dir: string;
@@ -29,6 +37,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   protocol: { dir: "packages/protocol", name: "@pico/protocol", imports: ["plugin-api"] },
   sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: ["plugin-api"] },
   plugin: { dir: "plugins/*", name: "@pico/plugin-*", imports: ["plugin-api", "sqlite", "plugin"] },
+  daemon: { dir: "apps/daemon", imports: ["host", "protocol", "plugin-api", "plugin"] },
   app: { dir: "apps/*", imports: ["host", "protocol"] },
 };
 
@@ -90,7 +99,11 @@ const packageOfName = (name: string): Package | undefined => {
 
 const describeImports = (layer: LayerName): string => {
   const allowed = layers[layer].imports.map((each) =>
-    each === "plugin" ? "other plugins' /api entries" : each,
+    each !== "plugin"
+      ? each
+      : layer === "daemon"
+        ? "builtin plugins' main entries"
+        : "other plugins' /api entries",
   );
   return allowed.length === 0
     ? `layer ${layer} imports no other pico package`
@@ -151,7 +164,12 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     if (target.root === own.root) return undefined;
     if (!layers[own.layer].imports.includes(target.layer))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
-    if (target.layer === "plugin" && specifier !== `${target.name}/api`)
+    if (target.layer !== "plugin") return undefined;
+    if (own.layer === "daemon")
+      return specifier === target.name
+        ? undefined
+        : `the daemon reaches a builtin plugin only through its main entry, ${target.name} (${layerRule})`;
+    if (specifier !== `${target.name}/api`)
       return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
     return undefined;
   };

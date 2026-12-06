@@ -18,7 +18,7 @@ import type { Definition } from "./definition.ts";
 import { type Found, idOf, type Source } from "./found-plugin.ts";
 import { homeAt } from "./home.ts";
 import { knownPlugins } from "./known-plugin.ts";
-import { picoToml } from "./pico-toml.ts";
+import { picoToml } from "./api/pico-toml.ts";
 import { type Planned, planOf } from "./plan.ts";
 import { uniqueIds, uniqueNames } from "./plugin-conflict.ts";
 import { pluginsIn } from "./plugin-dirs.ts";

@@ -57,6 +57,7 @@ describe("pico-daemon", () => {
           "pico-daemon booting checking plugin settings",
           "pico-daemon booting opening pico.db",
           "pico-daemon booting setting up pico/config",
+          "pico-daemon booting setting up pico/daemon",
           "pico-daemon booting setting up pico/plugins",
           "pico-daemon booting setting up test/probe",
           "pico-daemon booting recovering interrupted runs",

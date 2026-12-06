@@ -6,7 +6,6 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Unavailable } from "./exit-code.ts";
 import { SupervisorStatus } from "./supervisor-status.ts";
 
 const SupervisorToken = Schema.String.pipe(Schema.brand("SupervisorToken"));
@@ -14,10 +13,7 @@ export type SupervisorToken = typeof SupervisorToken.Type;
 
 const ControlFile = Schema.Struct({ port: Schema.Int, token: SupervisorToken, pid: Schema.Int });
 const Restarting = Schema.Struct({ launch: Schema.Int });
-const Refusal = Schema.Struct({
-  error: Schema.String,
-  reason: Schema.optional(Schema.Literal("stopping")),
-});
+const Refusal = Schema.Struct({ reason: Schema.optional(Schema.Literal("stopping")) });
 
 // Bun's fetch goes through the proxy that HTTP_PROXY or ALL_PROXY names unless proxy is false.
 const localOnly: BunFetchRequestInit = { redirect: "manual", proxy: false };
@@ -41,9 +37,14 @@ export class NoSupervisor extends Schema.TaggedError<
   NoSupervisor,
   { readonly brand: unique symbol }
 >()("NoSupervisor", {
-  message: Schema.String,
+  home: Schema.String,
+  why: Schema.String,
   reason: Schema.Literals(["NoAnswer", "Stopping"]),
-}) {}
+}) {
+  override get message() {
+    return `no supervisor answers on ${this.home}: ${this.why}`;
+  }
+}
 
 const controlFile = (home: string) =>
   Effect.gen(function* () {
@@ -77,13 +78,10 @@ const answered = (home: string, method: "GET" | "POST", route: string, expected:
       return yield* new NoAnswer({ why: `the program on port ${port} refused the token` });
     if (response.status !== expected) {
       const refusal = yield* Effect.option(Effect.flatMap(response.json, decodedRefusal));
-      const why = `the program on port ${port} answered ${response.status}${Option.match(refusal, {
-        onNone: () => "",
-        onSome: ({ error }) => `: ${error}`,
-      })}`;
+      const answer = `the program on port ${port} answered ${response.status}`;
       return yield* Option.exists(refusal, ({ reason }) => reason === "stopping")
-        ? new Stopping({ why })
-        : new NoAnswer({ why });
+        ? new Stopping({ why: `${answer}: the supervisor is stopping` })
+        : new NoAnswer({ why: answer });
     }
     const body = yield* response.json.pipe(
       Effect.mapError(() => new NoAnswer({ why: `the program on port ${port} answered no JSON` })),
@@ -105,27 +103,21 @@ const decodedBy =
       Effect.mapError(() => new NoAnswer({ why: "the answer is not a supervisor's" })),
     );
 
-export const noSupervisor = (home: string, { _tag, why }: NoAnswer | Stopping) =>
-  new NoSupervisor({ message: `no supervisor answers on ${home}: ${why}`, reason: _tag });
-
 const unanswered = (home: string) =>
-  Effect.mapError((error: NoAnswer | Stopping) => noSupervisor(home, error));
+  Effect.mapError(
+    ({ _tag, why }: NoAnswer | Stopping) => new NoSupervisor({ home, why, reason: _tag }),
+  );
 
-export const unavailable = ({ message }: NoSupervisor) => new Unavailable({ message });
-
-const askedSupervisor = (home: string) =>
+export const supervisorAnswer = (home: string) =>
   answered(home, "GET", "/status", 200).pipe(
     Effect.flatMap(({ token, body }) =>
       Effect.map(decodedBy(decodedStatus)(body), (status) => ({ token, status })),
     ),
+    unanswered(home),
   );
 
-export const askedStatus = (home: string) =>
-  Effect.map(askedSupervisor(home), ({ status }) => status);
-
-export const supervisorStatus = (home: string) => askedStatus(home).pipe(unanswered(home));
-
-export const supervisorAnswer = (home: string) => askedSupervisor(home).pipe(unanswered(home));
+export const supervisorStatus = (home: string) =>
+  Effect.map(supervisorAnswer(home), ({ status }) => status);
 
 export const requestRestart = (home: string) =>
   answered(home, "POST", "/restart", 202).pipe(

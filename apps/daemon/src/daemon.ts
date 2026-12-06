@@ -7,19 +7,22 @@ import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import type * as Path from "effect/Path";
 import * as Host from "@pico/host";
 import { daemonUrl, protocolVersion } from "@pico/protocol";
 import { bootStepLine } from "./boot-step-line.ts";
+import { daemonPlugin } from "./daemon-plugin.ts";
 import { removeDaemonFile, writeDaemonFile } from "./daemon-file.ts";
 import { reported, teardown } from "./exit-code.ts";
 import { homeDir } from "./home-dir.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { listen } from "./listener.ts";
+import { picoPlugin } from "./pico-plugin.ts";
+import { restartHold } from "./restart-hold.ts";
 import { makeToken } from "./token.ts";
-
-const builtins: Parameters<typeof Host.layer>[0]["builtins"] = [];
 
 const platform = Layer.mergeAll(
   BunFileSystem.layer,
@@ -44,7 +47,11 @@ const daemon = ({ idleSeconds, maxRequestBytes, stepLimits }: Options) =>
     const home = yield* homeDir;
     yield* holdHomeLock(home);
     yield* Effect.addFinalizer(() => Effect.logInfo("closed the host"));
+    const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+    const hold = yield* restartHold;
+    const builtins = [daemonPlugin(home, services, hold), picoPlugin];
     const host = yield* Layer.build(Host.layer({ home, builtins, onBootStep, ...stepLimits }));
+    yield* Effect.addFinalizer(() => hold.reached);
     yield* Effect.addFinalizer(() => Effect.logInfo("closing the host"));
     const token = yield* makeToken;
     yield* Effect.addFinalizer(() => removeDaemonFile(home, token));

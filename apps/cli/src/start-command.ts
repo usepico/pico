@@ -3,14 +3,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
-import { launchUp, upText } from "./daemon-up.ts";
+import { launchUp, unavailable, upText } from "./daemon-up.ts";
 import { CommandFailed } from "./exit-code.ts";
 import { home } from "./home.ts";
 import { type LaunchAgent, launchAgentOf, macOnly } from "./launch-agent.ts";
 import { bootstrap, type Job, jobOf, kickstart, runningPid } from "./launchctl.ts";
 import { askedFirst, launchdLogSize, loginItemSupervisor } from "./login-item-supervisor.ts";
 import { print } from "./stdout.ts";
-import { noSupervisor, unavailable } from "./supervisor-client.ts";
 
 const writePlist = (agent: LaunchAgent) =>
   Effect.gen(function* () {
@@ -79,8 +78,8 @@ export const started = (dir: string, agent: LaunchAgent, job: Job) =>
         message: `the daemon was not started: ${agent.supervisor} does not exist; build it with bun run build:supervisor in the checkout`,
       });
     const first = yield* askedFirst(dir);
-    if (first.answer._tag === "Failure" && first.answer.failure._tag === "Stopping")
-      return yield* unavailable(noSupervisor(dir, first.answer.failure));
+    if (first.answer._tag === "Failure" && first.answer.failure.reason === "Stopping")
+      return yield* unavailable(first.answer.failure);
     if (first.answer._tag === "Success" && first.answer.success.supervisorPid !== runningPid(job))
       return yield* new CommandFailed({
         message: `the login item was not started: a supervisor that launchd did not start runs on ${dir}, pid ${first.answer.success.supervisorPid}; stop it, then run pico-agent daemon start again`,

@@ -39,6 +39,28 @@ describe("pico-agent daemon restart", () => {
   );
 
   it.live(
+    "refuses a pico.toml whose plugins key is not a table, as the daemon's boot would, and leaves the daemon running",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env);
+        const before = yield* statusOf(home, env);
+        yield* writeToml(home, "plugins = 3\n");
+        expect(yield* runIn(home, env).run("restart")).toStrictEqual({
+          code: 1,
+          stdout: "",
+          stderr: `pico-agent: the daemon was not restarted: ${home.home}/user/pico.toml: plugins must be a table of one table per plugin, such as [plugins."pico/guard"], but it is 3\n`,
+        });
+        const after = yield* statusOf(home, env);
+        expect(daemonPid(after)).toBe(daemonPid(before));
+        expect(after).toContain("\nlaunches: 1, recent failures: 0\n");
+        expect((yield* runIn(home, env).run("info")).code).toBe(0);
+      }),
+    60_000,
+  );
+
+  it.live(
     "puts the caret of a pico.toml refusal under its column when a tab and wide characters come before it",
     () =>
       Effect.gen(function* () {
@@ -81,13 +103,14 @@ describe("pico-agent daemon restart", () => {
   );
 
   it.live(
-    "waits until the new daemon is up, then prints it and the plugins it turned off at boot",
+    "waits until the new daemon is up, then prints it and the plugins it could not turn on at boot, leaving out those turned off on purpose",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith();
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env);
         const before = daemonPid(yield* statusOf(home, env));
+        yield* addPlugins(home, ["idle", "failing"]);
         yield* writeToml(home, '[plugins."test/smoke"]\nenabled = false\n');
         const restarted = yield* runIn(home, env).run("restart");
         const file = yield* daemonFileOf(home.home);
@@ -96,7 +119,7 @@ describe("pico-agent daemon restart", () => {
           stdout: [
             `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
             "off at boot:",
-            "  test/smoke: disabled in pico.toml",
+            "  test/failing: setup failed: the notes database is locked",
             "",
           ].join("\n"),
           stderr: "",
@@ -188,9 +211,7 @@ describe("pico-agent daemon restart", () => {
         expect(yield* Effect.timeoutOption(restart.exited, "10 seconds")).toStrictEqual(
           Option.some(0),
         );
-        expect(restart.stdout()).toBe(
-          `the daemon is up: pid ${daemon.pid}, ${url}\nevery plugin is on\n`,
-        );
+        expect(restart.stdout()).toBe(`the daemon is up: pid ${daemon.pid}, ${url}\n`);
       }),
     60_000,
   );
@@ -226,7 +247,7 @@ describe("pico-agent daemon restart", () => {
         const home = yield* homeWith([]);
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env);
-        yield* writeToml(home, "plugins = 1\n");
+        yield* addPlugins(home, ["config"]);
         const failed = yield* runIn(home, env).run("restart");
         expect(failed).toMatchObject({ code: 1, stdout: "" });
         expect(failed.stderr).toContain(
@@ -239,9 +260,7 @@ describe("pico-agent daemon restart", () => {
             "  last failure: launch 2: exited with code 78 (EX_CONFIG); not relaunched until a restart",
           ].join("\n"),
         );
-        expect(failed.stderr).toContain(
-          `\n    pico-daemon: ${home.home}/user/pico.toml: plugins must be a table of one table per plugin`,
-        );
+        expect(failed.stderr).toContain("\n    pico-daemon: pico/config (the host), acme/config");
       }),
     60_000,
   );
@@ -259,7 +278,7 @@ describe("pico-agent daemon restart", () => {
         expect([yield* first.exited, yield* second.exited]).toStrictEqual([0, 0]);
         const file = yield* daemonFileOf(home.home);
         const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\n`;
-        expect(second.stdout()).toBe(`${up}every plugin is on\n`);
+        expect(second.stdout()).toBe(up);
         expect(first.stdout()).toMatch(/^the daemon is up: pid \d+, ws:/u);
       }),
     60_000,

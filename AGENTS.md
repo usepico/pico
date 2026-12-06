@@ -34,7 +34,9 @@ Otherwise, propose the wording in your reply.
 - **Deletion test.** A layer stays only when deleting it would push complexity onto its callers.
 - **Clean break.** pico keeps no compatibility with its own past: one `0001` migration and no
   legacy branches. A replacement migrates every caller and deletes the old path in the same PR.
-- **Only what is needed.** Add a hook, option, or feature when a real plugin needs it.
+- **Only what is needed.** Add a hook, option, or feature when a real plugin needs it. Code,
+  exports, and design sketches written ahead for planned work stay until that work lands; do not
+  delete them as unused.
 
 ## Boundaries
 
@@ -164,4 +166,5 @@ docs, fixtures, and screenshots. Use invented names, paths, and messages; number
 pico stays on the machine unless the user opts in. It may reach the model provider the user
 configured, whatever the model's tools reach, and the relay after the user writes `[relay] url`.
 Anything else that leaves the machine (telemetry, update checks, remote catalogs, default endpoints)
-is an opt-in setting that defaults to off. `bun run egress:check` proves the default and must pass.
+is an opt-in setting that defaults to off. The PR that adds such a setting adds a test that shows
+nothing leaves the machine while the setting is off.

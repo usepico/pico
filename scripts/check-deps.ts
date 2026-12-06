@@ -99,8 +99,7 @@ const describeImports = (layer: LayerName): string => {
 
 const layerRule = `the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries"`;
 
-export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Violation[] => {
-  const root = realpathSync(givenRoot);
+export const workspacePackages = (root: string): Packages<Package> => {
   const publishedBy = publishedIn(root);
 
   const packageNamed = (name: string, own: Package | undefined): Package | undefined =>
@@ -114,6 +113,14 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       return relative(root, resolve(from, specifier));
     }
   };
+
+  return { publishedBy, packageNamed, packageOfPath, resolveRelative };
+};
+
+export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Violation[] => {
+  const root = realpathSync(givenRoot);
+  const packages = workspacePackages(root);
+  const { packageNamed, resolveRelative } = packages;
 
   const violations: Violation[] = [];
   const report = (
@@ -148,8 +155,6 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
     return undefined;
   };
-
-  const packages: Packages<Package> = { publishedBy, packageNamed, packageOfPath, resolveRelative };
 
   for (const file of files.toSorted()) {
     const own = packageOfPath(file);

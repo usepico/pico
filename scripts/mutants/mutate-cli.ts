@@ -211,4 +211,34 @@ export default [
       title: "removes its temporary dirs when stopped while it reads a catalog at base",
     },
   },
+  {
+    id: "a plugin's area is its directory name",
+    file: "scripts/mutate.ts",
+    find: "`plugin-${dir}`",
+    replace: "dir",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "runs a plugin's catalog when named by its area, plugin-<dir>",
+    },
+  },
+  {
+    id: "catalogs in two directories that share an area load",
+    file: "scripts/mutate.ts",
+    find: "if (dirs.length > 1)",
+    replace: "if (dirs.length > 2)",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "refuses catalogs in two directories that share an area",
+    },
+  },
+  {
+    id: "two catalogs in one directory share an area",
+    file: "scripts/mutate.ts",
+    find: "[...new Set(ofArea.map(dirname))]",
+    replace: "ofArea",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "runs the mutant added for a changed file, beside a catalog new at head",
+    },
+  },
 ];

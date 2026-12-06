@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -20,12 +20,21 @@ const declaration = (parts: Partial<Declaration> = {}): Declaration => ({
   ...parts,
 });
 
-const tree = (files: Record<string, string>) => {
+const scratchDir = (files: Record<string, string>): string => {
   const root = mkdtempSync(join(tmpdir(), "check-test-tiers-"));
   roots.push(root);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
+  }
+  return root;
+};
+
+const tree = (files: Record<string, string>, links: Record<string, string> = {}) => {
+  const root = scratchDir(files);
+  for (const [path, target] of Object.entries(links)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    symlinkSync(target, join(root, path));
   }
   return (parts: Partial<Declaration> = {}) =>
     checkTestTiers(root, Object.keys(files), declaration(parts));
@@ -46,10 +55,26 @@ const medium = (
 const unregistered = (test: string, what: string, reached?: string) =>
   `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".${reached === undefined ? "" : ` If the test never runs that code, move the code it uses out of ${reached} into its own module that starts no process (one concept per file, AGENTS.md "Code layout").`}`;
 
+const unfollowed = (from: string, specifier: string, why: string) =>
+  `${from} imports ${specifier}, which the tier check cannot follow to a file: ${why}. Fix the import, or the exports of the package it names.`;
+
+const manifest = (name: string, exports: Readonly<Record<string, string>>) =>
+  `${JSON.stringify({ name, exports })}\n`;
+
+const browserPlugin = {
+  "plugins/browser/package.json": manifest("@pico/plugin-browser", {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+  }),
+  "plugins/browser/src/index.ts": "export {};\n",
+  "plugins/browser/src/api.ts": "export {};\n",
+};
+
 it("passes plain tests, large browser tests and registered spawning tests", () => {
   const check = tree({
     "apps/a/src/plain.test.ts": plain,
     "apps/a/src/page.large.test.ts": `import * as Browser from "@pico/plugin-browser";\n`,
+    ...browserPlugin,
     "scripts/cli.test.ts": spawning,
     "scripts/cli.ts": "",
   });
@@ -63,6 +88,7 @@ it("follows relative imports into helpers under a test/ dir and into repo module
     "apps/a/test/page.test.ts": `import { open } from "./harness.ts";\n`,
     "apps/a/test/harness.ts": `export { open } from "./browser-harness.ts";\n`,
     "apps/a/test/browser-harness.ts": `import * as Browser from "@pico/plugin-browser";\nexport const open = 1;\n`,
+    ...browserPlugin,
     "apps/a/test/cli.test.ts": `import { run } from "./run.ts";\n`,
     "apps/a/test/run.ts": `export const run = () => Bun.spawn(["true"]);\n`,
     "apps/a/src/product.test.ts": `import { run } from "./product.ts";\n`,
@@ -168,6 +194,210 @@ it("follows every relative import a reached module evaluates, used or not, but n
   ]);
 });
 
+const core = {
+  "packages/core/package.json": manifest("@pico/core", { ".": "./src/index.ts" }),
+  "packages/core/src/index.ts": `export { run } from "./run.ts";\nexport const one = 1;\n`,
+  "packages/core/src/run.ts": `export const run = () => Bun.spawnSync(["true"]);\n`,
+};
+
+it("follows a @pico package import through the exports of the package it names, and leaves a third-party package unfollowed", () => {
+  const check = tree({
+    ...core,
+    "packages/core/src/run.test.ts": `import { run } from "@pico/core";\n`,
+    "apps/a/src/run.test.ts": `import { run } from "@pico/core";\n`,
+    "plugins/demo/package.json": manifest("@pico/plugin-demo", { "./api": "./src/api.ts" }),
+    "plugins/demo/src/api.ts": `import { spawn } from "node:child_process";\nexport const open = () => spawn("true");\n`,
+    "plugins/other/src/open.test.ts": `import { open } from "@pico/plugin-demo/api";\n`,
+    "apps/d/package.json": manifest("@pico/d", { ".": "./src/main.ts" }),
+    "apps/d/src/main.ts": `export const start = () => Bun.spawn(["true"]);\n`,
+    "apps/d/src/main.test.ts": `import { start } from "@pico/d";\n`,
+    "node_modules/spawner/package.json": `{ "name": "spawner", "type": "module", "exports": "./index.js" }\n`,
+    "node_modules/spawner/index.js": `import { spawnSync } from "node:child_process";\nexport const go = () => spawnSync("true");\n`,
+    "apps/a/src/third.test.ts": `import { go } from "spawner";\n`,
+  });
+  expect(check()).toEqual([
+    unregistered(
+      "packages/core/src/run.test.ts",
+      "uses Bun.spawnSync in packages/core/src/run.ts",
+      "packages/core/src/run.ts",
+    ),
+    unregistered(
+      "apps/a/src/run.test.ts",
+      "uses Bun.spawnSync in packages/core/src/run.ts",
+      "packages/core/src/run.ts",
+    ),
+    unregistered(
+      "plugins/other/src/open.test.ts",
+      "imports node:child_process in plugins/demo/src/api.ts",
+      "plugins/demo/src/api.ts",
+    ),
+    unregistered(
+      "apps/d/src/main.test.ts",
+      "uses Bun.spawn in apps/d/src/main.ts",
+      "apps/d/src/main.ts",
+    ),
+  ]);
+});
+
+it("follows every @pico package import a reached module evaluates, used or not, but not an import type", () => {
+  const check = tree({
+    ...core,
+    "scripts/main.test.ts": `import { parse } from "./main.ts";\n`,
+    "scripts/main.ts": `import { run } from "@pico/core";\nexport const parse = (args: readonly string[]) => args;\nif (import.meta.main) run();\n`,
+    "scripts/unused.test.ts": `import { area } from "./unused.ts";\n`,
+    "scripts/unused.ts": `import { one } from "@pico/core";\nexport const area = 1;\n`,
+    "scripts/typed.test.ts": `import { area } from "./typed.ts";\n`,
+    "scripts/typed.ts": `import type { run } from "@pico/core";\nexport type Run = typeof run;\nexport const area = 1;\n`,
+  });
+  expect(check()).toEqual([
+    unregistered(
+      "scripts/main.test.ts",
+      "uses Bun.spawnSync in packages/core/src/run.ts",
+      "packages/core/src/run.ts",
+    ),
+    unregistered(
+      "scripts/unused.test.ts",
+      "uses Bun.spawnSync in packages/core/src/run.ts",
+      "packages/core/src/run.ts",
+    ),
+  ]);
+});
+
+it("reports each @pico package import it cannot follow to a file once, with the file that imports it and why", () => {
+  const check = tree({
+    ...core,
+    "plugins/gone/package.json": manifest("@pico/plugin-gone", { ".": "./src/index.ts" }),
+    "apps/a/src/a.test.ts": [
+      `import { x } from "@pico/nope";`,
+      `import { y } from "@pico/core/missing";`,
+      `import { z } from "@pico/plugin-gone";`,
+      `import { w } from "@pico/plugin-bare";`,
+      `import { v } from "./shared.ts";`,
+    ].join("\n"),
+    "apps/a/src/b.test.ts": `import { v } from "./shared.ts";\n`,
+    "apps/a/src/shared.ts": `export { v } from "@pico/nope/deep";\n`,
+  });
+  expect(check()).toEqual([
+    unfollowed(
+      "apps/a/src/a.test.ts",
+      "@pico/nope",
+      "@pico/nope names no package in the layer table of scripts/check-deps.ts",
+    ),
+    unfollowed(
+      "apps/a/src/a.test.ts",
+      "@pico/core/missing",
+      'subpath ./missing is not defined by "exports" in packages/core/package.json',
+    ),
+    unfollowed(
+      "apps/a/src/a.test.ts",
+      "@pico/plugin-gone",
+      "its exports target plugins/gone/src/index.ts does not exist",
+    ),
+    unfollowed(
+      "apps/a/src/a.test.ts",
+      "@pico/plugin-bare",
+      "plugins/bare/package.json does not exist",
+    ),
+    unfollowed(
+      "apps/a/src/shared.ts",
+      "@pico/nope/deep",
+      "@pico/nope names no package in the layer table of scripts/check-deps.ts",
+    ),
+  ]);
+});
+
+it("follows an import to a test file that a package exports or a reached module imports, and reports an exports target outside the repository", () => {
+  const check = tree({
+    "packages/core/package.json": manifest("@pico/core", {
+      ".": "./src/index.ts",
+      "./qa": "./src/qa.large.test.ts",
+      "./far": "../../../far.ts",
+    }),
+    "packages/core/src/index.ts": `export { qaRun } from "./qa.large.test.ts";\n`,
+    "packages/core/src/qa.large.test.ts": `export const qaRun = () => Bun.spawnSync(["true"]);\n`,
+    "packages/host/src/entry.test.ts": `import { qaRun } from "@pico/core/qa";\n`,
+    "packages/host/src/main.test.ts": `import { qaRun } from "@pico/core";\n`,
+    "packages/host/src/far.test.ts": `import { far } from "@pico/core/far";\n`,
+  });
+  const reached = "packages/core/src/qa.large.test.ts";
+  expect(check()).toEqual([
+    unregistered("packages/host/src/entry.test.ts", `uses Bun.spawnSync in ${reached}`, reached),
+    unregistered("packages/host/src/main.test.ts", `uses Bun.spawnSync in ${reached}`, reached),
+    unfollowed(
+      "packages/host/src/far.test.ts",
+      "@pico/core/far",
+      "its exports target ../far.ts is outside the repository",
+    ),
+  ]);
+});
+
+it("follows an extensionless file that an exports target or a relative import names", () => {
+  const check = tree({
+    "packages/core/package.json": manifest("@pico/core", { "./runner": "./src/runner" }),
+    "packages/core/src/runner": `export const run = () => Bun.spawnSync(["true"]);\n`,
+    "packages/host/src/entry.test.ts": `import { run } from "@pico/core/runner";\n`,
+    "packages/core/src/local.test.ts": `import { run } from "./runner";\n`,
+  });
+  const reached = "packages/core/src/runner";
+  expect(check()).toEqual([
+    unregistered("packages/host/src/entry.test.ts", `uses Bun.spawnSync in ${reached}`, reached),
+    unregistered("packages/core/src/local.test.ts", `uses Bun.spawnSync in ${reached}`, reached),
+  ]);
+});
+
+it("reports an exports target or a relative import that a symlink resolves outside the repository", () => {
+  const outside = realpathSync(
+    scratchDir({
+      "index.ts": `export { run } from "./spawner.ts";\n`,
+      "spawner.ts": `export const run = () => Bun.spawnSync(["true"]);\n`,
+    }),
+  );
+  const check = tree(
+    {
+      "packages/core/package.json": manifest("@pico/core", { "./link": "./src/link.ts" }),
+      "packages/host/src/entry.test.ts": `import { run } from "@pico/core/link";\n`,
+      "packages/core/src/local.test.ts": `import { run } from "./link.ts";\n`,
+    },
+    { "packages/core/src/link.ts": join(outside, "index.ts") },
+  );
+  expect(check()).toEqual([
+    unfollowed(
+      "packages/host/src/entry.test.ts",
+      "@pico/core/link",
+      `its exports target packages/core/src/link.ts resolves to ${outside}/index.ts, outside the repository`,
+    ),
+    unfollowed(
+      "packages/core/src/local.test.ts",
+      "./link.ts",
+      `it resolves to ${outside}/index.ts, outside the repository`,
+    ),
+  ]);
+});
+
+it("reports a relative import that resolves to no file, and an import or exports target with an unknown file extension", () => {
+  const check = tree({
+    "packages/core/package.json": manifest("@pico/core", { "./native": "./src/addon.node" }),
+    "packages/core/src/addon.node": "binary\n",
+    "packages/host/src/native.test.ts": `import addon from "@pico/core/native";\n`,
+    "packages/host/src/gone.test.ts": `import { gone } from "./gone.ts";\n`,
+    "packages/host/src/page.test.ts": `import page from "./page.html";\n`,
+    "packages/host/src/page.html": "<p></p>\n",
+  });
+  expect(check()).toEqual([
+    unfollowed(
+      "packages/host/src/native.test.ts",
+      "@pico/core/native",
+      'unknown file extension ".node" for packages/core/src/addon.node',
+    ),
+    unfollowed("packages/host/src/gone.test.ts", "./gone.ts", "it resolves to no file"),
+    unfollowed(
+      "packages/host/src/page.test.ts",
+      "./page.html",
+      'unknown file extension ".html" for packages/host/src/page.html',
+    ),
+  ]);
+});
+
 it("counts a live import or re-export of a package that the main block also imports", () => {
   const check = tree({
     "scripts/load.test.ts": `import { load } from "./load.ts";\n`,
@@ -189,13 +419,15 @@ it("counts a live import or re-export of a package that the main block also impo
   ]);
 });
 
-it("reads only code, not the JSON or other files a test or a reached module imports", () => {
+it("reads only code, not the JSON or CSS a test or a reached module imports", () => {
   const check = tree({
     "packages/a/src/config.test.ts": `import { value } from "./config.ts";\nimport fixture from "../test/fixture.json";\n`,
     "packages/a/test/fixture.json": `{"value":1}\n`,
-    "packages/a/src/config.ts": `import data from "./data.json";\nimport "./style.css";\nexport const value = data.value;\n`,
+    "packages/a/src/config.ts": `import data from "./data.json";\nimport shared from "@pico/core/data";\nimport "./style.css";\nexport const value = data.value + shared.value;\n`,
     "packages/a/src/data.json": `{"value":1}\n`,
     "packages/a/src/style.css": `body { color: red; }\n`,
+    "packages/core/package.json": manifest("@pico/core", { "./data": "./src/data.json" }),
+    "packages/core/src/data.json": `{"value":1}\n`,
   });
   expect(check()).toEqual([]);
 });
@@ -236,6 +468,7 @@ it.each([
   const check = tree({
     "apps/a/test/page.test.ts": `import { open } from "${specifier}";\n`,
     "apps/a/test/browser-harness.ts": `import * as Browser from "@pico/plugin-browser";\nexport const open = 1;\n`,
+    ...browserPlugin,
     "apps/a/test/cli.test.ts": `import { run } from "${specifier.replace("browser-harness", "run")}";\n`,
     "apps/a/test/run.ts": `export const run = () => Bun.spawn(["true"]);\n`,
   });

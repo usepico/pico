@@ -43,6 +43,12 @@ const medium = (
 const unregistered = (test: string, what: string) =>
   `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".`;
 
+const browserPlugin = {
+  "plugins/browser/package.json": `{ "name": "@pico/plugin-browser", "exports": { ".": "./src/index.ts", "./api": "./src/api.ts" } }\n`,
+  "plugins/browser/src/index.ts": "export {};\n",
+  "plugins/browser/src/api.ts": "export {};\n",
+};
+
 it.each([
   ["imports the browser plugin", `import * as Browser from "@pico/plugin-browser";\n`],
   ["imports a browser plugin module", `import { x } from "@pico/plugin-browser/api";\n`],
@@ -57,7 +63,7 @@ it.each([
     `import puppeteer from "puppeteer-core";\nawait puppeteer.launch();\n`,
   ],
 ])("fails a test that %s and is not named .large.test.ts", (_, text) => {
-  const check = tree({ "apps/a/src/page.test.ts": text });
+  const check = tree({ ...browserPlugin, "apps/a/src/page.test.ts": text });
   expect(check()).toEqual([
     expect.stringMatching(/^apps\/a\/src\/page\.test\.ts starts a browser or Electron \(imports /u),
   ]);
@@ -181,6 +187,33 @@ it.each([
     "a local constant that holds the arguments",
     `const flag = "--headless";\nconst args = ["/opt/app", flag];\nBun.spawn(args);\n`,
     "spawns --headless",
+  ],
+  ["a plain firefox command", `Bun.spawn(["firefox"]);\n`, "spawns firefox"],
+  [
+    "Safari opened by name",
+    `import { spawn } from "node:child_process";\nspawn("open", ["-a", "Safari"]);\n`,
+    "spawns Safari",
+  ],
+  [
+    "a distribution's browser command",
+    `Bun.spawn(["chromium-browser", "--no-sandbox"]);\n`,
+    "spawns chromium",
+  ],
+  [
+    "Playwright's chromium cache",
+    `Bun.spawn(["/home/dev/.cache/ms-playwright/chromium-1091/chrome-linux/chrome"]);\n`,
+    "spawns chromium",
+  ],
+  [
+    "Playwright's headless shell cache",
+    `Bun.spawn(["/home/dev/.cache/ms-playwright/chromium_headless_shell-1155/chrome-linux/headless_shell"]);\n`,
+    "spawns chromium",
+  ],
+  ["a Windows chromium.exe", `Bun.spawn(["C:\\\\bin\\\\chromium.exe"]);\n`, "spawns chromium"],
+  [
+    "a browser in its app bundle",
+    `Bun.spawn(["/Applications/Firefox.app/Contents/MacOS/firefox"]);\n`,
+    "spawns Firefox",
   ],
 ])(
   "fails a test that launches a browser through %s, registered as medium or not",

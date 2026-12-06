@@ -19,8 +19,19 @@ const root = dirname(import.meta.dirname);
 const usage =
   "usage: bun run mutate [area...] [--only <id>] [--check], or bun run mutate --changed <base>";
 
-const areaOf = (file: string): string =>
-  file.startsWith("scripts/") ? "scripts" : (file.split("/")[1] ?? file);
+const areaOf = (file: string): string => {
+  const [top, dir = file] = file.split("/");
+  return top === "scripts" ? "scripts" : top === "plugins" ? `plugin-${dir}` : dir;
+};
+
+const sharedArea = (files: ReadonlyArray<string>): string | undefined => {
+  for (const [area, ofArea] of Map.groupBy(files, areaOf)) {
+    const dirs = [...new Set(ofArea.map(dirname))];
+    if (dirs.length > 1)
+      return `mutate: the catalogs in ${dirs.join(" and ")} share the area ${area}; rename one package directory so each area names one package`;
+  }
+  return undefined;
+};
 
 interface Catalog {
   readonly file: string;
@@ -33,6 +44,11 @@ const loadCatalogs = async (): Promise<ReadonlyArray<Catalog>> => {
   const files = catalogGlobs
     .flatMap((pattern) => [...new Bun.Glob(pattern).scanSync({ cwd: root })])
     .toSorted();
+  const shared = sharedArea(files);
+  if (shared !== undefined) {
+    console.error(shared);
+    process.exit(2);
+  }
   const catalogs: Catalog[] = [];
   for (const file of files) {
     const area = areaOf(file);

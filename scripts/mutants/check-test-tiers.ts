@@ -177,7 +177,7 @@ export default [
   {
     id: "tier rules: repo modules a test loads",
     file: "scripts/check-test-tiers.ts",
-    find: "const reached = [...sources, ...modules(realRoot, own, read)];",
+    find: "const reached = [...sources, ...reach.sources];",
     replace: "const reached = sources;",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
@@ -215,13 +215,43 @@ export default [
     },
   },
   {
+    id: "tier rules: a firefox launch is only a process start",
+    file: "scripts/process-starts.ts",
+    find: "|firefox|",
+    replace: "|",
+    catcher: {
+      test: "scripts/process-starts.test.ts",
+      title: "fails a test that launches a browser through a plain firefox command",
+    },
+  },
+  {
+    id: "tier rules: a Safari launch is only a process start",
+    file: "scripts/process-starts.ts",
+    find: "|safari|",
+    replace: "|",
+    catcher: {
+      test: "scripts/process-starts.test.ts",
+      title: "fails a test that launches a browser through Safari opened by name",
+    },
+  },
+  {
+    id: "tier rules: chromium in a cache path or a Windows name is only a process start",
+    file: "scripts/process-starts.ts",
+    find: "|chromium|",
+    replace: "|chromium(?![\\w/.-])|",
+    catcher: {
+      test: "scripts/process-starts.test.ts",
+      title: "fails a test that launches a browser through Playwright's",
+    },
+  },
+  {
     id: "tier rules: JSON reads as code",
     file: "scripts/check-test-tiers.ts",
-    find: " || !codeFile.test(path)",
-    replace: "",
+    find: 'if (codeFile.test(path) || extname(path) === "") return',
+    replace: "if (true) return",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
-      title: "reads only code, not the JSON",
+      title: "reads only code, not the JSON or CSS",
     },
   },
   {

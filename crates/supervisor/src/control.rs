@@ -39,6 +39,13 @@ impl Reply {
             body: json!({ "error": message }),
         }
     }
+
+    fn stopping() -> Self {
+        Self {
+            status: 503,
+            body: json!({ "error": "the supervisor is stopping", "reason": "stopping" }),
+        }
+    }
 }
 
 pub struct Responder {
@@ -280,9 +287,7 @@ fn route(request: &Request, token: &str, deliver: &Deliver) -> (Reply, Option<mp
     );
     let reply = match replied.recv_timeout(REPLY_TIMEOUT) {
         Ok(reply) => reply,
-        Err(mpsc::RecvTimeoutError::Disconnected) => {
-            Reply::error(503, "the supervisor is stopping")
-        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => Reply::stopping(),
         Err(mpsc::RecvTimeoutError::Timeout) => {
             Reply::error(503, "the supervisor did not answer in time")
         }

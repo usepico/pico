@@ -565,7 +565,10 @@ fn a_shutdown_during_a_restart_keeps_the_restart_s_kill_deadline_and_answers_503
         "{:?}",
         signalled.elapsed()
     );
-    assert_eq!(body["error"], "the supervisor is stopping");
+    assert_eq!(
+        (body["error"].as_str(), body["reason"].as_str()),
+        (Some("the supervisor is stopping"), Some("stopping"))
+    );
     assert_eq!(supervisor.wait_exit(Duration::from_secs(5)).code(), Some(0));
     assert!(
         asked.elapsed() < Duration::from_millis(2600),

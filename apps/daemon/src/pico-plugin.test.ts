@@ -355,7 +355,7 @@ greeting = "hello" # short on purpose
           {
             call: "s0c0",
             failed: true,
-            text: `failed: pico was not restarted: no supervisor answers on ${home}: there is no ${home}/state/supervisor/control.json`,
+            text: `failed: pico was not restarted: no supervisor answers on ${home}: there is no ${home}/state/supervisor/control.json. pico can restart itself only under a supervisor; ask the user to restart pico.`,
           },
         ]);
         expect(yield* client.Call({ action: "daemon_status", input: {} })).toStrictEqual({
@@ -390,7 +390,11 @@ greeting = "hello" # short on purpose
         yield* scripted(client, home, [[{ action: "pico_restart", input: {} }]]);
         const why = `no supervisor answers on ${home}: the program on port ${stopping.port} answered 503: the supervisor is stopping`;
         expect(yield* seenIn(home)).toStrictEqual([
-          { call: "s0c0", failed: true, text: `failed: pico was not restarted: ${why}` },
+          {
+            call: "s0c0",
+            failed: true,
+            text: `failed: pico was not restarted: its supervisor on ${home} is stopping, which shuts pico down. pico applies pico.toml when it next starts, and this run continues then.`,
+          },
         ]);
         expect(yield* client.Call({ action: "daemon_status", input: {} })).toStrictEqual({
           _tag: "Success",
@@ -433,16 +437,23 @@ greeting = "hello" # short on purpose
             `{"port":${echoing.port},"token":"${token}","pid":4242}`,
           ),
         );
-        const why = `failed: pico was not restarted: no supervisor answers on ${home}: the program on port ${echoing.port} answered`;
         const first = yield* scripted(client, home, [[{ action: "pico_restart", input: {} }]]);
         expect(yield* seenIn(home)).toStrictEqual([
-          { call: "s0c0", failed: true, text: `${why} 500` },
+          {
+            call: "s0c0",
+            failed: true,
+            text: `failed: pico was not restarted: no supervisor answers on ${home}: the program on port ${echoing.port} answered 500. pico can restart itself only under a supervisor; ask the user to restart pico.`,
+          },
         ]);
         answer.status = 503;
         answer.reason = { reason: "stopping" };
         const second = yield* scripted(client, home, [[{ action: "pico_restart", input: {} }]]);
         expect(yield* seenIn(home)).toStrictEqual([
-          { call: "s0c0", failed: true, text: `${why} 503: the supervisor is stopping` },
+          {
+            call: "s0c0",
+            failed: true,
+            text: `failed: pico was not restarted: its supervisor on ${home} is stopping, which shuts pico down. pico applies pico.toml when it next starts, and this run continues then.`,
+          },
         ]);
         const rows = everyRowOf(home);
         expect(rows.filter((row) => row.includes(first) || row.includes(second))).not.toStrictEqual(

@@ -181,8 +181,8 @@ export default [
   {
     id: "daemon_restart's refusal leaves out why no supervisor answers",
     file: "apps/daemon/src/daemon-plugin.ts",
-    find: ".pipe(Effect.mapError(({ message }) => notRestarted(message)));",
-    replace: '.pipe(Effect.mapError(() => notRestarted("no supervisor answers")));',
+    find: "      : `${message}. pico can restart itself only under a supervisor; ask the user to restart pico.`,",
+    replace: "      : `no supervisor answers.`,",
     catcher: { test: pico, title: unsupervised },
   },
   {
@@ -219,6 +219,13 @@ export default [
     find: "      yield* lapsing(closeMargin);\n",
     replace: "",
     catcher: { test: restart, title: hookCall },
+  },
+  {
+    id: "daemon_restart words a stopping supervisor as one that does not answer",
+    file: "apps/daemon/src/daemon-plugin.ts",
+    find: '    reason === "Stopping"\n',
+    replace: "    false\n",
+    catcher: { test: pico, title: unsupervised },
   },
   {
     id: "daemon_status reads a supervisor that answers as none",

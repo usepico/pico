@@ -7,7 +7,12 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { type BadConfig, parsedToml, picoTomlText } from "@pico/host/api";
 import { Action, ActionFailed, Decision, Hooks, Plugin, type Rule } from "@pico/plugin-api";
-import { requestRestart, SupervisorStatus, supervisorStatus } from "@pico/protocol";
+import {
+  type NoSupervisor,
+  requestRestart,
+  SupervisorStatus,
+  supervisorStatus,
+} from "@pico/protocol";
 import { longestHold, type RestartHold } from "./restart-hold.ts";
 
 const DaemonStatus = Schema.Union([
@@ -38,6 +43,13 @@ export const Daemon = Plugin.api("pico/daemon", {
 const notRestarted = (why: string) => ActionFailed.failed(`pico was not restarted: ${why}`);
 
 const fixFirst = "Fix pico.toml, then restart pico again.";
+
+const unsupervised = ({ reason, home, message }: NoSupervisor) =>
+  notRestarted(
+    reason === "Stopping"
+      ? `its supervisor on ${home} is stopping, which shuts pico down. pico applies pico.toml when it next starts, and this run continues then.`
+      : `${message}. pico can restart itself only under a supervisor; ask the user to restart pico.`,
+  );
 
 const sourceLine = (text: string, { at }: BadConfig) =>
   at === undefined ? [] : [`  ${at.line} | ${text.split(/\r?\n/u)[at.line - 1] ?? ""}`];
@@ -107,7 +119,7 @@ export const daemonPlugin = (
                     : undefined;
                 const { launch } = yield* hold
                   .requested(asker, requestRestart(home))
-                  .pipe(Effect.mapError(({ message }) => notRestarted(message)));
+                  .pipe(Effect.mapError(unsupervised));
                 return { launch };
               }).pipe(Effect.provideContext(platform)),
           },

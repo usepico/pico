@@ -158,6 +158,7 @@ export const load = (
     const started = yield* startup.started;
     yield* boot.onBootStep({ _tag: "Recover" });
     yield* runs.recovery;
+    yield* boot.onBootStep({ _tag: "StartWork" });
     yield* works.start;
     return { statuses, started, state };
   });

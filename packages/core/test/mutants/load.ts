@@ -180,6 +180,13 @@ export default [
     catcher: { test: load, title: steps },
   },
   {
+    id: "the afterStartup work starts with no boot step of its own",
+    file: "packages/core/src/load.ts",
+    find: '    yield* boot.onBootStep({ _tag: "StartWork" });\n',
+    replace: "",
+    catcher: { test: load, title: steps },
+  },
+  {
     id: "pico.db opens before its boot step",
     file: "packages/core/src/layer.ts",
     find: 'Layer.unwrap(Effect.as(onBootStep({ _tag: "OpenDatabase" }), database(options.database)))',

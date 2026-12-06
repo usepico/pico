@@ -60,6 +60,7 @@ describe("pico-daemon", () => {
           "pico-daemon booting setting up pico/plugins",
           "pico-daemon booting setting up test/probe",
           "pico-daemon booting recovering interrupted runs",
+          "pico-daemon booting starting background work",
           `pico-daemon ready ws://127.0.0.1:${port}/rpc`,
           "",
         ]);

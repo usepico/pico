@@ -12,6 +12,8 @@ const stepText = (step: Host.BootStep): string => {
       return `setting up ${step.plugin}`;
     case "Recover":
       return "recovering interrupted runs";
+    case "StartWork":
+      return "starting background work";
   }
 };
 

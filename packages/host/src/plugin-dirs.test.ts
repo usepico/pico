@@ -56,6 +56,7 @@ describe("Host.layer finding plugins", () => {
             (plugin) => ({ _tag: "SetUp", plugin }),
           ),
           { _tag: "Recover" },
+          { _tag: "StartWork" },
         ]);
       }),
   );
@@ -190,6 +191,7 @@ describe("Host.layer finding plugins", () => {
         { _tag: "SetUp", plugin: "pico/config" },
         { _tag: "SetUp", plugin: "pico/plugins" },
         { _tag: "Recover" },
+        { _tag: "StartWork" },
       ]);
     }),
   );

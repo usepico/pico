@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import { writePlugins } from "../test/plugins.ts";
 import { cliMain, daemonFileOf, homeWith, spawned, until } from "../test/processes.ts";
 import {
   checkout,
@@ -457,7 +458,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         const launchd = yield* fakeLaunchd(home.root);
         const at = yield* place(home);
         const daemon = runIn(home, launchd.env);
-        yield* writeToml(home, "plugins = 1\n");
+        yield* Effect.promise(() => writePlugins(home.home, ["config"]));
 
         const failed = yield* daemon.run("restart");
         expect(failed).toMatchObject({
@@ -472,12 +473,12 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         );
         expect(yield* launchd.changes).toStrictEqual([`bootstrap gui/${at.uid} ${at.plist}`]);
 
-        yield* writeToml(home, "");
+        yield* writeToml(home, '[plugins."acme/config"]\nenabled = false\n');
         const fixed = yield* daemon.run("restart");
         const file = yield* daemonFileOf(home.home);
         expect(fixed).toStrictEqual({
           code: 0,
-          stdout: `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\nevery plugin is on\n`,
+          stdout: `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\noff at boot:\n  acme/config: disabled in pico.toml\n`,
           stderr: "",
         });
         expect(yield* launchd.changes).toStrictEqual([`bootstrap gui/${at.uid} ${at.plist}`]);

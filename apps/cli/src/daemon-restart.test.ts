@@ -39,6 +39,28 @@ describe("pico-agent daemon restart", () => {
   );
 
   it.live(
+    "refuses a pico.toml whose plugins key is not a table, as the daemon's boot would, and leaves the daemon running",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env);
+        const before = yield* statusOf(home, env);
+        yield* writeToml(home, "plugins = 3\n");
+        expect(yield* runIn(home, env).run("restart")).toStrictEqual({
+          code: 1,
+          stdout: "",
+          stderr: `pico-agent: the daemon was not restarted: ${home.home}/user/pico.toml: plugins must be a table of one table per plugin, such as [plugins."pico/guard"], but it is 3\n`,
+        });
+        const after = yield* statusOf(home, env);
+        expect(daemonPid(after)).toBe(daemonPid(before));
+        expect(after).toContain("\nlaunches: 1, recent failures: 0\n");
+        expect((yield* runIn(home, env).run("info")).code).toBe(0);
+      }),
+    60_000,
+  );
+
+  it.live(
     "puts the caret of a pico.toml refusal under its column when a tab and wide characters come before it",
     () =>
       Effect.gen(function* () {
@@ -226,7 +248,7 @@ describe("pico-agent daemon restart", () => {
         const home = yield* homeWith([]);
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env);
-        yield* writeToml(home, "plugins = 1\n");
+        yield* addPlugins(home, ["config"]);
         const failed = yield* runIn(home, env).run("restart");
         expect(failed).toMatchObject({ code: 1, stdout: "" });
         expect(failed.stderr).toContain(
@@ -239,9 +261,7 @@ describe("pico-agent daemon restart", () => {
             "  last failure: launch 2: exited with code 78 (EX_CONFIG); not relaunched until a restart",
           ].join("\n"),
         );
-        expect(failed.stderr).toContain(
-          `\n    pico-daemon: ${home.home}/user/pico.toml: plugins must be a table of one table per plugin`,
-        );
+        expect(failed.stderr).toContain("\n    pico-daemon: pico/config (the host), acme/config");
       }),
     60_000,
   );

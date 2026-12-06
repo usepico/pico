@@ -2,6 +2,7 @@ const restarts = "apps/cli/src/daemon-restart.test.ts";
 const statuses = "apps/cli/src/daemon-status.test.ts";
 const loginItem = "apps/cli/src/daemon-login-item.test.ts";
 const badToml = "refuses a pico.toml that does not parse";
+const notTable = "refuses a pico.toml whose plugins key is not a table";
 const offAtBoot = "waits until the new daemon is up";
 const notStarted = "exits 1 with what status shows";
 const superseded = "ends both restarts";
@@ -69,9 +70,9 @@ export default [
   },
   {
     id: "a missing pico.toml refuses the restart",
-    file: "apps/cli/src/pico-toml-check.ts",
-    find: '(error) => error.reason._tag === "NotFound",',
-    replace: "() => false,",
+    file: "packages/host/src/api/pico-toml.ts",
+    find: 'Effect.catchIf(isNotFound, () => Effect.succeed(""))',
+    replace: "Effect.tap(() => Effect.void)",
     catcher: { test: restarts, title: superseded },
   },
   {
@@ -262,7 +263,7 @@ export default [
   {
     id: "the pico.toml refusal has no caret under the column",
     file: "apps/cli/src/pico-toml-check.ts",
-    find: '    `  ${" ".repeat(line.length)} | ${caretPadding(source.slice(0, Number(column) - 1))}^`,\n',
+    find: '    `  ${" ".repeat(line.length)} | ${caretPadding(source.slice(0, at.column - 1))}^`,\n',
     replace: "",
     catcher: { test: restarts, title: badToml },
   },
@@ -276,8 +277,8 @@ export default [
   {
     id: "the caret pads one space per UTF-16 unit of the line",
     file: "apps/cli/src/pico-toml-check.ts",
-    find: "${caretPadding(source.slice(0, Number(column) - 1))}^",
-    replace: '${" ".repeat(Number(column) - 1)}^',
+    find: "${caretPadding(source.slice(0, at.column - 1))}^",
+    replace: '${" ".repeat(at.column - 1)}^',
     catcher: { test: restarts, title: caret },
   },
   {
@@ -393,5 +394,12 @@ export default [
     find: "      yield* Effect.sleep(poll);\n    }\n  });",
     replace: "      yield* Effect.sleep(poll);\n    }\n  }).pipe(Effect.uninterruptible);",
     catcher: { test: restarts, title: ctrlC },
+  },
+  {
+    id: "restart lets through a pico.toml whose plugins key is not a table",
+    file: "packages/host/src/api/pico-toml.ts",
+    find: "  if (!isTable(plugins))\n",
+    replace: "  if (false)\n",
+    catcher: { test: restarts, title: notTable },
   },
 ];

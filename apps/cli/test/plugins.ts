@@ -207,6 +207,7 @@ const plugins = {
     ),
   },
   broken: { "src/index.ts": 'import "a-package-no-home-has";\n' },
+  config: { "src/index.ts": offPlugin("acme/config", "setup: () => Effect.void") },
   failing: {
     "src/index.ts": offPlugin(
       "test/failing",

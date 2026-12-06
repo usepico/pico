@@ -46,7 +46,7 @@ export default [
     file: "packages/core/src/topo-sort.ts",
     find: "return node === undefined ? path : path.slice(path.indexOf(node));",
     replace: "return path;",
-    catcher: { test: load, title: "checks the set before any setup runs" },
+    catcher: { test: load, title: defect },
   },
   {
     id: "a setup's scope outlives the layer",

@@ -52,7 +52,6 @@ mutate-shards = [
   "scripts/mutate-catchers.ts",
   "scripts/mutate-changed.ts",
   "scripts/mutate-shard.ts",
-  ".shipyard/tests.toml",
 ]
 # runs the lint script with each lint: check replaced by a stub
 lint-script = ["package.json", "bun.lock"]

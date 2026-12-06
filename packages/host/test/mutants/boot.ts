@@ -43,6 +43,14 @@ export default [
     catcher: { test: conflict, title: requires },
   },
   {
+    id: "the host hands core its plugins without what they require",
+    file: "packages/host/src/layer.ts",
+    find: "...started.map(({ definition, settings }) => ({ definition, settings })),",
+    replace:
+      "...started.map(({ definition, settings }) => ({ definition: { ...definition, requires: [] }, settings })),",
+    catcher: { test: conflict, title: requires },
+  },
+  {
     id: "a plugin turned off shares its name too",
     file: "packages/host/src/layer.ts",
     find: "nameClashes([...atHost, ...startedAt(settled)])",

@@ -1099,6 +1099,7 @@ flowchart TD
   - 读的 action 原样交出 host 的回答。写的 action 把 host 的 `Conflict` 变成失败，消息告诉模型什么都没写、这张表现在的 revision 和下一步：这张表的 revision 和模型带来的不同，就用 `pico_config-get` 重读；相同，说明写的时候文件别处被改了（比如加了一行注释或改了别的表），就再调用一次同一个 action。`pico_plugins-enable` 和 `pico_plugins-disable` 不带 revision，它们的 `Conflict` 只有后一种；写成的结果告诉模型 `pico.toml` 已经改了、`pico_restart` 之后生效，并带上新的 revision。`pico_restart` 的结果告诉模型重启已经开始，run 会在新的 pico 里接着跑。
   - 凡是写 `pico/pico` 自己那张表的调用（`config_set`、`plugins_enable`、`plugins_disable` 指向 `pico/pico`），它在调用 host 之前就拒绝，所以模型不能扩大自己的权限。关掉 `pico/daemon` 会经 `requires` 连带关掉 `pico/pico`，这只会缩小权限，所以照常写。没有受保护的 plugin 列表。
   - 这不是安全边界：模型还能用别的工具改 `pico.toml`，和第 10 节的规则一样。
+  - 它不检查打开以后下一次启动会不会因 plugin 冲突失败：模型用 `pico_plugins-enable` 打开一个和另一个开着的 plugin 同 `<name>` 的 plugin，或者用 `pico_config-set` 改好这样一个 plugin 的设置让它能启动，下一次启动就以 config 错误码 78 退出，supervisor 不重试，run 停在半路，等用户改好 `pico.toml` 再重启才接着跑；后续的 PR 让启动时关掉冲突的用户 plugin，不再退出。
 - **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，`config_get` 和 `plugins_list` 的 `restartPending` 为真，设置页提示“重启后生效”。
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
 - **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico-agent daemon restart` 的输出、`pico-agent plugins status` 和 UI 里。

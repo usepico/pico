@@ -331,6 +331,80 @@ export default Plugin.define(Plugin.api("test/recorder", {}), {
 });
 `;
 
+// Its id sorts before pico/daemon, so its hooks run first in the before-"*" group. Each call a
+// model makes and each action result applied to a Context has it call its own action, which
+// records the label with the daemon's pid; so does its background work when the daemon stops it.
+const early = `
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Actions, Decision, Hooks, Lifecycle, Plugin, PluginData } from "@pico/plugin-api";
+
+const Early = Plugin.api("acme/early", {
+  actions: {
+    mark: Action.command({
+      description: "Record a label with this daemon's pid.",
+      expose: "never",
+      input: Schema.Struct({ label: Schema.String }),
+      output: Schema.Null,
+    }),
+  },
+});
+
+export default Plugin.define(Early, {
+  setup: () =>
+    Effect.gen(function* () {
+      const file = (yield* PluginData.dir) + "/marks.json";
+      const mark = (label) => Effect.ignore(Actions.call(Early.actions.mark, { label }));
+      yield* Hooks.actionCall.on(
+        { _tag: "Eq", target: "/by/_tag", is: "Model" },
+        (call, input) => Effect.as(mark("call " + call.action), Decision.continue(input)),
+        { before: "*" },
+      );
+      yield* Hooks.context(
+        {
+          init: (context) => Effect.succeed(context),
+          entry: (context, entry) =>
+            entry.kind === "action-result" ? Effect.as(mark("result " + entry.data.call), context) : Effect.succeed(context),
+        },
+        { before: "*" },
+      );
+      yield* Lifecycle.afterStartup(Effect.ensuring(Effect.never, mark("close")));
+      return {
+        mark: {
+          run: ({ label }) =>
+            Effect.promise(async () => {
+              const marks = (await Bun.file(file).exists()) ? await Bun.file(file).json() : [];
+              await Bun.write(file, JSON.stringify([...marks, { label, pid: process.pid }]));
+              return null;
+            }),
+        },
+      };
+    }),
+});
+`;
+
+const stopper = `
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Plugin, SessionId, Sessions } from "@pico/plugin-api";
+
+const Stopper = Plugin.api("test/stopper", {
+  actions: {
+    stop: Action.command({
+      description: "Interrupt the run of a session.",
+      expose: "never",
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.Null,
+    }),
+  },
+});
+
+export default Plugin.define(Stopper, {
+  setup: () =>
+    Effect.succeed({ stop: { run: ({ session }) => Effect.as(Sessions.interrupt(session), null) } }),
+});
+`;
+
 const copyOf = (name: string): Readonly<Record<string, string>> => ({
   [`node_modules/${name}/package.json`]: JSON.stringify({
     name,
@@ -353,6 +427,8 @@ const plugins = {
   notes: { "src/index.ts": notes },
   guard: { "src/index.ts": guard },
   recorder: { "src/index.ts": recorder },
+  early: { "src/index.ts": early },
+  stopper: { "src/index.ts": stopper },
 };
 
 export type PluginName = keyof typeof plugins;

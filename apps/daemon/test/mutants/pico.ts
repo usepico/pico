@@ -14,6 +14,10 @@ const hold = "apps/daemon/src/restart-hold.test.ts";
 const frozen = "lets the run go on in the same daemon after 5 seconds";
 const early = "records the restart's success when SIGTERM reaches the daemon before";
 const echoed = "keeps the supervisor's token out of the model's failure and out of pico.db";
+const hookCall =
+  "also none that another plugin's action.call hook ordered before pico/daemon's calls";
+const hookEntry = "keeps holding the old daemon while it shuts down";
+const clientCall = "lets a client's call through while it holds the runs";
 
 export default [
   {
@@ -92,22 +96,22 @@ export default [
   {
     id: "a model's next call runs while the supervisor restarts the daemon",
     file: "apps/daemon/src/daemon-plugin.ts",
-    find: "call.session === undefined ? Effect.void : hold.step(call.session),",
-    replace: "Effect.void,",
+    find: "              hold.step({ session: call.session, root: call.root }),\n",
+    replace: "              Effect.void,\n",
     catcher: { test: restart, title: twice },
   },
   {
     id: "the run calls the model again while the supervisor restarts the daemon",
     file: "apps/daemon/src/daemon-plugin.ts",
-    find: "entry: (context) => Effect.as(hold.step(context.session.id), context),",
-    replace: "entry: (context) => Effect.succeed(context),",
+    find: "              Effect.as(hold.step({ session: context.session.id, root: undefined }), context),\n",
+    replace: "              Effect.succeed(context),\n",
     catcher: { test: restart, title: restarted },
   },
   {
     id: "the hold after a restart never ends",
     file: "apps/daemon/src/restart-hold.ts",
-    find: "        if (left > 0) yield* Effect.sleep(left);\n",
-    replace: "        yield* Effect.never;\n",
+    find: "          if (left <= 0) return;\n",
+    replace: "          if (left <= 0) yield* Effect.never;\n",
     catcher: { test: hold, title: frozen },
   },
   {
@@ -120,8 +124,8 @@ export default [
   {
     id: "daemon_restart forgets which run asked for it",
     file: "apps/daemon/src/daemon-plugin.ts",
-    find: 'const run = call.root._tag === "Model" ? call.session : undefined;',
-    replace: "const run = undefined;",
+    find: '                  call.root._tag === "Model"\n',
+    replace: "                  false\n",
     catcher: { test: hold, title: early },
   },
   {
@@ -180,6 +184,41 @@ export default [
     find: ".pipe(Effect.mapError(({ message }) => notRestarted(message)));",
     replace: '.pipe(Effect.mapError(() => notRestarted("no supervisor answers")));',
     catcher: { test: pico, title: unsupervised },
+  },
+  {
+    id: "the hold after a restart holds only the calls a model makes",
+    file: "apps/daemon/src/daemon-plugin.ts",
+    find: 'const runWork: Rule = { _tag: "Not", rule: { _tag: "Eq", target: "/root/_tag", is: "Client" } };',
+    replace: 'const runWork: Rule = { _tag: "Eq", target: "/by/_tag", is: "Model" };',
+    catcher: { test: restart, title: hookCall },
+  },
+  {
+    id: "the hold after a restart also holds the calls a person makes through a client",
+    file: "apps/daemon/src/daemon-plugin.ts",
+    find: 'const runWork: Rule = { _tag: "Not", rule: { _tag: "Eq", target: "/root/_tag", is: "Client" } };',
+    replace: 'const runWork: Rule = { _tag: "And", rules: [] };',
+    catcher: { test: hold, title: clientCall },
+  },
+  {
+    id: "the hold lapses on its own deadline while shutdown waits for the run that asked",
+    file: "apps/daemon/src/restart-hold.ts",
+    find: '      yield* set({ _tag: "Closing" });\n',
+    replace: "",
+    catcher: { test: restart, title: hookEntry },
+  },
+  {
+    id: "a call made under the reply that asked for the restart leaves shutdown waiting",
+    file: "apps/daemon/src/restart-hold.ts",
+    find: '  (step.root?._tag === "Model" && step.root.reply === asker.reply);',
+    replace: "  false;",
+    catcher: { test: restart, title: hookCall },
+  },
+  {
+    id: "the hold never lets go once shutdown has waited for the run that asked",
+    file: "apps/daemon/src/restart-hold.ts",
+    find: "      yield* lapsing(closeMargin);\n",
+    replace: "",
+    catcher: { test: restart, title: hookCall },
   },
   {
     id: "daemon_status reads a supervisor that answers as none",

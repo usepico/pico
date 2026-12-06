@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { connect } from "@pico/protocol";
 import { daemonFileOf, homeWith } from "../test/daemon-process.ts";
+import type { PluginName } from "../test/plugins.ts";
 import { entriesOf, modelCallsIn, scripted, seenIn } from "../test/script-runs.ts";
 import { supervisorOn } from "../test/supervisor.ts";
 
@@ -13,9 +15,9 @@ enabled = true
 greeting = "hi" # the first greeting
 `;
 
-const supervisedHome = (toml: string) =>
+const supervisedHome = (toml: string, more: ReadonlyArray<PluginName> = []) =>
   Effect.gen(function* () {
-    const home = yield* homeWith(["script", "notes"]);
+    const home = yield* homeWith(["script", "notes", ...more]);
     yield* Effect.promise(() => Bun.write(`${home}/user/pico.toml`, toml));
     const supervisor = yield* supervisorOn(home);
     const file = yield* daemonFileOf(home);
@@ -24,6 +26,16 @@ const supervisedHome = (toml: string) =>
 
 const actionResults = (home: string, session: string) =>
   entriesOf(home, session).map(({ kind, data }) => (kind === "action-result" ? data : kind));
+
+const Marks = Schema.Array(Schema.Struct({ label: Schema.String, pid: Schema.Int }));
+
+const daemonLogIn = (home: string) =>
+  Effect.promise(() => Bun.file(`${home}/state/supervisor/daemon.log`).text());
+
+const marksIn = (home: string) =>
+  Effect.promise(() => Bun.file(`${home}/data/early/marks.json`).json()).pipe(
+    Effect.map(Schema.decodeUnknownSync(Marks)),
+  );
 
 describe("pico_restart under a supervisor", () => {
   it.live(
@@ -121,6 +133,76 @@ describe("pico_restart under a supervisor", () => {
               message: "pico restarted while this ran; it may or may not have taken effect",
             },
           },
+          "model-result",
+          { _tag: "Direct", call: "s1c0", outcome: { _tag: "Success", output: "hi" } },
+          "model-result",
+          "run-end",
+        ]);
+      }),
+    90_000,
+  );
+
+  it.live(
+    "starts no action in the old daemon once the supervisor took the restart, also none that another plugin's action.call hook ordered before pico/daemon's calls",
+    () =>
+      Effect.gen(function* () {
+        const { home, supervisor, file, client } = yield* supervisedHome(notesToml, ["early"]);
+        const session = yield* scripted(client, home, [
+          [
+            { action: "pico_restart", input: {} },
+            { action: "notes_greeting", input: {} },
+          ],
+        ]);
+        const after = yield* daemonFileOf(home);
+        expect(yield* supervisor.status).toMatchObject({ state: "up", launch: 2, pid: after.pid });
+        const marks = yield* marksIn(home);
+        expect(marks.filter(({ pid }) => pid === file.pid)).toStrictEqual([
+          { label: "call pico_restart", pid: file.pid },
+          { label: "close", pid: file.pid },
+        ]);
+        expect(marks).toContainEqual({ label: "call notes_greeting", pid: after.pid });
+        expect(yield* daemonLogIn(home)).not.toContain("waiting for the run that asked");
+        expect(actionResults(home, session).slice(2)).toStrictEqual([
+          "model-result",
+          { _tag: "Direct", call: "s0c0", outcome: { _tag: "Success", output: { launch: 2 } } },
+          "resume",
+          { _tag: "Direct", call: "s0c1", outcome: { _tag: "Success", output: "hi" } },
+          "model-result",
+          "run-end",
+        ]);
+      }),
+    90_000,
+  );
+
+  it.live(
+    "keeps holding the old daemon while it shuts down, so an action that another plugin's context.entry hook calls for the restart's result never runs there",
+    () =>
+      Effect.gen(function* () {
+        const { home, supervisor, file, client } = yield* supervisedHome(notesToml, ["early"]);
+        const session = yield* scripted(client, home, [
+          [{ action: "pico_restart", input: {} }],
+          [{ action: "notes_greeting", input: {} }],
+        ]);
+        const after = yield* daemonFileOf(home);
+        expect(yield* supervisor.status).toMatchObject({ state: "up", launch: 2, pid: after.pid });
+        const marks = yield* marksIn(home);
+        expect(marks.filter(({ pid }) => pid === file.pid)).toStrictEqual([
+          { label: "call pico_restart", pid: file.pid },
+          { label: "close", pid: file.pid },
+        ]);
+        expect(marks).toContainEqual({ label: "result s0c0", pid: after.pid });
+        expect(yield* daemonLogIn(home)).toContain(
+          "waiting for the run that asked for the restart timed out after 5s; closing the host",
+        );
+        expect((yield* modelCallsIn(home)).map(({ pid }) => pid)).toStrictEqual([
+          file.pid,
+          after.pid,
+          after.pid,
+        ]);
+        expect(actionResults(home, session).slice(2)).toStrictEqual([
+          "model-result",
+          { _tag: "Direct", call: "s0c0", outcome: { _tag: "Success", output: { launch: 2 } } },
+          "resume",
           "model-result",
           { _tag: "Direct", call: "s1c0", outcome: { _tag: "Success", output: "hi" } },
           "model-result",

@@ -6,9 +6,9 @@ import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { type BadConfig, parsedToml, picoTomlText } from "@pico/host/api";
-import { Action, ActionFailed, Decision, Hooks, Plugin } from "@pico/plugin-api";
+import { Action, ActionFailed, Decision, Hooks, Plugin, type Rule } from "@pico/plugin-api";
 import { requestRestart, SupervisorStatus, supervisorStatus } from "@pico/protocol";
-import { holdLimit, type RestartHold } from "./restart-hold.ts";
+import { longestHold, type RestartHold } from "./restart-hold.ts";
 
 const DaemonStatus = Schema.Union([
   Schema.TaggedStruct("Supervised", { status: SupervisorStatus }),
@@ -57,7 +57,9 @@ const checkedPicoToml = (home: string) =>
       );
   });
 
-const holding = { before: "*", timeout: Duration.sum(holdLimit, Duration.seconds(1)) } as const;
+const holding = { before: "*", timeout: Duration.sum(longestHold, Duration.seconds(1)) } as const;
+
+const runWork: Rule = { _tag: "Not", rule: { _tag: "Eq", target: "/root/_tag", is: "Client" } };
 
 export const daemonPlugin = (
   home: string,
@@ -68,10 +70,10 @@ export const daemonPlugin = (
     setup: () =>
       Effect.gen(function* () {
         yield* Hooks.actionCall.on(
-          { _tag: "Eq", target: "/by/_tag", is: "Model" },
+          runWork,
           (call, input) =>
             Effect.as(
-              call.session === undefined ? Effect.void : hold.step(call.session),
+              hold.step({ session: call.session, root: call.root }),
               Decision.continue(input),
             ),
           holding,
@@ -79,7 +81,8 @@ export const daemonPlugin = (
         yield* Hooks.context(
           {
             init: (context) => Effect.succeed(context),
-            entry: (context) => Effect.as(hold.step(context.session.id), context),
+            entry: (context) =>
+              Effect.as(hold.step({ session: context.session.id, root: undefined }), context),
           },
           holding,
         );
@@ -98,9 +101,12 @@ export const daemonPlugin = (
             run: (_input, call) =>
               Effect.gen(function* () {
                 yield* checkedPicoToml(home);
-                const run = call.root._tag === "Model" ? call.session : undefined;
+                const asker =
+                  call.root._tag === "Model"
+                    ? { session: call.session, reply: call.root.reply }
+                    : undefined;
                 const { launch } = yield* hold
-                  .requested(run, requestRestart(home))
+                  .requested(asker, requestRestart(home))
                   .pipe(Effect.mapError(({ message }) => notRestarted(message)));
                 return { launch };
               }).pipe(Effect.provideContext(platform)),

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import { connect } from "@pico/protocol";
 import { daemonFileOf, exists, homeWith, spawned, until } from "../test/daemon-process.ts";
@@ -59,6 +60,36 @@ describe("the hold after a restart the supervisor took", () => {
         ]);
         expect(yield* daemon.running).toBe(true);
         expect(daemon.stderr()).not.toContain("hook of pico/daemon failed");
+      }),
+    60_000,
+  );
+
+  it.live(
+    "lets a client's call through while it holds the runs, so the user can stop the run that asked for the restart before the daemon stops",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["script", "stopper"]);
+        yield* Effect.promise(() => Bun.write(`${home}/user/pico.toml`, picoOn));
+        yield* fakeSupervisor(home, async () => Response.json({ launch: 7 }, { status: 202 }));
+        const { client } = yield* daemonOn(home);
+        const session = yield* scriptStarted(client, [[{ action: "pico_restart", input: {} }]]);
+        yield* until(
+          Effect.sync(() => entriesOf(home, session).some(({ kind }) => kind === "action-result")),
+          "the restart's result",
+        );
+        const asked = yield* Clock.currentTimeMillis;
+        expect(yield* client.Call({ action: "stopper_stop", input: { session } })).toStrictEqual({
+          _tag: "Success",
+          output: null,
+        });
+        expect((yield* Clock.currentTimeMillis) - asked).toBeLessThan(2_500);
+        expect(actionResults(home, session).slice(2)).toStrictEqual([
+          "model-result",
+          { _tag: "Direct", call: "s0c0", outcome: { _tag: "Success", output: { launch: 7 } } },
+          "run-end",
+        ]);
+        expect(entriesOf(home, session).at(-1)?.data).toStrictEqual({ _tag: "Interrupted" });
+        expect(yield* modelCallsIn(home)).toHaveLength(1);
       }),
     60_000,
   );

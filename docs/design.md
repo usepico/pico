@@ -1096,7 +1096,7 @@ flowchart TD
 - **`pico/pico`**：模型操作 pico 的唯一入口，`apps/daemon` 定义的内置 plugin（[apps/daemon/src/pico-plugin.ts](../apps/daemon/src/pico-plugin.ts) 的 `Pico` 和 `picoPlugin`），`defaultEnabled: false`。用户用 `pico-agent plugins enable pico/pico` 打开它，重启后模型才有它的 action。
   - action 照 host 的 action 起名，加上 `pico_` 前缀：`pico_config-get`、`pico_plugins-list`（query），`pico_config-set`、`pico_plugins-enable`、`pico_plugins-disable`、`pico_restart`（command，`pico_restart` 不可重放），都是 `expose: "deferred"`。input 的字段和 host 的一样，各带一条给模型看的说明。
   - handler 经 `Actions.call` 调用 host 的 `Config`、`Plugins` 和 `pico/daemon` 的 `daemon_restart`，三个都在 `requires` 里，所以 input 检查、超时和 `action.call` 的规则只有一条路。调用链的 `root` 仍是模型（第 11 节），所以一条匹配 `config_set` 和 `/root/_tag` 为 `Model` 的规则，也拦得住经 `pico/pico` 做的 `config_set`。
-  - 读的 action 原样交出 host 的回答。写的 action 把 host 的 `Conflict` 变成失败，消息告诉模型什么都没写、这张表现在的 revision 和下一步（用 `pico_config-get` 重读）；写成的结果告诉模型 `pico.toml` 已经改了、`pico_restart` 之后生效，并带上新的 revision。`pico_restart` 的结果告诉模型重启已经开始，run 会在新的 pico 里接着跑。
+  - 读的 action 原样交出 host 的回答。写的 action 把 host 的 `Conflict` 变成失败，消息告诉模型什么都没写、这张表现在的 revision 和下一步：这张表的 revision 和模型带来的不同，就用 `pico_config-get` 重读；相同，说明写的时候文件别处被改了（比如加了一行注释或改了别的表），就再调用一次同一个 action。`pico_plugins-enable` 和 `pico_plugins-disable` 不带 revision，它们的 `Conflict` 只有后一种；写成的结果告诉模型 `pico.toml` 已经改了、`pico_restart` 之后生效，并带上新的 revision。`pico_restart` 的结果告诉模型重启已经开始，run 会在新的 pico 里接着跑。
   - 凡是写 `pico/pico` 自己那张表的调用（`config_set`、`plugins_enable`、`plugins_disable` 指向 `pico/pico`），它在调用 host 之前就拒绝，所以模型不能扩大自己的权限。关掉 `pico/daemon` 会经 `requires` 连带关掉 `pico/pico`，这只会缩小权限，所以照常写。没有受保护的 plugin 列表。
   - 这不是安全边界：模型还能用别的工具改 `pico.toml`，和第 10 节的规则一样。
 - **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，`config_get` 和 `plugins_list` 的 `restartPending` 为真，设置页提示“重启后生效”。

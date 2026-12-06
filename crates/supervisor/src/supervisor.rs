@@ -528,3 +528,91 @@ fn exit_reason(status: std::io::Result<std::process::ExitStatus>) -> String {
         Err(error) => format!("wait failed: {error}"),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const READY_TIMEOUT: Duration = Duration::from_secs(5);
+
+    fn starting(name: &str) -> (Supervisor, Inbox<Event>, Instant) {
+        let root = std::env::temp_dir().join(format!(
+            "pico-supervisor-unit-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let home = Home::new(root).unwrap();
+        home.create_supervisor_dir().unwrap();
+        let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES).unwrap();
+        let inbox = Inbox::new();
+        let mut supervisor = Supervisor {
+            boots: BootLog::new(home.boots_log()),
+            log: Arc::new(Mutex::new(log)),
+            options: Options {
+                home,
+                timing: Timing {
+                    ready_timeout: READY_TIMEOUT,
+                    ..Timing::default()
+                },
+                daemon_argv: vec!["/bin/sleep".into(), "30".into()],
+            },
+            events: inbox.outbox(),
+            phase: Phase::Stopped,
+            failures: Failures::default(),
+            launch: 0,
+            restarts: 0,
+            last_exit: None,
+            last_failure: None,
+        };
+        supervisor.launch_now();
+        let Phase::Starting { started, .. } = &supervisor.phase else {
+            panic!("the launch did not start: {}", supervisor.status());
+        };
+        let started = *started;
+        (supervisor, inbox, started)
+    }
+
+    fn ready(at: Instant) -> Event {
+        Event::Notice {
+            launch: 1,
+            notice: Notice::Ready("ws://127.0.0.1:1/rpc".into()),
+            at,
+        }
+    }
+
+    fn after(supervisor: &mut Supervisor) -> (Value, Value) {
+        let status = supervisor.status();
+        supervisor.stop_for_shutdown();
+        let _ = std::fs::remove_dir_all(supervisor.options.home.root());
+        (
+            status["state"].clone(),
+            status["lastFailure"]["reason"].clone(),
+        )
+    }
+
+    #[test]
+    fn a_ready_line_read_at_the_deadline_is_dropped_even_when_the_round_handles_it_before_the_check()
+     {
+        let (mut supervisor, _inbox, started) = starting("late-ready");
+        let deadline = started + READY_TIMEOUT;
+        supervisor.round(vec![ready(deadline)], deadline);
+        assert_eq!(
+            after(&mut supervisor),
+            (
+                json!("backoff"),
+                json!("start timed out after 5000 ms without a ready line; killed it")
+            )
+        );
+    }
+
+    #[test]
+    fn a_ready_line_read_before_the_deadline_wins_when_the_round_handles_it_after_the_deadline() {
+        let (mut supervisor, _inbox, started) = starting("timely-ready");
+        let deadline = started + READY_TIMEOUT;
+        supervisor.round(
+            vec![ready(deadline - Duration::from_millis(1))],
+            deadline + Duration::from_secs(1),
+        );
+        assert_eq!(after(&mut supervisor), (json!("up"), Value::Null));
+    }
+}

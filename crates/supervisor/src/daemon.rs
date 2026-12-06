@@ -9,12 +9,29 @@ use std::{
 
 use crate::{daemon_log::DaemonLog, tail::Tail};
 
-pub const READY_PREFIX: &str = "pico-daemon ready ";
+const READY_PREFIX: &str = "pico-daemon ready ";
+const BOOTING_PREFIX: &str = "pico-daemon booting ";
 pub const CONFIG_EXIT_CODE: i32 = 78;
 
 const TAIL_WAIT: Duration = Duration::from_millis(500);
 const POLL: Duration = Duration::from_millis(50);
 const PIECE_BYTES: usize = 64 * 1024;
+
+pub enum Notice {
+    Ready(String),
+    Booting(String),
+}
+
+impl Notice {
+    fn parse(piece: &str) -> Option<Self> {
+        let line = piece.trim_end();
+        if let Some(url) = line.strip_prefix(READY_PREFIX) {
+            return Some(Self::Ready(url.trim().to_owned()));
+        }
+        line.strip_prefix(BOOTING_PREFIX)
+            .map(|step| Self::Booting(step.to_owned()))
+    }
+}
 
 pub struct Daemon {
     child: Child,
@@ -27,7 +44,7 @@ impl Daemon {
         argv: &[OsString],
         home: &Path,
         log: &Arc<Mutex<DaemonLog>>,
-        on_ready: impl Fn(String) + Send + 'static,
+        on_notice: impl Fn(Notice) + Send + 'static,
     ) -> io::Result<Self> {
         let (program, args) = argv
             .split_first()
@@ -45,8 +62,8 @@ impl Daemon {
             let log = Arc::clone(log);
             std::thread::spawn(move || {
                 each_piece(stdout, PIECE_BYTES, &log, |piece| {
-                    if let Some(url) = piece.trim_end().strip_prefix(READY_PREFIX) {
-                        on_ready(url.trim().to_owned());
+                    if let Some(notice) = Notice::parse(piece) {
+                        on_notice(notice);
                     }
                 });
             });

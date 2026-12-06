@@ -511,6 +511,7 @@ fn a_daemon_that_never_prints_its_ready_line_is_killed_after_the_ready_timeout()
         ],
     );
     let starting = sandbox.wait_state("starting", |_| true);
+    assert_eq!(starting["bootStep"], Value::Null);
     let backoff = sandbox.wait_state("backoff", |_| true);
     assert_eq!(
         backoff["lastFailure"]["reason"],
@@ -523,6 +524,84 @@ fn a_daemon_that_never_prints_its_ready_line_is_killed_after_the_ready_timeout()
     wait_for("the daemon to be gone", Duration::from_secs(5), || {
         (!alive(pid_of(&starting))).then_some(())
     });
+}
+
+#[test]
+fn each_boot_step_gives_the_daemon_the_ready_timeout_again_so_a_boot_longer_than_it_comes_up() {
+    let sandbox = Sandbox::new("boot-steps");
+    let _supervisor = sandbox.spawn("steps:5:400", &["--ready-timeout-ms", "1000"]);
+    let starting = sandbox.wait_state("starting", |status| !status["bootStep"].is_null());
+    assert!(
+        starting["bootStep"].as_str().unwrap().starts_with("step "),
+        "{starting}"
+    );
+    let up = sandbox.wait_state("up", |_| true);
+    assert_eq!(
+        (up["launch"].as_u64(), up["bootStep"].clone()),
+        (Some(1), Value::Null)
+    );
+    assert!(sandbox.events("failed").is_empty());
+    let ready = sandbox.events("ready");
+    assert!(ready[0]["startupMs"].as_u64().unwrap() >= 2000, "{ready:?}");
+}
+
+#[test]
+fn a_daemon_that_reports_no_step_for_the_ready_timeout_is_killed_and_the_reason_names_its_last_step()
+ {
+    let sandbox = Sandbox::new("stalled-step");
+    let _supervisor = sandbox.spawn(
+        "stall:3:300",
+        &[
+            "--ready-timeout-ms",
+            "1000",
+            "--backoff-ms",
+            "60000",
+            "--backoff-max-ms",
+            "60000",
+        ],
+    );
+    let starting = sandbox.wait_state("starting", |status| status["bootStep"] == "step 3");
+    let seen = Instant::now();
+    let backoff = sandbox.wait_state("backoff", |_| true);
+    assert!(
+        seen.elapsed() < Duration::from_millis(1500),
+        "{:?}",
+        seen.elapsed()
+    );
+    assert_eq!(
+        backoff["lastFailure"]["reason"],
+        "start timed out after 1000 ms at boot step \"step 3\"; killed it"
+    );
+    assert_eq!(backoff["bootStep"], Value::Null);
+    wait_for("the daemon to be gone", Duration::from_secs(5), || {
+        (!alive(pid_of(&starting))).then_some(())
+    });
+}
+
+#[test]
+fn boot_steps_from_an_earlier_launch_never_extend_the_current_one() {
+    let sandbox = Sandbox::new("linger-steps");
+    let counter = sandbox.root.join("launches");
+    let _supervisor = sandbox.spawn(
+        &format!("linger-steps:{}", counter.display()),
+        &["--ready-timeout-ms", "1000"],
+    );
+    let failed = wait_for("launch 2 to time out", Duration::from_secs(10), || {
+        let failed = sandbox.events("failed");
+        (failed.len() >= 2).then_some(failed)
+    });
+    assert_eq!(
+        (failed[1]["launch"].as_u64(), failed[1]["reason"].as_str()),
+        (
+            Some(2),
+            Some("start timed out after 1000 ms without a ready line; killed it")
+        )
+    );
+    let log = fs::read_to_string(sandbox.file("daemon.log")).unwrap();
+    assert!(
+        log.contains("pico-daemon booting chatter from an earlier launch\n"),
+        "{log}"
+    );
 }
 
 #[test]

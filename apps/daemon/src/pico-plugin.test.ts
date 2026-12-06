@@ -355,7 +355,7 @@ greeting = "hello" # short on purpose
           {
             call: "s0c0",
             failed: true,
-            text: `failed: pico was not restarted: no supervisor answers on ${home}: there is no ${home}/state/supervisor/control.json. pico can restart itself only under a supervisor; ask the user to restart pico.`,
+            text: `failed: pico was not restarted: no supervisor answers on ${home}: there is no ${home}/state/supervisor/control.json. pico restarts itself only through a supervisor that answers; ask the user to restart pico.`,
           },
         ]);
         expect(yield* client.Call({ action: "daemon_status", input: {} })).toStrictEqual({
@@ -442,7 +442,7 @@ greeting = "hello" # short on purpose
           {
             call: "s0c0",
             failed: true,
-            text: `failed: pico was not restarted: no supervisor answers on ${home}: the program on port ${echoing.port} answered 500. pico can restart itself only under a supervisor; ask the user to restart pico.`,
+            text: `failed: pico was not restarted: no supervisor answers on ${home}: the program on port ${echoing.port} answered 500. pico restarts itself only through a supervisor that answers; ask the user to restart pico.`,
           },
         ]);
         answer.status = 503;

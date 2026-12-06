@@ -48,7 +48,7 @@ const unsupervised = ({ reason, home, message }: NoSupervisor) =>
   notRestarted(
     reason === "Stopping"
       ? `its supervisor on ${home} is stopping, which shuts pico down. pico applies pico.toml when it next starts, and this run continues then.`
-      : `${message}. pico can restart itself only under a supervisor; ask the user to restart pico.`,
+      : `${message}. pico restarts itself only through a supervisor that answers; ask the user to restart pico.`,
   );
 
 const sourceLine = (text: string, { at }: BadConfig) =>

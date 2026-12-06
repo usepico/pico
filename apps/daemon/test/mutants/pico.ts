@@ -181,7 +181,7 @@ export default [
   {
     id: "daemon_restart's refusal leaves out why no supervisor answers",
     file: "apps/daemon/src/daemon-plugin.ts",
-    find: "      : `${message}. pico can restart itself only under a supervisor; ask the user to restart pico.`,",
+    find: "      : `${message}. pico restarts itself only through a supervisor that answers; ask the user to restart pico.`,",
     replace: "      : `no supervisor answers.`,",
     catcher: { test: pico, title: unsupervised },
   },

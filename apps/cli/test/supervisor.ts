@@ -50,6 +50,7 @@ export const fakeLaunchd = (root: string) =>
       ),
       refuse: Effect.promise(() => Bun.write(`${state}/refuse`, "")),
       hang: Effect.promise(() => Bun.write(`${state}/hang`, "")),
+      hideOnce: Effect.promise(() => Bun.write(`${state}/hide-once`, "")),
       loadedNotRunning: (label: string) => job(label, ""),
       loadedRunning: (label: string, pid: number) => job(label, `,"pid":${pid},"runs":1`),
     };

@@ -250,6 +250,32 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
   );
 
   it.live(
+    "start whose bootstrap launchd refuses because another start loaded the job after this one looked carries on with the loaded job",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const daemon = runIn(home, launchd.env);
+        expect((yield* daemon.run("start")).code).toBe(0);
+        process.kill(-supervisorPid(yield* statusOf(home, launchd.env)), "SIGKILL");
+
+        yield* launchd.hideOnce;
+        const raced = yield* daemon.run("start");
+        expect(raced).toMatchObject({ code: 0, stderr: "" });
+        expect(raced.stdout).toMatch(new RegExp(`^started ${at.label}\\nthe daemon is up: `, "u"));
+        expect(yield* launchd.changes).toStrictEqual([
+          `bootstrap gui/${at.uid} ${at.plist}`,
+          `bootstrap gui/${at.uid} ${at.plist}`,
+          `kickstart ${at.service}`,
+        ]);
+        expect((yield* daemon.run("stop")).code).toBe(0);
+      }),
+    90_000,
+  );
+
+  it.live(
     "start unloads the login item and removes its plist when the supervisor launchd runs exits before it answers, as one does while a frozen supervisor that launchd did not start holds the home",
     () =>
       Effect.gen(function* () {

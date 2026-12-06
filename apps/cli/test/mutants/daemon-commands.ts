@@ -21,6 +21,7 @@ const caret = "puts the caret of a pico.toml refusal under its column";
 const failedFallback = "restart says it starts the daemon before it does what start does";
 const plistPath = "start writes a PATH that lists the directory holding bun once";
 const resumedHolder = "start does not take the answer of a supervisor that launchd did not start";
+const racedBootstrap = "start whose bootstrap launchd refuses because another start loaded the job";
 
 export default [
   {
@@ -250,8 +251,9 @@ export default [
   {
     id: "start bootstraps a job that is loaded",
     file: "apps/cli/src/start-command.ts",
-    find: '    if (job._tag === "NotLoaded") {\n      yield* bootstrap',
-    replace: '    if (job._tag === "NotLoaded" || true) {\n      yield* bootstrap',
+    find: '    if (job._tag === "Loaded") return { job, lines: yield* alreadyLoaded(agent, job, changed) };\n',
+    replace:
+      '    if (job._tag === "Loaded" && false) return { job, lines: yield* alreadyLoaded(agent, job, changed) };\n',
     catcher: { test: loginItem, title: startStop },
   },
   {
@@ -507,9 +509,8 @@ export default [
   {
     id: "start says what it did to the login item only once the daemon is up",
     file: "apps/cli/src/start-command.ts",
-    find: '    yield* print((yield* loadedLines(agent, job, yield* writePlist(agent))).join("\\n"));\n',
-    replace:
-      '    const notes = (yield* loadedLines(agent, job, yield* writePlist(agent))).join("\\n");\n',
+    find: '    yield* print(lines.join("\\n"));\n',
+    replace: '    const notes = lines.join("\\n");\n',
     catcher: { test: loginItem, title: failedFallback },
   },
   {
@@ -568,5 +569,19 @@ export default [
     find: "      ...(changed\n",
     replace: "      ...(changed && pid !== undefined\n",
     catcher: { test: loginItem, title: kickstarted },
+  },
+  {
+    id: "a refused bootstrap ends start though another start has loaded the job",
+    file: "apps/cli/src/start-command.ts",
+    find: '    if (now._tag === "NotLoaded") return yield* booted.failure;\n',
+    replace: '    if (now._tag === "NotLoaded" || true) return yield* booted.failure;\n',
+    catcher: { test: loginItem, title: racedBootstrap },
+  },
+  {
+    id: "start waits on the job as it read it before launchd refused its bootstrap",
+    file: "apps/cli/src/start-command.ts",
+    find: "    return { job: now, lines: yield* alreadyLoaded(agent, now, changed) };\n",
+    replace: "    return { job, lines: yield* alreadyLoaded(agent, now, changed) };\n",
+    catcher: { test: loginItem, title: racedBootstrap },
   },
 ];

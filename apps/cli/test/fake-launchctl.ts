@@ -2,7 +2,8 @@
 // their own, with the plist's environment, directory and log. It never touches the real launchd.
 // It keeps its jobs under $FAKE_LAUNCHD and appends each call's arguments to $FAKE_LAUNCHD/calls,
 // one line per call. While $FAKE_LAUNCHD/refuse exists, bootstrap fails as launchd's does; while
-// $FAKE_LAUNCHD/hang exists, every call hangs.
+// $FAKE_LAUNCHD/hang exists, every call hangs. When $FAKE_LAUNCHD/hide-once exists, the next print
+// removes it and finds no job, as a print does just before another start loads the job.
 const state = Bun.env["FAKE_LAUNCHD"] ?? "";
 const [verb = "", target = "", file = ""] = Bun.argv.slice(2);
 
@@ -68,7 +69,10 @@ await Bun.write(calls, `${earlier}${Bun.argv.slice(2).join(" ")}\n`);
 if (await Bun.file(`${state}/hang`).exists()) await Bun.sleep(3_600_000);
 switch (verb) {
   case "print": {
-    const job = await jobOf(label);
+    const hidden = Bun.file(`${state}/hide-once`);
+    const hides = await hidden.exists();
+    if (hides) await hidden.delete();
+    const job = hides ? undefined : await jobOf(label);
     if (job === undefined) {
       await complain(`Could not find service "${label}" in domain for user gui`);
       process.exit(113);

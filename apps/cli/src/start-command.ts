@@ -31,12 +31,8 @@ const writePlist = (agent: LaunchAgent) =>
     ),
   );
 
-const loadedLines = (agent: LaunchAgent, job: Job, changed: boolean) =>
+const alreadyLoaded = (agent: LaunchAgent, job: Job, changed: boolean) =>
   Effect.gen(function* () {
-    if (job._tag === "NotLoaded") {
-      yield* bootstrap(agent.domain, agent.file);
-      return [`loaded ${agent.label} from ${agent.file}`];
-    }
     const pid = runningPid(job);
     if (pid === undefined) yield* kickstart(agent.service);
     return [
@@ -49,6 +45,19 @@ const loadedLines = (agent: LaunchAgent, job: Job, changed: boolean) =>
           ]
         : []),
     ];
+  });
+
+// Another start can load the job between this one's launchctl print and its bootstrap.
+const loaded = (agent: LaunchAgent, job: Job, changed: boolean) =>
+  Effect.gen(function* () {
+    if (job._tag === "Loaded") return { job, lines: yield* alreadyLoaded(agent, job, changed) };
+    const booted = yield* Effect.result(bootstrap(agent.domain, agent.file));
+    if (booted._tag === "Success")
+      return { job, lines: [`loaded ${agent.label} from ${agent.file}`] };
+    if (booted.failure._tag !== "CommandFailed") return yield* booted.failure;
+    const now = yield* jobOf(agent.service);
+    if (now._tag === "NotLoaded") return yield* booted.failure;
+    return { job: now, lines: yield* alreadyLoaded(agent, now, changed) };
   });
 
 // realPath fails on a home that does not exist yet, and the label hashes the real path.
@@ -76,11 +85,12 @@ export const started = (dir: string, agent: LaunchAgent, job: Job) =>
         message: `the login item was not started: a supervisor that launchd did not start runs on ${dir}, pid ${first.answer.success.supervisorPid}; stop it, then run pico-agent daemon start again`,
       });
     const logOffset = yield* launchdLogSize(dir);
-    yield* print((yield* loadedLines(agent, job, yield* writePlist(agent))).join("\n"));
+    const { job: loadedJob, lines } = yield* loaded(agent, job, yield* writePlist(agent));
+    yield* print(lines.join("\n"));
     const supervisor =
       first.answer._tag === "Success"
         ? first.answer.success
-        : yield* loginItemSupervisor(dir, agent, job, logOffset, {
+        : yield* loginItemSupervisor(dir, agent, loadedJob, logOffset, {
             deadline: first.deadline,
             why: first.answer.failure.why,
           });

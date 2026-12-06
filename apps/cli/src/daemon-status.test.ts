@@ -215,6 +215,28 @@ describe("pico-agent daemon status", () => {
   );
 
   it.live(
+    "comes up when a plugin writes to stdout without a newline before its import hangs and the next import hangs too",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["chatty-hang-import", "hang-import"]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env, {
+          daemon: shortStepsDaemon,
+          flags: ["--ready-timeout-ms", "2500", ...quiet],
+        });
+        expect(yield* statusOf(home, env)).toMatch(
+          /\ndaemon: up, pid \d+, ws:.*\nlaunches: 1, recent failures: 0\n$/u,
+        );
+        const plugins = yield* ran(home.root, ["plugins", "status", "--home", home.home], env);
+        for (const name of ["chatty-hang-import", "hang-import"])
+          expect(plugins.stdout).toContain(
+            `${home.home}/user/plugins/${name}\n  broken: its src/index.ts did not finish importing within 1s 500ms\n`,
+          );
+      }),
+    60_000,
+  );
+
+  it.live(
     "shows a daemon stopped on exit 78, with the line of pico.toml it failed on",
     () =>
       Effect.gen(function* () {

@@ -20,7 +20,6 @@ use crate::{
 };
 
 const TICK: Duration = Duration::from_millis(50);
-const DRAIN_MAX: usize = 1024;
 
 pub struct Options {
     pub home: Home,
@@ -34,7 +33,29 @@ enum Event {
         notice: Notice,
         at: Instant,
     },
-    Control(Command, Responder),
+    Control {
+        command: Command,
+        responder: Responder,
+        at: Instant,
+    },
+}
+
+impl Event {
+    fn at(&self) -> Instant {
+        match self {
+            Event::Notice { at, .. } | Event::Control { at, .. } => *at,
+        }
+    }
+}
+
+fn drain_until(inbox: &mpsc::Receiver<Event>, cutoff: Instant, mut dispatch: impl FnMut(Event)) {
+    for event in inbox.try_iter() {
+        let later = event.at() > cutoff;
+        dispatch(event);
+        if later {
+            break;
+        }
+    }
 }
 
 struct BootStep {
@@ -140,8 +161,12 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
     shutdown::install()?;
     let (events, inbox) = mpsc::channel();
     let deliver_to = events.clone();
-    let deliver: control::Deliver = Arc::new(move |command, reply| {
-        let _ = deliver_to.send(Event::Control(command, reply));
+    let deliver: control::Deliver = Arc::new(move |command, responder| {
+        let _ = deliver_to.send(Event::Control {
+            command,
+            responder,
+            at: Instant::now(),
+        });
     });
     let control = control::serve(home, deliver)?;
     let mut supervisor = Supervisor {
@@ -168,12 +193,11 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
     while !shutdown::requested() {
         if let Ok(event) = inbox.recv_timeout(TICK) {
             supervisor.dispatch(event);
-            for event in inbox.try_iter().take(DRAIN_MAX) {
-                supervisor.dispatch(event);
-            }
         }
+        let now = Instant::now();
+        drain_until(&inbox, now, |event| supervisor.dispatch(event));
         if !shutdown::requested() {
-            supervisor.tick();
+            supervisor.tick(now);
         }
     }
     drop(inbox);
@@ -198,13 +222,20 @@ impl Supervisor {
                 notice: Notice::Booting(text),
                 at,
             } => self.on_boot_step(launch, text, at),
-            Event::Control(Command::Status, responder) => responder.send(Reply::ok(self.status())),
-            Event::Control(Command::Restart, responder) => self.restart(responder),
+            Event::Control {
+                command: Command::Status,
+                responder,
+                ..
+            } => responder.send(Reply::ok(self.status())),
+            Event::Control {
+                command: Command::Restart,
+                responder,
+                ..
+            } => self.restart(responder),
         }
     }
 
-    fn tick(&mut self) {
-        let now = Instant::now();
+    fn tick(&mut self, now: Instant) {
         let timing = self.options.timing.clone();
         match &mut self.phase {
             Phase::Backoff { until } if now >= *until => self.launch_now(),
@@ -321,12 +352,8 @@ impl Supervisor {
             &self.options.daemon_argv,
             self.options.home.root(),
             &self.log,
-            move |notice| {
-                let _ = events.send(Event::Notice {
-                    launch,
-                    notice,
-                    at: Instant::now(),
-                });
+            move |notice, at| {
+                let _ = events.send(Event::Notice { launch, notice, at });
             },
         );
         match spawned {
@@ -522,5 +549,41 @@ fn exit_reason(status: std::io::Result<std::process::ExitStatus>) -> String {
     match status {
         Ok(status) => daemon::describe(&status),
         Err(error) => format!("wait failed: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_event_read_by_the_cutoff_is_handled_before_the_deadline_check_and_the_first_later_one_ends_the_drain()
+     {
+        let (events, inbox) = mpsc::channel();
+        let cutoff = Instant::now();
+        let step = |n: usize, at: Instant| Event::Notice {
+            launch: 1,
+            notice: Notice::Booting(format!("step {n}")),
+            at,
+        };
+        for n in 0..5000 {
+            events.send(step(n, cutoff)).unwrap();
+        }
+        events
+            .send(step(5000, cutoff + Duration::from_millis(1)))
+            .unwrap();
+        events.send(step(5001, cutoff)).unwrap();
+        let mut handled = Vec::new();
+        drain_until(&inbox, cutoff, |event| {
+            if let Event::Notice {
+                notice: Notice::Booting(text),
+                ..
+            } = event
+            {
+                handled.push(text);
+            }
+        });
+        let expected: Vec<String> = (0..=5000).map(|n| format!("step {n}")).collect();
+        assert_eq!(handled, expected);
     }
 }

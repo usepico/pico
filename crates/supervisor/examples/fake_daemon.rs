@@ -41,6 +41,16 @@ fn main() {
             boot_steps(plan);
             sleep_forever();
         }
+        ("unterminated-stall", millis) => {
+            let pause = Duration::from_millis(millis.parse().expect("milliseconds"));
+            println!("pico-daemon booting step 1");
+            std::thread::sleep(pause);
+            print!("ordinary log without newline");
+            std::io::stdout().flush().expect("flush stdout");
+            std::thread::sleep(pause);
+            println!("pico-daemon booting step 2 ");
+            sleep_forever();
+        }
         ("linger-steps", counter) => {
             let count: u32 = std::fs::read_to_string(counter)
                 .ok()

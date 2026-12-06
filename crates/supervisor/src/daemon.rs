@@ -11,6 +11,7 @@ use crate::{daemon_log::DaemonLog, tail::Tail};
 
 const READY_PREFIX: &str = "pico-daemon ready ";
 const BOOTING_PREFIX: &str = "pico-daemon booting ";
+const PREFIXES: [&str; 2] = [READY_PREFIX, BOOTING_PREFIX];
 pub const CONFIG_EXIT_CODE: i32 = 78;
 
 const TAIL_WAIT: Duration = Duration::from_millis(500);
@@ -23,13 +24,54 @@ pub enum Notice {
 }
 
 impl Notice {
-    fn parse(piece: &str) -> Option<Self> {
-        let line = piece.trim_end();
-        if let Some(url) = line.strip_prefix(READY_PREFIX) {
-            return Some(Self::Ready(url.trim().to_owned()));
+    fn parse(line: &str) -> Option<Self> {
+        let line = line.strip_suffix('\n').unwrap_or(line);
+        let (start, prefix) = PREFIXES
+            .iter()
+            .filter_map(|prefix| line.find(prefix).map(|start| (start, *prefix)))
+            .min()?;
+        let text = &line[start + prefix.len()..];
+        Some(if prefix == READY_PREFIX {
+            Self::Ready(text.trim().to_owned())
+        } else {
+            Self::Booting(text.to_owned())
+        })
+    }
+}
+
+fn notice_start(bytes: &[u8]) -> Option<usize> {
+    PREFIXES
+        .iter()
+        .filter_map(|prefix| {
+            bytes
+                .windows(prefix.len())
+                .position(|window| window == prefix.as_bytes())
+        })
+        .min()
+}
+
+#[derive(Default)]
+struct StdoutLine {
+    kept: Vec<u8>,
+}
+
+impl StdoutLine {
+    fn push(&mut self, piece: &[u8]) -> Option<Notice> {
+        self.kept.extend_from_slice(piece);
+        if self.kept.ends_with(b"\n") {
+            let line = std::mem::take(&mut self.kept);
+            return Notice::parse(&String::from_utf8_lossy(&line));
         }
-        line.strip_prefix(BOOTING_PREFIX)
-            .map(|step| Self::Booting(step.to_owned()))
+        let longest = PREFIXES
+            .iter()
+            .map(|prefix| prefix.len())
+            .max()
+            .unwrap_or(1);
+        let keep_from = notice_start(&self.kept)
+            .filter(|start| self.kept.len() - start <= PIECE_BYTES)
+            .unwrap_or_else(|| self.kept.len().saturating_sub(longest - 1));
+        self.kept.drain(..keep_from);
+        None
     }
 }
 
@@ -44,7 +86,7 @@ impl Daemon {
         argv: &[OsString],
         home: &Path,
         log: &Arc<Mutex<DaemonLog>>,
-        on_notice: impl Fn(Notice) + Send + 'static,
+        on_notice: impl Fn(Notice, Instant) + Send + 'static,
     ) -> io::Result<Self> {
         let (program, args) = argv
             .split_first()
@@ -61,9 +103,10 @@ impl Daemon {
         if let Some(stdout) = child.stdout.take() {
             let log = Arc::clone(log);
             std::thread::spawn(move || {
-                each_piece(stdout, PIECE_BYTES, &log, |piece| {
-                    if let Some(notice) = Notice::parse(piece) {
-                        on_notice(notice);
+                let mut line = StdoutLine::default();
+                each_piece(stdout, PIECE_BYTES, &log, |piece, at| {
+                    if let Some(notice) = line.push(piece) {
+                        on_notice(notice, at);
                     }
                 });
             });
@@ -72,9 +115,9 @@ impl Daemon {
             let log = Arc::clone(log);
             let tail = Arc::clone(&stderr);
             std::thread::spawn(move || {
-                each_piece(pipe, PIECE_BYTES, &log, |piece| {
+                each_piece(pipe, PIECE_BYTES, &log, |piece, _| {
                     if let Ok(mut tail) = tail.lock() {
-                        tail.push(piece);
+                        tail.push(&String::from_utf8_lossy(piece));
                     }
                 });
                 let _ = closed.send(());
@@ -132,7 +175,12 @@ impl Daemon {
     }
 }
 
-fn each_piece(pipe: impl Read, cap: usize, log: &Mutex<DaemonLog>, mut on_piece: impl FnMut(&str)) {
+fn each_piece(
+    pipe: impl Read,
+    cap: usize,
+    log: &Mutex<DaemonLog>,
+    mut on_piece: impl FnMut(&[u8], Instant),
+) {
     let mut reader = BufReader::new(pipe);
     let mut piece = Vec::new();
     while (&mut reader)
@@ -140,10 +188,10 @@ fn each_piece(pipe: impl Read, cap: usize, log: &Mutex<DaemonLog>, mut on_piece:
         .read_until(b'\n', &mut piece)
         .is_ok_and(|read| read > 0)
     {
+        on_piece(&piece, Instant::now());
         if let Ok(mut log) = log.lock() {
             log.append(&piece);
         }
-        on_piece(&String::from_utf8_lossy(&piece));
         piece.clear();
     }
 }
@@ -194,20 +242,40 @@ fn signal_name(signal: libc::c_int) -> Option<&'static str> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn output_reaches_the_log_and_its_reader_in_pieces_no_longer_than_the_cap() {
+    fn temp_log(name: &str, rotate_at: u64) -> (std::path::PathBuf, Mutex<DaemonLog>) {
         let dir = std::env::temp_dir().join(format!(
-            "pico-supervisor-daemon-pieces-{}",
+            "pico-supervisor-daemon-{name}-{}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
+        let log = Mutex::new(DaemonLog::open(&dir.join("daemon.log"), rotate_at).unwrap());
+        (dir, log)
+    }
+
+    fn notices(name: &str, output: &[u8]) -> Vec<String> {
+        let (dir, log) = temp_log(name, 10 * 1024 * 1024);
+        let mut line = StdoutLine::default();
+        let mut found = Vec::new();
+        each_piece(output, PIECE_BYTES, &log, |piece, _| {
+            match line.push(piece) {
+                Some(Notice::Ready(url)) => found.push(format!("ready {url}")),
+                Some(Notice::Booting(step)) => found.push(format!("booting {step}")),
+                None => {}
+            }
+        });
+        std::fs::remove_dir_all(dir).unwrap();
+        found
+    }
+
+    #[test]
+    fn output_reaches_the_log_and_its_reader_in_pieces_no_longer_than_the_cap() {
+        let (dir, log) = temp_log("pieces", 40);
         let path = dir.join("daemon.log");
-        let log = Mutex::new(DaemonLog::open(&path, 40).unwrap());
         let output = format!("short\n{}\nunterminated {}", "x".repeat(25), "y".repeat(12));
         let mut pieces = Vec::new();
-        each_piece(output.as_bytes(), 10, &log, |piece| {
-            pieces.push(piece.to_owned());
+        each_piece(output.as_bytes(), 10, &log, |piece, _| {
+            pieces.push(String::from_utf8_lossy(piece).into_owned());
         });
         assert_eq!(
             pieces,
@@ -228,5 +296,30 @@ mod tests {
         );
         assert_eq!(read(&path), format!("unterminated {}", "y".repeat(12)));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_notice_counts_where_it_starts_in_a_line_after_unterminated_output_of_any_length() {
+        let joined = b"ordinary log without newlinepico-daemon booting step 2\n";
+        assert_eq!(notices("joined", joined), ["booting step 2"]);
+        let mut split = vec![b'x'; PIECE_BYTES - 5];
+        split.extend_from_slice(b"pico-daemon booting step 3\nplain line\n");
+        assert_eq!(notices("split", &split), ["booting step 3"]);
+        let mut long = vec![b'x'; 3 * PIECE_BYTES + 7];
+        long.extend_from_slice(b"pico-daemon ready ws://127.0.0.1:1/rpc\n");
+        assert_eq!(notices("long", &long), ["ready ws://127.0.0.1:1/rpc"]);
+    }
+
+    #[test]
+    fn a_step_keeps_its_trailing_space_and_a_ready_prefix_inside_it() {
+        let output = b"pico-daemon booting importing plugin directory /h/hang \n\
+            pico-daemon booting importing plugin directory /h/x pico-daemon ready ws:fake\n";
+        assert_eq!(
+            notices("step-text", output),
+            [
+                "booting importing plugin directory /h/hang ",
+                "booting importing plugin directory /h/x pico-daemon ready ws:fake"
+            ]
+        );
     }
 }

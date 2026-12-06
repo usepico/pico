@@ -180,6 +180,10 @@ const plugins = {
   smoke: { "src/index.ts": smoke },
   sleepy: { "src/index.ts": sleepy },
   "hang-import": { "src/index.ts": "await new Promise(() => {});\n" },
+  "chatty-hang-import": {
+    "src/index.ts":
+      'process.stdout.write("ordinary log without newline");\nawait new Promise(() => {});\n',
+  },
   "hang-setup": { "src/index.ts": offPlugin("test/hang-setup", "setup: () => Effect.never") },
   "hang-setup-2": {
     "src/index.ts": offPlugin("test/hang-setup-2", "setup: () => Effect.never"),

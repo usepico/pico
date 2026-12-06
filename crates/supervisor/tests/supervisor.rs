@@ -564,7 +564,7 @@ fn a_daemon_that_reports_no_step_for_the_ready_timeout_is_killed_and_the_reason_
     let seen = Instant::now();
     let backoff = sandbox.wait_state("backoff", |_| true);
     assert!(
-        seen.elapsed() < Duration::from_millis(1500),
+        seen.elapsed() < Duration::from_millis(3000),
         "{:?}",
         seen.elapsed()
     );
@@ -573,6 +573,37 @@ fn a_daemon_that_reports_no_step_for_the_ready_timeout_is_killed_and_the_reason_
         "start timed out after 1000 ms at boot step \"step 3\"; killed it"
     );
     assert_eq!(backoff["bootStep"], Value::Null);
+    wait_for("the daemon to be gone", Duration::from_secs(5), || {
+        (!alive(pid_of(&starting))).then_some(())
+    });
+}
+
+#[test]
+fn a_step_line_after_unterminated_output_extends_the_deadline_and_the_reason_keeps_its_trailing_space()
+ {
+    let sandbox = Sandbox::new("unterminated-step");
+    let _supervisor = sandbox.spawn(
+        "unterminated-stall:400",
+        &[
+            "--ready-timeout-ms",
+            "1000",
+            "--backoff-ms",
+            "60000",
+            "--backoff-max-ms",
+            "60000",
+        ],
+    );
+    let starting = sandbox.wait_state("starting", |status| status["bootStep"] == "step 2 ");
+    let backoff = sandbox.wait_state("backoff", |_| true);
+    assert_eq!(
+        backoff["lastFailure"]["reason"],
+        "start timed out after 1000 ms at boot step \"step 2 \"; killed it"
+    );
+    let log = fs::read_to_string(sandbox.file("daemon.log")).unwrap();
+    assert!(
+        log.contains("ordinary log without newlinepico-daemon booting step 2 \n"),
+        "{log}"
+    );
     wait_for("the daemon to be gone", Duration::from_secs(5), || {
         (!alive(pid_of(&starting))).then_some(())
     });

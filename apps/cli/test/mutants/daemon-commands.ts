@@ -106,9 +106,23 @@ export default [
   {
     id: "every plugin reads as on",
     file: "apps/cli/src/plugins-text.ts",
-    find: '    row.status._tag === "On"\n      ? []',
+    find: '    row.status._tag === "On" || row.status.reason._tag === "Disabled"\n      ? []',
     replace: "    true\n      ? []",
     catcher: { test: restarts, title: offAtBoot },
+  },
+  {
+    id: "restart lists the plugins turned off on purpose",
+    file: "apps/cli/src/plugins-text.ts",
+    find: '    row.status._tag === "On" || row.status.reason._tag === "Disabled"\n',
+    replace: '    row.status._tag === "On"\n',
+    catcher: { test: restarts, title: offAtBoot },
+  },
+  {
+    id: "restart says every plugin is on when none is off against the user's wish",
+    file: "apps/cli/src/plugins-text.ts",
+    find: "off.length === 0 ? [] :",
+    replace: 'off.length === 0 ? ["every plugin is on"] :',
+    catcher: { test: restarts, title: superseded },
   },
   {
     id: "an up daemon's status leaves out its url",
@@ -268,10 +282,10 @@ export default [
     catcher: { test: restarts, title: badToml },
   },
   {
-    id: "an error answer's message is left out",
+    id: "a stopping supervisor's refusal leaves out that it is stopping",
     file: "packages/protocol/src/supervisor-client.ts",
-    find: "        onSome: ({ error }) => `: ${error}`,",
-    replace: '          onSome: () => "",',
+    find: "${answer}: the supervisor is stopping",
+    replace: "${answer}",
     catcher: { test: statuses, title: stopping },
   },
   {

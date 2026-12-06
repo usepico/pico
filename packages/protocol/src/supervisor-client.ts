@@ -13,10 +13,7 @@ export type SupervisorToken = typeof SupervisorToken.Type;
 
 const ControlFile = Schema.Struct({ port: Schema.Int, token: SupervisorToken, pid: Schema.Int });
 const Restarting = Schema.Struct({ launch: Schema.Int });
-const Refusal = Schema.Struct({
-  error: Schema.String,
-  reason: Schema.optional(Schema.Literal("stopping")),
-});
+const Refusal = Schema.Struct({ reason: Schema.optional(Schema.Literal("stopping")) });
 
 // Bun's fetch goes through the proxy that HTTP_PROXY or ALL_PROXY names unless proxy is false.
 const localOnly: BunFetchRequestInit = { redirect: "manual", proxy: false };
@@ -81,13 +78,10 @@ const answered = (home: string, method: "GET" | "POST", route: string, expected:
       return yield* new NoAnswer({ why: `the program on port ${port} refused the token` });
     if (response.status !== expected) {
       const refusal = yield* Effect.option(Effect.flatMap(response.json, decodedRefusal));
-      const why = `the program on port ${port} answered ${response.status}${Option.match(refusal, {
-        onNone: () => "",
-        onSome: ({ error }) => `: ${error}`,
-      })}`;
+      const answer = `the program on port ${port} answered ${response.status}`;
       return yield* Option.exists(refusal, ({ reason }) => reason === "stopping")
-        ? new Stopping({ why })
-        : new NoAnswer({ why });
+        ? new Stopping({ why: `${answer}: the supervisor is stopping` })
+        : new NoAnswer({ why: answer });
     }
     const body = yield* response.json.pipe(
       Effect.mapError(() => new NoAnswer({ why: `the program on port ${port} answered no JSON` })),

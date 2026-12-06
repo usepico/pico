@@ -107,4 +107,11 @@ export default [
       title: "is not reached when a plugin directory defines an action of a builtin",
     },
   },
+  {
+    id: "plugins_list cannot carry a DuplicateAction reason",
+    file: "packages/host/src/api/plugin-report.ts",
+    find: '  Schema.TaggedStruct("DuplicateAction", { action: ActionName, plugins: Schema.Array(PluginId) }),\n',
+    replace: "",
+    catcher: { test: conflict, title: stolen },
+  },
 ];

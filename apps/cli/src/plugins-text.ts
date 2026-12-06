@@ -29,13 +29,11 @@ const skippedText = (plugins: ReadonlyArray<string>, one: string, many: string) 
   `skipped: ${plugins.join(" and ")} ${plugins.length === 1 ? one : many}`;
 
 const startedText = (rows: Rows, id: PluginId): string => {
-  const row =
-    rows.find((candidate) => candidate.id === id && candidate._tag !== "Directory") ??
-    rows.find(
-      (candidate) =>
-        candidate.id === id &&
-        !(candidate.status._tag === "Off" && candidate.status.reason._tag === "Broken"),
-    );
+  const row = rows.find(
+    (candidate) =>
+      candidate.id === id &&
+      !(candidate.status._tag === "Off" && candidate.status.reason._tag === "Broken"),
+  );
   if (row === undefined) return id;
   return clashingText(
     row._tag === "Directory" ? { _tag: row._tag, id, dir: row.dir } : { _tag: row._tag, id },

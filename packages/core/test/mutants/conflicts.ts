@@ -203,4 +203,25 @@ export default [
     replace: "  return true\n",
     catcher: { test: conflictTest, title: bounded },
   },
+  {
+    id: "the core plugins lose whether they yield",
+    file: "packages/core/src/plugin.ts",
+    find: "    yields,\n",
+    replace: "    yields: false,\n",
+    catcher: { test: loadTest, title: beforeSetup },
+  },
+  {
+    id: "core reports no step for a stop",
+    file: "packages/core/src/boot-step.ts",
+    find: '  | { readonly _tag: "Stop"; readonly plugin: PluginId }\n',
+    replace: "",
+    catcher: { typecheck: "packages/core" },
+  },
+  {
+    id: "the core layer's errors leave out a pico.db too new for it",
+    file: "packages/core/src/layer.ts",
+    find: "  DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError,",
+    replace: "  SqlError.SqlError | Migrator.MigrationError,",
+    catcher: { typecheck: "packages/core" },
+  },
 ];

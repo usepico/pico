@@ -190,17 +190,10 @@ export default [
     },
   },
   {
-    id: "a core reason names a builtin by a directory that has its id",
-    file: rendered,
-    find: '    rows.find((candidate) => candidate.id === id && candidate._tag !== "Directory") ??\n',
-    replace: "",
-    catcher: { test: plugins, title: conflicts },
-  },
-  {
     id: "a core reason names a plugin by a broken directory that has its id",
     file: rendered,
-    find: '        !(candidate.status._tag === "Off" && candidate.status.reason._tag === "Broken"),',
-    replace: "        true,",
+    find: '      !(candidate.status._tag === "Off" && candidate.status.reason._tag === "Broken"),',
+    replace: "      true,",
     catcher: { test: plugins, title: conflicts },
   },
   {

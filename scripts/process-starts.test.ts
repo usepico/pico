@@ -194,6 +194,16 @@ it.each([
     `import { spawn } from "node:child_process";\nspawn("open", ["-a", "Safari"]);\n`,
     "spawns Safari",
   ],
+  [
+    "a distribution's browser command",
+    `Bun.spawn(["chromium-browser", "--no-sandbox"]);\n`,
+    "spawns chromium-browser",
+  ],
+  [
+    "a browser in its app bundle",
+    `Bun.spawn(["/Applications/Firefox.app/Contents/MacOS/firefox"]);\n`,
+    "spawns Firefox",
+  ],
 ])(
   "fails a test that launches a browser through %s, registered as medium or not",
   (_, text, what) => {
@@ -214,4 +224,11 @@ it("counts a browser name only in the arguments of a spawning call", () => {
     "scripts/locate.test.ts": `const chrome = "${chrome}";\nexport const found = [chrome];\nBun.spawn(["sh", "-c", "true"], { cwd: "/" });\nexport const label = "the Chromium installer";\n`,
   });
   expect(check()).toEqual([unregistered("scripts/locate.test.ts", "uses Bun.spawn")]);
+});
+
+it("counts a browser name in spawn arguments only where it names a program, not inside a path or a name", () => {
+  const check = tree({
+    "scripts/paths.test.ts": `Bun.spawnSync(["git", "status", "--", "docs/safari.md", "fixtures/chromium/", "notes/firefox-esr.txt", "org.mozilla.firefox", "Google Chrome.md"]);\n`,
+  });
+  expect(check()).toEqual([unregistered("scripts/paths.test.ts", "uses Bun.spawnSync")]);
 });

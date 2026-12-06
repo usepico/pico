@@ -13,7 +13,7 @@ const bunSpawnNames = new Set(["$", "spawn", "spawnSync"]);
 const spawnMarkers = ["__tiers_spawn__", "__tiers_spawnSync__", "__tiers_shell__"];
 const bunValue = /__tiers_bun__(?!\s*\.\s*[\w$])/u;
 const launchToken =
-  /google chrome|chromium|chrome-headless-shell|firefox|safari|electron\.app|--remote-debugging-(?:port|pipe)|--headless\b/iu;
+  /(?<![\w.-])(?:google chrome|chromium|chrome-headless-shell|firefox|safari)(?:-[\w-]*)?(?![\w/-]|\.(?!app\b))|electron\.app|--remote-debugging-(?:port|pipe)|--headless\b/iu;
 
 export const spawnUse = (source: Source): string | undefined => {
   const imported = source.imports.find((specifier) => spawnImports.has(specifier));

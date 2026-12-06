@@ -181,6 +181,18 @@ const plugins = {
   sleepy: { "src/index.ts": sleepy },
   "hang-import": { "src/index.ts": "await new Promise(() => {});\n" },
   "hang-setup": { "src/index.ts": offPlugin("test/hang-setup", "setup: () => Effect.never") },
+  "hang-setup-2": {
+    "src/index.ts": offPlugin("test/hang-setup-2", "setup: () => Effect.never"),
+  },
+  "hang-setup-3": {
+    "src/index.ts": offPlugin("test/hang-setup-3", "setup: () => Effect.never"),
+  },
+  "hang-setup-4": {
+    "src/index.ts": offPlugin("test/hang-setup-4", "setup: () => Effect.never"),
+  },
+  "hang-setup-5": {
+    "src/index.ts": offPlugin("test/hang-setup-5", "setup: () => Effect.never"),
+  },
   idle: {
     "src/index.ts": offPlugin("test/idle", "defaultEnabled: false, setup: () => Effect.void"),
   },

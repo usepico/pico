@@ -20,6 +20,8 @@ const failedFallback = "restart says it starts the daemon before it does what st
 const millis = "prints a wait under a second in milliseconds";
 
 const bootStep = "shows the boot step the daemon is at while it starts";
+const longBoot = "waits as long as the new daemon keeps reporting boot steps";
+const ctrlC = "ends its wait for the new daemon on Ctrl-C with exit 130";
 const olderSupervisor = "reads a starting daemon from a supervisor built before boot steps";
 export default [
   {
@@ -340,6 +342,20 @@ export default [
     find: '    ? [`boot step: "${status.bootStep}"`]\n',
     replace: "    ? []\n",
     catcher: { test: statuses, title: bootStep },
+  },
+  {
+    id: "restart gives up on a new daemon after 5 s of polls",
+    file: "apps/cli/src/daemon-up.ts",
+    find: "    while (true) {\n",
+    replace: "    for (let polls = 0; polls < 50; polls++) {\n",
+    catcher: { test: restarts, title: longBoot },
+  },
+  {
+    id: "Ctrl-C does not end the wait for the new daemon",
+    file: "apps/cli/src/daemon-up.ts",
+    find: "      yield* Effect.sleep(poll);\n    }\n  });",
+    replace: "      yield* Effect.sleep(poll);\n    }\n  }).pipe(Effect.uninterruptible);",
+    catcher: { test: restarts, title: ctrlC },
   },
   {
     id: "status needs a bootStep from the supervisor",

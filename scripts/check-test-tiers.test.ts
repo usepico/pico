@@ -297,6 +297,31 @@ it("reports each @pico package import it cannot follow to a file once, with the 
   ]);
 });
 
+it("follows an import to a test file that a package exports or a reached module imports, and reports an exports target outside the repository", () => {
+  const check = tree({
+    "packages/core/package.json": manifest("@pico/core", {
+      ".": "./src/index.ts",
+      "./qa": "./src/qa.large.test.ts",
+      "./far": "../../../far.ts",
+    }),
+    "packages/core/src/index.ts": `export { qaRun } from "./qa.large.test.ts";\n`,
+    "packages/core/src/qa.large.test.ts": `export const qaRun = () => Bun.spawnSync(["true"]);\n`,
+    "packages/host/src/entry.test.ts": `import { qaRun } from "@pico/core/qa";\n`,
+    "packages/host/src/main.test.ts": `import { qaRun } from "@pico/core";\n`,
+    "packages/host/src/far.test.ts": `import { far } from "@pico/core/far";\n`,
+  });
+  const reached = "packages/core/src/qa.large.test.ts";
+  expect(check()).toEqual([
+    unregistered("packages/host/src/entry.test.ts", `uses Bun.spawnSync in ${reached}`, reached),
+    unregistered("packages/host/src/main.test.ts", `uses Bun.spawnSync in ${reached}`, reached),
+    unfollowed(
+      "packages/host/src/far.test.ts",
+      "@pico/core/far",
+      "its exports target ../far.ts is outside the repository",
+    ),
+  ]);
+});
+
 it("counts a live import or re-export of a package that the main block also imports", () => {
   const check = tree({
     "scripts/load.test.ts": `import { load } from "./load.ts";\n`,
@@ -322,9 +347,11 @@ it("reads only code, not the JSON or other files a test or a reached module impo
   const check = tree({
     "packages/a/src/config.test.ts": `import { value } from "./config.ts";\nimport fixture from "../test/fixture.json";\n`,
     "packages/a/test/fixture.json": `{"value":1}\n`,
-    "packages/a/src/config.ts": `import data from "./data.json";\nimport "./style.css";\nexport const value = data.value;\n`,
+    "packages/a/src/config.ts": `import data from "./data.json";\nimport shared from "@pico/core/data";\nimport "./style.css";\nexport const value = data.value + shared.value;\n`,
     "packages/a/src/data.json": `{"value":1}\n`,
     "packages/a/src/style.css": `body { color: red; }\n`,
+    "packages/core/package.json": manifest("@pico/core", { "./data": "./src/data.json" }),
+    "packages/core/src/data.json": `{"value":1}\n`,
   });
   expect(check()).toEqual([]);
 });

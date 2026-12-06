@@ -38,15 +38,14 @@ const resolveSpecifier = (specifier: string, dir: string): string | undefined =>
   }
 };
 
-const followable = (path: string): boolean =>
-  !(path.startsWith("..") || testFile.test(path) || !codeFile.test(path));
+const inRepo = (path: string): boolean => !path.startsWith("..");
 
 const localPath = (root: string, from: string, specifier: string): string | undefined => {
   if (!specifier.startsWith(".")) return undefined;
   const resolved = resolveSpecifier(specifier, join(root, dirname(from)));
   if (resolved === undefined) return undefined;
   const path = relative(root, resolved);
-  return followable(path) ? path : undefined;
+  return inRepo(path) && codeFile.test(path) ? path : undefined;
 };
 
 const packageEntry = (
@@ -65,9 +64,12 @@ const packageEntry = (
   const files = packages.publishedBy(target.root).entries.get(subpath) ?? [];
   if (files.length === 0)
     return { why: `subpath ${subpath} is not defined by "exports" in ${manifest}` };
+  const outside = files.find((file) => !inRepo(file));
+  if (outside !== undefined)
+    return { why: `its exports target ${outside} is outside the repository` };
   const missing = files.find((file) => !existsSync(join(root, file)));
   if (missing !== undefined) return { why: `its exports target ${missing} does not exist` };
-  return { paths: files.filter(followable) };
+  return { paths: files.filter((file) => codeFile.test(file)) };
 };
 
 const followed = (root: string, packages: Packages, from: string, specifier: string): Followed => {

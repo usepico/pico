@@ -237,8 +237,8 @@ export default [
   {
     id: "tier rules: JSON reads as code",
     file: "scripts/check-test-tiers.ts",
-    find: " || !codeFile.test(path)",
-    replace: "",
+    find: "inRepo(path) && codeFile.test(path) ? path : undefined",
+    replace: "inRepo(path) ? path : undefined",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
       title: "reads only code, not the JSON",

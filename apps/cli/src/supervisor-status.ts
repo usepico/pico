@@ -28,7 +28,13 @@ export const SupervisorStatus = Schema.Union([
     url: Schema.String,
     uptimeMs: Schema.Int,
   }),
-  Schema.Struct({ ...common, state: Schema.Literals(["starting", "stopping"]), pid: Schema.Int }),
+  Schema.Struct({
+    ...common,
+    state: Schema.Literal("starting"),
+    pid: Schema.Int,
+    bootStep: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  }),
+  Schema.Struct({ ...common, state: Schema.Literal("stopping"), pid: Schema.Int }),
   Schema.Struct({ ...common, state: Schema.Literal("backoff"), nextLaunchInMs: Schema.Int }),
   Schema.Struct({ ...common, state: Schema.Literal("stopped") }),
 ]);
@@ -72,9 +78,15 @@ const failureLines = (status: SupervisorStatus): ReadonlyArray<string> => {
   ];
 };
 
+const bootStepLines = (status: SupervisorStatus): ReadonlyArray<string> =>
+  status.state === "starting" && typeof status.bootStep === "string"
+    ? [`boot step: "${status.bootStep}"`]
+    : [];
+
 export const statusLines = (status: SupervisorStatus): ReadonlyArray<string> => [
   `supervisor: pid ${status.supervisorPid}`,
   `daemon: ${stateText(status)}`,
+  ...bootStepLines(status),
   `launches: ${status.launch}, recent failures: ${status.crashesInWindow}${status.crashLoop ? ", a crash loop" : ""}`,
   ...failureLines(status),
 ];

@@ -13,6 +13,7 @@ const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
 
 export const cliMain = `${import.meta.dirname}/../src/main.ts`;
 export const daemonMain = `${import.meta.dirname}/../../daemon/src/main.ts`;
+export const shortStepsDaemon = `${import.meta.dirname}/../../daemon/test/short-steps.ts`;
 
 const collected = (stream: ReadableStream<Uint8Array>) => {
   let text = "";

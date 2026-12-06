@@ -19,6 +19,8 @@ const caret = "puts the caret of a pico.toml refusal under its column";
 const failedFallback = "restart says it starts the daemon before it does what start does";
 const millis = "prints a wait under a second in milliseconds";
 
+const bootStep = "shows the boot step the daemon is at while it starts";
+const olderSupervisor = "reads a starting daemon from a supervisor built before boot steps";
 export default [
   {
     id: "a refused daemon command exits 70",
@@ -331,5 +333,19 @@ export default [
     find: "  if (seconds < 1) return `${millis}ms`;\n",
     replace: "  if (seconds < 1) return `${millis} ms`;\n",
     catcher: { test: statuses, title: millis },
+  },
+  {
+    id: "status leaves out the boot step of a starting daemon",
+    file: "apps/cli/src/supervisor-status.ts",
+    find: '    ? [`boot step: "${status.bootStep}"`]\n',
+    replace: "    ? []\n",
+    catcher: { test: statuses, title: bootStep },
+  },
+  {
+    id: "status needs a bootStep from the supervisor",
+    file: "apps/cli/src/supervisor-status.ts",
+    find: "bootStep: Schema.optionalKey(Schema.NullOr(Schema.String)),",
+    replace: "bootStep: Schema.NullOr(Schema.String),",
+    catcher: { test: statuses, title: olderSupervisor },
   },
 ];

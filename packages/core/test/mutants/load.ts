@@ -2,6 +2,8 @@ const load = "packages/core/src/load.test.ts";
 const order = "sets plugins up one at a time";
 
 const steps = "reports each boot step as it starts";
+const twoHung =
+  "comes up when a plugin's import and another's setup each hang past the ready timeout";
 export default [
   {
     id: "two plugins with one id load",
@@ -190,5 +192,12 @@ export default [
     find: "export const ignoreBootSteps: OnBootStep = () => Effect.void;",
     replace: 'export const ignoreBootSteps: OnBootStep = () => Effect.die("no reporter");',
     catcher: { test: load, title: order },
+  },
+  {
+    id: "a setup ignores the timeout the layer is given",
+    file: "packages/core/src/load.ts",
+    find: "const setupTimeout = boot.setupTimeout ?? defaultSetupTimeout;",
+    replace: "const setupTimeout = defaultSetupTimeout;",
+    catcher: { test: "apps/cli/src/daemon-status.test.ts", title: twoHung },
   },
 ];

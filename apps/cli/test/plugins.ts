@@ -162,8 +162,25 @@ import { Plugin } from "@pico/plugin-api";
 export default Plugin.define(Plugin.api("${id}", {}), { ${options} });
 `;
 
+const sleepy = `
+import * as Effect from "effect/Effect";
+import { Plugin, PluginData } from "@pico/plugin-api";
+
+export default Plugin.define(Plugin.api("test/sleepy", {}), {
+  setup: () =>
+    Effect.gen(function* () {
+      const dir = yield* PluginData.dir;
+      while (!(yield* Effect.promise(() => Bun.file(dir + "/release").exists())))
+        yield* Effect.sleep("20 millis");
+    }),
+});
+`;
+
 const plugins = {
   smoke: { "src/index.ts": smoke },
+  sleepy: { "src/index.ts": sleepy },
+  "hang-import": { "src/index.ts": "await new Promise(() => {});\n" },
+  "hang-setup": { "src/index.ts": offPlugin("test/hang-setup", "setup: () => Effect.never") },
   idle: {
     "src/index.ts": offPlugin("test/idle", "defaultEnabled: false, setup: () => Effect.void"),
   },

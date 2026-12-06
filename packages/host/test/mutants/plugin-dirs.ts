@@ -9,6 +9,8 @@ const textless = "turns off a plugin that throws a value with no text form";
 const misnamed = "turns off a plugin whose directory is not named for its id";
 const copiedUnusable = "turns off a copy of a plugin whose default export core cannot use";
 
+const twoHung =
+  "comes up when a plugin's import and another's setup each hang past the ready timeout";
 export default [
   {
     id: "node_modules is read as a plugin directory",
@@ -157,5 +159,12 @@ export default [
     find: '\n  | { readonly _tag: "CheckSettings" };',
     replace: ";",
     catcher: { typecheck: "packages/host" },
+  },
+  {
+    id: "an import ignores the deadline the layer is given",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "loaded(dir, imports.deadline ?? defaultImportDeadline)",
+    replace: "loaded(dir, defaultImportDeadline)",
+    catcher: { test: "apps/cli/src/daemon-status.test.ts", title: twoHung },
   },
 ];

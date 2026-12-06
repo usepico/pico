@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { connect } from "@pico/protocol";
 import { daemonFileOf, homeWith } from "../test/daemon-process.ts";
-import { entriesOf, scripted, seenIn } from "../test/script-runs.ts";
+import { entriesOf, modelCallsIn, scripted, seenIn } from "../test/script-runs.ts";
 import { supervisorOn } from "../test/supervisor.ts";
 
 const notesToml = `# pico.toml for the restart test
@@ -22,12 +22,15 @@ const supervisedHome = (toml: string) =>
     return { home, supervisor, file, client: yield* connect(file) };
   });
 
+const actionResults = (home: string, session: string) =>
+  entriesOf(home, session).map(({ kind, data }) => (kind === "action-result" ? data : kind));
+
 describe("pico_restart under a supervisor", () => {
   it.live(
-    "restarts pico for a model: the restart's result is in pico.db before the old daemon stops, the run goes on in the new daemon, and a plugin runs with the settings the model wrote",
+    "restarts pico for a model that answers at once: the restart's success is in pico.db, the old daemon makes no further model call, the supervisor launches once, and the run resumes in the new daemon with the settings the model wrote",
     () =>
       Effect.gen(function* () {
-        const { home, file, client } = yield* supervisedHome(notesToml);
+        const { home, supervisor, file, client } = yield* supervisedHome(notesToml);
         const session = yield* scripted(client, home, [
           [{ action: "pico_config-get", input: { plugin: "test/notes" } }],
           [
@@ -45,6 +48,14 @@ describe("pico_restart under a supervisor", () => {
         ]);
         const after = yield* daemonFileOf(home);
         expect(after.pid).not.toBe(file.pid);
+        expect(yield* supervisor.status).toMatchObject({ state: "up", launch: 2, pid: after.pid });
+        expect((yield* modelCallsIn(home)).map(({ pid, step }) => ({ pid, step }))).toStrictEqual([
+          { pid: file.pid, step: 0 },
+          { pid: file.pid, step: 1 },
+          { pid: file.pid, step: 2 },
+          { pid: after.pid, step: 3 },
+          { pid: after.pid, step: 4 },
+        ]);
         const seen = yield* seenIn(home);
         expect(seen.slice(2)).toStrictEqual([
           {
@@ -54,10 +65,7 @@ describe("pico_restart under a supervisor", () => {
           },
           { call: "s3c0", failed: false, text: '"hello"' },
         ]);
-        const kinds = entriesOf(home, session).map(({ kind, data }) =>
-          kind === "action-result" ? data : kind,
-        );
-        expect(kinds.slice(6)).toStrictEqual([
+        expect(actionResults(home, session).slice(6)).toStrictEqual([
           "model-result",
           {
             _tag: "Direct",
@@ -73,6 +81,51 @@ describe("pico_restart under a supervisor", () => {
         expect(yield* Effect.promise(() => Bun.file(`${home}/user/pico.toml`).text())).toBe(
           notesToml.replace('greeting = "hi"', 'greeting = "hello"'),
         );
+      }),
+    90_000,
+  );
+
+  it.live(
+    "restarts pico once for two pico_restart calls in one reply: the first succeeds, the second never runs in the old daemon and reads as interrupted, and the run resumes in the new daemon",
+    () =>
+      Effect.gen(function* () {
+        const { home, supervisor, file, client } = yield* supervisedHome(notesToml);
+        const session = yield* scripted(client, home, [
+          [
+            { action: "pico_restart", input: {} },
+            { action: "pico_restart", input: {} },
+          ],
+          [{ action: "notes_greeting", input: {} }],
+        ]);
+        const after = yield* daemonFileOf(home);
+        expect(yield* supervisor.status).toMatchObject({ state: "up", launch: 2, pid: after.pid });
+        expect((yield* modelCallsIn(home)).map(({ pid, step }) => ({ pid, step }))).toStrictEqual([
+          { pid: file.pid, step: 0 },
+          { pid: after.pid, step: 1 },
+          { pid: after.pid, step: 2 },
+        ]);
+        expect(actionResults(home, session).slice(2)).toStrictEqual([
+          "model-result",
+          {
+            _tag: "Direct",
+            call: "s0c0",
+            outcome: { _tag: "Success", output: { launch: 2 } },
+          },
+          "resume",
+          {
+            _tag: "Direct",
+            call: "s0c1",
+            outcome: {
+              _tag: "Failure",
+              code: "interrupted",
+              message: "pico restarted while this ran; it may or may not have taken effect",
+            },
+          },
+          "model-result",
+          { _tag: "Direct", call: "s1c0", outcome: { _tag: "Success", output: "hi" } },
+          "model-result",
+          "run-end",
+        ]);
       }),
     90_000,
   );

@@ -4,7 +4,15 @@ import * as FileSystem from "effect/FileSystem";
 import { connect } from "@pico/protocol";
 import { daemonFileOf, homeWith, platform, spawned } from "../test/daemon-process.ts";
 import type { PluginName } from "../test/plugins.ts";
-import { entriesOf, jsonOf, offeredIn, revisionIn, scripted, seenIn } from "../test/script-runs.ts";
+import {
+  entriesOf,
+  everyRowOf,
+  jsonOf,
+  offeredIn,
+  revisionIn,
+  scripted,
+  seenIn,
+} from "../test/script-runs.ts";
 
 const picoOn = '[plugins."pico/pico"]\nenabled = true\n';
 
@@ -130,7 +138,7 @@ greeting = "hello" # short on purpose
     "refuses every write to pico/pico's own table before host runs, and enabled as a setting, and writes another plugin's table",
     () =>
       Effect.gen(function* () {
-        const { home, client } = yield* daemonOn(["script", "notes"], notesToml);
+        const { home, client } = yield* daemonOn(["script", "notes", "recorder"], notesToml);
         const refused =
           "failed: pico.toml was not changed: pico/pico gives you these actions, so only the user changes its table; ask the user to make this change";
         yield* scripted(client, home, [
@@ -173,6 +181,9 @@ greeting = "hello" # short on purpose
           },
         ]);
         expect(yield* tomlOf(home)).toBe(`${notesToml}enabled = false\n`);
+        expect(
+          yield* Effect.promise(() => Bun.file(`${home}/data/recorder/calls.json`).json()),
+        ).toStrictEqual([{ action: "plugins_disable", input: { plugin: "test/notes" } }]);
       }),
     60_000,
   );
@@ -205,6 +216,36 @@ greeting = "hello" # short on purpose
           text: `failed: pico.toml was not changed: test/notes's table changed since you read it (its revision is now ${now}, not ${before}); read it again with pico_config-get, then retry`,
         });
         expect(yield* tomlOf(home)).toContain('greeting = "hi"');
+      }),
+    60_000,
+  );
+
+  it.live(
+    "passes on host's refusal to write settings over a plugin entry that is not a table, naming no action the model lacks",
+    () =>
+      Effect.gen(function* () {
+        const valued = `${picoOn}\n[plugins]\n"test/notes" = false # meant: off\n`;
+        const { home, client } = yield* daemonOn(["script", "notes"], valued);
+        yield* scripted(client, home, [
+          [{ action: "pico_config-get", input: { plugin: "test/notes" } }],
+          [
+            {
+              action: "pico_config-set",
+              input: {
+                plugin: "test/notes",
+                settings: { greeting: "hello" },
+                revision: "$revision",
+              },
+            },
+          ],
+        ]);
+        const [, refused] = yield* seenIn(home);
+        expect(refused).toStrictEqual({
+          call: "s1c0",
+          failed: true,
+          text: "failed: test/notes: pico.toml sets it to false, which is not a table of settings; turn the plugin on or off to put a table in its place, or edit the file by hand",
+        });
+        expect(yield* tomlOf(home)).toBe(valued);
       }),
     60_000,
   );
@@ -361,6 +402,53 @@ greeting = "hello" # short on purpose
           kind: "run-end",
           data: { _tag: "Done" },
         });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "keeps the supervisor's token out of the model's failure and out of pico.db when the program on the control port echoes it back",
+    () =>
+      Effect.gen(function* () {
+        const { home, client } = yield* daemonOn(["script"], picoOn);
+        const token = "synthetic-token-5e1b";
+        const answer = { status: 500, reason: {} };
+        const echoing = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              port: 0,
+              hostname: "127.0.0.1",
+              fetch: (request) =>
+                Response.json(
+                  { error: `rejected ${request.headers.get("authorization")}`, ...answer.reason },
+                  { status: answer.status },
+                ),
+            }),
+          ),
+          (server) => Effect.promise(() => server.stop(true)),
+        );
+        yield* Effect.promise(() =>
+          Bun.write(
+            `${home}/state/supervisor/control.json`,
+            `{"port":${echoing.port},"token":"${token}","pid":4242}`,
+          ),
+        );
+        const why = `failed: pico was not restarted: no supervisor answers on ${home}: the program on port ${echoing.port} answered`;
+        const first = yield* scripted(client, home, [[{ action: "pico_restart", input: {} }]]);
+        expect(yield* seenIn(home)).toStrictEqual([
+          { call: "s0c0", failed: true, text: `${why} 500` },
+        ]);
+        answer.status = 503;
+        answer.reason = { reason: "stopping" };
+        const second = yield* scripted(client, home, [[{ action: "pico_restart", input: {} }]]);
+        expect(yield* seenIn(home)).toStrictEqual([
+          { call: "s0c0", failed: true, text: `${why} 503: the supervisor is stopping` },
+        ]);
+        const rows = everyRowOf(home);
+        expect(rows.filter((row) => row.includes(first) || row.includes(second))).not.toStrictEqual(
+          [],
+        );
+        expect(rows.filter((row) => row.includes(token))).toStrictEqual([]);
       }),
     60_000,
   );

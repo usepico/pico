@@ -21,6 +21,7 @@ import { homeDir } from "./home-dir.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { listen } from "./listener.ts";
 import { picoPlugin } from "./pico-plugin.ts";
+import { restartHold } from "./restart-hold.ts";
 import { makeToken } from "./token.ts";
 
 const platform = Layer.mergeAll(
@@ -47,8 +48,10 @@ const daemon = ({ idleSeconds, maxRequestBytes, stepLimits }: Options) =>
     yield* holdHomeLock(home);
     yield* Effect.addFinalizer(() => Effect.logInfo("closed the host"));
     const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
-    const builtins = [daemonPlugin(home, services), picoPlugin];
+    const hold = yield* restartHold;
+    const builtins = [daemonPlugin(home, services, hold), picoPlugin];
     const host = yield* Layer.build(Host.layer({ home, builtins, onBootStep, ...stepLimits }));
+    yield* Effect.addFinalizer(() => hold.reached);
     yield* Effect.addFinalizer(() => Effect.logInfo("closing the host"));
     const token = yield* makeToken;
     yield* Effect.addFinalizer(() => removeDaemonFile(home, token));

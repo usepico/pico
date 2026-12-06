@@ -1,12 +1,14 @@
 import type * as Context from "effect/Context";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import type * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { type BadConfig, parsedToml, picoTomlText } from "@pico/host/api";
-import { Action, ActionFailed, Plugin } from "@pico/plugin-api";
+import { Action, ActionFailed, Decision, Hooks, Plugin } from "@pico/plugin-api";
 import { requestRestart, SupervisorStatus, supervisorStatus } from "@pico/protocol";
+import { holdLimit, type RestartHold } from "./restart-hold.ts";
 
 const DaemonStatus = Schema.Union([
   Schema.TaggedStruct("Supervised", { status: SupervisorStatus }),
@@ -55,32 +57,54 @@ const checkedPicoToml = (home: string) =>
       );
   });
 
+const holding = { before: "*", timeout: Duration.sum(holdLimit, Duration.seconds(1)) } as const;
+
 export const daemonPlugin = (
   home: string,
   platform: Context.Context<FileSystem.FileSystem | Path.Path>,
+  hold: RestartHold,
 ) =>
   Plugin.define(Daemon, {
     setup: () =>
-      Effect.succeed({
-        status: {
-          run: () =>
-            supervisorStatus(home).pipe(
-              Effect.map((status) => ({ _tag: "Supervised" as const, status })),
-              Effect.catchTag("NoSupervisor", ({ reason, message }) =>
-                Effect.succeed({ _tag: "Unsupervised" as const, reason, message }),
-              ),
-              Effect.provideContext(platform),
+      Effect.gen(function* () {
+        yield* Hooks.actionCall.on(
+          { _tag: "Eq", target: "/by/_tag", is: "Model" },
+          (call, input) =>
+            Effect.as(
+              call.session === undefined ? Effect.void : hold.step(call.session),
+              Decision.continue(input),
             ),
-        },
-        restart: {
-          run: () =>
-            Effect.gen(function* () {
-              yield* checkedPicoToml(home);
-              const { launch } = yield* requestRestart(home).pipe(
-                Effect.mapError(({ message }) => notRestarted(message)),
-              );
-              return { launch };
-            }).pipe(Effect.provideContext(platform)),
-        },
+          holding,
+        );
+        yield* Hooks.context(
+          {
+            init: (context) => Effect.succeed(context),
+            entry: (context) => Effect.as(hold.step(context.session.id), context),
+          },
+          holding,
+        );
+        return {
+          status: {
+            run: () =>
+              supervisorStatus(home).pipe(
+                Effect.map((status) => ({ _tag: "Supervised" as const, status })),
+                Effect.catchTag("NoSupervisor", ({ reason, message }) =>
+                  Effect.succeed({ _tag: "Unsupervised" as const, reason, message }),
+                ),
+                Effect.provideContext(platform),
+              ),
+          },
+          restart: {
+            run: (_input, call) =>
+              Effect.gen(function* () {
+                yield* checkedPicoToml(home);
+                const run = call.root._tag === "Model" ? call.session : undefined;
+                const { launch } = yield* hold
+                  .requested(run, requestRestart(home))
+                  .pipe(Effect.mapError(({ message }) => notRestarted(message)));
+                return { launch };
+              }).pipe(Effect.provideContext(platform)),
+          },
+        };
       }),
   });

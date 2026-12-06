@@ -9,13 +9,18 @@ const badToml = "refuses pico_restart while pico.toml holds what boot refuses or
 const unsupervised = "refuses pico_restart with the reason when no supervisor answers";
 const restarted = "restarts pico for a model";
 const notTable = "refuses pico_restart while pico.toml's plugins key is not a table";
+const twice = "restarts pico once for two pico_restart calls in one reply";
+const hold = "apps/daemon/src/restart-hold.test.ts";
+const frozen = "lets the run go on in the same daemon after 5 seconds";
+const early = "records the restart's success when SIGTERM reaches the daemon before";
+const echoed = "keeps the supervisor's token out of the model's failure and out of pico.db";
 
 export default [
   {
     id: "the daemon hands host no pico/pico",
     file: "apps/daemon/src/daemon.ts",
-    find: "const builtins = [daemonPlugin(home, services), picoPlugin];",
-    replace: "const builtins = [daemonPlugin(home, services)];",
+    find: "const builtins = [daemonPlugin(home, services, hold), picoPlugin];",
+    replace: "const builtins = [daemonPlugin(home, services, hold)];",
     catcher: { test: pico, title: offered },
   },
   {
@@ -33,10 +38,18 @@ export default [
     catcher: { test: pico, title: offered },
   },
   {
-    id: "pico/pico writes its own table",
+    id: "pico_config-set writes pico/pico's own table",
     file: "apps/daemon/src/pico-plugin.ts",
-    find: "(plugin === Pico.id ? Effect.fail(ownTable) : Effect.void)",
-    replace: "Effect.void",
+    find: "          othersOnly(input.plugin).pipe(\n",
+    replace: "          Effect.void.pipe(\n",
+    catcher: { test: pico, title: ownTable },
+  },
+  {
+    id: "pico_plugins-disable writes pico/pico's own table",
+    file: "apps/daemon/src/pico-plugin.ts",
+    find: "          othersOnly(plugin).pipe(\n            Effect.andThen(Actions.call(Plugins.actions.disable, { plugin })),\n",
+    replace:
+      "          Effect.void.pipe(\n            Effect.andThen(Actions.call(Plugins.actions.disable, { plugin })),\n",
     catcher: { test: pico, title: ownTable },
   },
   {
@@ -77,10 +90,60 @@ export default [
     catcher: { test: pico, title: rule },
   },
   {
+    id: "a model's next call runs while the supervisor restarts the daemon",
+    file: "apps/daemon/src/daemon-plugin.ts",
+    find: "call.session === undefined ? Effect.void : hold.step(call.session),",
+    replace: "Effect.void,",
+    catcher: { test: restart, title: twice },
+  },
+  {
+    id: "the run calls the model again while the supervisor restarts the daemon",
+    file: "apps/daemon/src/daemon-plugin.ts",
+    find: "entry: (context) => Effect.as(hold.step(context.session.id), context),",
+    replace: "entry: (context) => Effect.succeed(context),",
+    catcher: { test: restart, title: restarted },
+  },
+  {
+    id: "the hold after a restart never ends",
+    file: "apps/daemon/src/restart-hold.ts",
+    find: "        if (left > 0) yield* Effect.sleep(left);\n",
+    replace: "        yield* Effect.never;\n",
+    catcher: { test: hold, title: frozen },
+  },
+  {
+    id: "shutdown stops a run whose restart call has not returned",
+    file: "apps/daemon/src/daemon.ts",
+    find: "    yield* Effect.addFinalizer(() => hold.reached);\n",
+    replace: "",
+    catcher: { test: hold, title: early },
+  },
+  {
+    id: "daemon_restart forgets which run asked for it",
+    file: "apps/daemon/src/daemon-plugin.ts",
+    find: 'const run = call.root._tag === "Model" ? call.session : undefined;',
+    replace: "const run = undefined;",
+    catcher: { test: hold, title: early },
+  },
+  {
+    id: "pico_restart leaves its session out of daemon_restart",
+    file: "apps/daemon/src/pico-plugin.ts",
+    find: "session === undefined ? undefined : { session }",
+    replace: "undefined",
+    catcher: { test: hold, title: early },
+  },
+  {
+    id: "the supervisor client passes on the text of an answer to a request with the token",
+    file: "packages/protocol/src/supervisor-client.ts",
+    find: "const answer = `the program on port ${port} answered ${response.status}`;",
+    replace:
+      'const answer = `the program on port ${port} answered ${response.status}: ${yield* Effect.orElseSucceed(response.text, () => "")}`;',
+    catcher: { test: pico, title: echoed },
+  },
+  {
     id: "pico_restart answers without restarting",
     file: "apps/daemon/src/pico-plugin.ts",
-    find: "run: () => Actions.call(Daemon.actions.restart, {}),",
-    replace: "run: () => Effect.succeed({ launch: 2 }),",
+    find: "Actions.call(Daemon.actions.restart, {}, session === undefined ? undefined : { session }),",
+    replace: "Effect.succeed({ launch: 2 }),",
     catcher: { test: restart, title: restarted },
   },
   {
@@ -114,8 +177,8 @@ export default [
   {
     id: "daemon_restart's refusal leaves out why no supervisor answers",
     file: "apps/daemon/src/daemon-plugin.ts",
-    find: "Effect.mapError(({ message }) => notRestarted(message)),",
-    replace: 'Effect.mapError(() => notRestarted("no supervisor answers")),',
+    find: ".pipe(Effect.mapError(({ message }) => notRestarted(message)));",
+    replace: '.pipe(Effect.mapError(() => notRestarted("no supervisor answers")));',
     catcher: { test: pico, title: unsupervised },
   },
   {

@@ -177,7 +177,8 @@ export default Plugin.define(Plugin.api("test/own-api", {}), {
 
 // A model that makes the calls of each step in the run's input, one reply per step, then answers
 // done. "$revision" in a call's input stands for the revision of the latest result that carries
-// one. It records the actions each model call offered and every result the model read.
+// one. It records the actions each model call offered, every result the model read, and the pid
+// and time of each model call.
 const script = `
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -237,21 +238,17 @@ export default Plugin.define(Script, {
               .map((message) => ({ call: message.call, failed: message.failed, text: textOf(message) }));
             yield* write("offered.json", context.actions);
             yield* write("seen.json", results);
-            const restart = yield* read("restart.json");
-            const restarted = results.find((result) => result.call === restart?.call);
-            if (restart?.pid === process.pid && restarted !== undefined && !restarted.failed)
-              return yield* Effect.never;
+            const calls = (yield* read("model-calls.json")) ?? [];
+            yield* write("model-calls.json", [...calls, { pid: process.pid, at: Date.now(), step }]);
             if (step >= steps.length)
               return { _tag: "Reply", content: [{ type: "text", text: "done" }], stop: "end", usage };
-            const calls = steps[step].map(({ action, input }, index) => ({
+            const content = steps[step].map(({ action, input }, index) => ({
               type: "call",
               id: "s" + step + "c" + index,
               action,
               input: filled(input, latestRevision(results)),
             }));
-            const restartCall = calls.find((call) => call.action === "pico_restart");
-            if (restartCall !== undefined) yield* write("restart.json", { pid: process.pid, call: restartCall.id });
-            return { _tag: "Reply", content: calls, stop: "end", usage };
+            return { _tag: "Reply", content, stop: "end", usage };
           }),
       });
       yield* Hooks.context({
@@ -309,6 +306,31 @@ export default Plugin.define(Plugin.api("test/guard", {}), {
 });
 `;
 
+// Records each call of host's config writes that reaches host, before host runs it.
+const recorder = `
+import * as Effect from "effect/Effect";
+import { Decision, Hooks, Plugin, PluginData } from "@pico/plugin-api";
+
+export default Plugin.define(Plugin.api("test/recorder", {}), {
+  setup: () =>
+    Effect.gen(function* () {
+      const file = (yield* PluginData.dir) + "/calls.json";
+      const calls = [];
+      yield* Hooks.actionCall.on(
+        {
+          _tag: "Or",
+          rules: ["config_set", "plugins_enable", "plugins_disable"].map((action) => ({ _tag: "Eq", target: "/action", is: action })),
+        },
+        (call, input) =>
+          Effect.promise(() => {
+            calls.push({ action: call.action, input });
+            return Bun.write(file, JSON.stringify(calls));
+          }).pipe(Effect.as(Decision.continue(input))),
+      );
+    }),
+});
+`;
+
 const copyOf = (name: string): Readonly<Record<string, string>> => ({
   [`node_modules/${name}/package.json`]: JSON.stringify({
     name,
@@ -330,6 +352,7 @@ const plugins = {
   script: { "src/index.ts": script },
   notes: { "src/index.ts": notes },
   guard: { "src/index.ts": guard },
+  recorder: { "src/index.ts": recorder },
 };
 
 export type PluginName = keyof typeof plugins;

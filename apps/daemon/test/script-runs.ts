@@ -48,6 +48,24 @@ export const entriesOf = (home: string, session: string): ReadonlyArray<Stored> 
   }
 };
 
+export const everyRowOf = (home: string): ReadonlyArray<string> => {
+  const db = new Database(`${home}/state/pico.db`, { readonly: true });
+  try {
+    db.run("PRAGMA busy_timeout = 5000");
+    const tables = db
+      .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .all();
+    return tables.flatMap(({ name }) =>
+      db
+        .query<Record<string, unknown>, []>(`SELECT * FROM "${name}"`)
+        .all()
+        .map((row) => `${name} ${JSON.stringify(row)}`),
+    );
+  } finally {
+    db.close();
+  }
+};
+
 export const runEnded = (home: string, session: string) =>
   until(
     Effect.sync(() => entriesOf(home, session).some(({ kind }) => kind === "run-end")),
@@ -55,10 +73,15 @@ export const runEnded = (home: string, session: string) =>
     "40 seconds",
   );
 
+export const scriptStarted = (client: Caller, steps: ReadonlyArray<ReadonlyArray<Step>>) =>
+  Effect.map(
+    client.Call({ action: "script_start", input: { steps } }),
+    (started) => Schema.decodeUnknownSync(Started)(started).output.session,
+  );
+
 export const scripted = (client: Caller, home: string, steps: ReadonlyArray<ReadonlyArray<Step>>) =>
   Effect.gen(function* () {
-    const started = yield* client.Call({ action: "script_start", input: { steps } });
-    const { session } = Schema.decodeUnknownSync(Started)(started).output;
+    const session = yield* scriptStarted(client, steps);
     yield* runEnded(home, session);
     return session;
   });
@@ -79,4 +102,13 @@ const Offered = Schema.Array(
 export const offeredIn = (home: string) =>
   Effect.promise(() => Bun.file(`${home}/data/script/offered.json`).json()).pipe(
     Effect.map(Schema.decodeUnknownSync(Offered)),
+  );
+
+const ModelCalls = Schema.Array(
+  Schema.Struct({ pid: Schema.Int, at: Schema.Int, step: Schema.Int }),
+);
+
+export const modelCallsIn = (home: string) =>
+  Effect.promise(() => Bun.file(`${home}/data/script/model-calls.json`).json()).pipe(
+    Effect.map(Schema.decodeUnknownSync(ModelCalls)),
   );

@@ -137,7 +137,8 @@ export const picoPlugin = Plugin.define(Pico, {
         render: takesEffect("turns off", "It stops"),
       },
       restart: {
-        run: () => Actions.call(Daemon.actions.restart, {}),
+        run: (_input, { session }) =>
+          Actions.call(Daemon.actions.restart, {}, session === undefined ? undefined : { session }),
         render: () =>
           "pico's restart has started. This run continues in the new pico once it is up.",
       },

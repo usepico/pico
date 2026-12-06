@@ -950,22 +950,34 @@ plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFoun
 
 ```mermaid
 flowchart TD
-  L[登录项] --> S[supervisor]
-  C[pico daemon 命令] -->|控制 socket| S
-  S -->|启动, SIGTERM| D[daemon]
-  D -->|pico/daemon plugin| S
-  M[模型 / UI] -->|daemon_restart| D
+  A[pico-agent daemon start / stop] -->|launchctl bootstrap / bootout| L[登录项 LaunchAgent]
+  L -->|启动, 崩溃后重启| S[pico-supervisor]
+  C[pico-agent daemon restart / status] -->|控制 socket| S
+  S -->|启动, SIGTERM, 读 stdout 和 stderr| D[daemon]
 ```
 
 ### 进程
 
-- **supervisor 管 daemon 进程。** 它是 `crates/supervisor` 里的 Rust 程序，登录时由登录项启动：macOS 用 LaunchAgent，Linux 用 systemd，Windows 用计划任务。
-- **daemon 永远跑在 supervisor 下**，开发时也一样，所以只有一种运行方式。开发和测试时，用一个临时的 pico home 另起一个 supervisor。
-- **控制 socket** 只监听本机，请求要带 token。它提供 `start`、`stop`、`restart`、`status`。supervisor 按到达的顺序一个一个处理控制请求，前一个做完才处理下一个。重启就是 supervisor 先发 SIGTERM，等 daemon 退出，再启动它。
-- **崩溃循环**：5 分钟内崩溃 3 次，supervisor 判定为崩溃循环，重启前的等待从 1 秒逐步加到 60 秒。这沿用旧版 supervisor 的策略。
-- **两个客户端**，都走控制 socket：
-  - `pico daemon start|stop|restart|status`：cli 直接连 supervisor，不经过 daemon，所以 daemon 卡住或没起来时也能用。
-  - `pico/daemon` plugin：提供 `daemon_status`（query）、`daemon_restart`（command，不可重放）和 `daemon_stop`（`expose: never`，模型看不到）。模型停掉 daemon 以后，没有东西能再把它启动起来。`start` 不是 action，因为那时 daemon 不在。
+- **supervisor 管 daemon 进程。** 它是 `crates/supervisor` 里的 Rust 程序 `pico-supervisor`，不 import 任何 pico 包。命令行是 `pico-supervisor run --home <home> [计时参数] -- <daemon 的命令>`（[crates/supervisor/src/main.rs](../crates/supervisor/src/main.rs)），状态机是 [crates/supervisor/src/supervisor.rs](../crates/supervisor/src/supervisor.rs) 里的 `Supervisor`。编译出 daemon 之前，daemon 的命令是 `<bun 的绝对路径> --no-install <checkout>/apps/daemon/src/main.ts --home <home>`。supervisor 给 daemon 设好 `PICO_HOME`，它的 stdin 是空的。
+- **装好的 daemon 永远跑在 supervisor 下**，由登录项启动。测试和开发可以直接运行 daemon（`bun run daemon`），P2 和 P3 的测试就是这样；这时没有 supervisor，daemon 崩溃了没人重启它。
+- **登录项**：只有 macOS 有，是 `gui/<uid>` 域里的一个 LaunchAgent，登录时启动一个 home 的 supervisor。`pico-agent daemon start` 写它、`stop` 删它（第 18 节）。Linux 和 Windows 还没有登录项。plist 由 [apps/cli/src/launch-agent.ts](../apps/cli/src/launch-agent.ts) 的 `launchAgent` 生成：
+  - 标签是 `dev.pico.agent.supervisor.<home 真实路径的 sha256 的前 12 个十六进制字符>`（第 20 节），文件是 `~/Library/LaunchAgents/<标签>.plist`。
+  - 它运行 `pico-agent` 所在 checkout 的 `target/release/pico-supervisor`（`bun run build:supervisor` 编出来），工作目录是这个 checkout，不复制进 home。checkout 要在本地磁盘上：launchd 启动的进程读网络卷上的文件（比如 ovnfs 的 checkout）时，macOS 弹出网络卷权限的询问，进程卡在打开自己的可执行文件上，一直等到有人回答（实测）。
+  - `start` 不留下一启动就退出的登录项（[apps/cli/src/login-item-supervisor.ts](../apps/cli/src/login-item-supervisor.ts)）：它从第一次问 supervisor 起最多等 15 秒，最后一次请求到时就截断，所以“15 秒内没有回答”的消息在 15 秒左右出来；每次问过就看一次 `launchctl print` 的 `runs` 和 `pid`，只收 pid 和 launchd 跑着的那个相同的 supervisor 的回答：冻住的、不是 launchd 启动的 supervisor 在 `start` 等的时候恢复过来回答，不算登录项起来了。它等的那次运行在有 supervisor 回答之前就结束了（`launchctl print` 每启动一次 job 把 `runs` 加一），`start` 就 `bootout` 这个 job、删掉 plist，以 1 结束，并打印那次运行写进 `launchd.log` 的最后几行。比如手动启动、又被冻住的 supervisor 拿着 home 锁时，launchd 启动的 supervisor 以 1 退出，`launchd.log` 里写着拿着锁的那个的 pid；不这样做的话，launchd 每 10 秒重启它一次。
+  - `RunAtLoad` 为真。`KeepAlive` 是 `{SuccessfulExit = false}`：supervisor 崩溃或被杀死时 launchd 重启它，收到 SIGTERM 后以 0 退出的 supervisor 不重启。`ExitTimeOut` 是 20 秒，比停止宽限的 10 秒长，所以 `bootout` 时 supervisor 来得及 SIGKILL 卡住的 daemon；没有这一项，launchd 5 秒后就 SIGKILL supervisor（实测）。`ProcessType` 是 `Interactive`。环境变量有 `HOME`、`PICO_HOME` 和一个找得到 bun 的 `PATH`，`PATH` 里每个目录只出现一次，bun 所在的目录在最前面。stdout 和 stderr 写进 `<home>/state/supervisor/launchd.log`。不设 `AbandonProcessGroup`。
+- **进程组**：daemon 留在 supervisor 的进程组里。supervisor 收到 SIGTERM 或 SIGINT 时，先给 daemon 发 SIGTERM，最多等停止宽限（10 秒），还没退出就 SIGKILL，然后删掉自己的 `control.json`（只删还写着自己 token 的那份），以 0 退出。重启正在停 daemon 时收到，它不重新计时，照那次 SIGTERM 的期限 SIGKILL。停的这段时间里，控制请求马上得到 503，回答是 `{"error": "the supervisor is stopping", "reason": "stopping"}`。cli 照样以 69 结束并写出这句，按 `reason` 认出它（不比对文字）：不给下一步，`restart` 也不代替 `start`，因为这个 supervisor 还在，只是正在退出。supervisor 死掉时（比如被 `kill -9`），launchd 给它进程组里剩下的进程发 SIGTERM，daemon 关机退出，launchd 再按 `KeepAlive` 重启 supervisor，新的 supervisor 启动新的 daemon，不留孤儿进程。launchd 两次启动之间至少隔 10 秒：跑了 10 秒以上的 supervisor 被杀后马上重启（实测 0.6 秒），刚启动就被杀的要等到 10 秒（实测 10.1 秒）。
+- **已知的缺口**：launchd 只给剩下的进程发 SIGTERM，不发 SIGKILL，所以不理会 SIGTERM 或者被冻住的 daemon 在 supervisor 崩溃后活下来；手动启动、不在 launchd 下的 supervisor 被 `kill -9` 时，它的 daemon 也留下来。这时下一个 daemon 拿不到 home 锁，以 1 退出，supervisor 按失败退避，`pico-agent daemon status` 显示的 stderr 末尾写着 `another daemon holds <home>; the last daemon.json there names pid <pid>`。用户停掉那个进程，再运行 `pico-agent daemon restart`。
+- **控制 socket** 只监听 `127.0.0.1` 的随机端口（[crates/supervisor/src/control.rs](../crates/supervisor/src/control.rs)）。端口、token 和 supervisor 的 pid 写在 `<home>/state/supervisor/control.json`，权限 0600。token 是 32 个随机字节，每次启动换一个；请求用 `Authorization: Bearer <token>` 带上它，比较的时间和内容无关，没带或带错得到 401；带 `Origin` 头的请求（浏览器发的）得到 403。它只提供 `GET /status` 和 `POST /restart`，别的路径得到 404。启动和停止 supervisor 本身是 launchd 的事，照 `brew services` 的做法由 `pico-agent daemon start|stop` 驱动（第 18 节），所以控制 socket 没有 `start` 和 `stop`。supervisor 按到达的顺序一个一个处理控制请求。它同时最多接 8 个连接，多出来的马上关掉；每个请求从接受连接起 2 秒内要到齐，否则得到 400，所以慢慢发字节的客户端占不住线程。
+- **就绪**：daemon 的 stdout 出现就绪行 `pico-daemon ready <url>`，这次启动就成功了。默认 90 秒内没有就绪行（[crates/supervisor/src/policy.rs](../crates/supervisor/src/policy.rs) 的 `Timing`），supervisor SIGKILL 它，算一次失败。daemon 要等每个 plugin 都 import 完、setup 完才打印就绪行（[apps/daemon/src/daemon.ts](../apps/daemon/src/daemon.ts)），而 host import 一个 plugin（[packages/host/src/plugin-dirs.ts](../packages/host/src/plugin-dirs.ts) 的 `importDeadline`）和 core setup 一个 plugin（[packages/core/src/load.ts](../packages/core/src/load.ts) 的 `setupTimeout`）各有 1 分钟的上限（第 14 节）。一次启动里只有一步卡住时，这一步的 1 分钟加上一次正常启动在 90 秒以内：那个 plugin 被关掉，daemon 照常就绪。90 秒也是 systemd 的 `DefaultTimeoutStartSec` 的默认值。一次启动里有两步卡住（一个或两个 plugin 的 import 或 setup）时仍会超时，supervisor 杀掉 daemon；第一步卡在 setup 时，status 的 stderr 尾部有 core 为这个 plugin 写的 `<plugin> is off` 行，用户由此知道该关掉哪个。修这个限制的是 P4 之后单独的一个 PR：就绪期限从 daemon 最后一行启动进度算起，像 systemd 的 `EXTEND_TIMEOUT_USEC` 延长启动超时那样；host 和 core 每做一步 plugin 打一行进度，status 就能写出卡住的是哪个 plugin。
+- **崩溃和退避**（[crates/supervisor/src/policy.rs](../crates/supervisor/src/policy.rs)，沿用旧版 supervisor 的策略）：supervisor 没要求的退出都算失败，退出码 0 也算；就绪前退出和就绪超时也算。连续失败时，下次启动前依次等 1、2、4 秒……最多 60 秒；daemon 连续跑满 60 秒后再失败，从 1 秒重新算。5 分钟内失败 3 次是崩溃循环，status 标出它，退避照常。计时都能用 `run` 的参数改短，测试就这样做。
+- **退出码 78 不重试**：daemon 以 78 退出（`BadConfig`、`PluginConflict`）时，supervisor 不再启动它，状态变成 `stopped`，带着原因，等 `restart`。
+- **重启**：重启请求先得到回复，回复里是这次要启动的 launch 的编号。supervisor 写完回复、关掉自己这一半连接，等客户端关掉连接，最多等 1 秒，然后才给 daemon 发 SIGTERM。像 `fetch` 这样的客户端读完回复就关连接，所以请求重启自己的 daemon 在 SIGTERM 之前已经拿到回复。1 秒内不关连接的客户端可能还没读到回复就收到 SIGTERM，这时按下面“重启”一节的规则，这次调用启动后得到 `interrupted`。这 1 秒属于 `stopping` 状态，supervisor 不停下来等它：status 照常马上回答，supervisor 收到 SIGTERM 或 SIGINT 时也不等这 1 秒，马上停 daemon。停止宽限从发出 SIGTERM 算起，到了 daemon 还没退出就 SIGKILL；daemon 退出后再启动新的。重启进行中又来一个重启，回复同一个编号，不多重启一次。daemon 处在 `backoff` 或 `stopped` 时，重启马上启动它。重启清零失败计数，supervisor 要求的退出不算失败。
+- **启动诊断**：daemon 不另开通道。supervisor 按段读 daemon 的 stdout 和 stderr：一段读到换行为止，最长 64 KB，更长的行和不换行的输出切成几段，所以一行再长也撑不大 supervisor 的内存。每一段写进 `daemon.log`（[crates/supervisor/src/daemon_log.rs](../crates/supervisor/src/daemon_log.rs)；daemon 跑着时也一样，再写一段会超过 10 MB 时先把它换成 `daemon.log.1`，只留一份，所以 `daemon.log` 不超过 10 MB）。一个 supervisor 的所有启动共用这一个写入者，所以上一次启动留下的子进程还拿着管道在写时，两次启动的输出也一起算进这 10 MB。supervisor 还留着当前这次启动 stderr 的最后 20 段（最多 4 KB）。一次启动失败（就绪前退出、超时、78、就绪后崩溃）时，原因和这段 stderr 成为 status 的 `lastFailure`。所以 daemon 起不来时，`pico-agent daemon status` 也显示出错的 `pico.toml` 行，或者拿着 home 锁的那个 daemon 的 pid。
+- **status** 是一个 camelCase 的 JSON：`state`（`starting`、`up`、`stopping`、`backoff` 或 `stopped`）、`launch`（当前或最后一次启动的编号）、daemon 的 `pid`、`url`、`uptimeMs`、`nextLaunchInMs`、`restarts`、`lastExit`、`crashesInWindow`、`crashLoop`、`lastFailure`（`launch`、`reason`、`stderr`）、`supervisorPid`、`home`、`daemonArgv`、`readyTimeoutMs` 和 `stopGraceMs`，从不带 token。cli 的 schema 是 [apps/cli/src/supervisor-status.ts](../apps/cli/src/supervisor-status.ts) 的 `SupervisorStatus`；P5 的 `apps/daemon` 用到它时，它和读控制 socket 的客户端一起搬进 `@pico/protocol`。
+- **实例锁**：supervisor 在 `<home>/state/supervisor/supervisor.lock` 上拿一把独占文件锁，一直拿到退出。拿不到时，stderr 写出 `did not start: another supervisor runs on <home>`（读得到 `control.json` 时带上它记的 pid），以 1 退出。过期的 `control.json`（端口没人监听，或者被别的程序占了）不挡新的 supervisor：锁是另一个文件，新的 supervisor 启动时覆盖 `control.json`。启动时建不出 supervisor 的目录、锁不了 `supervisor.lock`、打不开 `daemon.log` 或者写不了 `control.json` 时，stderr 写出 `did not start: cannot <动作> <文件>: <系统给的原因>`，以 1 退出。`daemon.log` 在写 `control.json` 之前打开，所以打不开它时不留下 `control.json`。
+- **客户端**：
+  - `pico-agent daemon restart|status` 直接连 supervisor 的控制 socket，不经过 daemon，所以 daemon 卡住或没起来时也能用（第 18 节）。
+  - `pico/daemon` plugin 随 P5 一起做：P4 里没有调用它的地方，而且定义在 `apps/daemon` 里需要一条还没定的 apps import 规则。它提供 `daemon_status`（query）、`daemon_restart`（command，不可重放）和 `daemon_stop`，全部 `expose: "never"`，模型看不到。`start` 不是 action，因为那时 daemon 不在。
 - **daemon 进程**：`bun --no-install apps/daemon/src/main.ts [--home <dir>]`，也就是 `bun run daemon`。`--no-install` 让 Bun 不替 plugin 安装缺的包。
   - **home**：`--home` 给的目录，没有就用环境变量 `PICO_HOME`，都没有时是 `~/.pico-next`。切换到新 pico 以前不用 `~/.pico`，那是旧版 pico 的。daemon 和 `pico-agent`（第 18 节）用同一条规则 `resolveHome`（[packages/protocol/src/home.ts](../packages/protocol/src/home.ts)），各自解析自己的参数。
   - **home 锁**：daemon 先在 `<home>/state/daemon.lock` 上拿一把独占锁（SQLite 的 `locking_mode = EXCLUSIVE` 加 `BEGIN EXCLUSIVE`），再建 host，一直拿到退出。锁是操作系统的文件锁，进程死了就自动放开，崩溃不留下要清理的东西。daemon 把锁的句柄放在一个 scope 里，由它的 finalizer 关闭，所以句柄一直有引用：没有引用的 SQLite 句柄会被垃圾回收关掉，锁也就跟着放开了。锁被别的 daemon 拿着时启动失败：退出码 1，stderr 写出“另一个 daemon 拿着这个 home”，读得到 `daemon.json` 时再写出它记的 pid。这个 pid 不一定是拿着锁的那个：被 `kill -9` 的 daemon 留下的 `daemon.json` 记着死掉的 pid，直到下一个 daemon 启动完重写它，所以 stderr 只说这是最后一份 `daemon.json` 记的 pid。启动失败时不打印就绪行，也不写 `daemon.json`。两个同时启动的 daemon 只有一个拿得到锁，所以不会有两个 daemon 打开同一个 `pico.db`。
@@ -973,7 +985,7 @@ flowchart TD
   - **token**：每次启动生成一个新的随机 token，32 个字节，来自密码学安全的随机源，写成 base64url。客户端每个连接都要带上它（第 16 节）。
   - **`daemon.json`**：开始监听以后，daemon 把 `{ pid, port, token, protocolVersion }` 写进 `<home>/state/daemon.json`，权限 0600。写法和 `pico.toml` 一样：在旁边独占创建一个临时文件，再改名过去，所以读的人不会读到写了一半的文件，这个路径上的符号链接也不会被写穿。正常关机时，listener 关掉以后删掉它，但只删还写着自己 token 的那份。崩溃留下的文件是过期的，下次启动会覆盖它。客户端连不上，或者 token 被拒绝，就当 daemon 没在跑，并说出原因（第 16 节“连接”）。`@pico/protocol` 导出这个文件的 schema、读它的函数和连接函数（第 16 节）。
   - **就绪行**：`daemon.json` 写好以后，daemon 在 stdout 打印一行 `pico-daemon ready ws://127.0.0.1:<port>/rpc`，不带 token。这和旧版 daemon 的就绪行相同，旧版 supervisor 按前缀 `pico-daemon ready` 匹配。日志都写到 stderr。
-  - **退出码**：SIGTERM 或 SIGINT 关机后是 0；关机时有 plugin 死掉（比如它的 finalizer 出了缺陷），退出码是 1，stderr 写出 `pico-daemon: <原因>`；只有中断的关机 stderr 没有这一行。`pico.toml` 解析不了（`BadConfig`）和 plugin 冲突（`PluginConflict`）是 78（sysexits 的 `EX_CONFIG`），这两种要用户改文件，supervisor 不重试；其他启动失败（比如 `DatabaseTooNew`、`HostPluginOff`、home 建不出来、home 锁被拿着、参数不对）是 1。启动失败时 stderr 写出原因，不打印就绪行，也不写 `daemon.json`。75 留给 supervisor 的重启请求。
+  - **退出码**：SIGTERM 或 SIGINT 关机后是 0；关机时有 plugin 死掉（比如它的 finalizer 出了缺陷），退出码是 1，stderr 写出 `pico-daemon: <原因>`；只有中断的关机 stderr 没有这一行。`pico.toml` 解析不了（`BadConfig`）和 plugin 冲突（`PluginConflict`）是 78（sysexits 的 `EX_CONFIG`），这两种要用户改文件，supervisor 不重试；其他启动失败（比如 `DatabaseTooNew`、`HostPluginOff`、home 建不出来、home 锁被拿着、参数不对）是 1。启动失败时 stderr 写出原因，不打印就绪行，也不写 `daemon.json`。
 
 ### 重启
 
@@ -983,13 +995,14 @@ flowchart TD
   - 后台进程随 daemon 结束。
   - 大约 2 秒不可用，客户端要重连。旧版只有一条启动记录：从启动到就绪 2039 毫秒（实测，一个样本）。
   - 正在进行的模型调用要重发。
-- **模型可以调用 `daemon_restart`**，不会陷入循环：
+- **模型只能经过 `pico/pico`（P5）重启 pico**：`pico/pico` 用 `Actions.call` 调用 `daemon_restart`，不会陷入循环：
   - supervisor 收下重启请求就回复，然后才发 SIGTERM。handler 收到回复就返回成功，意思是“重启已经开始”。这条结果在关机前写进 `pico.db`（第 13 节不可中断的那一段）。
   - 关机抢在 handler 返回之前停到这次调用时，这次调用没有结果。它不可重放，启动后得到 `interrupted`，不会再重启一次。
   - 两种情况下，run 都在新的 daemon 里接着跑。
 - **没有“等安全时再重启”。** 重启马上执行。UI 在确认框里列出会受影响的 session 和 job。以后需要时再加选项。
-- **重启前先查语法。** `pico daemon restart` 和 `daemon_restart` 先解析 `pico.toml`，语法有错就拒绝重启：cli 打印出错的行，`daemon_restart` 以 `failed` 结束，消息里带着出错的行。检查之后文件又被改坏，启动时照样会发现（见下面 config 的最后一条）。
-- **`pico daemon restart` 等新 daemon 就绪**，再打印启动时被关掉的 plugin 和原因。等待有上限。新 daemon 启动失败时，打印 `pico daemon status` 里的错误。
+- **重启前先查语法。** `pico-agent daemon restart` 和 `daemon_restart` 先解析 `pico.toml`，语法有错就拒绝重启：cli 打印出错的行，`daemon_restart` 以 `failed` 结束，消息里带着出错的行。检查之后文件又被改坏，启动时照样会发现（见下面 config 的最后一条）。`pico-agent daemon start` 不先查：它前面没有在跑的 daemon 要保护，`systemctl start` 和 `brew services start` 也不查。`pico.toml` 有错时，新 daemon 以 78 退出，`start` 以 1 结束并打印 status 的内容，登录项留着，supervisor 停在 `stopped` 等 `restart`；改好以后运行 `pico-agent daemon restart` 就起来。
+- **`pico-agent daemon restart` 等新 daemon 就绪**，再打印启动时被关掉的 plugin 和原因。等待的上限是停止宽限加就绪超时再加 5 秒。新 daemon 启动失败时，打印 `pico-agent daemon status` 会显示的内容。
+- **没有 supervisor 可重启时，`restart` 就是 `start`**：在 macOS 上，没有 supervisor 回答、这个 home 的登录项也没加载时，`pico-agent daemon restart` 做 `pico-agent daemon start` 做的事。这照 `brew services restart` 的做法，它需要时先停，再启动，并登记成登录时启动；systemd 的 `restart` 也会启动没在跑的服务。有 supervisor 回答时总是经过控制 socket 重启，登录项在不在都一样，所以开发和测试里手动启动的 supervisor 照样能重启。登录项加载了却没有 supervisor 回答（supervisor 卡住或崩溃）时，`restart` 不碰它，以 69 结束。
 
 ### config
 
@@ -1023,6 +1036,12 @@ flowchart TD
       - pico.db
       - daemon.lock: home 锁
       - daemon.json: 正在跑的 daemon 的 pid、端口和 token
+      - supervisor: supervisor 的文件，权限 0700
+        - supervisor.lock: supervisor 的实例锁
+        - control.json: 控制 socket 的端口、token 和 supervisor 的 pid，权限 0600
+        - boots.log: 每次启动、就绪、失败和重启一行 JSON
+        - daemon.log: daemon 的 stdout 和 stderr，再写一段（最长 64 KB）会超过 10 MB 时先换成 daemon.log.1
+        - launchd.log: 登录项启动的 supervisor 自己的输出
     - data
       - <name>: 一个 plugin 的数据目录，也就是它的 `PluginData.dir`
   ```
@@ -1061,10 +1080,10 @@ flowchart TD
 - **`plugins_hooks`** 列出每个 core hook 的 handler 实际的执行顺序，就是 core 启动时按第 10 节的排序算好的顺序（core 的 `HookOrders`）。`context.init` 和 `context.entry` 是同一个顺序；`action.call` 的每个 handler 带着它的规则。
 - **写完不自动重启。** 设置页可以攒几项改动，再点一次“重启并生效”。host 记下启动时读到的 config，文件和它不同时，`config_get` 和 `plugins_list` 的 `restartPending` 为真，设置页提示“重启后生效”。
 - **手改 `pico.toml`** 后，重启才生效。不监听文件。
-- **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico daemon status` 和 UI 里。
-- **某个 plugin 的 setup 失败，或者超过 1 分钟**：core 只关掉这个 plugin，依赖它的 plugin 跟着关。`requires` 里的 plugin 没有加载时，也这样关掉这个 plugin 和依赖它的 plugin。原因同样显示在 `pico daemon status` 和 UI 里。
+- **启动时某个 plugin 的设置不合 schema**：只关掉这个 plugin，依赖它的 plugin 按第 14 节跟着关。原因显示在 `pico-agent daemon restart` 的输出、`pico-agent plugins status` 和 UI 里。
+- **某个 plugin 的 setup 失败，或者超过 1 分钟**：core 只关掉这个 plugin，依赖它的 plugin 跟着关。`requires` 里的 plugin 没有加载时，也这样关掉这个 plugin 和依赖它的 plugin。原因同样显示在这些地方。
 - **整组 plugin 有冲突时启动失败**，报出涉及的每个 plugin：同一个 id 出现在两处（内置 plugin 和 `<home>/user/plugins/` 各一个，内置的报成“the daemon's builtins”；目录名不等于 `<name>` 的目录不算，见第 20 节）；两个 host 交给 core 的 plugin（没被 host 关掉的，见第 14 节）`<name>` 相同（第 20 节）。这一步在 core 算 `Requires` 之前，所以 core 之后会关掉的 plugin 也算在内。要留下哪一个，就在另一个的表里写 `enabled = false`。
-- **整个 `pico.toml` 解析不了**：daemon 以 config 错误码 78 退出，supervisor 不重试，`pico daemon status` 显示出错的行和列。
+- **整个 `pico.toml` 解析不了**：daemon 以 config 错误码 78 退出，supervisor 不重试，`pico-agent daemon status` 显示出错的行和列。
 
 ## 16. RPC
 
@@ -1200,7 +1219,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
 - **没有状态**：两次调用之间什么都不留，不重连，不重试。daemon 在两次调用之间重启，cli 什么都不用做。请求进行中连接断开，这次调用就以 69 结束，消息在括号里写出关闭码或者错误的种类，不写 daemon 给的关闭原因（理由同第 16 节“为什么连不上”）；`call` 的消息说结果未知，可能生效了，也可能没有。
 - **运行**：`bun run cli <命令>`，也就是 `bun --no-install apps/cli/src/main.ts`。`apps/cli/package.json` 的 `bin` 把它登记为 `pico-agent`。还不编译成二进制，也不装进 PATH。
-- **依赖**：只 import `@pico/protocol`、`@pico/host/api`、effect 和 `@effect/platform-bun`，另有一个模块用 `bun:ffi` 查 stdout 的读端（见“及时退出”）。`@pico/host/api` 只放 schema 和 api 值（第 15 节），cli 用它解码 `plugins_*` 的回答，再按每个 tag 写出文字（[apps/cli/src/plugins-text.ts](../apps/cli/src/plugins-text.ts)），所以 host 加一个新 tag 时 cli 的类型检查不过。只有 `plugins` 命令用到它，也只在这时动态载入它：`Plugin.api` 载入时为每个 action 算 input 的 JSON Schema，大约 6 毫秒（实测），`call`、`subscribe` 和 `daemon info` 不用付。cli 从不载入 core：[apps/cli/src/module-graph.test.ts](../apps/cli/src/module-graph.test.ts) 用 Bun 的打包器从 `main.ts` 沿运行时的 import 走一遍，走到 `packages/core` 下的任何模块就失败。命令行用 `effect/cli` 解析（[apps/cli/src/pico-agent.ts](../apps/cli/src/pico-agent.ts)），只留它的 `--help`，去掉 `--version`、`--wizard`、`--completions` 和 `--log-level`。
+- **依赖**：只 import `@pico/protocol`、`@pico/host/api`、effect 和 `@effect/platform-bun`，另有一个模块用 `bun:ffi` 查 stdout 的读端（见“及时退出”）。`@pico/host/api` 只放 schema 和 api 值（第 15 节），cli 用它解码 `plugins_*` 的回答，再按每个 tag 写出文字（[apps/cli/src/plugins-text.ts](../apps/cli/src/plugins-text.ts)），所以 host 加一个新 tag 时 cli 的类型检查不过。只有 `plugins` 命令和打印关掉的 plugin 的 `daemon start|restart` 用到它，也只在这时动态载入它：`Plugin.api` 载入时为每个 action 算 input 的 JSON Schema，大约 6 毫秒（实测），`call`、`subscribe` 和 `daemon info` 不用付。cli 从不载入 core：[apps/cli/src/module-graph.test.ts](../apps/cli/src/module-graph.test.ts) 用 Bun 的打包器从 `main.ts` 沿运行时的 import 走一遍，走到 `packages/core` 下的任何模块就失败。`daemon start|stop|status`，以及没有 supervisor 回答时的 `daemon restart`，用 `effect/process` 运行 `launchctl`。命令行用 `effect/cli` 解析（[apps/cli/src/pico-agent.ts](../apps/cli/src/pico-agent.ts)），只留它的 `--help`，去掉 `--version`、`--wizard`、`--completions` 和 `--log-level`。
 - **home**：`--home <dir>`，没有就用 `PICO_HOME`，都没有时是 `~/.pico-next`，和 daemon 的规则相同（第 15 节）。
 - **命令**：
 
@@ -1211,6 +1230,10 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
   pico-agent plugins enable <plugin> [--json]
   pico-agent plugins disable <plugin> [--json]
   pico-agent daemon info [--json]
+  pico-agent daemon start
+  pico-agent daemon stop
+  pico-agent daemon restart
+  pico-agent daemon status
   ```
 
   - `call` 发 `Call`，`subscribe` 发 `Subscribe`（第 16 节）。input 是一个 JSON 参数，不给就是 `{}`。`--timeout` 是 payload 的 `timeout`，优先于 action 自己的超时；不给就用 action 自己的。
@@ -1218,19 +1241,24 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
   - **一个请求最多 16 MiB**：daemon 的 websocket 用 Bun 默认的 `maxPayloadLength`，16 MiB（16,777,216 字节），daemon 没改它。`Call` 的请求要装下写成紧凑 JSON 的 input 和大约 200 字节的其他字段，所以 input 超过大约 16 MiB 时，daemon 收到这条消息就断开连接（关闭码 1009，`Received too big message`），cli 以 69 结束，消息是 `lost the connection to the daemon (closed with code 1009); the call may or may not have taken effect`。这时 daemon 没有解码这个请求，调用其实没有生效（实测，20 MB 的 input）。
   - `plugins` 调用 `plugins_list`、`plugins_enable { plugin }` 和 `plugins_disable { plugin }`（第 15 节）。
   - `daemon info` 读 `daemon.json` 并跑 `Initialize`。连不上时和别的命令一样，以 69 结束并说出原因。
+  - `daemon restart` 和 `daemon status` 读 `<home>/state/supervisor/control.json`，带着 token 向 supervisor 的控制 socket 发 `POST /restart` 或 `GET /status`（[apps/cli/src/supervisor-client.ts](../apps/cli/src/supervisor-client.ts)）。端口被拒绝、回答的不是 supervisor、token 被拒绝、或者 3 秒内没有回答，都算没有 supervisor 回答，cli 不会卡住。这些请求不走 `HTTP_PROXY` 和 `ALL_PROXY` 指的代理，也不跟随重定向，和 `@pico/protocol` 连 daemon 时一样，所以 token 只发给 `127.0.0.1` 上 `control.json` 写的那个端口。
+  - `daemon restart`（[apps/cli/src/restart-command.ts](../apps/cli/src/restart-command.ts)）先用 effect 的 TOML 解析器读 `<home>/user/pico.toml`，没有这个文件也行；解析不了就拒绝，什么都不发（第 15 节“重启”）。然后请求重启，每 100 毫秒问一次 status，直到编号不小于回复里那个的一次启动就绪、失败或停下，上限是停止宽限加就绪超时再加 5 秒。后来的重启取代这一次时，等的是那一次，所以两个 cli 都会结束。就绪后它在新 daemon 上调用 `plugins_list`，最多等 5 秒，打印被关掉的 plugin。没有 supervisor 回答时，在 macOS 上它用 `launchctl print` 看登录项：没加载就做 `start` 做的事（第 15 节“重启”），加载了就以 69 结束；别的系统上也以 69 结束。supervisor 回答 503 说它正在停时，也以 69 结束，不看登录项。
+  - `daemon start` 和 `daemon stop`（[apps/cli/src/start-command.ts](../apps/cli/src/start-command.ts)、[apps/cli/src/stop-command.ts](../apps/cli/src/stop-command.ts)）照 `brew services` 的做法驱动 launchd，只在 macOS 上能用。`start` 建好 `<home>/state/supervisor/`，内容不同时才写 plist（在同一目录里建一个这次运行独有的临时文件，写完改名，所以同时运行的两个 `start` 不会写坏对方的），然后看 `launchctl print gui/<uid>/<标签>`：没加载就 `launchctl bootstrap gui/<uid> <plist>`，加载了但没在跑就 `launchctl kickstart gui/<uid>/<标签>`，在跑就什么都不做。`bootstrap` 被 launchd 拒绝时，`start` 再看一次 `launchctl print`：同时运行的另一个 `start` 刚在这之间加载了它时，照已加载的往下走，但不提示 plist 改过，因为那个 `start` 加载的就是两者都写的这份 plist；否则报告这次拒绝；最后像 `restart` 一样等 daemon 就绪并打印。它从不运行 `launchctl enable`，因为那会在 launchd 的库里留下这个标签的永久记录。`stop` 运行 `launchctl bootout gui/<uid>/<标签>`；`bootout` 一发出就返回，所以 `stop` 等 supervisor 进程退出（最多 30 秒，比 `ExitTimeOut` 长），再删掉 plist。每次 `launchctl` 最多等 10 秒（[apps/cli/src/launchctl.ts](../apps/cli/src/launchctl.ts)），到时杀掉它，命令以 69 结束；`status` 这时把登录项写成 `unknown`，照常问 supervisor。
   - cli 是客户端，`expose: "never"` 的 action 也能调用（第 11 节）。模型在 bash 里跑 `pico-agent` 也一样，cli 不是安全边界。
 
 - **用法错误先查**：未知的命令或选项、缺参数、不是 JSON 的 input、不是 `SessionId` 的 `--session`、不是正整数的 `--timeout`，都在连接之前报错。input 写成 `-` 时，stdin 是空的或者只有空白（包括 `< /dev/null` 和关掉的 stdin）、不是 UTF-8（不替换坏字节）、不是 JSON，也在连接之前以 2 结束，消息说的是 stdin：`stdin is empty; - reads the input as JSON from stdin`、`stdin is not UTF-8`、`stdin is not JSON: <原因>`，读 stdin 时操作系统报错（比如 stdin 是一个目录）是 `cannot read stdin: <错误>`；读 stdin 时别的缺陷照样是缺陷，以 70 结束。`-` 和 JSON 参数一起给，或者给不收 input 的命令（比如 `plugins status -`），是多出来的参数，同样以 2 结束。`--session` 和 `--timeout` 用 `Call` 的 payload schema 检查（[apps/cli/src/call-command.ts](../apps/cli/src/call-command.ts)），因为 daemon 把解码不了的 payload 变成缺陷（第 16 节），带不回好懂的消息。
-- **输出**：stdout 只放结果，错误、警告和日志都写 stderr。
+- **输出**：stdout 只放结果，错误、警告和日志都写 stderr。`daemon` 的命令和 supervisor 写的文字照 `brew services`、`launchctl`、`systemctl` 和 `pm2` 在同样情形下共同的写法来写。
   - `call`：成功时把 output 写成 2 空格缩进的 JSON 加换行，不管 stdout 是不是终端，所以模型、脚本和人拿到的是同样的字节。失败时 stderr 写 `<code>: <message>`，code 是 `Outcome` 里的小写写法。
   - `subscribe`：每一项写成一行紧凑的 JSON，到一项写一项。流以 `ActionFailed` 结束时，stderr 写 `<code>: <message>`，code 是 reason 的小写（`Invalid` 写成 `invalid`）。daemon 让流以中断结束时（第 16 节），stderr 写 `interrupted: the daemon interrupted the stream`，和 `call` 得到 `interrupted` 一样。
   - `plugins`：默认给人看：每个 plugin 一行，带 id、开没开和来源，关着的下一行写原因；然后是启动警告，最后一行说要不要重启。启动警告是 `plugins_list` 回答的一部分，和 `--json` 一样写在 stdout，不算 cli 自己的警告。`--json` 把 action 的 output 写成 2 空格缩进的 JSON。`plugins enable|disable` 得到 `Conflict`（daemon 写 `pico.toml` 时文件被别人改了，什么都没写）时，stderr 写 `conflict: <message>`，退出码 1；`--json` 照样把 output 写到 stdout。
+  - `daemon status`：一行一项：home、登录项（没加载；加载了、launchd 跑着哪个 pid；或者加载了但没在跑，都带着标签）、supervisor 的 pid、daemon 的状态（启动中带 pid；就绪带 pid、url 和运行了多久；`stopping` 带 pid；退避带下次启动还要等多久；因 config 出错停下）、启动次数和最近的失败次数（崩溃循环时注明），daemon 不在就绪状态时再给最后一次失败的原因和它的 stderr。没有 supervisor 回答时，stdout 只有前两行，stderr 写出原因和下一步：登录项没加载或没在跑时是 `start it with pico-agent daemon start`；launchd 跑着它的 supervisor 却没有回答时，写出那个 pid，让用户先 `stop` 再 `start` 换掉它；macOS 以外、`launchctl` 没有回答时，以及 supervisor 回答 503 说它正在停时，不给下一步。`restart` 没有 supervisor 回答、登录项又加载着时，写同样的话。
+  - `daemon restart` 和 `daemon start`：成功时打印 `the daemon is up: pid <pid>, <url>`，然后是 `every plugin is on`，或者 `off at boot:` 加每个关掉的 plugin 一行原因。`start` 在这之前先写一行它对登录项做了什么；plist 变了而 job 已经加载（在跑或者 `kickstart` 刚启动它）时，提示先 `stop` 再 `start`，因为 launchd 用的还是加载时读的那一份。supervisor 回答 503 说它正在停时，`start` 什么都不改，以 69 结束，写出这句，不给下一步。`restart` 代替 `start` 时，先写一行 `no login item is loaded for <home>, starting it`。每一行在那一步做完时就写出来，像 `pm2` 先写 `starting...` 再写结果，所以后面失败时 stdout 上也看得到登录项已经加载了。失败时 stderr 写出原因，新 daemon 没起来时还带上 status 的内容。`pico.toml` 解析不了时，出错的那一行下面用 `^` 指出列：effect 的 TOML 解析器按 UTF-16 单位数列，cli 照那一行自己的前缀垫空白，tab 还是 tab，宽字符（比如中日韩文字、emoji）垫两格。`stop` 写一行它停掉了什么，或者 `nothing to stop: no login item is loaded for <home>`。
   - `daemon info`：文字给 home、pid、url 和协议版本，从不给 token。`--json` 打印 `{ home, pid, url, protocolVersion, token }`。WSL 上的桌面每次连接前跑 `wsl.exe -d <distro> -- pico-agent daemon info --json`，拿 url 和 token。只有这一处打印 token。cli 自己组成的消息从不含 token；对方作为回答送来的文字（action 失败的消息、缺陷）照原样打印，所以只有已经收到 token 的进程能把 token 放进去：这个 home 自己的 daemon 不把 token 写进消息，端口上的别的进程收到的只是死掉的 daemon 留下的旧 token。
 - **退出码**按谁失败来分，不按失败的种类（[apps/cli/src/exit-code.ts](../apps/cli/src/exit-code.ts)），`pico-agent --help` 也列出它们：
-  - 0：`call` 成功，`subscribe` 的流结束，`daemon info` 打印完，或者 `plugins` 打印完且没有遇到 `Conflict`。
-  - 1：daemon 回答了“不行”：`call` 得到 `Failure`（`failed`、`invalid`、`denied`、`timeout`、`interrupted`），流以 `ActionFailed` 或者 daemon 那边的中断结束，或者 `plugins enable|disable` 得到 `Conflict`。和 `git push` 被拒绝时一样，没写成就不算成功。
+  - 0：`call` 成功，`subscribe` 的流结束，`daemon info` 打印完，`plugins` 打印完且没有遇到 `Conflict`，`daemon status` 拿到了 supervisor 的回答，或者 `daemon start|stop|restart` 做完了。
+  - 1：daemon 回答了“不行”：`call` 得到 `Failure`（`failed`、`invalid`、`denied`、`timeout`、`interrupted`），流以 `ActionFailed` 或者 daemon 那边的中断结束，或者 `plugins enable|disable` 得到 `Conflict`。和 `git push` 被拒绝时一样，没写成就不算成功。`daemon` 的命令被拒绝也是 1：`pico.toml` 解析不了，新 daemon 失败或者没在上限内就绪，`launchctl` 拒绝，`pico-supervisor` 还没编出来，或者这个 home 上已经有一个不是 launchd 启动的 supervisor（消息写出它的 pid）。`restart` 代替 `start` 时按 `start` 的退出码。
   - 2：用法错误，什么都没发出去。
-  - 69（sysexits 的 `EX_UNAVAILABLE`）：没有 daemon 回答：没有 `daemon.json`、端口上没有进程、端口上的进程拒绝了 token、10 秒没有回答、协议版本不同（消息写出两边的版本号），或者请求进行中连接断开。连不上时 stderr 写 `pico-agent: ` 加上 `NotRunning` 的消息，每种原因一句（第 16 节“为什么连不上”）。
+  - 69（sysexits 的 `EX_UNAVAILABLE`）：没有 daemon 回答：没有 `daemon.json`、端口上没有进程、端口上的进程拒绝了 token、10 秒没有回答、协议版本不同（消息写出两边的版本号），或者请求进行中连接断开。连不上时 stderr 写 `pico-agent: ` 加上 `NotRunning` 的消息，每种原因一句（第 16 节“为什么连不上”），cli 再按原因加上下一步（[apps/cli/src/daemon-connection.ts](../apps/cli/src/daemon-connection.ts)）：没有 `daemon.json`、端口上没有进程、token 被拒绝时是 `; start it with pico-agent daemon start`，没有回答时是 `; restart it with pico-agent daemon restart`，别的原因不加。`NotRunning` 的消息本身不带下一步。`daemon restart|status` 没有 supervisor 回答，就绪的 daemon 5 秒内没有回答 `plugins_list`，`launchctl` 10 秒内没有结束，`daemon start|stop` 在 macOS 以外的系统上，也是 69。
   - 70（`EX_SOFTWARE`）：daemon 的回答里或者 cli 自己出了缺陷，或者写 stdout 出了管道关闭以外的错（比如磁盘满），stderr 写出这个错误。这样 1 只表示“daemon 回答了不行”。
   - 130：这个 `pico-agent` 收到 Ctrl-C 或 SIGTERM。
   - 141：stdout 关了（写的时候得到 `EPIPE`，或者 `subscribe` 用 `poll(2)` 查到读端走了），比如 `| head -1`。stderr 什么都不写。
@@ -1272,6 +1300,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 ## 20. 命名
 
 - **命令行**：程序叫 `pico-agent`。`pico` 只作为给人用的别名，因为 macOS 自带的 `/usr/bin/pico` 是一个编辑器；agent 的 shell 里不跑 `pico`。
+- **supervisor**：程序叫 `pico-supervisor`，`bun run build:supervisor` 把它编进 `target/release/`。macOS 登录项的标签是 `dev.pico.agent.supervisor.<home 真实路径的 sha256 的前 12 个十六进制字符>`，和旧版 pico 的 `dev.pico.supervisor.*` 分开，所以两个 pico 的登录项不会互相覆盖。
 - **plugin id**：`<scope>/<name>`，全小写 kebab。内置 plugin 用 `pico/`。`<name>` 是目录名，包名是 `@pico/plugin-<name>`。数据目录和 action 名字都只用 `<name>`，所以 `<name>` 在所有启用的 plugin 里必须唯一：两个 host 交给 core 的 plugin `<name>` 相同时，host 启动失败，报出这两个 plugin 和它们的来源（第 15 节）。
 - **action**：`<name>_<verb>`，两部分都是 kebab，比如 `job_list`、`automation_log-entries`。模型 provider 不允许名字里有点。`read`、`write`、`edit`、`bash` 保留原名，不做特殊检查。
   - 推最新值的 stream query 叫 `<name>_watch`，比如 `plugins_watch` 推 `plugins_list` 的值。feed 用名词命名，暂时没有约定。
@@ -1311,6 +1340,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 - lint：测试只 import 被测模块的公开入口、同一个包 `test/` 下的辅助文件和 `plugin-api/testing`，辅助文件也只 import 这些；禁止 `vi.mock`、`vi.spyOn`、`toHaveBeenCalled*`；小测试里禁止真实的 sleep 和 timeout。
 - 本地 `bun run test` 默认只跑改动过的部分，并限制 worker 数。
 - `bun run mutate` 跑各包的 mutant 清单。删、并、改写测试的 PR 附上改动前后的输出；只挪测试的 PR 附上 `bun run split-proof`。
+- Rust 的测试用 `cargo test --workspace --locked` 跑，另外检查 `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings`，只在改了 `crates/**`、`Cargo.toml` 或 `Cargo.lock` 时由 shipyard 跑。`test:all` 跑每个测试文件，cli 的中型测试要用 release 版的 `pico-supervisor`，所以 shipyard 的 setup 每个 PR 都跑一次 `bun run build:supervisor`（冷编译约 3 秒，编好时不到 0.1 秒）；测试自己不跑 cargo，因为 cargo 每次编译都重新复制这个文件，会把它从另一个正在运行它的测试底下换掉。`crates/supervisor/tests/` 用假 daemon（`examples/fake_daemon.rs`）驱动真的 supervisor 程序。`bun run mutate` 只管 TypeScript，所以改 Rust 行为的 PR 在描述里给每个行为一个手写的 mutant，并给出它让测试失败、去掉后测试通过的输出。
 - 新增或改动一个行为的 PR，在所在包的 mutant 清单里给它加一条 mutant，由守着这个行为的测试抓到。shipyard 每个 PR 跑 `bun run mutate --changed <base>`：改了运行代码的源码文件，必须有一条新增或改过的 mutant 指向它；新增和改过的 mutant 都要被抓到。
 - 测试套件：`pluginTest(plugin, script)`，配一个按脚本应答的假模型和内存数据库，再写几个好的范例。
 - reviewer 检查“这个测试覆盖了哪条还没被覆盖的行为”。
@@ -1340,7 +1370,6 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 - Effect 的 `EventLog` 模块和这套设计有没有关系。
 - 离线待发队列的幂等键怎么传到 command 的拥有者，由谁去重、保留多久。候选做法是放进 `CallOptions`。
 - `pico update` 的暂存和坏版本回滚（旧版 supervisor 的 `stage`），移植 `pico update` 时再定。
-- supervisor 自己没在跑或者崩溃时：cli 怎么启动它，留下的 daemon 和控制 socket 怎么处理。移植 supervisor 时再定。
-- daemon 怎么把启动诊断（config 出错的行、被关掉的 plugin 和原因）交给 supervisor，让 `pico daemon status` 在 daemon 起不来时也能显示。
+- Linux 和 Windows 的登录项（systemd 的 user unit、计划任务）。那两个平台的 daemon 能跑起来时再定。
 - 各 plugin 的库里存哪些数据，有的数据也许可以不存。移植各 plugin 时再定。
 - `models_complete` 在 pico/models 里，只能用 pico/models 自己登记的 provider。所以用第三方 provider 的 session 能跑，但 compaction 和标题生成会失败。以后的做法有两种：在 handler 的服务里加 `Providers.find`（一条绕过 `action.call` 的第二条路），或者由 pico/models 独占一个 provider 名字，各家后端放在它里面。第一个第三方 provider plugin 出现时再定。

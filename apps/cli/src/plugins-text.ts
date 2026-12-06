@@ -77,3 +77,12 @@ export const pluginsText = (list: PluginsView): string => {
     `restart pending: ${list.restartPending ? "yes, pico.toml changed since the daemon started" : "no"}`,
   ].join("\n");
 };
+
+export const offPluginsLines = (list: PluginsView): ReadonlyArray<string> => {
+  const off = list.plugins.flatMap((row) =>
+    row.status._tag === "On"
+      ? []
+      : [`  ${row.id ?? sourceText(row)}: ${reasonText(row.status.reason)}`],
+  );
+  return off.length === 0 ? ["every plugin is on"] : ["off at boot:", ...off];
+};

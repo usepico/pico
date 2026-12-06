@@ -12,7 +12,7 @@ import { type PluginName, writePlugins } from "./plugins.ts";
 const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
 
 export const cliMain = `${import.meta.dirname}/../src/main.ts`;
-const daemonMain = `${import.meta.dirname}/../../daemon/src/main.ts`;
+export const daemonMain = `${import.meta.dirname}/../../daemon/src/main.ts`;
 
 const collected = (stream: ReadableStream<Uint8Array>) => {
   let text = "";

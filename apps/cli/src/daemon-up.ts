@@ -5,7 +5,12 @@ import { CommandFailed, Unavailable } from "./exit-code.ts";
 import { hostApi } from "./host-api.ts";
 import { offPluginsLines } from "./plugins-text.ts";
 import { type Job, runningPid } from "./launchctl.ts";
-import { type NoSupervisor, supervisorStatus, unavailable } from "./supervisor-client.ts";
+import {
+  type NoSupervisor,
+  supervisorAnswer,
+  type SupervisorToken,
+  unavailable,
+} from "./supervisor-client.ts";
 import { durationText, statusLines, type SupervisorStatus } from "./supervisor-status.ts";
 
 const poll = "100 millis";
@@ -36,16 +41,16 @@ export const withNextStep = (unanswered: NoSupervisor, job: Job | undefined) => 
 
 export const launchUp = (
   home: string,
-  awaited: { readonly supervisorPid: number; readonly launch: number },
+  restarted?: { readonly token: SupervisorToken; readonly launch: number },
 ) =>
   Effect.gen(function* () {
-    let { supervisorPid, launch } = awaited;
+    let awaited = restarted;
     while (true) {
-      const status = yield* supervisorStatus(home).pipe(Effect.mapError(unavailable));
-      if (status.supervisorPid !== supervisorPid) ({ supervisorPid, launch } = status);
-      if (status.state === "up" && status.launch >= launch) return status;
-      if (failedLaunch(status, launch))
-        return yield* notUp(`the daemon of launch ${launch} did not start:`, status);
+      const { token, status } = yield* supervisorAnswer(home).pipe(Effect.mapError(unavailable));
+      if (awaited?.token !== token) awaited = { token, launch: status.launch };
+      if (status.state === "up" && status.launch >= awaited.launch) return status;
+      if (failedLaunch(status, awaited.launch))
+        return yield* notUp(`the daemon of launch ${awaited.launch} did not start:`, status);
       yield* Effect.sleep(poll);
     }
   });

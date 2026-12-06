@@ -140,7 +140,7 @@ describe("pico-agent daemon restart", () => {
   );
 
   it.live(
-    "follows a supervisor that replaced the one that took the restart to its own launch",
+    "follows a supervisor that replaced the one that took the restart under the same pid to its own launch",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith([]);
@@ -148,7 +148,7 @@ describe("pico-agent daemon restart", () => {
         const daemon = yield* daemonOn(home);
         const url = /^pico-daemon ready (\S+)$/mu.exec(daemon.stdout())?.[1];
         const replacement = {
-          supervisorPid: 5353,
+          supervisorPid: 4242,
           home: home.home,
           daemonArgv: [],
           state: "up",
@@ -164,25 +164,26 @@ describe("pico-agent daemon restart", () => {
           readyTimeoutMs: 90_000,
           stopGraceMs: 10_000,
         };
+        const controlFile = (token: string) =>
+          Bun.write(
+            `${home.home}/state/supervisor/control.json`,
+            `{"port":${supervisor.port},"token":"${token}","pid":4242}`,
+          );
         const supervisor = yield* Effect.acquireRelease(
           Effect.sync(() =>
             Bun.serve({
               hostname: "127.0.0.1",
               port: 0,
-              fetch: (request) =>
-                request.method === "POST"
-                  ? Response.json({ launch: 2 }, { status: 202 })
-                  : Response.json(replacement),
+              fetch: async (request) => {
+                if (request.method === "GET") return Response.json(replacement);
+                await controlFile("replacement");
+                return Response.json({ launch: 2 }, { status: 202 });
+              },
             }),
           ),
           (server) => Effect.promise(() => server.stop(true)),
         );
-        yield* Effect.promise(() =>
-          Bun.write(
-            `${home.home}/state/supervisor/control.json`,
-            `{"port":${supervisor.port},"token":"t","pid":4242}`,
-          ),
-        );
+        yield* Effect.promise(() => controlFile("taken"));
         const restart = yield* runIn(home, env).agent("restart");
         expect(yield* Effect.timeoutOption(restart.exited, "10 seconds")).toStrictEqual(
           Option.some(0),

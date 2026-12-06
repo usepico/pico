@@ -88,14 +88,12 @@ export const started = (dir: string, agent: LaunchAgent, job: Job) =>
     const logOffset = yield* launchdLogSize(dir);
     const { job: loadedJob, lines } = yield* loaded(agent, job, yield* writePlist(agent));
     yield* print(lines.join("\n"));
-    const supervisor =
-      first.answer._tag === "Success"
-        ? first.answer.success
-        : yield* loginItemSupervisor(dir, agent, loadedJob, logOffset, {
-            deadline: first.deadline,
-            why: first.answer.failure.why,
-          });
-    yield* print(yield* upText(yield* launchUp(dir, supervisor)));
+    if (first.answer._tag === "Failure")
+      yield* loginItemSupervisor(dir, agent, loadedJob, logOffset, {
+        deadline: first.deadline,
+        why: first.answer.failure.why,
+      });
+    yield* print(yield* upText(yield* launchUp(dir)));
   });
 
 export const startCommand = Command.make(

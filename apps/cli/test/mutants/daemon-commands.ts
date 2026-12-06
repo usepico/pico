@@ -22,7 +22,8 @@ const millis = "prints a wait under a second in milliseconds";
 const bootStep = "shows the boot step the daemon is at while it starts";
 const longBoot = "waits as long as the new daemon keeps reporting boot steps";
 const ctrlC = "ends its wait for the new daemon on Ctrl-C with exit 130";
-const replaced = "follows a supervisor that replaced the one that took the restart";
+const replaced =
+  "follows a supervisor that replaced the one that took the restart under the same pid";
 export default [
   {
     id: "a refused daemon command exits 70",
@@ -76,15 +77,15 @@ export default [
   {
     id: "restart prints the daemon before it is up",
     file: "apps/cli/src/daemon-up.ts",
-    find: '      if (status.state === "up" && status.launch >= launch) return status;\n',
+    find: '      if (status.state === "up" && status.launch >= awaited.launch) return status;\n',
     replace: "      return status as never;\n",
     catcher: { test: restarts, title: offAtBoot },
   },
   {
-    id: "restart waits out its bound for a launch that failed",
+    id: "restart keeps waiting on a launch that failed",
     file: "apps/cli/src/daemon-up.ts",
-    find: "      if (failedLaunch(status, launch))\n",
-    replace: "      if (failedLaunch(status, launch) && false)\n",
+    find: "      if (failedLaunch(status, awaited.launch))\n",
+    replace: "      if (failedLaunch(status, awaited.launch) && false)\n",
     catcher: { test: restarts, title: notStarted },
   },
   {
@@ -353,30 +354,38 @@ export default [
   {
     id: "the wait for the new daemon ignores a replacement supervisor",
     file: "apps/cli/src/daemon-up.ts",
-    find: "      if (status.supervisorPid !== supervisorPid) ({ supervisorPid, launch } = status);\n",
-    replace: "",
+    find: "      if (awaited?.token !== token) awaited = { token, launch: status.launch };\n",
+    replace: "      awaited ??= { token, launch: status.launch };\n",
+    catcher: { test: restarts, title: replaced },
+  },
+  {
+    id: "the wait tells supervisors apart by their pid",
+    file: "apps/cli/src/supervisor-client.ts",
+    find: "    return { token, body };\n",
+    replace:
+      "    return { token: String((yield* controlFile(home)).pid) as SupervisorToken, body };\n",
     catcher: { test: restarts, title: replaced },
   },
   {
     id: "restart forgets which supervisor took it",
     file: "apps/cli/src/supervisor-client.ts",
-    find: "    return { supervisorPid: pid, body };\n",
-    replace: "    return { supervisorPid: -1, body };\n",
+    find: "({ launch }) => ({ token, launch })",
+    replace: '({ launch }) => ({ token: "" as SupervisorToken, launch })',
     catcher: { test: restarts, title: notStarted },
   },
   {
-    id: "restart waits as if another supervisor had taken it",
+    id: "restart waits for the current launch instead of the one its request started",
     file: "apps/cli/src/restart-command.ts",
     find: "launchUp(dir, restarting.success)",
-    replace: "launchUp(dir, { ...restarting.success, supervisorPid: -1 })",
+    replace: "launchUp(dir)",
     catcher: { test: restarts, title: notStarted },
   },
   {
-    id: "start waits for the launch after the one it found",
+    id: "start waits for the daemon without waiting for the login item's supervisor to answer",
     file: "apps/cli/src/start-command.ts",
-    find: "launchUp(dir, supervisor)",
-    replace: "launchUp(dir, { ...supervisor, launch: supervisor.launch + 1 })",
-    catcher: { test: loginItem, title: startStop },
+    find: '    if (first.answer._tag === "Failure")\n',
+    replace: '    if (first.answer._tag === "Failure" && false)\n',
+    catcher: { test: loginItem, title: silentLoginItem },
   },
   {
     id: "Ctrl-C does not end the wait for the new daemon",

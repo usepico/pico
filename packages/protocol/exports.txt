@@ -1,10 +1,13 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . Call const
 . DaemonFile const+type
+. NoSupervisor class
 . NotRunning class
 . PicoRpcs class
 . ProtocolMismatch class
 . Subscribe const
+. SupervisorStatus const+type
+. SupervisorToken type-only const+type
 . connect const
 . daemonFileIn const
 . daemonUrl const
@@ -12,4 +15,7 @@
 . maxRequestBytes const
 . protocolVersion const
 . readDaemonFile const
+. requestRestart const
 . resolveHome const
+. supervisorAnswer const
+. supervisorStatus const

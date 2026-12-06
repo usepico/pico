@@ -6,8 +6,8 @@ import { home } from "./home.ts";
 import { launchAgentOf } from "./launch-agent.ts";
 import { jobOf } from "./launchctl.ts";
 import { print } from "./stdout.ts";
-import { supervisorStatus } from "./supervisor-client.ts";
-import { statusLines } from "./supervisor-status.ts";
+import { supervisorStatus } from "@pico/protocol";
+import { statusLines } from "./status-lines.ts";
 
 const loginItemState = (dir: string) =>
   Effect.gen(function* () {

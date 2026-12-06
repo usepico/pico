@@ -4,7 +4,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stream from "effect/Stream";
 import { CommandFailed, Unavailable } from "./exit-code.ts";
-import { durationText } from "./supervisor-status.ts";
+import { durationText } from "./duration-text.ts";
 
 export type Job =
   | { readonly _tag: "NotLoaded" }

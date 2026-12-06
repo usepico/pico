@@ -8,3 +8,11 @@ export { handlers, PicoRpcs } from "./pico-rpcs.ts";
 export { ProtocolMismatch } from "./protocol-mismatch.ts";
 export { protocolVersion } from "./protocol-version.ts";
 export { Subscribe } from "./subscribe.ts";
+export {
+  NoSupervisor,
+  requestRestart,
+  supervisorAnswer,
+  supervisorStatus,
+  type SupervisorToken,
+} from "./supervisor-client.ts";
+export { SupervisorStatus } from "./supervisor-status.ts";

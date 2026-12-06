@@ -199,9 +199,9 @@ export default [
   {
     id: "start's wait for its supervisor begins after its first ask",
     file: "apps/cli/src/login-item-supervisor.ts",
-    find: "    const deadline = (yield* Clock.currentTimeMillis) + answerWithin;\n    return { deadline, answer: yield* Effect.result(askedStatus(home)) };\n",
+    find: "    const deadline = (yield* Clock.currentTimeMillis) + answerWithin;\n    return { deadline, answer: yield* Effect.result(supervisorStatus(home)) };\n",
     replace:
-      "    const answer = yield* Effect.result(askedStatus(home));\n    return { deadline: (yield* Clock.currentTimeMillis) + answerWithin, answer };\n",
+      "    const answer = yield* Effect.result(supervisorStatus(home));\n    return { deadline: (yield* Clock.currentTimeMillis) + answerWithin, answer };\n",
     catcher: { test: loginItem, title: silentLoginItem },
   },
   {
@@ -243,7 +243,7 @@ export default [
   {
     id: "start loads the login item while the supervisor stops",
     file: "apps/cli/src/start-command.ts",
-    find: '    if (first.answer._tag === "Failure" && first.answer.failure._tag === "Stopping")\n',
+    find: '    if (first.answer._tag === "Failure" && first.answer.failure.reason === "Stopping")\n',
     replace: "    if (false)\n",
     catcher: { test: statuses, title: stopping },
   },

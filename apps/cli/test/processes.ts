@@ -13,6 +13,7 @@ const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
 
 export const cliMain = `${import.meta.dirname}/../src/main.ts`;
 export const daemonMain = `${import.meta.dirname}/../../daemon/src/main.ts`;
+export const shortStepsDaemon = `${import.meta.dirname}/../../daemon/test/short-steps.ts`;
 
 const collected = (stream: ReadableStream<Uint8Array>) => {
   let text = "";
@@ -115,11 +116,11 @@ export const daemonOn = (home: { readonly root: string; readonly home: string })
     yield* until(
       Effect.map(
         daemon.running,
-        (running) => !running || daemon.stdout().startsWith("pico-daemon ready"),
+        (running) => !running || /^pico-daemon ready /mu.test(daemon.stdout()),
       ),
       "the daemon's ready line",
     );
-    if (!daemon.stdout().startsWith("pico-daemon ready"))
+    if (!/^pico-daemon ready /mu.test(daemon.stdout()))
       return yield* Effect.die(new Error(`the daemon did not start: ${daemon.stderr()}`));
     return daemon;
   });

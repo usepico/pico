@@ -3,7 +3,7 @@ const shutdown = "apps/daemon/src/shutdown.test.ts";
 const liveness = "apps/daemon/src/liveness.test.ts";
 const exits = "apps/daemon/src/exit-code.test.ts";
 const homes = "apps/daemon/src/home-dir.test.ts";
-const boots = "boots a home, prints one ready line once daemon.json holds its port and token";
+const boots = "boots a home, prints a line as each boot step starts and one ready line";
 const watched = "pushes the plugins_list output through plugins_watch";
 const locked = "refuses to start on a home another daemon holds";
 const setupFirst = "opens no listener until every plugin's setup has returned";
@@ -14,6 +14,7 @@ const limited = "answers a request of up to 16 MiB, 16,777,216 bytes";
 const configExit = "is 78 when the user's files must change";
 const otherExit = "is 1 for every other failure";
 
+const escapes = "keeps each boot step on one line";
 export default [
   {
     id: "main.ts starts no daemon",
@@ -25,9 +26,9 @@ export default [
   {
     id: "the daemon listens while the host boots and holds each request until it has booted",
     file: "apps/daemon/src/daemon.ts",
-    find: "    const host = yield* Layer.build(Host.layer({ home, builtins }));\n",
+    find: "    const host = yield* Layer.build(Host.layer({ home, builtins, onBootStep, ...stepLimits }));\n",
     replace:
-      "    const booting = yield* Effect.forkScoped(Layer.build(Host.layer({ home, builtins })));\n    const booted = Effect.map(Fiber.join(booting), (host) => Context.get(host, Host.Client));\n",
+      "    const booting = yield* Effect.forkScoped(Layer.build(Host.layer({ home, builtins, onBootStep, ...stepLimits })));\n    const booted = Effect.map(Fiber.join(booting), (host) => Context.get(host, Host.Client));\n",
     also: [
       {
         find: "    const client = Context.get(host, Host.Client);\n",
@@ -45,9 +46,9 @@ export default [
   {
     id: "the host closes before the listener stops",
     file: "apps/daemon/src/daemon.ts",
-    find: "    const host = yield* Layer.build(Host.layer({ home, builtins }));\n",
+    find: "    const host = yield* Layer.build(Host.layer({ home, builtins, onBootStep, ...stepLimits }));\n",
     replace:
-      "    const hostScope = yield* Scope.make();\n    const host = yield* Layer.build(Host.layer({ home, builtins })).pipe(Scope.provide(hostScope));\n",
+      "    const hostScope = yield* Scope.make();\n    const host = yield* Layer.build(Host.layer({ home, builtins, onBootStep, ...stepLimits })).pipe(Scope.provide(hostScope));\n",
     also: [
       {
         find: "    yield* writeDaemonFile(",
@@ -327,5 +328,40 @@ export default [
     find: "listen({ client, token, idleSeconds, maxRequestBytes })",
     replace: "listen({ client, token, idleSeconds, maxRequestBytes: 16 * 1024 * 1024 })",
     catcher: { test: daemon, title: limited },
+  },
+  {
+    id: "the boot steps go to stderr",
+    file: "apps/daemon/src/daemon.ts",
+    find: "const onBootStep = (step: Host.BootStep) => Console.log(bootStepLine(step));",
+    replace: "const onBootStep = (step: Host.BootStep) => Console.error(bootStepLine(step));",
+    catcher: { test: daemon, title: boots },
+  },
+  {
+    id: "a setup's boot step names no plugin",
+    file: "apps/daemon/src/boot-step-line.ts",
+    find: "return `setting up ${step.plugin}`;",
+    replace: 'return "setting up a plugin";',
+    catcher: { test: daemon, title: boots },
+  },
+  {
+    id: "an import's boot step names no directory",
+    file: "apps/daemon/src/boot-step-line.ts",
+    find: "return `importing plugin directory ${step.dir}`;",
+    replace: 'return "importing a plugin directory";',
+    catcher: { test: daemon, title: boots },
+  },
+  {
+    id: "a boot step keeps the control characters of a directory's name",
+    file: "apps/daemon/src/boot-step-line.ts",
+    find: "`pico-daemon booting ${escaped(stepText(step))}`",
+    replace: "`pico-daemon booting ${stepText(step)}`",
+    catcher: { test: daemon, title: escapes },
+  },
+  {
+    id: "a boot step escapes only a newline",
+    file: "apps/daemon/src/boot-step-line.ts",
+    find: '/[\\\\"\\p{Cc}]/gu',
+    replace: "/\\n/gu",
+    catcher: { test: daemon, title: escapes },
   },
 ];

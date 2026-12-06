@@ -1,4 +1,3 @@
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { answered } from "./call-command.ts";
@@ -6,10 +5,14 @@ import { CommandFailed, Unavailable } from "./exit-code.ts";
 import { hostApi } from "./host-api.ts";
 import { offPluginsLines } from "./plugins-text.ts";
 import { type Job, runningPid } from "./launchctl.ts";
-import { type NoSupervisor, supervisorStatus, unavailable } from "./supervisor-client.ts";
+import {
+  type NoSupervisor,
+  supervisorAnswer,
+  type SupervisorToken,
+  unavailable,
+} from "./supervisor-client.ts";
 import { durationText, statusLines, type SupervisorStatus } from "./supervisor-status.ts";
 
-const margin = 5000;
 const poll = "100 millis";
 const listWithin = 5000;
 
@@ -36,19 +39,18 @@ export const withNextStep = (unanswered: NoSupervisor, job: Job | undefined) => 
   });
 };
 
-export const launchUp = (home: string, launch: number) =>
+export const launchUp = (
+  home: string,
+  restarted?: { readonly token: SupervisorToken; readonly launch: number },
+) =>
   Effect.gen(function* () {
-    let deadline: number | undefined;
+    let awaited = restarted;
     while (true) {
-      const status = yield* supervisorStatus(home).pipe(Effect.mapError(unavailable));
-      const now = yield* Clock.currentTimeMillis;
-      const within = status.stopGraceMs + status.readyTimeoutMs + margin;
-      deadline ??= now + within;
-      if (status.state === "up" && status.launch >= launch) return status;
-      if (failedLaunch(status, launch))
-        return yield* notUp(`the daemon of launch ${launch} did not start:`, status);
-      if (now > deadline)
-        return yield* notUp(`the daemon did not come up within ${durationText(within)}:`, status);
+      const { token, status } = yield* supervisorAnswer(home).pipe(Effect.mapError(unavailable));
+      if (awaited?.token !== token) awaited = { token, launch: status.launch };
+      if (status.state === "up" && status.launch >= awaited.launch) return status;
+      if (failedLaunch(status, awaited.launch))
+        return yield* notUp(`the daemon of launch ${awaited.launch} did not start:`, status);
       yield* Effect.sleep(poll);
     }
   });

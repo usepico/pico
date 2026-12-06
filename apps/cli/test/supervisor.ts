@@ -69,7 +69,11 @@ export const statusOf = (home: Home, env: Readonly<Record<string, string>>) =>
 export const supervisorOn = (
   home: Home,
   env: Readonly<Record<string, string>>,
-  options: { readonly flags?: ReadonlyArray<string>; readonly until?: RegExp } = {},
+  options: {
+    readonly flags?: ReadonlyArray<string>;
+    readonly until?: RegExp;
+    readonly daemon?: string;
+  } = {},
 ) =>
   Effect.gen(function* () {
     const binary = yield* supervisorBinary;
@@ -83,7 +87,7 @@ export const supervisorOn = (
         "--",
         process.execPath,
         "--no-install",
-        daemonMain,
+        options.daemon ?? daemonMain,
         "--home",
         home.home,
       ],

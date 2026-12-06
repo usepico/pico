@@ -1,10 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { daemonFileOf, homeWith } from "../test/processes.ts";
+import * as Option from "effect/Option";
+import { type PluginName, writePlugins } from "../test/plugins.ts";
+import { daemonFileOf, daemonOn, homeWith, shortStepsDaemon, until } from "../test/processes.ts";
 import { daemonPid, fakeLaunchd, runIn, statusOf, supervisorOn } from "../test/supervisor.ts";
 
 const writeToml = (home: { readonly home: string }, text: string) =>
   Effect.promise(() => Bun.write(`${home.home}/user/pico.toml`, text));
+
+const addPlugins = (home: { readonly home: string }, names: ReadonlyArray<PluginName>) =>
+  Effect.promise(() => writePlugins(home.home, names));
 
 describe("pico-agent daemon restart", () => {
   it.live(
@@ -98,6 +103,118 @@ describe("pico-agent daemon restart", () => {
         });
         expect(file.pid).not.toBe(before);
         expect(yield* statusOf(home, env)).toContain("\nlaunches: 2, recent failures: 0\n");
+      }),
+    60_000,
+  );
+
+  it.live(
+    "waits as long as the new daemon keeps reporting boot steps, past the stop grace plus the ready timeout",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env, {
+          daemon: shortStepsDaemon,
+          flags: ["--ready-timeout-ms", "2500", "--stop-grace-ms", "100"],
+        });
+        yield* addPlugins(home, [
+          "hang-import",
+          "hang-setup",
+          "hang-setup-2",
+          "hang-setup-3",
+          "hang-setup-4",
+          "hang-setup-5",
+        ]);
+        const asked = Date.now();
+        const restarted = yield* runIn(home, env).run("restart");
+        expect(Date.now() - asked).toBeGreaterThan(100 + 2500 + 5000);
+        expect(restarted).toMatchObject({ code: 0, stderr: "" });
+        expect(restarted.stdout).toMatch(/^the daemon is up: pid \d+, ws:/u);
+        expect(restarted.stdout).toContain("\noff at boot:\n");
+        expect(restarted.stdout).toContain(
+          "  test/hang-setup-5: its setup took longer than 1500 ms\n",
+        );
+        expect(yield* statusOf(home, env)).toContain("\nlaunches: 2, recent failures: 0\n");
+      }),
+    60_000,
+  );
+
+  it.live(
+    "follows a supervisor that replaced the one that took the restart under the same pid to its own launch",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        const daemon = yield* daemonOn(home);
+        const url = /^pico-daemon ready (\S+)$/mu.exec(daemon.stdout())?.[1];
+        const replacement = {
+          supervisorPid: 4242,
+          home: home.home,
+          daemonArgv: [],
+          state: "up",
+          launch: 1,
+          pid: daemon.pid,
+          url,
+          uptimeMs: 10,
+          restarts: 0,
+          lastExit: null,
+          crashesInWindow: 0,
+          crashLoop: false,
+          lastFailure: null,
+          readyTimeoutMs: 90_000,
+          stopGraceMs: 10_000,
+        };
+        const controlFile = (token: string) =>
+          Bun.write(
+            `${home.home}/state/supervisor/control.json`,
+            `{"port":${supervisor.port},"token":"${token}","pid":4242}`,
+          );
+        const supervisor = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch: async (request) => {
+                if (request.method === "GET") return Response.json(replacement);
+                await controlFile("replacement");
+                return Response.json({ launch: 2 }, { status: 202 });
+              },
+            }),
+          ),
+          (server) => Effect.promise(() => server.stop(true)),
+        );
+        yield* Effect.promise(() => controlFile("taken"));
+        const restart = yield* runIn(home, env).agent("restart");
+        expect(yield* Effect.timeoutOption(restart.exited, "10 seconds")).toStrictEqual(
+          Option.some(0),
+        );
+        expect(restart.stdout()).toBe(
+          `the daemon is up: pid ${daemon.pid}, ${url}\nevery plugin is on\n`,
+        );
+      }),
+    60_000,
+  );
+
+  it.live(
+    "ends its wait for the new daemon on Ctrl-C with exit 130",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env);
+        yield* addPlugins(home, ["sleepy"]);
+        const restart = yield* runIn(home, env).agent("restart");
+        yield* until(
+          Effect.map(statusOf(home, env), (status) =>
+            status.includes('\nboot step: "setting up test/sleepy"\n'),
+          ),
+          "the new daemon to wait in its sleepy setup",
+        );
+        yield* restart.signal("SIGINT");
+        expect(yield* Effect.timeoutOption(restart.exited, "3 seconds")).toStrictEqual(
+          Option.some(130),
+        );
+        expect(restart.stderr()).toBe("");
       }),
     60_000,
   );

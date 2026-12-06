@@ -72,6 +72,7 @@ cli-supervisor = [
   "Cargo.lock",
   "apps/cli/**",
   "apps/daemon/src/**",
+  "apps/daemon/test/short-steps.ts",
   "packages/core/src/**",
   "packages/host/src/**",
   "packages/plugin-api/src/**",

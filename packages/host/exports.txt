@@ -1,6 +1,7 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . BadConfig class
 . BootReport class
+. BootStep type
 . Client from @pico/core
 . HostPluginOff class
 . PluginConflict class

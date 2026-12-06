@@ -151,8 +151,8 @@ export default [
   {
     id: "recovery runs before the setups",
     file: "packages/core/src/load.ts",
-    find: "    yield* runs.recovery;\n    yield* works.start;",
-    replace: "    yield* works.start;",
+    find: "    yield* runs.recovery;\n",
+    replace: "",
     also: [
       {
         find: "    for (const plugin of order) {",

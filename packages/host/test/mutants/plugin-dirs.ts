@@ -9,6 +9,8 @@ const textless = "turns off a plugin that throws a value with no text form";
 const misnamed = "turns off a plugin whose directory is not named for its id";
 const copiedUnusable = "turns off a copy of a plugin whose default export core cannot use";
 
+const twoHung =
+  "comes up when a plugin's import and another's setup each hang past the ready timeout";
 export default [
   {
     id: "node_modules is read as a plugin directory",
@@ -34,8 +36,8 @@ export default [
   {
     id: "a file in a plugin root is read as a plugin directory",
     file: "packages/host/src/plugin-dirs.ts",
-    find: 'return type === "Directory" ? Option.some(named(name, yield* loaded(dir))) : Option.none();',
-    replace: "return Option.some(named(name, yield* loaded(dir)));",
+    find: 'type === "Directory" ? Option.some(imported(dir, name, imports)) : Option.none(),',
+    replace: "Option.some(imported(dir, name, imports)),",
     catcher: { test: dirs, title: skips },
   },
   {
@@ -55,8 +57,8 @@ export default [
   {
     id: "a module that fails to import fails the boot",
     file: "packages/host/src/plugin-dirs.ts",
-    find: "    Effect.catch((error) =>\n",
-    replace: "    Effect.tapError((error) =>\n",
+    find: "    Effect.catch((error) => Effect.succeed(brokenAt(dir, error))),\n",
+    replace: "    Effect.tapError((error) => Effect.succeed(brokenAt(dir, error))),\n",
     catcher: { test: report, title: defaults },
   },
   {
@@ -69,7 +71,7 @@ export default [
   {
     id: "an import waits as long as its module takes",
     file: "packages/host/src/plugin-dirs.ts",
-    find: "duration: importDeadline,",
+    find: "duration: deadline,",
     replace: "duration: Duration.infinity,",
     catcher: { test: dirs, title: "gives each import 1 minute" },
   },
@@ -121,5 +123,48 @@ export default [
     find: "id === undefined || nameOf(id) === name",
     replace: 'id === undefined || found._tag !== "Loaded" || nameOf(id) === name',
     catcher: { test: dirs, title: copiedUnusable },
+  },
+  {
+    id: "a directory's import reports no boot step",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: '  imports.onBootStep({ _tag: "ImportDirectory", dir }).pipe(\n',
+    replace: "  Effect.void.pipe(\n",
+    catcher: { test: dirs, title: skips },
+  },
+  {
+    id: "a file in a plugin root reports an import step",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "  FileSystem.FileSystem.use((fs) => fs.stat(dir)).pipe(\n",
+    replace:
+      '  Effect.andThen(imports.onBootStep({ _tag: "ImportDirectory", dir }), FileSystem.FileSystem.use((fs) => fs.stat(dir))).pipe(\n',
+    catcher: { test: dirs, title: skips },
+  },
+  {
+    id: "the settings check reports no boot step",
+    file: "packages/host/src/layer.ts",
+    find: '      yield* onBootStep({ _tag: "CheckSettings" });\n',
+    replace: "",
+    catcher: { test: dirs, title: skips },
+  },
+  {
+    id: "core gets no boot step reporter",
+    file: "packages/host/src/layer.ts",
+    find: "            onBootStep,\n",
+    replace: "",
+    catcher: { test: dirs, title: skips },
+  },
+  {
+    id: "a boot step cannot be the settings check",
+    file: "packages/host/src/boot-step.ts",
+    find: '\n  | { readonly _tag: "CheckSettings" };',
+    replace: ";",
+    catcher: { typecheck: "packages/host" },
+  },
+  {
+    id: "an import ignores the deadline the layer is given",
+    file: "packages/host/src/plugin-dirs.ts",
+    find: "loaded(dir, imports.deadline ?? defaultImportDeadline)",
+    replace: "loaded(dir, defaultImportDeadline)",
+    catcher: { test: "apps/cli/src/daemon-status.test.ts", title: twoHung },
   },
 ];

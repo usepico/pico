@@ -32,6 +32,44 @@ fn main() {
             sleep_forever();
         }
         ("never-ready", _) => sleep_forever(),
+        ("steps", plan) => {
+            boot_steps(plan);
+            serve();
+            sleep_forever();
+        }
+        ("stall", plan) => {
+            boot_steps(plan);
+            sleep_forever();
+        }
+        ("unterminated-stall", millis) => {
+            let pause = Duration::from_millis(millis.parse().expect("milliseconds"));
+            println!("pico-daemon booting step 1");
+            std::thread::sleep(pause);
+            print!("ordinary log without newline");
+            std::io::stdout().flush().expect("flush stdout");
+            std::thread::sleep(pause);
+            println!("pico-daemon booting step 2 ");
+            sleep_forever();
+        }
+        ("linger-steps", counter) => {
+            let count: u32 = std::fs::read_to_string(counter)
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+                .unwrap_or(0);
+            std::fs::write(counter, (count + 1).to_string()).expect("write the counter");
+            if count == 0 {
+                std::process::Command::new(std::env::current_exe().expect("own path"))
+                    .args(["--behavior", "chatter"])
+                    .spawn()
+                    .expect("spawn the chatter");
+                std::process::exit(1);
+            }
+            sleep_forever();
+        }
+        ("chatter", _) => loop {
+            println!("pico-daemon booting chatter from an earlier launch");
+            std::thread::sleep(Duration::from_millis(100));
+        },
         ("crash-after-ready", millis) => {
             serve();
             std::thread::sleep(Duration::from_millis(millis.parse().unwrap_or(0)));
@@ -107,6 +145,16 @@ fn main() {
             }
         }
         (other, _) => panic!("unknown behavior {other}"),
+    }
+}
+
+fn boot_steps(plan: &str) {
+    let (count, millis) = plan.split_once(':').expect("<count>:<millis>");
+    let count: u32 = count.parse().expect("a step count");
+    let pause = Duration::from_millis(millis.parse().expect("milliseconds"));
+    for step in 1..=count {
+        println!("pico-daemon booting step {step}");
+        std::thread::sleep(pause);
     }
 }
 

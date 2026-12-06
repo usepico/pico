@@ -67,6 +67,18 @@ impl Responder {
     }
 }
 
+#[cfg(test)]
+impl Responder {
+    pub fn closed_client() -> Self {
+        let (reply, _) = mpsc::channel();
+        let (_, client_closed) = mpsc::channel();
+        Self {
+            reply,
+            client_closed,
+        }
+    }
+}
+
 pub struct Handoff(mpsc::Receiver<()>);
 
 impl Handoff {

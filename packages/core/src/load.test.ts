@@ -35,7 +35,10 @@ const append = (log: Log, line: string) => Ref.update(log, (lines) => [...lines,
 const traced = (
   api: typeof A | typeof B | typeof C,
   log: Log,
-  options: { readonly requires?: Dependencies; readonly after?: Effect.Effect<void, unknown> } = {},
+  options: {
+    readonly requires?: Dependencies;
+    readonly after?: Effect.Effect<void, unknown, Lifecycle>;
+  } = {},
 ) =>
   Plugin.define(api, {
     requires: options.requires ?? [],
@@ -70,6 +73,47 @@ describe("Core.layer", () => {
           "close test/c",
           "close test/b",
         ]);
+      }),
+  );
+
+  it.effect(
+    "reports each boot step as it starts: opening pico.db, each setup but none for a plugin that requires one that is off, recovering runs, then starting the afterStartup work",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const worked = yield* Deferred.make<void>();
+        const onBootStep = (step: Core.BootStep) =>
+          append(log, step._tag === "SetUp" ? `step SetUp ${step.plugin}` : `step ${step._tag}`);
+        const work = Lifecycle.afterStartup(
+          Effect.andThen(append(log, "work test/a"), Deferred.succeed(worked, undefined)),
+        );
+        const booted = (database: string) =>
+          Effect.scoped(
+            Layer.build(
+              Core.layer({
+                database,
+                data: "/test/data",
+                plugins: [traced(A, log, { after: work }), traced(B, log, { requires: [C] })].map(
+                  (definition) => ({ definition, settings: {} }),
+                ),
+                onBootStep,
+              }).pipe(Layer.provide(FileSystem.layerNoop({ makeDirectory: () => Effect.void }))),
+            ).pipe(Effect.andThen(Deferred.await(worked))),
+          );
+        yield* booted(":memory:");
+        expect(yield* Ref.get(log)).toStrictEqual([
+          "step OpenDatabase",
+          "step SetUp test/a",
+          "setup test/a",
+          "step Recover",
+          "step StartWork",
+          "work test/a",
+          "close test/a",
+        ]);
+
+        yield* Ref.set(log, []);
+        yield* Effect.flip(booted(`${yield* tempDir}/missing/pico.db`));
+        expect(yield* Ref.get(log)).toStrictEqual(["step OpenDatabase"]);
       }),
   );
 

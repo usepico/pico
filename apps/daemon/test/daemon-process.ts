@@ -93,7 +93,7 @@ export const spawned = (
             `${text} on stdout; stderr: ${stderr.text()}`,
           ),
         ready: Effect.gen(function* () {
-          const line = /^pico-daemon ready ws:\/\/127\.0\.0\.1:(\d+)\/rpc\n/u;
+          const line = /^pico-daemon ready ws:\/\/127\.0\.0\.1:(\d+)\/rpc\n/mu;
           yield* until(
             Effect.sync(() => line.test(stdout.text()) || child.exitCode !== null),
             "the ready line",

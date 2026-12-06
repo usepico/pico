@@ -1,6 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { daemonFileOf, daemonOn, homeWith, until } from "../test/processes.ts";
+import {
+  daemonFileOf,
+  daemonOn,
+  homeWith,
+  ran,
+  shortStepsDaemon,
+  until,
+} from "../test/processes.ts";
 import { fakeLaunchd, runIn, statusOf, supervisorOn } from "../test/supervisor.ts";
 
 const labelOf = (home: string) =>
@@ -15,6 +22,42 @@ const writeToml = (home: { readonly home: string }, text: string) =>
   Effect.promise(() => Bun.write(`${home.home}/user/pico.toml`, text));
 
 const quiet = ["--backoff-ms", "60000", "--backoff-max-ms", "60000"];
+
+const supervisorAnswering = (
+  home: { readonly home: string },
+  fields: Readonly<Record<string, unknown>>,
+) =>
+  Effect.gen(function* () {
+    const supervisor = yield* Effect.acquireRelease(
+      Effect.sync(() =>
+        Bun.serve({
+          hostname: "127.0.0.1",
+          port: 0,
+          fetch: () =>
+            Response.json({
+              supervisorPid: 4242,
+              home: home.home,
+              daemonArgv: [],
+              restarts: 0,
+              lastExit: null,
+              crashesInWindow: 0,
+              crashLoop: false,
+              lastFailure: null,
+              readyTimeoutMs: 90_000,
+              stopGraceMs: 10_000,
+              ...fields,
+            }),
+        }),
+      ),
+      (server) => Effect.promise(() => server.stop(true)),
+    );
+    yield* Effect.promise(() =>
+      Bun.write(
+        `${home.home}/state/supervisor/control.json`,
+        `{"port":${supervisor.port},"token":"t","pid":4242}`,
+      ),
+    );
+  });
 
 describe("pico-agent daemon status", () => {
   it.live(
@@ -74,37 +117,13 @@ describe("pico-agent daemon status", () => {
       Effect.gen(function* () {
         const home = yield* homeWith([]);
         const { env } = yield* fakeLaunchd(home.root);
-        const supervisor = yield* Effect.acquireRelease(
-          Effect.sync(() =>
-            Bun.serve({
-              hostname: "127.0.0.1",
-              port: 0,
-              fetch: () =>
-                Response.json({
-                  state: "backoff",
-                  nextLaunchInMs: 247,
-                  supervisorPid: 4242,
-                  home: home.home,
-                  daemonArgv: [],
-                  launch: 2,
-                  restarts: 0,
-                  lastExit: "exited with code 1",
-                  crashesInWindow: 2,
-                  crashLoop: false,
-                  lastFailure: null,
-                  readyTimeoutMs: 90_000,
-                  stopGraceMs: 10_000,
-                }),
-            }),
-          ),
-          (server) => Effect.promise(() => server.stop(true)),
-        );
-        yield* Effect.promise(() =>
-          Bun.write(
-            `${home.home}/state/supervisor/control.json`,
-            `{"port":${supervisor.port},"token":"t","pid":4242}`,
-          ),
-        );
+        yield* supervisorAnswering(home, {
+          state: "backoff",
+          nextLaunchInMs: 247,
+          launch: 2,
+          lastExit: "exited with code 1",
+          crashesInWindow: 2,
+        });
         const status = yield* runIn(home, env).run("status");
         expect(status).toMatchObject({ code: 0, stderr: "" });
         expect(status.stdout).toContain(
@@ -138,6 +157,81 @@ describe("pico-agent daemon status", () => {
         expect((yield* runIn(home, env).run("restart")).code).toBe(0);
         const after = yield* statusOf(home, env);
         expect(after).toMatch(/\ndaemon: up, pid \d+, ws:.*\nlaunches: 4, recent failures: 0\n$/u);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "shows the boot step the daemon is at while it starts, and a start timeout's reason names that step",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["sleepy"]);
+        const { env } = yield* fakeLaunchd(home.root);
+        const seen: Array<string> = [];
+        const stuck =
+          /\ndaemon: starting, pid \d+\nboot step: "setting up test\/sleepy"\nlaunches: 1, recent failures: 0\n$/u;
+        yield* supervisorOn(home, env, {
+          flags: ["--ready-timeout-ms", "5000", ...quiet],
+          until: /^boot step: "setting up test\/sleepy"$/mu,
+        });
+        yield* until(
+          Effect.map(statusOf(home, env), (status) => {
+            seen.push(status);
+            return /^daemon: backing off/mu.test(status);
+          }),
+          "the start timeout",
+        );
+        expect(seen.some((status) => stuck.test(status))).toBe(true);
+        expect(seen.at(-1)).toContain(
+          '\nlast failure: launch 1: start timed out after 5000 ms at boot step "setting up test/sleepy"; killed it\n',
+        );
+        expect(seen.at(-1)).not.toContain("boot step: ");
+      }),
+    60_000,
+  );
+
+  it.live(
+    "comes up when a plugin's import and another's setup each hang past the ready timeout, and shows both off with their reasons",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["hang-import", "hang-setup"]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env, {
+          daemon: shortStepsDaemon,
+          flags: ["--ready-timeout-ms", "2500", ...quiet],
+        });
+        expect(yield* statusOf(home, env)).toMatch(
+          /\ndaemon: up, pid \d+, ws:.*\nlaunches: 1, recent failures: 0\n$/u,
+        );
+        const plugins = yield* ran(home.root, ["plugins", "status", "--home", home.home], env);
+        expect(plugins.stdout).toContain(
+          `(no id)          off  ${home.home}/user/plugins/hang-import\n  broken: its src/index.ts did not finish importing within 1s 500ms\n`,
+        );
+        expect(plugins.stdout).toContain(
+          `test/hang-setup  off  ${home.home}/user/plugins/hang-setup\n  its setup took longer than 1500 ms\n`,
+        );
+      }),
+    60_000,
+  );
+
+  it.live(
+    "comes up when a plugin writes to stdout without a newline before its import hangs and the next import hangs too",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["chatty-hang-import", "hang-import"]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env, {
+          daemon: shortStepsDaemon,
+          flags: ["--ready-timeout-ms", "2500", ...quiet],
+        });
+        expect(yield* statusOf(home, env)).toMatch(
+          /\ndaemon: up, pid \d+, ws:.*\nlaunches: 1, recent failures: 0\n$/u,
+        );
+        const plugins = yield* ran(home.root, ["plugins", "status", "--home", home.home], env);
+        for (const name of ["chatty-hang-import", "hang-import"])
+          expect(plugins.stdout).toContain(
+            `${home.home}/user/plugins/${name}\n  broken: its src/index.ts did not finish importing within 1s 500ms\n`,
+          );
       }),
     60_000,
   );

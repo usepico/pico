@@ -9,7 +9,10 @@ import * as Schema from "effect/Schema";
 import { Unavailable } from "./exit-code.ts";
 import { SupervisorStatus } from "./supervisor-status.ts";
 
-const ControlFile = Schema.Struct({ port: Schema.Int, token: Schema.String, pid: Schema.Int });
+const SupervisorToken = Schema.String.pipe(Schema.brand("SupervisorToken"));
+export type SupervisorToken = typeof SupervisorToken.Type;
+
+const ControlFile = Schema.Struct({ port: Schema.Int, token: SupervisorToken, pid: Schema.Int });
 const Restarting = Schema.Struct({ launch: Schema.Int });
 const Refusal = Schema.Struct({
   error: Schema.String,
@@ -82,9 +85,10 @@ const answered = (home: string, method: "GET" | "POST", route: string, expected:
         ? new Stopping({ why })
         : new NoAnswer({ why });
     }
-    return yield* response.json.pipe(
+    const body = yield* response.json.pipe(
       Effect.mapError(() => new NoAnswer({ why: `the program on port ${port} answered no JSON` })),
     );
+    return { token, body };
   }).pipe(
     Effect.timeoutOrElse({
       duration: "3 seconds",
@@ -109,13 +113,24 @@ const unanswered = (home: string) =>
 
 export const unavailable = ({ message }: NoSupervisor) => new Unavailable({ message });
 
+const askedSupervisor = (home: string) =>
+  answered(home, "GET", "/status", 200).pipe(
+    Effect.flatMap(({ token, body }) =>
+      Effect.map(decodedBy(decodedStatus)(body), (status) => ({ token, status })),
+    ),
+  );
+
 export const askedStatus = (home: string) =>
-  answered(home, "GET", "/status", 200).pipe(Effect.flatMap(decodedBy(decodedStatus)));
+  Effect.map(askedSupervisor(home), ({ status }) => status);
 
 export const supervisorStatus = (home: string) => askedStatus(home).pipe(unanswered(home));
 
+export const supervisorAnswer = (home: string) => askedSupervisor(home).pipe(unanswered(home));
+
 export const requestRestart = (home: string) =>
   answered(home, "POST", "/restart", 202).pipe(
-    Effect.flatMap(decodedBy(decodedRestart)),
+    Effect.flatMap(({ token, body }) =>
+      Effect.map(decodedBy(decodedRestart)(body), ({ launch }) => ({ token, launch })),
+    ),
     unanswered(home),
   );

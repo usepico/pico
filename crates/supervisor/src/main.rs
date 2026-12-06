@@ -7,6 +7,7 @@ mod daemon;
 mod daemon_log;
 mod files;
 mod home;
+mod inbox;
 mod lock;
 mod policy;
 mod shutdown;

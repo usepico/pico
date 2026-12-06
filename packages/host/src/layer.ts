@@ -1,5 +1,6 @@
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -8,6 +9,7 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Core from "@pico/core";
 import type { PluginId } from "@pico/plugin-api";
 import { type Boot, bootReport, bootWarnings } from "./boot-report.ts";
+import type { OnBootStep } from "./boot-step.ts";
 import { builtinsIn } from "./builtin-plugins.ts";
 import { Config } from "./api/config.ts";
 import { configFile } from "./config-file.ts";
@@ -44,21 +46,26 @@ const startedAt = (plans: ReadonlyArray<Extract<Planned, { readonly _tag: "Start
 export const layer = (options: {
   readonly home: string;
   readonly builtins: ReadonlyArray<Definition>;
+  readonly onBootStep?: OnBootStep;
+  readonly importDeadline?: Duration.Duration;
+  readonly setupTimeout?: Duration.Duration;
 }) =>
   Layer.unwrap(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const home = homeAt(path, options.home);
+      const onBootStep = options.onBootStep ?? (() => Effect.void);
       const toml = yield* picoToml(home.picoToml);
       yield* shareModules;
       const found = [
         ...(yield* builtinsIn(options.builtins)),
-        ...(yield* pluginsIn(home.plugins).pipe(
+        ...(yield* pluginsIn(home.plugins, { onBootStep, deadline: options.importDeadline }).pipe(
           Effect.catchIf(isNotFound, () => Effect.succeed([])),
         )),
       ];
       yield* uniqueIds([...atHost, ...located(found.filter(({ _tag }) => _tag !== "Misnamed"))]);
+      yield* onBootStep({ _tag: "CheckSettings" });
       const planned = yield* Effect.forEach(found, (plugin) => planOf(plugin, toml.plugins));
       const started = planned.flatMap((plan) => (plan._tag === "Start" ? [plan] : []));
       yield* uniqueNames([...atHost, ...startedAt(started)]);
@@ -78,6 +85,8 @@ export const layer = (options: {
           Core.layer({
             database: home.database,
             data: home.data,
+            onBootStep,
+            setupTimeout: options.setupTimeout,
             plugins: [
               { definition: configPlugin(shared, booted), settings: {} },
               { definition: pluginsPlugin(shared, booted), settings: {} },

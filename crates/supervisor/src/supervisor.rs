@@ -1,7 +1,7 @@
 use std::{
     ffi::OsString,
     process::ExitCode,
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -10,10 +10,11 @@ use serde_json::{Value, json};
 use crate::{
     bootlog::BootLog,
     control::{self, Command, Handoff, Reply, Responder},
-    daemon::{self, CONFIG_EXIT_CODE, Daemon},
+    daemon::{self, CONFIG_EXIT_CODE, Daemon, Notice},
     daemon_log::{self, DaemonLog},
     files::PathContext,
     home::Home,
+    inbox::{Inbox, Outbox},
     lock,
     policy::{CRASH_LIMIT, Failures, Timing},
     shutdown,
@@ -28,18 +29,27 @@ pub struct Options {
 }
 
 enum Event {
-    Ready {
+    Notice {
         launch: u64,
-        url: String,
+        notice: Notice,
         at: Instant,
     },
-    Control(Command, Responder),
+    Control {
+        command: Command,
+        responder: Responder,
+    },
+}
+
+struct BootStep {
+    text: String,
+    at: Instant,
 }
 
 enum Phase {
     Starting {
         daemon: Daemon,
         started: Instant,
+        step: Option<BootStep>,
     },
     Up {
         daemon: Daemon,
@@ -92,7 +102,7 @@ struct Supervisor {
     options: Options,
     boots: BootLog,
     log: Arc<Mutex<DaemonLog>>,
-    events: mpsc::Sender<Event>,
+    events: Outbox<Event>,
     phase: Phase,
     failures: Failures,
     launch: u64,
@@ -131,17 +141,17 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
     let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES)
         .context("open", &home.daemon_log())?;
     shutdown::install()?;
-    let (events, inbox) = mpsc::channel();
-    let deliver_to = events.clone();
-    let deliver: control::Deliver = Arc::new(move |command, reply| {
-        let _ = deliver_to.send(Event::Control(command, reply));
+    let inbox = Inbox::new();
+    let deliver_to = inbox.outbox();
+    let deliver: control::Deliver = Arc::new(move |command, responder| {
+        deliver_to.send(|_| Event::Control { command, responder });
     });
     let control = control::serve(home, deliver)?;
     let mut supervisor = Supervisor {
         boots: BootLog::new(home.boots_log()),
         log: Arc::new(Mutex::new(log)),
         options,
-        events,
+        events: inbox.outbox(),
         phase: Phase::Stopped,
         failures: Failures::default(),
         launch: 0,
@@ -159,12 +169,8 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
     );
     supervisor.launch_now();
     while !shutdown::requested() {
-        if let Ok(event) = inbox.recv_timeout(TICK) {
-            supervisor.dispatch(event);
-        }
-        if !shutdown::requested() {
-            supervisor.tick();
-        }
+        let (now, events) = inbox.next(TICK);
+        supervisor.round(events, now);
     }
     drop(inbox);
     let stopped = supervisor.stop_for_shutdown();
@@ -176,31 +182,65 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
 }
 
 impl Supervisor {
-    fn dispatch(&mut self, event: Event) {
-        match event {
-            Event::Ready { launch, url, at } => self.on_ready(launch, url, at),
-            Event::Control(Command::Status, responder) => responder.send(Reply::ok(self.status())),
-            Event::Control(Command::Restart, responder) => self.restart(responder),
+    fn round(&mut self, events: Vec<Event>, read_by: Instant) {
+        for event in events {
+            self.dispatch(event);
+        }
+        if !shutdown::requested() {
+            self.tick(read_by);
         }
     }
 
-    fn tick(&mut self) {
+    fn dispatch(&mut self, event: Event) {
+        match event {
+            Event::Notice {
+                launch,
+                notice: Notice::Ready(url),
+                at,
+            } => self.on_ready(launch, url, at),
+            Event::Notice {
+                launch,
+                notice: Notice::Booting(text),
+                at,
+            } => self.on_boot_step(launch, text, at),
+            Event::Control {
+                command: Command::Status,
+                responder,
+            } => responder.send(Reply::ok(self.status())),
+            Event::Control {
+                command: Command::Restart,
+                responder,
+            } => self.restart(responder),
+        }
+    }
+
+    fn tick(&mut self, read_by: Instant) {
         let now = Instant::now();
         let timing = self.options.timing.clone();
         match &mut self.phase {
             Phase::Backoff { until } if now >= *until => self.launch_now(),
             Phase::Backoff { .. } | Phase::Stopped => {}
-            Phase::Starting { daemon, started } => {
+            Phase::Starting {
+                daemon,
+                started,
+                step,
+            } => {
                 if let Some(status) = daemon.exited() {
                     let stderr = daemon.stderr_tail();
                     self.exited(status, None, stderr);
-                } else if now.duration_since(*started) >= timing.ready_timeout {
+                } else if read_by >= ready_deadline(*started, step.as_ref(), timing.ready_timeout) {
                     self.last_exit = Some(exit_reason(daemon.kill_and_reap()));
                     let stderr = daemon.stderr_tail();
-                    let reason = format!(
-                        "start timed out after {} ms without a ready line; killed it",
-                        timing.ready_timeout.as_millis()
-                    );
+                    let waited = timing.ready_timeout.as_millis();
+                    let reason = match step {
+                        Some(step) => format!(
+                            "start timed out after {waited} ms at boot step \"{}\"; killed it",
+                            step.text
+                        ),
+                        None => format!(
+                            "start timed out after {waited} ms without a ready line; killed it"
+                        ),
+                    };
                     self.failed(None, reason, stderr);
                 }
             }
@@ -292,13 +332,7 @@ impl Supervisor {
             &self.options.daemon_argv,
             self.options.home.root(),
             &self.log,
-            move |url| {
-                let _ = events.send(Event::Ready {
-                    launch,
-                    url,
-                    at: Instant::now(),
-                });
-            },
+            move |notice| events.send(|at| Event::Notice { launch, notice, at }),
         );
         match spawned {
             Ok(daemon) => {
@@ -307,6 +341,7 @@ impl Supervisor {
                 self.phase = Phase::Starting {
                     daemon,
                     started: Instant::now(),
+                    step: None,
                 };
             }
             Err(error) => {
@@ -320,16 +355,27 @@ impl Supervisor {
         }
     }
 
-    fn on_ready(&mut self, launch: u64, url: String, at: Instant) {
+    fn on_boot_step(&mut self, launch: u64, text: String, at: Instant) {
         let ready_timeout = self.options.timing.ready_timeout;
-        let Phase::Starting { started, .. } = &self.phase else {
+        let Phase::Starting { started, step, .. } = &mut self.phase else {
             return;
         };
-        if launch != self.launch || at.saturating_duration_since(*started) >= ready_timeout {
+        if launch == self.launch && at < ready_deadline(*started, step.as_ref(), ready_timeout) {
+            *step = Some(BootStep { text, at });
+        }
+    }
+
+    fn on_ready(&mut self, launch: u64, url: String, at: Instant) {
+        let ready_timeout = self.options.timing.ready_timeout;
+        let Phase::Starting { started, step, .. } = &self.phase else {
+            return;
+        };
+        if launch != self.launch || at >= ready_deadline(*started, step.as_ref(), ready_timeout) {
             return;
         }
-        let Phase::Starting { daemon, started } =
-            std::mem::replace(&mut self.phase, Phase::Stopped)
+        let Phase::Starting {
+            daemon, started, ..
+        } = std::mem::replace(&mut self.phase, Phase::Stopped)
         else {
             unreachable!()
         };
@@ -415,6 +461,10 @@ impl Supervisor {
     fn status(&self) -> Value {
         let now = Instant::now();
         let timing = &self.options.timing;
+        let boot_step = match &self.phase {
+            Phase::Starting { step, .. } => step.as_ref().map(|step| step.text.clone()),
+            _ => None,
+        };
         let (state, pid, url, uptime, next_launch) = match &self.phase {
             Phase::Starting { daemon, .. } => ("starting", Some(daemon.pid()), None, None, None),
             Phase::Up {
@@ -446,6 +496,7 @@ impl Supervisor {
             "state": state,
             "launch": self.launch,
             "pid": pid,
+            "bootStep": boot_step,
             "url": url,
             "uptimeMs": uptime,
             "nextLaunchInMs": next_launch,
@@ -464,6 +515,10 @@ impl Supervisor {
     }
 }
 
+fn ready_deadline(started: Instant, step: Option<&BootStep>, ready_timeout: Duration) -> Instant {
+    step.map_or(started, |step| step.at.max(started)) + ready_timeout
+}
+
 fn millis(duration: Duration) -> u64 {
     u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
@@ -472,5 +527,168 @@ fn exit_reason(status: std::io::Result<std::process::ExitStatus>) -> String {
     match status {
         Ok(status) => daemon::describe(&status),
         Err(error) => format!("wait failed: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const READY_TIMEOUT: Duration = Duration::from_secs(5);
+
+    fn starting(name: &str) -> (Supervisor, Inbox<Event>, Instant) {
+        starting_with(name, &["/bin/sleep", "30"])
+    }
+
+    fn starting_with(name: &str, argv: &[&str]) -> (Supervisor, Inbox<Event>, Instant) {
+        let root = std::env::temp_dir().join(format!(
+            "pico-supervisor-unit-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let home = Home::new(root).unwrap();
+        home.create_supervisor_dir().unwrap();
+        let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES).unwrap();
+        let inbox = Inbox::new();
+        let mut supervisor = Supervisor {
+            boots: BootLog::new(home.boots_log()),
+            log: Arc::new(Mutex::new(log)),
+            options: Options {
+                home,
+                timing: Timing {
+                    ready_timeout: READY_TIMEOUT,
+                    ..Timing::default()
+                },
+                daemon_argv: argv.iter().map(|arg| (*arg).into()).collect(),
+            },
+            events: inbox.outbox(),
+            phase: Phase::Stopped,
+            failures: Failures::default(),
+            launch: 0,
+            restarts: 0,
+            last_exit: None,
+            last_failure: None,
+        };
+        supervisor.launch_now();
+        let Phase::Starting { started, .. } = &supervisor.phase else {
+            panic!("the launch did not start: {}", supervisor.status());
+        };
+        let started = *started;
+        (supervisor, inbox, started)
+    }
+
+    fn ready(at: Instant) -> Event {
+        Event::Notice {
+            launch: 1,
+            notice: Notice::Ready("ws://127.0.0.1:1/rpc".into()),
+            at,
+        }
+    }
+
+    fn booting(at: Instant) -> Event {
+        Event::Notice {
+            launch: 1,
+            notice: Notice::Booting("setting up acme/beta".into()),
+            at,
+        }
+    }
+
+    fn after(supervisor: &mut Supervisor) -> (Value, Value) {
+        let status = supervisor.status();
+        supervisor.stop_for_shutdown();
+        let _ = std::fs::remove_dir_all(supervisor.options.home.root());
+        (
+            status["state"].clone(),
+            status["lastFailure"]["reason"].clone(),
+        )
+    }
+
+    #[test]
+    fn a_ready_line_read_at_the_deadline_is_dropped_even_when_the_round_handles_it_before_the_check()
+     {
+        let (mut supervisor, _inbox, started) = starting("late-ready");
+        let deadline = started + READY_TIMEOUT;
+        supervisor.round(vec![ready(deadline)], deadline);
+        assert_eq!(
+            after(&mut supervisor),
+            (
+                json!("backoff"),
+                json!("start timed out after 5000 ms without a ready line; killed it")
+            )
+        );
+    }
+
+    #[test]
+    fn a_ready_line_read_before_the_deadline_wins_when_the_round_handles_it_after_the_deadline() {
+        let (mut supervisor, _inbox, started) = starting("timely-ready");
+        let deadline = started + READY_TIMEOUT;
+        supervisor.round(
+            vec![ready(deadline - Duration::from_millis(1))],
+            deadline + Duration::from_secs(1),
+        );
+        assert_eq!(after(&mut supervisor), (json!("up"), Value::Null));
+    }
+
+    #[test]
+    fn a_boot_step_read_at_the_deadline_does_not_extend_it_even_when_the_round_handles_it_before_the_check()
+     {
+        let (mut supervisor, _inbox, started) = starting("late-step");
+        let deadline = started + READY_TIMEOUT;
+        supervisor.round(vec![booting(deadline)], deadline);
+        assert_eq!(
+            after(&mut supervisor),
+            (
+                json!("backoff"),
+                json!("start timed out after 5000 ms without a ready line; killed it")
+            )
+        );
+    }
+
+    #[test]
+    fn a_boot_step_read_before_the_deadline_extends_it_from_its_read_time() {
+        let (mut supervisor, _inbox, started) = starting("timely-step");
+        let read_at = started + READY_TIMEOUT - Duration::from_millis(1);
+        supervisor.round(vec![booting(read_at)], read_at + Duration::from_secs(1));
+        assert_eq!(supervisor.status()["state"], json!("starting"));
+        supervisor.round(vec![], read_at + READY_TIMEOUT);
+        assert_eq!(
+            after(&mut supervisor),
+            (
+                json!("backoff"),
+                json!(
+                    "start timed out after 5000 ms at boot step \"setting up acme/beta\"; killed it"
+                )
+            )
+        );
+    }
+
+    #[test]
+    fn a_restart_gives_the_daemon_the_whole_stop_grace_from_its_sigterm_even_after_a_round_that_took_longer()
+     {
+        let (mut supervisor, inbox, _) = starting_with(
+            "stop-grace",
+            &[
+                "/bin/sh",
+                "-c",
+                "trap 'sleep 0.5; exit 0' TERM; echo 'pico-daemon ready ws://127.0.0.1:1/rpc'; while :; do sleep 0.05; done",
+            ],
+        );
+        let (read_by, events) = inbox.next(Duration::from_secs(10));
+        supervisor.round(events, read_by);
+        assert_eq!(supervisor.status()["state"], json!("up"));
+        let long_ago = Instant::now()
+            .checked_sub(supervisor.options.timing.stop_grace + Duration::from_secs(1))
+            .unwrap();
+        supervisor.round(
+            vec![Event::Control {
+                command: Command::Restart,
+                responder: Responder::closed_client(),
+            }],
+            long_ago,
+        );
+        supervisor.round(vec![], Instant::now());
+        let stopped = supervisor.stop_for_shutdown();
+        let _ = std::fs::remove_dir_all(supervisor.options.home.root());
+        assert_eq!(stopped, "exited with code 0");
     }
 }

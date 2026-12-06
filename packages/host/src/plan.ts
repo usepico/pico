@@ -8,7 +8,7 @@ import type { PluginId } from "@pico/plugin-api";
 import type { HostOffReason } from "./api/plugin-report.ts";
 import type { Definition } from "./definition.ts";
 import type { Found, Source } from "./found-plugin.ts";
-import { isTable } from "./pico-toml.ts";
+import { isTable } from "./api/pico-toml.ts";
 
 export type Planned =
   | {

@@ -6,7 +6,10 @@
 . HostPluginOff class
 . PluginConflict class
 . layer const
+./api BadConfig class
 ./api BootWarning const+type
 ./api Config const
 ./api PluginReport const+type
 ./api Plugins const
+./api parsedToml const
+./api picoTomlText const

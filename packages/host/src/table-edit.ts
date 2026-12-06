@@ -15,7 +15,7 @@ import {
   terminated,
 } from "./line-merge.ts";
 import { multilineLike } from "./multiline-string.ts";
-import { isTable } from "./pico-toml.ts";
+import { isTable } from "./api/pico-toml.ts";
 import { textOf } from "./thrown.ts";
 import { canonical } from "./toml-value.ts";
 

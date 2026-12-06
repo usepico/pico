@@ -8,7 +8,7 @@ import { Config } from "./api/config.ts";
 import type { Boot } from "./boot-report.ts";
 import type { ConfigFile } from "./config-file.ts";
 import { checkable, type KnownPlugin, type KnownPlugins, known } from "./known-plugin.ts";
-import { isTable, type PicoToml } from "./pico-toml.ts";
+import { isTable, type PicoToml } from "./api/pico-toml.ts";
 import { accepted, settingsIn, tableOf } from "./plugin-table.ts";
 import { revisionOf } from "./revision.ts";
 import { canonical, jsonOf, restored } from "./toml-value.ts";

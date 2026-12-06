@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { ActionFailed, Invalid, type PluginId } from "@pico/plugin-api";
 import type { Definition } from "./definition.ts";
-import { isTable } from "./pico-toml.ts";
+import { isTable } from "./api/pico-toml.ts";
 import { decoded } from "./plan.ts";
 
 type Table = Readonly<Record<string, unknown>>;

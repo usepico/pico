@@ -60,12 +60,13 @@ export const parsedToml = (file: string, text: string): Result.Result<PicoToml, 
   });
 };
 
+export const picoTomlText = (file: string) =>
+  FileSystem.FileSystem.use((fs) => fs.readFileString(file)).pipe(
+    Effect.catchIf(isNotFound, () => Effect.succeed("")),
+  );
+
 export const picoToml = (file: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const text = yield* fs.readFileString(file).pipe(
-      Effect.catchIf(isNotFound, () => Effect.succeed("")),
-      Effect.mapError((error) => new BadConfig({ file, problem: error.message })),
-    );
-    return yield* Effect.fromResult(parsedToml(file, text));
-  });
+  picoTomlText(file).pipe(
+    Effect.mapError((error) => new BadConfig({ file, problem: error.message })),
+    Effect.flatMap((text) => Effect.fromResult(parsedToml(file, text))),
+  );

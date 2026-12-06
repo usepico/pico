@@ -8,7 +8,7 @@ import * as Result from "effect/Result";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { ActionFailed, type PluginId } from "@pico/plugin-api";
-import { type PicoToml, parsedToml } from "./pico-toml.ts";
+import { type PicoToml, parsedToml } from "./api/pico-toml.ts";
 import type { Revision } from "./api/revision.ts";
 import type { WriteResult } from "./api/write-result.ts";
 import { revisionOf } from "./revision.ts";

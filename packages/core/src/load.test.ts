@@ -264,6 +264,41 @@ describe("Core.layer", () => {
       }),
   );
 
+  it.effect(
+    "settles first each conflict a plugin that does not yield is part of, so a plugin that yields stays on when it conflicts only with one already turned off",
+    () =>
+      Effect.gen(function* () {
+        const action = (name: string) =>
+          Action.command({ name, description: "Run.", output: Schema.Struct({}) });
+        const handlers = { alpha: { run: () => Effect.succeed({}) } };
+        const Kept = Plugin.api("test/kept", { actions: { zeta: action("zeta_run") } });
+        const Both = Plugin.api("test/both", {
+          actions: { alpha: action("alpha_run"), zeta: action("zeta_run") },
+        });
+        const Alpha = Plugin.api("test/alpha", { actions: { alpha: action("alpha_run") } });
+        expect(
+          yield* statusesOf({
+            plugins: [
+              Plugin.define(Kept, { setup: () => Effect.succeed({ zeta: handlers.alpha }) }),
+            ],
+            yielding: [
+              Plugin.define(Both, {
+                setup: () => Effect.succeed({ ...handlers, zeta: handlers.alpha }),
+              }),
+              Plugin.define(Alpha, { setup: () => Effect.succeed(handlers) }),
+            ],
+          }),
+        ).toMatchObject({
+          "test/kept": { _tag: "On" },
+          "test/both": {
+            _tag: "Off",
+            reason: { _tag: "DuplicateAction", action: "zeta_run", plugins: ["test/kept"] },
+          },
+          "test/alpha": { _tag: "On" },
+        });
+      }),
+  );
+
   it.effect("gives each setup the settings the host decoded for its plugin", () =>
     Effect.gen(function* () {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);

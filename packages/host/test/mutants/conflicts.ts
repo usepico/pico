@@ -7,6 +7,8 @@ const builtinName = "boots with a directory plugin that would start with the nam
 const defect = "dies of a defect, naming each place";
 const wire = "apps/daemon/src/exit-code.test.ts";
 const listed = "is not reached when a plugin directory has the id or the name of a builtin";
+const layer = "packages/host/src/layer.ts";
+const stolen = "boots with a directory plugin that defines an action of a builtin or of the host";
 
 export default [
   {
@@ -73,5 +75,36 @@ export default [
     find: '  Schema.TaggedStruct("SharedName", {\n    name: Schema.String,\n',
     replace: '  Schema.TaggedStruct("SharedName", {\n',
     catcher: { test: wire, title: listed },
+  },
+  {
+    id: "a builtin yields in a conflict core finds",
+    file: layer,
+    find: '                yields: source._tag === "Directory",',
+    replace: "                yields: true,",
+    catcher: { test: conflict, title: stolen },
+  },
+  {
+    id: "a directory plugin does not yield in a conflict core finds",
+    file: layer,
+    find: '                yields: source._tag === "Directory",',
+    replace: "                yields: false,",
+    catcher: { test: conflict, title: stolen },
+  },
+  {
+    id: "the host's plugins yield in a conflict core finds",
+    file: layer,
+    find: "{ definition: pluginsPlugin(shared, booted), settings: {}, yields: false }",
+    replace: "{ definition: pluginsPlugin(shared, booted), settings: {}, yields: true }",
+    catcher: { test: conflict, title: stolen },
+  },
+  {
+    id: "a directory plugin that defines a builtin's action stops the daemon",
+    file: layer,
+    find: '                yields: source._tag === "Directory",',
+    replace: "                yields: false,",
+    catcher: {
+      test: "apps/daemon/src/exit-code.test.ts",
+      title: "is not reached when a plugin directory defines an action of a builtin",
+    },
   },
 ];

@@ -77,6 +77,44 @@ describe("pico-daemon's exit code for a failed boot", () => {
   );
 
   it.live(
+    "is not reached when a plugin directory defines an action of a builtin: the daemon boots with that directory off, and the builtin answers its action",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["thief"]);
+        const daemon = yield* spawned("shortIdle", ["--home", home]);
+        yield* daemon.ready;
+        const client = yield* connect(yield* daemonFileOf(home));
+        const listed = yield* client.Call({ action: "plugins_list", input: {} });
+        expect(listed).toMatchObject({
+          _tag: "Success",
+          output: {
+            plugins: expect.arrayContaining([
+              { _tag: "Builtin", id: "pico/daemon", status: { _tag: "On" } },
+              {
+                _tag: "Directory",
+                dir: `${home}/user/plugins/thief`,
+                id: "acme/thief",
+                status: {
+                  _tag: "Off",
+                  reason: {
+                    _tag: "DuplicateAction",
+                    action: "daemon_status",
+                    plugins: ["pico/daemon"],
+                  },
+                },
+              },
+            ]),
+          },
+        });
+        expect(yield* client.Call({ action: "daemon_status", input: {} })).toMatchObject({
+          _tag: "Success",
+          output: { _tag: "Unsupervised" },
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
     "is 1 for every other failure: a plugin of the host off, a home that cannot be made, or arguments it does not take",
     () =>
       Effect.gen(function* () {

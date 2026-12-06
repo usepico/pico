@@ -215,6 +215,57 @@ describe("pico-agent daemon status", () => {
   );
 
   it.live(
+    "comes up when the last setup is slow and the plugin a conflict then turns off never finishes stopping, since the stop is a boot step of its own with its own limit",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["clinger", "slow"]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env, {
+          daemon: shortStepsDaemon,
+          flags: ["--ready-timeout-ms", "2000", ...quiet],
+        });
+        expect(yield* statusOf(home, env)).toMatch(
+          /\ndaemon: up, pid \d+, ws:.*\nlaunches: 1, recent failures: 0\n$/u,
+        );
+        const log = yield* Effect.promise(() =>
+          Bun.file(`${home.home}/state/supervisor/daemon.log`).text(),
+        );
+        expect(
+          log.match(/^pico-daemon (?:booting (?:setting up test|stopping)|ready).*$/gmu),
+        ).toMatchObject([
+          "pico-daemon booting setting up test/clinger",
+          "pico-daemon booting setting up test/slow",
+          "pico-daemon booting stopping test/clinger",
+          expect.stringMatching(/^pico-daemon ready /u),
+        ]);
+        const plugins = yield* ran(home.root, ["plugins", "status", "--home", home.home], env);
+        expect(plugins.stdout).toContain(
+          `test/clinger  off  ${home.home}/user/plugins/clinger\n  skipped: its action.call handlers and those of the builtin pico/daemon ask for an order that before: "*" or after: "*" contradicts\n`,
+        );
+        expect(plugins.stdout).toContain(`test/slow     on   ${home.home}/user/plugins/slow\n`);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "names the stop step in the start timeout's reason when a plugin a conflict turned off blocks the daemon while it stops",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["stalling"]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env, {
+          daemon: shortStepsDaemon,
+          flags: ["--ready-timeout-ms", "2000", ...quiet],
+          until: /^daemon: backing off/mu,
+        });
+        expect(yield* statusOf(home, env)).toContain(
+          '\nlast failure: launch 1: start timed out after 2000 ms at boot step "stopping test/stalling"; killed it\n',
+        );
+      }),
+    60_000,
+  );
+
+  it.live(
     "comes up when a plugin writes to stdout without a newline before its import hangs and the next import hangs too",
     () =>
       Effect.gen(function* () {

@@ -365,4 +365,14 @@ export default [
     replace: "/\\n/gu",
     catcher: { test: daemon, title: escapes },
   },
+  {
+    id: "a stop's boot step reads as a setup",
+    file: "apps/daemon/src/boot-step-line.ts",
+    find: "return `stopping ${step.plugin}`;",
+    replace: "return `setting up ${step.plugin}`;",
+    catcher: {
+      test: "apps/cli/src/daemon-status.test.ts",
+      title: "names the stop step in the start timeout's reason",
+    },
+  },
 ];

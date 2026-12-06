@@ -1,6 +1,7 @@
 const plugins = "apps/cli/src/plugins.test.ts";
 const offReason = "status shows why a plugin is off";
 const offElsewhere = "status shows a builtin plugin, one whose setup timed out";
+const conflicts = "status shows each conflict that turned a plugin off";
 const rendered = "apps/cli/src/plugins-text.ts";
 const restart = "apps/cli/src/daemon-restart.test.ts";
 const upOff =
@@ -146,6 +147,137 @@ export default [
     file: rendered,
     find: "rows.filter(({ id }) => id === row.id).length > 1",
     replace: "rows.filter(({ id }) => id === row.id).length > 0",
+    catcher: { test: restart, title: upOff },
+  },
+  {
+    id: "plugins status has no text for a duplicate action",
+    file: rendered,
+    find: '    case "DuplicateAction":\n      return reason.plugins.length === 0\n        ? `skipped: it defines the action ${reason.action} more than once`\n        : skippedText(\n            reason.plugins.map((id) => startedText(rows, id)),\n            `also defines the action ${reason.action}`,\n            `also define the action ${reason.action}`,\n          );\n',
+    replace: "",
+    catcher: {
+      typecheck: rendered,
+      line: "const reasonText = (rows: Rows, reason: OffReason): string => {",
+    },
+  },
+  {
+    id: "plugins status has no text for a requires cycle",
+    file: rendered,
+    find: '    case "RequiresCycle":\n      return reason.plugins.length === 0\n        ? "skipped: it requires itself"\n        : `skipped: it requires ${reason.plugins.join(", which requires ")}, which requires it`;\n',
+    replace: "",
+    catcher: {
+      typecheck: rendered,
+      line: "const reasonText = (rows: Rows, reason: OffReason): string => {",
+    },
+  },
+  {
+    id: "plugins status has no text for a duplicate provider",
+    file: rendered,
+    find: '    case "DuplicateProvider":\n      return reason.plugins.length === 0\n        ? `skipped: it registers the provider ${reason.provider} more than once`\n        : skippedText(\n            reason.plugins.map((id) => startedText(rows, id)),\n            `also registers the provider ${reason.provider}`,\n            `also register the provider ${reason.provider}`,\n          );\n',
+    replace: "",
+    catcher: {
+      typecheck: rendered,
+      line: "const reasonText = (rows: Rows, reason: OffReason): string => {",
+    },
+  },
+  {
+    id: "plugins status has no text for a hook order",
+    file: rendered,
+    find: '    case "HookOrder":\n      return hookOrderText(rows, reason);\n',
+    replace: "",
+    catcher: {
+      typecheck: rendered,
+      line: "const reasonText = (rows: Rows, reason: OffReason): string => {",
+    },
+  },
+  {
+    id: "a core reason names a builtin by a directory that has its id",
+    file: rendered,
+    find: '    rows.find((candidate) => candidate.id === id && candidate._tag !== "Directory") ??\n',
+    replace: "",
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a core reason names a plugin by a broken directory that has its id",
+    file: rendered,
+    find: '        !(candidate.status._tag === "Off" && candidate.status.reason._tag === "Broken"),',
+    replace: "        true,",
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a core reason leaves out an id no row has",
+    file: rendered,
+    find: "  if (row === undefined) return id;",
+    replace: '  if (row === undefined) return "a plugin";',
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a duplicate action with two other plugins reads as one",
+    file: rendered,
+    find: "`also define the action ${reason.action}`",
+    replace: "`also defines the action ${reason.action}`",
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a duplicate action a plugin has alone names no action",
+    file: rendered,
+    find: "`skipped: it defines the action ${reason.action} more than once`",
+    replace: '"skipped: it defines an action more than once"',
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a requires cycle leaves out the way back",
+    file: rendered,
+    find: '`skipped: it requires ${reason.plugins.join(", which requires ")}, which requires it`',
+    replace: '`skipped: it requires ${reason.plugins.join(", ")}`',
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a plugin that requires itself reads as an empty cycle",
+    file: rendered,
+    find: '        ? "skipped: it requires itself"',
+    replace: '        ? "skipped: it requires , which requires it"',
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a duplicate provider leaves out the provider",
+    file: rendered,
+    find: "`also registers the provider ${reason.provider}`",
+    replace: '"also registers a provider"',
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a duplicate provider a plugin has alone leaves out the provider",
+    file: rendered,
+    find: "`skipped: it registers the provider ${reason.provider} more than once`",
+    replace: '"skipped: it registers a provider more than once"',
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a context hook order names a hook that no list shows",
+    file: rendered,
+    find: '  context: "context.init and context.entry",',
+    replace: '  context: "context",',
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a hook order leaves out the other plugins",
+    file: rendered,
+    find: '      : `${own} and those of ${reason.plugins.map((id) => startedText(rows, id)).join(" and ")}`;',
+    replace: "      : own;",
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "a wildcard contradiction reads as a cycle",
+    file: rendered,
+    find: '  return reason.conflict === "cycle"\n',
+    replace: "  return true\n",
+    catcher: { test: plugins, title: conflicts },
+  },
+  {
+    id: "an off-at-boot line names the other plugins in a conflict by id alone",
+    file: rendered,
+    find: "reasonText(list.plugins, row.status.reason)",
+    replace: "reasonText([], row.status.reason)",
     catcher: { test: restart, title: upOff },
   },
 ];

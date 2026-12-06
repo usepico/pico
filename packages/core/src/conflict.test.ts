@@ -21,6 +21,8 @@ import {
   Hooks,
   Lifecycle,
   Plugin,
+  PluginId,
+  Providers,
 } from "@pico/plugin-api";
 import { settled } from "../test/plugins.ts";
 import { coreLayer, probe } from "../test/probe.ts";
@@ -183,5 +185,96 @@ describe("a plugin a conflict turns off after its setup", () => {
           "close test/a ended",
         ]);
       }),
+  );
+});
+
+const shared = Action.command({
+  name: "shared_run",
+  description: "Run.",
+  output: Schema.Struct({}),
+});
+const claiming = (api: ReturnType<typeof Plugin.api<string>>) =>
+  Plugin.define(api, {
+    setup: () =>
+      Effect.succeed(
+        Object.fromEntries(Object.keys(api.actions).map((key) => [key, runs.run])) as never,
+      ),
+  });
+const ringed = (id: string, requires: string) =>
+  Plugin.define(Plugin.api(id as "test/ring", {}), {
+    requires: [Plugin.api(requires as "test/ring", {})],
+    setup: () => Effect.void,
+  });
+const registering = (id: string, names: ReadonlyArray<string>) =>
+  Plugin.define(Plugin.api(id as "test/model", {}), {
+    setup: () =>
+      Effect.forEach(names, (name) => Providers.register(name, { call: () => Effect.never })),
+  });
+const ordering = (id: string, options: ReadonlyArray<HandlerOptions>) =>
+  Plugin.define(Plugin.api(id as "test/hooked", {}), {
+    setup: () => Effect.forEach(options, passing),
+  });
+const contextOrdering = (id: string, options: ReadonlyArray<HandlerOptions>) =>
+  Plugin.define(Plugin.api(id as "test/hooked", {}), {
+    setup: () =>
+      Effect.forEach(options, (option) =>
+        Hooks.context({ init: Effect.succeed, entry: Effect.succeed }, option),
+      ),
+  });
+
+describe("a plugin a conflict turns off", () => {
+  it.effect("is logged with a warning that names the conflict and the other plugins in it", () =>
+    Effect.gen(function* () {
+      const warnings: Array<string> = [];
+      const warn = Logger.make(({ logLevel, message }) => {
+        const [text] = Array.isArray(message) ? message : [message];
+        if (logLevel === "Warn") warnings.push(String(text));
+      });
+      const boot = (options: Parameters<typeof probe>[0]) =>
+        Effect.scoped(Layer.build(probe(options))).pipe(Effect.provide(Logger.layer([warn])));
+      const one = claiming(Plugin.api("test/one", { actions: { run: shared } }));
+      const two = claiming(Plugin.api("test/two", { actions: { run: shared } }));
+      const three = claiming(Plugin.api("test/three", { actions: { run: shared } }));
+      yield* boot({ plugins: [one], yielding: [two] });
+      yield* boot({ yielding: [one, two, three] });
+      yield* boot({
+        yielding: [claiming(Plugin.api("test/self", { actions: { a: shared, b: shared } }))],
+      });
+      yield* boot({
+        yielding: [
+          ringed("test/ping", "test/pong"),
+          ringed("test/pong", "test/pang"),
+          ringed("test/pang", "test/ping"),
+          ringed("test/loop", "test/loop"),
+        ],
+      });
+      yield* boot({
+        plugins: [registering("test/kept", ["model"])],
+        yielding: [registering("test/rival", ["model"]), registering("test/twice", ["own", "own"])],
+      });
+      yield* boot({
+        yielding: [
+          ordering("test/hook-a", [{ after: [PluginId.make("test/hook-b")] }]),
+          ordering("test/hook-b", [{ after: [PluginId.make("test/hook-a")] }]),
+          contextOrdering("test/hook-self", [{}, { before: [PluginId.make("test/hook-self")] }]),
+        ],
+      });
+      expect(warnings).toStrictEqual([
+        "test/two is off: it defines the action shared_run, which test/one also defines",
+        "test/one is off: it defines the action shared_run, which test/two and test/three also define",
+        "test/two is off: it defines the action shared_run, which test/one and test/three also define",
+        "test/three is off: it defines the action shared_run, which test/one and test/two also define",
+        "test/self is off: it defines the action shared_run more than once",
+        "test/loop is off: it requires itself",
+        "test/pang is off: it requires test/ping, which requires test/pong, which requires it",
+        "test/ping is off: it requires test/pong, which requires test/pang, which requires it",
+        "test/pong is off: it requires test/pang, which requires test/ping, which requires it",
+        "test/rival is off: it registers the provider model, which test/kept also registers",
+        "test/twice is off: it registers the provider own more than once",
+        "test/hook-a is off: its action.call handlers and those of test/hook-b order each other in a cycle",
+        "test/hook-b is off: its action.call handlers and those of test/hook-a order each other in a cycle",
+        "test/hook-self is off: its context handlers order each other in a cycle",
+      ]);
+    }),
   );
 });

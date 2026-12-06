@@ -110,7 +110,7 @@ describe("pico-agent daemon restart", () => {
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env);
         const before = daemonPid(yield* statusOf(home, env));
-        yield* addPlugins(home, ["idle", "failing", "config", "daemon"]);
+        yield* addPlugins(home, ["idle", "failing", "config", "daemon", "thief"]);
         yield* writeToml(home, '[plugins."test/smoke"]\nenabled = false\n');
         const restarted = yield* runIn(home, env).run("restart");
         const file = yield* daemonFileOf(home.home);
@@ -123,6 +123,7 @@ describe("pico-agent daemon restart", () => {
             "  acme/config: skipped: the host's plugin pico/config is also named config",
             `  pico/daemon (${dir("daemon")}): skipped: the builtin pico/daemon has the same id`,
             "  test/failing: setup failed: the notes database is locked",
+            "  acme/thief: skipped: the builtin pico/daemon also defines the action daemon_status",
             "",
           ].join("\n"),
           stderr: "",

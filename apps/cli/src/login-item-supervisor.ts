@@ -89,9 +89,11 @@ export const loginItemSupervisor = (
     const polled = Effect.gen(function* () {
       while (true) {
         const status = yield* Effect.result(askedStatus(home));
-        if (status._tag === "Success") return { _tag: "Answered", status: status.success } as const;
-        why = status.failure.why;
-        if (ended(yield* jobOf(agent.service), before)) return { _tag: "Ended" } as const;
+        const job = yield* jobOf(agent.service);
+        if (status._tag === "Success" && status.success.supervisorPid === runningPid(job))
+          return { _tag: "Answered", status: status.success } as const;
+        if (status._tag === "Failure") why = status.failure.why;
+        if (ended(job, before)) return { _tag: "Ended" } as const;
         yield* Effect.sleep("100 millis");
       }
     });

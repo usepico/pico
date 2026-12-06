@@ -16,6 +16,9 @@ const Refusal = Schema.Struct({
   reason: Schema.optional(Schema.Literal("stopping")),
 });
 
+// Bun's fetch goes through the proxy that HTTP_PROXY or ALL_PROXY names unless proxy is false.
+const localOnly: BunFetchRequestInit = { redirect: "manual", proxy: false };
+
 const decodedControl = Schema.decodeUnknownEffect(Schema.fromJsonString(ControlFile));
 const decodedStatus = Schema.decodeUnknownEffect(SupervisorStatus);
 const decodedRestart = Schema.decodeUnknownEffect(Restarting);
@@ -87,6 +90,7 @@ const answered = (home: string, method: "GET" | "POST", route: string, expected:
       duration: "3 seconds",
       orElse: () => Effect.fail(new NoAnswer({ why: "no answer within 3s" })),
     }),
+    Effect.provideService(FetchHttpClient.RequestInit, localOnly),
     Effect.provide(FetchHttpClient.layer),
   );
 

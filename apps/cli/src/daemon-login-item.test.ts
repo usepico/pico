@@ -76,6 +76,17 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
           stderr: "",
         });
         expect(yield* launchd.changes).toStrictEqual([`bootstrap gui/${at.uid} ${at.plist}`]);
+        expect(
+          yield* Effect.promise(() =>
+            Array.fromAsync(
+              new Bun.Glob("*").scan({
+                cwd: `${home.root}/Library/LaunchAgents`,
+                dot: true,
+                onlyFiles: false,
+              }),
+            ),
+          ),
+        ).toStrictEqual([`${at.label}.plist`]);
         const bun = process.execPath;
         const path = `${bun.slice(0, bun.lastIndexOf("/"))}:/opt/homebrew/bin:/usr/local/bin:${home.root}/.local/bin:${home.root}/.cargo/bin:${home.root}/.bun/bin:/usr/bin:/bin:/usr/sbin:/sbin`;
         expect(yield* Effect.promise(() => Bun.file(at.plist).text()))
@@ -264,6 +275,38 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         ]);
         expect(yield* Effect.promise(() => Bun.file(at.plist).exists())).toBe(false);
         yield* frozen.signal("SIGCONT");
+      }),
+    90_000,
+  );
+
+  it.live(
+    "start does not take the answer of a supervisor that launchd did not start, as from a frozen one that resumes while start waits, and unloads the login item whose own supervisor exited",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const holder = yield* supervisorOn(home, launchd.env);
+        yield* holder.signal("SIGSTOP");
+        const start = yield* runIn(home, launchd.env).agent("start");
+        yield* until(
+          Effect.map(launchd.calls, (calls) => calls.includes("\nbootstrap ")),
+          "start to bootstrap the login item",
+        );
+        yield* holder.signal("SIGCONT");
+        expect(yield* start.exited).toBe(1);
+        expect(start.stderr()).toContain(
+          `pico-agent: the login item was not started: the supervisor that launchd ran exited before it answered; unloaded ${at.label} and removed ${at.plist}\n`,
+        );
+        expect(yield* launchd.changes).toStrictEqual([
+          `bootstrap gui/${at.uid} ${at.plist}`,
+          `bootout ${at.service}`,
+        ]);
+        expect(yield* Effect.promise(() => Bun.file(at.plist).exists())).toBe(false);
+        expect((yield* statusOf(home, launchd.env)).split("\n")[2]).toBe(
+          `supervisor: pid ${holder.pid}`,
+        );
       }),
     90_000,
   );

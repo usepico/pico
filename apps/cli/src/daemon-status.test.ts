@@ -40,6 +40,30 @@ describe("pico-agent daemon status", () => {
           ),
         );
         expect(lines.slice(4)).toStrictEqual(["launches: 1, recent failures: 0", ""]);
+
+        const proxy = yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const seen = { connections: 0 };
+            const server = Bun.listen({
+              hostname: "127.0.0.1",
+              port: 0,
+              socket: { open: () => void (seen.connections += 1), data: () => {} },
+            });
+            return { server, seen };
+          }),
+          ({ server }) => Effect.sync(() => server.stop(true)),
+        );
+        const proxyUrl = `http://127.0.0.1:${proxy.server.port}`;
+        const proxied = yield* runIn(home, {
+          ...env,
+          HTTP_PROXY: proxyUrl,
+          http_proxy: proxyUrl,
+          ALL_PROXY: proxyUrl,
+          all_proxy: proxyUrl,
+        }).run("status");
+        expect(proxied).toMatchObject({ code: 0, stderr: "" });
+        expect(proxied.stdout).toContain(`\nsupervisor: pid ${supervisor.pid}\n`);
+        expect(proxy.seen.connections).toBe(0);
       }),
     60_000,
   );
@@ -170,6 +194,41 @@ describe("pico-agent daemon status", () => {
           stdout: found,
           stderr: `pico-agent: no supervisor answers on ${home.home}: nothing answers on port ${refusedPort}${hint}`,
         });
+
+        const target = { requests: 0 };
+        const servers = yield* Effect.acquireRelease(
+          Effect.sync(() => {
+            const answering = Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch: () => {
+                target.requests += 1;
+                return Response.json({});
+              },
+            });
+            const redirecting = Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch: () =>
+                new Response(null, {
+                  status: 307,
+                  headers: { location: `http://127.0.0.1:${answering.port}/status` },
+                }),
+            });
+            return { answering, redirecting };
+          }),
+          ({ answering, redirecting }) =>
+            Effect.promise(() => Promise.all([answering.stop(true), redirecting.stop(true)])),
+        );
+        yield* Effect.promise(() =>
+          Bun.write(control, `{"port":${servers.redirecting.port},"token":"stale","pid":4242}`),
+        );
+        expect(yield* daemon.run("status")).toStrictEqual({
+          code: 69,
+          stdout: found,
+          stderr: `pico-agent: no supervisor answers on ${home.home}: the program on port ${servers.redirecting.port} answered 307${hint}`,
+        });
+        expect(target.requests).toBe(0);
 
         const silent = yield* Effect.acquireRelease(
           Effect.sync(() =>

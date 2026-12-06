@@ -20,6 +20,7 @@ const stopping = "exits 69 from status and restart while the supervisor stops";
 const caret = "puts the caret of a pico.toml refusal under its column";
 const failedFallback = "restart says it starts the daemon before it does what start does";
 const plistPath = "start writes a PATH that lists the directory holding bun once";
+const resumedHolder = "start does not take the answer of a supervisor that launchd did not start";
 
 export default [
   {
@@ -364,9 +365,8 @@ export default [
   {
     id: "start never notices that the login item's supervisor exited",
     file: "apps/cli/src/login-item-supervisor.ts",
-    find: '        if (ended(yield* jobOf(agent.service), before)) return { _tag: "Ended" } as const;',
-    replace:
-      '        if (ended(yield* jobOf(agent.service), before) && false) return { _tag: "Ended" } as const;',
+    find: '        if (ended(job, before)) return { _tag: "Ended" } as const;',
+    replace: '        if (ended(job, before) && false) return { _tag: "Ended" } as const;',
     catcher: { test: loginItem, title: exitedAtOnce },
   },
   {
@@ -525,5 +525,34 @@ export default [
     find: "Effect.fail(withNextStep(error, loginItem.job))",
     replace: "Effect.fail(withNextStep(error, undefined))",
     catcher: { test: statuses, title: noSupervisor },
+  },
+  {
+    id: "start takes the answer of a supervisor that launchd did not start",
+    file: "apps/cli/src/login-item-supervisor.ts",
+    find: 'if (status._tag === "Success" && status.success.supervisorPid === runningPid(job))',
+    replace: 'if (status._tag === "Success")',
+    catcher: { test: loginItem, title: resumedHolder },
+  },
+  {
+    id: "the supervisor client goes through HTTP_PROXY",
+    file: "apps/cli/src/supervisor-client.ts",
+    find: 'const localOnly: BunFetchRequestInit = { redirect: "manual", proxy: false };',
+    replace: 'const localOnly: BunFetchRequestInit = { redirect: "manual" };',
+    catcher: { test: statuses, title: statusUp },
+  },
+  {
+    id: "the supervisor client follows redirects",
+    file: "apps/cli/src/supervisor-client.ts",
+    find: 'const localOnly: BunFetchRequestInit = { redirect: "manual", proxy: false };',
+    replace: "const localOnly: BunFetchRequestInit = { proxy: false };",
+    catcher: { test: statuses, title: noSupervisor },
+  },
+  {
+    id: "start leaves its temporary plist behind",
+    file: "apps/cli/src/start-command.ts",
+    find: "    const temp = yield* fs.makeTempFileScoped({ directory: dir, prefix: `.${agent.label}.` });",
+    replace:
+      "    const temp = yield* fs.makeTempFile({ directory: dir, prefix: `.${agent.label}.` });",
+    catcher: { test: loginItem, title: startStop },
   },
 ];

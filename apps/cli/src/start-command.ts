@@ -18,12 +18,13 @@ const writePlist = (agent: LaunchAgent) =>
     const current = yield* Effect.option(fs.readFileString(agent.file));
     if (Option.contains(current, agent.content)) return false;
     const dir = path.dirname(agent.file);
-    const temp = path.join(dir, `.${agent.label}.plist.tmp`);
     yield* fs.makeDirectory(dir, { recursive: true });
+    const temp = yield* fs.makeTempFileScoped({ directory: dir, prefix: `.${agent.label}.` });
     yield* fs.writeFileString(temp, agent.content);
     yield* fs.rename(temp, agent.file);
     return true;
   }).pipe(
+    Effect.scoped,
     Effect.mapError(
       (error) => new CommandFailed({ message: `cannot write ${agent.file}: ${error.message}` }),
     ),

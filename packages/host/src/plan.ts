@@ -9,6 +9,7 @@ import type { HostOffReason } from "./api/plugin-report.ts";
 import type { Definition } from "./definition.ts";
 import type { Found, Source } from "./found-plugin.ts";
 import { isTable } from "./api/pico-toml.ts";
+import type { Clashes } from "./plugin-conflict.ts";
 
 export type Planned =
   | {
@@ -76,15 +77,29 @@ const settled = (
   });
 };
 
+const lost = (clashes: Clashes, source: Source, id: PluginId): Planned | undefined => {
+  const reason = source._tag === "Directory" ? clashes.get(source.dir) : undefined;
+  return reason === undefined ? undefined : { _tag: "Off", source, id, reason };
+};
+
 export const planOf = (
   found: Found,
   tables: ReadonlyMap<string, unknown>,
-): Effect.Effect<Planned> =>
-  found._tag !== "Loaded"
-    ? Effect.succeed({
-        _tag: "Off",
-        source: found.source,
-        ...(found.id === undefined ? {} : { id: found.id }),
-        reason: { _tag: "Broken", message: found.message },
-      })
-    : settled(found.source, found.definition, tables.get(found.definition.api.id));
+  duplicates: Clashes,
+): Effect.Effect<Planned> => {
+  if (found._tag !== "Loaded")
+    return Effect.succeed({
+      _tag: "Off",
+      source: found.source,
+      ...(found.id === undefined ? {} : { id: found.id }),
+      reason: { _tag: "Broken", message: found.message },
+    });
+  const { source, definition } = found;
+  const duplicate = lost(duplicates, source, definition.api.id);
+  return duplicate === undefined
+    ? settled(source, definition, tables.get(definition.api.id))
+    : Effect.succeed(duplicate);
+};
+
+export const unshared = (plan: Planned, shared: Clashes): Planned =>
+  plan._tag === "Start" ? (lost(shared, plan.source, plan.definition.api.id) ?? plan) : plan;

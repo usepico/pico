@@ -4,11 +4,26 @@ import type { BootWarning, PluginReport, Plugins } from "@pico/host/api";
 type PluginsView = typeof Plugins.actions.list.output.Type;
 type OffReason = Extract<PluginReport["status"], { readonly _tag: "Off" }>["reason"];
 type DisabledBy = Extract<OffReason, { readonly _tag: "Disabled" }>["by"];
+type Clashing = Extract<OffReason, { readonly _tag: "DuplicateId" }>["plugins"][number];
 
 const disabledText: Readonly<Record<DisabledBy, string>> = {
   Config: "disabled in pico.toml",
   Default: "off by default",
 };
+
+const clashingText = (plugin: Clashing): string => {
+  switch (plugin._tag) {
+    case "Directory":
+      return `the plugin in ${plugin.dir}`;
+    case "Builtin":
+      return `the builtin ${plugin.id}`;
+    case "Host":
+      return `the host's plugin ${plugin.id}`;
+  }
+};
+
+const skippedText = (plugins: ReadonlyArray<Clashing>, one: string, many: string) =>
+  `skipped: ${plugins.map(clashingText).join(" and ")} ${plugins.length === 1 ? one : many}`;
 
 const reasonText = (reason: OffReason): string => {
   switch (reason._tag) {
@@ -26,6 +41,14 @@ const reasonText = (reason: OffReason): string => {
       return reason.plugins.length === 1
         ? `requires ${reason.plugins[0]}, which is off`
         : `requires ${reason.plugins.join(", ")}, which are off`;
+    case "DuplicateId":
+      return skippedText(reason.plugins, "has the same id", "have the same id");
+    case "SharedName":
+      return skippedText(
+        reason.plugins,
+        `is also named ${reason.name}`,
+        `are also named ${reason.name}`,
+      );
   }
 };
 
@@ -78,11 +101,14 @@ export const pluginsText = (list: PluginsView): string => {
   ].join("\n");
 };
 
+const labelOf = (row: PluginReport): string =>
+  row._tag !== "Directory" ? row.id : row.id === undefined ? row.dir : `${row.id} (${row.dir})`;
+
 export const offPluginsLines = (list: PluginsView): ReadonlyArray<string> => {
   const off = list.plugins.flatMap((row) =>
     row.status._tag === "On" || row.status.reason._tag === "Disabled"
       ? []
-      : [`  ${row.id ?? sourceText(row)}: ${reasonText(row.status.reason)}`],
+      : [`  ${labelOf(row)}: ${reasonText(row.status.reason)}`],
   );
   return off.length === 0 ? [] : ["off at boot:", ...off];
 };

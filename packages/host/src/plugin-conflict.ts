@@ -1,75 +1,56 @@
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
-import { PluginId } from "@pico/plugin-api";
+import type { HostOffReason, Located } from "./api/plugin-report.ts";
 import { placeOf } from "./found-plugin.ts";
 import { nameOf } from "./plugin-name.ts";
 
-const Located = Schema.Union([
-  Schema.TaggedStruct("Directory", { id: PluginId, dir: Schema.String }),
-  Schema.TaggedStruct("Builtin", { id: PluginId }),
-  Schema.TaggedStruct("Host", { id: PluginId }),
-]);
-type Located = typeof Located.Type;
+export type Clashes = ReadonlyMap<string, HostOffReason>;
 
 const locatedPlace = (plugin: Located) => (plugin._tag === "Host" ? "the host" : placeOf(plugin));
 
-export class DuplicateId extends Schema.TaggedError<
-  DuplicateId,
-  { readonly brand: unique symbol }
->()("DuplicateId", { id: PluginId, plugins: Schema.Array(Located) }) {
-  override get message() {
-    return `${this.id} is defined in more than one place: ${this.plugins.map(locatedPlace).join(", ")}`;
-  }
-}
-
-export class SharedName extends Schema.TaggedError<SharedName, { readonly brand: unique symbol }>()(
-  "SharedName",
-  { sharedName: Schema.String, plugins: Schema.Array(Located) },
-) {
-  override get message() {
-    const plugins = this.plugins
-      .map((plugin) => `${plugin.id} (${locatedPlace(plugin)})`)
-      .join(", ");
-    return `${plugins} would all start with the name ${this.sharedName}, which names a plugin's data directory, keys and actions`;
-  }
-}
-
-export class PluginConflict extends Schema.TaggedError<
-  PluginConflict,
-  { readonly brand: unique symbol }
->()("PluginConflict", { reason: Schema.Union([DuplicateId, SharedName]) }) {
-  override get message() {
-    return this.reason.message;
-  }
-}
-
-const firstShared = (
+const clashesBy = (
   plugins: ReadonlyArray<Located>,
   key: (plugin: Located) => string,
-): Arr.NonEmptyReadonlyArray<Located> | undefined =>
-  Object.entries(Arr.groupBy(plugins, key))
-    .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .find(([, group]) => group.length > 1)?.[1];
-
-export const uniqueIds = (plugins: ReadonlyArray<Located>) => {
-  const shared = firstShared(plugins, ({ id }) => id);
-  return shared === undefined
-    ? Effect.void
-    : Effect.fail(
-        new PluginConflict({
-          reason: new DuplicateId({ id: shared[0].id, plugins: shared }),
+  reason: (shared: string, others: Arr.NonEmptyReadonlyArray<Located>) => HostOffReason,
+  defect: (shared: string, group: ReadonlyArray<Located>) => string,
+): Effect.Effect<Clashes> => {
+  const groups = Object.entries(Arr.groupBy(plugins, key)).toSorted(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const undecided = groups.find(
+    ([, group]) => group.filter(({ _tag }) => _tag !== "Directory").length > 1,
+  );
+  if (undecided !== undefined) {
+    const [shared, group] = undecided;
+    return Effect.die(new Error(defect(shared, group)));
+  }
+  return Effect.succeed(
+    new Map(
+      groups.flatMap(([shared, group]) =>
+        group.flatMap((plugin) => {
+          const others = group.filter((other) => other !== plugin);
+          return plugin._tag === "Directory" && Arr.isReadonlyArrayNonEmpty(others)
+            ? [[plugin.dir, reason(shared, others)] as const]
+            : [];
         }),
-      );
+      ),
+    ),
+  );
 };
 
-export const uniqueNames = (started: ReadonlyArray<Located>) => {
-  const shared = firstShared(started, ({ id }) => nameOf(id));
-  return shared === undefined
-    ? Effect.void
-    : Effect.fail(
-        new PluginConflict({
-          reason: new SharedName({ sharedName: nameOf(shared[0].id), plugins: shared }),
-        }),
-      );
-};
+export const idClashes = (plugins: ReadonlyArray<Located>) =>
+  clashesBy(
+    plugins,
+    ({ id }) => id,
+    (_, others) => ({ _tag: "DuplicateId", plugins: others }),
+    (id, group) => `${id} is defined in more than one place: ${group.map(locatedPlace).join(", ")}`,
+  );
+
+export const nameClashes = (started: ReadonlyArray<Located>) =>
+  clashesBy(
+    started,
+    ({ id }) => nameOf(id),
+    (name, others) => ({ _tag: "SharedName", name, plugins: others }),
+    (name, group) =>
+      `${group.map((plugin) => `${plugin.id} (${locatedPlace(plugin)})`).join(", ")} would all start with the name ${name}, which names a plugin's data directory, keys and actions`,
+  );

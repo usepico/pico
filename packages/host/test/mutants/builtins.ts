@@ -4,7 +4,8 @@ const dirs = "packages/host/src/plugin-dirs.test.ts";
 const hostPlugins = "packages/host/src/host-plugins.test.ts";
 const set = "packages/host/src/config-set.test.ts";
 const defaults = "boots a home without pico.toml or state";
-const sameId = "fails the boot naming every place that defines the same plugin id";
+const defect = "dies of a defect, naming each place";
+const unloaded = "disable a plugin that did not load but gave its id";
 const misnamed = "turns off a plugin whose directory is not named for its id";
 
 export default [
@@ -23,11 +24,11 @@ export default [
     catcher: { test: report, title: defaults },
   },
   {
-    id: "a builtin core cannot use gives no id for the duplicate id check",
+    id: "a builtin core cannot use gives no id to config_set and plugins_disable",
     file: "packages/host/src/builtin-plugins.ts",
     find: '({ _tag: "Broken", source: { _tag: "Builtin", id }, id, message })',
     replace: '({ _tag: "Broken", source: { _tag: "Builtin", id }, message })',
-    catcher: { test: conflict, title: sameId },
+    catcher: { test: "packages/host/src/plugins-switch.test.ts", title: unloaded },
   },
   {
     id: "a builtin without a plugin id boots as a Broken row that plugins_list cannot encode",
@@ -40,11 +41,11 @@ export default [
     },
   },
   {
-    id: "a conflict names a builtin by the host",
+    id: "a defect names a builtin by the host",
     file: "packages/host/src/found-plugin.ts",
     find: `source._tag === "Builtin" ? "the daemon's builtins" : source.dir`,
     replace: `source._tag === "Builtin" ? "the host" : source.dir`,
-    catcher: { test: conflict, title: sameId },
+    catcher: { test: conflict, title: defect },
   },
   {
     id: "a builtin that did not load is named as a directory in config_set's failure",

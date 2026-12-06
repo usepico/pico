@@ -10,7 +10,10 @@ const unloaded = "disable a plugin that did not load but gave its id";
 const alwaysOn = "stay on and take no settings";
 const hidden = "offer none of their actions to the model";
 const order = "list each core hook's handlers in the order they run";
-const named = "fails the boot naming the host and the builtin or directory";
+const named =
+  "boots with a directory plugin that has the id or the name of a plugin the host defines";
+const resolved =
+  "act, like config_get and config_set, on the plugin of the host or the builtin when a directory plugin has the same id";
 const failsBoot =
   "fail the boot with HostPluginOff, naming the plugin and core's reason, when core does not start one";
 const plugins = "packages/host/src/plugins-plugin.ts";
@@ -144,23 +147,23 @@ export default [
   {
     id: "a plugin may take the id of a plugin of the host",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueIds([...atHost, ...",
-    replace: "yield* uniqueIds([...",
+    find: "idClashes([\n        ...atHost,\n",
+    replace: "idClashes([\n",
     catcher: { test: conflict, title: named },
   },
   {
     id: "a plugin may take the name of a plugin of the host",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueNames([...atHost, ...startedAt(started)]);",
-    replace: "yield* uniqueNames(startedAt(started));",
+    find: "nameClashes([...atHost, ...startedAt(settled)])",
+    replace: "nameClashes(startedAt(settled))",
     catcher: { test: conflict, title: named },
   },
   {
-    id: "a conflict names the host by a directory it does not have",
-    file: "packages/host/src/plugin-conflict.ts",
-    find: '(plugin._tag === "Host" ? "the host" : placeOf(plugin))',
-    replace: '(plugin._tag === "Host" ? "pico" : placeOf(plugin))',
-    catcher: { test: conflict, title: named },
+    id: "a directory plugin with the id of a builtin or a plugin of the host takes its place in config_set and plugins_enable",
+    file: "packages/host/src/known-plugin.ts",
+    find: '    if (plugin.source._tag === "Directory" && duplicates.has(plugin.source.dir)) continue;\n',
+    replace: "",
+    catcher: { test: switches, title: resolved },
   },
   {
     id: "a restart is pending only when a plugin's table changed",

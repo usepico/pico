@@ -4,7 +4,6 @@
 . BootStep type
 . Client from @pico/core
 . HostPluginOff class
-. PluginConflict class
 . layer const
 ./api BadConfig class
 ./api BootWarning const+type

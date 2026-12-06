@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import { writePlugins } from "../test/plugins.ts";
 import { cliMain, daemonFileOf, homeWith, spawned, until } from "../test/processes.ts";
 import {
   checkout,
@@ -457,7 +456,10 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         const launchd = yield* fakeLaunchd(home.root);
         const at = yield* place(home);
         const daemon = runIn(home, launchd.env);
-        yield* Effect.promise(() => writePlugins(home.home, ["config"]));
+        const blocked = `${home.home}/data/config`;
+        yield* Effect.promise(() =>
+          Bun.write(blocked, "a file where pico/config keeps its data\n"),
+        );
 
         const failed = yield* daemon.run("restart");
         expect(failed).toMatchObject({
@@ -468,11 +470,11 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
           ["pico-agent: the daemon of launch 1 did not start:", "  supervisor: pid "].join("\n"),
         );
         expect(failed.stderr).toContain(
-          "\n  last failure: launch 1: exited with code 78 (EX_CONFIG); not relaunched until a restart\n",
+          "\n  last failure: launch 1: exited with code 1 before it was ready\n",
         );
         expect(yield* launchd.changes).toStrictEqual([`bootstrap gui/${at.uid} ${at.plist}`]);
 
-        yield* writeToml(home, '[plugins."acme/config"]\nenabled = false\n');
+        yield* Effect.promise(() => Bun.$`rm ${blocked}`.quiet());
         const fixed = yield* daemon.run("restart");
         const file = yield* daemonFileOf(home.home);
         expect(fixed).toStrictEqual({

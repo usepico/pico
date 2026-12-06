@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import { ActionFailed, type PluginId } from "@pico/plugin-api";
 import type { Definition } from "./definition.ts";
 import { type Found, placeOf, type Source } from "./found-plugin.ts";
+import type { Clashes } from "./plugin-conflict.ts";
 
 export type KnownPlugin =
   | { readonly _tag: "Host" }
@@ -13,9 +14,11 @@ export type KnownPlugins = ReadonlyMap<PluginId, KnownPlugin>;
 export const knownPlugins = (
   hosted: ReadonlyArray<PluginId>,
   found: ReadonlyArray<Found>,
+  duplicates: Clashes,
 ): KnownPlugins => {
   const known = new Map<PluginId, KnownPlugin>(hosted.map((id) => [id, { _tag: "Host" }]));
   for (const plugin of found) {
+    if (plugin.source._tag === "Directory" && duplicates.has(plugin.source.dir)) continue;
     if (plugin._tag === "Loaded")
       known.set(plugin.definition.api.id, { _tag: "Loaded", definition: plugin.definition });
     else if (plugin.id !== undefined && !known.has(plugin.id))

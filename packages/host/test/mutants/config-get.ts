@@ -21,8 +21,8 @@ export default [
   {
     id: "config_get knows only the host's own plugins",
     file: "packages/host/src/layer.ts",
-    find: "plugins: knownPlugins(hosted, found),",
-    replace: "plugins: knownPlugins(hosted, []),",
+    find: "plugins: knownPlugins(hosted, found, duplicates),",
+    replace: "plugins: knownPlugins(hosted, [], duplicates),",
     catcher: { test: get, title: onlyOn },
   },
   {

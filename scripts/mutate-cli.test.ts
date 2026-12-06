@@ -16,7 +16,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 
 const repo = join(import.meta.dirname, "..");
-const levers = ["mutate.ts", "mutate-runner.ts", "mutate-catchers.ts", "mutate-changed.ts"];
+const levers = [
+  "mutate.ts",
+  "mutate-runner.ts",
+  "mutate-catchers.ts",
+  "mutate-changed.ts",
+  "mutate-shard.ts",
+];
 const roots: string[] = [];
 
 afterEach(() => {
@@ -472,6 +478,70 @@ describe("bun run mutate", () => {
         stdout: [""],
         stderr:
           "mutate: the catalogs in packages/plugin-api/test/mutants and plugins/api/test/mutants share the area plugin-api; rename one package directory so each area names one package\n",
+        left: [],
+      });
+  });
+});
+
+describe("bun run mutate --shard", () => {
+  it("runs each mutant of every area in exactly one shard, with each catcher's baseline once and each area spread across the shards", () => {
+    const { root } = fixture({
+      "scripts/greet.ts": shout,
+      "scripts/greet.test.ts": greetTest,
+      "plugins/demo/src/greet.ts": shout,
+      "plugins/demo/src/greet.test.ts": greetTest,
+      "plugins/demo/test/mutants/greet.ts": catalog([
+        pluginMutant("demo shout keeps the case", "toUpperCase()", "toLowerCase()", "shouts"),
+        pluginMutant("demo greet drops the name", "hello ${name}", "hello", "greets by name"),
+      ]),
+      "scripts/mutants/greet.ts": catalog([
+        mutant("greet drops the name", "hello ${name}", "hello", "greets by name"),
+        mutant("greet says bye", "`hello ", "`bye ", "greets by name"),
+        mutant("shout keeps the case", "toUpperCase()", "toLowerCase()", "shouts"),
+      ]),
+    });
+    const shards = ["1/3", "2/3", "3/3"].map((shard) => mutate(root, "--shard", shard));
+    expect(shards.map(({ code, stderr, left }) => ({ code, stderr, left }))).toStrictEqual(
+      Array.from({ length: 3 }, () => ({ code: 0, stderr: "", left: [] })),
+    );
+    const lines = shards.flatMap(({ stdout }) => stdout);
+    expect(
+      lines.flatMap((line) => /^caught {3}(.+?) {2}\(/u.exec(line)?.[1] ?? []).toSorted(),
+    ).toStrictEqual([
+      "demo greet drops the name",
+      "demo shout keeps the case",
+      "greet drops the name",
+      "greet says bye",
+      "shout keeps the case",
+    ]);
+    expect(
+      lines.flatMap((line) => /^(baseline .+ pass),/u.exec(line)?.[1] ?? []).toSorted(),
+    ).toStrictEqual([
+      "baseline plugin-demo: 1 of 1 catchers pass",
+      "baseline plugin-demo: 1 of 1 catchers pass",
+      "baseline scripts: 1 of 1 catchers pass",
+      "baseline scripts: 1 of 1 catchers pass",
+    ]);
+  }, 60_000);
+
+  it("refuses a shard that is not <index>/<count> with 1 <= index <= count", () => {
+    const { root } = fixture({ "scripts/mutants/greet.ts": catalog([]) });
+    for (const shard of ["0/3", "4/3", "3", "1/0", "a/b", "1/2/3", "-1/3"])
+      expect(mutate(root, "--shard", shard)).toStrictEqual({
+        code: 2,
+        stdout: [""],
+        stderr: `mutate: --shard takes <index>/<count> with 1 <= index <= count, such as 1/3; got ${shard}\n`,
+        left: [],
+      });
+  });
+
+  it("takes no area, --only, --check or --changed beside --shard", () => {
+    const { root, base } = fixture({ "scripts/mutants/greet.ts": catalog([]) });
+    for (const extra of [["scripts"], ["--only", "greet"], ["--check"], ["--changed", base]])
+      expect(mutate(root, "--shard", "1/2", ...extra)).toStrictEqual({
+        code: 2,
+        stdout: [""],
+        stderr: expect.stringMatching(/^usage: .*--shard <index>\/<count>.*\n$/u),
         left: [],
       });
   });

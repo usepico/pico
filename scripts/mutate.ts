@@ -14,10 +14,11 @@ import {
   run,
   type Workspace,
 } from "./mutate-runner.ts";
+import { parseShard, shardOf } from "./mutate-shard.ts";
 
 const root = dirname(import.meta.dirname);
 const usage =
-  "usage: bun run mutate [area...] [--only <id>] [--check], or bun run mutate --changed <base>";
+  "usage: bun run mutate [area...] [--only <id>] [--check], bun run mutate --shard <index>/<count>, or bun run mutate --changed <base>";
 
 const areaOf = (file: string): string => {
   const [top, dir = file] = file.split("/");
@@ -217,22 +218,26 @@ if (import.meta.main) {
     only: undefined as string | undefined,
     check: false,
     changed: undefined as string | undefined,
+    shard: undefined as string | undefined,
   };
   for (let i = 0; i < args.length; i++) {
     const arg = args[i] ?? "";
     if (arg === "--check") options.check = true;
     else if (arg === "--only" && args[i + 1] !== undefined) options.only = args[++i];
     else if (arg === "--changed" && args[i + 1] !== undefined) options.changed = args[++i];
+    else if (arg === "--shard" && args[i + 1] !== undefined) options.shard = args[++i];
     else if (arg.startsWith("-")) {
       console.error(usage);
       process.exit(2);
     } else options.areas.push(arg);
   }
   const { changed } = options;
-  if (
-    changed !== undefined &&
-    (options.areas.length > 0 || options.only !== undefined || options.check)
-  ) {
+  const modes = [
+    options.areas.length > 0 || options.only !== undefined || options.check,
+    changed !== undefined,
+    options.shard !== undefined,
+  ];
+  if (modes.filter(Boolean).length > 1) {
     console.error(usage);
     process.exit(2);
   }
@@ -242,6 +247,13 @@ if (import.meta.main) {
     );
     print(renderGated(gated), gatedExitCode(gated));
   }
+  const shard = options.shard === undefined ? undefined : parseShard(options.shard);
+  if (options.shard !== undefined && shard === undefined) {
+    console.error(
+      `mutate: --shard takes <index>/<count> with 1 <= index <= count, such as 1/3; got ${options.shard}`,
+    );
+    process.exit(2);
+  }
   const catalogs = await loadCatalogs();
   const areas = new Set(catalogs.map(({ area }) => area));
   const unknown = options.areas.filter((area) => !areas.has(area));
@@ -249,10 +261,11 @@ if (import.meta.main) {
     console.error(`mutate: no catalog for ${unknown.join(", ")}; areas: ${[...areas].join(", ")}`);
     process.exit(2);
   }
-  const mutants = catalogs
+  const selected = catalogs
     .filter(({ area }) => options.areas.length === 0 || options.areas.includes(area))
     .flatMap((catalog) => catalog.mutants)
     .filter((mutant) => options.only === undefined || mutant.id === options.only);
+  const mutants = shard === undefined ? selected : shardOf(selected, shard);
   if (mutants.length === 0) {
     console.error(
       `mutate: no mutant ${options.only === undefined ? "selected" : `has the id ${options.only}`}`,

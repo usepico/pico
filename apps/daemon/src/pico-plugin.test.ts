@@ -221,6 +221,37 @@ greeting = "hello" # short on purpose
   );
 
   it.live(
+    "fails a write during which pico.toml changed elsewhere as one to call again, since the table's revision did not change",
+    () =>
+      Effect.gen(function* () {
+        const toml = `${picoOn}\n[plugins."test/editor"]\ngreeting = "hi"\n`;
+        const { home, client } = yield* daemonOn(["script", "editor"], toml);
+        yield* scripted(client, home, [
+          [{ action: "pico_config-get", input: { plugin: "test/editor" } }],
+          [
+            {
+              action: "pico_config-set",
+              input: {
+                plugin: "test/editor",
+                settings: { greeting: "edited meanwhile" },
+                revision: "$revision",
+              },
+            },
+          ],
+        ]);
+        const [read, written] = yield* seenIn(home);
+        const revision = revisionIn(jsonOf(read?.text));
+        expect(written).toStrictEqual({
+          call: "s1c0",
+          failed: true,
+          text: `failed: pico.toml was not changed: the file changed while this call wrote it, and test/editor's table is now at revision ${revision}; call pico_config-set again`,
+        });
+        expect(yield* tomlOf(home)).toBe(`${toml}# a note added by hand\n`);
+      }),
+    60_000,
+  );
+
+  it.live(
     "passes on host's refusal to write settings over a plugin entry that is not a table, naming no action the model lacks",
     () =>
       Effect.gen(function* () {

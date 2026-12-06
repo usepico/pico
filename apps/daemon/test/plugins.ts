@@ -449,6 +449,25 @@ export default Plugin.define(Bystander, {
 });
 `;
 
+// Checking the settings greeting = "edited meanwhile" adds a comment to pico.toml, as a hand edit
+// made while host writes the file would.
+const editor = `
+import { appendFileSync } from "node:fs";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Plugin } from "@pico/plugin-api";
+
+const meanwhile = Schema.makeFilter((greeting) => {
+  if (greeting === "edited meanwhile") appendFileSync(import.meta.dir + "/../../../pico.toml", "# a note added by hand\\n");
+  return true;
+});
+
+export default Plugin.define(Plugin.api("test/editor", {}), {
+  settings: Schema.Struct({ greeting: Schema.String.check(meanwhile) }),
+  setup: () => Effect.void,
+});
+`;
+
 const copyOf = (name: string): Readonly<Record<string, string>> => ({
   [`node_modules/${name}/package.json`]: JSON.stringify({
     name,
@@ -474,6 +493,7 @@ const plugins = {
   early: { "src/index.ts": early },
   stopper: { "src/index.ts": stopper },
   bystander: { "src/index.ts": bystander },
+  editor: { "src/index.ts": editor },
 };
 
 export type PluginName = keyof typeof plugins;

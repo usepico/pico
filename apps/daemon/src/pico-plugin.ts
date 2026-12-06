@@ -106,10 +106,10 @@ export const picoPlugin = Plugin.define(Pico, {
             Effect.andThen(settingsOnly(input.plugin, input.settings)),
             Effect.andThen(Actions.call(Config.actions.set, input)),
             Effect.flatMap(
-              written(
-                input.plugin,
-                (now) =>
-                  `pico.toml was not changed: ${input.plugin}'s table changed since you read it (its revision is now ${now}, not ${input.revision}); read it again with pico_config-get, then retry`,
+              written(input.plugin, (now) =>
+                now === input.revision
+                  ? changedWhileWriting(Pico.actions["config-set"].name, input.plugin)(now)
+                  : `pico.toml was not changed: ${input.plugin}'s table changed since you read it (its revision is now ${now}, not ${input.revision}); read it again with pico_config-get, then retry`,
               ),
             ),
           ),

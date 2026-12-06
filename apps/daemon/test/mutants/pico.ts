@@ -4,6 +4,7 @@ const offered = "is off by default, so a model is offered no pico";
 const writes = "lists plugins, reads a plugin's table, and writes its settings into pico.toml";
 const ownTable = "refuses every write to pico/pico's own table before host runs";
 const stale = "fails a write whose revision is stale";
+const meanwhile = "fails a write during which pico.toml changed elsewhere as one to call again";
 const rule = "keeps the model as the root of the config_set it makes through pico/pico";
 const badToml = "refuses pico_restart while pico.toml holds what boot refuses or cannot be read";
 const unsupervised = "refuses pico_restart with the reason when no supervisor answers";
@@ -72,6 +73,13 @@ export default [
     find: "      : Effect.fail(ActionFailed.failed(conflict(result.revision)));",
     replace: "      : Effect.succeed({ plugin, revision: result.revision });",
     catcher: { test: pico, title: stale },
+  },
+  {
+    id: "a write that met another edit of pico.toml reads as a stale revision",
+    file: "apps/daemon/src/pico-plugin.ts",
+    find: "                now === input.revision\n",
+    replace: "                false\n",
+    catcher: { test: pico, title: meanwhile },
   },
   {
     id: "a written table's result leaves out that it takes effect after pico_restart",

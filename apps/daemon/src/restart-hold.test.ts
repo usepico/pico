@@ -116,6 +116,7 @@ describe("the hold after a restart the supervisor took", () => {
         );
         const session = yield* scriptStarted(client, [[{ action: "pico_restart", input: {} }]]);
         expect(yield* daemon.exited).toBe(0);
+        expect(daemon.stderr()).not.toContain("waiting for the run that asked for the restart");
         expect(actionResults(home, session).slice(2)).toStrictEqual([
           "model-result",
           { _tag: "Direct", call: "s0c0", outcome: { _tag: "Success", output: { launch: 2 } } },

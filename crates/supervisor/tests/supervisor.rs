@@ -691,22 +691,41 @@ fn a_second_supervisor_on_one_home_is_refused_and_leaves_the_first_alone() {
 }
 
 #[test]
-fn a_daemon_log_it_cannot_open_stops_the_supervisor_before_it_writes_control_json() {
-    let sandbox = Sandbox::new("unopenable-log");
-    fs::create_dir_all(sandbox.file("daemon.log")).unwrap();
-    let stderr = sandbox.root.join("supervisor.stderr");
-    let mut supervisor = Supervised::start(sandbox.command("ok", &[]), &stderr);
-    assert_eq!(
-        supervisor.wait_exit(Duration::from_secs(10)).code(),
-        Some(1)
-    );
-    let stderr = fs::read_to_string(stderr).unwrap();
-    assert!(
-        stderr.starts_with("pico-supervisor: did not start: "),
-        "{stderr}"
-    );
-    assert!(!sandbox.file("control.json").exists());
-    assert!(sandbox.events("launch").is_empty());
+fn a_file_it_cannot_create_lock_open_or_write_stops_it_at_start_naming_the_file_and_leaves_no_control_json()
+ {
+    for (blocked, failure) in [
+        ("", "cannot create"),
+        ("supervisor.lock", "cannot lock"),
+        ("daemon.log", "cannot open"),
+        ("control.json", "cannot write"),
+    ] {
+        let sandbox = Sandbox::new("unopenable");
+        let path = if blocked.is_empty() {
+            fs::create_dir_all(sandbox.home.join("state")).unwrap();
+            let dir = sandbox.home.join("state/supervisor");
+            fs::write(&dir, "").unwrap();
+            dir
+        } else {
+            let file = sandbox.file(blocked);
+            fs::create_dir_all(&file).unwrap();
+            file
+        };
+        let stderr = sandbox.root.join("supervisor.stderr");
+        let mut supervisor = Supervised::start(sandbox.command("ok", &[]), &stderr);
+        assert_eq!(
+            supervisor.wait_exit(Duration::from_secs(10)).code(),
+            Some(1),
+            "{blocked}"
+        );
+        let stderr = fs::read_to_string(stderr).unwrap();
+        let expected = format!(
+            "pico-supervisor: did not start: {failure} {}: ",
+            path.display()
+        );
+        assert!(stderr.starts_with(&expected), "{stderr}");
+        assert!(!sandbox.file("control.json").is_file(), "{blocked}");
+        assert!(sandbox.events("launch").is_empty(), "{blocked}");
+    }
 }
 
 #[test]

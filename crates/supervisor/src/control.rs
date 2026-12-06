@@ -12,7 +12,10 @@ use std::{
 
 use serde_json::{Value, json};
 
-use crate::{files::write_private_atomic, home::Home};
+use crate::{
+    files::{PathContext, write_private_atomic},
+    home::Home,
+};
 
 pub enum Command {
     Status,
@@ -109,7 +112,8 @@ pub fn serve(home: &Home, deliver: Deliver) -> io::Result<Control> {
         &home.supervisor_dir(),
         "control.json",
         info.to_string().as_bytes(),
-    )?;
+    )
+    .context("write", &home.control_file())?;
     let shared = Arc::new(token.clone());
     let open = Arc::new(AtomicUsize::new(0));
     std::thread::spawn(move || {

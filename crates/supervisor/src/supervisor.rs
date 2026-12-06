@@ -12,6 +12,7 @@ use crate::{
     control::{self, Command, Handoff, Reply, Responder},
     daemon::{self, CONFIG_EXIT_CODE, Daemon},
     daemon_log::{self, DaemonLog},
+    files::PathContext,
     home::Home,
     lock,
     policy::{CRASH_LIMIT, Failures, Timing},
@@ -112,8 +113,9 @@ pub fn run(options: Options) -> ExitCode {
 
 fn supervise(options: Options) -> std::io::Result<ExitCode> {
     let home = &options.home;
-    home.create_supervisor_dir()?;
-    let Some(_lock) = lock::acquire(&home.lock_file())? else {
+    home.create_supervisor_dir()
+        .context("create", &home.supervisor_dir())?;
+    let Some(_lock) = lock::acquire(&home.lock_file()).context("lock", &home.lock_file())? else {
         let holder = std::fs::read(home.control_file())
             .ok()
             .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
@@ -126,7 +128,8 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
         );
         return Ok(ExitCode::FAILURE);
     };
-    let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES)?;
+    let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES)
+        .context("open", &home.daemon_log())?;
     shutdown::install()?;
     let (events, inbox) = mpsc::channel();
     let deliver_to = events.clone();

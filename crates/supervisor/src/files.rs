@@ -5,6 +5,21 @@ use std::{
     path::Path,
 };
 
+pub trait PathContext<T> {
+    fn context(self, action: &str, path: &Path) -> io::Result<T>;
+}
+
+impl<T> PathContext<T> for io::Result<T> {
+    fn context(self, action: &str, path: &Path) -> io::Result<T> {
+        self.map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                format!("cannot {action} {}: {error}", path.display()),
+            )
+        })
+    }
+}
+
 pub fn write_private_atomic(dir: &Path, name: &str, contents: &[u8]) -> io::Result<()> {
     let tmp = dir.join(format!(".{name}.tmp"));
     match std::fs::remove_file(&tmp) {

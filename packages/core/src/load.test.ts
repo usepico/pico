@@ -270,7 +270,7 @@ describe("Core.layer", () => {
       Effect.gen(function* () {
         const action = (name: string) =>
           Action.command({ name, description: "Run.", output: Schema.Struct({}) });
-        const handlers = { alpha: { run: () => Effect.succeed({}) } };
+        const run = { run: () => Effect.succeed({}) };
         const Kept = Plugin.api("test/kept", { actions: { zeta: action("zeta_run") } });
         const Both = Plugin.api("test/both", {
           actions: { alpha: action("alpha_run"), zeta: action("zeta_run") },
@@ -278,14 +278,10 @@ describe("Core.layer", () => {
         const Alpha = Plugin.api("test/alpha", { actions: { alpha: action("alpha_run") } });
         expect(
           yield* statusesOf({
-            plugins: [
-              Plugin.define(Kept, { setup: () => Effect.succeed({ zeta: handlers.alpha }) }),
-            ],
+            plugins: [Plugin.define(Kept, { setup: () => Effect.succeed({ zeta: run }) })],
             yielding: [
-              Plugin.define(Both, {
-                setup: () => Effect.succeed({ ...handlers, zeta: handlers.alpha }),
-              }),
-              Plugin.define(Alpha, { setup: () => Effect.succeed(handlers) }),
+              Plugin.define(Both, { setup: () => Effect.succeed({ alpha: run, zeta: run }) }),
+              Plugin.define(Alpha, { setup: () => Effect.succeed({ alpha: run }) }),
             ],
           }),
         ).toMatchObject({

@@ -21,7 +21,6 @@ import {
   Hooks,
   Lifecycle,
   Plugin,
-  PluginId,
   Providers,
 } from "@pico/plugin-api";
 import { settled } from "../test/plugins.ts";
@@ -193,34 +192,37 @@ const shared = Action.command({
   description: "Run.",
   output: Schema.Struct({}),
 });
-const claiming = (api: ReturnType<typeof Plugin.api<string>>) =>
+type AnyApi = ReturnType<typeof Plugin.api<string>>;
+
+const claiming = (api: AnyApi, handlers: object) =>
+  Plugin.define(api, { setup: () => Effect.succeed(handlers) });
+const ringed = (api: AnyApi, requires: AnyApi) =>
+  Plugin.define(api, { requires: [requires], setup: () => Effect.void });
+const registering = (api: AnyApi, names: ReadonlyArray<string>) =>
   Plugin.define(api, {
-    setup: () =>
-      Effect.succeed(
-        Object.fromEntries(Object.keys(api.actions).map((key) => [key, runs.run])) as never,
-      ),
-  });
-const ringed = (id: string, requires: string) =>
-  Plugin.define(Plugin.api(id as "test/ring", {}), {
-    requires: [Plugin.api(requires as "test/ring", {})],
-    setup: () => Effect.void,
-  });
-const registering = (id: string, names: ReadonlyArray<string>) =>
-  Plugin.define(Plugin.api(id as "test/model", {}), {
     setup: () =>
       Effect.forEach(names, (name) => Providers.register(name, { call: () => Effect.never })),
   });
-const ordering = (id: string, options: ReadonlyArray<HandlerOptions>) =>
-  Plugin.define(Plugin.api(id as "test/hooked", {}), {
-    setup: () => Effect.forEach(options, passing),
-  });
-const contextOrdering = (id: string, options: ReadonlyArray<HandlerOptions>) =>
-  Plugin.define(Plugin.api(id as "test/hooked", {}), {
+const ordering = (api: AnyApi, options: ReadonlyArray<HandlerOptions>) =>
+  Plugin.define(api, { setup: () => Effect.forEach(options, passing) });
+const contextOrdering = (api: AnyApi, options: ReadonlyArray<HandlerOptions>) =>
+  Plugin.define(api, {
     setup: () =>
       Effect.forEach(options, (option) =>
         Hooks.context({ init: Effect.succeed, entry: Effect.succeed }, option),
       ),
   });
+const [Ping, Pong, Pang, Loop] = [
+  Plugin.api("test/ping", {}),
+  Plugin.api("test/pong", {}),
+  Plugin.api("test/pang", {}),
+  Plugin.api("test/loop", {}),
+];
+const [HookA, HookB, HookSelf] = [
+  Plugin.api("test/hook-a", {}),
+  Plugin.api("test/hook-b", {}),
+  Plugin.api("test/hook-self", {}),
+];
 
 describe("a plugin a conflict turns off", () => {
   it.effect("is logged with a warning that names the conflict and the other plugins in it", () =>
@@ -232,31 +234,34 @@ describe("a plugin a conflict turns off", () => {
       });
       const boot = (options: Parameters<typeof probe>[0]) =>
         Effect.scoped(Layer.build(probe(options))).pipe(Effect.provide(Logger.layer([warn])));
-      const one = claiming(Plugin.api("test/one", { actions: { run: shared } }));
-      const two = claiming(Plugin.api("test/two", { actions: { run: shared } }));
-      const three = claiming(Plugin.api("test/three", { actions: { run: shared } }));
+      const one = claiming(Plugin.api("test/one", { actions: { run: shared } }), runs);
+      const two = claiming(Plugin.api("test/two", { actions: { run: shared } }), runs);
+      const three = claiming(Plugin.api("test/three", { actions: { run: shared } }), runs);
       yield* boot({ plugins: [one], yielding: [two] });
       yield* boot({ yielding: [one, two, three] });
       yield* boot({
-        yielding: [claiming(Plugin.api("test/self", { actions: { a: shared, b: shared } }))],
-      });
-      yield* boot({
         yielding: [
-          ringed("test/ping", "test/pong"),
-          ringed("test/pong", "test/pang"),
-          ringed("test/pang", "test/ping"),
-          ringed("test/loop", "test/loop"),
+          claiming(Plugin.api("test/self", { actions: { a: shared, b: shared } }), {
+            a: runs.run,
+            b: runs.run,
+          }),
         ],
       });
       yield* boot({
-        plugins: [registering("test/kept", ["model"])],
-        yielding: [registering("test/rival", ["model"]), registering("test/twice", ["own", "own"])],
+        yielding: [ringed(Ping, Pong), ringed(Pong, Pang), ringed(Pang, Ping), ringed(Loop, Loop)],
+      });
+      yield* boot({
+        plugins: [registering(Plugin.api("test/kept", {}), ["model"])],
+        yielding: [
+          registering(Plugin.api("test/rival", {}), ["model"]),
+          registering(Plugin.api("test/twice", {}), ["own", "own"]),
+        ],
       });
       yield* boot({
         yielding: [
-          ordering("test/hook-a", [{ after: [PluginId.make("test/hook-b")] }]),
-          ordering("test/hook-b", [{ after: [PluginId.make("test/hook-a")] }]),
-          contextOrdering("test/hook-self", [{}, { before: [PluginId.make("test/hook-self")] }]),
+          ordering(HookA, [{ after: [HookB.id] }]),
+          ordering(HookB, [{ after: [HookA.id] }]),
+          contextOrdering(HookSelf, [{}, { before: [HookSelf.id] }]),
         ],
       });
       expect(warnings).toStrictEqual([

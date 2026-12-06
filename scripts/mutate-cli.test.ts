@@ -120,6 +120,8 @@ it("shouts", () => expect(shout("ana")).toBe("HELLO ANA"));
 const catalog = (entries: ReadonlyArray<string>) => `export default [${entries.join(",")}];\n`;
 const mutant = (id: string, find: string, replace: string, title: string) =>
   `{ id: ${JSON.stringify(id)}, file: "scripts/greet.ts", find: ${JSON.stringify(find)}, replace: ${JSON.stringify(replace)}, catcher: { test: "scripts/greet.test.ts", title: ${JSON.stringify(title)} } }`;
+const pluginMutant = (id: string, find: string, replace: string, title: string) =>
+  `{ id: ${JSON.stringify(id)}, file: "plugins/demo/src/greet.ts", find: ${JSON.stringify(find)}, replace: ${JSON.stringify(replace)}, catcher: { test: "plugins/demo/src/greet.test.ts", title: ${JSON.stringify(title)} } }`;
 
 describe("bun run mutate --changed", () => {
   it("fails naming a file whose code changed when its only mutant is unchanged since base, and leaves out a renamed file and a comment edit beside code", () => {
@@ -205,6 +207,35 @@ describe("bun run mutate --changed", () => {
         expect.stringMatching(/^baseline demo: 1 of 1 catchers pass/u),
         expect.stringMatching(/^caught {3}shout keeps the case {2}\(1 failed: shouts/u),
         expect.stringMatching(/^demo: 1 mutants, 1 caught, 0 survived, 0 errors/u),
+        expect.stringMatching(/^total: 1 mutants/u),
+        "all 1 mutants caught",
+        "",
+      ],
+      stderr: "",
+      left: [],
+    });
+  }, 30_000);
+
+  it("runs the mutant added for a changed file of a plugin, from the plugin's catalog, under the area plugin-<dir>", () => {
+    const { root, base } = fixture({
+      "plugins/demo/src/greet.ts": greet,
+      "plugins/demo/src/greet.test.ts": greetTest,
+    });
+    commit(root, {
+      "plugins/demo/src/greet.ts": shout,
+      "plugins/demo/test/mutants/greet.ts": catalog([
+        pluginMutant("shout keeps the case", "toUpperCase()", "toLowerCase()", "shouts"),
+      ]),
+    });
+    expect(mutate(root, "--changed", base)).toStrictEqual({
+      code: 0,
+      stdout: [
+        `mutate --changed ${base}: 1 changed source files, 1 added or changed mutants`,
+        "plugins/demo/src/greet.ts",
+        "  shout keeps the case",
+        expect.stringMatching(/^baseline plugin-demo: 1 of 1 catchers pass/u),
+        expect.stringMatching(/^caught {3}shout keeps the case {2}\(1 failed: shouts/u),
+        expect.stringMatching(/^plugin-demo: 1 mutants, 1 caught, 0 survived, 0 errors/u),
         expect.stringMatching(/^total: 1 mutants/u),
         "all 1 mutants caught",
         "",
@@ -403,5 +434,45 @@ describe("bun run mutate --changed", () => {
       stderr: expect.stringMatching(/^mutate: git .* failed: fatal: .*no-such-base/u),
       left: [],
     });
+  });
+});
+
+describe("bun run mutate", () => {
+  it("runs a plugin's catalog when named by its area, plugin-<dir>", () => {
+    const { root } = fixture({
+      "plugins/demo/src/greet.ts": shout,
+      "plugins/demo/src/greet.test.ts": greetTest,
+      "plugins/demo/test/mutants/greet.ts": catalog([
+        pluginMutant("shout keeps the case", "toUpperCase()", "toLowerCase()", "shouts"),
+      ]),
+    });
+    expect(mutate(root, "plugin-demo")).toStrictEqual({
+      code: 0,
+      stdout: [
+        expect.stringMatching(/^baseline plugin-demo: 1 of 1 catchers pass/u),
+        expect.stringMatching(/^caught {3}shout keeps the case {2}\(1 failed: shouts/u),
+        expect.stringMatching(/^plugin-demo: 1 mutants, 1 caught, 0 survived, 0 errors/u),
+        expect.stringMatching(/^total: 1 mutants/u),
+        "all 1 mutants caught",
+        "",
+      ],
+      stderr: "",
+      left: [],
+    });
+  }, 30_000);
+
+  it("refuses catalogs in two directories that share an area, naming both, with --check and --changed", () => {
+    const { root, base } = fixture({
+      "packages/plugin-api/test/mutants/greet.ts": catalog([]),
+      "plugins/api/test/mutants/greet.ts": catalog([]),
+    });
+    for (const args of [["--check"], ["--changed", base]])
+      expect(mutate(root, ...args)).toStrictEqual({
+        code: 2,
+        stdout: [""],
+        stderr:
+          "mutate: the catalogs in packages/plugin-api/test/mutants and plugins/api/test/mutants share the area plugin-api; rename one package directory so each area names one package\n",
+        left: [],
+      });
   });
 });

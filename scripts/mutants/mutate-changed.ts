@@ -72,7 +72,7 @@ export default [
   {
     id: "the failure leaves out what to do",
     file: "scripts/mutate-changed.ts",
-    find: '              "Add a mutant for each new or changed behavior in these files to the package\'s catalog (packages/<package>/test/mutants/, apps/<app>/test/mutants/, or scripts/mutants/ for scripts), with `file` set to the source file and the test that pins the behavior as its catcher. No flag, comment or list skips a file.",\n',
+    find: '              "Add a mutant for each new or changed behavior in these files to the package\'s catalog (packages/<package>/test/mutants/, apps/<app>/test/mutants/, plugins/<plugin>/test/mutants/, or scripts/mutants/ for scripts), with `file` set to the source file and the test that pins the behavior as its catcher. No flag, comment or list skips a file.",\n',
     replace: "",
     catcher: {
       test: "scripts/mutate-changed.test.ts",
@@ -142,8 +142,38 @@ export default [
   {
     id: "an app's source file needs no mutant",
     file: "scripts/mutate-changed.ts",
-    find: "/^(?:(?:apps|packages)\\/[^/]+\\/src|scripts)\\/.+\\.tsx?$/su",
-    replace: "/^(?:packages\\/[^/]+\\/src|scripts)\\/.+\\.tsx?$/su",
+    find: "/^(?:(?:apps|packages|plugins)\\/[^/]+\\/src|scripts)\\/.+\\.tsx?$/su",
+    replace: "/^(?:(?:packages|plugins)\\/[^/]+\\/src|scripts)\\/.+\\.tsx?$/su",
+    catcher: {
+      test: "scripts/mutate-changed.test.ts",
+      title: "fails naming each source file that gained code",
+    },
+  },
+  {
+    id: "a plugin's catalog is never loaded",
+    file: "scripts/mutate-changed.ts",
+    find: '  "plugins/*/test/mutants/*.ts",\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "runs the mutant added for a changed file of a plugin, from the plugin's catalog",
+    },
+  },
+  {
+    id: "a plugin's source file needs no mutant",
+    file: "scripts/mutate-changed.ts",
+    find: "/^(?:(?:apps|packages|plugins)\\/[^/]+\\/src|scripts)\\/.+\\.tsx?$/su",
+    replace: "/^(?:(?:apps|packages)\\/[^/]+\\/src|scripts)\\/.+\\.tsx?$/su",
+    catcher: {
+      test: "scripts/mutate-changed.test.ts",
+      title: "fails naming each source file that gained code",
+    },
+  },
+  {
+    id: "the failure names no plugin catalog",
+    file: "scripts/mutate-changed.ts",
+    find: "plugins/<plugin>/test/mutants/, ",
+    replace: "",
     catcher: {
       test: "scripts/mutate-changed.test.ts",
       title: "fails naming each source file that gained code",

@@ -23,55 +23,51 @@ pub enum Notice {
     Booting(String),
 }
 
-impl Notice {
-    fn parse(line: &str) -> Option<Self> {
-        let line = line.strip_suffix('\n').unwrap_or(line);
-        let (start, prefix) = PREFIXES
-            .iter()
-            .filter_map(|prefix| line.find(prefix).map(|start| (start, *prefix)))
-            .min()?;
-        let text = &line[start + prefix.len()..];
-        Some(if prefix == READY_PREFIX {
-            Self::Ready(text.trim().to_owned())
-        } else {
-            Self::Booting(text.to_owned())
-        })
-    }
-}
-
-fn notice_start(bytes: &[u8]) -> Option<usize> {
+fn earliest_prefix(bytes: &[u8]) -> Option<(usize, &'static str)> {
     PREFIXES
         .iter()
         .filter_map(|prefix| {
             bytes
                 .windows(prefix.len())
                 .position(|window| window == prefix.as_bytes())
+                .map(|start| (start, *prefix))
         })
         .min()
 }
 
 #[derive(Default)]
 struct StdoutLine {
+    prefix: Option<&'static str>,
     kept: Vec<u8>,
 }
 
 impl StdoutLine {
     fn push(&mut self, piece: &[u8]) -> Option<Notice> {
-        self.kept.extend_from_slice(piece);
-        if self.kept.ends_with(b"\n") {
-            let line = std::mem::take(&mut self.kept);
-            return Notice::parse(&String::from_utf8_lossy(&line));
+        let ends = piece.ends_with(b"\n");
+        let piece = piece.strip_suffix(b"\n").unwrap_or(piece);
+        if self.prefix.is_some() {
+            let room = PIECE_BYTES.saturating_sub(self.kept.len());
+            self.kept.extend_from_slice(&piece[..room.min(piece.len())]);
+        } else {
+            self.kept.extend_from_slice(piece);
+            if let Some((start, prefix)) = earliest_prefix(&self.kept) {
+                self.kept.drain(..start + prefix.len());
+                self.prefix = Some(prefix);
+            } else {
+                let longest = PREFIXES.map(str::len).into_iter().max().unwrap_or(1);
+                self.kept
+                    .drain(..self.kept.len().saturating_sub(longest - 1));
+            }
         }
-        let longest = PREFIXES
-            .iter()
-            .map(|prefix| prefix.len())
-            .max()
-            .unwrap_or(1);
-        let keep_from = notice_start(&self.kept)
-            .filter(|start| self.kept.len() - start <= PIECE_BYTES)
-            .unwrap_or_else(|| self.kept.len().saturating_sub(longest - 1));
-        self.kept.drain(..keep_from);
-        None
+        if !ends {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&std::mem::take(&mut self.kept)).into_owned();
+        Some(if self.prefix.take()? == READY_PREFIX {
+            Notice::Ready(text.trim().to_owned())
+        } else {
+            Notice::Booting(text)
+        })
     }
 }
 
@@ -308,6 +304,23 @@ mod tests {
         let mut long = vec![b'x'; 3 * PIECE_BYTES + 7];
         long.extend_from_slice(b"pico-daemon ready ws://127.0.0.1:1/rpc\n");
         assert_eq!(notices("long", &long), ["ready ws://127.0.0.1:1/rpc"]);
+    }
+
+    #[test]
+    fn a_step_longer_than_the_window_keeps_its_prefix_and_first_bytes_and_ignores_the_rest_of_its_line()
+     {
+        let id = format!("{}/x", "s".repeat(2 * PIECE_BYTES));
+        let output = format!(
+            "pico-daemon booting setting up {id} pico-daemon ready ws:fake\npico-daemon booting next\n"
+        );
+        let step = format!("setting up {id}");
+        assert_eq!(
+            notices("long-step", output.as_bytes()),
+            [
+                format!("booting {}", &step[..PIECE_BYTES]),
+                "booting next".to_owned()
+            ]
+        );
     }
 
     #[test]

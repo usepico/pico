@@ -266,6 +266,8 @@ if (import.meta.main) {
     .flatMap((catalog) => catalog.mutants)
     .filter((mutant) => options.only === undefined || mutant.id === options.only);
   const mutants = shard === undefined ? selected : shardOf(selected, shard);
+  if (mutants.length === 0 && shard !== undefined)
+    print([`shard ${options.shard} holds no mutant`], 0);
   if (mutants.length === 0) {
     console.error(
       `mutate: no mutant ${options.only === undefined ? "selected" : `has the id ${options.only}`}`,

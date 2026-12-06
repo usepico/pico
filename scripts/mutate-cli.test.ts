@@ -524,6 +524,22 @@ describe("bun run mutate --shard", () => {
     ]);
   }, 60_000);
 
+  it("passes a shard that holds no mutant, saying it is empty", () => {
+    const { root } = fixture({
+      "scripts/greet.ts": shout,
+      "scripts/greet.test.ts": greetTest,
+      "scripts/mutants/greet.ts": catalog([
+        mutant("greet drops the name", "hello ${name}", "hello", "greets by name"),
+      ]),
+    });
+    expect(mutate(root, "--shard", "2/2")).toStrictEqual({
+      code: 0,
+      stdout: ["shard 2/2 holds no mutant", ""],
+      stderr: "",
+      left: [],
+    });
+  });
+
   it("refuses a shard that is not <index>/<count> with 1 <= index <= count", () => {
     const { root } = fixture({ "scripts/mutants/greet.ts": catalog([]) });
     for (const shard of ["0/3", "4/3", "3", "1/0", "a/b", "1/2/3", "-1/3"])

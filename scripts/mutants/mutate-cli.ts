@@ -280,4 +280,14 @@ export default [
       title: "refuses a shard that is not <index>/<count> with 1 <= index <= count",
     },
   },
+  {
+    id: "an empty --shard fails as no mutant selected",
+    file: "scripts/mutate.ts",
+    find: "if (mutants.length === 0 && shard !== undefined)",
+    replace: "if (false)",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "passes a shard that holds no mutant, saying it is empty",
+    },
+  },
 ];

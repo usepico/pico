@@ -52,7 +52,9 @@ Otherwise, propose the wording in your reply.
 - `plugins/*`: every feature. Among pico packages, a plugin imports `@pico/plugin-api`, helpers
   that import only `plugin-api` (such as `@pico/sqlite`), and other plugins' `/api` entries. It
   lists each plugin whose actions it calls in `requires`.
-- `apps/*`: processes and screens. Apps reach features through actions.
+- `apps/*`: processes and screens. Apps reach features through actions and import `host` and
+  `protocol`. `apps/daemon` also imports `@pico/plugin-api` and the main entries of builtin
+  plugins, because it defines `pico/pico` and `pico/daemon` and hands host the builtin list.
 - `crates/supervisor`: a standalone Rust program that starts, stops, and restarts the daemon. It
   imports no pico package.
 

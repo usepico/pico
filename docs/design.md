@@ -48,7 +48,7 @@ pico 是一个跑在你自己机器上的、可扩展的 agent harness。pico �
 - **`protocol`**：只依赖 `plugin-api`。只有 daemon、外壳和 cli 会用它。
 - **`sqlite`**：只依赖 `plugin-api`。它打开 plugin 数据目录里的 SQLite 文件，处理 pragma 和 migration。用别的存储的 plugin 不用它。
 - **plugin**：在 pico 的包里，只 import `@pico/plugin-api`、`@pico/sqlite` 这类只依赖 `plugin-api` 的辅助包，以及其他 plugin 的 `/api` 入口。
-- **`apps/*`**：依赖 `host` 和 `protocol`。客户端通过 action 使用功能。
+- **`apps/*`**：依赖 `host` 和 `protocol`。客户端通过 action 使用功能。`apps/daemon` 另外依赖 `plugin-api` 和内置 plugin 的主入口：它定义 `pico/pico` 和 `pico/daemon`（第 15 节），把内置 plugin 的列表交给 host。cli 每次调用都是一个新进程，不载入 core，也不载入 plugin 的代码。
 - **`crates/supervisor`**：独立的 Rust 程序，不依赖任何 pico 包。cli 和 `pico/daemon` plugin 通过它的控制 socket 使用它（第 15 节）。
 
 ### core 只负责四件事

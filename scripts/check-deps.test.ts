@@ -84,11 +84,41 @@ describe("layer table", () => {
     ["a plugin", "plugins/title/src/index.ts", "@pico/core"],
     ["a plugin", "plugins/title/src/index.ts", "@pico/protocol"],
     ["a plugin", "plugins/title/src/index.ts", "@pico/host"],
-    ["an app", "apps/daemon/src/main.ts", "@pico/core"],
-    ["an app", "apps/daemon/src/main.ts", "@pico/plugin-api"],
-    ["an app", "apps/daemon/src/main.ts", "@pico/plugin-title/api"],
+    ["an app", "apps/cli/src/main.ts", "@pico/core"],
+    ["an app", "apps/cli/src/main.ts", "@pico/plugin-api"],
+    ["an app", "apps/cli/src/main.ts", "@pico/plugin-title"],
+    ["an app", "apps/cli/src/main.ts", "@pico/plugin-title/api"],
+    ["the daemon", "apps/daemon/src/main.ts", "@pico/core"],
+    ["the daemon", "apps/daemon/src/main.ts", "@pico/sqlite"],
   ])("fails %s importing %s", (_, file, specifier) => {
     expect(check({ [file]: `import "${specifier}";\n` })).toEqual([layer(file, 1, specifier)]);
+  });
+
+  it("passes the daemon importing @pico/plugin-api and a builtin plugin's main entry, which another app may not", () => {
+    expect(
+      check({
+        "apps/daemon/src/builtins.ts":
+          'import "@pico/plugin-api";\nimport "@pico/plugin-title";\nimport "@pico/host/api";\n',
+        "apps/cli/src/main.ts": 'import "@pico/plugin-api";\nimport "@pico/plugin-title";\n',
+      }),
+    ).toEqual([
+      layer("apps/cli/src/main.ts", 1, "@pico/plugin-api"),
+      layer("apps/cli/src/main.ts", 2, "@pico/plugin-title"),
+    ]);
+  });
+
+  it("fails the daemon reaching a builtin plugin anywhere but its main entry", () => {
+    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+    roots.push(root);
+    mkdirSync(join(root, "apps/daemon/src"), { recursive: true });
+    writeFileSync(
+      join(root, "apps/daemon/src/builtins.ts"),
+      'import "@pico/plugin-title/api";\nimport "../../../plugins/title/src/index.ts";\n',
+    );
+    expect(checkDeps(root, ["apps/daemon/src/builtins.ts"]).map(({ message }) => message)).toEqual([
+      'apps/daemon/src/builtins.ts:1 imports @pico/plugin-title/api: the daemon reaches a builtin plugin only through its main entry, @pico/plugin-title (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+      'apps/daemon/src/builtins.ts:2 imports ../../../plugins/title/src/index.ts: the daemon reaches a builtin plugin only through its main entry, @pico/plugin-title (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+    ]);
   });
 
   it("fails a plugin reaching another plugin anywhere but its /api entry", () => {

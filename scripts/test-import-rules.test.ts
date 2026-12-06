@@ -127,11 +127,11 @@ describe("test imports", () => {
     expect(
       check({
         ...core,
-        "apps/daemon/package.json": { name: "@pico/daemon", exports: { ".": "./src/main.ts" } },
-        "apps/daemon/src/main.ts": 'import "@pico/plugin-api/testing";\n',
-        "apps/daemon/src/main.test.ts": 'import "@pico/plugin-api/testing";\nimport "./main.ts";\n',
+        "apps/cli/package.json": { name: "@pico/cli", exports: { ".": "./src/main.ts" } },
+        "apps/cli/src/main.ts": 'import "@pico/plugin-api/testing";\n',
+        "apps/cli/src/main.test.ts": 'import "@pico/plugin-api/testing";\nimport "./main.ts";\n',
       }),
-    ).toEqual([layer("apps/daemon/src/main.ts", 1, "@pico/plugin-api/testing")]);
+    ).toEqual([layer("apps/cli/src/main.ts", 1, "@pico/plugin-api/testing")]);
   });
 
   it("fails package code, plugin-api's own included, that imports @pico/plugin-api/testing", () => {

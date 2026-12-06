@@ -408,7 +408,7 @@ describe("Core.PluginStatuses", () => {
         expect(yield* settled(Actions.call(Echo.actions.echo, { text: "Hi" }))).toBe("succeeded");
         expect(Option.isNone(yield* Actions.find(Doomed.actions.run))).toBe(true);
         expect(yield* settled(Actions.call(Doomed.actions.run, {}))).toBe(
-          "Invalid: test/doomed is not loaded, so doomed_run cannot run",
+          "Invalid: doomed_run cannot run: test/doomed is not loaded",
         );
       }).pipe(
         Effect.provide(probe({ plugins: [echo, doomed], requires: [Echo], optional: [Doomed] })),

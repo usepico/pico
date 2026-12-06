@@ -44,7 +44,7 @@ const ask = (
 ): Effect.Effect<Decision> => {
   const skip = (error: unknown) =>
     Effect.logWarning(
-      `an action.call handler of ${registration.owner} failed, so ${call.action} continues`,
+      `an action.call handler of ${registration.owner} failed; ${call.action} continues`,
       error,
     ).pipe(
       Effect.annotateLogs({ plugin: registration.owner, call: call.id }),

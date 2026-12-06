@@ -56,7 +56,7 @@ const watch = () => {
   });
   const stops = Logger.make<unknown, void>(({ message }) => {
     const first = Array.isArray(message) ? message[0] : message;
-    if (first === "the run is closed in pico.db, so it stops") seen.stops++;
+    if (first === "the run stops: it is closed in pico.db") seen.stops++;
   });
   const observe = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     effect.pipe(

@@ -33,7 +33,7 @@ describe("Host.Client", () => {
       expect(yield* client.call("probe_ticks", { after: 2, until: 4 })).toStrictEqual({
         _tag: "Failure",
         code: "invalid",
-        message: "probe_ticks is a stream query, which a client subscribes to; nothing can call it",
+        message: "probe_ticks cannot be called: it is a stream query, which a client subscribes to",
       });
     }),
   );

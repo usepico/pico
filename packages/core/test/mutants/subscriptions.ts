@@ -335,4 +335,20 @@ export default [
     replace: "          if (action.name === undefined)\n",
     catcher: { test: tests, title: streams },
   },
+  {
+    id: "a subscription to a plain action says why before what it refuses",
+    file: "packages/core/src/subscription.ts",
+    find: "`${call.action} cannot be subscribed to: it is not a stream query; call it instead`",
+    replace:
+      "`${call.action} is not a stream query, so it cannot be subscribed to; call it instead`",
+    catcher: { test: tests, title: "refuses with Invalid an action that does not stream" },
+  },
+  {
+    id: "a call to a stream query says why before what it refuses",
+    file: "packages/core/src/invoke.ts",
+    find: "`${call.action} cannot be called: it is a stream query, which a client subscribes to`",
+    replace:
+      "`${call.action} is a stream query, which a client subscribes to; nothing can call it`",
+    catcher: { test: tests, title: "gets invalid from Client.call" },
+  },
 ];

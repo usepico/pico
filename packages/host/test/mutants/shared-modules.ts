@@ -51,4 +51,12 @@ export default [
     replace: "`^.*/node_modules/",
     catcher: { test: daemon, title: boots },
   },
+  {
+    id: "a plugin's own copy of a shared module says why before what the daemon does not load",
+    file: "packages/host/src/shared-modules.ts",
+    find: "`the daemon does not load another copy of ${copy.exec(path)?.[1]}: ${path}; plugins share the daemon's copy`",
+    replace:
+      "`plugins share the daemon's ${copy.exec(path)?.[1]}, so the daemon does not load another copy of it: ${path}`",
+    catcher: { test: daemon, title: boots },
+  },
 ];

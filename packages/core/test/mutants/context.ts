@@ -260,4 +260,20 @@ export default [
       title: "goes through from work the hook started once the hook has returned",
     },
   },
+  {
+    id: "a failing context hook's warning joins the Context it keeps to the failure with so",
+    file: "packages/core/src/context-hooks.ts",
+    find: "`the context.${step} hook of ${registration.owner} failed; the Context keeps what it had before the hook`",
+    replace:
+      "`the context.${step} hook of ${registration.owner} failed, so the Context keeps what it had before it`",
+    catcher: { test: hooks, title: "leaves the Context it was given, and is logged" },
+  },
+  {
+    id: "Sessions.send inside a context hook says why before what it refuses",
+    file: "packages/core/src/sessions.ts",
+    find: "`${from} cannot send an input from inside a context hook: a context hook cannot append to pico.db; send it outside the hook`",
+    replace:
+      "`${from} sent an input from inside a context hook; a context hook cannot append to pico.db, so send it outside the hook`",
+    catcher: { test: hooks, title: "dies, also through an action the hook calls" },
+  },
 ];

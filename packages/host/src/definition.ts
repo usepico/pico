@@ -88,7 +88,7 @@ const checked = (exported: unknown): Effect.Effect<Definition, string> =>
         misshapenStreams
           .map(
             ({ name, kind, expose }) =>
-              `its action ${name} streams, so it must be a query with expose never, not a ${kind} with expose ${expose}`,
+              `its streaming action ${name} must be a query with expose never, but it is a ${kind} with expose ${expose}`,
           )
           .join("; "),
       );

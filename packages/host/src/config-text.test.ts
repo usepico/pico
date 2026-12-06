@@ -346,7 +346,7 @@ prompt = "short"
       yield* writeBytesAt(file, latin1);
       const host = yield* hosted(home);
       expect(yield* host.call(failure(set(fine, { limit: 4 })))).toBe(
-        `${file} is not UTF-8, so the host left it as it was`,
+        `nothing was written to ${file}: it is not UTF-8`,
       );
       expect([...(yield* bytesAt(file))]).toStrictEqual([...latin1]);
     }),
@@ -382,7 +382,7 @@ prompt = "short"
         const host = yield* hosted(home);
         const file = `${home}/user/pico.toml`;
         expect(yield* host.call(failure(set(texts, { tags: ["a", "b", "c", "d"] })))).toBe(
-          `${file}: the host left it as it was, because it would not read back as this table with the rest of the file unchanged; edit the file by hand to make this change`,
+          `nothing was written to ${file}: it would not read back as this table with the rest of the file unchanged; edit the file by hand to make this change`,
         );
         expect(yield* textAt(file)).toBe(before);
       }),
@@ -393,7 +393,7 @@ prompt = "short"
     () =>
       Effect.gen(function* () {
         const cap = (home: string) =>
-          `${home}/user/pico.toml: the host left it as it was, because it would remove and add more than 1000 lines in all; edit the file by hand to make this change`;
+          `nothing was written to ${home}/user/pico.toml: it would remove and add more than 1000 lines in all; edit the file by hand to make this change`;
         const keys = (count: number, value: string) =>
           Object.fromEntries(Array.from({ length: count }, (_, index) => [`k${index}`, value]));
         const lines = (count: number, value: string) =>

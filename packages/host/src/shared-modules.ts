@@ -92,7 +92,7 @@ export const shareModules = Effect.gen(function* () {
           build.module(specifier, async () => ({ exports: await import(file), loader: "object" }));
       build.onLoad({ filter: copy }, ({ path }) => {
         throw new Error(
-          `plugins share the daemon's ${copy.exec(path)?.[1]}, so the daemon does not load another copy of it: ${path}`,
+          `the daemon does not load another copy of ${copy.exec(path)?.[1]}: ${path}; plugins share the daemon's copy`,
         );
       });
     },

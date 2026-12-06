@@ -85,7 +85,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
       if (now.exists) return now;
       const link = yield* fs.readLink(file);
       return yield* ActionFailed.failed(
-        `${file} links to ${link}, which does not exist, so the host left the link as it was`,
+        `nothing was written to ${file}: it links to ${link}, which does not exist; the host left the link as it was`,
       );
     });
 
@@ -136,7 +136,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
           const before = yield* read;
           if (!before.utf8)
             return yield* Effect.fail(
-              ActionFailed.failed(`${file} is not UTF-8, so the host left it as it was`),
+              ActionFailed.failed(`nothing was written to ${file}: it is not UTF-8`),
             );
           const current = before.toml.plugins.get(id);
           const conflict = (revision: Revision): WriteResult => ({ _tag: "Conflict", revision });
@@ -152,7 +152,7 @@ export const configFile = (fs: FileSystem.FileSystem, path: Path.Path, file: str
               onFailure: (problem) =>
                 Effect.fail(
                   ActionFailed.failed(
-                    `${file}: the host left it as it was, because ${problem}; edit the file by hand to make this change`,
+                    `nothing was written to ${file}: ${problem}; edit the file by hand to make this change`,
                   ),
                 ),
             },

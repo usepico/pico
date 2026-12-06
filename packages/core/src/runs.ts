@@ -185,11 +185,11 @@ export const runs = (
         yield* end(run, runEnd);
       }).pipe(
         Effect.catchTag("RunClosed", () =>
-          Effect.logDebug("the run is closed in pico.db, so it stops"),
+          Effect.logDebug("the run stops: it is closed in pico.db"),
         ),
         Effect.catchCause((cause) =>
           Effect.logError(
-            "the run could not end, so it stays open in pico.db until an interrupt closes it or recovery resumes it",
+            "the run could not end; it stays open in pico.db until an interrupt closes it or recovery resumes it",
             cause,
           ),
         ),

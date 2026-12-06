@@ -96,7 +96,9 @@ describe("pico-daemon", () => {
               _tag: "Off",
               reason: {
                 _tag: "Broken",
-                message: expect.stringContaining("own-api/node_modules/@pico/plugin-api/own.js"),
+                message: expect.stringMatching(
+                  /the daemon does not load another copy of @pico\/plugin-api: \S+\/own-api\/node_modules\/@pico\/plugin-api\/own\.js; plugins share the daemon's copy/u,
+                ),
               },
             },
           },
@@ -106,7 +108,9 @@ describe("pico-daemon", () => {
               _tag: "Off",
               reason: {
                 _tag: "Broken",
-                message: expect.stringContaining("own-effect/node_modules/effect/own.js"),
+                message: expect.stringMatching(
+                  /the daemon does not load another copy of effect: \S+\/own-effect\/node_modules\/effect\/own\.js; plugins share the daemon's copy/u,
+                ),
               },
             },
           },

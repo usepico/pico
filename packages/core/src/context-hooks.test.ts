@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
@@ -252,11 +254,11 @@ describe("a context hook that fails", () => {
           expect(sent?.system.map(({ key }) => key)).toStrictEqual(["a"]);
           expect(sent?.messages.map(({ role }) => role)).toStrictEqual(["user"]);
           expect(logs).toStrictEqual([
-            "the context.init hook of test/d failed, so the Context keeps what it had before it",
-            "the context.init hook of test/f failed, so the Context keeps what it had before it",
-            "the context.init hook of test/i failed, so the Context keeps what it had before it",
-            "the context.init hook of test/t failed, so the Context keeps what it had before it",
-            "the context.entry hook of test/f failed, so the Context keeps what it had before it",
+            "the context.init hook of test/d failed; the Context keeps what it had before the hook",
+            "the context.init hook of test/f failed; the Context keeps what it had before the hook",
+            "the context.init hook of test/i failed; the Context keeps what it had before the hook",
+            "the context.init hook of test/t failed; the Context keeps what it had before the hook",
+            "the context.entry hook of test/f failed; the Context keeps what it had before the hook",
           ]);
         }),
       ),
@@ -357,6 +359,11 @@ describe("Sessions.send inside a context hook", () => {
             [Echo],
           ),
         ];
+        const defects: string[] = [];
+        const collector = Logger.make<unknown, void>(({ cause }) => {
+          for (const reason of cause.reasons)
+            if (Cause.isDieReason(reason)) defects.push(String(reason.defect));
+        });
         const { own, inbox } = yield* Effect.gen(function* () {
           yield* Sessions.create({ id: s1, cwd: "/work/S1" });
           yield* Sessions.create({ id: s2, cwd: "/work/inbox" });
@@ -365,13 +372,21 @@ describe("Sessions.send inside a context hook", () => {
             own: yield* transcriptOnce(s1, runEnds(1)),
             inbox: yield* Transcript.read(s2),
           };
-        }).pipe(Effect.provide(probe({ plugins })));
+        }).pipe(Effect.provide(probe({ plugins }).pipe(Layer.provide(Logger.layer([collector])))));
         expect(
           provider.received.map((context) => context.system.map(({ key }) => key)),
         ).toStrictEqual([["c"], ["c"]]);
         expect(linesOf(own)).toContain("result c1 {}");
         expect(linesOf(inbox).slice(0, 1)).toStrictEqual(["input A note"]);
         expect(inbox.filter((entry) => entry.kind === "input")).toHaveLength(1);
+        expect(new Set(defects)).toStrictEqual(
+          new Set(
+            ["test/a", "test/sender"].map(
+              (from) =>
+                `${from} cannot send an input from inside a context hook: a context hook cannot append to pico.db; send it outside the hook`,
+            ),
+          ),
+        );
       }),
   );
 

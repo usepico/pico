@@ -42,12 +42,9 @@ export default [
   {
     id: "a call to a plugin that is not loaded fails as failed",
     file: "packages/core/src/actions.ts",
-    find: `            return failure(
-              "invalid",
-              \`\${action.plugin} is not loaded`,
-    replace: `            return failure(
-              "failed",
-              \`\${action.plugin} is not loaded`,
+    find: 'return failure("invalid", `${action.name} cannot run: ${action.plugin} is not loaded`);',
+    replace:
+      'return failure("failed", `${action.name} cannot run: ${action.plugin} is not loaded`);',
     catcher: {
       test: actions,
       title: "fails with invalid for an optional plugin that is not loaded",
@@ -403,5 +400,15 @@ export default [
     find: "            () => Effect.void,\n",
     replace: '            () => Effect.die("a plugin\'s call has no row to write"),\n',
     catcher: { test: actions, title: "returns the output of the action it calls" },
+  },
+  {
+    id: "a call to a plugin that is not loaded says why before what cannot run",
+    file: "packages/core/src/actions.ts",
+    find: "`${action.name} cannot run: ${action.plugin} is not loaded`",
+    replace: "`${action.plugin} is not loaded, so ${action.name} cannot run`",
+    catcher: {
+      test: actions,
+      title: "fails with invalid for an optional plugin that is not loaded",
+    },
   },
 ];

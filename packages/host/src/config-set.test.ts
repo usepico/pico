@@ -239,7 +239,7 @@ every = 1
           );
         expect(yield* set("test/broken")).toBe("no plugin the host found has the id test/broken");
         expect(yield* set("test/switch")).toBe(
-          "test/switch did not load from the daemon's builtins, so the host cannot check its settings",
+          "the host cannot check the settings of test/switch: it did not load from the daemon's builtins",
         );
         expect(yield* set("pico/config")).toBe(
           "pico/config is part of the host: it is always on and takes no settings",
@@ -430,7 +430,7 @@ greeting = "Hi  there"    # another, further right
             revision,
           });
         expect(yield* host.call(failure(set(501, 500)))).toBe(
-          `${home}/user/pico.toml: the host left it as it was, because it would remove and add more than 1000 lines in all; edit the file by hand to make this change`,
+          `nothing was written to ${home}/user/pico.toml: it would remove and add more than 1000 lines in all; edit the file by hand to make this change`,
         );
         expect(yield* textAt(`${home}/user/pico.toml`)).toBe(textsToml);
         expect((yield* host.call(set(500, 499)))._tag).toBe("Written");

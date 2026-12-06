@@ -70,7 +70,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         );
         expect(started.code, `${started.stderr}\nlaunchd.log:\n${log}`).toBe(0);
         const file = yield* daemonFileOf(home.home);
-        const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\noff at boot:\n  pico/pico: off by default\n`;
+        const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\n`;
         expect(started).toStrictEqual({
           code: 0,
           stdout: `loaded ${at.label} from ${at.plist}\n${up}`,
@@ -424,8 +424,6 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
             `no login item is loaded for ${home.home}, starting it`,
             `loaded ${at.label} from ${at.plist}`,
             `the daemon is up: pid ${first.pid}, ws://127.0.0.1:${first.port}/rpc`,
-            "off at boot:",
-            "  pico/pico: off by default",
             "",
           ].join("\n"),
           stderr: "",
@@ -437,7 +435,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         const second = yield* daemonFileOf(home.home);
         expect(restarted).toStrictEqual({
           code: 0,
-          stdout: `the daemon is up: pid ${second.pid}, ws://127.0.0.1:${second.port}/rpc\noff at boot:\n  pico/pico: off by default\n`,
+          stdout: `the daemon is up: pid ${second.pid}, ws://127.0.0.1:${second.port}/rpc\n`,
           stderr: "",
         });
         expect(second.pid).not.toBe(first.pid);
@@ -479,7 +477,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         const file = yield* daemonFileOf(home.home);
         expect(fixed).toStrictEqual({
           code: 0,
-          stdout: `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\noff at boot:\n  pico/pico: off by default\n  acme/config: disabled in pico.toml\n`,
+          stdout: `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\n`,
           stderr: "",
         });
         expect(yield* launchd.changes).toStrictEqual([`bootstrap gui/${at.uid} ${at.plist}`]);
@@ -526,8 +524,6 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
             `no login item is loaded for ${home.home}, starting it`,
             `loaded ${at.label} from ${at.plist}`,
             `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
-            "off at boot:",
-            "  pico/pico: off by default",
             "",
           ].join("\n"),
           stderr: "",

@@ -103,13 +103,14 @@ describe("pico-agent daemon restart", () => {
   );
 
   it.live(
-    "waits until the new daemon is up, then prints it and the plugins it turned off at boot",
+    "waits until the new daemon is up, then prints it and the plugins it could not turn on at boot, leaving out those turned off on purpose",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith();
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env);
         const before = daemonPid(yield* statusOf(home, env));
+        yield* addPlugins(home, ["idle", "failing"]);
         yield* writeToml(home, '[plugins."test/smoke"]\nenabled = false\n');
         const restarted = yield* runIn(home, env).run("restart");
         const file = yield* daemonFileOf(home.home);
@@ -118,8 +119,7 @@ describe("pico-agent daemon restart", () => {
           stdout: [
             `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
             "off at boot:",
-            "  pico/pico: off by default",
-            "  test/smoke: disabled in pico.toml",
+            "  test/failing: setup failed: the notes database is locked",
             "",
           ].join("\n"),
           stderr: "",
@@ -211,9 +211,7 @@ describe("pico-agent daemon restart", () => {
         expect(yield* Effect.timeoutOption(restart.exited, "10 seconds")).toStrictEqual(
           Option.some(0),
         );
-        expect(restart.stdout()).toBe(
-          `the daemon is up: pid ${daemon.pid}, ${url}\noff at boot:\n  pico/pico: off by default\n`,
-        );
+        expect(restart.stdout()).toBe(`the daemon is up: pid ${daemon.pid}, ${url}\n`);
       }),
     60_000,
   );
@@ -280,7 +278,7 @@ describe("pico-agent daemon restart", () => {
         expect([yield* first.exited, yield* second.exited]).toStrictEqual([0, 0]);
         const file = yield* daemonFileOf(home.home);
         const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\n`;
-        expect(second.stdout()).toBe(`${up}off at boot:\n  pico/pico: off by default\n`);
+        expect(second.stdout()).toBe(up);
         expect(first.stdout()).toMatch(/^the daemon is up: pid \d+, ws:/u);
       }),
     60_000,

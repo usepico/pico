@@ -1354,7 +1354,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
 - lint：测试只 import 被测模块的公开入口、同一个包 `test/` 下的辅助文件和 `plugin-api/testing`，辅助文件也只 import 这些；禁止 `vi.mock`、`vi.spyOn`、`toHaveBeenCalled*`；小测试里禁止真实的 sleep 和 timeout。
 - 本地 `bun run test` 默认只跑改动过的部分，并限制 worker 数。
-- `bun run mutate` 跑各包的 mutant 清单。删、并、改写测试的 PR 附上改动前后的输出；只挪测试的 PR 附上 `bun run split-proof`。
+- `bun run mutate` 跑各包的 mutant 清单。整跑约 45 分钟，超过 shipyard 一次尝试 30 分钟的上限，所以 shipyard 的 ci 按 `.shipyard/tests.toml` 分片跑 `bun run mutate --shard <index>/<count>`：`scripts/mutate-shard.ts` 的 `shardOf` 把各 catcher 按顺序轮流分给各片，一个 catcher 的 mutant 都在同一片，所以每个 baseline 只跑一次，每个包都摊到每一片。删、并、改写测试的 PR 附上改动前后的输出；只挪测试的 PR 附上 `bun run split-proof`。
 - Rust 的测试用 `cargo test --workspace --locked` 跑，另外检查 `cargo fmt --all --check` 和 `cargo clippy --workspace --all-targets --locked -- -D warnings`，只在改了 `crates/**`、`Cargo.toml` 或 `Cargo.lock` 时由 shipyard 跑。`test:all` 跑每个测试文件，cli 的中型测试要用 release 版的 `pico-supervisor`，所以 shipyard 的 setup 每个 PR 都跑一次 `bun run build:supervisor`（冷编译约 3 秒，编好时不到 0.1 秒）；测试自己不跑 cargo，因为 cargo 每次编译都重新复制这个文件，会把它从另一个正在运行它的测试底下换掉。`crates/supervisor/tests/` 用假 daemon（`examples/fake_daemon.rs`）驱动真的 supervisor 程序。`bun run mutate` 只管 TypeScript，所以改 Rust 行为的 PR 在描述里给每个行为一个手写的 mutant，并给出它让测试失败、去掉后测试通过的输出。
 - 新增或改动一个行为的 PR，在所在包的 mutant 清单里给它加一条 mutant，由守着这个行为的测试抓到。shipyard 每个 PR 跑 `bun run mutate --changed <base>`：改了运行代码的源码文件，必须有一条新增或改过的 mutant 指向它；新增和改过的 mutant 都要被抓到。
 - 测试套件：`pluginTest(plugin, script)`，配一个按脚本应答的假模型和内存数据库，再写几个好的范例。

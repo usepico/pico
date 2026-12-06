@@ -2,9 +2,8 @@ export default [
   {
     id: "--changed takes an area, --only or --check",
     file: "scripts/mutate.ts",
-    find: `    changed !== undefined &&
-    (options.areas.length > 0 || options.only !== undefined || options.check)`,
-    replace: "    false",
+    find: "    changed !== undefined,\n",
+    replace: "",
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "takes no area, --only or --check beside --changed",
@@ -239,6 +238,56 @@ export default [
     catcher: {
       test: "scripts/mutate-cli.test.ts",
       title: "runs the mutant added for a changed file, beside a catalog new at head",
+    },
+  },
+  {
+    id: "--shard takes an area, --only, --check or --changed",
+    file: "scripts/mutate.ts",
+    find: "    options.shard !== undefined,\n",
+    replace: "",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "takes no area, --only, --check or --changed beside --shard",
+    },
+  },
+  {
+    id: "--shard is an unknown flag",
+    file: "scripts/mutate.ts",
+    find: '    else if (arg === "--shard" && args[i + 1] !== undefined) options.shard = args[++i];\n',
+    replace: "",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "runs each mutant of every area in exactly one shard",
+    },
+  },
+  {
+    id: "--shard runs every mutant",
+    file: "scripts/mutate.ts",
+    find: "shard === undefined ? selected : shardOf(selected, shard)",
+    replace: "selected",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "runs each mutant of every area in exactly one shard",
+    },
+  },
+  {
+    id: "a malformed --shard runs every mutant",
+    file: "scripts/mutate.ts",
+    find: "if (options.shard !== undefined && shard === undefined)",
+    replace: "if (false)",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "refuses a shard that is not <index>/<count> with 1 <= index <= count",
+    },
+  },
+  {
+    id: "an empty --shard fails as no mutant selected",
+    file: "scripts/mutate.ts",
+    find: "if (mutants.length === 0 && shard !== undefined)",
+    replace: "if (false)",
+    catcher: {
+      test: "scripts/mutate-cli.test.ts",
+      title: "passes a shard that holds no mutant, saying it is empty",
     },
   },
 ];

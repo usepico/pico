@@ -39,7 +39,7 @@ const daemonOn = (home: string) =>
 
 describe("the hold after a restart the supervisor took", () => {
   it.live(
-    "lets the run go on in the same daemon after 5 seconds when the supervisor answers the restart but never stops the daemon",
+    "lets the run go on in the same daemon after 5 seconds, with no hook failure, when the supervisor answers the restart but never stops the daemon",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith(["script"]);
@@ -58,6 +58,7 @@ describe("the hold after a restart the supervisor took", () => {
           "run-end",
         ]);
         expect(yield* daemon.running).toBe(true);
+        expect(daemon.stderr()).not.toContain("hook of pico/daemon failed");
       }),
     60_000,
   );

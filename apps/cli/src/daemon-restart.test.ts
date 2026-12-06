@@ -118,6 +118,7 @@ describe("pico-agent daemon restart", () => {
           stdout: [
             `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
             "off at boot:",
+            "  pico/pico: off by default",
             "  test/smoke: disabled in pico.toml",
             "",
           ].join("\n"),
@@ -211,7 +212,7 @@ describe("pico-agent daemon restart", () => {
           Option.some(0),
         );
         expect(restart.stdout()).toBe(
-          `the daemon is up: pid ${daemon.pid}, ${url}\nevery plugin is on\n`,
+          `the daemon is up: pid ${daemon.pid}, ${url}\noff at boot:\n  pico/pico: off by default\n`,
         );
       }),
     60_000,
@@ -279,7 +280,7 @@ describe("pico-agent daemon restart", () => {
         expect([yield* first.exited, yield* second.exited]).toStrictEqual([0, 0]);
         const file = yield* daemonFileOf(home.home);
         const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\n`;
-        expect(second.stdout()).toBe(`${up}every plugin is on\n`);
+        expect(second.stdout()).toBe(`${up}off at boot:\n  pico/pico: off by default\n`);
         expect(first.stdout()).toMatch(/^the daemon is up: pid \d+, ws:/u);
       }),
     60_000,

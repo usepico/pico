@@ -88,6 +88,18 @@ cli-supervisor = [
   "packages/protocol/src/**",
   "bun.lock",
 ]
+# builds crates/supervisor and runs it with the apps/daemon it supervises
+daemon-supervisor = [
+  "crates/**",
+  "Cargo.toml",
+  "Cargo.lock",
+  "apps/daemon/**",
+  "packages/core/src/**",
+  "packages/host/src/**",
+  "packages/plugin-api/src/**",
+  "packages/protocol/src/**",
+  "bun.lock",
+]
 # the Rust workspace: cargo test, rustfmt and clippy
 rust = ["crates/**", "Cargo.toml", "Cargo.lock"]
 
@@ -112,8 +124,9 @@ cli-supervisor = [
 ]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust"]
 daemon = [
-  "test:all apps/daemon/src/daemon.test.ts apps/daemon/src/exit-code.test.ts apps/daemon/src/home-dir.test.ts apps/daemon/src/liveness.test.ts apps/daemon/src/shutdown.test.ts",
+  "test:all apps/daemon/src/daemon.test.ts apps/daemon/src/exit-code.test.ts apps/daemon/src/home-dir.test.ts apps/daemon/src/liveness.test.ts apps/daemon/src/pico-plugin.test.ts apps/daemon/src/shutdown.test.ts",
 ]
+daemon-supervisor = ["test:all apps/daemon/src/pico-restart.test.ts"]
 
 [groups]
 pr = { type = "touched" }

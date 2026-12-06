@@ -21,6 +21,9 @@ describe("pico-agent plugins", () => {
           stdout: [
             "pico/config   on   host",
             "pico/plugins  on   host",
+            "pico/daemon   on   builtin",
+            "pico/pico     off  builtin",
+            "  off by default",
             `test/smoke    on   ${home.home}/user/plugins/smoke`,
             "warning: pico.toml has a table for acme/notes, and no plugin has that id",
             "restart pending: no",
@@ -44,6 +47,12 @@ describe("pico-agent plugins", () => {
           plugins: [
             { _tag: "Host", id: "pico/config", status: { _tag: "On" } },
             { _tag: "Host", id: "pico/plugins", status: { _tag: "On" } },
+            { _tag: "Builtin", id: "pico/daemon", status: { _tag: "On" } },
+            {
+              _tag: "Builtin",
+              id: "pico/pico",
+              status: { _tag: "Off", reason: { _tag: "Disabled", by: "Default" } },
+            },
             { _tag: "Directory", id: "test/smoke", status: { _tag: "On" } },
           ],
           warnings: [{ _tag: "UnknownPlugin", id: "acme/notes", unloaded: [] }],
@@ -94,6 +103,9 @@ describe("pico-agent plugins", () => {
           stdout: [
             "pico/config   on   host",
             "pico/plugins  on   host",
+            "pico/daemon   on   builtin",
+            "pico/pico     off  builtin",
+            "  off by default",
             `(no id)       off  ${dir("broken")}`,
             "  broken: its src/index.ts failed to import: Cannot find package 'a-package-no-home-has' imported from <file>",
             `test/failing  off  ${dir("failing")}`,

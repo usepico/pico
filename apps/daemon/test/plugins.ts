@@ -175,6 +175,140 @@ export default Plugin.define(Plugin.api("test/own-api", {}), {
 });
 `;
 
+// A model that makes the calls of each step in the run's input, one reply per step, then answers
+// done. "$revision" in a call's input stands for the revision of the latest result that carries
+// one. It records the actions each model call offered and every result the model read.
+const script = `
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Hooks, InputId, Plugin, PluginData, Providers, SessionId, Sessions } from "@pico/plugin-api";
+
+const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const ulid = () => {
+  let time = "";
+  for (let now = Date.now(), i = 0; i < 10; i++, now = Math.floor(now / 32)) time = crockford[now % 32] + time;
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => crockford[byte % 32]);
+  return time + random.join("");
+};
+
+const Call = Schema.Struct({ action: Schema.String, input: Schema.Json });
+
+const Script = Plugin.api("test/script", {
+  actions: {
+    start: Action.command({
+      description: "Start a run whose model makes each step's calls in turn.",
+      expose: "never",
+      input: Schema.Struct({ steps: Schema.Array(Schema.Array(Call)) }),
+      output: Schema.Struct({ session: SessionId }),
+    }),
+  },
+});
+
+const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const textOf = (message) => message.parts.map((part) => part.text ?? "").join("");
+
+const latestRevision = (results) => {
+  for (const result of results.toReversed()) {
+    try {
+      const revision = JSON.parse(result.text).revision;
+      if (typeof revision === "string") return revision;
+    } catch {}
+  }
+  return "no revision yet";
+};
+
+const filled = (input, revision) =>
+  JSON.parse(JSON.stringify(input), (_, value) => (value === "$revision" ? revision : value));
+
+export default Plugin.define(Script, {
+  setup: () =>
+    Effect.gen(function* () {
+      const dir = yield* PluginData.dir;
+      const write = (name, value) => Effect.promise(() => Bun.write(dir + "/" + name, JSON.stringify(value, null, 2)));
+      const read = (name) =>
+        Effect.promise(async () => ((await Bun.file(dir + "/" + name).exists()) ? Bun.file(dir + "/" + name).json() : undefined));
+      yield* Providers.register("script", {
+        call: (context) =>
+          Effect.gen(function* () {
+            const steps = JSON.parse(textOf(context.messages.find((message) => message.role === "user")));
+            const step = context.messages.filter((message) => message.role === "assistant").length;
+            const results = context.messages
+              .filter((message) => message.role === "result")
+              .map((message) => ({ call: message.call, failed: message.failed, text: textOf(message) }));
+            yield* write("offered.json", context.actions);
+            yield* write("seen.json", results);
+            const restart = yield* read("restart.json");
+            const restarted = results.find((result) => result.call === restart?.call);
+            if (restart?.pid === process.pid && restarted !== undefined && !restarted.failed)
+              return yield* Effect.never;
+            if (step >= steps.length)
+              return { _tag: "Reply", content: [{ type: "text", text: "done" }], stop: "end", usage };
+            const calls = steps[step].map(({ action, input }, index) => ({
+              type: "call",
+              id: "s" + step + "c" + index,
+              action,
+              input: filled(input, latestRevision(results)),
+            }));
+            const restartCall = calls.find((call) => call.action === "pico_restart");
+            if (restartCall !== undefined) yield* write("restart.json", { pid: process.pid, call: restartCall.id });
+            return { _tag: "Reply", content: calls, stop: "end", usage };
+          }),
+      });
+      yield* Hooks.context({
+        init: (context) => Effect.succeed({ ...context, model: { provider: "script", model: "script-1" } }),
+        entry: (context) => Effect.succeed(context),
+      });
+      return {
+        start: {
+          run: ({ steps }) =>
+            Effect.gen(function* () {
+              const session = SessionId.make(ulid());
+              yield* Sessions.create({ id: session, cwd: dir });
+              yield* Sessions.send(session, { id: InputId.make(ulid()), text: JSON.stringify(steps) });
+              return { session };
+            }).pipe(Effect.orDie),
+        },
+      };
+    }),
+});
+`;
+
+const notes = `
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Plugin } from "@pico/plugin-api";
+
+const Notes = Plugin.api("test/notes", {
+  actions: {
+    greeting: Action.query({ description: "Answer the greeting this plugin runs with.", output: Schema.String }),
+  },
+});
+
+export default Plugin.define(Notes, {
+  settings: Schema.Struct({ greeting: Schema.String }),
+  setup: ({ greeting }) => Effect.succeed({ greeting: { run: () => Effect.succeed(greeting) } }),
+});
+`;
+
+const guard = `
+import * as Effect from "effect/Effect";
+import { Decision, Hooks, Plugin } from "@pico/plugin-api";
+
+export default Plugin.define(Plugin.api("test/guard", {}), {
+  setup: () =>
+    Hooks.actionCall.on(
+      {
+        _tag: "And",
+        rules: [
+          { _tag: "Eq", target: "/action", is: "config_set" },
+          { _tag: "Eq", target: "/root/_tag", is: "Model" },
+        ],
+      },
+      () => Effect.succeed(Decision.block("test/guard keeps config_set from models")),
+    ),
+});
+`;
+
 const copyOf = (name: string): Readonly<Record<string, string>> => ({
   [`node_modules/${name}/package.json`]: JSON.stringify({
     name,
@@ -193,6 +327,9 @@ const plugins = {
   dying: { "src/index.ts": dying },
   "own-effect": { "src/index.ts": ownEffect, ...copyOf("effect") },
   "own-api": { "src/index.ts": ownApi, ...copyOf("@pico/plugin-api") },
+  script: { "src/index.ts": script },
+  notes: { "src/index.ts": notes },
+  guard: { "src/index.ts": guard },
 };
 
 export type PluginName = keyof typeof plugins;

@@ -119,7 +119,7 @@ export default [
   {
     id: "tier rules: a relative import that only the main block or a type uses is not followed",
     file: "scripts/tier-source.ts",
-    find: "...written.relative,",
+    find: "...written.followed,",
     replace: "",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
@@ -158,6 +158,16 @@ export default [
       test: "scripts/check-test-tiers.test.ts",
       title:
         "skips a reached module's import.meta.main block and the package imports only that block uses",
+    },
+  },
+  {
+    id: "tier rules: a @pico/* import that only the main block uses is not followed",
+    file: "scripts/tier-source.ts",
+    find: 'source.startsWith(".") || picoName(source) !== undefined',
+    replace: 'source.startsWith(".")',
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "follows every @pico package import a reached module evaluates, used or not",
     },
   },
 ];

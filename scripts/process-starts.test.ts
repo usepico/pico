@@ -43,6 +43,12 @@ const medium = (
 const unregistered = (test: string, what: string) =>
   `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".`;
 
+const browserPlugin = {
+  "plugins/browser/package.json": `{ "name": "@pico/plugin-browser", "exports": { ".": "./src/index.ts", "./api": "./src/api.ts" } }\n`,
+  "plugins/browser/src/index.ts": "export {};\n",
+  "plugins/browser/src/api.ts": "export {};\n",
+};
+
 it.each([
   ["imports the browser plugin", `import * as Browser from "@pico/plugin-browser";\n`],
   ["imports a browser plugin module", `import { x } from "@pico/plugin-browser/api";\n`],
@@ -57,7 +63,7 @@ it.each([
     `import puppeteer from "puppeteer-core";\nawait puppeteer.launch();\n`,
   ],
 ])("fails a test that %s and is not named .large.test.ts", (_, text) => {
-  const check = tree({ "apps/a/src/page.test.ts": text });
+  const check = tree({ ...browserPlugin, "apps/a/src/page.test.ts": text });
   expect(check()).toEqual([
     expect.stringMatching(/^apps\/a\/src\/page\.test\.ts starts a browser or Electron \(imports /u),
   ]);

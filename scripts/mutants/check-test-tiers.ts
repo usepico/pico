@@ -177,7 +177,7 @@ export default [
   {
     id: "tier rules: repo modules a test loads",
     file: "scripts/check-test-tiers.ts",
-    find: "const reached = [...sources, ...modules(realRoot, own, read)];",
+    find: "const reached = [...sources, ...reach.sources];",
     replace: "const reached = sources;",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",

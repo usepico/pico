@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
+import { workspacePackages } from "./check-deps.ts";
+import { picoName } from "./package-exports.ts";
 import { browserUse, spawnUse } from "./process-starts.ts";
 import { effectWait, realTimeUse } from "./real-clock.ts";
 import {
@@ -24,6 +26,9 @@ import {
 const helperDir = /(?:^|\/)test\//u;
 const codeFile = /\.[cm]?[jt]sx?$/u;
 type Reader = (path: string, reading: Reading) => Source;
+type Packages = ReturnType<typeof workspacePackages>;
+type Followed = { readonly paths: readonly string[] } | { readonly why: string };
+type Unfollowed = { readonly from: string; readonly specifier: string; readonly why: string };
 
 const resolveSpecifier = (specifier: string, dir: string): string | undefined => {
   try {
@@ -33,12 +38,43 @@ const resolveSpecifier = (specifier: string, dir: string): string | undefined =>
   }
 };
 
+const followable = (path: string): boolean =>
+  !(path.startsWith("..") || testFile.test(path) || !codeFile.test(path));
+
 const localPath = (root: string, from: string, specifier: string): string | undefined => {
   if (!specifier.startsWith(".")) return undefined;
   const resolved = resolveSpecifier(specifier, join(root, dirname(from)));
   if (resolved === undefined) return undefined;
   const path = relative(root, resolved);
-  return path.startsWith("..") || testFile.test(path) || !codeFile.test(path) ? undefined : path;
+  return followable(path) ? path : undefined;
+};
+
+const packageEntry = (
+  root: string,
+  packages: Packages,
+  from: string,
+  specifier: string,
+  name: string,
+): Followed => {
+  const target = packages.packageNamed(name, packages.packageOfPath(from));
+  if (target === undefined)
+    return { why: `${name} names no package in the layer table of scripts/check-deps.ts` };
+  const manifest = `${target.root}/package.json`;
+  if (!existsSync(join(root, manifest))) return { why: `${manifest} does not exist` };
+  const subpath = `.${specifier.slice(name.length)}`;
+  const files = packages.publishedBy(target.root).entries.get(subpath) ?? [];
+  if (files.length === 0)
+    return { why: `subpath ${subpath} is not defined by "exports" in ${manifest}` };
+  const missing = files.find((file) => !existsSync(join(root, file)));
+  if (missing !== undefined) return { why: `its exports target ${missing} does not exist` };
+  return { paths: files.filter(followable) };
+};
+
+const followed = (root: string, packages: Packages, from: string, specifier: string): Followed => {
+  const name = picoName(specifier);
+  if (name !== undefined) return packageEntry(root, packages, from, specifier, name);
+  const path = localPath(root, from, specifier);
+  return { paths: path === undefined ? [] : [path] };
 };
 
 // A test's own file plus every helper under a test/ dir it reaches through relative imports.
@@ -59,21 +95,29 @@ const closure = (root: string, test: string, read: Reader): ReadonlyMap<string, 
 
 const modules = (
   root: string,
+  packages: Packages,
   own: ReadonlyMap<string, Source>,
   read: Reader,
-): readonly Source[] => {
+): { readonly sources: readonly Source[]; readonly unfollowed: readonly Unfollowed[] } => {
   const seen = new Map<string, Source>();
+  const unfollowed: Unfollowed[] = [];
   const visit = (from: Source): void => {
     for (const specifier of from.imports) {
-      const path = localPath(root, from.path, specifier);
-      if (path === undefined || own.has(path) || seen.has(path)) continue;
-      const next = read(path, "module");
-      seen.set(path, next);
-      visit(next);
+      const target = followed(root, packages, from.path, specifier);
+      if ("why" in target) {
+        unfollowed.push({ from: from.path, specifier, why: target.why });
+        continue;
+      }
+      for (const path of target.paths) {
+        if (own.has(path) || seen.has(path)) continue;
+        const next = read(path, "module");
+        seen.set(path, next);
+        visit(next);
+      }
     }
   };
   for (const source of own.values()) visit(source);
-  return [...seen.values()];
+  return { sources: [...seen.values()], unfollowed };
 };
 
 const moveOut = (own: ReadonlyMap<string, Source>, signal: Signal, start: string): string =>
@@ -91,10 +135,18 @@ export const checkTestTiers = (
   const tests = files.filter((path) => testFile.test(path));
   const read = sourceReader(root);
   const realRoot = realpathSync(root);
+  const packages = workspacePackages(realRoot);
+  const unfollowed = new Map<string, string>();
   for (const test of tests) {
     const own = closure(realRoot, test, read);
     const sources = [...own.values()];
-    const reached = [...sources, ...modules(realRoot, own, read)];
+    const reach = modules(realRoot, packages, own, read);
+    for (const { from, specifier, why } of reach.unfollowed)
+      unfollowed.set(
+        `${from} ${specifier}`,
+        `${from} imports ${specifier}, which the tier check cannot follow to a file: ${why}. Fix the import, or the exports of the package it names.`,
+      );
+    const reached = [...sources, ...reach.sources];
     const browser = firstSignal(reached, browserUse);
     if (browser !== undefined && !largeFile.test(test)) {
       const large = test.replace(/\.test\.(tsx?)$/u, ".large.test.$1");
@@ -118,7 +170,7 @@ export const checkTestTiers = (
         `${test} is a small test that runs on the real clock (${describeSignal(test, time)}): run it under TestClock with it.effect from @effect/vitest. See docs/design.md section 21.`,
       );
   }
-  return problems;
+  return [...problems, ...unfollowed.values()];
 };
 
 if (import.meta.main) {

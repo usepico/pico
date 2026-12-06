@@ -2,6 +2,7 @@ import { parse } from "@babel/parser";
 import { type Statement, traverse } from "@babel/types";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { picoName } from "./package-exports.ts";
 
 // The transpiler rewrites these globals where code uses them and leaves strings and comments alone.
 // It applies the longer keys first, so the plain Bun marker is left only where code reads Bun itself.
@@ -109,7 +110,7 @@ const evaluated = (statement: Statement): string | undefined => {
 
 const writtenImports = (text: string, jsx: boolean) => {
   const bare = new Set<string>();
-  const relative: string[] = [];
+  const followed: string[] = [];
   const { body } = parse(text, {
     sourceType: "module",
     plugins: jsx ? ["typescript", "jsx"] : ["typescript"],
@@ -119,9 +120,9 @@ const writtenImports = (text: string, jsx: boolean) => {
     if (source === undefined) continue;
     if (statement.type === "ImportDeclaration" && statement.specifiers.length === 0)
       bare.add(source);
-    if (source.startsWith(".")) relative.push(source);
+    if (source.startsWith(".") || picoName(source) !== undefined) followed.push(source);
   }
-  return { bare, relative };
+  return { bare, followed };
 };
 
 const importStatement = /^import\s+([^;]+?)\s+from\s*"([^"]+)"/gmu;
@@ -186,7 +187,7 @@ export const sourceReader = (root: string): ((path: string, reading: Reading) =>
       codeWithLiterals,
       imports: [
         ...(reading === "test" ? scanned : liveImports(scanned, bare, written.bare)),
-        ...written.relative,
+        ...written.followed,
       ],
     };
     cache.set(key, source);

@@ -126,6 +126,7 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
         );
         return Ok(ExitCode::FAILURE);
     };
+    let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES)?;
     shutdown::install()?;
     let (events, inbox) = mpsc::channel();
     let deliver_to = events.clone();
@@ -133,7 +134,6 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
         let _ = deliver_to.send(Event::Control(command, reply));
     });
     let control = control::serve(home, deliver)?;
-    let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES)?;
     let mut supervisor = Supervisor {
         boots: BootLog::new(home.boots_log()),
         log: Arc::new(Mutex::new(log)),

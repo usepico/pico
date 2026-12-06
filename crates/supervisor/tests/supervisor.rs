@@ -691,6 +691,25 @@ fn a_second_supervisor_on_one_home_is_refused_and_leaves_the_first_alone() {
 }
 
 #[test]
+fn a_daemon_log_it_cannot_open_stops_the_supervisor_before_it_writes_control_json() {
+    let sandbox = Sandbox::new("unopenable-log");
+    fs::create_dir_all(sandbox.file("daemon.log")).unwrap();
+    let stderr = sandbox.root.join("supervisor.stderr");
+    let mut supervisor = Supervised::start(sandbox.command("ok", &[]), &stderr);
+    assert_eq!(
+        supervisor.wait_exit(Duration::from_secs(10)).code(),
+        Some(1)
+    );
+    let stderr = fs::read_to_string(stderr).unwrap();
+    assert!(
+        stderr.starts_with("pico-supervisor: did not start: "),
+        "{stderr}"
+    );
+    assert!(!sandbox.file("control.json").exists());
+    assert!(sandbox.events("launch").is_empty());
+}
+
+#[test]
 fn the_control_socket_refuses_a_missing_or_wrong_token_and_browser_requests() {
     let sandbox = Sandbox::new("control");
     let _supervisor = sandbox.spawn("ok", &[]);

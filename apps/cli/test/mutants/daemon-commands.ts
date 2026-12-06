@@ -16,7 +16,7 @@ const fallbackRefuses = "restart with no supervisor and no loaded login item ref
 const bounded = "start exits 69 when the daemon it finds up does not answer plugins_list";
 const exitedAtOnce = "start unloads the login item and removes its plist";
 const silentLoginItem = "when launchd runs a supervisor that does not answer";
-const stopping = "exits 69 from status and restart while the supervisor stops";
+const stopping = "exits 69 from status, restart and start while the supervisor stops";
 const caret = "puts the caret of a pico.toml refusal under its column";
 const failedFallback = "restart says it starts the daemon before it does what start does";
 const plistPath = "start writes a PATH that lists the directory holding bun once";
@@ -257,7 +257,7 @@ export default [
   {
     id: "start never kickstarts",
     file: "apps/cli/src/start-command.ts",
-    find: "      yield* kickstart(agent.service);\n",
+    find: "    if (pid === undefined) yield* kickstart(agent.service);\n",
     replace: "",
     catcher: { test: loginItem, title: kickstarted },
   },
@@ -554,5 +554,19 @@ export default [
     replace:
       "    const temp = yield* fs.makeTempFile({ directory: dir, prefix: `.${agent.label}.` });",
     catcher: { test: loginItem, title: startStop },
+  },
+  {
+    id: "start loads the login item while the supervisor stops",
+    file: "apps/cli/src/start-command.ts",
+    find: '    if (first.answer._tag === "Failure" && first.answer.failure._tag === "Stopping")\n',
+    replace: "    if (false)\n",
+    catcher: { test: statuses, title: stopping },
+  },
+  {
+    id: "start warns of a changed plist only when the job runs",
+    file: "apps/cli/src/start-command.ts",
+    find: "      ...(changed\n",
+    replace: "      ...(changed && pid !== undefined\n",
+    catcher: { test: loginItem, title: kickstarted },
   },
 ];

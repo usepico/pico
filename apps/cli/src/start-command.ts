@@ -10,6 +10,7 @@ import { type LaunchAgent, launchAgentOf, macOnly } from "./launch-agent.ts";
 import { bootstrap, type Job, jobOf, kickstart, runningPid } from "./launchctl.ts";
 import { askedFirst, launchdLogSize, loginItemSupervisor } from "./login-item-supervisor.ts";
 import { print } from "./stdout.ts";
+import { noSupervisor, unavailable } from "./supervisor-client.ts";
 
 const writePlist = (agent: LaunchAgent) =>
   Effect.gen(function* () {
@@ -37,12 +38,11 @@ const loadedLines = (agent: LaunchAgent, job: Job, changed: boolean) =>
       return [`loaded ${agent.label} from ${agent.file}`];
     }
     const pid = runningPid(job);
-    if (pid === undefined) {
-      yield* kickstart(agent.service);
-      return [`started ${agent.label}`];
-    }
+    if (pid === undefined) yield* kickstart(agent.service);
     return [
-      `${agent.label} already runs the supervisor, pid ${pid}`,
+      pid === undefined
+        ? `started ${agent.label}`
+        : `${agent.label} already runs the supervisor, pid ${pid}`,
       ...(changed
         ? [
             `warning: ${agent.file} changed on disk; run pico-agent daemon stop, then pico-agent daemon start, to load it`,
@@ -69,6 +69,8 @@ export const started = (dir: string, agent: LaunchAgent, job: Job) =>
         message: `the daemon was not started: ${agent.supervisor} does not exist; build it with bun run build:supervisor in the checkout`,
       });
     const first = yield* askedFirst(dir);
+    if (first.answer._tag === "Failure" && first.answer.failure._tag === "Stopping")
+      return yield* unavailable(noSupervisor(dir, first.answer.failure));
     if (first.answer._tag === "Success" && first.answer.success.supervisorPid !== runningPid(job))
       return yield* new CommandFailed({
         message: `the login item was not started: a supervisor that launchd did not start runs on ${dir}, pid ${first.answer.success.supervisorPid}; stop it, then run pico-agent daemon start again`,

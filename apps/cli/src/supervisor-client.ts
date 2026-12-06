@@ -101,11 +101,11 @@ const decodedBy =
       Effect.mapError(() => new NoAnswer({ why: "the answer is not a supervisor's" })),
     );
 
+export const noSupervisor = (home: string, { _tag, why }: NoAnswer | Stopping) =>
+  new NoSupervisor({ message: `no supervisor answers on ${home}: ${why}`, reason: _tag });
+
 const unanswered = (home: string) =>
-  Effect.mapError(
-    ({ _tag, why }: NoAnswer | Stopping) =>
-      new NoSupervisor({ message: `no supervisor answers on ${home}: ${why}`, reason: _tag }),
-  );
+  Effect.mapError((error: NoAnswer | Stopping) => noSupervisor(home, error));
 
 export const unavailable = ({ message }: NoSupervisor) => new Unavailable({ message });
 

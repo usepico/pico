@@ -216,10 +216,14 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         expect((yield* daemon.run("start")).code).toBe(0);
         const first = supervisorPid(yield* statusOf(home, launchd.env));
         process.kill(-first, "SIGKILL");
+        yield* Effect.promise(() => Bun.write(at.plist, "<plist/>\n"));
         const restarted = yield* daemon.run("start");
         expect(restarted).toMatchObject({ code: 0, stderr: "" });
         expect(restarted.stdout).toMatch(
-          new RegExp(`^started ${at.label}\\nthe daemon is up: `, "u"),
+          new RegExp(
+            `^started ${at.label}\\nwarning: ${at.plist} changed on disk; run pico-agent daemon stop, then pico-agent daemon start, to load it\\nthe daemon is up: `,
+            "u",
+          ),
         );
         expect(yield* launchd.calls).toContain(`\nkickstart ${at.service}\n`);
         expect((yield* daemon.run("stop")).code).toBe(0);

@@ -121,7 +121,7 @@ describe("pico-agent daemon status", () => {
   );
 
   it.live(
-    "exits 69 from status and restart while the supervisor stops, with the supervisor's own 503 message and no next step, and restart starts nothing",
+    "exits 69 from status, restart and start while the supervisor stops, with the supervisor's own 503 message and no next step, and neither restart nor start touches launchd",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith([]);
@@ -154,6 +154,12 @@ describe("pico-agent daemon status", () => {
           stderr: stopping,
         });
         expect(yield* launchd.calls).toBe(before);
+        expect(yield* runIn(home, env).run("start")).toStrictEqual({
+          code: 69,
+          stdout: "",
+          stderr: stopping,
+        });
+        expect(yield* launchd.changes).toStrictEqual([]);
       }),
     60_000,
   );

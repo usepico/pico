@@ -57,9 +57,9 @@ export default [
   {
     id: "a plugin in user/plugins is on whatever its default",
     file: "packages/host/src/layer.ts",
-    find: "pluginsIn(home.plugins)",
+    find: "pluginsIn(home.plugins, { onBootStep, deadline: options.importDeadline })",
     replace:
-      'pluginsIn(home.plugins).pipe(Effect.map((all) => all.map((found) => found._tag === "Loaded" ? { ...found, definition: { ...found.definition, defaultEnabled: true } } : found)))',
+      'pluginsIn(home.plugins, { onBootStep, deadline: options.importDeadline }).pipe(Effect.map((all) => all.map((found) => found._tag === "Loaded" ? { ...found, definition: { ...found.definition, defaultEnabled: true } } : found)))',
     catcher: { test: plan, title: userDefault },
   },
 ];

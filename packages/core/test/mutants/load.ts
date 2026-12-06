@@ -1,6 +1,7 @@
 const load = "packages/core/src/load.test.ts";
 const order = "sets plugins up one at a time";
 
+const steps = "reports each boot step as it starts";
 export default [
   {
     id: "two plugins with one id load",
@@ -75,15 +76,15 @@ export default [
   {
     id: "the layer loads no plugins",
     file: "packages/core/src/layer.ts",
-    find: "load(options.data, options.plugins)",
-    replace: "load(options.data, [])",
+    find: "load(options.data, options.plugins, boot)",
+    replace: "load(options.data, [], boot)",
     catcher: { test: load, title: order },
   },
   {
     id: "the layer puts plugin data one level below its data root",
     file: "packages/core/src/layer.ts",
-    find: "load(options.data, options.plugins)",
-    replace: "load(`${options.data}/plugins`, options.plugins)",
+    find: "load(options.data, options.plugins, boot)",
+    replace: "load(`${options.data}/plugins`, options.plugins, boot)",
     catcher: { test: load, title: "made before its setup runs" },
   },
   {
@@ -161,5 +162,33 @@ export default [
     find: "    yield* fs.makeDirectory(dir, { recursive: true });\n",
     replace: "    yield* Effect.ignore(fs.makeDirectory(dir, { recursive: true }));\n",
     catcher: { test: load, title: "when its data directory cannot be made" },
+  },
+  {
+    id: "a setup reports no boot step",
+    file: "packages/core/src/load.ts",
+    find: '      yield* boot.onBootStep({ _tag: "SetUp", plugin: plugin.id });\n',
+    replace: "",
+    catcher: { test: load, title: steps },
+  },
+  {
+    id: "the recovery of runs reports no boot step",
+    file: "packages/core/src/load.ts",
+    find: '    yield* boot.onBootStep({ _tag: "Recover" });\n',
+    replace: "",
+    catcher: { test: load, title: steps },
+  },
+  {
+    id: "pico.db opens before its boot step",
+    file: "packages/core/src/layer.ts",
+    find: 'Layer.unwrap(Effect.as(onBootStep({ _tag: "OpenDatabase" }), database(options.database)))',
+    replace: 'Layer.tap(database(options.database), () => onBootStep({ _tag: "OpenDatabase" }))',
+    catcher: { test: load, title: steps },
+  },
+  {
+    id: "a layer given no boot step reporter dies at the first step",
+    file: "packages/core/src/boot-step.ts",
+    find: "export const ignoreBootSteps: OnBootStep = () => Effect.void;",
+    replace: 'export const ignoreBootSteps: OnBootStep = () => Effect.die("no reporter");',
+    catcher: { test: load, title: order },
   },
 ];

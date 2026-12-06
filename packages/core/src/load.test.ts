@@ -74,6 +74,42 @@ describe("Core.layer", () => {
   );
 
   it.effect(
+    "reports each boot step as it starts: opening pico.db, each setup but none for a plugin that requires one that is off, then recovering runs",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const onBootStep = (step: Core.BootStep) =>
+          append(log, step._tag === "SetUp" ? `step SetUp ${step.plugin}` : `step ${step._tag}`);
+        const booted = (database: string) =>
+          Effect.scoped(
+            Layer.build(
+              Core.layer({
+                database,
+                data: "/test/data",
+                plugins: [traced(A, log), traced(B, log, { requires: [C] })].map((definition) => ({
+                  definition,
+                  settings: {},
+                })),
+                onBootStep,
+              }).pipe(Layer.provide(FileSystem.layerNoop({ makeDirectory: () => Effect.void }))),
+            ),
+          );
+        yield* booted(":memory:");
+        expect(yield* Ref.get(log)).toStrictEqual([
+          "step OpenDatabase",
+          "step SetUp test/a",
+          "setup test/a",
+          "step Recover",
+          "close test/a",
+        ]);
+
+        yield* Ref.set(log, []);
+        yield* Effect.flip(booted(`${yield* tempDir}/missing/pico.db`));
+        expect(yield* Ref.get(log)).toStrictEqual(["step OpenDatabase"]);
+      }),
+  );
+
+  it.effect(
     "closes a plugin's scope as soon as its setup fails, then sets up the rest and closes them in reverse",
     () =>
       Effect.gen(function* () {

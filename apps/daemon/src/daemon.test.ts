@@ -38,7 +38,7 @@ const listed = Schema.decodeUnknownSync(Listed);
 
 describe("pico-daemon", () => {
   it.live(
-    "boots a home, prints one ready line once daemon.json holds its port and token, and serves PicoRpcs only to a client that presents the token",
+    "boots a home, prints a line as each boot step starts and one ready line once daemon.json holds its port and token, and serves PicoRpcs only to a client that presents the token",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith(["probe", "lonely", "inner", "own-effect", "own-api"]);
@@ -50,7 +50,19 @@ describe("pico-daemon", () => {
         expect(yield* Effect.promise(() => Bun.file(`${home}/elsewhere`).text())).toBe(
           "untouched\n",
         );
-        expect(daemon.stdout()).toBe(`pico-daemon ready ws://127.0.0.1:${port}/rpc\n`);
+        expect(daemon.stdout().split("\n")).toStrictEqual([
+          ...["inner", "lonely", "own-api", "own-effect", "probe"].map(
+            (name) => `pico-daemon booting importing plugin directory ${home}/user/plugins/${name}`,
+          ),
+          "pico-daemon booting checking plugin settings",
+          "pico-daemon booting opening pico.db",
+          "pico-daemon booting setting up pico/config",
+          "pico-daemon booting setting up pico/plugins",
+          "pico-daemon booting setting up test/probe",
+          "pico-daemon booting recovering interrupted runs",
+          `pico-daemon ready ws://127.0.0.1:${port}/rpc`,
+          "",
+        ]);
         const file = yield* daemonFileOf(home);
         expect(file).toStrictEqual({
           pid: daemon.pid,
@@ -237,7 +249,7 @@ describe("pico-daemon", () => {
         const daemon = yield* spawned("shortIdle", ["--home", home]);
         yield* until(exists(`${home}/data/sleepy/setup-waiting`), "the sleepy setup");
         yield* Effect.sleep("300 millis");
-        expect(daemon.stdout()).toBe("");
+        expect(daemon.stdout()).toMatch(/\npico-daemon booting setting up test\/sleepy\n$/u);
         expect(daemon.stderr()).not.toContain("listening on");
         expect(yield* exists(`${home}/state/daemon.json`)).toBe(false);
         yield* Effect.promise(() => Bun.write(`${home}/data/sleepy/release`, ""));
@@ -245,6 +257,26 @@ describe("pico-daemon", () => {
         const log = daemon.stderr();
         expect(log.indexOf("test/sleepy set up")).toBeGreaterThan(-1);
         expect(log.indexOf("listening on")).toBeGreaterThan(log.indexOf("test/sleepy set up"));
+      }),
+    60_000,
+  );
+
+  it.live(
+    "keeps each boot step on one line, with the control characters, quotes and backslashes of a directory's name escaped",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        const name = 'odd "one"\\\t\x01\x7f\x85\npico-daemon ready ws:fake';
+        yield* Effect.promise(() => Bun.write(`${home}/user/plugins/${name}/package.json`, "{}"));
+        const daemon = yield* spawned("shortIdle", ["--home", home]);
+        const port = yield* daemon.ready;
+        const lines = daemon.stdout().split("\n");
+        expect(lines[0]).toBe(
+          `pico-daemon booting importing plugin directory ${home}/user/plugins/odd \\"one\\"\\\\\\t\\001\\177\\302\\205\\npico-daemon ready ws:fake`,
+        );
+        expect(lines.filter((line) => line.startsWith("pico-daemon ready"))).toStrictEqual([
+          `pico-daemon ready ws://127.0.0.1:${port}/rpc`,
+        ]);
       }),
     60_000,
   );

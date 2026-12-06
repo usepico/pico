@@ -9,7 +9,7 @@ const broken = (message: string) => ({ _tag: "Off", reason: { _tag: "Broken", me
 
 describe("Host.layer finding plugins", () => {
   it.effect(
-    "reads each directory in <home>/user/plugins after the builtins, and skips files, node_modules and names that start with a dot",
+    "reads each directory in <home>/user/plugins after the builtins, skips files, node_modules and names that start with a dot, and reports a boot step as each directory's import, the settings check and each step of core starts",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith({
@@ -47,6 +47,15 @@ describe("Host.layer finding plugins", () => {
             },
           },
           { dir: `${home}/user/plugins/notes`, id: "acme/notes", status: { _tag: "On" } },
+        ]);
+        expect(report.steps).toStrictEqual([
+          { _tag: "ImportDirectory", dir: `${home}/user/plugins/notes` },
+          { _tag: "CheckSettings" },
+          { _tag: "OpenDatabase" },
+          ...["acme/notes", "pico/config", "pico/plugins", "test/fine", "test/quiet"].map(
+            (plugin) => ({ _tag: "SetUp", plugin }),
+          ),
+          { _tag: "Recover" },
         ]);
       }),
   );
@@ -152,7 +161,37 @@ describe("Host.layer finding plugins", () => {
           { dir: `${home}/user/plugins/notes`, id: "acme/notes", status: { _tag: "On" } },
         ]);
         expect(setUp(report)).toStrictEqual(["acme/notes set up"]);
+        expect(report.steps.slice(0, 3)).toStrictEqual([
+          { _tag: "ImportDirectory", dir: `${home}/user/plugins/hang` },
+          { _tag: "ImportDirectory", dir: `${home}/user/plugins/notes` },
+          { _tag: "CheckSettings" },
+        ]);
       }),
+  );
+
+  it.effect("imports the directory of a plugin pico.toml turns off, with its boot step", () =>
+    Effect.gen(function* () {
+      const home = yield* homeWith({
+        toml: '[plugins."acme/notes"]\nenabled = false\n',
+        user: { notes: `${roots.acme}/notes` },
+      });
+      const report = yield* booted(home, []);
+      expect(report.plugins).toStrictEqual([
+        {
+          dir: `${home}/user/plugins/notes`,
+          id: "acme/notes",
+          status: { _tag: "Off", reason: { _tag: "Disabled", by: "Config" } },
+        },
+      ]);
+      expect(report.steps).toStrictEqual([
+        { _tag: "ImportDirectory", dir: `${home}/user/plugins/notes` },
+        { _tag: "CheckSettings" },
+        { _tag: "OpenDatabase" },
+        { _tag: "SetUp", plugin: "pico/config" },
+        { _tag: "SetUp", plugin: "pico/plugins" },
+        { _tag: "Recover" },
+      ]);
+    }),
   );
 
   it.effect(

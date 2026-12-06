@@ -115,11 +115,11 @@ export const daemonOn = (home: { readonly root: string; readonly home: string })
     yield* until(
       Effect.map(
         daemon.running,
-        (running) => !running || daemon.stdout().startsWith("pico-daemon ready"),
+        (running) => !running || /^pico-daemon ready /mu.test(daemon.stdout()),
       ),
       "the daemon's ready line",
     );
-    if (!daemon.stdout().startsWith("pico-daemon ready"))
+    if (!/^pico-daemon ready /mu.test(daemon.stdout()))
       return yield* Effect.die(new Error(`the daemon did not start: ${daemon.stderr()}`));
     return daemon;
   });

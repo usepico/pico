@@ -43,8 +43,8 @@ export default [
   {
     id: "the setup timeout is 30 seconds",
     file: load,
-    find: "const setupTimeout = Duration.minutes(1);",
-    replace: "const setupTimeout = Duration.seconds(30);",
+    find: "const defaultSetupTimeout = Duration.minutes(1);",
+    replace: "const defaultSetupTimeout = Duration.seconds(30);",
     catcher: { test: statuses, title: timeout },
   },
   {

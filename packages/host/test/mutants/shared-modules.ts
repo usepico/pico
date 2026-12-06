@@ -1,5 +1,5 @@
 const daemon = "apps/daemon/src/daemon.test.ts";
-const boots = "boots a home, prints one ready line once daemon.json holds its port and token";
+const boots = "boots a home, prints a line as each boot step starts and one ready line";
 
 export default [
   {

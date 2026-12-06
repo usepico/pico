@@ -10,6 +10,7 @@ import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import type { ActionName, HandlerServices, PluginId, SetupServices } from "@pico/plugin-api";
 import { actionsFor } from "./actions.ts";
+import type { OnBootStep } from "./boot-step.ts";
 import { callIds } from "./call-chain.ts";
 import { concluding as makeConcluding } from "./concluding.ts";
 import { delegates } from "./delegate.ts";
@@ -28,7 +29,7 @@ import { startup as makeStartup } from "./startup.ts";
 import { Store } from "./store.ts";
 import { transcriptOf } from "./transcript.ts";
 
-const setupTimeout = Duration.minutes(1);
+const defaultSetupTimeout = Duration.minutes(1);
 
 const closed = (scope: Scope.Closeable, exit: Exit.Exit<unknown, unknown>) =>
   Scope.close(scope, exit).pipe(withOwnServices(Context.empty()));
@@ -41,8 +42,13 @@ const messageOf = (cause: Cause.Cause<unknown>) =>
     .map((error) => error.message)
     .join("; ");
 
-export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
+export const load = (
+  data: string,
+  enabled: ReadonlyArray<Enabled>,
+  boot: { readonly onBootStep: OnBootStep; readonly setupTimeout: Duration.Duration | undefined },
+) =>
   Effect.gen(function* () {
+    const setupTimeout = boot.setupTimeout ?? defaultSetupTimeout;
     const order = yield* setupOrder(enabled.map(enter));
     const store = yield* Store;
     const transcript = transcriptOf(store);
@@ -88,6 +94,7 @@ export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
         yield* off(plugin.id, { _tag: "Requires", plugins: notOn });
         continue;
       }
+      yield* boot.onBootStep({ _tag: "SetUp", plugin: plugin.id });
       const ownData = yield* Effect.exit(pluginData(data, plugin.id));
       if (Exit.isFailure(ownData)) {
         yield* off(plugin.id, { _tag: "SetupFailed", message: messageOf(ownData.cause) });
@@ -149,6 +156,7 @@ export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
     }
     yield* startup.finish(on);
     const started = yield* startup.started;
+    yield* boot.onBootStep({ _tag: "Recover" });
     yield* runs.recovery;
     yield* works.start;
     return { statuses, started, state };

@@ -82,13 +82,15 @@ export const booted = (home: string, given: Builtins = builtins) =>
   Effect.gen(function* () {
     const setups: Array<ReadonlyArray<unknown>> = [];
     const alerts: Array<ReadonlyArray<unknown>> = [];
+    const steps: Array<Host.BootStep> = [];
+    const onBootStep = (step: Host.BootStep) => Effect.sync(() => void steps.push(step));
     const collector = Logger.make<unknown, void>(({ logLevel, message }) => {
       const lines = Array.isArray(message) ? message : [message];
       if (logLevel === "Info") setups.push(lines);
       if (LogLevel.isGreaterThanOrEqualTo(logLevel, "Warn")) alerts.push(lines);
     });
     const report = yield* Effect.scoped(
-      Effect.map(Layer.build(Host.layer({ home, builtins: given })), (context) =>
+      Effect.map(Layer.build(Host.layer({ home, builtins: given, onBootStep })), (context) =>
         Context.get(context, Host.BootReport),
       ),
     ).pipe(Effect.provide(Layer.merge(Logger.layer([collector]), platform)));
@@ -102,6 +104,7 @@ export const booted = (home: string, given: Builtins = builtins) =>
       warnings: report.warnings,
       setups,
       alerts,
+      steps,
     };
   });
 

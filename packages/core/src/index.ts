@@ -1,4 +1,5 @@
 export { UndeclaredDependency } from "./actions.ts";
+export type { BootStep } from "./boot-step.ts";
 export { Client } from "./client.ts";
 export { HookOrders } from "./hook-orders.ts";
 export { layer } from "./layer.ts";

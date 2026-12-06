@@ -1,7 +1,7 @@
 use std::{
     ffi::OsString,
     process::ExitCode,
-    sync::{Arc, Mutex, mpsc},
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -14,6 +14,7 @@ use crate::{
     daemon_log::{self, DaemonLog},
     files::PathContext,
     home::Home,
+    inbox::{Inbox, Outbox},
     lock,
     policy::{CRASH_LIMIT, Failures, Timing},
     shutdown,
@@ -36,26 +37,7 @@ enum Event {
     Control {
         command: Command,
         responder: Responder,
-        at: Instant,
     },
-}
-
-impl Event {
-    fn at(&self) -> Instant {
-        match self {
-            Event::Notice { at, .. } | Event::Control { at, .. } => *at,
-        }
-    }
-}
-
-fn drain_until(inbox: &mpsc::Receiver<Event>, cutoff: Instant, mut dispatch: impl FnMut(Event)) {
-    for event in inbox.try_iter() {
-        let later = event.at() > cutoff;
-        dispatch(event);
-        if later {
-            break;
-        }
-    }
 }
 
 struct BootStep {
@@ -120,7 +102,7 @@ struct Supervisor {
     options: Options,
     boots: BootLog,
     log: Arc<Mutex<DaemonLog>>,
-    events: mpsc::Sender<Event>,
+    events: Outbox<Event>,
     phase: Phase,
     failures: Failures,
     launch: u64,
@@ -159,21 +141,17 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
     let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES)
         .context("open", &home.daemon_log())?;
     shutdown::install()?;
-    let (events, inbox) = mpsc::channel();
-    let deliver_to = events.clone();
+    let inbox = Inbox::new();
+    let deliver_to = inbox.outbox();
     let deliver: control::Deliver = Arc::new(move |command, responder| {
-        let _ = deliver_to.send(Event::Control {
-            command,
-            responder,
-            at: Instant::now(),
-        });
+        deliver_to.send(|_| Event::Control { command, responder });
     });
     let control = control::serve(home, deliver)?;
     let mut supervisor = Supervisor {
         boots: BootLog::new(home.boots_log()),
         log: Arc::new(Mutex::new(log)),
         options,
-        events,
+        events: inbox.outbox(),
         phase: Phase::Stopped,
         failures: Failures::default(),
         launch: 0,
@@ -191,14 +169,8 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
     );
     supervisor.launch_now();
     while !shutdown::requested() {
-        if let Ok(event) = inbox.recv_timeout(TICK) {
-            supervisor.dispatch(event);
-        }
-        let now = Instant::now();
-        drain_until(&inbox, now, |event| supervisor.dispatch(event));
-        if !shutdown::requested() {
-            supervisor.tick(now);
-        }
+        let (now, events) = inbox.next(TICK);
+        supervisor.round(events, now);
     }
     drop(inbox);
     let stopped = supervisor.stop_for_shutdown();
@@ -210,6 +182,15 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
 }
 
 impl Supervisor {
+    fn round(&mut self, events: Vec<Event>, now: Instant) {
+        for event in events {
+            self.dispatch(event);
+        }
+        if !shutdown::requested() {
+            self.tick(now);
+        }
+    }
+
     fn dispatch(&mut self, event: Event) {
         match event {
             Event::Notice {
@@ -225,12 +206,10 @@ impl Supervisor {
             Event::Control {
                 command: Command::Status,
                 responder,
-                ..
             } => responder.send(Reply::ok(self.status())),
             Event::Control {
                 command: Command::Restart,
                 responder,
-                ..
             } => self.restart(responder),
         }
     }
@@ -352,9 +331,7 @@ impl Supervisor {
             &self.options.daemon_argv,
             self.options.home.root(),
             &self.log,
-            move |notice, at| {
-                let _ = events.send(Event::Notice { launch, notice, at });
-            },
+            move |notice| events.send(|at| Event::Notice { launch, notice, at }),
         );
         match spawned {
             Ok(daemon) => {
@@ -549,41 +526,5 @@ fn exit_reason(status: std::io::Result<std::process::ExitStatus>) -> String {
     match status {
         Ok(status) => daemon::describe(&status),
         Err(error) => format!("wait failed: {error}"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_event_read_by_the_cutoff_is_handled_before_the_deadline_check_and_the_first_later_one_ends_the_drain()
-     {
-        let (events, inbox) = mpsc::channel();
-        let cutoff = Instant::now();
-        let step = |n: usize, at: Instant| Event::Notice {
-            launch: 1,
-            notice: Notice::Booting(format!("step {n}")),
-            at,
-        };
-        for n in 0..5000 {
-            events.send(step(n, cutoff)).unwrap();
-        }
-        events
-            .send(step(5000, cutoff + Duration::from_millis(1)))
-            .unwrap();
-        events.send(step(5001, cutoff)).unwrap();
-        let mut handled = Vec::new();
-        drain_until(&inbox, cutoff, |event| {
-            if let Event::Notice {
-                notice: Notice::Booting(text),
-                ..
-            } = event
-            {
-                handled.push(text);
-            }
-        });
-        let expected: Vec<String> = (0..=5000).map(|n| format!("step {n}")).collect();
-        assert_eq!(handled, expected);
     }
 }

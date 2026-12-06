@@ -82,7 +82,7 @@ impl Daemon {
         argv: &[OsString],
         home: &Path,
         log: &Arc<Mutex<DaemonLog>>,
-        on_notice: impl Fn(Notice, Instant) + Send + 'static,
+        on_notice: impl Fn(Notice) + Send + 'static,
     ) -> io::Result<Self> {
         let (program, args) = argv
             .split_first()
@@ -100,9 +100,9 @@ impl Daemon {
             let log = Arc::clone(log);
             std::thread::spawn(move || {
                 let mut line = StdoutLine::default();
-                each_piece(stdout, PIECE_BYTES, &log, |piece, at| {
+                each_piece(stdout, PIECE_BYTES, &log, |piece| {
                     if let Some(notice) = line.push(piece) {
-                        on_notice(notice, at);
+                        on_notice(notice);
                     }
                 });
             });
@@ -111,7 +111,7 @@ impl Daemon {
             let log = Arc::clone(log);
             let tail = Arc::clone(&stderr);
             std::thread::spawn(move || {
-                each_piece(pipe, PIECE_BYTES, &log, |piece, _| {
+                each_piece(pipe, PIECE_BYTES, &log, |piece| {
                     if let Ok(mut tail) = tail.lock() {
                         tail.push(&String::from_utf8_lossy(piece));
                     }
@@ -175,7 +175,7 @@ fn each_piece(
     pipe: impl Read,
     cap: usize,
     log: &Mutex<DaemonLog>,
-    mut on_piece: impl FnMut(&[u8], Instant),
+    mut on_piece: impl FnMut(&[u8]),
 ) {
     let mut reader = BufReader::new(pipe);
     let mut piece = Vec::new();
@@ -184,7 +184,7 @@ fn each_piece(
         .read_until(b'\n', &mut piece)
         .is_ok_and(|read| read > 0)
     {
-        on_piece(&piece, Instant::now());
+        on_piece(&piece);
         if let Ok(mut log) = log.lock() {
             log.append(&piece);
         }
@@ -253,12 +253,10 @@ mod tests {
         let (dir, log) = temp_log(name, 10 * 1024 * 1024);
         let mut line = StdoutLine::default();
         let mut found = Vec::new();
-        each_piece(output, PIECE_BYTES, &log, |piece, _| {
-            match line.push(piece) {
-                Some(Notice::Ready(url)) => found.push(format!("ready {url}")),
-                Some(Notice::Booting(step)) => found.push(format!("booting {step}")),
-                None => {}
-            }
+        each_piece(output, PIECE_BYTES, &log, |piece| match line.push(piece) {
+            Some(Notice::Ready(url)) => found.push(format!("ready {url}")),
+            Some(Notice::Booting(step)) => found.push(format!("booting {step}")),
+            None => {}
         });
         std::fs::remove_dir_all(dir).unwrap();
         found
@@ -270,7 +268,7 @@ mod tests {
         let path = dir.join("daemon.log");
         let output = format!("short\n{}\nunterminated {}", "x".repeat(25), "y".repeat(12));
         let mut pieces = Vec::new();
-        each_piece(output.as_bytes(), 10, &log, |piece, _| {
+        each_piece(output.as_bytes(), 10, &log, |piece| {
             pieces.push(String::from_utf8_lossy(piece).into_owned());
         });
         assert_eq!(

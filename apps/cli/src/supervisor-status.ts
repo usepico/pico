@@ -36,7 +36,7 @@ export type SupervisorStatus = typeof SupervisorStatus.Type;
 
 export const durationText = (millis: number): string => {
   const seconds = Math.floor(millis / 1000);
-  if (seconds < 1) return `${millis} ms`;
+  if (seconds < 1) return `${millis}ms`;
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m ${seconds % 60}s`;

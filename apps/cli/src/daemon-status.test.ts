@@ -35,7 +35,7 @@ describe("pico-agent daemon status", () => {
         ]);
         expect(lines[3]).toMatch(
           new RegExp(
-            `^daemon: up, pid ${file.pid}, ws://127\\.0\\.0\\.1:${file.port}/rpc, up for \\d+(?: ms|s)$`,
+            `^daemon: up, pid ${file.pid}, ws://127\\.0\\.0\\.1:${file.port}/rpc, up for \\d+(?:ms|s)$`,
             "u",
           ),
         );
@@ -69,6 +69,52 @@ describe("pico-agent daemon status", () => {
   );
 
   it.live(
+    "prints a wait under a second in milliseconds with no space before the unit",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        const supervisor = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch: () =>
+                Response.json({
+                  state: "backoff",
+                  nextLaunchInMs: 247,
+                  supervisorPid: 4242,
+                  home: home.home,
+                  daemonArgv: [],
+                  launch: 2,
+                  restarts: 0,
+                  lastExit: "exited with code 1",
+                  crashesInWindow: 2,
+                  crashLoop: false,
+                  lastFailure: null,
+                  readyTimeoutMs: 90_000,
+                  stopGraceMs: 10_000,
+                }),
+            }),
+          ),
+          (server) => Effect.promise(() => server.stop(true)),
+        );
+        yield* Effect.promise(() =>
+          Bun.write(
+            `${home.home}/state/supervisor/control.json`,
+            `{"port":${supervisor.port},"token":"t","pid":4242}`,
+          ),
+        );
+        const status = yield* runIn(home, env).run("status");
+        expect(status).toMatchObject({ code: 0, stderr: "" });
+        expect(status.stdout).toContain(
+          "\ndaemon: backing off after a failure; the next launch is in 247ms\n",
+        );
+      }),
+    60_000,
+  );
+
+  it.live(
     "shows a daemon backing off in a crash loop, with the stderr that names the daemon a dead supervisor left on the home; a restart after it is gone brings it up",
     () =>
       Effect.gen(function* () {
@@ -81,7 +127,7 @@ describe("pico-agent daemon status", () => {
         });
         const status = yield* statusOf(home, env);
         expect(status).toMatch(
-          /\ndaemon: backing off after a failure; the next launch is in \d+(?: ms|s)\nlaunches: 3, recent failures: 3, a crash loop\nlast failure: launch 3: exited with code 1 before it was ready\n/u,
+          /\ndaemon: backing off after a failure; the next launch is in \d+(?:ms|s)\nlaunches: 3, recent failures: 3, a crash loop\nlast failure: launch 3: exited with code 1 before it was ready\n/u,
         );
         expect(status).toContain(
           `\n  pico-daemon: another daemon holds ${home.home}; the last daemon.json there names pid ${left.pid}\n`,

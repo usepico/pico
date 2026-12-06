@@ -22,6 +22,7 @@ const failedFallback = "restart says it starts the daemon before it does what st
 const plistPath = "start writes a PATH that lists the directory holding bun once";
 const resumedHolder = "start does not take the answer of a supervisor that launchd did not start";
 const racedBootstrap = "start whose bootstrap launchd refuses because another start loaded the job";
+const millis = "prints a wait under a second in milliseconds";
 
 export default [
   {
@@ -583,5 +584,12 @@ export default [
     find: "    return { job: now, lines: yield* alreadyLoaded(agent, now, changed) };\n",
     replace: "    return { job, lines: yield* alreadyLoaded(agent, now, changed) };\n",
     catcher: { test: loginItem, title: racedBootstrap },
+  },
+  {
+    id: "a wait under a second prints a space before ms",
+    file: "apps/cli/src/supervisor-status.ts",
+    find: "  if (seconds < 1) return `${millis}ms`;\n",
+    replace: "  if (seconds < 1) return `${millis} ms`;\n",
+    catcher: { test: statuses, title: millis },
   },
 ];

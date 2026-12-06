@@ -434,6 +434,24 @@ fn a_long_unterminated_stderr_line_keeps_daemon_log_within_its_limit_and_status_
 }
 
 #[test]
+fn output_that_outlives_its_launch_shares_daemon_log_with_the_next_launch_within_its_limit() {
+    let sandbox = Sandbox::new("leave-writer");
+    let counter = sandbox.root.join("writers");
+    let _supervisor = sandbox.spawn(&format!("leave-writer:{}", counter.display()), &[]);
+    sandbox.wait_state("up", |status| status["launch"] == 3);
+    let size = |name: &str| fs::metadata(sandbox.file(name)).map_or(0, |file| file.len());
+    let written = 2 * 7 * 1024 * 1024;
+    wait_for(
+        "both writers' output in daemon.log and daemon.log.1",
+        Duration::from_secs(20),
+        || (size("daemon.log") + size("daemon.log.1") >= written).then_some(()),
+    );
+    let limit = 10 * 1024 * 1024;
+    let (log, older) = (size("daemon.log"), size("daemon.log.1"));
+    assert!(log <= limit && older <= limit, "{log} {older}");
+}
+
+#[test]
 fn exit_78_is_not_retried_status_shows_its_stderr_and_a_restart_launches_at_once() {
     let sandbox = Sandbox::new("config");
     let config = sandbox.root.join("pico.toml");

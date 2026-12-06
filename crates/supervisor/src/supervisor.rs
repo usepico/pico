@@ -1,7 +1,7 @@
 use std::{
     ffi::OsString,
     process::ExitCode,
-    sync::{Arc, mpsc},
+    sync::{Arc, Mutex, mpsc},
     time::{Duration, Instant},
 };
 
@@ -11,6 +11,7 @@ use crate::{
     bootlog::BootLog,
     control::{self, Command, Handoff, Reply, Responder},
     daemon::{self, CONFIG_EXIT_CODE, Daemon},
+    daemon_log::{self, DaemonLog},
     home::Home,
     lock,
     policy::{CRASH_LIMIT, Failures, Timing},
@@ -89,6 +90,7 @@ struct Failure {
 struct Supervisor {
     options: Options,
     boots: BootLog,
+    log: Arc<Mutex<DaemonLog>>,
     events: mpsc::Sender<Event>,
     phase: Phase,
     failures: Failures,
@@ -131,8 +133,10 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
         let _ = deliver_to.send(Event::Control(command, reply));
     });
     let control = control::serve(home, deliver)?;
+    let log = DaemonLog::open(&home.daemon_log(), daemon_log::ROTATE_BYTES)?;
     let mut supervisor = Supervisor {
         boots: BootLog::new(home.boots_log()),
+        log: Arc::new(Mutex::new(log)),
         options,
         events,
         phase: Phase::Stopped,
@@ -284,7 +288,7 @@ impl Supervisor {
         let spawned = Daemon::spawn(
             &self.options.daemon_argv,
             self.options.home.root(),
-            &self.options.home.daemon_log(),
+            &self.log,
             move |url| {
                 let _ = events.send(Event::Ready {
                     launch,

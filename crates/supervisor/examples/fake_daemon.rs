@@ -73,6 +73,34 @@ fn main() {
             }
             sleep_forever();
         }
+        ("leave-writer", counter) => {
+            let count: u32 = std::fs::read_to_string(counter)
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+                .unwrap_or(0);
+            if count < 2 {
+                std::fs::write(counter, (count + 1).to_string()).expect("write the counter");
+                std::process::Command::new(std::env::current_exe().expect("own path"))
+                    .args(["--behavior", &format!("write:{counter}.{count}")])
+                    .spawn()
+                    .expect("spawn the writer");
+                std::process::exit(1);
+            }
+            serve();
+            sleep_forever();
+        }
+        ("write", done) => {
+            let line = format!("{}\n", "w".repeat(1023));
+            let mut stdout = std::io::stdout().lock();
+            for _ in 0..112 {
+                for _ in 0..64 {
+                    stdout.write_all(line.as_bytes()).expect("write stdout");
+                }
+                stdout.flush().expect("flush stdout");
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            std::fs::write(done, "").expect("mark the writer done");
+        }
         (other, _) => panic!("unknown behavior {other}"),
     }
 }

@@ -7,10 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{
-    daemon_log::{self, DaemonLog},
-    tail::Tail,
-};
+use crate::{daemon_log::DaemonLog, tail::Tail};
 
 pub const READY_PREFIX: &str = "pico-daemon ready ";
 pub const CONFIG_EXIT_CODE: i32 = 78;
@@ -29,13 +26,12 @@ impl Daemon {
     pub fn spawn(
         argv: &[OsString],
         home: &Path,
-        log: &Path,
+        log: &Arc<Mutex<DaemonLog>>,
         on_ready: impl Fn(String) + Send + 'static,
     ) -> io::Result<Self> {
         let (program, args) = argv
             .split_first()
             .ok_or_else(|| io::Error::other("the daemon's command is empty"))?;
-        let log = Arc::new(Mutex::new(DaemonLog::open(log, daemon_log::ROTATE_BYTES)?));
         let mut child = Command::new(program)
             .args(args)
             .env("PICO_HOME", home)
@@ -46,7 +42,7 @@ impl Daemon {
         let stderr = Arc::new(Mutex::new(Tail::default()));
         let (closed, stderr_closed) = mpsc::channel();
         if let Some(stdout) = child.stdout.take() {
-            let log = Arc::clone(&log);
+            let log = Arc::clone(log);
             std::thread::spawn(move || {
                 each_piece(stdout, PIECE_BYTES, &log, |piece| {
                     if let Some(url) = piece.trim_end().strip_prefix(READY_PREFIX) {
@@ -56,6 +52,7 @@ impl Daemon {
             });
         }
         if let Some(pipe) = child.stderr.take() {
+            let log = Arc::clone(log);
             let tail = Arc::clone(&stderr);
             std::thread::spawn(move || {
                 each_piece(pipe, PIECE_BYTES, &log, |piece| {

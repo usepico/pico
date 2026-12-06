@@ -8,9 +8,8 @@ import { CommandFailed } from "./exit-code.ts";
 import { home } from "./home.ts";
 import { type LaunchAgent, launchAgentOf, macOnly } from "./launch-agent.ts";
 import { bootstrap, type Job, jobOf, kickstart, runningPid } from "./launchctl.ts";
-import { launchdLogSize, loginItemSupervisor } from "./login-item-supervisor.ts";
+import { askedFirst, launchdLogSize, loginItemSupervisor } from "./login-item-supervisor.ts";
 import { print } from "./stdout.ts";
-import { supervisorStatus } from "./supervisor-client.ts";
 
 const writePlist = (agent: LaunchAgent) =>
   Effect.gen(function* () {
@@ -62,22 +61,27 @@ export const loginItemOf = (dir: string) =>
     return yield* launchAgentOf(dir);
   });
 
-export const startedLines = (dir: string, agent: LaunchAgent, job: Job) =>
+export const started = (dir: string, agent: LaunchAgent, job: Job) =>
   Effect.gen(function* () {
     if (!(yield* (yield* FileSystem.FileSystem).exists(agent.supervisor)))
       return yield* new CommandFailed({
         message: `the daemon was not started: ${agent.supervisor} does not exist; build it with bun run build:supervisor in the checkout`,
       });
-    const answering = yield* Effect.option(supervisorStatus(dir));
-    if (Option.isSome(answering) && answering.value.supervisorPid !== runningPid(job))
+    const first = yield* askedFirst(dir);
+    if (first.answer._tag === "Success" && first.answer.success.supervisorPid !== runningPid(job))
       return yield* new CommandFailed({
-        message: `the login item was not started: a supervisor that launchd did not start runs on ${dir}, pid ${answering.value.supervisorPid}; stop it, then run pico-agent daemon start again`,
+        message: `the login item was not started: a supervisor that launchd did not start runs on ${dir}, pid ${first.answer.success.supervisorPid}; stop it, then run pico-agent daemon start again`,
       });
     const logOffset = yield* launchdLogSize(dir);
-    const notes = yield* loadedLines(agent, job, yield* writePlist(agent));
-    const first = yield* loginItemSupervisor(dir, agent, job, logOffset);
-    const up = yield* launchUp(dir, first.launch);
-    return [...notes, yield* upText(up)];
+    yield* print((yield* loadedLines(agent, job, yield* writePlist(agent))).join("\n"));
+    const supervisor =
+      first.answer._tag === "Success"
+        ? first.answer.success
+        : yield* loginItemSupervisor(dir, agent, job, logOffset, {
+            deadline: first.deadline,
+            why: first.answer.failure.why,
+          });
+    yield* print(yield* upText(yield* launchUp(dir, supervisor.launch)));
   });
 
 export const startCommand = Command.make(
@@ -87,8 +91,7 @@ export const startCommand = Command.make(
     yield* macOnly("start");
     const dir = yield* home;
     const agent = yield* loginItemOf(dir);
-    const lines = yield* startedLines(dir, agent, yield* jobOf(agent.service));
-    yield* print(lines.join("\n"));
+    yield* started(dir, agent, yield* jobOf(agent.service));
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(

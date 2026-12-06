@@ -6,7 +6,7 @@ import { CommandFailed, Unavailable } from "./exit-code.ts";
 import { hostApi } from "./host-api.ts";
 import { offPluginsLines } from "./plugins-text.ts";
 import { type Job, runningPid } from "./launchctl.ts";
-import { supervisorStatus } from "./supervisor-client.ts";
+import { type NoSupervisor, supervisorStatus, unavailable } from "./supervisor-client.ts";
 import { durationText, statusLines, type SupervisorStatus } from "./supervisor-status.ts";
 
 const margin = 5000;
@@ -25,8 +25,8 @@ const notUp = (headline: string, status: SupervisorStatus) =>
     message: [headline, ...statusLines(status).map((line) => `  ${line}`)].join("\n"),
   });
 
-export const withNextStep = (unanswered: Unavailable, job: Job | undefined) => {
-  if (job === undefined) return unanswered;
+export const withNextStep = (unanswered: NoSupervisor, job: Job | undefined) => {
+  if (job === undefined || unanswered.reason === "Stopping") return unavailable(unanswered);
   const pid = runningPid(job);
   return new Unavailable({
     message:
@@ -40,7 +40,7 @@ export const launchUp = (home: string, launch: number) =>
   Effect.gen(function* () {
     let deadline: number | undefined;
     while (true) {
-      const status = yield* supervisorStatus(home);
+      const status = yield* supervisorStatus(home).pipe(Effect.mapError(unavailable));
       const now = yield* Clock.currentTimeMillis;
       const within = status.stopGraceMs + status.readyTimeoutMs + margin;
       deadline ??= now + within;

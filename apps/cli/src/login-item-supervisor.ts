@@ -6,7 +6,7 @@ import { CommandFailed } from "./exit-code.ts";
 import { type LaunchAgent, removedPlist } from "./launch-agent.ts";
 import { bootout, type Job, jobOf, runningPid } from "./launchctl.ts";
 import { askedStatus } from "./supervisor-client.ts";
-import { durationText } from "./supervisor-status.ts";
+import { durationText, type SupervisorStatus } from "./supervisor-status.ts";
 
 const answerWithin = 15_000;
 const shownLines = 5;
@@ -65,22 +65,49 @@ const silent = (home: string, agent: LaunchAgent, job: Job, why: string) => {
   });
 };
 
+export const askedFirst = (home: string) =>
+  Effect.gen(function* () {
+    const deadline = (yield* Clock.currentTimeMillis) + answerWithin;
+    return { deadline, answer: yield* Effect.result(askedStatus(home)) };
+  });
+
+type Waited =
+  | { readonly _tag: "Answered"; readonly status: SupervisorStatus }
+  | { readonly _tag: "Ended" }
+  | { readonly _tag: "Silent" };
+
 export const loginItemSupervisor = (
   home: string,
   agent: LaunchAgent,
   loadedBefore: Job,
   logOffset: number,
+  unanswered: { readonly deadline: number; readonly why: string },
 ) =>
   Effect.gen(function* () {
     const before = runsBefore(loadedBefore);
-    const deadline = (yield* Clock.currentTimeMillis) + answerWithin;
-    while (true) {
-      const status = yield* Effect.result(askedStatus(home));
-      if (status._tag === "Success") return status.success;
-      if (ended(yield* jobOf(agent.service), before))
+    let why = unanswered.why;
+    const polled = Effect.gen(function* () {
+      while (true) {
+        const status = yield* Effect.result(askedStatus(home));
+        if (status._tag === "Success") return { _tag: "Answered", status: status.success } as const;
+        why = status.failure.why;
+        if (ended(yield* jobOf(agent.service), before)) return { _tag: "Ended" } as const;
+        yield* Effect.sleep("100 millis");
+      }
+    });
+    const left = Math.max(0, unanswered.deadline - (yield* Clock.currentTimeMillis));
+    const waited: Waited = yield* polled.pipe(
+      Effect.timeoutOrElse({
+        duration: left,
+        orElse: () => Effect.succeed({ _tag: "Silent" } as const),
+      }),
+    );
+    switch (waited._tag) {
+      case "Answered":
+        return waited.status;
+      case "Ended":
         return yield* unloaded(home, agent, logOffset);
-      if ((yield* Clock.currentTimeMillis) > deadline)
-        return yield* silent(home, agent, loadedBefore, status.failure.why);
-      yield* Effect.sleep("100 millis");
+      case "Silent":
+        return yield* silent(home, agent, loadedBefore, why);
     }
   });

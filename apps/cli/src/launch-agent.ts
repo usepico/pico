@@ -33,16 +33,18 @@ const string = (text: string) => `<string>${xml(text)}</string>`;
 
 const searchPath = ({ bun, userHome }: Place) =>
   [
-    bun.slice(0, bun.lastIndexOf("/")),
-    "/opt/homebrew/bin",
-    "/usr/local/bin",
-    `${userHome}/.local/bin`,
-    `${userHome}/.cargo/bin`,
-    `${userHome}/.bun/bin`,
-    "/usr/bin",
-    "/bin",
-    "/usr/sbin",
-    "/sbin",
+    ...new Set([
+      bun.slice(0, bun.lastIndexOf("/")),
+      "/opt/homebrew/bin",
+      "/usr/local/bin",
+      `${userHome}/.local/bin`,
+      `${userHome}/.cargo/bin`,
+      `${userHome}/.bun/bin`,
+      "/usr/bin",
+      "/bin",
+      "/usr/sbin",
+      "/sbin",
+    ]),
   ].join(":");
 
 const plist = (label: string, supervisor: string, place: Place) => {

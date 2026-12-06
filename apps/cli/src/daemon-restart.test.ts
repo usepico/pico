@@ -34,6 +34,27 @@ describe("pico-agent daemon restart", () => {
   );
 
   it.live(
+    "puts the caret of a pico.toml refusal under its column when a tab and wide characters come before it",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* writeToml(home, '[plugins."acme/notes"]\n\tgreeting = "日本語" tru\n');
+        expect(yield* runIn(home, env).run("restart")).toStrictEqual({
+          code: 1,
+          stdout: "",
+          stderr: [
+            `pico-agent: the daemon was not restarted: ${home.home}/user/pico.toml:2:19: Expected the end of the line`,
+            '  2 | \tgreeting = "日本語" tru',
+            `    | \t${" ".repeat(20)}^`,
+            "",
+          ].join("\n"),
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
     "waits until the new daemon is up, then prints it and the plugins it turned off at boot",
     () =>
       Effect.gen(function* () {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import { daemonFileOf, homeWith, spawned, until } from "../test/processes.ts";
+import { cliMain, daemonFileOf, homeWith, spawned, until } from "../test/processes.ts";
 import {
   checkout,
   fakeLaunchd,
@@ -163,6 +164,36 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
   );
 
   it.live(
+    "start writes a PATH that lists the directory holding bun once when bun runs from ~/.bun/bin",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const userHome = yield* realPath(home.root);
+        const bun = `${userHome}/.bun/bin/bun`;
+        yield* Effect.promise(async () => {
+          await Bun.$`mkdir -p ${userHome}/.bun/bin`;
+          if ((await Bun.$`ln ${process.execPath} ${bun}`.nothrow().quiet()).exitCode !== 0)
+            await Bun.$`cp ${process.execPath} ${bun}`;
+        });
+        yield* launchd.refuse;
+        const start = yield* spawned(
+          [bun, "--no-install", cliMain, "daemon", "start", "--home", home.home],
+          home.root,
+          { ...launchd.env, HOME: userHome },
+        );
+        expect(yield* start.exited).toBe(1);
+        const plist = `${userHome}/Library/LaunchAgents/${at.label}.plist`;
+        expect(yield* Effect.promise(() => Bun.file(plist).text())).toContain(
+          `<key>PATH</key>\n    <string>${userHome}/.bun/bin:/opt/homebrew/bin:/usr/local/bin:${userHome}/.local/bin:${userHome}/.cargo/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>\n`,
+        );
+      }),
+    90_000,
+  );
+
+  it.live(
     "start kickstarts a loaded job that is not running, refuses a supervisor that launchd did not start, and exits 1 when launchctl refuses",
     () =>
       Effect.gen(function* () {
@@ -219,7 +250,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
 
         expect(yield* runIn(home, launchd.env).run("start")).toStrictEqual({
           code: 1,
-          stdout: "",
+          stdout: `loaded ${at.label} from ${at.plist}\n`,
           stderr: [
             `pico-agent: the login item was not started: the supervisor that launchd ran exited before it answered; unloaded ${at.label} and removed ${at.plist}`,
             `${home.home}/state/supervisor/launchd.log ends with:`,
@@ -238,7 +269,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
   );
 
   it.live(
-    "when launchd runs a supervisor that does not answer, status and restart name its pid and how to replace it, start gives up after 15s, and start unloads the login item when that supervisor exits while start waits",
+    "when launchd runs a supervisor that does not answer, status and restart name its pid and how to replace it, start gives up 15s after it first asked, and start unloads the login item when that supervisor exits while start waits",
     () =>
       Effect.gen(function* () {
         yield* supervisorBinary;
@@ -262,13 +293,26 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
           stderr: unanswered,
         });
 
+        const frozen = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data: () => {} } }),
+          ),
+          (server) => Effect.sync(() => server.stop(true)),
+        );
+        yield* Effect.promise(() =>
+          Bun.write(control, `{"port":${frozen.port},"token":"stale","pid":${silent.pid}}`),
+        );
+        const runs = `${at.label} already runs the supervisor, pid ${silent.pid}\n`;
+        const since = yield* Clock.currentTimeMillis;
         expect(yield* daemon.run("start")).toStrictEqual({
           code: 1,
-          stdout: "",
-          stderr: `pico-agent: the supervisor that launchd runs for ${home.home}, pid ${silent.pid}, did not answer within 15s: there is no ${control}; ${replace}\n`,
+          stdout: `${runs}warning: ${at.plist} changed on disk; run pico-agent daemon stop, then pico-agent daemon start, to load it\n`,
+          stderr: `pico-agent: the supervisor that launchd runs for ${home.home}, pid ${silent.pid}, did not answer within 15s: no answer within 3s; ${replace}\n`,
         });
+        expect((yield* Clock.currentTimeMillis) - since).toBeLessThan(17_000);
         expect(yield* launchd.changes).toStrictEqual([]);
 
+        yield* Effect.promise(() => Bun.file(control).delete());
         const polls = (yield* launchd.calls).split("\n").length;
         const waiting = yield* daemon.agent("start");
         yield* until(
@@ -277,6 +321,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         );
         yield* silent.signal("SIGKILL");
         expect(yield* waiting.exited).toBe(1);
+        expect(waiting.stdout()).toBe(runs);
         expect(waiting.stderr()).toBe(
           `pico-agent: the login item was not started: the supervisor that launchd ran exited before it answered; unloaded ${at.label} and removed ${at.plist}\n`,
         );
@@ -325,6 +370,43 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
           `\nlogin item: loaded, launchd runs pid ${supervisorPid(status)} (${at.label})\n`,
         );
         expect(status).toContain("\nlaunches: 2, recent failures: 0\n");
+      }),
+    90_000,
+  );
+
+  it.live(
+    "restart says it starts the daemon before it does what start does, so a start that fails shows it; the login item stays loaded, and a restart after the fix brings the daemon up",
+    () =>
+      Effect.gen(function* () {
+        yield* supervisorBinary;
+        const home = yield* homeWith([]);
+        const launchd = yield* fakeLaunchd(home.root);
+        const at = yield* place(home);
+        const daemon = runIn(home, launchd.env);
+        yield* writeToml(home, "plugins = 1\n");
+
+        const failed = yield* daemon.run("restart");
+        expect(failed).toMatchObject({
+          code: 1,
+          stdout: `no login item is loaded for ${home.home}, starting it\nloaded ${at.label} from ${at.plist}\n`,
+        });
+        expect(failed.stderr).toContain(
+          ["pico-agent: the daemon of launch 1 did not start:", "  supervisor: pid "].join("\n"),
+        );
+        expect(failed.stderr).toContain(
+          "\n  last failure: launch 1: exited with code 78 (EX_CONFIG); not relaunched until a restart\n",
+        );
+        expect(yield* launchd.changes).toStrictEqual([`bootstrap gui/${at.uid} ${at.plist}`]);
+
+        yield* writeToml(home, "");
+        const fixed = yield* daemon.run("restart");
+        const file = yield* daemonFileOf(home.home);
+        expect(fixed).toStrictEqual({
+          code: 0,
+          stdout: `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\nevery plugin is on\n`,
+          stderr: "",
+        });
+        expect(yield* launchd.changes).toStrictEqual([`bootstrap gui/${at.uid} ${at.plist}`]);
       }),
     90_000,
   );

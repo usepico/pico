@@ -1,24 +1,22 @@
 import * as Command from "effect/cli/Command";
 import * as Effect from "effect/Effect";
 import { launchUp, upText, withNextStep } from "./daemon-up.ts";
-import type { Unavailable } from "./exit-code.ts";
 import { home } from "./home.ts";
 import { jobOf } from "./launchctl.ts";
 import { parsedPicoToml } from "./pico-toml-check.ts";
-import { loginItemOf, startedLines } from "./start-command.ts";
+import { loginItemOf, started } from "./start-command.ts";
 import { print } from "./stdout.ts";
-import { requestRestart } from "./supervisor-client.ts";
+import { type NoSupervisor, requestRestart, unavailable } from "./supervisor-client.ts";
 
-const startedInstead = (dir: string, unanswered: Unavailable) =>
+const startedInstead = (dir: string, unanswered: NoSupervisor) =>
   Effect.gen(function* () {
-    if (process.platform !== "darwin") return yield* unanswered;
+    if (process.platform !== "darwin" || unanswered.reason === "Stopping")
+      return yield* unavailable(unanswered);
     const agent = yield* loginItemOf(dir);
     const job = yield* jobOf(agent.service);
     if (job._tag === "Loaded") return yield* withNextStep(unanswered, job);
-    return [
-      `no login item is loaded for ${dir}, starting it`,
-      ...(yield* startedLines(dir, agent, job)),
-    ];
+    yield* print(`no login item is loaded for ${dir}, starting it`);
+    yield* started(dir, agent, job);
   });
 
 export const restartCommand = Command.make(
@@ -28,11 +26,8 @@ export const restartCommand = Command.make(
     const dir = yield* home;
     yield* parsedPicoToml(dir);
     const restarting = yield* Effect.result(requestRestart(dir));
-    const lines =
-      restarting._tag === "Success"
-        ? [yield* upText(yield* launchUp(dir, restarting.success.launch))]
-        : yield* startedInstead(dir, restarting.failure);
-    yield* print(lines.join("\n"));
+    if (restarting._tag === "Failure") return yield* startedInstead(dir, restarting.failure);
+    yield* print(yield* upText(yield* launchUp(dir, restarting.success.launch)));
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(

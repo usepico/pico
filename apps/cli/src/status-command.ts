@@ -35,7 +35,7 @@ export const statusCommand = Command.make(
     const loginItem = yield* loginItemState(dir);
     const found = [`home: ${dir}`, `login item: ${loginItem.text}`];
     const status = yield* supervisorStatus(dir).pipe(
-      Effect.catchTag("Unavailable", (error) =>
+      Effect.catchTag("NoSupervisor", (error) =>
         Effect.andThen(print(found.join("\n")), Effect.fail(withNextStep(error, loginItem.job))),
       ),
     );

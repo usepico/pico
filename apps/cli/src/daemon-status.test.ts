@@ -97,11 +97,12 @@ describe("pico-agent daemon status", () => {
   );
 
   it.live(
-    "exits 69 while the supervisor stops, with the supervisor's own 503 message",
+    "exits 69 from status and restart while the supervisor stops, with the supervisor's own 503 message and no next step, and restart starts nothing",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith([]);
-        const { env } = yield* fakeLaunchd(home.root);
+        const launchd = yield* fakeLaunchd(home.root);
+        const { env } = launchd;
         const supervisor = yield* supervisorOn(home, env, { flags: ["--stop-grace-ms", "20000"] });
         const { port } = yield* Effect.promise(
           () =>
@@ -116,11 +117,19 @@ describe("pico-agent daemon status", () => {
           Effect.map(status, ({ stderr }) => stderr.includes(" answered 503")),
           "status to find the supervisor stopping",
         );
+        const stopping = `pico-agent: no supervisor answers on ${home.home}: the program on port ${port} answered 503: the supervisor is stopping\n`;
         expect(yield* status).toStrictEqual({
           code: 69,
           stdout: `home: ${home.home}\nlogin item: not loaded (${yield* labelOf(home.home)})\n`,
-          stderr: `pico-agent: no supervisor answers on ${home.home}: the program on port ${port} answered 503: the supervisor is stopping; start it with pico-agent daemon start\n`,
+          stderr: stopping,
         });
+        const before = yield* launchd.calls;
+        expect(yield* runIn(home, env).run("restart")).toStrictEqual({
+          code: 69,
+          stdout: "",
+          stderr: stopping,
+        });
+        expect(yield* launchd.calls).toBe(before);
       }),
     60_000,
   );

@@ -1,3 +1,4 @@
+import * as CliOutput from "effect/cli/CliOutput";
 import * as Toml from "effect/encoding/Toml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -7,6 +8,12 @@ import { CommandFailed } from "./exit-code.ts";
 
 const position = /^(.*) at line (\d+), column (\d+)$/su;
 
+const caretPadding = (before: string) =>
+  before
+    .split("\t")
+    .map((part) => " ".repeat(CliOutput.displayWidth(part)))
+    .join("\t");
+
 const unparsed = (file: string, text: string, message: string) => {
   const [, problem, line, column] = position.exec(message) ?? [];
   if (problem === undefined || line === undefined || column === undefined)
@@ -15,7 +22,8 @@ const unparsed = (file: string, text: string, message: string) => {
   return [
     `the daemon was not restarted: ${file}:${line}:${column}: ${problem}`,
     `  ${line} | ${source}`,
-    `  ${" ".repeat(line.length)} | ${" ".repeat(Number(column) - 1)}^`,
+    // effect's Toml counts the column in UTF-16 code units.
+    `  ${" ".repeat(line.length)} | ${caretPadding(source.slice(0, Number(column) - 1))}^`,
   ].join("\n");
 };
 

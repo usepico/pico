@@ -11,7 +11,10 @@ import { SupervisorStatus } from "./supervisor-status.ts";
 
 const ControlFile = Schema.Struct({ port: Schema.Int, token: Schema.String, pid: Schema.Int });
 const Restarting = Schema.Struct({ launch: Schema.Int });
-const Refusal = Schema.Struct({ error: Schema.String });
+const Refusal = Schema.Struct({
+  error: Schema.String,
+  reason: Schema.optional(Schema.Literal("stopping")),
+});
 
 const decodedControl = Schema.decodeUnknownEffect(Schema.fromJsonString(ControlFile));
 const decodedStatus = Schema.decodeUnknownEffect(SupervisorStatus);
@@ -22,6 +25,19 @@ class NoAnswer extends Schema.TaggedError<NoAnswer, { readonly brand: unique sym
   "NoAnswer",
   { why: Schema.String },
 ) {}
+
+class Stopping extends Schema.TaggedError<Stopping, { readonly brand: unique symbol }>()(
+  "Stopping",
+  { why: Schema.String },
+) {}
+
+export class NoSupervisor extends Schema.TaggedError<
+  NoSupervisor,
+  { readonly brand: unique symbol }
+>()("NoSupervisor", {
+  message: Schema.String,
+  reason: Schema.Literals(["NoAnswer", "Stopping"]),
+}) {}
 
 const controlFile = (home: string) =>
   Effect.gen(function* () {
@@ -55,12 +71,13 @@ const answered = (home: string, method: "GET" | "POST", route: string, expected:
       return yield* new NoAnswer({ why: `the program on port ${port} refused the token` });
     if (response.status !== expected) {
       const refusal = yield* Effect.option(Effect.flatMap(response.json, decodedRefusal));
-      return yield* new NoAnswer({
-        why: `the program on port ${port} answered ${response.status}${Option.match(refusal, {
-          onNone: () => "",
-          onSome: ({ error }) => `: ${error}`,
-        })}`,
-      });
+      const why = `the program on port ${port} answered ${response.status}${Option.match(refusal, {
+        onNone: () => "",
+        onSome: ({ error }) => `: ${error}`,
+      })}`;
+      return yield* Option.exists(refusal, ({ reason }) => reason === "stopping")
+        ? new Stopping({ why })
+        : new NoAnswer({ why });
     }
     return yield* response.json.pipe(
       Effect.mapError(() => new NoAnswer({ why: `the program on port ${port} answered no JSON` })),
@@ -82,8 +99,11 @@ const decodedBy =
 
 const unanswered = (home: string) =>
   Effect.mapError(
-    ({ why }: NoAnswer) => new Unavailable({ message: `no supervisor answers on ${home}: ${why}` }),
+    ({ _tag, why }: NoAnswer | Stopping) =>
+      new NoSupervisor({ message: `no supervisor answers on ${home}: ${why}`, reason: _tag }),
   );
+
+export const unavailable = ({ message }: NoSupervisor) => new Unavailable({ message });
 
 export const askedStatus = (home: string) =>
   answered(home, "GET", "/status", 200).pipe(Effect.flatMap(decodedBy(decodedStatus)));

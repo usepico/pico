@@ -154,6 +154,13 @@ export default [
     catcher: { test: dirs, title: skips },
   },
   {
+    id: "a boot step cannot be the settings check",
+    file: "packages/host/src/boot-step.ts",
+    find: '\n  | { readonly _tag: "CheckSettings" };',
+    replace: ";",
+    catcher: { typecheck: "packages/host" },
+  },
+  {
     id: "an import ignores the deadline the layer is given",
     file: "packages/host/src/plugin-dirs.ts",
     find: "loaded(dir, imports.deadline ?? defaultImportDeadline)",

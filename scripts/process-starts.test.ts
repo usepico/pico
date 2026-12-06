@@ -182,6 +182,12 @@ it.each([
     `const flag = "--headless";\nconst args = ["/opt/app", flag];\nBun.spawn(args);\n`,
     "spawns --headless",
   ],
+  ["a plain firefox command", `Bun.spawn(["firefox"]);\n`, "spawns firefox"],
+  [
+    "Safari opened by name",
+    `import { spawn } from "node:child_process";\nspawn("open", ["-a", "Safari"]);\n`,
+    "spawns Safari",
+  ],
 ])(
   "fails a test that launches a browser through %s, registered as medium or not",
   (_, text, what) => {

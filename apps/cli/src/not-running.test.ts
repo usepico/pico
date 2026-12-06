@@ -93,7 +93,9 @@ describe("pico-agent without a daemon that answers as it should", () => {
         const home = yield* homeWith([]);
         const file = `${home.home}/state/daemon.json`;
         const damaged = (problem: string) =>
-          notRunning(`cannot reach the daemon: ${file} is damaged (${problem})`);
+          notRunning(
+            `cannot reach the daemon: ${file} is damaged (${problem}); restart it with pico-agent daemon restart`,
+          );
         for (const [text, problem] of damagedFiles) {
           yield* Effect.promise(() => Bun.write(file, text));
           for (const command of [

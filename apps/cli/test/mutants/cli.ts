@@ -203,6 +203,13 @@ export default [
     catcher: { test: absent, title: frozen },
   },
   {
+    id: "a damaged daemon.json gets no hint",
+    file: "apps/cli/src/daemon-connection.ts",
+    find: '  DamagedDaemonFile: "; restart it with pico-agent daemon restart",',
+    replace: '  DamagedDaemonFile: "",',
+    catcher: { test: absent, title: "exits 69 with one line that names daemon.json" },
+  },
+  {
     id: "a protocol mismatch exits 70",
     file: "apps/cli/src/daemon-connection.ts",
     find: '    Effect.catchTag("ProtocolMismatch", (mismatch) =>\n      Effect.fail(new Unavailable({ message: mismatchText(mismatch) })),\n    ),\n',

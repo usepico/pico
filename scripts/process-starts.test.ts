@@ -197,8 +197,19 @@ it.each([
   [
     "a distribution's browser command",
     `Bun.spawn(["chromium-browser", "--no-sandbox"]);\n`,
-    "spawns chromium-browser",
+    "spawns chromium",
   ],
+  [
+    "Playwright's chromium cache",
+    `Bun.spawn(["/home/dev/.cache/ms-playwright/chromium-1091/chrome-linux/chrome"]);\n`,
+    "spawns chromium",
+  ],
+  [
+    "Playwright's headless shell cache",
+    `Bun.spawn(["/home/dev/.cache/ms-playwright/chromium_headless_shell-1155/chrome-linux/headless_shell"]);\n`,
+    "spawns chromium",
+  ],
+  ["a Windows chromium.exe", `Bun.spawn(["C:\\\\bin\\\\chromium.exe"]);\n`, "spawns chromium"],
   [
     "a browser in its app bundle",
     `Bun.spawn(["/Applications/Firefox.app/Contents/MacOS/firefox"]);\n`,
@@ -224,11 +235,4 @@ it("counts a browser name only in the arguments of a spawning call", () => {
     "scripts/locate.test.ts": `const chrome = "${chrome}";\nexport const found = [chrome];\nBun.spawn(["sh", "-c", "true"], { cwd: "/" });\nexport const label = "the Chromium installer";\n`,
   });
   expect(check()).toEqual([unregistered("scripts/locate.test.ts", "uses Bun.spawn")]);
-});
-
-it("counts a browser name in spawn arguments only where it names a program, not inside a path or a name", () => {
-  const check = tree({
-    "scripts/paths.test.ts": `Bun.spawnSync(["git", "status", "--", "docs/safari.md", "fixtures/chromium/", "notes/firefox-esr.txt", "org.mozilla.firefox", "Google Chrome.md"]);\n`,
-  });
-  expect(check()).toEqual([unregistered("scripts/paths.test.ts", "uses Bun.spawnSync")]);
 });

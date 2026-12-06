@@ -10,7 +10,7 @@ const plugin = Config.actions.get.input.fields.plugin.annotate({
 
 const settings = Config.actions.set.input.fields.settings.annotate({
   description:
-    "The plugin's whole settings table, which replaces the one in pico.toml. Leave out enabled: pico_plugins-enable and pico_plugins-disable turn a plugin on and off.",
+    "The plugin's whole settings table, which replaces the one in pico.toml. Only the plugin's settings; pico_plugins-enable and pico_plugins-disable turn it on and off.",
 });
 
 const revision = Config.actions.set.input.fields.revision;
@@ -68,7 +68,7 @@ export const Pico = Plugin.api("pico/pico", {
 type WriteResult = typeof Config.actions.set.output.Type;
 
 const ownTable = ActionFailed.failed(
-  `pico.toml was not changed: ${Pico.id} gives you these actions, so only the user changes its table; ask the user to make this change`,
+  `nothing was written to pico.toml: ${Pico.id} gives you these actions, so only the user changes its table; ask the user to make this change`,
 );
 
 const othersOnly = (plugin: PluginId) => (plugin === Pico.id ? Effect.fail(ownTable) : Effect.void);
@@ -77,7 +77,7 @@ const settingsOnly = (plugin: PluginId, settings: Readonly<Record<string, unknow
   Object.hasOwn(settings, "enabled")
     ? Effect.fail(
         ActionFailed.failed(
-          `pico.toml was not changed: enabled is not a setting; turn ${plugin} on or off with ${Pico.actions["plugins-enable"].name} or ${Pico.actions["plugins-disable"].name}`,
+          `nothing was written to pico.toml: enabled is not a setting; turn ${plugin} on or off with ${Pico.actions["plugins-enable"].name} or ${Pico.actions["plugins-disable"].name}`,
         ),
       )
     : Effect.void;
@@ -89,7 +89,7 @@ const written =
       : Effect.fail(ActionFailed.failed(conflict(result.revision)));
 
 const changedWhileWriting = (action: string, plugin: PluginId) => (now: string) =>
-  `pico.toml was not changed: the file changed while this call wrote it, and ${plugin}'s table is now at revision ${now}; call ${action} again`;
+  `nothing was written to pico.toml: the file changed while this call wrote it, and ${plugin}'s table is now at revision ${now}; call ${action} again`;
 
 const takesEffect = (change: string, when: string) => (output: Written) =>
   `pico.toml now ${change} ${output.plugin}. ${when} after pico_restart. The table's revision is now ${output.revision}.`;
@@ -109,7 +109,7 @@ export const picoPlugin = Plugin.define(Pico, {
               written(input.plugin, (now) =>
                 now === input.revision
                   ? changedWhileWriting(Pico.actions["config-set"].name, input.plugin)(now)
-                  : `pico.toml was not changed: ${input.plugin}'s table changed since you read it (its revision is now ${now}, not ${input.revision}); read it again with pico_config-get, then retry`,
+                  : `nothing was written to pico.toml: ${input.plugin}'s table changed since you read it (its revision is now ${now}, not ${input.revision}); read it again with pico_config-get, then retry`,
               ),
             ),
           ),

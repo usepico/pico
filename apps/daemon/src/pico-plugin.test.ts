@@ -140,7 +140,7 @@ greeting = "hello" # short on purpose
       Effect.gen(function* () {
         const { home, client } = yield* daemonOn(["script", "notes", "recorder"], notesToml);
         const refused =
-          "failed: pico.toml was not changed: pico/pico gives you these actions, so only the user changes its table; ask the user to make this change";
+          "failed: nothing was written to pico.toml: pico/pico gives you these actions, so only the user changes its table; ask the user to make this change";
         yield* scripted(client, home, [
           [{ action: "pico_config-get", input: { plugin: "pico/pico" } }],
           [
@@ -173,7 +173,7 @@ greeting = "hello" # short on purpose
           { failed: true, text: refused },
           {
             failed: true,
-            text: "failed: pico.toml was not changed: enabled is not a setting; turn test/notes on or off with pico_plugins-enable or pico_plugins-disable",
+            text: "failed: nothing was written to pico.toml: enabled is not a setting; turn test/notes on or off with pico_plugins-enable or pico_plugins-disable",
           },
           {
             failed: false,
@@ -213,7 +213,7 @@ greeting = "hello" # short on purpose
         expect(stale).toStrictEqual({
           call: "s2c0",
           failed: true,
-          text: `failed: pico.toml was not changed: test/notes's table changed since you read it (its revision is now ${now}, not ${before}); read it again with pico_config-get, then retry`,
+          text: `failed: nothing was written to pico.toml: test/notes's table changed since you read it (its revision is now ${now}, not ${before}); read it again with pico_config-get, then retry`,
         });
         expect(yield* tomlOf(home)).toContain('greeting = "hi"');
       }),
@@ -244,7 +244,7 @@ greeting = "hello" # short on purpose
         expect(written).toStrictEqual({
           call: "s1c0",
           failed: true,
-          text: `failed: pico.toml was not changed: the file changed while this call wrote it, and test/editor's table is now at revision ${revision}; call pico_config-set again`,
+          text: `failed: nothing was written to pico.toml: the file changed while this call wrote it, and test/editor's table is now at revision ${revision}; call pico_config-set again`,
         });
         expect(yield* tomlOf(home)).toBe(`${toml}# a note added by hand\n`);
       }),

@@ -18,7 +18,7 @@ pub struct Timing {
 impl Default for Timing {
     fn default() -> Self {
         Self {
-            ready_timeout: Duration::from_secs(60),
+            ready_timeout: Duration::from_secs(90),
             backoff_base: Duration::from_secs(1),
             backoff_max: Duration::from_secs(60),
             stable_after: Duration::from_secs(60),

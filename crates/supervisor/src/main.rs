@@ -24,7 +24,7 @@ Runs the daemon command, relaunches it when it exits, and serves GET /status and
 on 127.0.0.1. The port and token are in DIR/state/supervisor/control.json.
 
 Timing flags take milliseconds:
-  --ready-timeout-ms  wait for the daemon's ready line (60000)
+  --ready-timeout-ms  wait for the daemon's ready line (90000)
   --backoff-ms        the first relaunch delay after a failure (1000)
   --backoff-max-ms    the longest relaunch delay (60000)
   --stable-ms         uptime after which a crash starts the delays over (60000)

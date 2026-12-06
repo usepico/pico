@@ -526,6 +526,25 @@ fn a_daemon_that_never_prints_its_ready_line_is_killed_after_the_ready_timeout()
 }
 
 #[test]
+fn without_timing_flags_status_reports_a_90_second_ready_timeout_and_a_10_second_stop_grace() {
+    let sandbox = Sandbox::new("default-timing");
+    let mut command = Command::new(SUPERVISOR);
+    command
+        .arg("run")
+        .arg("--home")
+        .arg(&sandbox.home)
+        .arg("--")
+        .arg(fake_daemon())
+        .args(["--behavior", "ok"]);
+    let _supervisor = Supervised::start(command, &sandbox.root.join("supervisor.stderr"));
+    let up = sandbox.wait_state("up", |_| true);
+    assert_eq!(
+        (up["readyTimeoutMs"].as_u64(), up["stopGraceMs"].as_u64()),
+        (Some(90_000), Some(10_000))
+    );
+}
+
+#[test]
 fn sigterm_or_sigint_stops_the_daemon_within_the_stop_grace_and_the_supervisor_exits_0() {
     for (behavior, signal) in [
         ("ok", libc::SIGTERM),

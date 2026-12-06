@@ -81,7 +81,10 @@ fn main() {
             if count < 2 {
                 std::fs::write(counter, (count + 1).to_string()).expect("write the counter");
                 std::process::Command::new(std::env::current_exe().expect("own path"))
-                    .args(["--behavior", &format!("write:{counter}.{count}")])
+                    .args([
+                        "--behavior",
+                        &format!("write-after-second-launch:{counter}"),
+                    ])
                     .spawn()
                     .expect("spawn the writer");
                 std::process::exit(1);
@@ -89,7 +92,10 @@ fn main() {
             serve();
             sleep_forever();
         }
-        ("write", done) => {
+        ("write-after-second-launch", counter) => {
+            while std::fs::read_to_string(counter).ok().as_deref() != Some("2") {
+                std::thread::sleep(Duration::from_millis(10));
+            }
             let line = format!("{}\n", "w".repeat(1023));
             let mut stdout = std::io::stdout().lock();
             for _ in 0..112 {
@@ -99,7 +105,6 @@ fn main() {
                 stdout.flush().expect("flush stdout");
                 std::thread::sleep(Duration::from_millis(5));
             }
-            std::fs::write(done, "").expect("mark the writer done");
         }
         (other, _) => panic!("unknown behavior {other}"),
     }

@@ -64,7 +64,7 @@ export const configPlugin = ({ file, boot, plugins }: Hosted, booted: Deferred.D
               if (Object.hasOwn(settings, "enabled"))
                 return yield* new ActionFailed({
                   reason: new Invalid({
-                    message: `${id}: enabled is not a setting; plugins_enable and plugins_disable turn a plugin on and off`,
+                    message: `${id}: enabled is not a setting; turn the plugin on or off as a separate change`,
                   }),
                 });
               return yield* file.writeTable(id, (current) =>
@@ -72,7 +72,7 @@ export const configPlugin = ({ file, boot, plugins }: Hosted, booted: Deferred.D
                   if (revisionOf(current) !== revision) return { _tag: "Stale" } as const;
                   if (current !== undefined && !isTable(current))
                     return yield* ActionFailed.failed(
-                      `${id}: pico.toml sets it to ${Formatter.format(current)}, which is not a table of settings; plugins_enable and plugins_disable write a table in its place, or edit the file by hand`,
+                      `${id}: pico.toml sets it to ${Formatter.format(current)}, which is not a table of settings; turn the plugin on or off to put a table in its place, or edit the file by hand`,
                     );
                   const table = tableOf(current);
                   const kept = tableOf(restored(settingsIn(table), settings));

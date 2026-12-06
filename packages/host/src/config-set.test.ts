@@ -89,7 +89,7 @@ describe("config_set", () => {
           'test/fine rejects these settings: Expected no excess property\n  at ["label"]',
         );
         expect(yield* set({ limit: 3, enabled: false })).toBe(
-          "test/fine: enabled is not a setting; plugins_enable and plugins_disable turn a plugin on and off",
+          "test/fine: enabled is not a setting; turn the plugin on or off as a separate change",
         );
         expect(
           yield* host.call(
@@ -302,7 +302,7 @@ greeting = "Hi"    # another, further right
         const set = (settings: Readonly<Record<string, boolean>>) =>
           host.call(Actions.call(Config.actions.set, { plugin: flags, settings, revision }));
         expect(yield* failure(set({ verbose: true, enabled: false }))).toBe(
-          "test/flags: enabled is not a setting; plugins_enable and plugins_disable turn a plugin on and off",
+          "test/flags: enabled is not a setting; turn the plugin on or off as a separate change",
         );
         expect(yield* textAt(`${home}/user/pico.toml`)).toBe(flagsToml);
         expect(statusOf(yield* booted(home), "test/flags")).toStrictEqual({ _tag: "On" });
@@ -325,7 +325,7 @@ greeting = "Hi"    # another, further right
         const host = yield* hosted(home);
         const { revision } = yield* host.call(get(fine));
         expect(yield* host.call(failure(setFine({ limit: 4, greeting: "Hi" }, revision)))).toBe(
-          "test/fine: pico.toml sets it to false, which is not a table of settings; plugins_enable and plugins_disable write a table in its place, or edit the file by hand",
+          "test/fine: pico.toml sets it to false, which is not a table of settings; turn the plugin on or off to put a table in its place, or edit the file by hand",
         );
         expect(yield* textAt(`${home}/user/pico.toml`)).toBe(valued);
         expect(statusOf(yield* booted(home), "test/fine")).toMatchObject({

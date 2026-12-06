@@ -62,7 +62,7 @@ const controlFile = (home: string) =>
 
 const answered = (home: string, method: "GET" | "POST", route: string, expected: number) =>
   Effect.gen(function* () {
-    const { port, token } = yield* controlFile(home);
+    const { port, token, pid } = yield* controlFile(home);
     const client = yield* HttpClient.HttpClient;
     const request = HttpClientRequest.make(method)(`http://127.0.0.1:${port}${route}`).pipe(
       HttpClientRequest.bearerToken(token),
@@ -82,9 +82,10 @@ const answered = (home: string, method: "GET" | "POST", route: string, expected:
         ? new Stopping({ why })
         : new NoAnswer({ why });
     }
-    return yield* response.json.pipe(
+    const body = yield* response.json.pipe(
       Effect.mapError(() => new NoAnswer({ why: `the program on port ${port} answered no JSON` })),
     );
+    return { supervisorPid: pid, body };
   }).pipe(
     Effect.timeoutOrElse({
       duration: "3 seconds",
@@ -110,12 +111,16 @@ const unanswered = (home: string) =>
 export const unavailable = ({ message }: NoSupervisor) => new Unavailable({ message });
 
 export const askedStatus = (home: string) =>
-  answered(home, "GET", "/status", 200).pipe(Effect.flatMap(decodedBy(decodedStatus)));
+  answered(home, "GET", "/status", 200).pipe(
+    Effect.flatMap(({ body }) => decodedBy(decodedStatus)(body)),
+  );
 
 export const supervisorStatus = (home: string) => askedStatus(home).pipe(unanswered(home));
 
 export const requestRestart = (home: string) =>
   answered(home, "POST", "/restart", 202).pipe(
-    Effect.flatMap(decodedBy(decodedRestart)),
+    Effect.flatMap(({ supervisorPid, body }) =>
+      Effect.map(decodedBy(decodedRestart)(body), ({ launch }) => ({ supervisorPid, launch })),
+    ),
     unanswered(home),
   );

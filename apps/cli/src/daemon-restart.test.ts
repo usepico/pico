@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { type PluginName, writePlugins } from "../test/plugins.ts";
-import { daemonFileOf, homeWith, shortStepsDaemon, until } from "../test/processes.ts";
+import { daemonFileOf, daemonOn, homeWith, shortStepsDaemon, until } from "../test/processes.ts";
 import { daemonPid, fakeLaunchd, runIn, statusOf, supervisorOn } from "../test/supervisor.ts";
 
 const writeToml = (home: { readonly home: string }, text: string) =>
@@ -135,6 +135,61 @@ describe("pico-agent daemon restart", () => {
           "  test/hang-setup-5: its setup took longer than 1500 ms\n",
         );
         expect(yield* statusOf(home, env)).toContain("\nlaunches: 2, recent failures: 0\n");
+      }),
+    60_000,
+  );
+
+  it.live(
+    "follows a supervisor that replaced the one that took the restart to its own launch",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        const daemon = yield* daemonOn(home);
+        const url = /^pico-daemon ready (\S+)$/mu.exec(daemon.stdout())?.[1];
+        const replacement = {
+          supervisorPid: 5353,
+          home: home.home,
+          daemonArgv: [],
+          state: "up",
+          launch: 1,
+          pid: daemon.pid,
+          url,
+          uptimeMs: 10,
+          restarts: 0,
+          lastExit: null,
+          crashesInWindow: 0,
+          crashLoop: false,
+          lastFailure: null,
+          readyTimeoutMs: 90_000,
+          stopGraceMs: 10_000,
+        };
+        const supervisor = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.serve({
+              hostname: "127.0.0.1",
+              port: 0,
+              fetch: (request) =>
+                request.method === "POST"
+                  ? Response.json({ launch: 2 }, { status: 202 })
+                  : Response.json(replacement),
+            }),
+          ),
+          (server) => Effect.promise(() => server.stop(true)),
+        );
+        yield* Effect.promise(() =>
+          Bun.write(
+            `${home.home}/state/supervisor/control.json`,
+            `{"port":${supervisor.port},"token":"t","pid":4242}`,
+          ),
+        );
+        const restart = yield* runIn(home, env).agent("restart");
+        expect(yield* Effect.timeoutOption(restart.exited, "10 seconds")).toStrictEqual(
+          Option.some(0),
+        );
+        expect(restart.stdout()).toBe(
+          `the daemon is up: pid ${daemon.pid}, ${url}\nevery plugin is on\n`,
+        );
       }),
     60_000,
   );

@@ -34,10 +34,15 @@ export const withNextStep = (unanswered: NoSupervisor, job: Job | undefined) => 
   });
 };
 
-export const launchUp = (home: string, launch: number) =>
+export const launchUp = (
+  home: string,
+  awaited: { readonly supervisorPid: number; readonly launch: number },
+) =>
   Effect.gen(function* () {
+    let { supervisorPid, launch } = awaited;
     while (true) {
       const status = yield* supervisorStatus(home).pipe(Effect.mapError(unavailable));
+      if (status.supervisorPid !== supervisorPid) ({ supervisorPid, launch } = status);
       if (status.state === "up" && status.launch >= launch) return status;
       if (failedLaunch(status, launch))
         return yield* notUp(`the daemon of launch ${launch} did not start:`, status);

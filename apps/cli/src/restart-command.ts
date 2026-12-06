@@ -27,7 +27,7 @@ export const restartCommand = Command.make(
     yield* parsedPicoToml(dir);
     const restarting = yield* Effect.result(requestRestart(dir));
     if (restarting._tag === "Failure") return yield* startedInstead(dir, restarting.failure);
-    yield* print(yield* upText(yield* launchUp(dir, restarting.success.launch)));
+    yield* print(yield* upText(yield* launchUp(dir, restarting.success)));
   }, Effect.scoped),
 ).pipe(
   Command.withDescription(

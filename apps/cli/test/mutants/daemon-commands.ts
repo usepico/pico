@@ -22,6 +22,7 @@ const millis = "prints a wait under a second in milliseconds";
 const bootStep = "shows the boot step the daemon is at while it starts";
 const longBoot = "waits as long as the new daemon keeps reporting boot steps";
 const ctrlC = "ends its wait for the new daemon on Ctrl-C with exit 130";
+const replaced = "follows a supervisor that replaced the one that took the restart";
 export default [
   {
     id: "a refused daemon command exits 70",
@@ -348,6 +349,13 @@ export default [
     find: "    while (true) {\n",
     replace: "    for (let polls = 0; polls < 50; polls++) {\n",
     catcher: { test: restarts, title: longBoot },
+  },
+  {
+    id: "the wait for the new daemon ignores a replacement supervisor",
+    file: "apps/cli/src/daemon-up.ts",
+    find: "      if (status.supervisorPid !== supervisorPid) ({ supervisorPid, launch } = status);\n",
+    replace: "",
+    catcher: { test: restarts, title: replaced },
   },
   {
     id: "Ctrl-C does not end the wait for the new daemon",

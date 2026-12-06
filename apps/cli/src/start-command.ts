@@ -95,7 +95,7 @@ export const started = (dir: string, agent: LaunchAgent, job: Job) =>
             deadline: first.deadline,
             why: first.answer.failure.why,
           });
-    yield* print(yield* upText(yield* launchUp(dir, supervisor.launch)));
+    yield* print(yield* upText(yield* launchUp(dir, supervisor)));
   });
 
 export const startCommand = Command.make(

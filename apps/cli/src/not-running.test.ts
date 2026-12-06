@@ -87,7 +87,7 @@ describe("pico-agent without a daemon that answers as it should", () => {
   );
 
   it.live(
-    "exits 69 with one line that names daemon.json and what is wrong with it when the file is damaged, instead of failing later to connect",
+    "exits 69 with one line that names daemon.json and what is wrong with it when the file is damaged or cannot be read, instead of failing later to connect, and says to restart only for a damaged file",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith([]);
@@ -107,9 +107,15 @@ describe("pico-agent without a daemon that answers as it should", () => {
               ...(yield* ran(home.root, [...command, "--home", home.home])),
             }).toStrictEqual({ text, ...damaged(problem) });
         }
-        yield* Effect.promise(() => Bun.$`rm ${file} && mkdir ${file}`.quiet());
+        const unreadable = (code: string) =>
+          notRunning(`cannot reach the daemon: reading ${file} failed with ${code}`);
+        yield* Effect.promise(() => Bun.$`chmod 000 ${file}`.quiet());
         expect(yield* ran(home.root, ["call", "plugins_list", "--home", home.home])).toStrictEqual(
-          damaged("reading it failed with EISDIR"),
+          unreadable("EACCES"),
+        );
+        yield* Effect.promise(() => Bun.$`rm ${file} && mkdir ${file}`.quiet());
+        expect(yield* ran(home.root, ["daemon", "info", "--home", home.home])).toStrictEqual(
+          unreadable("EISDIR"),
         );
       }),
     60_000,

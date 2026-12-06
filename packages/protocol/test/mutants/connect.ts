@@ -4,6 +4,7 @@ const opens = "opens /rpc with the token as a query parameter";
 const mismatch = "fails with ProtocolMismatch naming both versions";
 const reads = "reads the pid, port, token and protocol version";
 const damaged = "fails with NotRunning for a damaged daemon.json";
+const unreadable = "fails with NotRunning naming the file and the error code";
 const refused =
   "fails with NotRunning, TokenRefused, when the process on the port refuses the token";
 const free = "fails with NotRunning, NothingListens, when nothing listens on the port";
@@ -360,14 +361,36 @@ export default [
     file: "packages/protocol/src/daemon-file.ts",
     find: 'error.reason._tag === "NotFound"',
     replace: "true",
-    catcher: { test: fileTest, title: damaged },
+    catcher: { test: fileTest, title: unreadable },
+  },
+  {
+    id: "a daemon.json that cannot be read reads as damaged",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: `          : new NotRunning({
+              reason: {
+                _tag: "UnreadableDaemonFile",
+                file,
+                code: isSystemError(error.reason.cause)
+                  ? error.reason.cause.code
+                  : error.reason._tag,
+              },
+            }),`,
+    replace: "          : damaged(`reading it failed with ${error.reason._tag}`),",
+    catcher: { test: fileTest, title: unreadable },
   },
   {
     id: "a daemon.json that cannot be read names effect's error kind, not the system's",
     file: "packages/protocol/src/daemon-file.ts",
-    find: "isSystemError(error.reason.cause) ? error.reason.cause.code : error.reason._tag",
+    find: "isSystemError(error.reason.cause)\n                  ? error.reason.cause.code\n                  : error.reason._tag",
     replace: "error.reason._tag",
-    catcher: { test: fileTest, title: damaged },
+    catcher: { test: fileTest, title: unreadable },
+  },
+  {
+    id: "an unreadable daemon.json's message leaves out the error code",
+    file: "packages/protocol/src/not-running.ts",
+    find: "`cannot reach the daemon: reading ${reason.file} failed with ${reason.code}`",
+    replace: "`cannot reach the daemon: reading ${reason.file} failed`",
+    catcher: { test: fileTest, title: unreadable },
   },
   {
     id: "a damaged daemon.json's message leaves out the file",

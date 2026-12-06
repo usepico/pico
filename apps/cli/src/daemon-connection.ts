@@ -15,6 +15,7 @@ const nextStep: Readonly<Record<NotRunning["reason"]["_tag"], string>> = {
   NothingListens: "; start it with pico-agent daemon start",
   TokenRefused: "; start it with pico-agent daemon start",
   NoAnswer: "; restart it with pico-agent daemon restart",
+  UnreadableDaemonFile: "",
   DamagedDaemonFile: "; restart it with pico-agent daemon restart",
   Other: "",
 };

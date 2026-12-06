@@ -203,6 +203,13 @@ export default [
     catcher: { test: absent, title: frozen },
   },
   {
+    id: "a daemon.json that cannot be read gets the restart hint",
+    file: "apps/cli/src/daemon-connection.ts",
+    find: '  UnreadableDaemonFile: "",',
+    replace: '  UnreadableDaemonFile: "; restart it with pico-agent daemon restart",',
+    catcher: { test: absent, title: "exits 69 with one line that names daemon.json" },
+  },
+  {
     id: "a damaged daemon.json gets no hint",
     file: "apps/cli/src/daemon-connection.ts",
     find: '  DamagedDaemonFile: "; restart it with pico-agent daemon restart",',

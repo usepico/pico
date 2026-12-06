@@ -20,6 +20,14 @@ const without = (key: keyof typeof written) =>
 const withField = (key: keyof typeof written, value: unknown) =>
   jsonOf({ ...written, [key]: value });
 
+const outcomeOf = (home: string) =>
+  readDaemonFile(home).pipe(
+    Effect.match({
+      onSuccess: (contents) => ({ contents }),
+      onFailure: (error) => ({ reason: error.reason, message: error.message }),
+    }),
+  );
+
 describe("readDaemonFile", () => {
   it.effect(
     "reads the pid, port, token and protocol version from <home>/state/daemon.json, and fails with NotRunning when there is none",
@@ -53,12 +61,7 @@ describe("readDaemonFile", () => {
         const home = yield* fs.makeTempDirectoryScoped();
         const file = `${home}/state/daemon.json`;
         yield* fs.makeDirectory(`${home}/state`);
-        const read = readDaemonFile(home).pipe(
-          Effect.match({
-            onSuccess: (contents) => ({ contents }),
-            onFailure: (error) => ({ reason: error.reason, message: error.message }),
-          }),
-        );
+        const read = outcomeOf(home);
         const holding = (text: string) => Effect.andThen(fs.writeFileString(file, text), read);
         const damaged = (problem: string) => ({
           reason: { _tag: "DamagedDaemonFile", file, problem },
@@ -91,9 +94,27 @@ describe("readDaemonFile", () => {
         const utf8 = new TextEncoder();
         yield* fs.writeFile(file, Uint8Array.of(...utf8.encode(head), 0xff, ...utf8.encode(tail)));
         expect(yield* read).toStrictEqual(damaged("it is not UTF-8"));
+      }).pipe(Effect.provide(platform)),
+  );
+
+  it.effect(
+    "fails with NotRunning naming the file and the error code when daemon.json exists and cannot be read",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* fs.makeTempDirectoryScoped();
+        const file = `${home}/state/daemon.json`;
+        yield* fs.makeDirectory(`${home}/state`);
+        const read = outcomeOf(home);
+        const unreadable = (code: string) => ({
+          reason: { _tag: "UnreadableDaemonFile", file, code },
+          message: `cannot reach the daemon: reading ${file} failed with ${code}`,
+        });
+        yield* fs.writeFileString(file, jsonOf(written), { mode: 0o000 });
+        expect(yield* read).toStrictEqual(unreadable("EACCES"));
         yield* fs.remove(file);
         yield* fs.makeDirectory(file);
-        expect(yield* read).toStrictEqual(damaged("reading it failed with EISDIR"));
+        expect(yield* read).toStrictEqual(unreadable("EISDIR"));
       }).pipe(Effect.provide(platform)),
   );
 });

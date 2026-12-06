@@ -48,17 +48,21 @@ export const readDaemonFile = (home: string) =>
     const file = daemonFileIn(yield* Path.Path, home);
     const damaged = (problem: string) =>
       new NotRunning({ reason: { _tag: "DamagedDaemonFile", file, problem } });
-    const bytes = yield* fs
-      .readFile(file)
-      .pipe(
-        Effect.mapError((error) =>
-          error.reason._tag === "NotFound"
-            ? new NotRunning({ reason: { _tag: "NoDaemonFile", file } })
-            : damaged(
-                `reading it failed with ${isSystemError(error.reason.cause) ? error.reason.cause.code : error.reason._tag}`,
-              ),
-        ),
-      );
+    const bytes = yield* fs.readFile(file).pipe(
+      Effect.mapError((error) =>
+        error.reason._tag === "NotFound"
+          ? new NotRunning({ reason: { _tag: "NoDaemonFile", file } })
+          : new NotRunning({
+              reason: {
+                _tag: "UnreadableDaemonFile",
+                file,
+                code: isSystemError(error.reason.cause)
+                  ? error.reason.cause.code
+                  : error.reason._tag,
+              },
+            }),
+      ),
+    );
     const text = yield* Effect.try({
       try: () => utf8.decode(bytes),
       catch: () => damaged("it is not UTF-8"),

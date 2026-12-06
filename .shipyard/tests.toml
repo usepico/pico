@@ -120,6 +120,9 @@ daemon = [
 pr = { type = "touched" }
 merge = { type = "group", name = "pr" }
 ci = { type = "or", rules = [
-  { type = "and", rules = [{ type = "whole" }, { type = "not", rule = { type = "command", in = ["mutate"] } }] },
+  { type = "and", rules = [
+    { type = "whole" },
+    { type = "not", rule = { type = "command", in = ["mutate"] } },
+  ] },
   { type = "component", in = ["mutate-shards"] },
 ] }

@@ -555,7 +555,7 @@ export default [
   {
     id: "a write through a dangling pico.toml link says why before what the host left",
     file: "packages/host/src/config-file.ts",
-    find: "`${file}: the host left the link as it was, because it links to ${link}, which does not exist`",
+    find: "`nothing was written to ${file}: it links to ${link}, which does not exist`",
     replace:
       "`${file} links to ${link}, which does not exist, so the host left the link as it was`",
     catcher: { test: written, title: dangling },
@@ -563,7 +563,7 @@ export default [
   {
     id: "a write to a pico.toml that is not UTF-8 says why before what the host left",
     file: "packages/host/src/config-file.ts",
-    find: "`${file}: the host left it as it was, because it is not UTF-8`",
+    find: "`nothing was written to ${file}: it is not UTF-8`",
     replace: "`${file} is not UTF-8, so the host left it as it was`",
     catcher: { test: text, title: latin },
   },
@@ -574,5 +574,13 @@ export default [
     replace:
       "`${id} did not load from ${placeOf(plugin.source)}, so the host cannot check its settings`",
     catcher: { test: set, title: refused },
+  },
+  {
+    id: "a write toml-patch cannot lay out says what the host left before what was written",
+    file: "packages/host/src/config-file.ts",
+    find: "`nothing was written to ${file}: ${problem}; edit the file by hand to make this change`",
+    replace:
+      "`${file}: the host left it as it was, because ${problem}; edit the file by hand to make this change`",
+    catcher: { test: text, title: byHand },
   },
 ];

@@ -32,7 +32,7 @@ export const SupervisorStatus = Schema.Union([
     ...common,
     state: Schema.Literal("starting"),
     pid: Schema.Int,
-    bootStep: Schema.optionalKey(Schema.NullOr(Schema.String)),
+    bootStep: Schema.NullOr(Schema.String),
   }),
   Schema.Struct({ ...common, state: Schema.Literal("stopping"), pid: Schema.Int }),
   Schema.Struct({ ...common, state: Schema.Literal("backoff"), nextLaunchInMs: Schema.Int }),
@@ -79,7 +79,7 @@ const failureLines = (status: SupervisorStatus): ReadonlyArray<string> => {
 };
 
 const bootStepLines = (status: SupervisorStatus): ReadonlyArray<string> =>
-  status.state === "starting" && typeof status.bootStep === "string"
+  status.state === "starting" && status.bootStep !== null
     ? [`boot step: "${status.bootStep}"`]
     : [];
 

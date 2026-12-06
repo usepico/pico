@@ -22,7 +22,6 @@ const millis = "prints a wait under a second in milliseconds";
 const bootStep = "shows the boot step the daemon is at while it starts";
 const longBoot = "waits as long as the new daemon keeps reporting boot steps";
 const ctrlC = "ends its wait for the new daemon on Ctrl-C with exit 130";
-const olderSupervisor = "reads a starting daemon from a supervisor built before boot steps";
 export default [
   {
     id: "a refused daemon command exits 70",
@@ -356,12 +355,5 @@ export default [
     find: "      yield* Effect.sleep(poll);\n    }\n  });",
     replace: "      yield* Effect.sleep(poll);\n    }\n  }).pipe(Effect.uninterruptible);",
     catcher: { test: restarts, title: ctrlC },
-  },
-  {
-    id: "status needs a bootStep from the supervisor",
-    file: "apps/cli/src/supervisor-status.ts",
-    find: "bootStep: Schema.optionalKey(Schema.NullOr(Schema.String)),",
-    replace: "bootStep: Schema.NullOr(Schema.String),",
-    catcher: { test: statuses, title: olderSupervisor },
   },
 ];

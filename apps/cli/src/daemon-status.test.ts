@@ -134,22 +134,6 @@ describe("pico-agent daemon status", () => {
   );
 
   it.live(
-    "reads a starting daemon from a supervisor built before boot steps, which sends no bootStep",
-    () =>
-      Effect.gen(function* () {
-        const home = yield* homeWith([]);
-        const { env } = yield* fakeLaunchd(home.root);
-        yield* supervisorAnswering(home, { state: "starting", pid: 4343, launch: 1 });
-        const status = yield* runIn(home, env).run("status");
-        expect(status).toMatchObject({ code: 0, stderr: "" });
-        expect(status.stdout).toContain(
-          "\ndaemon: starting, pid 4343\nlaunches: 1, recent failures: 0\n",
-        );
-      }),
-    60_000,
-  );
-
-  it.live(
     "shows a daemon backing off in a crash loop, with the stderr that names the daemon a dead supervisor left on the home; a restart after it is gone brings it up",
     () =>
       Effect.gen(function* () {

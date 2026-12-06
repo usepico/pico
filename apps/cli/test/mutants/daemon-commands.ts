@@ -581,8 +581,8 @@ export default [
   {
     id: "start waits on the job as it read it before launchd refused its bootstrap",
     file: "apps/cli/src/start-command.ts",
-    find: "    return { job: now, lines: yield* alreadyLoaded(agent, now, changed) };\n",
-    replace: "    return { job, lines: yield* alreadyLoaded(agent, now, changed) };\n",
+    find: "    return { job: now, lines: yield* alreadyLoaded(agent, now, false) };\n",
+    replace: "    return { job, lines: yield* alreadyLoaded(agent, now, false) };\n",
     catcher: { test: loginItem, title: racedBootstrap },
   },
   {
@@ -591,5 +591,12 @@ export default [
     find: "  if (seconds < 1) return `${millis}ms`;\n",
     replace: "  if (seconds < 1) return `${millis} ms`;\n",
     catcher: { test: statuses, title: millis },
+  },
+  {
+    id: "a start that another start beat to loading the job warns that its plist changed",
+    file: "apps/cli/src/start-command.ts",
+    find: "    return { job: now, lines: yield* alreadyLoaded(agent, now, false) };\n",
+    replace: "    return { job: now, lines: yield* alreadyLoaded(agent, now, changed) };\n",
+    catcher: { test: loginItem, title: racedBootstrap },
   },
 ];

@@ -47,7 +47,8 @@ const alreadyLoaded = (agent: LaunchAgent, job: Job, changed: boolean) =>
     ];
   });
 
-// Another start can load the job between this one's launchctl print and its bootstrap.
+// Another start can load the job between this one's launchctl print and its bootstrap, from the
+// plist that both write, so the job it loaded has no older plist to warn of.
 const loaded = (agent: LaunchAgent, job: Job, changed: boolean) =>
   Effect.gen(function* () {
     if (job._tag === "Loaded") return { job, lines: yield* alreadyLoaded(agent, job, changed) };
@@ -57,7 +58,7 @@ const loaded = (agent: LaunchAgent, job: Job, changed: boolean) =>
     if (booted.failure._tag !== "CommandFailed") return yield* booted.failure;
     const now = yield* jobOf(agent.service);
     if (now._tag === "NotLoaded") return yield* booted.failure;
-    return { job: now, lines: yield* alreadyLoaded(agent, now, changed) };
+    return { job: now, lines: yield* alreadyLoaded(agent, now, false) };
   });
 
 // realPath fails on a home that does not exist yet, and the label hashes the real path.

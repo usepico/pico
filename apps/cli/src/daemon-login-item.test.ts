@@ -250,7 +250,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
   );
 
   it.live(
-    "start whose bootstrap launchd refuses because another start loaded the job after this one looked carries on with the loaded job",
+    "start whose bootstrap launchd refuses because another start loaded the job after this one looked carries on with the loaded job and warns of no changed plist",
     () =>
       Effect.gen(function* () {
         yield* supervisorBinary;
@@ -260,6 +260,7 @@ describe.runIf(process.platform === "darwin")("pico-agent daemon start and stop"
         const daemon = runIn(home, launchd.env);
         expect((yield* daemon.run("start")).code).toBe(0);
         process.kill(-supervisorPid(yield* statusOf(home, launchd.env)), "SIGKILL");
+        yield* Effect.promise(() => Bun.write(at.plist, "<plist/>\n"));
 
         yield* launchd.hideOnce;
         const raced = yield* daemon.run("start");

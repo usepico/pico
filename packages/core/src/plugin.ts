@@ -29,6 +29,7 @@ export interface Definition {
 export interface Enabled {
   readonly definition: Definition;
   readonly settings: unknown;
+  readonly yields: boolean;
 }
 
 export interface ActionHandler<R = HandlerServices> {
@@ -70,10 +71,11 @@ export interface Plugin {
   readonly actions: ReadonlyArray<AnyAction>;
   readonly requires: ReadonlyArray<PluginId>;
   readonly declared: ReadonlySet<PluginId>;
+  readonly yields: boolean;
   readonly setup: Effect.Effect<ReadonlyArray<Bound>, unknown, SetupServices | Scope.Scope>;
 }
 
-export const enter = ({ definition, settings }: Enabled): Plugin => {
+export const enter = ({ definition, settings, yields }: Enabled): Plugin => {
   const { id, actions } = definition.api;
   const requires = definition.requires.map((dependency) => dependency.id);
   return {
@@ -81,6 +83,7 @@ export const enter = ({ definition, settings }: Enabled): Plugin => {
     actions: Object.values(actions),
     requires,
     declared: new Set([id, ...requires, ...definition.optional.map((dependency) => dependency.id)]),
+    yields,
     // The host decoded settings with this plugin's own schema, and Plugin.define typed setup's
     // result as one handler per action key, which needs Delegate only when its action delegates
     // and returns a Stream only when its action streams.

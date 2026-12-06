@@ -1,7 +1,9 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Core from "@pico/core";
@@ -13,6 +15,7 @@ type Dependencies = NonNullable<Parameters<typeof Plugin.define>[1]["requires"]>
 interface Where {
   readonly database?: string;
   readonly data?: string;
+  readonly onBootStep?: (step: Core.BootStep) => Effect.Effect<void>;
 }
 
 // A real directory waits on I/O, so a TestClock test could move the clock before a setup starts.
@@ -23,6 +26,7 @@ export const coreLayer = (where: Where, plugins: ReadonlyArray<Enabled>) =>
     database: where.database ?? ":memory:",
     data: where.data ?? "/test/data",
     plugins,
+    ...(where.onBootStep === undefined ? {} : { onBootStep: where.onBootStep }),
   }).pipe(Layer.provide(where.data === undefined ? noDisk : BunFileSystem.layer));
 
 const Probe = Plugin.api("test/probe", {});
@@ -30,6 +34,7 @@ const Probe = Plugin.api("test/probe", {});
 export const probe = (
   options: Where & {
     readonly plugins?: ReadonlyArray<Enabled["definition"]>;
+    readonly yielding?: ReadonlyArray<Enabled["definition"]>;
     readonly requires?: Dependencies;
     readonly optional?: Dependencies;
   },
@@ -47,26 +52,31 @@ export const probe = (
             ),
           ),
       });
-      const plugins = [...(options.plugins ?? []), definition];
+      const plugins = [
+        ...[...(options.plugins ?? []), definition].map((plugin) => ({
+          definition: plugin,
+          settings: {},
+          yields: false,
+        })),
+        ...(options.yielding ?? []).map((plugin) => ({
+          definition: plugin,
+          settings: {},
+          yields: true,
+        })),
+      ];
       return Layer.effectContext(Deferred.await(captured)).pipe(
-        Layer.provideMerge(
-          coreLayer(
-            options,
-            plugins.map((plugin) => ({ definition: plugin, settings: {} })),
-          ),
-        ),
+        Layer.provideMerge(coreLayer(options, plugins)),
       );
     }),
   );
 
-export const loadFailure = (options: Parameters<typeof probe>[0]) =>
-  Layer.build(probe(options)).pipe(
-    Effect.scoped,
-    Effect.match({
-      onSuccess: () => "loaded",
-      onFailure: (error) =>
-        error instanceof Core.LoadFailed ? Object.fromEntries(Object.entries(error.reason)) : error,
-    }),
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export const loadDefect = (options: Parameters<typeof probe>[0]) =>
+  Effect.map(Effect.exit(Effect.scoped(Layer.build(probe(options)))), (exit) =>
+    Exit.isSuccess(exit)
+      ? "loaded"
+      : `${Cause.hasDies(exit.cause) ? "died" : "failed"}: ${messageOf(Cause.squash(exit.cause))}`,
   );
 
 export const statusesOf = (options: Parameters<typeof probe>[0]) =>

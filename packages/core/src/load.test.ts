@@ -21,11 +21,14 @@ import {
   type Rule,
 } from "@pico/plugin-api";
 import { tempDir } from "../test/fixtures.ts";
-import { coreLayer, loadFailure, probe, statusesOf } from "../test/probe.ts";
+import { coreLayer, loadDefect, probe, statusesOf } from "../test/probe.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
 const C = Plugin.api("test/c", {});
+const D = Plugin.api("test/d", {});
+const E = Plugin.api("test/e", {});
+const F = Plugin.api("test/f", {});
 
 type Log = Ref.Ref<ReadonlyArray<string>>;
 type Dependencies = NonNullable<Parameters<typeof Plugin.define>[1]["requires"]>;
@@ -33,7 +36,7 @@ type Dependencies = NonNullable<Parameters<typeof Plugin.define>[1]["requires"]>
 const append = (log: Log, line: string) => Ref.update(log, (lines) => [...lines, line]);
 
 const traced = (
-  api: typeof A | typeof B | typeof C,
+  api: typeof A | typeof B | typeof C | typeof D | typeof E | typeof F,
   log: Log,
   options: {
     readonly requires?: Dependencies;
@@ -94,7 +97,7 @@ describe("Core.layer", () => {
                 database,
                 data: "/test/data",
                 plugins: [traced(A, log, { after: work }), traced(B, log, { requires: [C] })].map(
-                  (definition) => ({ definition, settings: {} }),
+                  (definition) => ({ definition, settings: {}, yields: false }),
                 ),
                 onBootStep,
               }).pipe(Layer.provide(FileSystem.layerNoop({ makeDirectory: () => Effect.void }))),
@@ -138,50 +141,127 @@ describe("Core.layer", () => {
       }),
   );
 
-  it.effect("fails with a LoadFailed whose message names the plugins and the reason", () =>
-    Effect.gen(function* () {
-      const log = yield* Ref.make<ReadonlyArray<string>>([]);
-      const error = yield* Effect.flip(
-        Effect.scoped(
-          Layer.build(
-            probe({
+  it.effect(
+    "ends with a defect before any setup runs when plugins that do not yield conflict: one id twice, one action name, or requires in a cycle",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const shared = (api: typeof SharedA | typeof SharedB) =>
+          Plugin.define(api, {
+            setup: () =>
+              Effect.as(append(log, `setup ${api.id}`), { run: { run: () => Effect.succeed({}) } }),
+          });
+        expect(
+          yield* Effect.all([
+            loadDefect({ plugins: [traced(A, log), traced(A, log)] }),
+            loadDefect({ plugins: [shared(SharedA), shared(SharedB)] }),
+            loadDefect({
               plugins: [traced(A, log, { requires: [B] }), traced(B, log, { requires: [A] })],
             }),
-          ),
-        ),
-      );
-      expect(error.message).toBe("requires form a cycle: test/a requires test/b requires test/a");
-    }),
+            loadDefect({
+              plugins: [
+                traced(A, log, { requires: [B] }),
+                traced(B, log, { requires: [C] }),
+                traced(C, log, { requires: [B] }),
+              ],
+            }),
+          ]),
+        ).toStrictEqual([
+          "died: test/a is enabled twice",
+          "died: shared_run is defined by both test/a and test/b",
+          "died: requires form a cycle: test/a requires test/b requires test/a",
+          "died: requires form a cycle: test/b requires test/c requires test/b",
+        ]);
+        expect(yield* Ref.get(log)).toStrictEqual([]);
+      }),
   );
 
-  it.effect("checks the set before any setup runs", () =>
-    Effect.gen(function* () {
-      const log = yield* Ref.make<ReadonlyArray<string>>([]);
-      const shared = (api: typeof SharedA | typeof SharedB) =>
-        Plugin.define(api, {
-          setup: () =>
-            Effect.as(append(log, `setup ${api.id}`), { run: { run: () => Effect.succeed({}) } }),
+  it.effect(
+    "turns off before any setup each plugin that yields and defines an action another plugin defines, or whose requires form a cycle, then the plugins that require them",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const shared = (api: typeof SharedA | typeof SharedB | typeof SharedC) =>
+          Plugin.define(api, {
+            setup: () =>
+              Effect.as(append(log, `setup ${api.id}`), { run: { run: () => Effect.succeed({}) } }),
+          });
+        const duplicate = (plugins: ReadonlyArray<string>) => ({
+          _tag: "Off",
+          reason: { _tag: "DuplicateAction", action: "shared_run", plugins },
         });
-      expect(yield* loadFailure({ plugins: [traced(A, log), traced(A, log)] })).toStrictEqual({
-        _tag: "DuplicatePlugin",
-        plugin: "test/a",
-      });
-      expect(yield* loadFailure({ plugins: [shared(SharedA), shared(SharedB)] })).toStrictEqual({
-        _tag: "DuplicateAction",
-        action: "shared_run",
-        plugins: ["test/a", "test/b"],
-      });
-      expect(
-        yield* loadFailure({
-          plugins: [
-            traced(A, log, { requires: [B] }),
-            traced(B, log, { requires: [C] }),
-            traced(C, log, { requires: [B] }),
-          ],
-        }),
-      ).toStrictEqual({ _tag: "RequiresCycle", plugins: ["test/b", "test/c"] });
-      expect(yield* Ref.get(log)).toStrictEqual([]);
-    }),
+        const cycle = (plugins: ReadonlyArray<string>) => ({
+          _tag: "Off",
+          reason: { _tag: "RequiresCycle", plugins },
+        });
+        const requires = (plugins: ReadonlyArray<string>) => ({
+          _tag: "Off",
+          reason: { _tag: "Requires", plugins },
+        });
+        expect(
+          yield* statusesOf({ plugins: [shared(SharedA)], yielding: [shared(SharedB)] }),
+        ).toMatchObject({ "test/a": { _tag: "On" }, "test/b": duplicate(["test/a"]) });
+        expect(
+          yield* statusesOf({ yielding: [shared(SharedA), shared(SharedB), shared(SharedC)] }),
+        ).toMatchObject({
+          "test/a": duplicate(["test/b", "test/c"]),
+          "test/b": duplicate(["test/a", "test/c"]),
+          "test/c": duplicate(["test/a", "test/b"]),
+        });
+        expect(yield* Ref.get(log)).toStrictEqual(["setup test/a"]);
+        yield* Ref.set(log, []);
+        expect(
+          yield* statusesOf({
+            plugins: [traced(D, log, { requires: [E] })],
+            yielding: [
+              traced(A, log, { requires: [B] }),
+              traced(B, log, { requires: [C] }),
+              traced(C, log, { requires: [A] }),
+              traced(E, log, { requires: [E] }),
+              traced(F, log, { requires: [B] }),
+            ],
+          }),
+        ).toMatchObject({
+          "test/a": cycle(["test/b", "test/c"]),
+          "test/b": cycle(["test/c", "test/a"]),
+          "test/c": cycle(["test/a", "test/b"]),
+          "test/d": requires(["test/e"]),
+          "test/e": cycle([]),
+          "test/f": requires(["test/b"]),
+        });
+        expect(yield* Ref.get(log)).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
+    "turns off only the plugins that yield in a cycle, and a plugin that yields and defines one action name twice",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const Twice = Plugin.api("test/twice", { actions: { one: sharedRun, two: sharedRun } });
+        expect(
+          yield* statusesOf({
+            plugins: [traced(A, log, { requires: [B] })],
+            yielding: [
+              traced(B, log, { requires: [A] }),
+              Plugin.define(Twice, {
+                setup: () =>
+                  Effect.succeed({
+                    one: { run: () => Effect.succeed({}) },
+                    two: { run: () => Effect.succeed({}) },
+                  }),
+              }),
+            ],
+          }),
+        ).toMatchObject({
+          "test/a": { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/b"] } },
+          "test/b": { _tag: "Off", reason: { _tag: "RequiresCycle", plugins: ["test/a"] } },
+          "test/twice": {
+            _tag: "Off",
+            reason: { _tag: "DuplicateAction", action: "shared_run", plugins: [] },
+          },
+        });
+      }),
   );
 
   it.effect("gives each setup the settings the host decoded for its plugin", () =>
@@ -198,8 +278,8 @@ describe("Core.layer", () => {
       yield* Effect.scoped(
         Layer.build(
           coreLayer({}, [
-            { definition: greeter, settings: { greeting: "Good morning" } },
-            { definition: limiter, settings: { limit: 3 } },
+            { definition: greeter, settings: { greeting: "Good morning" }, yields: false },
+            { definition: limiter, settings: { limit: 3 }, yields: false },
           ]),
         ),
       );
@@ -267,7 +347,7 @@ describe("Core.layer", () => {
             }),
         });
         const statuses = yield* Effect.map(
-          Layer.build(coreLayer({ data }, [{ definition: keeper, settings: {} }])),
+          Layer.build(coreLayer({ data }, [{ definition: keeper, settings: {}, yields: false }])),
           (context) => Object.fromEntries(Context.get(context, Core.PluginStatuses)),
         );
         expect(statuses).toStrictEqual({ "test/a": { _tag: "On" } });
@@ -284,7 +364,9 @@ describe("Core.layer", () => {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
       const statuses = yield* Effect.map(
         Layer.build(
-          coreLayer({ data: `${root}/data` }, [{ definition: traced(A, log), settings: {} }]),
+          coreLayer({ data: `${root}/data` }, [
+            { definition: traced(A, log), settings: {}, yields: false },
+          ]),
         ),
         (context) => Object.fromEntries(Context.get(context, Core.PluginStatuses)),
       );
@@ -321,3 +403,4 @@ const sharedRun = Action.command({
 });
 const SharedA = Plugin.api("test/a", { actions: { run: sharedRun } });
 const SharedB = Plugin.api("test/b", { actions: { run: sharedRun } });
+const SharedC = Plugin.api("test/c", { actions: { run: sharedRun } });

@@ -7,19 +7,21 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import type { ActionName, HandlerServices, PluginId, SetupServices } from "@pico/plugin-api";
 import { actionsFor } from "./actions.ts";
 import type { OnBootStep } from "./boot-step.ts";
 import { callIds } from "./call-chain.ts";
 import { concluding as makeConcluding } from "./concluding.ts";
+import { turnedOff } from "./conflict.ts";
 import { delegates } from "./delegate.ts";
 import { hooksFor } from "./hooks.ts";
 import type { Registered } from "./invoke.ts";
 import { works as makeWorks } from "./lifecycle.ts";
 import { withOwnServices } from "./own-services.ts";
 import { pluginData } from "./plugin-data.ts";
-import { type Enabled, enter } from "./plugin.ts";
+import { type Enabled, enter, type Plugin } from "./plugin.ts";
 import { setupOrder } from "./plugin-set.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
 import { providersFor } from "./providers.ts";
@@ -49,12 +51,14 @@ export const load = (
 ) =>
   Effect.gen(function* () {
     const setupTimeout = boot.setupTimeout ?? defaultSetupTimeout;
-    const order = yield* setupOrder(enabled.map(enter));
+    const plugins = enabled.map(enter);
+    const { order, off: early } = yield* setupOrder(plugins);
     const store = yield* Store;
     const transcript = transcriptOf(store);
     const registry = new Map<ActionName, Registered>();
     const statuses = new Map<PluginId, PluginStatus>();
     const on = (plugin: PluginId) => statuses.get(plugin)?._tag === "On";
+    const yields = (plugin: PluginId) => plugins.some(({ id, yields }) => id === plugin && yields);
     const startup = makeStartup();
     const works = makeWorks();
     const concluding = yield* makeConcluding;
@@ -70,30 +74,31 @@ export const load = (
       Effect.asVoid(FiberSet.run(lingering, effect));
     const forkLingering = <A, E>(effect: Effect.Effect<A, E>) =>
       FiberSet.run(lingering, effect, { startImmediately: false });
+    const cleanup = (plugin: PluginId, scope: Scope.Closeable, exit: Exit.Exit<unknown, unknown>) =>
+      closed(scope, exit).pipe(
+        Effect.catchCause((cause) => warn(plugin, `the cleanup of ${plugin} failed`, cause)),
+      );
     const stop = (
       plugin: PluginId,
       scope: Scope.Closeable,
       exit: Exit.Exit<unknown, unknown>,
       reason: OffReason,
-    ) =>
-      Effect.andThen(
-        off(plugin, reason),
-        detached(
-          closed(scope, exit).pipe(
-            Effect.catchCause((cause) => warn(plugin, `the cleanup of ${plugin} failed`, cause)),
-          ),
-        ),
-      );
+    ) => Effect.andThen(off(plugin, reason), detached(cleanup(plugin, scope, exit)));
     const setups = yield* Effect.acquireRelease(Scope.make("sequential"), closed);
     yield* Effect.addFinalizer(() => concluding.drained);
     const runs = yield* makeRuns(store, state);
     const delegate = delegates(store, state);
+    const offForRequires = (plugin: Plugin) =>
+      Effect.suspend(() => {
+        const notOn = plugin.requires.filter((id) => !on(id));
+        return Arr.isReadonlyArrayNonEmpty(notOn)
+          ? Effect.as(off(plugin.id, { _tag: "Requires", plugins: notOn }), true)
+          : Effect.succeed(false);
+      });
+    const setUp: Array<{ readonly id: PluginId; readonly scope: Scope.Closeable }> = [];
+    for (const [plugin, reason] of early) yield* off(plugin, reason);
     for (const plugin of order) {
-      const notOn = plugin.requires.filter((id) => !on(id));
-      if (Arr.isReadonlyArrayNonEmpty(notOn)) {
-        yield* off(plugin.id, { _tag: "Requires", plugins: notOn });
-        continue;
-      }
+      if (yield* offForRequires(plugin)) continue;
       yield* boot.onBootStep({ _tag: "SetUp", plugin: plugin.id });
       const ownData = yield* Effect.exit(pluginData(data, plugin.id));
       if (Exit.isFailure(ownData)) {
@@ -148,14 +153,31 @@ export const load = (
         continue;
       }
       statuses.set(plugin.id, { _tag: "On" });
+      setUp.push({ id: plugin.id, scope: own });
       for (const bound of exit.value)
         registry.set(
           bound.action.name,
           bound.delegates ? { ...bound, services, delegate } : { ...bound, services },
         );
     }
-    yield* startup.finish(on);
+    while (true) {
+      const finished = yield* Effect.result(startup.finish(on, yields));
+      if (Result.isSuccess(finished)) break;
+      for (const [plugin, reason] of yield* turnedOff(finished.failure, yields))
+        yield* off(plugin, reason);
+      for (const plugin of order) if (on(plugin.id)) yield* offForRequires(plugin);
+    }
     const started = yield* startup.started;
+    for (const [name, entry] of registry) if (!on(entry.action.plugin)) registry.delete(name);
+    for (const { id, scope } of setUp.toReversed()) {
+      if (on(id)) continue;
+      yield* boot.onBootStep({ _tag: "Stop", plugin: id });
+      const closing = yield* FiberSet.run(lingering, cleanup(id, scope, Exit.interrupt()));
+      if (Option.isNone(yield* Effect.timeoutOption(Fiber.await(closing), setupTimeout)))
+        yield* Effect.logWarning(
+          `the cleanup of ${id} still runs after ${Duration.format(setupTimeout)}; the boot goes on without waiting for it`,
+        ).pipe(Effect.annotateLogs({ plugin: id }));
+    }
     yield* boot.onBootStep({ _tag: "Recover" });
     yield* runs.recovery;
     yield* boot.onBootStep({ _tag: "StartWork" });

@@ -12,7 +12,10 @@ export default [
     file: rendered,
     find: '    case "SetupTimedOut":\n      return `its setup took longer than ${Duration.toMillis(reason.after)} ms`;\n',
     replace: "",
-    catcher: { typecheck: rendered, line: "const reasonText = (reason: OffReason): string => {" },
+    catcher: {
+      typecheck: rendered,
+      line: "const reasonText = (rows: Rows, reason: OffReason): string => {",
+    },
   },
   {
     id: "plugins status has no text for a builtin plugin",
@@ -79,16 +82,22 @@ export default [
   {
     id: "plugins status has no text for a duplicate id",
     file: rendered,
-    find: '    case "DuplicateId":\n      return skippedText(reason.plugins, "has the same id", "have the same id");\n',
+    find: '    case "DuplicateId":\n      return skippedText(reason.plugins.map(clashingText), "has the same id", "have the same id");\n',
     replace: "",
-    catcher: { typecheck: rendered, line: "const reasonText = (reason: OffReason): string => {" },
+    catcher: {
+      typecheck: rendered,
+      line: "const reasonText = (rows: Rows, reason: OffReason): string => {",
+    },
   },
   {
     id: "plugins status has no text for a shared name",
     file: rendered,
-    find: '    case "SharedName":\n      return skippedText(\n        reason.plugins,\n        `is also named ${reason.name}`,\n        `are also named ${reason.name}`,\n      );\n',
+    find: '    case "SharedName":\n      return skippedText(\n        reason.plugins.map(clashingText),\n        `is also named ${reason.name}`,\n        `are also named ${reason.name}`,\n      );\n',
     replace: "",
-    catcher: { typecheck: rendered, line: "const reasonText = (reason: OffReason): string => {" },
+    catcher: {
+      typecheck: rendered,
+      line: "const reasonText = (rows: Rows, reason: OffReason): string => {",
+    },
   },
   {
     id: "plugins status has no text for a plugin of the host in a clash",

@@ -14,8 +14,8 @@ export default [
   {
     id: "an Off plugin keeps its provider",
     file: "packages/core/src/startup.ts",
-    find: "providers: yield* providersByName(kept(collected.providers)),",
-    replace: "providers: yield* providersByName(collected.providers.splice(0)),",
+    find: "providers: yield* providersByName(kept(collected.providers), yields),",
+    replace: "providers: yield* providersByName([...collected.providers], yields),",
     catcher: { test: providers, title: "drops the provider of a plugin that ends Off" },
   },
   {
@@ -26,12 +26,11 @@ export default [
     catcher: { test: hooks, title: "run in action.call handler order" },
   },
   {
-    id: "every HookOrder failure names action.call",
+    id: "every hook order conflict names action.call",
     file: "packages/core/src/hook-order.ts",
-    find: "reason: new HookOrder({ hook, conflict, plugins: [...new Set(plugins)] }),",
-    replace:
-      'reason: new HookOrder({ hook: "action.call", conflict, plugins: [...new Set(plugins)] }),',
-    catcher: { test: hooks, title: "when before and after form a cycle" },
+    find: "Effect.fail(hookConflict(hook, conflict, plugins))",
+    replace: 'Effect.fail(hookConflict("action.call", conflict, plugins))',
+    catcher: { test: hooks, title: "among plugins that do not yield ends the load with a defect" },
   },
   {
     id: "a failing context hook fails the load of the session",

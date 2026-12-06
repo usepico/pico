@@ -10,6 +10,8 @@ const stepText = (step: Host.BootStep): string => {
       return "opening pico.db";
     case "SetUp":
       return `setting up ${step.plugin}`;
+    case "Stop":
+      return `stopping ${step.plugin}`;
     case "Recover":
       return "recovering interrupted runs";
     case "StartWork":

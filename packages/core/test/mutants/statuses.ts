@@ -15,8 +15,8 @@ export default [
   {
     id: "a failed setup's scope stays open until the layer closes",
     file: load,
-    find: "        closed(scope, exit).pipe(\n",
-    replace: "        Effect.void.pipe(\n",
+    find: "      closed(scope, exit).pipe(\n",
+    replace: "      Effect.void.pipe(\n",
     catcher: { test: "packages/core/src/load.test.ts", title: "as soon as its setup fails" },
   },
   {
@@ -57,15 +57,15 @@ export default [
   {
     id: "an Off plugin's action.call handlers decide calls",
     file: "packages/core/src/startup.ts",
-    find: "registrations.splice(0).filter(({ owner }) => on(owner))",
-    replace: "registrations.splice(0).filter(() => true)",
+    find: "registrations.filter(({ owner }) => on(owner))",
+    replace: "registrations.filter(() => true)",
     catcher: { test: statuses, title: dropped },
   },
   {
     id: "a plugin whose requirement is Off sets up",
     file: load,
-    find: "if (Arr.isReadonlyArrayNonEmpty(notOn))",
-    replace: "if (false)",
+    find: "return Arr.isReadonlyArrayNonEmpty(notOn)",
+    replace: "return false",
     catcher: { test: statuses, title: requires },
   },
   {
@@ -113,8 +113,8 @@ export default [
   {
     id: "a Requires warning lists its plugins with commas",
     file: "packages/core/src/plugin-statuses.ts",
-    find: 'reason.plugins.join(" and ")',
-    replace: 'reason.plugins.join(", ")',
+    find: '`it requires ${reason.plugins.join(" and ")}',
+    replace: '`it requires ${reason.plugins.join(", ")}',
     catcher: { test: statuses, title: warnings },
   },
   {
@@ -127,8 +127,8 @@ export default [
   {
     id: "an On plugin's action.call handlers are dropped",
     file: "packages/core/src/startup.ts",
-    find: "registrations.splice(0).filter(({ owner }) => on(owner))",
-    replace: "registrations.splice(0).filter(() => false)",
+    find: "registrations.filter(({ owner }) => on(owner))",
+    replace: "registrations.filter(() => false)",
     catcher: { test: "packages/core/src/action-call.test.ts", title: "the first Block wins" },
   },
   {
@@ -141,8 +141,8 @@ export default [
   {
     id: "a timed-out setup's scope closes with Success",
     file: load,
-    find: "Exit.interrupt()",
-    replace: "Exit.void",
+    find: "stop(plugin.id, own, Exit.interrupt(), {",
+    replace: "stop(plugin.id, own, Exit.void, {",
     catcher: { test: statuses, title: timeout },
   },
   {
@@ -218,8 +218,8 @@ export default [
   {
     id: "the load waits for the cleanup of a plugin that ends Off",
     file: load,
-    find: "        detached(\n          closed(scope, exit).pipe(",
-    replace: "        Effect.asVoid(\n          closed(scope, exit).pipe(",
+    find: "detached(cleanup(plugin, scope, exit))",
+    replace: "Effect.asVoid(cleanup(plugin, scope, exit))",
     catcher: { test: statuses, title: "moves on without waiting for the cleanup" },
   },
   {

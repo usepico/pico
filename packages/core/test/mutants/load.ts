@@ -2,22 +2,23 @@ const load = "packages/core/src/load.test.ts";
 const order = "sets plugins up one at a time";
 
 const steps = "reports each boot step as it starts";
+const defect = "ends with a defect before any setup runs";
 const twoHung =
   "comes up when a plugin's import and another's setup each hang past the ready timeout";
 export default [
   {
     id: "two plugins with one id load",
     file: "packages/core/src/plugin-set.ts",
-    find: "      if (ids.has(id))\n",
-    replace: "      if (false)\n",
-    catcher: { test: load, title: "checks the set before any setup runs" },
+    find: "      if (ids.has(id))",
+    replace: "      if (false)",
+    catcher: { test: load, title: defect },
   },
   {
     id: "two plugins that define one action name load",
-    file: "packages/core/src/plugin-set.ts",
-    find: "        if (owner !== undefined)\n",
-    replace: "        if (false)\n",
-    catcher: { test: load, title: "checks the set before any setup runs" },
+    file: "packages/core/src/conflict.ts",
+    find: ".filter(([, claimants]) => claimants.length > 1)",
+    replace: ".filter(() => false)",
+    catcher: { test: load, title: defect },
   },
   {
     id: "setups ignore requires",
@@ -29,8 +30,8 @@ export default [
   {
     id: "setups tie by the order the host gave",
     file: "packages/core/src/plugin-set.ts",
-    find: "const sorted = plugins.toSorted(byId);",
-    replace: "const sorted = [...plugins];",
+    find: "const sorted = left.toSorted(byId);",
+    replace: "const sorted = [...left];",
     catcher: { test: load, title: order },
   },
   {
@@ -90,18 +91,11 @@ export default [
     catcher: { test: load, title: "made before its setup runs" },
   },
   {
-    id: "LoadFailed has no message of its own",
-    file: "packages/core/src/load-failed.ts",
-    find: "    return this.reason.message;",
-    replace: '    return "LoadFailed";',
-    catcher: { test: load, title: "whose message names the plugins and the reason" },
-  },
-  {
-    id: "RequiresCycle's message leaves out the way back",
-    file: "packages/core/src/load-failed.ts",
-    find: '[...this.plugins, this.plugins[0]].join(" requires ")',
-    replace: 'this.plugins.join(" requires ")',
-    catcher: { test: load, title: "whose message names the plugins and the reason" },
+    id: "a requires cycle's defect leaves out the way back",
+    file: "packages/core/src/plugin-set.ts",
+    find: '[...cycle, cycle[0]].join(" requires ")',
+    replace: 'cycle.join(" requires ")',
+    catcher: { test: load, title: defect },
   },
   {
     id: "a plugin cannot call its own actions without listing itself",

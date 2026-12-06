@@ -11,7 +11,7 @@ import {
   Providers,
 } from "@pico/plugin-api";
 import { defectMessage } from "./defect-message.ts";
-import { DuplicateProvider, LoadFailed } from "./load-failed.ts";
+import { type Conflict, firstClaim, othersIn, type Yields } from "./conflict.ts";
 import { logFailure } from "./log-failure.ts";
 import { withOwnServices } from "./own-services.ts";
 
@@ -34,24 +34,29 @@ export const providersFor = (
     }),
   );
 
+const duplicateProvider = (provider: string, owners: ReadonlyArray<PluginId>): Conflict => ({
+  _tag: "Claim",
+  plugins: owners,
+  reason: (plugin) => ({ _tag: "DuplicateProvider", provider, plugins: othersIn(owners, plugin) }),
+  defect: ([first, second]) =>
+    `the provider ${provider} is registered by both ${first} and ${second}`,
+});
+
 export const providersByName = (
   registrations: ReadonlyArray<ProviderRegistration>,
-): Effect.Effect<ReadonlyMap<string, ProviderRegistration>, LoadFailed> =>
-  Effect.gen(function* () {
-    const byName = new Map<string, ProviderRegistration>();
-    for (const registration of registrations) {
-      const first = byName.get(registration.name);
-      if (first !== undefined)
-        return yield* new LoadFailed({
-          reason: new DuplicateProvider({
-            provider: registration.name,
-            plugins: [first.owner, registration.owner],
-          }),
-        });
-      byName.set(registration.name, registration);
-    }
-    return byName;
-  });
+  yields: Yields,
+): Effect.Effect<ReadonlyMap<string, ProviderRegistration>, Conflict> => {
+  const claim = firstClaim(
+    registrations.map(({ name, owner }) => [name, owner] as const),
+    yields,
+    duplicateProvider,
+  );
+  return claim === undefined
+    ? Effect.succeed(
+        new Map(registrations.map((registration) => [registration.name, registration])),
+      )
+    : Effect.fail(claim);
+};
 
 export const callProvider = (
   registration: ProviderRegistration,

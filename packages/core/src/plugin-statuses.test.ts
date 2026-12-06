@@ -53,7 +53,7 @@ const statusesIn = (scope: Scope.Scope, plugins: ReadonlyArray<Definition>) =>
     Layer.buildWithScope(
       coreLayer(
         {},
-        plugins.map((definition) => ({ definition, settings: {} })),
+        plugins.map((definition) => ({ definition, settings: {}, yields: false })),
       ),
       scope,
     ),

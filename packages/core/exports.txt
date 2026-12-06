@@ -4,7 +4,6 @@
 . DatabaseTooNew class
 . Definition interface
 . HookOrders class
-. LoadFailed class
 . OffReason type
 . PluginStatuses class
 . UndeclaredDependency class

@@ -3,6 +3,8 @@ import * as Schema from "effect/Schema";
 
 const NotRunningReason = Schema.Union([
   Schema.TaggedStruct("NoDaemonFile", { file: Schema.String }),
+  Schema.TaggedStruct("UnreadableDaemonFile", { file: Schema.String, code: Schema.String }),
+  Schema.TaggedStruct("DamagedDaemonFile", { file: Schema.String, problem: Schema.String }),
   Schema.TaggedStruct("NothingListens", { port: Schema.Int }),
   Schema.TaggedStruct("TokenRefused", { port: Schema.Int }),
   Schema.TaggedStruct("NoAnswer", {
@@ -18,6 +20,10 @@ const reasonText = (reason: NotRunningReason): string => {
   switch (reason._tag) {
     case "NoDaemonFile":
       return `the daemon is not running: ${reason.file} does not exist`;
+    case "UnreadableDaemonFile":
+      return `cannot reach the daemon: reading ${reason.file} failed with ${reason.code}`;
+    case "DamagedDaemonFile":
+      return `cannot reach the daemon: ${reason.file} is damaged (${reason.problem})`;
     case "NothingListens":
       return `the daemon is not running: nothing listens on port ${reason.port} (its daemon.json is left from a daemon that died)`;
     case "TokenRefused":

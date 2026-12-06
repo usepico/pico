@@ -55,6 +55,27 @@ describe("pico-agent daemon restart", () => {
   );
 
   it.live(
+    "makes a damaged daemon.json readable again, as the hint of a command that read it says",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* supervisorOn(home, env);
+        const file = `${home.home}/state/daemon.json`;
+        yield* Effect.promise(() => Bun.write(file, "{notes"));
+        expect(yield* runIn(home, env).run("info")).toStrictEqual({
+          code: 69,
+          stdout: "",
+          stderr: `pico-agent: cannot reach the daemon: ${file} is damaged (it is not JSON); restart it with pico-agent daemon restart\n`,
+        });
+        expect((yield* runIn(home, env).run("restart")).code).toBe(0);
+        const info = yield* runIn(home, env).run("info");
+        expect({ code: info.code, stderr: info.stderr }).toStrictEqual({ code: 0, stderr: "" });
+      }),
+    60_000,
+  );
+
+  it.live(
     "waits until the new daemon is up, then prints it and the plugins it turned off at boot",
     () =>
       Effect.gen(function* () {

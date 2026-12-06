@@ -3,6 +3,8 @@ const fileTest = "packages/protocol/src/daemon-file.test.ts";
 const opens = "opens /rpc with the token as a query parameter";
 const mismatch = "fails with ProtocolMismatch naming both versions";
 const reads = "reads the pid, port, token and protocol version";
+const damaged = "fails with NotRunning for a damaged daemon.json";
+const unreadable = "fails with NotRunning naming the file and the error code";
 const refused =
   "fails with NotRunning, TokenRefused, when the process on the port refuses the token";
 const free = "fails with NotRunning, NothingListens, when nothing listens on the port";
@@ -72,14 +74,14 @@ export default [
   {
     id: "a missing daemon.json fails as a file error",
     file: "packages/protocol/src/daemon-file.ts",
-    find: '(error) => error.reason._tag === "NotFound",',
-    replace: "() => false,",
+    find: 'error.reason._tag === "NotFound"',
+    replace: "false",
     catcher: { test: fileTest, title: reads },
   },
   {
     id: "daemon.json drops its token",
     file: "packages/protocol/src/daemon-file.ts",
-    find: "  token: Schema.String,\n",
+    find: "  token: Token,\n",
     replace: "",
     catcher: { test: fileTest, title: reads },
   },
@@ -304,5 +306,114 @@ export default [
     replace:
       "    default:\n      return Effect.flatMap(unopened(daemon), (reason) => Effect.fail(new NotRunning({ reason })));\n",
     catcher: { test: connectTest, title: failed },
+  },
+  {
+    id: "daemon.json takes any integer port",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: "  port: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 })),",
+    replace: "  port: Schema.Int,",
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "daemon.json takes a pid of 0 or less",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: "  pid: Schema.Int.check(Schema.isGreaterThan(0)),",
+    replace: "  pid: Schema.Int,",
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "daemon.json takes a protocol version of 0 or less",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: "  protocolVersion: Schema.Int.check(Schema.isGreaterThan(0)),",
+    replace: "  protocolVersion: Schema.Int,",
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "daemon.json takes a token of any length",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: "/^[\\w-]{43}$/u",
+    replace: "/^[\\w-]+$/u",
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "daemon.json takes a token in standard base64",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: "/^[\\w-]{43}$/u",
+    replace: "/^[\\w+/=-]{43}$/u",
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "an empty daemon.json reads as not JSON",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: '    if (text.trim() === "") return yield* damaged("it is empty");\n',
+    replace: "",
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "a daemon.json that is not UTF-8 reads with its bad bytes replaced",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: 'new TextDecoder("utf-8", { fatal: true })',
+    replace: 'new TextDecoder("utf-8")',
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "a daemon.json that cannot be read reads as missing",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: 'error.reason._tag === "NotFound"',
+    replace: "true",
+    catcher: { test: fileTest, title: unreadable },
+  },
+  {
+    id: "a daemon.json that cannot be read reads as damaged",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: `          : new NotRunning({
+              reason: {
+                _tag: "UnreadableDaemonFile",
+                file,
+                code: isSystemError(error.reason.cause)
+                  ? error.reason.cause.code
+                  : error.reason._tag,
+              },
+            }),`,
+    replace: "          : damaged(`reading it failed with ${error.reason._tag}`),",
+    catcher: { test: fileTest, title: unreadable },
+  },
+  {
+    id: "a daemon.json that cannot be read names effect's error kind, not the system's",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: "isSystemError(error.reason.cause)\n                  ? error.reason.cause.code\n                  : error.reason._tag",
+    replace: "error.reason._tag",
+    catcher: { test: fileTest, title: unreadable },
+  },
+  {
+    id: "an unreadable daemon.json's message leaves out the error code",
+    file: "packages/protocol/src/not-running.ts",
+    find: "`cannot reach the daemon: reading ${reason.file} failed with ${reason.code}`",
+    replace: "`cannot reach the daemon: reading ${reason.file} failed`",
+    catcher: { test: fileTest, title: unreadable },
+  },
+  {
+    id: "a damaged daemon.json's message leaves out the file",
+    file: "packages/protocol/src/not-running.ts",
+    find: "`cannot reach the daemon: ${reason.file} is damaged (${reason.problem})`",
+    replace: "`cannot reach the daemon: daemon.json is damaged (${reason.problem})`",
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "a damaged daemon.json's message spans the schema's lines",
+    file: "packages/protocol/src/daemon-file.ts",
+    find: "decoded(json).pipe(Effect.mapError((error) => damaged(problemOf(error))))",
+    replace: "decoded(json).pipe(Effect.mapError((error) => damaged(error.message)))",
+    catcher: { test: fileTest, title: damaged },
+  },
+  {
+    id: "a request may hold 16 MB, not 16 MiB",
+    file: "packages/protocol/src/max-request-bytes.ts",
+    find: "16 * 1024 * 1024",
+    replace: "16_000_000",
+    catcher: {
+      test: "apps/daemon/src/daemon.test.ts",
+      title: "answers a request of up to 16 MiB, 16,777,216 bytes",
+    },
   },
 ];

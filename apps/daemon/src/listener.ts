@@ -11,6 +11,7 @@ export const listen = (options: {
   readonly client: Host.Client["Service"];
   readonly token: string;
   readonly idleSeconds: number;
+  readonly maxRequestBytes: number;
 }) =>
   Effect.gen(function* () {
     yield* Effect.addFinalizer(() => Effect.logInfo("stopped listening"));
@@ -18,7 +19,11 @@ export const listen = (options: {
       hostname: "127.0.0.1",
       port: 0,
       disablePreemptiveShutdown: true,
-      websocket: { idleTimeout: options.idleSeconds, sendPings: true },
+      websocket: {
+        idleTimeout: options.idleSeconds,
+        sendPings: true,
+        maxPayloadLength: options.maxRequestBytes,
+      },
     });
     const { address } = server;
     if (address._tag === "UnixPathAddress")

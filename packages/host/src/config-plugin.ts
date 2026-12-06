@@ -1,9 +1,11 @@
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { ActionFailed, Invalid, Plugin } from "@pico/plugin-api";
+import { ActionFailed, Invalid, Plugin, type PluginId } from "@pico/plugin-api";
 import { Config } from "./api/config.ts";
+import type { Boot } from "./boot-report.ts";
 import type { ConfigFile } from "./config-file.ts";
 import { checkable, type KnownPlugin, type KnownPlugins, known } from "./known-plugin.ts";
 import { isTable, type PicoToml } from "./pico-toml.ts";
@@ -17,20 +19,24 @@ export interface Hosted {
   readonly plugins: KnownPlugins;
 }
 
-const startedWith = (plugin: KnownPlugin): Effect.Effect<Option.Option<unknown>> => {
+const startedWith = (
+  booted: Deferred.Deferred<Boot>,
+  id: PluginId,
+  plugin: KnownPlugin,
+): Effect.Effect<Option.Option<unknown>> => {
   if (plugin._tag === "Host") return Effect.succeedSome({});
   if (plugin._tag === "Unloaded") return Effect.succeedNone;
-  const { settings } = plugin.definition;
-  return Option.match(plugin.started, {
-    onNone: () => Effect.succeedNone,
-    onSome: (started) =>
-      settings === undefined
+  const schema = plugin.definition.settings;
+  return Effect.flatMap(Deferred.await(booted), ({ settings }) =>
+    !settings.has(id)
+      ? Effect.succeedNone
+      : schema === undefined
         ? Effect.succeedSome({})
-        : Effect.asSome(Effect.orDie(Schema.encodeUnknownEffect(settings)(started))),
-  });
+        : Effect.asSome(Effect.orDie(Schema.encodeUnknownEffect(schema)(settings.get(id)))),
+  );
 };
 
-export const configPlugin = ({ file, boot, plugins }: Hosted) =>
+export const configPlugin = ({ file, boot, plugins }: Hosted, booted: Deferred.Deferred<Boot>) =>
   Plugin.define(Config, {
     setup: () =>
       Effect.succeed({
@@ -39,7 +45,7 @@ export const configPlugin = ({ file, boot, plugins }: Hosted) =>
             Effect.gen(function* () {
               const plugin = yield* known(plugins, id);
               const table = (yield* file.read).toml.plugins.get(id);
-              const settings = yield* startedWith(plugin);
+              const settings = yield* startedWith(booted, id, plugin);
               return {
                 table: jsonOf(table ?? {}),
                 revision: revisionOf(table),

@@ -15,6 +15,8 @@ const nextStep: Readonly<Record<NotRunning["reason"]["_tag"], string>> = {
   NothingListens: "; start it with pico-agent daemon start",
   TokenRefused: "; start it with pico-agent daemon start",
   NoAnswer: "; restart it with pico-agent daemon restart",
+  UnreadableDaemonFile: "",
+  DamagedDaemonFile: "; restart it with pico-agent daemon restart",
   Other: "",
 };
 
@@ -23,13 +25,7 @@ const unreachable = (error: NotRunning) =>
 
 export const daemonFile = Effect.gen(function* () {
   const dir = yield* home;
-  const file = yield* readDaemonFile(dir).pipe(
-    Effect.mapError((error) =>
-      error._tag === "NotRunning"
-        ? unreachable(error)
-        : new Unavailable({ message: `cannot read the daemon.json of ${dir}: ${error.message}` }),
-    ),
-  );
+  const file = yield* readDaemonFile(dir).pipe(Effect.mapError(unreachable));
   return { home: dir, file };
 });
 

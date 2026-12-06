@@ -12,10 +12,10 @@ import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
-import type * as Scope from "effect/Scope";
+import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import * as Core from "@pico/core";
-import { Action, Actions, Decision, Hooks, Plugin, Sessions } from "@pico/plugin-api";
+import { Action, Actions, Decision, Hooks, Plugin, Sessions, Transcript } from "@pico/plugin-api";
 import { sessionId } from "../test/fixtures.ts";
 import { Echo, echo, settled } from "../test/plugins.ts";
 import { coreLayer, probe } from "../test/probe.ts";
@@ -48,18 +48,20 @@ const traced = (
     setup: () => Effect.andThen(append(log, `setup ${api.id}`), options.after ?? Effect.void),
   });
 
-const statuses = (plugins: ReadonlyArray<Definition>) =>
-  Effect.scoped(
-    Effect.map(
-      Layer.build(
-        coreLayer(
-          {},
-          plugins.map((definition) => ({ definition, settings: {} })),
-        ),
+const statusesIn = (scope: Scope.Scope, plugins: ReadonlyArray<Definition>) =>
+  Effect.map(
+    Layer.buildWithScope(
+      coreLayer(
+        {},
+        plugins.map((definition) => ({ definition, settings: {} })),
       ),
-      (context) => Object.fromEntries(Context.get(context, Core.PluginStatuses)),
+      scope,
     ),
+    (context) => Object.fromEntries(Context.get(context, Core.PluginStatuses)),
   );
+
+const statuses = (plugins: ReadonlyArray<Definition>) =>
+  Effect.scoped(Effect.flatMap(Effect.scope, (scope) => statusesIn(scope, plugins)));
 
 const reasons = (cause: Cause.Cause<unknown>) =>
   cause.reasons.map((reason) =>
@@ -95,9 +97,19 @@ const settles = <A, E>(effect: Effect.Effect<A, E>) =>
     return yield* Fiber.join(waiting);
   });
 
+const readsAfter = (log: Log, who: string, gate: Deferred.Deferred<void>) =>
+  Transcript.useSync((transcript) =>
+    Deferred.await(gate).pipe(
+      Effect.andThen(Effect.exit(transcript.read(sessionId("S1")))),
+      Effect.flatMap((exit) => append(log, `${who} read pico.db: ${ending(exit)}`)),
+    ),
+  );
+
 // A fiber pauses every MaxOpsBeforeYield operations counted from its last resume, so a sweep of
 // it pauses the load at each step around a setup. B's setup yields, so the load resumes right
-// before it forks A's setup, whatever work the load does before its plugins.
+// before it forks A's setup, whatever work the load does before its plugins. A's cleanup lets
+// its setup go, so shutdown, which waits for the setup, ends even when the load never
+// interrupted it.
 const runsOnPastInterrupt = (opsBeforeYield: number, beforeInterrupt: Effect.Effect<void>) =>
   Effect.gen(function* () {
     const log = yield* Ref.make<ReadonlyArray<string>>([]);
@@ -109,7 +121,8 @@ const runsOnPastInterrupt = (opsBeforeYield: number, beforeInterrupt: Effect.Eff
         Plugin.define(B, { setup: () => Effect.yieldNow }),
         traced(A, log, {
           requires: [B],
-          after: Deferred.succeed(started, undefined).pipe(
+          after: Effect.addFinalizer(() => Deferred.succeed(resume, undefined)).pipe(
+            Effect.andThen(Deferred.succeed(started, undefined)),
             Effect.andThen(Deferred.await(resume)),
             Effect.andThen(append(log, "ran on")),
             Effect.ensuring(Deferred.succeed(ended, undefined)),
@@ -120,7 +133,6 @@ const runsOnPastInterrupt = (opsBeforeYield: number, beforeInterrupt: Effect.Eff
     yield* Deferred.await(started);
     yield* beforeInterrupt;
     yield* Fiber.interrupt(loading);
-    yield* Deferred.succeed(resume, undefined);
     yield* Deferred.await(ended);
     return (yield* Ref.get(log)).includes("ran on");
   });
@@ -129,6 +141,45 @@ const deadlineThen = (yields: number) =>
   Effect.gen(function* () {
     yield* TestClock.adjust("1 minute");
     for (let step = 0; step < yields; step++) yield* Effect.yieldNow;
+  });
+
+// The setup ignores interruption, so it runs on past the interrupted load and reads pico.db after.
+const readsPastInterrupt = (when: "while the load waits for it" | "as the load turns it Off") =>
+  Effect.gen(function* () {
+    const log = yield* Ref.make<ReadonlyArray<string>>([]);
+    const started = yield* Deferred.make<void>();
+    const stopped = yield* Deferred.make<void>();
+    const read = yield* Deferred.make<void>();
+    const interruptsAtOff = Logger.make<unknown, void>(({ message, fiber }) => {
+      if (when === "as the load turns it Off" && String(message).startsWith("test/a is off"))
+        fiber.interruptUnsafe();
+    });
+    const loading = yield* Effect.forkChild(
+      statuses([
+        Plugin.define(A, {
+          setup: () =>
+            Effect.flatMap(readsAfter(log, "the setup", stopped), (late) =>
+              Effect.uninterruptible(
+                Deferred.succeed(started, undefined).pipe(
+                  Effect.andThen(late),
+                  Effect.andThen(Deferred.succeed(read, undefined)),
+                ),
+              ),
+            ),
+        }),
+      ]).pipe(Effect.provide(Logger.layer([interruptsAtOff]))),
+    );
+    yield* Deferred.await(started);
+    if (when === "as the load turns it Off") yield* TestClock.adjust("1 minute");
+    else {
+      yield* Effect.forkChild(Effect.andThen(Effect.sleep("1 second"), Fiber.interrupt(loading)));
+      yield* TestClock.adjust("1 second");
+    }
+    const early = loading.pollUnsafe() === undefined ? [] : ["the load ended before the setup"];
+    yield* Deferred.succeed(stopped, undefined);
+    yield* Deferred.await(read);
+    yield* Fiber.await(loading);
+    return [...early, ...(yield* Ref.get(log))];
   });
 
 const failed = (message: string) => ({
@@ -223,8 +274,9 @@ describe("Core.PluginStatuses", () => {
         const log = yield* Ref.make<ReadonlyArray<string>>([]);
         const opened = yield* Deferred.make<void>();
         const released = yield* Deferred.make<void>();
+        const scope = yield* Scope.make();
         const loading = yield* Effect.forkChild(
-          statuses([
+          statusesIn(scope, [
             traced(A, log, {
               after: Effect.acquireRelease(Deferred.await(opened), () =>
                 Effect.andThen(
@@ -253,6 +305,7 @@ describe("Core.PluginStatuses", () => {
           "setup test/b",
           "release test/a",
         ]);
+        expect(yield* settles(Scope.close(scope, Exit.void))).toStrictEqual(Option.some(undefined));
       }),
   );
 
@@ -281,21 +334,35 @@ describe("Core.PluginStatuses", () => {
   );
 
   it.effect(
+    "keeps pico.db open until a setup that ignores interruption ends, when the layer build is interrupted while it waits for the setup or as it turns the plugin Off at the deadline",
+    () =>
+      Effect.gen(function* () {
+        const order = ["the setup read pico.db: success"];
+        expect({
+          waiting: yield* readsPastInterrupt("while the load waits for it"),
+          off: yield* readsPastInterrupt("as the load turns it Off"),
+        }).toStrictEqual({ waiting: order, off: order });
+      }),
+  );
+
+  it.effect(
     "moves on without waiting for the cleanup of a setup that timed out or failed, even when a scoped child of it cannot be interrupted",
     () =>
       Effect.gen(function* () {
         const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const freed = yield* Deferred.make<void>();
         const stuck = Effect.gen(function* () {
           const entered = yield* Deferred.make<void>();
           yield* Effect.forkScoped(
             Effect.uninterruptible(
-              Effect.andThen(Deferred.succeed(entered, undefined), Effect.never),
+              Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(freed)),
             ),
           );
           yield* Deferred.await(entered);
         });
+        const scope = yield* Scope.make();
         const loading = yield* Effect.forkDetach(
-          statuses([
+          statusesIn(scope, [
             traced(A, log, { after: Effect.andThen(stuck, Effect.never) }),
             traced(B, log, {
               after: Effect.andThen(stuck, Effect.fail("the config server is unreachable")),
@@ -315,6 +382,73 @@ describe("Core.PluginStatuses", () => {
           }),
         );
         expect(yield* Ref.get(log)).toStrictEqual(["setup test/a", "setup test/b", "setup test/c"]);
+        yield* Deferred.succeed(freed, undefined);
+        expect(yield* settles(Scope.close(scope, Exit.void))).toStrictEqual(Option.some(undefined));
+      }),
+  );
+
+  it.effect(
+    "waits at shutdown, before it closes pico.db, for the cleanup of a failed setup and for a setup past its deadline, which the load did not wait for, and interrupts neither, so a late failure is still reported",
+    () =>
+      Effect.gen(function* () {
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const cleaned = yield* Deferred.make<void>();
+        const stopped = yield* Deferred.make<void>();
+        const started = yield* Deferred.make<void>();
+        const scope = yield* Scope.make();
+        const { warnings, effect } = warned(
+          statusesIn(scope, [
+            Plugin.define(A, {
+              setup: () =>
+                Effect.gen(function* () {
+                  const cleanup = yield* readsAfter(log, "the cleanup of test/a", cleaned);
+                  yield* Effect.addFinalizer(() => cleanup);
+                  return yield* Effect.fail("the config server is unreachable");
+                }),
+            }),
+            Plugin.define(B, {
+              setup: () =>
+                Effect.flatMap(readsAfter(log, "the setup of test/b", stopped), (late) =>
+                  Effect.uninterruptible(
+                    Deferred.succeed(started, undefined).pipe(
+                      Effect.andThen(late),
+                      Effect.andThen(Effect.die(new Error("the socket would not close"))),
+                    ),
+                  ),
+                ),
+            }),
+            traced(C, log),
+          ]),
+        );
+        const loading = yield* Effect.forkChild(effect);
+        yield* Deferred.await(started);
+        yield* TestClock.adjust("1 minute");
+        expect(yield* settles(Fiber.join(loading))).toStrictEqual(
+          Option.some({
+            "test/a": failed("the config server is unreachable"),
+            "test/b": {
+              _tag: "Off",
+              reason: { _tag: "SetupTimedOut", after: Duration.minutes(1) },
+            },
+            "test/c": { _tag: "On" },
+          }),
+        );
+        const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
+        expect(yield* settles(Fiber.await(closing))).toStrictEqual(Option.none());
+        yield* Deferred.succeed(stopped, undefined);
+        expect(yield* settles(Fiber.await(closing))).toStrictEqual(Option.none());
+        yield* Deferred.succeed(cleaned, undefined);
+        expect(yield* settles(Fiber.join(closing))).toStrictEqual(Option.some(undefined));
+        expect(yield* Ref.get(log)).toStrictEqual([
+          "setup test/c",
+          "the setup of test/b read pico.db: success",
+          "the cleanup of test/a read pico.db: success",
+        ]);
+        expect(warnings).toContainEqual([
+          "the setup of test/b failed after its deadline",
+          "the socket would not close",
+          "an interruption",
+        ]);
       }),
   );
 
@@ -325,8 +459,9 @@ describe("Core.PluginStatuses", () => {
         const log = yield* Ref.make<ReadonlyArray<string>>([]);
         const opened = yield* Deferred.make<void>();
         const released = yield* Deferred.make<void>();
+        const scope = yield* Scope.make();
         const { warnings, effect } = warned(
-          statuses([
+          statusesIn(scope, [
             traced(A, log, {
               after: Effect.acquireRelease(Deferred.await(opened), () =>
                 Effect.andThen(
@@ -359,6 +494,7 @@ describe("Core.PluginStatuses", () => {
             "an interruption",
           ],
         ]);
+        expect(yield* settles(Scope.close(scope, Exit.void))).toStrictEqual(Option.some(undefined));
       }),
   );
 

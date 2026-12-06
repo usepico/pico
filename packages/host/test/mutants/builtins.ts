@@ -55,9 +55,9 @@ export default [
   },
   {
     id: "config_get finds no settings for a started plugin",
-    file: "packages/host/src/known-plugin.ts",
-    find: "started: started.has(id) ? Option.some(started.get(id)) : Option.none(),",
-    replace: "started: Option.none(),",
+    file: "packages/host/src/config-plugin.ts",
+    find: "!settings.has(id)",
+    replace: "true",
     catcher: { test: set, title: "writes settings the plugin's schema accepts" },
   },
   {

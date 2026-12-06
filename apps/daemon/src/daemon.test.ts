@@ -15,6 +15,7 @@ import {
   statusOf,
   until,
 } from "../test/daemon-process.ts";
+import { sentAlone } from "../test/raw-connection.ts";
 
 const outputOf = (outcome: unknown) =>
   Schema.decodeUnknownSync(
@@ -137,6 +138,32 @@ describe("pico-daemon", () => {
   );
 
   it.live(
+    "answers a request of up to 16 MiB, 16,777,216 bytes, and closes the connection with 1009 on one byte more, or at the limit it is started with",
+    () =>
+      Effect.gen(function* () {
+        const limits = [
+          ["main", 16_777_216],
+          ["smallRequests", 4096],
+        ] as const;
+        for (const [entry, limit] of limits) {
+          const home = yield* homeWith();
+          const daemon = yield* spawned(entry, ["--home", home]);
+          const port = yield* daemon.ready;
+          const { token } = yield* daemonFileOf(home);
+          expect({ entry, at: yield* sentAlone(port, token, limit) }).toStrictEqual({
+            entry,
+            at: "answered",
+          });
+          expect({ entry, over: yield* sentAlone(port, token, limit + 1) }).toStrictEqual({
+            entry,
+            over: "closed with 1009",
+          });
+        }
+      }),
+    60_000,
+  );
+
+  it.live(
     "pushes the plugins_list output through plugins_watch, then the new output after plugins_disable, and leaves a daemon.json it did not write",
     () =>
       Effect.gen(function* () {
@@ -160,7 +187,8 @@ describe("pico-daemon", () => {
         const [next] = yield* watched;
         expect(listed(next).restartPending).toBe(true);
 
-        const newer = '{"pid":1,"port":1,"token":"a-newer-daemon","protocolVersion":2}';
+        const newer =
+          '{"pid":1,"port":1,"token":"a-newer-daemon-a-newer-daemon-a-newer-daemo","protocolVersion":2}';
         yield* Effect.promise(() => Bun.write(`${home}/state/daemon.json`, newer));
         yield* daemon.signal("SIGTERM");
         expect(yield* daemon.exited).toBe(0);

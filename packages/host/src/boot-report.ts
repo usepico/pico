@@ -33,6 +33,7 @@ export class BootReport extends Context.Service<
 export interface Boot {
   readonly report: BootReport["Service"];
   readonly hooks: Core.HookOrders["Service"];
+  readonly settings: ReadonlyMap<PluginId, unknown>;
 }
 
 const isPluginId = Schema.is(PluginId);
@@ -105,7 +106,14 @@ export const bootReport = (
             ),
       );
       const report = { plugins: [...hostRows, ...foundRows], warnings };
-      yield* Deferred.succeed(booted, { report, hooks: yield* Core.HookOrders });
+      const settings = new Map(
+        planned.flatMap((plan) =>
+          plan._tag === "Start" && statuses.get(plan.definition.api.id)?._tag === "On"
+            ? [[plan.definition.api.id, plan.settings] as const]
+            : [],
+        ),
+      );
+      yield* Deferred.succeed(booted, { report, hooks: yield* Core.HookOrders, settings });
       return report;
     }),
   );

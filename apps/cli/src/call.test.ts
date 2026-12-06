@@ -13,8 +13,11 @@ import {
   spawned,
   type Stdin,
 } from "../test/processes.ts";
+import { daemonDouble } from "../test/daemon-double.ts";
 
 const session = "01J0SMKTEST000000000000000";
+
+const payloadBytes = (payload: object) => new TextEncoder().encode(JSON.stringify(payload)).length;
 
 describe("pico-agent call", () => {
   it.live(
@@ -130,19 +133,116 @@ describe("pico-agent call", () => {
   );
 
   it.live(
-    "exits 69 naming only the close code, not the daemon's close reason, when the daemon drops an input over 16 MiB",
+    "exits 69 naming only the close code, not the daemon's close reason, when the daemon drops a request too large for it",
     () =>
       Effect.gen(function* () {
-        const home = yield* homeWith();
-        yield* daemonOn(home);
-        const input = new TextEncoder().encode(`{ "value": "${"x".repeat(17_000_000)}" }`);
+        const home = yield* homeWith([]);
+        yield* daemonDouble(home.home, { maxRequestBytes: 4096 });
         expect(
-          yield* ran(home.root, ["call", "smoke_echo", "-", "--home", home.home], {}, input),
+          yield* ran(home.root, [
+            "call",
+            "smoke_echo",
+            `{"value":"${"x".repeat(5000)}"}`,
+            "--home",
+            home.home,
+          ]),
         ).toStrictEqual({
           code: 69,
           stdout: "",
           stderr:
             "pico-agent: lost the connection to the daemon (closed with code 1009); the call may or may not have taken effect\n",
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "reads at most 16 MiB of stdin and exits 2 before it reads daemon.json when stdin holds more or never ends, or when the request the input makes needs more than 16 MiB",
+    () =>
+      Effect.gen(function* () {
+        const { root, home } = yield* homeWith([]);
+        const stdinTooLarge = {
+          code: 2,
+          stdout: "",
+          stderr:
+            "pico-agent: stdin is too large: it holds more than 16777216 bytes (16 MiB), the most one request carries\n",
+        };
+        const spaces = new Uint8Array(16_777_217).fill(0x20);
+        for (const command of [
+          ["call", "smoke_echo"],
+          ["subscribe", "smoke_ticks"],
+        ])
+          expect(yield* ran(root, [...command, "-", "--home", home], {}, spaces)).toStrictEqual(
+            stdinTooLarge,
+          );
+        const endless = yield* spawned(
+          [
+            "bash",
+            "-c",
+            'yes | exec "$0" --no-install "$1" call smoke_echo - --home "$2"',
+            process.execPath,
+            cliMain,
+            home,
+          ],
+          root,
+        );
+        expect(yield* endless.exited).toBe(2);
+        expect(endless.stderr()).toBe(stdinTooLarge.stderr);
+        expect((yield* ran(root, ["call", "--help"])).stdout).toContain(
+          "the request with it must fit in 16777216 bytes (16 MiB)",
+        );
+        expect((yield* ran(root, ["--help"])).stdout).toContain(
+          "input that is not JSON, or a request too large to send; nothing sent",
+        );
+
+        const numbers = Array.from({ length: 1_600_000 }, () => 1e9);
+        const written = new TextEncoder().encode(`[${numbers.map(() => "1e9").join(",")}]`);
+        expect(written.length).toBeLessThan(16_777_216);
+        for (const [verb, action] of [
+          ["call", "smoke_echo"],
+          ["subscribe", "smoke_ticks"],
+        ] as const) {
+          const needs = payloadBytes({ action, input: numbers }) + 256;
+          expect(yield* ran(root, [verb, action, "-", "--home", home], {}, written)).toStrictEqual({
+            code: 2,
+            stdout: "",
+            stderr: `pico-agent: the request is too large: it needs ${needs} bytes, more than the 16777216 bytes (16 MiB) one request carries\n`,
+          });
+        }
+      }),
+    60_000,
+  );
+
+  it.live(
+    "sends a request that needs exactly 16 MiB, its input's UTF-8 bytes as compact JSON plus 256, and the daemon answers it; a byte more exits 2",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        yield* daemonOn(home);
+        const around = payloadBytes({ action: "smoke_echo", input: { value: "" } }) + 256;
+        const free = 16_777_216 - around;
+        const value = `${"é".repeat(Math.floor(free / 2))}${"x".repeat(free % 2)}`;
+        const input = (text: string) => new TextEncoder().encode(`{ "value": "${text}" }`);
+        const fits = yield* ran(
+          home.root,
+          ["call", "smoke_echo", "-", "--home", home.home],
+          {},
+          input(value),
+        );
+        expect({ code: fits.code, stderr: fits.stderr }).toStrictEqual({ code: 0, stderr: "" });
+        expect(fits.stdout === `"${value}"\n`).toBe(true);
+        expect(
+          yield* ran(
+            home.root,
+            ["call", "smoke_echo", "-", "--home", home.home],
+            {},
+            input(`${value}x`),
+          ),
+        ).toStrictEqual({
+          code: 2,
+          stdout: "",
+          stderr:
+            "pico-agent: the request is too large: it needs 16777217 bytes, more than the 16777216 bytes (16 MiB) one request carries\n",
         });
       }),
     60_000,

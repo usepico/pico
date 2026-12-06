@@ -1,12 +1,15 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as BunPath from "@effect/platform-bun/BunPath";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as LogLevel from "effect/LogLevel";
 import * as Host from "@pico/host";
+import notes from "./roots/acme/notes/src/index.ts";
 import fine from "./roots/builtin/fine/src/index.ts";
 import needy from "./roots/builtin/needy/src/index.ts";
 import quiet from "./roots/builtin/quiet/src/index.ts";
@@ -33,7 +36,19 @@ type Found<Row = Report["plugins"][number]> = Row extends { readonly _tag: "Host
 
 export const builtins: Builtins = [fine, needy, quiet, strict, switchable];
 
-export const definitions = { browser, after, before, impostor, namesake, probe, twin, usurper };
+export const definitions = {
+  browser,
+  after,
+  before,
+  fine,
+  impostor,
+  namesake,
+  notes,
+  probe,
+  strict,
+  twin,
+  usurper,
+};
 
 export const roots = {
   builtin: `${fixtures}/builtin`,
@@ -114,6 +129,14 @@ export const bootFailure = (home: string, given: Builtins = builtins) =>
       Effect.die(new Error(`expected the boot to fail, but it reported ${plugins.length} plugins`)),
     ),
   );
+
+export const bootDefect = (home: string, given: Builtins = builtins) =>
+  Effect.flatMap(Effect.exit(booted(home, given)), (exit) => {
+    const defect = Exit.isFailure(exit) && Cause.hasDies(exit.cause) && Cause.squash(exit.cause);
+    return defect instanceof Error
+      ? Effect.succeed(defect.message)
+      : Effect.die(new Error("expected the boot to die of a defect"));
+  });
 
 export const inUser = (home: string, name: string) => `${home}/user/plugins/${name}`;
 

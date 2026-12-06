@@ -89,7 +89,7 @@ export default [
   {
     id: "an unusable plugin's row loses its id",
     file: "packages/host/src/plan.ts",
-    find: "        ...(found.id === undefined ? {} : { id: found.id }),\n",
+    find: "      ...(found.id === undefined ? {} : { id: found.id }),\n",
     replace: "",
     catcher: {
       test: "packages/host/src/plugin-dirs.test.ts",

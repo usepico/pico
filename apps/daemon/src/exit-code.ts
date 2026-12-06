@@ -9,9 +9,7 @@ const configExit = 78;
 
 const exitCodeOf = (cause: Cause.Cause<unknown>) => {
   const failure = Cause.squash(cause);
-  return failure instanceof Host.BadConfig || failure instanceof Host.PluginConflict
-    ? configExit
-    : 1;
+  return failure instanceof Host.BadConfig ? configExit : 1;
 };
 
 export const teardown: Runtime.Teardown = (exit, onExit) =>

@@ -1,43 +1,77 @@
-const report = "packages/host/src/boot-report.test.ts";
 const conflict = "packages/host/src/plugin-conflict.test.ts";
-const defaults = "boots a home without pico.toml or state";
-const sameId = "fails the boot naming every place that defines the same plugin id";
-const sameName = "fails the boot naming the plugins that would start with one name";
+const plan = "packages/host/src/plan.ts";
+const clash = "packages/host/src/plugin-conflict.ts";
+const builtinId = "boots with a directory plugin that has a builtin's id turned off";
+const brokenId = "keeps Broken for a directory that did not load and has a builtin's id";
+const builtinName = "boots with a directory plugin that would start with the name of a builtin";
+const defect = "dies of a defect, naming each place";
+const wire = "apps/daemon/src/exit-code.test.ts";
+const listed = "is not reached when a plugin directory has the id or the name of a builtin";
 
 export default [
   {
-    id: "one id in two directories names one of them",
-    file: "packages/host/src/plugin-conflict.ts",
-    find: "id: shared[0].id, plugins: shared",
-    replace: "id: shared[0].id, plugins: [shared[0]]",
-    catcher: { test: conflict, title: sameId },
-  },
-  {
-    id: "plugins that share a name are named by one of them",
-    file: "packages/host/src/plugin-conflict.ts",
-    find: "nameOf(shared[0].id), plugins: shared",
-    replace: "nameOf(shared[0].id), plugins: [shared[0]]",
-    catcher: { test: conflict, title: sameName },
+    id: "a clash names the plugin it turns off among the others",
+    file: clash,
+    find: "group.filter((other) => other !== plugin)",
+    replace: "group",
+    catcher: { test: conflict, title: builtinId },
   },
   {
     id: "plugins share a name only when they share an id",
     file: "packages/host/src/plugin-name.ts",
     find: 'export const nameOf = (id: PluginId) => id.slice(id.indexOf("/") + 1);',
     replace: "export const nameOf = (id: PluginId) => id;",
-    catcher: { test: conflict, title: sameName },
+    catcher: { test: conflict, title: builtinName },
   },
   {
-    id: "a shared-name failure tells the user what to do",
-    file: "packages/host/src/plugin-conflict.ts",
-    find: "which names a plugin's data directory, keys and actions`;",
-    replace: "which names a plugin's data directory, keys and actions; turn all but one off`;",
-    catcher: { test: conflict, title: sameName },
+    id: "a directory plugin that clashes with one builtin is a defect",
+    file: clash,
+    find: '_tag !== "Directory").length > 1',
+    replace: '_tag !== "Directory").length > 0',
+    catcher: { test: conflict, title: builtinId },
   },
   {
-    id: "a plugin conflicts with itself",
-    file: "packages/host/src/plugin-conflict.ts",
-    find: "group.length > 1",
-    replace: "group.length > 0",
-    catcher: { test: report, title: defaults },
+    id: "the plugins of the host and the builtins may share an id or a name",
+    file: clash,
+    find: "if (undecided !== undefined) {",
+    replace: "if (false) {",
+    catcher: { test: conflict, title: defect },
+  },
+  {
+    id: "a defect names the host by a directory it does not have",
+    file: clash,
+    find: '(plugin._tag === "Host" ? "the host" : placeOf(plugin))',
+    replace: '(plugin._tag === "Host" ? "pico" : placeOf(plugin))',
+    catcher: { test: conflict, title: defect },
+  },
+  {
+    id: "a directory plugin with a duplicate id goes by its table",
+    file: plan,
+    find: "const duplicate = lost(duplicates, source, definition.api.id);",
+    replace: "const duplicate = undefined;",
+    catcher: { test: conflict, title: builtinId },
+  },
+  {
+    id: "a directory plugin with a duplicate id that its table turns off reads as Disabled",
+    file: plan,
+    find: "  return duplicate === undefined\n    ? settled(source, definition, tables.get(definition.api.id))\n    : Effect.succeed(duplicate);",
+    replace:
+      '  return Effect.map(settled(source, definition, tables.get(definition.api.id)), (plan) =>\n    plan._tag === "Off" || duplicate === undefined ? plan : duplicate,\n  );',
+    catcher: { test: conflict, title: builtinId },
+  },
+  {
+    id: "a broken directory with a builtin's id reads as a duplicate",
+    file: plan,
+    find: '  if (found._tag !== "Loaded")\n    return Effect.succeed({',
+    replace:
+      '  const shadowed = found.source._tag === "Directory" ? duplicates.get(found.source.dir) : undefined;\n  if (found._tag !== "Loaded" && shadowed !== undefined)\n    return Effect.succeed({ _tag: "Off", source: found.source, reason: shadowed });\n  if (found._tag !== "Loaded")\n    return Effect.succeed({',
+    catcher: { test: conflict, title: brokenId },
+  },
+  {
+    id: "plugins_list leaves out the name two plugins share",
+    file: "packages/host/src/api/plugin-report.ts",
+    find: '  Schema.TaggedStruct("SharedName", {\n    name: Schema.String,\n',
+    replace: '  Schema.TaggedStruct("SharedName", {\n',
+    catcher: { test: wire, title: listed },
   },
 ];

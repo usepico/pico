@@ -113,4 +113,37 @@ describe("plugins_enable and plugins_disable", () => {
         );
       }),
   );
+
+  it.effect(
+    "act, like config_get and config_set, on the plugin of the host or the builtin when a directory plugin has the same id",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({
+          user: { probe, strict: `${roots.usurpers}/strict`, config: `${roots.usurpers}/config` },
+        });
+        const host = yield* hosted(home);
+        const config = PluginId.make("pico/config");
+        const got = yield* host.call(Actions.call(Config.actions.get, { plugin: config }));
+        expect(got).toStrictEqual({
+          table: {},
+          revision: got.revision,
+          settings: {},
+          restartPending: false,
+        });
+        expect(yield* host.call(failure(enable(config)))).toBe(
+          "pico/config is part of the host: it is always on and takes no settings",
+        );
+        const { revision } = yield* host.call(Actions.call(Config.actions.get, { plugin: strict }));
+        const set = Actions.call(Config.actions.set, {
+          plugin: strict,
+          settings: { limit: 2 },
+          revision,
+        });
+        expect((yield* host.call(set))._tag).toBe("Written");
+        expect((yield* host.call(enable(strict)))._tag).toBe("Written");
+        expect(yield* textAt(`${home}/user/pico.toml`)).toBe(
+          '[plugins."test/strict"]\nlimit = 2\nenabled = true\n',
+        );
+      }),
+  );
 });

@@ -12,6 +12,7 @@ const dying = "exits 1 and prints the cause when a plugin dies while the host cl
 const frozen = "drops a frozen client within the idle timeout";
 const limited = "answers a request of up to 16 MiB, 16,777,216 bytes";
 const configExit = "is 78 when the user's files must change";
+const clashBoots = "is not reached when a plugin directory has the id or the name of a builtin";
 const otherExit = "is 1 for every other failure";
 
 const escapes = "keeps each boot step on one line";
@@ -148,18 +149,18 @@ export default [
     catcher: { test: exits, title: configExit },
   },
   {
-    id: "a plugin conflict exits 1",
-    file: "apps/daemon/src/exit-code.ts",
-    find: "failure instanceof Host.BadConfig || failure instanceof Host.PluginConflict",
-    replace: "failure instanceof Host.BadConfig",
-    catcher: { test: exits, title: configExit },
-  },
-  {
     id: "every boot failure exits 78",
     file: "apps/daemon/src/exit-code.ts",
-    find: "    ? configExit\n    : 1;",
-    replace: "    ? configExit\n    : configExit;",
+    find: "failure instanceof Host.BadConfig ? configExit : 1;",
+    replace: "failure instanceof Host.BadConfig ? configExit : configExit;",
     catcher: { test: exits, title: otherExit },
+  },
+  {
+    id: "a plugin directory that clashes with a builtin stops the boot",
+    file: "packages/host/src/plugin-conflict.ts",
+    find: "if (undecided !== undefined) {",
+    replace: "if (groups.some(([, group]) => group.length > 1)) {",
+    catcher: { test: exits, title: clashBoots },
   },
   {
     id: "a boot failure prints a stack instead of its message",

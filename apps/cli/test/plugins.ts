@@ -208,6 +208,7 @@ const plugins = {
   },
   broken: { "src/index.ts": 'import "a-package-no-home-has";\n' },
   config: { "src/index.ts": offPlugin("acme/config", "setup: () => Effect.void") },
+  daemon: { "src/index.ts": offPlugin("pico/daemon", "setup: () => Effect.void") },
   failing: {
     "src/index.ts": offPlugin(
       "test/failing",

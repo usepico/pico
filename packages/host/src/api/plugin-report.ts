@@ -1,10 +1,22 @@
 import * as Schema from "effect/Schema";
 import { PluginId } from "@pico/plugin-api";
 
+const Located = Schema.Union([
+  Schema.TaggedStruct("Directory", { id: PluginId, dir: Schema.String }),
+  Schema.TaggedStruct("Builtin", { id: PluginId }),
+  Schema.TaggedStruct("Host", { id: PluginId }),
+]);
+export type Located = typeof Located.Type;
+
 export const HostOffReason = Schema.Union([
   Schema.TaggedStruct("Disabled", { by: Schema.Literals(["Config", "Default"]) }),
   Schema.TaggedStruct("BadSettings", { message: Schema.String }),
   Schema.TaggedStruct("Broken", { message: Schema.String }),
+  Schema.TaggedStruct("DuplicateId", { plugins: Schema.NonEmptyArray(Located) }),
+  Schema.TaggedStruct("SharedName", {
+    name: Schema.String,
+    plugins: Schema.NonEmptyArray(Located),
+  }),
 ]);
 export type HostOffReason = typeof HostOffReason.Type;
 

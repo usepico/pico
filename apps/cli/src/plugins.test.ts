@@ -75,7 +75,16 @@ describe("pico-agent plugins", () => {
     "status shows why a plugin is off for each reason a daemon gives within a test, and each boot warning",
     () =>
       Effect.gen(function* () {
-        const home = yield* homeWith(["smoke", "idle", "strict", "broken", "failing", "needy"]);
+        const home = yield* homeWith([
+          "smoke",
+          "idle",
+          "strict",
+          "broken",
+          "failing",
+          "needy",
+          "config",
+          "daemon",
+        ]);
         yield* Effect.promise(() =>
           Bun.write(
             `${home.home}/user/pico.toml`,
@@ -108,6 +117,10 @@ describe("pico-agent plugins", () => {
             "  off by default",
             `(no id)       off  ${dir("broken")}`,
             "  broken: its src/index.ts failed to import: Cannot find package 'a-package-no-home-has' imported from <file>",
+            `acme/config   off  ${dir("config")}`,
+            "  skipped: the host's plugin pico/config is also named config",
+            `pico/daemon   off  ${dir("daemon")}`,
+            "  skipped: the builtin pico/daemon has the same id",
             `test/failing  off  ${dir("failing")}`,
             "  setup failed: the notes database is locked",
             `test/idle     off  ${dir("idle")}`,
@@ -132,7 +145,7 @@ describe("pico-agent plugins", () => {
   );
 
   it.live(
-    "status shows a builtin plugin, one whose setup timed out and one that requires two plugins, which a test's daemon cannot give",
+    "status shows a builtin plugin, one whose setup timed out, one that requires two plugins and ones that clash with two plugins, which a test's daemon cannot give",
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith([]);
@@ -154,6 +167,37 @@ describe("pico-agent plugins", () => {
                 reason: { _tag: "Requires", plugins: ["acme/mail", "acme/feeds"] },
               },
             },
+            {
+              _tag: "Directory",
+              dir: "/home/user/plugins/mail",
+              id: "acme/mail",
+              status: {
+                _tag: "Off",
+                reason: {
+                  _tag: "SharedName",
+                  name: "mail",
+                  plugins: [
+                    { _tag: "Builtin", id: "pico/mail" },
+                    { _tag: "Directory", id: "beta/mail", dir: "/opt/plugins/mail" },
+                  ],
+                },
+              },
+            },
+            {
+              _tag: "Directory",
+              dir: "/home/user/plugins/feeds",
+              id: "acme/feeds",
+              status: {
+                _tag: "Off",
+                reason: {
+                  _tag: "DuplicateId",
+                  plugins: [
+                    { _tag: "Host", id: "acme/feeds" },
+                    { _tag: "Directory", id: "acme/feeds", dir: "/opt/plugins/feeds" },
+                  ],
+                },
+              },
+            },
           ],
           warnings: [],
           restartPending: true,
@@ -169,6 +213,10 @@ describe("pico-agent plugins", () => {
             "  its setup took longer than 60000 ms",
             "acme/digest  off  /home/user/plugins/digest",
             "  requires acme/mail, acme/feeds, which are off",
+            "acme/mail    off  /home/user/plugins/mail",
+            "  skipped: the builtin pico/mail and the plugin in /opt/plugins/mail are also named mail",
+            "acme/feeds   off  /home/user/plugins/feeds",
+            "  skipped: the host's plugin acme/feeds and the plugin in /opt/plugins/feeds have the same id",
             "restart pending: yes, pico.toml changed since the daemon started",
             "",
           ].join("\n"),

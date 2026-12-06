@@ -110,15 +110,18 @@ describe("pico-agent daemon restart", () => {
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env);
         const before = daemonPid(yield* statusOf(home, env));
-        yield* addPlugins(home, ["idle", "failing"]);
+        yield* addPlugins(home, ["idle", "failing", "config", "daemon"]);
         yield* writeToml(home, '[plugins."test/smoke"]\nenabled = false\n');
         const restarted = yield* runIn(home, env).run("restart");
         const file = yield* daemonFileOf(home.home);
+        const dir = (name: string) => `${home.home}/user/plugins/${name}`;
         expect(restarted).toStrictEqual({
           code: 0,
           stdout: [
             `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
             "off at boot:",
+            "  acme/config: skipped: the host's plugin pico/config is also named config",
+            `  pico/daemon (${dir("daemon")}): skipped: the builtin pico/daemon has the same id`,
             "  test/failing: setup failed: the notes database is locked",
             "",
           ].join("\n"),
@@ -247,20 +250,23 @@ describe("pico-agent daemon restart", () => {
         const home = yield* homeWith([]);
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env);
-        yield* addPlugins(home, ["config"]);
+        const blocked = `${home.home}/data/config`;
+        yield* Effect.promise(async () => {
+          await Bun.$`rm -r ${blocked}`.quiet();
+          await Bun.write(blocked, "a file where pico/config keeps its data\n");
+        });
         const failed = yield* runIn(home, env).run("restart");
         expect(failed).toMatchObject({ code: 1, stdout: "" });
         expect(failed.stderr).toContain(
           ["pico-agent: the daemon of launch 2 did not start:", "  supervisor: pid "].join("\n"),
         );
         expect(failed.stderr).toContain(
-          [
-            "  daemon: stopped on a config error; fix it, then run pico-agent daemon restart",
-            "  launches: 2, recent failures: 0",
-            "  last failure: launch 2: exited with code 78 (EX_CONFIG); not relaunched until a restart",
-          ].join("\n"),
+          "\n  daemon: backing off after a failure; the next launch is in ",
         );
-        expect(failed.stderr).toContain("\n    pico-daemon: pico/config (the host), acme/config");
+        expect(failed.stderr).toContain(
+          "\n  last failure: launch 2: exited with code 1 before it was ready\n",
+        );
+        expect(failed.stderr).toContain("\n    pico-daemon: pico/config is part of the host");
       }),
     60_000,
   );

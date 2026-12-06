@@ -19,8 +19,8 @@ import { type Found, idOf, type Source } from "./found-plugin.ts";
 import { homeAt } from "./home.ts";
 import { knownPlugins } from "./known-plugin.ts";
 import { picoToml } from "./api/pico-toml.ts";
-import { type Planned, planOf } from "./plan.ts";
-import { uniqueIds, uniqueNames } from "./plugin-conflict.ts";
+import { type Planned, planOf, unshared } from "./plan.ts";
+import { idClashes, nameClashes } from "./plugin-conflict.ts";
 import { pluginsIn } from "./plugin-dirs.ts";
 import { Plugins } from "./api/plugins.ts";
 import { pluginsPlugin } from "./plugins-plugin.ts";
@@ -40,8 +40,11 @@ const located = (plugins: ReadonlyArray<Found>) =>
     return id === undefined ? [] : [locatedAt(plugin.source, id)];
   });
 
-const startedAt = (plans: ReadonlyArray<Extract<Planned, { readonly _tag: "Start" }>>) =>
-  plans.map(({ source, definition }) => locatedAt(source, definition.api.id));
+const startsOf = (plans: ReadonlyArray<Planned>) =>
+  plans.flatMap((plan) => (plan._tag === "Start" ? [plan] : []));
+
+const startedAt = (plans: ReadonlyArray<Planned>) =>
+  startsOf(plans).map(({ source, definition }) => locatedAt(source, definition.api.id));
 
 export const layer = (options: {
   readonly home: string;
@@ -64,18 +67,24 @@ export const layer = (options: {
           Effect.catchIf(isNotFound, () => Effect.succeed([])),
         )),
       ];
-      yield* uniqueIds([...atHost, ...located(found.filter(({ _tag }) => _tag !== "Misnamed"))]);
+      const duplicates = yield* idClashes([
+        ...atHost,
+        ...located(found.filter(({ _tag }) => _tag !== "Misnamed")),
+      ]);
       yield* onBootStep({ _tag: "CheckSettings" });
-      const planned = yield* Effect.forEach(found, (plugin) => planOf(plugin, toml.plugins));
-      const started = planned.flatMap((plan) => (plan._tag === "Start" ? [plan] : []));
-      yield* uniqueNames([...atHost, ...startedAt(started)]);
+      const settled = yield* Effect.forEach(found, (plugin) =>
+        planOf(plugin, toml.plugins, duplicates),
+      );
+      const sharedNames = yield* nameClashes([...atHost, ...startedAt(settled)]);
+      const planned = settled.map((plan) => unshared(plan, sharedNames));
+      const started = startsOf(planned);
       const warnings = bootWarnings(path, toml, hosted, found);
       yield* fs.makeDirectory(home.state, { recursive: true });
       const booted = yield* Deferred.make<Boot>();
       const shared = {
         file: yield* configFile(fs, path, home.picoToml),
         boot: toml,
-        plugins: knownPlugins(hosted, found),
+        plugins: knownPlugins(hosted, found, duplicates),
       };
       const client = Layer.effectContext(
         Effect.map(Effect.context<Core.Client>(), Context.pick(Core.Client)),

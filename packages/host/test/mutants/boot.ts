@@ -2,8 +2,10 @@ const report = "packages/host/src/boot-report.test.ts";
 const dirs = "packages/host/src/plugin-dirs.test.ts";
 const conflict = "packages/host/src/plugin-conflict.test.ts";
 const defaults = "boots a home without pico.toml or state";
-const sameId = "fails the boot naming every place that defines the same plugin id";
-const sameName = "fails the boot naming the plugins that would start with one name";
+const builtinId = "boots with a directory plugin that has a builtin's id turned off";
+const builtinName = "boots with a directory plugin that would start with the name of a builtin";
+const brokenBuiltin = "turns off a directory plugin that loads and has the id of a broken builtin";
+const requires = "turns off with Requires a plugin that requires a directory plugin a shared name";
 const misnamed = "turns off a plugin whose directory is not named for its id";
 const plan = "packages/host/src/plan.test.ts";
 const userDefault = "applies the default of a plugin in <home>/user/plugins";
@@ -27,25 +29,40 @@ export default [
     },
   },
   {
-    id: "one id in two directories boots",
+    id: "a duplicate id never turns a directory plugin off",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueIds(",
-    replace: "void (",
-    catcher: { test: conflict, title: sameId },
+    find: "planOf(plugin, toml.plugins, duplicates)",
+    replace: "planOf(plugin, toml.plugins, new Map())",
+    catcher: { test: conflict, title: builtinId },
   },
   {
-    id: "two started plugins with one name boot",
+    id: "a shared name never turns a directory plugin off",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueNames(",
-    replace: "void (",
-    catcher: { test: conflict, title: sameName },
+    find: "settled.map((plan) => unshared(plan, sharedNames))",
+    replace: "settled",
+    catcher: { test: conflict, title: requires },
+  },
+  {
+    id: "the host hands core its plugins without what they require",
+    file: "packages/host/src/layer.ts",
+    find: "...started.map(({ definition, settings }) => ({ definition, settings })),",
+    replace:
+      "...started.map(({ definition, settings }) => ({ definition: { ...definition, requires: [] }, settings })),",
+    catcher: { test: conflict, title: requires },
   },
   {
     id: "a plugin turned off shares its name too",
     file: "packages/host/src/layer.ts",
-    find: "yield* uniqueNames([...atHost, ...startedAt(started)]);",
-    replace: "yield* uniqueNames([...atHost, ...located(found)]);",
-    catcher: { test: conflict, title: sameName },
+    find: "nameClashes([...atHost, ...startedAt(settled)])",
+    replace: "nameClashes([...atHost, ...located(found)])",
+    catcher: { test: conflict, title: builtinName },
+  },
+  {
+    id: "a broken builtin leaves its id to a directory plugin",
+    file: "packages/host/src/layer.ts",
+    find: 'located(found.filter(({ _tag }) => _tag !== "Misnamed"))',
+    replace: 'located(found.filter(({ _tag }) => _tag === "Loaded"))',
+    catcher: { test: conflict, title: brokenBuiltin },
   },
   {
     id: "a directory not named for its id counts for duplicate ids",

@@ -3,7 +3,7 @@ const conflict = "packages/host/src/plugin-conflict.test.ts";
 const misfits = "packages/host/src/definition.test.ts";
 const thrown = "packages/host/src/thrown.test.ts";
 const defaults = "boots a home without pico.toml or state";
-const sameId = "fails the boot naming every place that defines the same plugin id";
+const brokenId = "keeps Broken for a directory that did not load and has a builtin's id";
 const unusable = "turns off each plugin whose default export core cannot use";
 const textless = "turns off a plugin that throws a value with no text form";
 
@@ -90,7 +90,7 @@ export default [
     file: "packages/host/src/definition.ts",
     find: "Effect.map(({ api }) => ({ id: api.id }))",
     replace: "Effect.map(() => ({}))",
-    catcher: { test: conflict, title: sameId },
+    catcher: { test: conflict, title: brokenId },
   },
   {
     id: "a default export that throws while the host reads its id fails the boot",

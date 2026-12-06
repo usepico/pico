@@ -1,140 +1,229 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import * as Host from "@pico/host";
 import {
-  bootFailure,
+  bootDefect,
   booted,
   definitions,
-  fieldsOf,
   homeWith,
+  inUser,
   roots,
+  setUp,
   statusOf,
 } from "../test/boot.ts";
 
-const conflict = (error: unknown) =>
-  error instanceof Host.PluginConflict ? fieldsOf(error.reason) : error;
+const on = { _tag: "On" };
+const disabled = { _tag: "Off", reason: { _tag: "Disabled", by: "Config" } };
+const off = (reason: object) => ({ _tag: "Off", reason });
+const builtin = (id: string) => ({ _tag: "Builtin", id });
+const host = (id: string) => ({ _tag: "Host", id });
 
 describe("Host.layer", () => {
   it.effect(
-    "fails the boot naming every place that defines the same plugin id, a builtin and a directory",
+    "boots with a directory plugin that has a builtin's id turned off, whatever its table says, and the builtin as its own table says",
     () =>
       Effect.gen(function* () {
-        const twins = yield* homeWith({ user: { twin: `${roots.malformed}/twin` } });
-        expect(conflict(yield* bootFailure(twins, [definitions.twin]))).toStrictEqual({
-          _tag: "DuplicateId",
-          id: "test/twin",
-          plugins: [
-            { _tag: "Builtin", id: "test/twin" },
-            { _tag: "Directory", id: "test/twin", dir: `${twins}/user/plugins/twin` },
-          ],
+        const user = { fine: `${roots.builtin}/fine` };
+        const home = yield* homeWith({ user });
+        const report = yield* booted(home, [definitions.fine]);
+        const duplicate = off({ _tag: "DuplicateId", plugins: [builtin("test/fine")] });
+        expect(report.plugins).toStrictEqual([
+          { id: "test/fine", status: on },
+          { dir: inUser(home, "fine"), id: "test/fine", status: duplicate },
+        ]);
+        expect(setUp(report)).toStrictEqual(["test/fine set up"]);
+        const switched = yield* homeWith({
+          user,
+          toml: '[plugins."test/fine"]\nenabled = false\n',
         });
-        const home = yield* homeWith({ user: { fine: `${roots.builtin}/fine` } });
-        const failure = yield* bootFailure(home);
-        expect(conflict(failure)).toStrictEqual({
-          _tag: "DuplicateId",
-          id: "test/fine",
-          plugins: [
-            { _tag: "Builtin", id: "test/fine" },
-            { _tag: "Directory", id: "test/fine", dir: `${home}/user/plugins/fine` },
-          ],
-        });
-        expect(failure instanceof Error && failure.message).toBe(
-          `test/fine is defined in more than one place: the daemon's builtins, ${home}/user/plugins/fine`,
-        );
-        const unusable = yield* homeWith({ user: { switch: `${roots.builtin}/switch` } });
-        expect(conflict(yield* bootFailure(unusable))).toStrictEqual({
-          _tag: "DuplicateId",
-          id: "test/switch",
-          plugins: [
-            { _tag: "Builtin", id: "test/switch" },
-            { _tag: "Directory", id: "test/switch", dir: `${unusable}/user/plugins/switch` },
-          ],
-        });
+        const quiet = yield* booted(switched, [definitions.fine]);
+        expect(quiet.plugins).toStrictEqual([
+          { id: "test/fine", status: disabled },
+          { dir: inUser(switched, "fine"), id: "test/fine", status: duplicate },
+        ]);
+        expect(setUp(quiet)).toStrictEqual([]);
       }),
   );
 
-  it.effect("fails the boot naming the plugins that would start with one name", () =>
-    Effect.gen(function* () {
-      const user = { notes: `${roots.acme}/notes` };
-      const home = yield* homeWith({ user });
-      const failure = yield* bootFailure(home, [definitions.namesake]);
-      expect(conflict(failure)).toStrictEqual({
-        _tag: "SharedName",
-        sharedName: "notes",
-        plugins: [
-          { _tag: "Builtin", id: "pico/notes" },
-          { _tag: "Directory", id: "acme/notes", dir: `${home}/user/plugins/notes` },
-        ],
-      });
-      expect(failure instanceof Error && failure.message).toBe(
-        `pico/notes (the daemon's builtins), acme/notes (${home}/user/plugins/notes) would all start with the name notes, which names a plugin's data directory, keys and actions`,
-      );
-      const report = yield* booted(
-        yield* homeWith({ user, toml: '[plugins."acme/notes"]\nenabled = false\n' }),
-        [definitions.namesake],
-      );
-      expect(statusOf(report, "pico/notes")).toStrictEqual({ _tag: "On" });
-      expect(statusOf(report, "acme/notes")).toStrictEqual({
-        _tag: "Off",
-        reason: { _tag: "Disabled", by: "Config" },
-      });
-    }),
+  it.effect(
+    "keeps Broken for a directory that did not load and has a builtin's id, a broken builtin included",
+    () =>
+      Effect.gen(function* () {
+        const twins = yield* homeWith({ user: { twin: `${roots.malformed}/twin` } });
+        const twin = yield* booted(twins, [definitions.twin]);
+        expect(twin.plugins).toStrictEqual([
+          { id: "test/twin", status: on },
+          {
+            dir: inUser(twins, "twin"),
+            id: "test/twin",
+            status: off({
+              _tag: "Broken",
+              message:
+                'its default export is not a Plugin.define(...) value: Missing key\n  at ["api"]["actions"]',
+            }),
+          },
+        ]);
+        const unusable = yield* homeWith({ user: { switch: `${roots.builtin}/switch` } });
+        const report = yield* booted(unusable);
+        const broken = off({
+          _tag: "Broken",
+          message:
+            "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off",
+        });
+        expect(report.plugins.filter((row) => row.id === "test/switch")).toStrictEqual([
+          { id: "test/switch", status: broken },
+          { dir: inUser(unusable, "switch"), id: "test/switch", status: broken },
+        ]);
+      }),
   );
 
   it.effect(
-    "fails the boot naming the host and the builtin or directory when a plugin takes the id or the name of a plugin the host defines",
+    "turns off a directory plugin that loads and has the id of a broken builtin, which stays Broken",
     () =>
       Effect.gen(function* () {
-        const taken = yield* bootFailure(yield* homeWith(), [definitions.usurper]);
-        expect(conflict(taken)).toStrictEqual({
-          _tag: "DuplicateId",
-          id: "pico/config",
-          plugins: [
-            { _tag: "Host", id: "pico/config" },
-            { _tag: "Builtin", id: "pico/config" },
-          ],
+        const home = yield* homeWith({ user: { switch: `${roots.usurpers}/switch` } });
+        const report = yield* booted(home);
+        expect(report.plugins.filter((row) => row.id === "test/switch")).toStrictEqual([
+          {
+            id: "test/switch",
+            status: off({
+              _tag: "Broken",
+              message:
+                "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off",
+            }),
+          },
+          {
+            dir: inUser(home, "switch"),
+            id: "test/switch",
+            status: off({ _tag: "DuplicateId", plugins: [builtin("test/switch")] }),
+          },
+        ]);
+      }),
+  );
+
+  it.effect(
+    "boots with a directory plugin that has the id or the name of a plugin the host defines turned off, whatever its table says, and the host's plugin on",
+    () =>
+      Effect.gen(function* () {
+        const usurped = yield* homeWith({
+          user: { config: `${roots.usurpers}/config` },
+          toml: '[plugins."pico/config"]\nenabled = false\n',
         });
-        expect(taken instanceof Error && taken.message).toBe(
-          "pico/config is defined in more than one place: the host, the daemon's builtins",
-        );
-        const usurped = yield* homeWith({ user: { config: `${roots.usurpers}/config` } });
-        expect(conflict(yield* bootFailure(usurped, []))).toStrictEqual({
-          _tag: "DuplicateId",
-          id: "pico/config",
-          plugins: [
-            { _tag: "Host", id: "pico/config" },
-            { _tag: "Directory", id: "pico/config", dir: `${usurped}/user/plugins/config` },
-          ],
-        });
+        const taken = yield* booted(usurped, []);
+        expect(taken.hosted).toStrictEqual([
+          { _tag: "Host", id: "pico/config", status: on },
+          { _tag: "Host", id: "pico/plugins", status: on },
+        ]);
+        expect(taken.plugins).toStrictEqual([
+          {
+            dir: inUser(usurped, "config"),
+            id: "pico/config",
+            status: off({ _tag: "DuplicateId", plugins: [host("pico/config")] }),
+          },
+        ]);
+        expect(taken.warnings).toStrictEqual([{ _tag: "IgnoredTable", id: "pico/config" }]);
         const impostor = { config: `${roots.impostors}/config` };
         const sharing = yield* homeWith({ user: impostor });
-        expect(conflict(yield* bootFailure(sharing, []))).toStrictEqual({
-          _tag: "SharedName",
-          sharedName: "config",
-          plugins: [
-            { _tag: "Host", id: "pico/config" },
-            { _tag: "Directory", id: "acme/config", dir: `${sharing}/user/plugins/config` },
-          ],
-        });
-        expect(
-          conflict(yield* bootFailure(yield* homeWith(), [definitions.impostor])),
-        ).toStrictEqual({
-          _tag: "SharedName",
-          sharedName: "config",
-          plugins: [
-            { _tag: "Host", id: "pico/config" },
-            { _tag: "Builtin", id: "acme/config" },
-          ],
-        });
-        const off = yield* booted(
+        const shared = yield* booted(sharing, []);
+        expect(statusOf(shared, "pico/config")).toStrictEqual(on);
+        expect(shared.plugins).toStrictEqual([
+          {
+            dir: inUser(sharing, "config"),
+            id: "acme/config",
+            status: off({ _tag: "SharedName", name: "config", plugins: [host("pico/config")] }),
+          },
+        ]);
+        const offAnyway = yield* booted(
           yield* homeWith({ user: impostor, toml: '[plugins."acme/config"]\nenabled = false\n' }),
           [],
         );
-        expect(statusOf(off, "pico/config")).toStrictEqual({ _tag: "On" });
-        expect(statusOf(off, "acme/config")).toStrictEqual({
-          _tag: "Off",
-          reason: { _tag: "Disabled", by: "Config" },
+        expect(statusOf(offAnyway, "acme/config")).toStrictEqual(disabled);
+      }),
+  );
+
+  it.effect(
+    "boots with a directory plugin that would start with the name of a builtin that starts turned off, and starts it while the builtin stays off",
+    () =>
+      Effect.gen(function* () {
+        const user = { notes: `${roots.acme}/notes` };
+        const home = yield* homeWith({ user });
+        const report = yield* booted(home, [definitions.namesake]);
+        expect(report.plugins).toStrictEqual([
+          { id: "pico/notes", status: on },
+          {
+            dir: inUser(home, "notes"),
+            id: "acme/notes",
+            status: off({ _tag: "SharedName", name: "notes", plugins: [builtin("pico/notes")] }),
+          },
+        ]);
+        expect(setUp(report)).toStrictEqual(["pico/notes set up"]);
+        const quiet = yield* booted(
+          yield* homeWith({ user, toml: '[plugins."acme/notes"]\nenabled = false\n' }),
+          [definitions.namesake],
+        );
+        expect(statusOf(quiet, "pico/notes")).toStrictEqual(on);
+        expect(statusOf(quiet, "acme/notes")).toStrictEqual(disabled);
+        const yielded = yield* booted(
+          yield* homeWith({ user, toml: '[plugins."pico/notes"]\nenabled = false\n' }),
+          [definitions.namesake],
+        );
+        expect(statusOf(yielded, "pico/notes")).toStrictEqual(disabled);
+        expect(statusOf(yielded, "acme/notes")).toStrictEqual(on);
+        expect(setUp(yielded)).toStrictEqual(["acme/notes set up"]);
+      }),
+  );
+
+  it.effect(
+    "turns off with Requires a plugin that requires a directory plugin a shared name turned off, and keeps on one that requires an id a directory plugin duplicates, since that id names the builtin",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({
+          user: {
+            notes: `${roots.acme}/notes`,
+            digest: `${roots.acme}/digest`,
+            strict: `${roots.usurpers}/strict`,
+            needy: `${roots.builtin}/needy`,
+          },
+          toml: '[plugins."test/strict"]\nlimit = 1\n',
         });
+        const report = yield* booted(home, [definitions.namesake, definitions.strict]);
+        expect(statusOf(report, "acme/notes")).toMatchObject({ reason: { _tag: "SharedName" } });
+        expect(statusOf(report, "acme/digest")).toStrictEqual(
+          off({ _tag: "Requires", plugins: ["acme/notes"] }),
+        );
+        expect(report.plugins.filter((row) => row.id === "test/strict")).toStrictEqual([
+          { id: "test/strict", status: on },
+          {
+            dir: inUser(home, "strict"),
+            id: "test/strict",
+            status: off({ _tag: "DuplicateId", plugins: [builtin("test/strict")] }),
+          },
+        ]);
+        expect(statusOf(report, "test/needy")).toStrictEqual(on);
+        expect(setUp(report)).toStrictEqual([
+          "pico/notes set up",
+          "test/strict set up",
+          "test/needy set up",
+        ]);
+      }),
+  );
+
+  it.effect(
+    "dies of a defect, naming each place, when the host's plugins and the builtins share an id or a name among themselves",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith();
+        expect(yield* bootDefect(home, [definitions.usurper])).toBe(
+          "pico/config is defined in more than one place: the host, the daemon's builtins",
+        );
+        expect(yield* bootDefect(home, [definitions.twin, definitions.twin])).toBe(
+          "test/twin is defined in more than one place: the daemon's builtins, the daemon's builtins",
+        );
+        expect(yield* bootDefect(home, [definitions.impostor])).toBe(
+          "pico/config (the host), acme/config (the daemon's builtins) would all start with the name config, which names a plugin's data directory, keys and actions",
+        );
+        expect(yield* bootDefect(home, [definitions.namesake, definitions.notes])).toBe(
+          "pico/notes (the daemon's builtins), acme/notes (the daemon's builtins) would all start with the name notes, which names a plugin's data directory, keys and actions",
+        );
       }),
   );
 });

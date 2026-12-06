@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { exists, homeWith, spawned } from "../test/daemon-process.ts";
+import { connect } from "@pico/protocol";
+import { daemonFileOf, exists, homeWith, spawned } from "../test/daemon-process.ts";
 
 const failedBoot = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -15,7 +16,7 @@ const failedBoot = (args: ReadonlyArray<string>) =>
 
 describe("pico-daemon's exit code for a failed boot", () => {
   it.live(
-    "is 78 when the user's files must change: pico.toml does not parse, or two plugins conflict",
+    "is 78 when the user's files must change: pico.toml does not parse",
     () =>
       Effect.gen(function* () {
         const unparsed = yield* homeWith();
@@ -24,12 +25,53 @@ describe("pico-daemon's exit code for a failed boot", () => {
         expect(config).toMatchObject({ code: 78, ready: false });
         expect(config.stderr).toMatch(/^pico-daemon: .*pico\.toml/mu);
         expect(yield* exists(`${unparsed}/state/daemon.json`)).toBe(false);
+      }),
+    60_000,
+  );
 
-        const conflicted = yield* homeWith(["config"]);
-        const conflict = yield* failedBoot(["--home", conflicted]);
-        expect(conflict).toMatchObject({ code: 78, ready: false });
-        expect(conflict.stderr).toContain("pico-daemon: pico/config (the host), acme/config");
-        expect(yield* exists(`${conflicted}/state/daemon.json`)).toBe(false);
+  it.live(
+    "is not reached when a plugin directory has the id or the name of a builtin or a plugin of the host: the daemon boots with that directory off",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["config", "daemon"]);
+        const daemon = yield* spawned("shortIdle", ["--home", home]);
+        yield* daemon.ready;
+        const client = yield* connect(yield* daemonFileOf(home));
+        const listed = yield* client.Call({ action: "plugins_list", input: {} });
+        expect(listed).toMatchObject({
+          _tag: "Success",
+          output: {
+            plugins: [
+              { _tag: "Host", id: "pico/config", status: { _tag: "On" } },
+              { _tag: "Host", id: "pico/plugins", status: { _tag: "On" } },
+              { _tag: "Builtin", id: "pico/daemon", status: { _tag: "On" } },
+              { _tag: "Builtin", id: "pico/pico" },
+              {
+                _tag: "Directory",
+                dir: `${home}/user/plugins/config`,
+                status: {
+                  _tag: "Off",
+                  reason: {
+                    _tag: "SharedName",
+                    name: "config",
+                    plugins: [{ _tag: "Host", id: "pico/config" }],
+                  },
+                },
+              },
+              {
+                _tag: "Directory",
+                dir: `${home}/user/plugins/daemon`,
+                status: {
+                  _tag: "Off",
+                  reason: {
+                    _tag: "DuplicateId",
+                    plugins: [{ _tag: "Builtin", id: "pico/daemon" }],
+                  },
+                },
+              },
+            ],
+          },
+        });
       }),
     60_000,
   );

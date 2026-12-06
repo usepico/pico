@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, expect, it } from "vitest";
@@ -20,12 +20,21 @@ const declaration = (parts: Partial<Declaration> = {}): Declaration => ({
   ...parts,
 });
 
-const tree = (files: Record<string, string>) => {
+const scratchDir = (files: Record<string, string>): string => {
   const root = mkdtempSync(join(tmpdir(), "check-test-tiers-"));
   roots.push(root);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
+  }
+  return root;
+};
+
+const tree = (files: Record<string, string>, links: Record<string, string> = {}) => {
+  const root = scratchDir(files);
+  for (const [path, target] of Object.entries(links)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    symlinkSync(target, join(root, path));
   }
   return (parts: Partial<Declaration> = {}) =>
     checkTestTiers(root, Object.keys(files), declaration(parts));
@@ -322,6 +331,73 @@ it("follows an import to a test file that a package exports or a reached module 
   ]);
 });
 
+it("follows an extensionless file that an exports target or a relative import names", () => {
+  const check = tree({
+    "packages/core/package.json": manifest("@pico/core", { "./runner": "./src/runner" }),
+    "packages/core/src/runner": `export const run = () => Bun.spawnSync(["true"]);\n`,
+    "packages/host/src/entry.test.ts": `import { run } from "@pico/core/runner";\n`,
+    "packages/core/src/local.test.ts": `import { run } from "./runner";\n`,
+  });
+  const reached = "packages/core/src/runner";
+  expect(check()).toEqual([
+    unregistered("packages/host/src/entry.test.ts", `uses Bun.spawnSync in ${reached}`, reached),
+    unregistered("packages/core/src/local.test.ts", `uses Bun.spawnSync in ${reached}`, reached),
+  ]);
+});
+
+it("reports an exports target or a relative import that a symlink resolves outside the repository", () => {
+  const outside = realpathSync(
+    scratchDir({
+      "index.ts": `export { run } from "./spawner.ts";\n`,
+      "spawner.ts": `export const run = () => Bun.spawnSync(["true"]);\n`,
+    }),
+  );
+  const check = tree(
+    {
+      "packages/core/package.json": manifest("@pico/core", { "./link": "./src/link.ts" }),
+      "packages/host/src/entry.test.ts": `import { run } from "@pico/core/link";\n`,
+      "packages/core/src/local.test.ts": `import { run } from "./link.ts";\n`,
+    },
+    { "packages/core/src/link.ts": join(outside, "index.ts") },
+  );
+  expect(check()).toEqual([
+    unfollowed(
+      "packages/host/src/entry.test.ts",
+      "@pico/core/link",
+      `its exports target packages/core/src/link.ts resolves to ${outside}/index.ts, outside the repository`,
+    ),
+    unfollowed(
+      "packages/core/src/local.test.ts",
+      "./link.ts",
+      `it resolves to ${outside}/index.ts, outside the repository`,
+    ),
+  ]);
+});
+
+it("reports a relative import that resolves to no file, and an import or exports target with an unknown file extension", () => {
+  const check = tree({
+    "packages/core/package.json": manifest("@pico/core", { "./native": "./src/addon.node" }),
+    "packages/core/src/addon.node": "binary\n",
+    "packages/host/src/native.test.ts": `import addon from "@pico/core/native";\n`,
+    "packages/host/src/gone.test.ts": `import { gone } from "./gone.ts";\n`,
+    "packages/host/src/page.test.ts": `import page from "./page.html";\n`,
+    "packages/host/src/page.html": "<p></p>\n",
+  });
+  expect(check()).toEqual([
+    unfollowed(
+      "packages/host/src/native.test.ts",
+      "@pico/core/native",
+      'unknown file extension ".node" for packages/core/src/addon.node',
+    ),
+    unfollowed("packages/host/src/gone.test.ts", "./gone.ts", "it resolves to no file"),
+    unfollowed(
+      "packages/host/src/page.test.ts",
+      "./page.html",
+      'unknown file extension ".html" for packages/host/src/page.html',
+    ),
+  ]);
+});
+
 it("counts a live import or re-export of a package that the main block also imports", () => {
   const check = tree({
     "scripts/load.test.ts": `import { load } from "./load.ts";\n`,
@@ -343,7 +419,7 @@ it("counts a live import or re-export of a package that the main block also impo
   ]);
 });
 
-it("reads only code, not the JSON or other files a test or a reached module imports", () => {
+it("reads only code, not the JSON or CSS a test or a reached module imports", () => {
   const check = tree({
     "packages/a/src/config.test.ts": `import { value } from "./config.ts";\nimport fixture from "../test/fixture.json";\n`,
     "packages/a/test/fixture.json": `{"value":1}\n`,

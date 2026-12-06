@@ -12,7 +12,7 @@ export default [
   {
     id: "tier rules: a third-party package is followed",
     file: "scripts/check-test-tiers.ts",
-    find: '  if (!specifier.startsWith(".")) return undefined;\n',
+    find: '  if (!specifier.startsWith(".")) return { paths: [] };\n',
     replace: "",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
@@ -70,20 +70,11 @@ export default [
     },
   },
   {
-    id: "tier rules: a test file that a package exports is not followed",
+    id: "tier rules: a test file that an import or exports target names is not followed",
     file: "scripts/check-test-tiers.ts",
-    find: "files.filter((file) => codeFile.test(file))",
-    replace: "files.filter((file) => codeFile.test(file) && !testFile.test(file))",
-    catcher: {
-      test: "scripts/check-test-tiers.test.ts",
-      title: "follows an import to a test file that a package exports or a reached module imports",
-    },
-  },
-  {
-    id: "tier rules: a test file that a reached module imports is not followed",
-    file: "scripts/check-test-tiers.ts",
-    find: "inRepo(path) && codeFile.test(path) ? path : undefined",
-    replace: "inRepo(path) && codeFile.test(path) && !testFile.test(path) ? path : undefined",
+    find: 'if (codeFile.test(path) || extname(path) === "") return { paths: [path] };',
+    replace:
+      'if (codeFile.test(path) || extname(path) === "") return { paths: testFile.test(path) ? [] : [path] };',
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
       title: "follows an import to a test file that a package exports or a reached module imports",
@@ -100,13 +91,63 @@ export default [
     },
   },
   {
-    id: "tier rules: a data file that a package exports reads as code",
+    id: "tier rules: a JSON or CSS file is reported",
     file: "scripts/check-test-tiers.ts",
-    find: "files.filter((file) => codeFile.test(file))",
-    replace: "files",
+    find: "  if (dataFile.test(path)) return { paths: [] };\n",
+    replace: "",
     catcher: {
       test: "scripts/check-test-tiers.test.ts",
-      title: "reads only code, not the JSON",
+      title: "reads only code, not the JSON or CSS",
+    },
+  },
+  {
+    id: "tier rules: an extensionless file is not followed",
+    file: "scripts/check-test-tiers.ts",
+    find: ' || extname(path) === ""',
+    replace: "",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "follows an extensionless file that an exports target or a relative import names",
+    },
+  },
+  {
+    id: "tier rules: a target is placed by the path that names it, not the file a symlink reaches",
+    file: "scripts/check-test-tiers.ts",
+    find: "const real = realpathSync(resolved);",
+    replace: "const real = resolved;",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "reports an exports target or a relative import that a symlink resolves outside",
+    },
+  },
+  {
+    id: "tier rules: a target that resolves outside the repository is followed",
+    file: "scripts/check-test-tiers.ts",
+    find: "  if (!inRepo(path)) return { why: `${named} resolves to ${real}, outside the repository` };\n",
+    replace: "",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "reports an exports target or a relative import that a symlink resolves outside",
+    },
+  },
+  {
+    id: "tier rules: a relative import that resolves to no file is skipped",
+    file: "scripts/check-test-tiers.ts",
+    find: '{ why: "it resolves to no file" }',
+    replace: "{ paths: [] }",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "reports a relative import that resolves to no file",
+    },
+  },
+  {
+    id: "tier rules: a file with an unknown extension is skipped",
+    file: "scripts/check-test-tiers.ts",
+    find: '  return { why: `unknown file extension "${extname(path)}" for ${path}` };',
+    replace: "  return { paths: [] };",
+    catcher: {
+      test: "scripts/check-test-tiers.test.ts",
+      title: "and an import or exports target with an unknown file extension",
     },
   },
 ];

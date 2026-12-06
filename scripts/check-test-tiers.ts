@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, extname, join, relative } from "node:path";
 import { workspacePackages } from "./check-deps.ts";
 import { picoName } from "./package-exports.ts";
 import { browserUse, spawnUse } from "./process-starts.ts";
@@ -25,6 +25,7 @@ import {
 
 const helperDir = /(?:^|\/)test\//u;
 const codeFile = /\.[cm]?[jt]sx?$/u;
+const dataFile = /\.(?:json|css)$/u;
 type Reader = (path: string, reading: Reading) => Source;
 type Packages = ReturnType<typeof workspacePackages>;
 type Followed = { readonly paths: readonly string[] } | { readonly why: string };
@@ -40,12 +41,19 @@ const resolveSpecifier = (specifier: string, dir: string): string | undefined =>
 
 const inRepo = (path: string): boolean => !path.startsWith("..");
 
-const localPath = (root: string, from: string, specifier: string): string | undefined => {
-  if (!specifier.startsWith(".")) return undefined;
+const fileAt = (root: string, resolved: string, named: string): Followed => {
+  const real = realpathSync(resolved);
+  const path = relative(root, real);
+  if (!inRepo(path)) return { why: `${named} resolves to ${real}, outside the repository` };
+  if (codeFile.test(path) || extname(path) === "") return { paths: [path] };
+  if (dataFile.test(path)) return { paths: [] };
+  return { why: `unknown file extension "${extname(path)}" for ${path}` };
+};
+
+const localFile = (root: string, from: string, specifier: string): Followed => {
+  if (!specifier.startsWith(".")) return { paths: [] };
   const resolved = resolveSpecifier(specifier, join(root, dirname(from)));
-  if (resolved === undefined) return undefined;
-  const path = relative(root, resolved);
-  return inRepo(path) && codeFile.test(path) ? path : undefined;
+  return resolved === undefined ? { why: "it resolves to no file" } : fileAt(root, resolved, "it");
 };
 
 const packageEntry = (
@@ -69,14 +77,19 @@ const packageEntry = (
     return { why: `its exports target ${outside} is outside the repository` };
   const missing = files.find((file) => !existsSync(join(root, file)));
   if (missing !== undefined) return { why: `its exports target ${missing} does not exist` };
-  return { paths: files.filter((file) => codeFile.test(file)) };
+  const paths: string[] = [];
+  for (const file of files) {
+    const entry = fileAt(root, join(root, file), `its exports target ${file}`);
+    if ("why" in entry) return entry;
+    paths.push(...entry.paths);
+  }
+  return { paths };
 };
 
 const followed = (root: string, packages: Packages, from: string, specifier: string): Followed => {
   const name = picoName(specifier);
   if (name !== undefined) return packageEntry(root, packages, from, specifier, name);
-  const path = localPath(root, from, specifier);
-  return { paths: path === undefined ? [] : [path] };
+  return localFile(root, from, specifier);
 };
 
 // A test's own file plus every helper under a test/ dir it reaches through relative imports.
@@ -87,8 +100,9 @@ const closure = (root: string, test: string, read: Reader): ReadonlyMap<string, 
     const source = read(path, "test");
     seen.set(path, source);
     for (const specifier of source.imports) {
-      const helper = localPath(root, path, specifier);
-      if (helper !== undefined && helperDir.test(helper)) visit(helper);
+      const target = localFile(root, path, specifier);
+      const helpers = "paths" in target ? target.paths : [];
+      for (const helper of helpers) if (helperDir.test(helper)) visit(helper);
     }
   };
   visit(test);

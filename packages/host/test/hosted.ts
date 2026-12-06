@@ -28,6 +28,7 @@ export const hosted = (
       report: Context.get(context, Host.BootReport),
       client: Context.get(context, Host.Client),
       listed: probed.listed,
+      got: probed.got,
       offered: Effect.promise(() => offeredAt(data).promise),
       call: <A, E>(effect: Effect.Effect<A, E, HandlerServices>) =>
         Effect.provide(effect, probed.services),

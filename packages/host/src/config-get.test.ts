@@ -1,7 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as References from "effect/References";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Plugin, PluginId } from "@pico/plugin-api";
 import { Config, Plugins } from "@pico/host/api";
@@ -68,6 +70,22 @@ describe("config_get", () => {
           "test/stalled": "none",
           "test/hoard": "none",
         });
+      }),
+  );
+
+  it.effect(
+    "gives an afterStartup work that calls it at once the settings of a plugin core turned on",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { probe } });
+        // One op per turn runs the work the core forks before the host has built its report.
+        const host = yield* Effect.provideService(hosted(home), References.MaxOpsBeforeYield, 1);
+        const later = yield* host.call(get("test/fine"));
+        expect("settings" in later && later.settings).toStrictEqual({
+          limit: 10,
+          greeting: "Hello",
+        });
+        expect(Exit.isSuccess(host.got) && host.got.value).toStrictEqual(later);
       }),
   );
 });

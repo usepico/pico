@@ -5,6 +5,7 @@ import type { ActionFailed, HandlerServices } from "@pico/plugin-api";
 export interface Probed {
   readonly services: Context.Context<HandlerServices>;
   readonly listed: Exit.Exit<unknown, ActionFailed>;
+  readonly got: Exit.Exit<unknown, ActionFailed>;
 }
 
 const waiting = <A>() => {

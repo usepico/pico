@@ -1,5 +1,7 @@
 const get = "packages/host/src/config-get.test.ts";
 const onlyOn = "answers the settings a plugin started with only while core has it on";
+const atStartup =
+  "gives an afterStartup work that calls it at once the settings of a plugin core turned on";
 
 export default [
   {
@@ -22,5 +24,13 @@ export default [
     find: "plugins: knownPlugins(hosted, found),",
     replace: "plugins: knownPlugins(hosted, []),",
     catcher: { test: get, title: onlyOn },
+  },
+  {
+    id: "config_get answers without waiting for the host to build its report",
+    file: "packages/host/src/config-plugin.ts",
+    find: "return Effect.flatMap(Deferred.await(booted), ({ settings }) =>",
+    replace:
+      'return Effect.flatMap(Effect.flatMap(Deferred.poll(booted), (polled) => polled._tag === "None" ? Effect.succeed({ settings: new Map() }) : polled.value), ({ settings }) =>',
+    catcher: { test: get, title: atStartup },
   },
 ];

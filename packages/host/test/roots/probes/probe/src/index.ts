@@ -7,6 +7,7 @@ import {
   Lifecycle,
   Plugin,
   PluginData,
+  PluginId,
 } from "@pico/plugin-api";
 import { Config, Plugins } from "../../../../../src/api/index.ts";
 import { offeredAt, probedAt } from "../../../../probes.ts";
@@ -27,9 +28,15 @@ export default Plugin.define(Probe, {
       });
       yield* Lifecycle.afterStartup(
         Effect.gen(function* () {
-          const listed = yield* Effect.exit(Actions.call(Plugins.actions.list, {}));
+          const [listed, got] = yield* Effect.all(
+            [
+              Effect.exit(Actions.call(Plugins.actions.list, {})),
+              Effect.exit(Actions.call(Config.actions.get, { plugin: PluginId.make("test/fine") })),
+            ],
+            { concurrency: "unbounded" },
+          );
           const services = yield* Effect.context<HandlerServices>();
-          probedAt(dir).resolve({ listed, services });
+          probedAt(dir).resolve({ listed, got, services });
         }),
       );
       return {

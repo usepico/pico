@@ -43,7 +43,7 @@ const reaches = (step: Step, asker: Asker) =>
 export const restartHold: Effect.Effect<RestartHold> = Effect.gen(function* () {
   const settled = yield* Latch.make(true);
   const changed = yield* Latch.make(false);
-  const owed = new Set<Asker>();
+  const owed = new Map<Asker, "Asked" | "Answered">();
   let hold: Hold = { _tag: "Off" };
   const set = (next: Hold) =>
     Effect.andThen(
@@ -69,17 +69,26 @@ export const restartHold: Effect.Effect<RestartHold> = Effect.gen(function* () {
         ? Effect.tap(request, () => taken)
         : Effect.uninterruptibleMask((restore) =>
             Effect.andThen(
-              owe(() => owed.add(asker)),
+              owe(() => owed.set(asker, "Asked")),
               restore(request),
             ).pipe(
               Effect.onExit((exit) =>
-                Exit.isSuccess(exit) ? taken : owe(() => owed.delete(asker)),
+                Exit.isSuccess(exit)
+                  ? Effect.andThen(
+                      owe(() => owed.set(asker, "Answered")),
+                      taken,
+                    )
+                  : owe(() => owed.delete(asker)),
               ),
             ),
           ),
     step: (step) =>
       Effect.gen(function* () {
-        yield* owe(() => owed.forEach((asker) => reaches(step, asker) && owed.delete(asker)));
+        yield* owe(() =>
+          owed.forEach(
+            (state, asker) => state === "Answered" && reaches(step, asker) && owed.delete(asker),
+          ),
+        );
         while (hold._tag !== "Off") {
           const left =
             hold._tag === "Closing"

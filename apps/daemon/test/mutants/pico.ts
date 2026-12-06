@@ -18,6 +18,8 @@ const hookCall =
   "also none that another plugin's action.call hook ordered before pico/daemon's calls";
 const hookEntry = "keeps holding the old daemon while it shuts down";
 const clientCall = "lets a client's call through while it holds the runs";
+const bystander =
+  "another plugin's work calls an action in its session before the supervisor answers";
 
 export default [
   {
@@ -113,6 +115,13 @@ export default [
     find: "          if (left <= 0) return;\n",
     replace: "          if (left <= 0) yield* Effect.never;\n",
     catcher: { test: hold, title: frozen },
+  },
+  {
+    id: "a step in the session that asked frees it before the supervisor answers",
+    file: "apps/daemon/src/restart-hold.ts",
+    find: '            (state, asker) => state === "Answered" && reaches(step, asker) && owed.delete(asker),\n',
+    replace: "            (state, asker) => reaches(step, asker) && owed.delete(asker),\n",
+    catcher: { test: hold, title: bystander },
   },
   {
     id: "shutdown stops a run whose restart call has not returned",

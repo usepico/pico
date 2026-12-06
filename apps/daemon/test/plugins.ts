@@ -405,6 +405,50 @@ export default Plugin.define(Stopper, {
 });
 `;
 
+// Its background work calls an action in the session that asked for a restart, once a client
+// pokes it, as another plugin's work in that session may while the supervisor has not answered.
+const bystander = `
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Actions, Decision, Hooks, Lifecycle, Plugin } from "@pico/plugin-api";
+
+const Bystander = Plugin.api("test/bystander", {
+  actions: {
+    poke: Action.command({
+      description: "Have the background work call touch in the session that asked for a restart, and wait for it.",
+      expose: "never",
+      output: Schema.Null,
+    }),
+    touch: Action.command({ description: "Do nothing.", expose: "never", output: Schema.Null }),
+  },
+});
+
+export default Plugin.define(Bystander, {
+  setup: () =>
+    Effect.gen(function* () {
+      const asked = yield* Deferred.make();
+      const go = yield* Deferred.make();
+      const done = yield* Deferred.make();
+      yield* Hooks.actionCall.on({ _tag: "Eq", target: "/action", is: "daemon_restart" }, (call, input) =>
+        Effect.as(Deferred.succeed(asked, call.session), Decision.continue(input)),
+      );
+      yield* Lifecycle.afterStartup(
+        Effect.gen(function* () {
+          yield* Deferred.await(go);
+          const session = yield* Deferred.await(asked);
+          yield* Actions.call(Bystander.actions.touch, {}, { session });
+          yield* Deferred.succeed(done, undefined);
+        }),
+      );
+      return {
+        poke: { run: () => Effect.andThen(Deferred.succeed(go, undefined), Effect.as(Deferred.await(done), null)) },
+        touch: { run: () => Effect.succeed(null) },
+      };
+    }),
+});
+`;
+
 const copyOf = (name: string): Readonly<Record<string, string>> => ({
   [`node_modules/${name}/package.json`]: JSON.stringify({
     name,
@@ -429,6 +473,7 @@ const plugins = {
   recorder: { "src/index.ts": recorder },
   early: { "src/index.ts": early },
   stopper: { "src/index.ts": stopper },
+  bystander: { "src/index.ts": bystander },
 };
 
 export type PluginName = keyof typeof plugins;

@@ -136,4 +136,39 @@ describe("the hold after a restart the supervisor took", () => {
       }),
     60_000,
   );
+
+  it.live(
+    "keeps waiting for the run that asked for the restart when another plugin's work calls an action in its session before the supervisor answers",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith(["script", "bystander"]);
+        yield* Effect.promise(() => Bun.write(`${home}/user/pico.toml`, picoOn));
+        const { daemon, client } = yield* daemonOn(home);
+        const daemonFile = `${home}/state/daemon.json`;
+        yield* fakeSupervisor(home, () =>
+          Effect.runPromise(
+            Effect.gen(function* () {
+              expect(yield* client.Call({ action: "bystander_poke", input: {} })).toStrictEqual({
+                _tag: "Success",
+                output: null,
+              });
+              daemon.kill("SIGTERM");
+              yield* until(
+                Effect.map(exists(daemonFile), (there) => !there),
+                "the stopping daemon to remove daemon.json",
+              );
+              return Response.json({ launch: 2 }, { status: 202 });
+            }),
+          ),
+        );
+        const session = yield* scriptStarted(client, [[{ action: "pico_restart", input: {} }]]);
+        expect(yield* daemon.exited).toBe(0);
+        expect(daemon.stderr()).not.toContain("waiting for the run that asked for the restart");
+        expect(actionResults(home, session).slice(2)).toStrictEqual([
+          "model-result",
+          { _tag: "Direct", call: "s0c0", outcome: { _tag: "Success", output: { launch: 2 } } },
+        ]);
+      }),
+    60_000,
+  );
 });

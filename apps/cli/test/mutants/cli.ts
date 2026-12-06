@@ -162,9 +162,9 @@ export default [
   {
     id: "a missing daemon.json does not say the daemon is not running",
     file: "apps/cli/src/daemon-connection.ts",
-    find: "        ? unreachable(error)\n",
+    find: "Effect.mapError(unreachable)",
     replace:
-      "        ? new Unavailable({ message: `cannot read the daemon.json of ${dir}: ${error.message}` })\n",
+      "Effect.mapError((error) => new Unavailable({ message: `cannot read the daemon.json of ${dir}: ${error.message}` }))",
     catcher: { test: absent, title: notRunning },
   },
   {
@@ -326,8 +326,8 @@ export default [
   {
     id: "--session never reaches the subscription's payload",
     file: "apps/cli/src/subscribe-command.ts",
-    find: ", ...sessionOf(session) };",
-    replace: " };",
+    find: "      ...sessionOf(session),\n    });",
+    replace: "    });",
     catcher: { test: smoke, title: run },
   },
   {

@@ -45,7 +45,10 @@ export const exitCodes = [
     1,
     "the daemon answered no: a call or stream failed, or plugins hit a Conflict; stderr has <code>: <message>; or a daemon command was refused: pico.toml does not parse, the daemon did not come up, or launchctl refused",
   ],
-  [2, "usage error, such as an unknown command or flag, or input that is not JSON; nothing sent"],
+  [
+    2,
+    "usage error, such as an unknown command or flag, input that is not JSON, or a request too large to send; nothing sent",
+  ],
   [
     69,
     "no daemon or supervisor answered: not running, token or protocol refused, the connection dropped, or no answer in time; or launchd did not answer, or no login item on this platform",

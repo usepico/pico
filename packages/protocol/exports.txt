@@ -4,10 +4,12 @@
 . NotRunning class
 . PicoRpcs class
 . ProtocolMismatch class
+. Subscribe const
 . connect const
 . daemonFileIn const
 . daemonUrl const
 . handlers const
+. maxRequestBytes const
 . protocolVersion const
 . readDaemonFile const
 . resolveHome const

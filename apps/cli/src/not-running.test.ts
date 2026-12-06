@@ -16,6 +16,26 @@ const notRunning = (stderr: string) => ({
   stderr: `pico-agent: ${stderr}\n`,
 });
 
+const fields = {
+  pid: 4242,
+  port: 50123,
+  token: "Ol9sdx3RmZ0bXAG9-l9sdx3RmZ0bXAG9_l9sdx3RmZ0",
+  protocolVersion: 2,
+};
+
+const damagedFiles: ReadonlyArray<readonly [string, string]> = [
+  ["", "it is empty"],
+  ["{notes", "it is not JSON"],
+  [JSON.stringify({ ...fields, port: undefined }), "port: missing key"],
+  [JSON.stringify({ ...fields, port: 0 }), "port: expected a value between 1 and 65535"],
+  [JSON.stringify({ ...fields, port: 70_000 }), "port: expected a value between 1 and 65535"],
+  [JSON.stringify({ ...fields, pid: -1 }), "pid: expected a value greater than 0"],
+  [
+    JSON.stringify({ ...fields, token: "x" }),
+    "token: expected the 43 base64url characters of a token",
+  ],
+];
+
 describe("pico-agent without a daemon that answers as it should", () => {
   it.live(
     "exits 69 and says why when there is no daemon.json, when the daemon refuses the token, when nothing listens on daemon.json's port, and when another home's daemon holds it; daemon info says the same",
@@ -62,6 +82,33 @@ describe("pico-agent without a daemon that answers as it should", () => {
           ),
         );
         expect(yield* listed).toStrictEqual(refusedBy(held));
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 69 with one line that names daemon.json and what is wrong with it when the file is damaged, instead of failing later to connect",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const file = `${home.home}/state/daemon.json`;
+        const damaged = (problem: string) =>
+          notRunning(`cannot reach the daemon: ${file} is damaged (${problem})`);
+        for (const [text, problem] of damagedFiles) {
+          yield* Effect.promise(() => Bun.write(file, text));
+          for (const command of [
+            ["call", "plugins_list"],
+            ["daemon", "info"],
+          ])
+            expect({
+              text,
+              ...(yield* ran(home.root, [...command, "--home", home.home])),
+            }).toStrictEqual({ text, ...damaged(problem) });
+        }
+        yield* Effect.promise(() => Bun.$`rm ${file} && mkdir ${file}`.quiet());
+        expect(yield* ran(home.root, ["call", "plugins_list", "--home", home.home])).toStrictEqual(
+          damaged("reading it failed with EISDIR"),
+        );
       }),
     60_000,
   );

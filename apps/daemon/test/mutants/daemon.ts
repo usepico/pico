@@ -10,6 +10,7 @@ const setupFirst = "opens no listener until every plugin's setup has returned";
 const sigterm = "stops reading requests and closes every connection";
 const dying = "exits 1 and prints the cause when a plugin dies while the host closes";
 const frozen = "drops a frozen client within the idle timeout";
+const limited = "answers a request of up to 16 MiB, 16,777,216 bytes";
 const configExit = "is 78 when the user's files must change";
 const otherExit = "is 1 for every other failure";
 
@@ -17,7 +18,7 @@ export default [
   {
     id: "main.ts starts no daemon",
     file: "apps/daemon/src/main.ts",
-    find: "runDaemon({ idleSeconds: 120 });",
+    find: "runDaemon({ idleSeconds: 120, maxRequestBytes });",
     replace: "void runDaemon;",
     catcher: { test: daemon, title: boots },
   },
@@ -225,15 +226,15 @@ export default [
   {
     id: "the idle timeout is Bun's default of 120 seconds",
     file: "apps/daemon/src/listener.ts",
-    find: "websocket: { idleTimeout: options.idleSeconds, sendPings: true },",
-    replace: "websocket: { sendPings: true },",
+    find: "        idleTimeout: options.idleSeconds,\n",
+    replace: "",
     catcher: { test: liveness, title: frozen },
   },
   {
     id: "the daemon never pings a quiet client",
     file: "apps/daemon/src/listener.ts",
-    find: "websocket: { idleTimeout: options.idleSeconds, sendPings: true },",
-    replace: "websocket: { idleTimeout: options.idleSeconds, sendPings: false },",
+    find: "        sendPings: true,\n",
+    replace: "        sendPings: false,\n",
     catcher: { test: liveness, title: frozen },
   },
   {
@@ -305,5 +306,26 @@ export default [
     find: "    if (written.token !== token) return;\n",
     replace: "",
     catcher: { test: daemon, title: watched },
+  },
+  {
+    id: "the daemon takes messages up to Bun's default size",
+    file: "apps/daemon/src/listener.ts",
+    find: "        maxPayloadLength: options.maxRequestBytes,\n",
+    replace: "",
+    catcher: { test: daemon, title: limited },
+  },
+  {
+    id: "the daemon takes a request limit other than the protocol's",
+    file: "apps/daemon/src/main.ts",
+    find: "runDaemon({ idleSeconds: 120, maxRequestBytes });",
+    replace: "runDaemon({ idleSeconds: 120, maxRequestBytes: maxRequestBytes + 1 });",
+    catcher: { test: daemon, title: limited },
+  },
+  {
+    id: "the daemon listens with the protocol's limit, whatever it is started with",
+    file: "apps/daemon/src/daemon.ts",
+    find: "listen({ client, token, idleSeconds, maxRequestBytes })",
+    replace: "listen({ client, token, idleSeconds, maxRequestBytes: 16 * 1024 * 1024 })",
+    catcher: { test: daemon, title: limited },
   },
 ];

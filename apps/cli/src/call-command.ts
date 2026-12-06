@@ -7,6 +7,7 @@ import { Call } from "@pico/protocol";
 import { daemonClient, lostConnection } from "./daemon-connection.ts";
 import { Refused, UsageError } from "./exit-code.ts";
 import { parsedJson, prettyJson } from "./json-text.ts";
+import { fitted, limitText } from "./request-size.ts";
 import { stdinText } from "./stdin.ts";
 import { print } from "./stdout.ts";
 
@@ -20,7 +21,7 @@ const actionArgument = Argument.String("action").pipe(
 export const inputArgument = Argument.String("input-json").pipe(
   Argument.optional,
   Argument.withDescription(
-    "The action's input as one JSON value, or - to read it from stdin; {} when left out; up to about 16 MiB",
+    `The action's input as one JSON value, or - to read it from stdin; {} when left out; the request with it must fit in ${limitText}`,
   ),
 );
 
@@ -61,7 +62,10 @@ export const parsedInput = Effect.fnUntraced(function* (input: Option.Option<str
 export const sessionOf = (session: Option.Option<SessionId>) =>
   Option.match(session, { onNone: () => ({}), onSome: (id) => ({ session: id }) });
 
+const fittedCall = fitted(Call.payloadSchema);
+
 export const answered = Effect.fnUntraced(function* (payload: CallPayload) {
+  yield* fittedCall(payload);
   const client = yield* daemonClient;
   const outcome = yield* client
     .Call(payload)

@@ -8,6 +8,8 @@ const warnings = "logs one warning per Off plugin";
 const cleanup = "keeps loading when the cleanup of a failed setup dies";
 const late = "warns naming the plugin when a setup it gave up on at the deadline fails later";
 const pauses = "wherever the scheduler pauses the load";
+const shutdown = "waits at shutdown, before it closes pico.db, for the cleanup of a failed setup";
+const interrupted = "keeps pico.db open until a setup that ignores interruption ends";
 
 export default [
   {
@@ -193,8 +195,9 @@ export default [
   {
     id: "a setup inherits the uninterruptible step that forks it",
     file: load,
-    find: "withOwnServices(setupServices))),\n",
-    replace: 'withOwnServices(setupServices)), { uninterruptible: "inherit" }),\n',
+    find: "FiberSet.run(lingering, effect, { startImmediately: false })",
+    replace:
+      'Effect.tap(Effect.forkDetach(effect, { uninterruptible: "inherit" }), (fiber) => Effect.sync(() => FiberSet.addUnsafe(lingering, fiber)))',
     catcher: { test: statuses, title: pauses },
   },
   {
@@ -239,5 +242,26 @@ export default [
     find: "): Context.Context<PluginStatuses> => Context.make(PluginStatuses, statuses);",
     replace: "): Context.Context<PluginStatuses> => Context.make(PluginStatuses, new Map());",
     catcher: { test: statuses, title: failed },
+  },
+  {
+    id: "shutdown leaves the cleanup of a plugin that ends Off running",
+    file: load,
+    find: "Effect.asVoid(FiberSet.run(lingering, effect))",
+    replace: "Effect.asVoid(Effect.forkDetach(effect, { startImmediately: true }))",
+    catcher: { test: statuses, title: shutdown },
+  },
+  {
+    id: "shutdown interrupts the cleanup of a plugin that ends Off",
+    file: load,
+    find: "    yield* Effect.addFinalizer(() => FiberSet.awaitEmpty(lingering));\n",
+    replace: "",
+    catcher: { test: statuses, title: shutdown },
+  },
+  {
+    id: "shutdown leaves a setup it gave up on running",
+    file: load,
+    find: "FiberSet.run(lingering, effect, { startImmediately: false })",
+    replace: "Effect.forkDetach(effect)",
+    catcher: { test: statuses, title: interrupted },
   },
 ];

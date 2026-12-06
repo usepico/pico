@@ -5,6 +5,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import type { ActionName, HandlerServices, PluginId, SetupServices } from "@pico/plugin-api";
@@ -35,9 +36,6 @@ const closed = (scope: Scope.Closeable, exit: Exit.Exit<unknown, unknown>) =>
 const warn = (plugin: PluginId, message: string, cause: Cause.Cause<unknown>) =>
   Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));
 
-const detached = <A, E>(effect: Effect.Effect<A, E>) =>
-  Effect.asVoid(Effect.forkDetach(effect, { startImmediately: true }));
-
 const messageOf = (cause: Cause.Cause<unknown>) =>
   Cause.prettyErrors(cause)
     .map((error) => error.message)
@@ -60,6 +58,12 @@ export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
         Effect.annotateLogs({ plugin }),
         Effect.andThen(Effect.sync(() => statuses.set(plugin, { _tag: "Off", reason }))),
       );
+    const lingering = yield* FiberSet.make();
+    yield* Effect.addFinalizer(() => FiberSet.awaitEmpty(lingering));
+    const detached = (effect: Effect.Effect<void>) =>
+      Effect.asVoid(FiberSet.run(lingering, effect));
+    const forkLingering = <A, E>(effect: Effect.Effect<A, E>) =>
+      FiberSet.run(lingering, effect, { startImmediately: false });
     const stop = (
       plugin: PluginId,
       scope: Scope.Closeable,
@@ -106,7 +110,7 @@ export const load = (data: string, enabled: ReadonlyArray<Enabled>) =>
         ownData.value,
       );
       const { fiber, ended } = yield* Effect.acquireUseRelease(
-        Effect.forkDetach(plugin.setup.pipe(Scope.provide(own), withOwnServices(setupServices))),
+        forkLingering(plugin.setup.pipe(Scope.provide(own), withOwnServices(setupServices))),
         (fiber) =>
           Effect.map(Effect.timeoutOption(Fiber.await(fiber), setupTimeout), (ended) => ({
             fiber,

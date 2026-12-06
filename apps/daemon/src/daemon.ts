@@ -26,7 +26,12 @@ const platform = Layer.mergeAll(
   SecureRandom.layerWebCrypto,
 );
 
-const daemon = (idleSeconds: number) =>
+interface Options {
+  readonly idleSeconds: number;
+  readonly maxRequestBytes: number;
+}
+
+const daemon = ({ idleSeconds, maxRequestBytes }: Options) =>
   Effect.gen(function* () {
     const home = yield* homeDir;
     yield* holdHomeLock(home);
@@ -36,15 +41,15 @@ const daemon = (idleSeconds: number) =>
     const token = yield* makeToken;
     yield* Effect.addFinalizer(() => removeDaemonFile(home, token));
     const client = Context.get(host, Host.Client);
-    const port = yield* listen({ client, token, idleSeconds });
+    const port = yield* listen({ client, token, idleSeconds, maxRequestBytes });
     yield* writeDaemonFile(home, { pid: process.pid, port, token, protocolVersion });
     yield* Console.log(`pico-daemon ready ${daemonUrl(port)}`);
     return yield* Effect.never;
   }).pipe(Effect.scoped);
 
-export const runDaemon = (options: { readonly idleSeconds: number }) =>
+export const runDaemon = (options: Options) =>
   BunRuntime.runMain(
-    daemon(options.idleSeconds).pipe(
+    daemon(options).pipe(
       Effect.onError(reported),
       Effect.provide(platform),
       Effect.provideService(Logger.LogToStderr, true),

@@ -7,16 +7,19 @@ import * as RpcServer from "effect/rpc/RpcServer";
 import * as Stream from "effect/Stream";
 import { type Call, PicoRpcs } from "@pico/protocol";
 
+const doubleToken = "a-token-of-the-double-a-token-of-the-double";
+
 type Outcome = typeof Call.successSchema.Type;
 
 // A daemon in the test's own process. It speaks the given protocol version, answers every Call with
-// the given answer, and counts the connections it accepts. drop closes the connections it holds and
-// every later one, and returns once the first has closed.
+// the given answer, takes messages up to the given bytes, and counts the connections it accepts.
+// drop closes the connections it holds and every later one, and returns once the first has closed.
 export const daemonDouble = (
   home: string,
   options: {
     readonly version?: number;
     readonly answer?: Effect.Effect<Outcome>;
+    readonly maxRequestBytes?: number;
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -30,6 +33,9 @@ export const daemonDouble = (
       hostname: "127.0.0.1",
       port: 0,
       disablePreemptiveShutdown: true,
+      ...(options.maxRequestBytes === undefined
+        ? {}
+        : { websocket: { maxPayloadLength: options.maxRequestBytes } }),
     });
     const served = yield* Layer.build(
       Layer.merge(
@@ -58,7 +64,7 @@ export const daemonDouble = (
     yield* Effect.promise(() =>
       Bun.write(
         `${home}/state/daemon.json`,
-        `{"pid":4242,"port":${port},"token":"a-token-of-the-double","protocolVersion":${version}}`,
+        `{"pid":4242,"port":${port},"token":"${doubleToken}","protocolVersion":${version}}`,
       ),
     );
     return {
@@ -89,7 +95,7 @@ export const garbledDouble = (home: string) =>
     yield* Effect.promise(() =>
       Bun.write(
         `${home}/state/daemon.json`,
-        `{"pid":4242,"port":${server.port},"token":"a-token-of-the-double","protocolVersion":2}`,
+        `{"pid":4242,"port":${server.port},"token":"${doubleToken}","protocolVersion":2}`,
       ),
     );
   });

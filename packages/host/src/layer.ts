@@ -68,7 +68,7 @@ export const layer = (options: {
       const shared = {
         file: yield* configFile(fs, path, home.picoToml),
         boot: toml,
-        plugins: knownPlugins(hosted, found, planned),
+        plugins: knownPlugins(hosted, found),
       };
       const client = Layer.effectContext(
         Effect.map(Effect.context<Core.Client>(), Context.pick(Core.Client)),
@@ -79,7 +79,7 @@ export const layer = (options: {
             database: home.database,
             data: home.data,
             plugins: [
-              { definition: configPlugin(shared), settings: {} },
+              { definition: configPlugin(shared, booted), settings: {} },
               { definition: pluginsPlugin(shared, booted), settings: {} },
               ...started.map(({ definition, settings }) => ({ definition, settings })),
             ],

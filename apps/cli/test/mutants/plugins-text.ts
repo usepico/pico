@@ -126,10 +126,17 @@ export default [
     catcher: { test: plugins, title: offReason },
   },
   {
-    id: "an off-at-boot line names a plugin directory by its id alone",
+    id: "an off-at-boot line names a plugin by an id another plugin has too",
     file: rendered,
-    find: "row.id === undefined ? row.dir : `${row.id} (${row.dir})`",
-    replace: "row.id ?? row.dir",
+    find: "row.id !== undefined && rows.filter(({ id }) => id === row.id).length > 1",
+    replace: "false",
+    catcher: { test: restart, title: upOff },
+  },
+  {
+    id: "an off-at-boot line names where a plugin is from when its id is its own",
+    file: rendered,
+    find: "rows.filter(({ id }) => id === row.id).length > 1",
+    replace: "rows.filter(({ id }) => id === row.id).length > 0",
     catcher: { test: restart, title: upOff },
   },
 ];

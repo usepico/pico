@@ -45,6 +45,7 @@ export const definitions = {
   namesake,
   notes,
   probe,
+  strict,
   twin,
   usurper,
 };

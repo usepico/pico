@@ -77,6 +77,30 @@ describe("Host.layer", () => {
   );
 
   it.effect(
+    "turns off a directory plugin that loads and has the id of a broken builtin, which stays Broken",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({ user: { switch: `${roots.usurpers}/switch` } });
+        const report = yield* booted(home);
+        expect(report.plugins.filter((row) => row.id === "test/switch")).toStrictEqual([
+          {
+            id: "test/switch",
+            status: off({
+              _tag: "Broken",
+              message:
+                "its settings declare a field named enabled, which pico.toml keeps for turning a plugin off",
+            }),
+          },
+          {
+            dir: inUser(home, "switch"),
+            id: "test/switch",
+            status: off({ _tag: "DuplicateId", plugins: [builtin("test/switch")] }),
+          },
+        ]);
+      }),
+  );
+
+  it.effect(
     "boots with a directory plugin that has the id or the name of a plugin the host defines turned off, whatever its table says, and the host's plugin on",
     () =>
       Effect.gen(function* () {
@@ -148,18 +172,39 @@ describe("Host.layer", () => {
       }),
   );
 
-  it.effect("turns off with Requires a plugin that requires a plugin a clash turned off", () =>
-    Effect.gen(function* () {
-      const home = yield* homeWith({
-        user: { notes: `${roots.acme}/notes`, digest: `${roots.acme}/digest` },
-      });
-      const report = yield* booted(home, [definitions.namesake]);
-      expect(statusOf(report, "acme/notes")).toMatchObject({ reason: { _tag: "SharedName" } });
-      expect(statusOf(report, "acme/digest")).toStrictEqual(
-        off({ _tag: "Requires", plugins: ["acme/notes"] }),
-      );
-      expect(setUp(report)).toStrictEqual(["pico/notes set up"]);
-    }),
+  it.effect(
+    "turns off with Requires a plugin that requires a directory plugin a shared name turned off, and keeps on one that requires an id a directory plugin duplicates, since that id names the builtin",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith({
+          user: {
+            notes: `${roots.acme}/notes`,
+            digest: `${roots.acme}/digest`,
+            strict: `${roots.usurpers}/strict`,
+            needy: `${roots.builtin}/needy`,
+          },
+          toml: '[plugins."test/strict"]\nlimit = 1\n',
+        });
+        const report = yield* booted(home, [definitions.namesake, definitions.strict]);
+        expect(statusOf(report, "acme/notes")).toMatchObject({ reason: { _tag: "SharedName" } });
+        expect(statusOf(report, "acme/digest")).toStrictEqual(
+          off({ _tag: "Requires", plugins: ["acme/notes"] }),
+        );
+        expect(report.plugins.filter((row) => row.id === "test/strict")).toStrictEqual([
+          { id: "test/strict", status: on },
+          {
+            dir: inUser(home, "strict"),
+            id: "test/strict",
+            status: off({ _tag: "DuplicateId", plugins: [builtin("test/strict")] }),
+          },
+        ]);
+        expect(statusOf(report, "test/needy")).toStrictEqual(on);
+        expect(setUp(report)).toStrictEqual([
+          "pico/notes set up",
+          "test/strict set up",
+          "test/needy set up",
+        ]);
+      }),
   );
 
   it.effect(

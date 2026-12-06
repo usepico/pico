@@ -120,9 +120,9 @@ describe("pico-agent daemon restart", () => {
           stdout: [
             `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
             "off at boot:",
-            `  acme/config (${dir("config")}): skipped: the host's plugin pico/config is also named config`,
+            "  acme/config: skipped: the host's plugin pico/config is also named config",
             `  pico/daemon (${dir("daemon")}): skipped: the builtin pico/daemon has the same id`,
-            `  test/failing (${dir("failing")}): setup failed: the notes database is locked`,
+            "  test/failing: setup failed: the notes database is locked",
             "",
           ].join("\n"),
           stderr: "",
@@ -158,7 +158,7 @@ describe("pico-agent daemon restart", () => {
         expect(restarted.stdout).toMatch(/^the daemon is up: pid \d+, ws:/u);
         expect(restarted.stdout).toContain("\noff at boot:\n");
         expect(restarted.stdout).toContain(
-          `  test/hang-setup-5 (${home.home}/user/plugins/hang-setup-5): its setup took longer than 1500 ms\n`,
+          "  test/hang-setup-5: its setup took longer than 1500 ms\n",
         );
         expect(yield* statusOf(home, env)).toContain("\nlaunches: 2, recent failures: 0\n");
       }),

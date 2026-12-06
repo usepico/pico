@@ -101,14 +101,16 @@ export const pluginsText = (list: PluginsView): string => {
   ].join("\n");
 };
 
-const labelOf = (row: PluginReport): string =>
-  row._tag !== "Directory" ? row.id : row.id === undefined ? row.dir : `${row.id} (${row.dir})`;
+const labelOf = (rows: ReadonlyArray<PluginReport>, row: PluginReport): string =>
+  row.id !== undefined && rows.filter(({ id }) => id === row.id).length > 1
+    ? `${row.id} (${sourceText(row)})`
+    : (row.id ?? sourceText(row));
 
 export const offPluginsLines = (list: PluginsView): ReadonlyArray<string> => {
   const off = list.plugins.flatMap((row) =>
     row.status._tag === "On" || row.status.reason._tag === "Disabled"
       ? []
-      : [`  ${labelOf(row)}: ${reasonText(row.status.reason)}`],
+      : [`  ${labelOf(list.plugins, row)}: ${reasonText(row.status.reason)}`],
   );
   return off.length === 0 ? [] : ["off at boot:", ...off];
 };

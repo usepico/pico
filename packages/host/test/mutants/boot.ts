@@ -4,7 +4,8 @@ const conflict = "packages/host/src/plugin-conflict.test.ts";
 const defaults = "boots a home without pico.toml or state";
 const builtinId = "boots with a directory plugin that has a builtin's id turned off";
 const builtinName = "boots with a directory plugin that would start with the name of a builtin";
-const requires = "turns off with Requires a plugin that requires a plugin a clash turned off";
+const brokenBuiltin = "turns off a directory plugin that loads and has the id of a broken builtin";
+const requires = "turns off with Requires a plugin that requires a directory plugin a shared name";
 const misnamed = "turns off a plugin whose directory is not named for its id";
 const plan = "packages/host/src/plan.test.ts";
 const userDefault = "applies the default of a plugin in <home>/user/plugins";
@@ -47,6 +48,13 @@ export default [
     find: "nameClashes([...atHost, ...startedAt(settled)])",
     replace: "nameClashes([...atHost, ...located(found)])",
     catcher: { test: conflict, title: builtinName },
+  },
+  {
+    id: "a broken builtin leaves its id to a directory plugin",
+    file: "packages/host/src/layer.ts",
+    find: 'located(found.filter(({ _tag }) => _tag !== "Misnamed"))',
+    replace: 'located(found.filter(({ _tag }) => _tag === "Loaded"))',
+    catcher: { test: conflict, title: brokenBuiltin },
   },
   {
     id: "a directory not named for its id counts for duplicate ids",

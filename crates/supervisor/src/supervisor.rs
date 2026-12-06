@@ -580,6 +580,14 @@ mod tests {
         }
     }
 
+    fn booting(at: Instant) -> Event {
+        Event::Notice {
+            launch: 1,
+            notice: Notice::Booting("setting up acme/beta".into()),
+            at,
+        }
+    }
+
     fn after(supervisor: &mut Supervisor) -> (Value, Value) {
         let status = supervisor.status();
         supervisor.stop_for_shutdown();
@@ -614,5 +622,38 @@ mod tests {
             deadline + Duration::from_secs(1),
         );
         assert_eq!(after(&mut supervisor), (json!("up"), Value::Null));
+    }
+
+    #[test]
+    fn a_boot_step_read_at_the_deadline_does_not_extend_it_even_when_the_round_handles_it_before_the_check()
+     {
+        let (mut supervisor, _inbox, started) = starting("late-step");
+        let deadline = started + READY_TIMEOUT;
+        supervisor.round(vec![booting(deadline)], deadline);
+        assert_eq!(
+            after(&mut supervisor),
+            (
+                json!("backoff"),
+                json!("start timed out after 5000 ms without a ready line; killed it")
+            )
+        );
+    }
+
+    #[test]
+    fn a_boot_step_read_before_the_deadline_extends_it_from_its_read_time() {
+        let (mut supervisor, _inbox, started) = starting("timely-step");
+        let read_at = started + READY_TIMEOUT - Duration::from_millis(1);
+        supervisor.round(vec![booting(read_at)], read_at + Duration::from_secs(1));
+        assert_eq!(supervisor.status()["state"], json!("starting"));
+        supervisor.round(vec![], read_at + READY_TIMEOUT);
+        assert_eq!(
+            after(&mut supervisor),
+            (
+                json!("backoff"),
+                json!(
+                    "start timed out after 5000 ms at boot step \"setting up acme/beta\"; killed it"
+                )
+            )
+        );
     }
 }

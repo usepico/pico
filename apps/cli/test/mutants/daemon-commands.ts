@@ -358,6 +358,27 @@ export default [
     catcher: { test: restarts, title: replaced },
   },
   {
+    id: "restart forgets which supervisor took it",
+    file: "apps/cli/src/supervisor-client.ts",
+    find: "    return { supervisorPid: pid, body };\n",
+    replace: "    return { supervisorPid: -1, body };\n",
+    catcher: { test: restarts, title: notStarted },
+  },
+  {
+    id: "restart waits as if another supervisor had taken it",
+    file: "apps/cli/src/restart-command.ts",
+    find: "launchUp(dir, restarting.success)",
+    replace: "launchUp(dir, { ...restarting.success, supervisorPid: -1 })",
+    catcher: { test: restarts, title: notStarted },
+  },
+  {
+    id: "start waits for the launch after the one it found",
+    file: "apps/cli/src/start-command.ts",
+    find: "launchUp(dir, supervisor)",
+    replace: "launchUp(dir, { ...supervisor, launch: supervisor.launch + 1 })",
+    catcher: { test: loginItem, title: startStop },
+  },
+  {
     id: "Ctrl-C does not end the wait for the new daemon",
     file: "apps/cli/src/daemon-up.ts",
     find: "      yield* Effect.sleep(poll);\n    }\n  });",

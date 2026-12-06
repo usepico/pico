@@ -182,12 +182,12 @@ fn supervise(options: Options) -> std::io::Result<ExitCode> {
 }
 
 impl Supervisor {
-    fn round(&mut self, events: Vec<Event>, now: Instant) {
+    fn round(&mut self, events: Vec<Event>, read_by: Instant) {
         for event in events {
             self.dispatch(event);
         }
         if !shutdown::requested() {
-            self.tick(now);
+            self.tick(read_by);
         }
     }
 
@@ -214,7 +214,8 @@ impl Supervisor {
         }
     }
 
-    fn tick(&mut self, now: Instant) {
+    fn tick(&mut self, read_by: Instant) {
+        let now = Instant::now();
         let timing = self.options.timing.clone();
         match &mut self.phase {
             Phase::Backoff { until } if now >= *until => self.launch_now(),
@@ -227,7 +228,7 @@ impl Supervisor {
                 if let Some(status) = daemon.exited() {
                     let stderr = daemon.stderr_tail();
                     self.exited(status, None, stderr);
-                } else if now >= ready_deadline(*started, step.as_ref(), timing.ready_timeout) {
+                } else if read_by >= ready_deadline(*started, step.as_ref(), timing.ready_timeout) {
                     self.last_exit = Some(exit_reason(daemon.kill_and_reap()));
                     let stderr = daemon.stderr_tail();
                     let waited = timing.ready_timeout.as_millis();
@@ -536,6 +537,10 @@ mod tests {
     const READY_TIMEOUT: Duration = Duration::from_secs(5);
 
     fn starting(name: &str) -> (Supervisor, Inbox<Event>, Instant) {
+        starting_with(name, &["/bin/sleep", "30"])
+    }
+
+    fn starting_with(name: &str, argv: &[&str]) -> (Supervisor, Inbox<Event>, Instant) {
         let root = std::env::temp_dir().join(format!(
             "pico-supervisor-unit-{name}-{}",
             std::process::id()
@@ -554,7 +559,7 @@ mod tests {
                     ready_timeout: READY_TIMEOUT,
                     ..Timing::default()
                 },
-                daemon_argv: vec!["/bin/sleep".into(), "30".into()],
+                daemon_argv: argv.iter().map(|arg| (*arg).into()).collect(),
             },
             events: inbox.outbox(),
             phase: Phase::Stopped,
@@ -655,5 +660,35 @@ mod tests {
                 )
             )
         );
+    }
+
+    #[test]
+    fn a_restart_gives_the_daemon_the_whole_stop_grace_from_its_sigterm_even_after_a_round_that_took_longer()
+     {
+        let (mut supervisor, inbox, _) = starting_with(
+            "stop-grace",
+            &[
+                "/bin/sh",
+                "-c",
+                "trap 'sleep 0.5; exit 0' TERM; echo 'pico-daemon ready ws://127.0.0.1:1/rpc'; while :; do sleep 0.05; done",
+            ],
+        );
+        let (read_by, events) = inbox.next(Duration::from_secs(10));
+        supervisor.round(events, read_by);
+        assert_eq!(supervisor.status()["state"], json!("up"));
+        let long_ago = Instant::now()
+            .checked_sub(supervisor.options.timing.stop_grace + Duration::from_secs(1))
+            .unwrap();
+        supervisor.round(
+            vec![Event::Control {
+                command: Command::Restart,
+                responder: Responder::closed_client(),
+            }],
+            long_ago,
+        );
+        supervisor.round(vec![], Instant::now());
+        let stopped = supervisor.stop_for_shutdown();
+        let _ = std::fs::remove_dir_all(supervisor.options.home.root());
+        assert_eq!(stopped, "exited with code 0");
     }
 }

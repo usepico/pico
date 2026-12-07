@@ -342,7 +342,7 @@ export const hang: Answer = () =>
   });
 
 export const deadUrl = Effect.sync(() => {
-  const server = Bun.serve({ port: 0, fetch: () => new Response("") });
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
   const url = `http://127.0.0.1:${server.port}`;
   void server.stop(true);
   return url;
@@ -370,6 +370,7 @@ export const fakeModel = Effect.acquireRelease(
       onClose = resolve;
     });
     const server = Bun.serve({
+      hostname: "127.0.0.1",
       port: 0,
       async fetch(request) {
         const body: unknown = await request

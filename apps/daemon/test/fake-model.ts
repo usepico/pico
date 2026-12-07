@@ -149,6 +149,7 @@ export const fakeModel = Effect.acquireRelease(
     let answers: ReadonlyArray<Answer> = [];
     let from = 0;
     const server = Bun.serve({
+      hostname: "127.0.0.1",
       port: 0,
       async fetch(request) {
         const path = new URL(request.url).pathname;

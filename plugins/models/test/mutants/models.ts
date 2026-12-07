@@ -3,6 +3,9 @@ const credentials = "plugins/models/src/credentials.test.ts";
 const provider = "plugins/models/src/provider.test.ts";
 const settings = "plugins/models/src/settings.test.ts";
 const guard = "plugins/models/src/retry-guard.test.ts";
+const daemon = "apps/daemon/src/models.test.ts";
+const egress =
+  "contacts nothing but the model endpoint, and writes nothing under the home directory's .omp, through a run, models_complete on both APIs and a refused request; a plugin's own fetch shows the proxy that would see anything else";
 
 const smallSet = "asks the model of role small when it is set, and main's model when it is not";
 const smallUnset = "asks main's model for an unset small role, and answers which model it used";
@@ -236,5 +239,19 @@ export default [
       test: guard,
       title: "stops its request when it is interrupted, and answers nothing",
     },
+  },
+  {
+    id: "models: pi-ai's own files land under ~/.omp",
+    file: "plugins/models/src/pi-files.ts",
+    find: "  refreshDirsFromEnv();\n",
+    replace: "",
+    catcher: { test: daemon, title: egress },
+  },
+  {
+    id: "models: child processes inherit pico's PI_CONFIG_DIR",
+    file: "plugins/models/src/pi-files.ts",
+    find: "  if (before === undefined) delete Bun.env.PI_CONFIG_DIR;\n",
+    replace: "  if (before === undefined) void 0;\n",
+    catcher: { test: daemon, title: egress },
   },
 ];

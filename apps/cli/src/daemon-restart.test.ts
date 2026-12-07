@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import { type PluginName, writePlugins } from "../test/plugins.ts";
 import { daemonFileOf, daemonOn, homeWith, shortStepsDaemon, until } from "../test/processes.ts";
 import { daemonPid, fakeLaunchd, runIn, statusOf, supervisorOn } from "../test/supervisor.ts";
+import { modelsOffAtBoot } from "../test/models-off.ts";
 
 const writeToml = (home: { readonly home: string }, text: string) =>
   Effect.promise(() => Bun.write(`${home.home}/user/pico.toml`, text));
@@ -131,6 +132,7 @@ describe("pico-agent daemon restart", () => {
           stdout: [
             `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`,
             "off at boot:",
+            ...modelsOffAtBoot,
             "  acme/config: skipped: the host's plugin pico/config is also named config",
             `  pico/daemon (${dir("daemon")}): skipped: the builtin pico/daemon has the same id`,
             "  test/failing: setup failed: the notes database is locked",
@@ -231,7 +233,14 @@ describe("pico-agent daemon restart", () => {
         expect(yield* Effect.timeoutOption(restart.exited, "10 seconds")).toStrictEqual(
           Option.some(0),
         );
-        expect(restart.stdout()).toBe(`the daemon is up: pid ${daemon.pid}, ${url}\n`);
+        expect(restart.stdout()).toBe(
+          [
+            `the daemon is up: pid ${daemon.pid}, ${url}`,
+            "off at boot:",
+            ...modelsOffAtBoot,
+            "",
+          ].join("\n"),
+        );
       }),
     60_000,
   );
@@ -300,8 +309,8 @@ describe("pico-agent daemon restart", () => {
         const second = yield* daemon.agent("restart");
         expect([yield* first.exited, yield* second.exited]).toStrictEqual([0, 0]);
         const file = yield* daemonFileOf(home.home);
-        const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\n`;
-        expect(second.stdout()).toBe(up);
+        const up = `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc`;
+        expect(second.stdout()).toBe([up, "off at boot:", ...modelsOffAtBoot, ""].join("\n"));
         expect(first.stdout()).toMatch(/^the daemon is up: pid \d+, ws:/u);
       }),
     60_000,

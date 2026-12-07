@@ -9,7 +9,11 @@
     "@effect/platform-bun": "catalog:",
     "@pico/host": "workspace:*",
     "@pico/plugin-api": "workspace:*",
+    "@pico/plugin-models": "workspace:*",
     "@pico/protocol": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@oh-my-pi/pi-ai": "catalog:"
   }
 }

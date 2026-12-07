@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import type { Plugins } from "@pico/host/api";
 import { daemonDouble } from "../test/daemon-double.ts";
 import { daemonOn, homeWith, parsedJson, ran } from "../test/processes.ts";
+import { modelsOffStatus } from "../test/models-off.ts";
 
 type Listed = typeof Plugins.actions.list.output.Encoded;
 type OffReason = Extract<Listed["plugins"][number]["status"], { readonly _tag: "Off" }>["reason"];
@@ -27,6 +28,7 @@ describe("pico-agent plugins", () => {
             "pico/daemon   on   builtin",
             "pico/pico     off  builtin",
             "  off by default",
+            ...modelsOffStatus,
             `test/smoke    on   ${home.home}/user/plugins/smoke`,
             "warning: pico.toml has a table for acme/notes, and no plugin has that id",
             "restart pending: no",
@@ -55,6 +57,11 @@ describe("pico-agent plugins", () => {
               _tag: "Builtin",
               id: "pico/pico",
               status: { _tag: "Off", reason: { _tag: "Disabled", by: "Default" } },
+            },
+            {
+              _tag: "Builtin",
+              id: "pico/models",
+              status: { _tag: "Off", reason: { _tag: "BadSettings" } },
             },
             { _tag: "Directory", id: "test/smoke", status: { _tag: "On" } },
           ],
@@ -118,6 +125,7 @@ describe("pico-agent plugins", () => {
             "pico/daemon   on   builtin",
             "pico/pico     off  builtin",
             "  off by default",
+            ...modelsOffStatus,
             `(no id)       off  ${dir("broken")}`,
             "  broken: its src/index.ts failed to import: Cannot find package 'a-package-no-home-has' imported from <file>",
             `acme/config   off  ${dir("config")}`,

@@ -46,6 +46,7 @@ describe("pico-daemon's exit code for a failed boot", () => {
               { _tag: "Host", id: "pico/plugins", status: { _tag: "On" } },
               { _tag: "Builtin", id: "pico/daemon", status: { _tag: "On" } },
               { _tag: "Builtin", id: "pico/pico" },
+              { _tag: "Builtin", id: "pico/models" },
               {
                 _tag: "Directory",
                 dir: `${home}/user/plugins/config`,

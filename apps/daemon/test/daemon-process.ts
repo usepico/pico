@@ -14,6 +14,7 @@ export const platform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer, Fetch
 
 const entries = {
   main: `${import.meta.dirname}/../src/main.ts`,
+  fakeModels: `${import.meta.dirname}/fake-models.ts`,
   shortIdle: `${import.meta.dirname}/short-idle.ts`,
   smallRequests: `${import.meta.dirname}/small-requests.ts`,
   subscriber: `${import.meta.dirname}/subscriber.ts`,

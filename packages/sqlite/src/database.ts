@@ -36,9 +36,13 @@ const open = (migrations: Migrations) =>
     const dir = yield* PluginData.dir;
     const name = dir.slice(dir.lastIndexOf("/") + 1);
     const file = `${dir}/${name}.db`;
-    yield* claim(file);
     const client = yield* Layer.build(SqliteClient.layer({ filename: file, disableWAL: true }));
     const sql = Context.get(client, SqlClient.SqlClient);
+    // SQLite reports the file it opened with every symlink resolved.
+    const [opened] = yield* sql<{
+      readonly file: string;
+    }>`SELECT file FROM pragma_database_list WHERE name = 'main'`;
+    yield* claim(opened?.file ?? file);
     for (const pragma of pragmas) yield* sql.unsafe(pragma);
     yield* migrate(migrations).pipe(Effect.provideService(SqlClient.SqlClient, sql));
     return sql;

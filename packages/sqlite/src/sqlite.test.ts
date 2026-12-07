@@ -53,23 +53,31 @@ describe("Sqlite.open", () => {
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
-  it.effect("refuses a second open of the same file while the first is open", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = `${yield* fs.makeTempDirectoryScoped()}/notes`;
-      yield* fs.makeDirectory(dir);
-      const both = Effect.gen(function* () {
-        const first = yield* Sqlite.open(notes);
-        const second = yield* Effect.exit(Sqlite.open(notes));
-        const rows = yield* first<{ readonly text: string }>`SELECT text FROM notes`;
-        return { second, rows };
-      }).pipe(Effect.scoped, Effect.provideService(PluginData, PluginData.of({ dir })));
-      const { second, rows } = yield* both;
-      expect(Exit.isFailure(second) && Cause.pretty(second.cause)).toContain(
-        `${dir}/notes.db is already open in this process`,
-      );
-      expect(rows).toEqual([{ text: "first" }]);
-      expect((yield* opened(dir)).rows).toEqual([{ text: "first" }]);
-    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  it.effect(
+    "refuses a second open of the same file while the first is open, also through a symlink",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const temp = yield* fs.makeTempDirectoryScoped();
+        const dir = `${temp}/real/notes`;
+        yield* fs.makeDirectory(dir, { recursive: true });
+        yield* fs.symlink(`${temp}/real`, `${temp}/alias`);
+        const openIn = (at: string) =>
+          Sqlite.open(notes).pipe(Effect.provideService(PluginData, PluginData.of({ dir: at })));
+        const all = Effect.gen(function* () {
+          const first = yield* openIn(dir);
+          const same = yield* Effect.exit(openIn(dir));
+          const alias = yield* Effect.exit(openIn(`${temp}/alias/notes`));
+          const rows = yield* first<{ readonly text: string }>`SELECT text FROM notes`;
+          return { refused: [same, alias], rows };
+        }).pipe(Effect.scoped);
+        const { refused, rows } = yield* all;
+        for (const exit of refused)
+          expect(Exit.isFailure(exit) && Cause.pretty(exit.cause)).toContain(
+            `${yield* fs.realPath(dir)}/notes.db is already open in this process`,
+          );
+        expect(rows).toEqual([{ text: "first" }]);
+        expect((yield* opened(dir)).rows).toEqual([{ text: "first" }]);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 });

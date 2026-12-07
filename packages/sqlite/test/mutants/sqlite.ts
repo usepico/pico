@@ -58,7 +58,19 @@ export default [
     replace: "      Math.random() > 2\n",
     catcher: {
       test,
-      title: "refuses a second open of the same file while the first is open",
+      title:
+        "refuses a second open of the same file while the first is open, also through a symlink",
+    },
+  },
+  {
+    id: "sqlite: a symlinked path opens the same file twice",
+    file: "packages/sqlite/src/database.ts",
+    find: "    yield* claim(opened?.file ?? file);",
+    replace: "    yield* claim(file);",
+    catcher: {
+      test,
+      title:
+        "refuses a second open of the same file while the first is open, also through a symlink",
     },
   },
 ];

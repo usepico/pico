@@ -4,11 +4,12 @@ import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
 import type { Context, ModelError, ModelRef, ProviderResult } from "@pico/plugin-api";
 import { catalogModel, type CatalogModel } from "./catalog.ts";
-import type { Credentials } from "./credentials.ts";
+import type { Credentials, Refusal } from "./credentials.ts";
 import { modelErrorOf, transientError } from "./model-error.ts";
 import { replyOf } from "./reply.ts";
 import { type Fetch, retryGuard } from "./retry-guard.ts";
 import { requestOf } from "./request.ts";
+import { asBuiltTransport, transportOf } from "./transport.ts";
 
 export type ModelRequest = Pick<Context, "system" | "actions" | "messages">;
 
@@ -16,21 +17,30 @@ const rejected = (message: string): ModelError => ({ _tag: "Rejected", message }
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
-// A provider may echo the key it was sent in its error text, which pico.db would then keep.
+const refusalText: Record<Refusal, (provider: string, file: string) => string> = {
+  NoCredentials: (provider, file) =>
+    `found no credentials for ${provider} in ${file}; log in to ${provider} with omp, or set authFile in [plugins."pico/models"]`,
+  Sealed: (provider, file) =>
+    `the ${provider} login in ${file} is sealed with omp's key in the system keychain, which pico does not read; pico cannot use a sealed omp login until it has a login of its own`,
+  Expired: (provider, file) =>
+    `the ${provider} login in ${file} has expired or was refused, and pico does not renew omp's logins; log in to ${provider} again with omp`,
+};
+
+const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/gu;
+
+// A provider may echo a credential it was sent in its error text, which pico.db would then keep:
+// a stored key, a credential header pi-ai derived from it, or a token pi-ai fetched and sent in
+// the request body, such as Devin's JWT.
 const redacted = (error: ModelError, secrets: ReadonlyArray<string>): ProviderResult => ({
   _tag: "Error",
   error: {
     ...error,
-    message: secrets.reduce((text, secret) => text.replaceAll(secret, "***"), error.message),
+    message: [...secrets]
+      .sort((a, b) => b.length - a.length)
+      .reduce((text, secret) => text.replaceAll(secret, "***"), error.message)
+      .replace(jwt, "***"),
   },
 });
-
-const coworkFetch: Fetch = async (input, init) =>
-  (await import("@oh-my-pi/pi-ai/providers/cowork-fetch")).coworkFetch(input, init);
-
-// The transport pi-ai picks when it is given no fetch (pi-ai utils/transport-fetch.ts).
-const defaultFetch = (target: CatalogModel): Fetch =>
-  target.provider === "anthropic" && target.api === "anthropic-messages" ? coworkFetch : fetch;
 
 export const modelCaller = (credentials: Credentials, given: Fetch | undefined) => {
   const send = (target: CatalogModel, ref: ModelRef, request: ModelRequest, session?: string) =>
@@ -40,13 +50,12 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
         modelId: target.id,
       });
       const reasoning = THINKING_EFFORTS.find((effort) => effort === ref.effort);
-      const transport = given ?? defaultFetch(target);
       const { sent, guard } = yield* Effect.promise((interrupt) => {
-        const guard = retryGuard(transport, interrupt);
+        const guard = retryGuard(transportOf(target, given), interrupt);
         return streamSimple(target, requestOf(request, target), {
           apiKey: key.apiKey,
           signal: guard.signal,
-          fetch: guard.fetch,
+          fetch: asBuiltTransport(target, guard.fetch),
           onSseEvent: guard.onSseEvent,
           loopGuard: { enabled: false },
           acceptEmptyResponse: true,
@@ -68,24 +77,18 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
         return replyOf(sent.message);
       const refusal = key.refusal();
       const error: ModelError =
-        refusal === "NoCredentials"
-          ? rejected(
-              `found no credentials for ${target.provider} in ${credentials.file}; log in to ${target.provider} with omp, or set authFile in [plugins."pico/models"]`,
-            )
-          : refusal === "Expired"
-            ? rejected(
-                `the ${target.provider} login in ${credentials.file} has expired or was refused, and pico does not renew omp's logins; log in to ${target.provider} again with omp`,
+        refusal !== undefined
+          ? rejected(refusalText[refusal](target.provider, credentials.file))
+          : guard.stopped() && first !== undefined
+            ? transientError(
+                first.message,
+                first.after ?? extractProviderRetryHint(target.provider, first.message),
+                first.status,
               )
-            : guard.stopped() && first !== undefined
-              ? transientError(
-                  first.message,
-                  first.after ?? extractProviderRetryHint(target.provider, first.message),
-                  first.status,
-                )
-              : "error" in sent
-                ? rejected(sent.error)
-                : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
-      return redacted(error, key.sent());
+            : "error" in sent
+              ? rejected(sent.error)
+              : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
+      return redacted(error, [...key.sent(), ...guard.secrets()]);
     }).pipe(
       Effect.scoped,
       Effect.catch((message) =>

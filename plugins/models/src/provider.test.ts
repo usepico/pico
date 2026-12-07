@@ -11,6 +11,7 @@ import {
 import {
   anthropicEvents,
   type Block,
+  devin,
   fakeModel,
   refusesEncryptedReasoning,
   reply,
@@ -62,6 +63,39 @@ const actions = [
 ] as const;
 
 const textOf = (body: unknown) => JSON.stringify(body);
+
+// Records the first line of each connection, such as CONNECT api.anthropic.com:443, and refuses it.
+const recordingProxy = Effect.acquireRelease(
+  Effect.sync(() => {
+    const lines: Array<string> = [];
+    const server = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: {
+        data(socket, data) {
+          lines.push(new TextDecoder().decode(data).split("\r\n")[0] ?? "");
+          socket.end("HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n");
+        },
+      },
+    });
+    return { server, lines };
+  }),
+  ({ server }) => Effect.sync(() => server.stop(true)),
+).pipe(Effect.map(({ server, lines }) => ({ port: server.port, lines })));
+
+const withEnv = (name: string, value: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const before = Bun.env[name];
+      Bun.env[name] = value;
+      return before;
+    }),
+    (before) =>
+      Effect.sync(() => {
+        if (before === undefined) delete Bun.env[name];
+        else Bun.env[name] = before;
+      }),
+  );
 
 const reply1 = (result: ProviderResult) => {
   if (result._tag !== "Reply") throw new Error(`expected a reply, got ${JSON.stringify(result)}`);
@@ -321,5 +355,118 @@ describe("the pico/models provider", () => {
           expect(textOf(result)).not.toContain("raw-http-request");
         }
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps the login token pi-ai sends out of a failure that echoes it", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      const access = "gho_loginToken0123456789";
+      const file = yield* authFile(yield* tempDir, {
+        "github-copilot": {
+          type: "oauth",
+          access,
+          refresh: access,
+          expires: 4_102_444_800_000,
+        },
+      });
+      const models = yield* startModels(
+        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
+        { fakeUrl: fake.url },
+      );
+      fake.answer([
+        (request) =>
+          new Response(
+            JSON.stringify({
+              error: {
+                type: "invalid_request_error",
+                message: `refused ${request.headers.get("authorization")}`,
+              },
+            }),
+            { status: 400, headers: { "content-type": "application/json" } },
+          ),
+      ]);
+      const result = yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+      expect(result._tag === "Error" && result.error.message).toContain("refused ***");
+      expect(textOf(result)).not.toContain(access);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a token pi-ai fetched and sent in the request body out of a failure", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJwaWNvLXRlc3QifQ.c2lnbmF0dXJlLTAxMjM0NTY3";
+      const file = yield* authFile(yield* tempDir, {
+        "github-copilot": copilotKey,
+        devin: "devin-key-0123456789",
+      });
+      const models = yield* startModels(
+        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
+        { fakeUrl: fake.url },
+      );
+      fake.answer([
+        devin(
+          jwt,
+          () =>
+            new Response(JSON.stringify({ code: "invalid_argument", message: `bad jwt ${jwt}` }), {
+              status: 400,
+              headers: { "content-type": "application/json" },
+            }),
+        ),
+      ]);
+      const result = yield* models.call(
+        contextOf({ provider: "devin", model: "swe-1-6" }, [userText(1, "Hi.")]),
+      );
+      expect(fake.seen.map(({ path }) => path.split("/").at(-1))).toEqual([
+        "GetUserJwt",
+        "GetChatMessage",
+      ]);
+      expect(result._tag === "Error" && result.error.message).toContain("bad jwt ***");
+      expect(textOf(result)).not.toContain("eyJ");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("writes no request recording when PI_REQ_DEBUG asks pi-ai for one", () =>
+    Effect.gen(function* () {
+      const recordings = () => [...new Bun.Glob("rr-session-*").scanSync({ cwd: process.cwd() })];
+      const before = recordings();
+      yield* Effect.addFinalizer(() =>
+        Effect.promise(async () => {
+          for (const path of recordings())
+            if (!before.includes(path)) await Bun.file(`${process.cwd()}/${path}`).delete();
+        }),
+      );
+      yield* withEnv("PI_REQ_DEBUG", "1");
+      const { fake, models } = yield* started;
+      fake.answer([reply([{ type: "text", text: "Hello." }])]);
+      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toMatchObject({
+        _tag: "Reply",
+      });
+      expect(recordings()).toEqual(before);
+    }).pipe(Effect.scoped),
+  );
+
+  // A host no resolver knows: a request that skipped the proxy fails before it leaves the machine.
+  it.effect("sends a direct Anthropic request through the standard proxy, as pi-ai does", () =>
+    Effect.gen(function* () {
+      const proxy = yield* recordingProxy;
+      for (const name of ["HTTPS_PROXY", "https_proxy"])
+        yield* withEnv(name, `http://127.0.0.1:${proxy.port}`);
+      for (const name of ["NO_PROXY", "no_proxy", "PI_PROXY", "PI_PROXY_ANTHROPIC"])
+        yield* withEnv(name, "");
+      yield* withEnv("ANTHROPIC_BASE_URL", "https://egress-check.invalid");
+      const file = yield* authFile(yield* tempDir, {
+        "github-copilot": copilotKey,
+        anthropic: "stored-key-1",
+      });
+      const models = yield* startModels({
+        authFile: file,
+        roles: { main: "github-copilot/claude-opus-5.5#high" },
+      });
+      const result = yield* models.call(
+        contextOf({ provider: "anthropic", model: "claude-fable-5" }, [userText(1, "Hi.")]),
+      );
+      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+      expect(proxy.lines).toEqual(["CONNECT egress-check.invalid:443 HTTP/1.1"]);
+    }).pipe(Effect.scoped),
   );
 });

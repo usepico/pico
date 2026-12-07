@@ -8,7 +8,7 @@ import * as Semaphore from "effect/Semaphore";
 import type { ApiKeyResolution, ApiKeyResolver, ResolvedApiKey } from "@oh-my-pi/pi-ai/auth-retry";
 import { AuthStorage, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai/auth-storage";
 
-export type Refusal = "NoCredentials" | "Expired";
+export type Refusal = "NoCredentials" | "Sealed" | "Expired";
 
 export interface Key {
   readonly apiKey: ApiKeyResolver;
@@ -28,6 +28,7 @@ interface Snapshot {
   readonly digest: string;
   readonly storage: AuthStorage;
   readonly refreshes: Map<string, number>;
+  readonly sealed: (provider: string) => boolean;
   users: number;
   latest: boolean;
 }
@@ -84,7 +85,7 @@ const memoryCopy = (fs: FileSystem.FileSystem, { db, wal }: Bytes, dir: string) 
     });
     bytes[18] = 1;
     bytes[19] = 1;
-    return Database.deserialize(bytes);
+    return yield* Effect.try({ try: () => Database.deserialize(bytes), catch: reason });
   }).pipe(
     Effect.ensuring(
       Effect.ignore(
@@ -100,37 +101,51 @@ const noUsageFetch = Object.assign(
   { preconnect: () => {} },
 );
 
-const authStorage = (copy: Database) => {
-  const refreshes = new Map<string, number>();
-  const storage = new AuthStorage(new SqliteAuthCredentialStore(copy), {
-    copilotBillingProbe: false,
-    usageFetch: noUsageFetch,
-    // A stored key is the key itself, never the name of an environment variable to read.
-    configValueResolver: async (config) => config,
-    refreshOAuthCredential: async (provider) => {
-      refreshes.set(provider, (refreshes.get(provider) ?? 0) + 1);
-      throw new Error(`pico/models refreshes no ${provider} login`);
-    },
-  });
-  return { storage, refreshes };
+// pi-ai ranks a key from the environment above a stored key that no login wrote, also when it
+// rotates; pico takes keys from omp's agent.db alone, so its copy marks each stored key a login's.
+const markLogins = (copy: Database) =>
+  copy.run(
+    `UPDATE auth_credentials SET data = json_set(data, '$.source', 'login')
+      WHERE credential_type = 'api_key' AND json_valid(data)`,
+  );
+
+// pi-ai skips a row omp sealed with the key it keeps in the system keychain, which pico does not read.
+const sealedIn = (copy: Database) => {
+  const query = copy.query<{ found: number }, [string]>(
+    "SELECT 1 AS found FROM auth_credentials WHERE provider = ? AND salt IS NOT NULL LIMIT 1",
+  );
+  return (provider: string) => query.get(provider) !== null;
+};
+
+const opened = async (copy: Database) => {
+  try {
+    const refreshes = new Map<string, number>();
+    const storage = new AuthStorage(new SqliteAuthCredentialStore(copy), {
+      copilotBillingProbe: false,
+      usageFetch: noUsageFetch,
+      // A stored key is the key itself, never the name of an environment variable to read.
+      configValueResolver: async (config) => config,
+      refreshOAuthCredential: async (provider) => {
+        refreshes.set(provider, (refreshes.get(provider) ?? 0) + 1);
+        throw new Error(`pico/models refreshes no ${provider} login`);
+      },
+    });
+    markLogins(copy);
+    await storage.credentials.reload();
+    return { storage, refreshes, sealed: sealedIn(copy) };
+  } catch (error) {
+    copy.close();
+    throw error;
+  }
 };
 
 const stored = (resolved: ApiKeyResolution): ResolvedApiKey | undefined =>
   typeof resolved === "object" && resolved.credentialId !== undefined ? resolved : undefined;
 
-// pi-ai ranks a key from the environment above a stored key that no login wrote; pico takes keys
-// from omp's agent.db only.
-const storedApiKey = (storage: AuthStorage, provider: string): ResolvedApiKey | undefined => {
-  for (const { id, credential, disabledCause } of storage.credentials.list(provider))
-    if (credential.type === "api_key" && disabledCause === null)
-      return { apiKey: credential.key, credentialId: id };
-  return undefined;
-};
-
 // A refused renewal counts against the call whose resolve asked for it and found no other key, so
 // a call that fails for another reason keeps its own failure.
 const keyOf = (
-  { storage, refreshes }: Snapshot,
+  { storage, refreshes, sealed }: Snapshot,
   provider: string,
   options: { readonly sessionId?: string; readonly modelId: string },
 ): Key => {
@@ -140,14 +155,13 @@ const keyOf = (
   const apiKey: ApiKeyResolver = async (context) => {
     const before = refreshes.get(provider) ?? 0;
     const resolved = await Promise.resolve(resolver(context)).catch(() => undefined);
-    const key = stored(resolved) ?? storedApiKey(storage, provider);
+    const key = stored(resolved);
     if (key === undefined) {
       if ((refreshes.get(provider) ?? 0) > before) refusal = "Expired";
-      else if (context.error === undefined) refusal = "NoCredentials";
+      else if (context.error === undefined) refusal = sealed(provider) ? "Sealed" : "NoCredentials";
       throw new Error(`no stored credentials for ${provider}`);
     }
     sent.add(key.apiKey);
-    if (key.oauthAccess !== undefined) sent.add(key.oauthAccess);
     return key;
   };
   return { apiKey, refusal: () => refusal, sent: () => [...sent] };
@@ -180,10 +194,10 @@ export const credentials = (
           const bytes = yield* consistentBytes(fs, file);
           const digest = digestOf(bytes);
           if (latest?.digest !== digest) {
-            const { storage, refreshes } = authStorage(yield* memoryCopy(fs, bytes, dir));
-            yield* Effect.tryPromise({ try: () => storage.credentials.reload(), catch: reason });
+            const copy = yield* memoryCopy(fs, bytes, dir);
+            const made = yield* Effect.tryPromise({ try: () => opened(copy), catch: reason });
             const replaced = latest;
-            latest = { digest, storage, refreshes, users: 0, latest: true };
+            latest = { digest, ...made, users: 0, latest: true };
             if (replaced !== undefined) {
               replaced.latest = false;
               retire(replaced);

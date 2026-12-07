@@ -16,17 +16,31 @@ export interface RetryGuard {
   readonly onSseEvent: (event: RawSseEvent) => void;
   readonly failure: () => TransientFailure | undefined;
   readonly stopped: () => boolean;
+  readonly secrets: () => ReadonlyArray<string>;
 }
 
 // The headers pi-ai reads a wait from. A part of pi-ai that resends anyway would sleep that long
 // before the guard can refuse; the guard keeps the wait for core instead.
 const waitHeaders = ["retry-after", "retry-after-ms", "x-ratelimit-reset", "x-ratelimit-reset-ms"];
 
-const transientStatus = (status: number): boolean =>
+export const transientStatus = (status: number): boolean =>
   status === 408 || status === 409 || status === 429 || status >= 500;
 
-const hostOf = (input: string | URL | Request): string =>
-  new URL(input instanceof Request ? input.url : input).host;
+// The header names pi-ai redacts in its request dumps (utils/http-inspector.ts).
+const credentialHeader = /key|token|secret|auth|credential|cookie/iu;
+const scheme = /^(?:bearer|basic|token)\s+/iu;
+
+const secretsIn = (input: string | URL | Request, init: RequestInit | undefined) => {
+  const headers = new Headers(input instanceof Request ? input.headers : undefined);
+  new Headers(init?.headers).forEach((value, name) => headers.set(name, value));
+  const found: Array<string> = [];
+  headers.forEach((value, name) => {
+    if (credentialHeader.test(name))
+      for (const secret of [value, value.replace(scheme, "")])
+        if (secret.length >= 8) found.push(secret);
+  });
+  return found;
+};
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
@@ -38,7 +52,12 @@ const parsed = (data: string): unknown => {
   }
 };
 
-const errorText = (event: unknown): string | undefined => {
+// A refused replay of encrypted reasoning is no failure: pi-ai sends the request again without it.
+type InBand =
+  | { readonly _tag: "Failed"; readonly message: string }
+  | { readonly _tag: "Corrected" };
+
+const inBandOf = (event: unknown): InBand | undefined => {
   if (typeof event !== "object" || event === null) return undefined;
   const type = "type" in event ? event.type : undefined;
   if (type !== "error" && type !== "response.failed" && type !== "response.error") return undefined;
@@ -49,28 +68,38 @@ const errorText = (event: unknown): string | undefined => {
       : typeof response === "object" && response !== null && "error" in response
         ? response.error
         : undefined;
-  // A refused replay of encrypted reasoning is no failure: pi-ai sends the request again without it.
-  if (isOpenAIResponsesRefusedEncryptedReasoningError(error)) return undefined;
+  if (isOpenAIResponsesRefusedEncryptedReasoningError(error)) return { _tag: "Corrected" };
   const found =
     typeof error === "object" && error !== null && "message" in error ? error.message : undefined;
-  return typeof found === "string" ? found : String(type);
+  return { _tag: "Failed", message: typeof found === "string" ? found : String(type) };
 };
 
 // pi-ai sends a request again after a transient failure in several places (its provider loops, its
 // HTTP helpers, its network retries), and none takes an option to stop. Core owns retries, so once
 // a provider call has seen a transient failure, this guard refuses every later request of that
-// call. It marks a transient status with x-should-retry: false, which most of pi-ai honors while
-// it still classifies the failure itself, and it ends the call at once on a broken connection or a
-// reply it cannot read. The first failure, with its wait, is the call's failure.
+// call. A transient failure is a transient status, a broken connection, a reply it cannot read, or
+// a request pi-ai sends again to the same path after a 2xx reply: pi-ai does that only when it
+// found the reply failed, in whatever wire format. It marks a transient status with
+// x-should-retry: false, so pi-ai fails at once and still classifies the failure itself. A
+// definite refusal (any other status, or a refused replay of encrypted reasoning) lets pi-ai send a
+// corrected request: after a 401, the same request with a renewed or another key. The first
+// failure, with its wait, is the call's failure.
 export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
   const own = new AbortController();
   let host = "the model endpoint";
   let seen: TransientFailure | undefined;
   let stopped = false;
+  let inBand: string | undefined;
+  const answered = new Set<string>();
+  const secrets = new Set<string>();
   const stop = (failure?: TransientFailure) => {
     seen ??= failure;
     stopped = true;
     own.abort();
+  };
+  const refuse = (failure?: TransientFailure): never => {
+    stop(failure);
+    throw new DOMException("pico/models sends no request after a transient failure", "AbortError");
   };
 
   // Only a failed read breaks the connection: pi-ai may stop reading a reply after its last
@@ -97,14 +126,18 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
   };
 
   const fetch: Fetch = async (input, init) => {
-    if (seen !== undefined) {
-      stop();
-      throw new DOMException(
-        "pico/models sends no request after a transient failure",
-        "AbortError",
-      );
-    }
-    host = hostOf(input);
+    for (const secret of secretsIn(input, init)) secrets.add(secret);
+    if (seen !== undefined) return refuse();
+    const target = new URL(input instanceof Request ? input.url : input);
+    const request = `${init?.method ?? (input instanceof Request ? input.method : "GET")} ${target.pathname}`;
+    if (answered.has(request))
+      return refuse({
+        message:
+          inBand === undefined
+            ? `the reply from ${host} failed before it was complete`
+            : `the reply from ${host} failed: ${inBand}`,
+      });
+    host = target.host;
     const from = host;
     let response: Response;
     try {
@@ -131,7 +164,13 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
         headers,
       });
     }
-    if (!response.ok || response.body === null) return response;
+    if (!response.ok) {
+      answered.clear();
+      return response;
+    }
+    answered.add(request);
+    inBand = undefined;
+    if (response.body === null) return response;
     return new Response(watched(response.body, from), {
       status: response.status,
       statusText: response.statusText,
@@ -146,10 +185,12 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
       if (data === "[DONE]") return;
       const event = parsed(data);
       if (event === undefined) return stop({ message: `the reply from ${host} could not be read` });
-      const error = errorText(event);
-      if (error !== undefined) seen ??= { message: `the reply from ${host} failed: ${error}` };
+      const found = inBandOf(event);
+      if (found?._tag === "Corrected") answered.clear();
+      else if (found !== undefined) inBand ??= found.message;
     },
     failure: () => seen,
     stopped: () => stopped,
+    secrets: () => [...secrets],
   };
 };

@@ -1,5 +1,6 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
+import { Database } from "bun:sqlite";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -251,6 +252,84 @@ describe("pico/models' keys", () => {
           _tag: "Reply",
         });
         expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual(["stored-key-1"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "rotate among omp's keys after a 401 while the environment holds a key for the provider",
+    () =>
+      Effect.gen(function* () {
+        yield* withEnv("ANTHROPIC_API_KEY", "env-key-0000");
+        const fake = yield* fakeModel;
+        fake.answer([status(401, {}, badCredentials), reply([{ type: "text", text: "Hello." }])]);
+        const file = yield* authFile(yield* tempDir, {
+          anthropic: ["stored-key-1", "stored-key-2"],
+        });
+        const models = yield* startModels(
+          { authFile: file, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        expect(yield* models.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+          _tag: "Reply",
+        });
+        expect(new Set(fake.seen.map(({ headers }) => headers.get("x-api-key")))).toEqual(
+          new Set(["stored-key-1", "stored-key-2"]),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("fail a call whose login omp sealed before any request, naming why", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      fake.answer([reply([{ type: "text", text: "Hello." }])]);
+      const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
+      yield* Effect.sync(() => {
+        const db = new Database(file);
+        db.run(
+          "UPDATE auth_credentials SET data = 'c2VhbGVkLWJ5LW9tcA==', salt = 'c2FsdC0wMTIz' WHERE provider = 'github-copilot'",
+        );
+        db.close();
+      });
+      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
+      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+        _tag: "Error",
+        error: {
+          _tag: "Rejected",
+          message: `the github-copilot login in ${file} is sealed with omp's key in the system keychain, which pico does not read; pico cannot use a sealed omp login until it has a login of its own`,
+        },
+      });
+      expect(fake.seen).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fail a call naming the file when it holds credentials in a shape pi-ai cannot read, and read it once omp rewrites it",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const dir = yield* tempDir;
+        const file = `${dir}/agent.db`;
+        yield* Effect.sync(() => {
+          const db = new Database(file);
+          db.run("CREATE TABLE auth_credentials (id INTEGER PRIMARY KEY, nonsense TEXT)");
+          db.close();
+        });
+        const models = yield* startModels(
+          { authFile: file, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+        expect(yield* call()).toEqual({
+          _tag: "Error",
+          error: {
+            _tag: "Rejected",
+            message: `cannot read the credentials for github-copilot from ${file}: no such column: provider`,
+          },
+        });
+        yield* Effect.promise(() => Bun.file(file).delete());
+        yield* authFile(dir, { "github-copilot": copilotKey });
+        expect(yield* call()).toMatchObject({ _tag: "Reply" });
       }).pipe(Effect.scoped),
   );
 

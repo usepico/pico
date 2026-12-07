@@ -33,9 +33,11 @@ export const modelErrorOf = (
   const message = stripRawHttpRequestDiagnostics(failure.errorMessage ?? failure.stopReason);
   if (AIError.isContextOverflow(failure, contextWindow)) return { _tag: "Overflow", message };
   const status = failure.errorStatus;
+  // pi-ai counts a 409 as no transient status; pico/models does, as its retry guard does.
   const transient =
-    AIError.is(failure.errorId, AIError.Flag.Transient) &&
-    (status === undefined || AIError.isTransientStatus(status));
+    status === 409 ||
+    (AIError.is(failure.errorId, AIError.Flag.Transient) &&
+      (status === undefined || AIError.isTransientStatus(status)));
   return transient
     ? transientError(
         message,

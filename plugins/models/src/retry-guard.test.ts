@@ -7,12 +7,15 @@ import type { ModelRef } from "@pico/plugin-api";
 import {
   type Answer,
   deadUrl,
+  devin,
   droppingServer,
+  empty,
   failsMidReply,
   failsMidReplyForGood,
   fakeModel,
   hang,
   malformed,
+  ndjson,
   openAfter,
   redirectTo,
   reply,
@@ -84,6 +87,7 @@ const once = (
   ref: ModelRef,
   answers: ReadonlyArray<Answer>,
   at: "fake" | "dead" | "dropping" = "fake",
+  keys: ReadonlyArray<string> = ["key-1"],
 ) =>
   Effect.gen(function* () {
     const fake = yield* fakeModel;
@@ -94,7 +98,7 @@ const once = (
     const dir = yield* tempDir;
     const file = yield* authFile(dir, {
       "github-copilot": copilotKey,
-      [ref.provider]: ref.provider === "github-copilot" ? copilotKey : "key-1",
+      [ref.provider]: ref.provider === "github-copilot" ? copilotKey : keys,
     });
     const models = yield* startModels(
       { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
@@ -105,22 +109,24 @@ const once = (
   }).pipe(Effect.scoped);
 
 describe("one provider call sends one model request", () => {
-  it("covers every api of the models pico/models supports", () => {
-    const supported = new Set(
-      getBundledProviders().flatMap((provider) =>
-        getBundledModels(provider)
-          .filter((model) =>
-            Result.isSuccess(
-              Schema.decodeUnknownResult(Models.actions.select.input)({
-                model: `${provider}/${model.id}`,
-              }),
-            ),
-          )
-          .map((model) => model.api),
-      ),
-    );
-    expect(new Set(everyApi.map(([api]) => api))).toEqual(supported);
-  });
+  it.effect("covers every api of the models pico/models supports", () =>
+    Effect.gen(function* () {
+      const models = getBundledProviders().flatMap((provider) =>
+        getBundledModels(provider).map((model) => ({ provider, model })),
+      );
+      const decoded = yield* Effect.forEach(models, ({ provider, model }) =>
+        Effect.map(
+          Effect.result(
+            Schema.decodeUnknownEffect(Models.actions.select.input)({
+              model: `${provider}/${model.id}`,
+            }),
+          ),
+          (result) => (Result.isSuccess(result) ? [model.api] : []),
+        ),
+      );
+      expect(new Set(everyApi.map(([api]) => api))).toEqual(new Set(decoded.flat()));
+    }),
+  );
 
   it.effect.each(everyApi)("%s: a 503 is transient after one request", ([, ref]) =>
     Effect.gen(function* () {
@@ -291,6 +297,57 @@ describe("one provider call sends one model request", () => {
       }),
   );
 
+  it.effect.each(apis)("%s: an empty reply is transient after one request", ([, ref]) =>
+    Effect.gen(function* () {
+      const { result, sent } = yield* once(ref, [empty, reply([{ type: "text", text: "late" }])]);
+      expect(sent).toBe(1);
+      expect(result).toEqual({
+        _tag: "Error",
+        error: {
+          _tag: "Transient",
+          message: "the reply from api.githubcopilot.com failed before it was complete",
+        },
+      });
+    }),
+  );
+
+  it.effect.each(apis)(
+    "%s: a 409 is transient and waits as long as retry-after says, after one request",
+    ([, ref]) =>
+      Effect.gen(function* () {
+        const { result, sent } = yield* once(ref, [
+          status(409, { "retry-after": "7" }, boom),
+          reply([{ type: "text", text: "late" }]),
+        ]);
+        expect(sent).toBe(1);
+        expect(result).toMatchObject({
+          _tag: "Error",
+          error: { _tag: "Transient", after: 7000 },
+        });
+      }),
+  );
+
+  it.effect(
+    "ollama-chat: a reply that reports a usage limit inside its stream is transient after one request, though another key could take it",
+    () =>
+      Effect.gen(function* () {
+        const { result, sent } = yield* once(
+          { provider: "ollama-cloud", model: "beam" },
+          [
+            ndjson({ error: "429 usage limit reached" }),
+            ndjson(
+              { model: "beam", message: { role: "assistant", content: "late" }, done: false },
+              { model: "beam", message: { role: "assistant", content: "" }, done: true },
+            ),
+          ],
+          "fake",
+          ["key-1", "key-2"],
+        );
+        expect(sent).toBe(1);
+        expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+      }),
+  );
+
   it.effect.each(apis)("%s: a prompt over the context window is an overflow", ([, ref]) =>
     Effect.gen(function* () {
       const { result, sent } = yield* once(ref, [status(400, {}, tooLong)]);
@@ -339,6 +396,41 @@ describe("a provider call", () => {
         const keys = fake.seen.map(({ headers }) => headers.get("authorization"));
         expect(keys).toHaveLength(2);
         expect(new Set(keys).size).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "devin-agent: logs in again and sends with the next key after a 401, though the call's first login had a 2xx reply",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        fake.answer([
+          devin("eyJhbGciOiJub25lIn0.eyJzdWIiOiJ0ZXN0In0.c2ln", () =>
+            status(
+              401,
+              {},
+              JSON.stringify({ code: "unauthenticated", message: "bad key" }),
+            )(new Request("http://unused")),
+          ),
+        ]);
+        const file = yield* authFile(yield* tempDir, {
+          "github-copilot": copilotKey,
+          devin: ["devin-key-1", "devin-key-2"],
+        });
+        const models = yield* startModels(
+          { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
+          { fakeUrl: fake.url },
+        );
+        const result = yield* models.call(
+          contextOf({ provider: "devin", model: "swe-1-6" }, [userText(1, "Hi.")]),
+        );
+        expect(fake.seen.map(({ path }) => path.split("/").at(-1))).toEqual([
+          "GetUserJwt",
+          "GetChatMessage",
+          "GetUserJwt",
+          "GetChatMessage",
+        ]);
+        expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Rejected", status: 401 } });
       }).pipe(Effect.scoped),
   );
 

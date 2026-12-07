@@ -1,6 +1,8 @@
 // An HTTP double of the model endpoints pi-ai calls: Anthropic Messages and OpenAI Responses,
 // answered with scripted server-sent events, so pi-ai's own request and parsing code runs.
 import * as Effect from "effect/Effect";
+import { GetUserJwtResponseSchema } from "@oh-my-pi/pi-catalog/discovery/devin-proto";
+import { create, toBinary } from "@oh-my-pi/pi-catalog/discovery/protobuf";
 
 export interface Seen {
   readonly path: string;
@@ -310,6 +312,29 @@ export const refusesEncryptedReasoning: Answer = () =>
   );
 
 export const malformed: Answer = () => stream("event: message_start\ndata: {not json\n\n");
+
+export const empty: Answer = () => stream("");
+
+// Devin's endpoint answers its login request with a JWT that pi-ai sends with each chat request.
+export const devin =
+  (userJwt: string, chat: Answer): Answer =>
+  (request) =>
+    new URL(request.url).pathname.endsWith("/GetUserJwt")
+      ? new Response(
+          toBinary(GetUserJwtResponseSchema, create(GetUserJwtResponseSchema, { userJwt })),
+          {
+            headers: { "content-type": "application/proto" },
+          },
+        )
+      : chat(request);
+
+// Ollama's chat endpoint answers newline-delimited JSON objects.
+export const ndjson =
+  (...lines: ReadonlyArray<unknown>): Answer =>
+  () =>
+    new Response(lines.map((line) => `${JSON.stringify(line)}\n`).join(""), {
+      headers: { "content-type": "application/x-ndjson" },
+    });
 
 export const hang: Answer = () =>
   new Response(new ReadableStream({ start: () => {} }), {

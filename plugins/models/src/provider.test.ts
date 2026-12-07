@@ -234,6 +234,31 @@ describe("the pico/models provider", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "sends a request again without the encrypted reasoning the provider refused with a 400",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([
+          reply(signedCall),
+          status(
+            400,
+            {},
+            '{"error":{"code":"invalid_encrypted_content","message":"The encrypted content could not be verified."}}',
+          ),
+          reply([{ type: "text", text: "Done." }]),
+        ]);
+        const first = yield* models.call(contextOf(lunaRef, [userText(1, "Echo 1.")]));
+        expect(yield* models.call(contextOf(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
+          _tag: "Reply",
+          content: [{ type: "text", text: "Done." }],
+        });
+        expect(
+          fake.seen.map(({ body }) => textOf(body).includes('"encrypted_content":"sig-1"')),
+        ).toEqual([false, true, false]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect.each([
     ["a second refusal", refusesEncryptedReasoning, "Rejected"],
     ["a 503", status(503, {}, '{"error":{"message":"overloaded"}}'), "Transient"],

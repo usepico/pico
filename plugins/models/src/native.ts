@@ -41,6 +41,7 @@ type Native = typeof Native.Type;
 
 const decodeNative = Schema.decodeUnknownOption(Native);
 
+// A JSON round trip drops the undefined fields and symbol keys pi-ai leaves on its blocks.
 export const nativeOf = (message: AssistantMessage): Schema.Json =>
   jsonOf(
     JSON.stringify({

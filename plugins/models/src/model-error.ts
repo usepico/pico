@@ -9,11 +9,7 @@ const longestWait = Duration.minutes(1);
 const rejected = (message: string, status: number | undefined): ModelError =>
   status === undefined ? { _tag: "Rejected", message } : { _tag: "Rejected", message, status };
 
-export const transientOf = (
-  message: string,
-  after: number | undefined,
-  status?: number,
-): ModelError => {
+const transientOf = (message: string, after: number | undefined, status?: number): ModelError => {
   if (after === undefined) return { _tag: "Transient", message };
   const wait = Duration.millis(after);
   return Duration.isGreaterThan(wait, longestWait)

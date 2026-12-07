@@ -135,4 +135,35 @@ describe("omp's agent.db", () => {
       expect(yield* files(file)).toEqual(before);
     }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "fails a call whose login the provider refuses, and leaves the next call's failure its own",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        const file = yield* authFile(yield* tempDir, {
+          "github-copilot": {
+            type: "oauth",
+            access: "gho-1",
+            refresh: "gho-1",
+            expires: 4_102_444_800_000,
+          },
+        });
+        const models = yield* startModels(
+          { authFile: file, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+        fake.answer([status(401, {}, badCredentials)]);
+        expect(yield* call()).toEqual({
+          _tag: "Error",
+          error: {
+            _tag: "Rejected",
+            message: `the github-copilot login in ${file} has expired or was refused, and pico does not renew omp's logins; log in to github-copilot again with omp`,
+          },
+        });
+        fake.answer([status(503, {}, badCredentials)]);
+        expect(yield* call()).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+      }).pipe(Effect.scoped),
+  );
 });

@@ -139,14 +139,14 @@ export default [
   {
     id: "models: pi-ai opens omp's agent.db itself",
     file: "plugins/models/src/credentials.ts",
-    find: "          const { storage, refreshed } = authStorage(yield* memoryCopy(fs, file, dir));",
-    replace: "          const { storage, refreshed } = authStorage(new Database(file));",
+    find: "          const { storage, refreshes } = authStorage(yield* memoryCopy(fs, file, dir));",
+    replace: "          const { storage, refreshes } = authStorage(new Database(file));",
     catcher: { test: credentials, title: readOnly },
   },
   {
     id: "models: pi-ai renews omp's logins",
     file: "plugins/models/src/credentials.ts",
-    find: "    refreshOAuthCredential: async (provider) => {\n      refreshed.add(provider);\n      throw new Error(`pico/models refreshes no ${provider} login`);\n    },\n",
+    find: "    refreshOAuthCredential: async (provider) => {\n      refreshes.set(provider, (refreshes.get(provider) ?? 0) + 1);\n      throw new Error(`pico/models refreshes no ${provider} login`);\n    },\n",
     replace: "",
     catcher: { test: credentials, title: expired },
   },
@@ -320,6 +320,17 @@ export default [
     catcher: {
       test: guard,
       title: "answers a reply whose connection stays open after its last event",
+    },
+  },
+  {
+    id: "models: one refused login marks every later call",
+    file: "plugins/models/src/credentials.ts",
+    find: "              (refreshes.get(provider) ?? 0) > refreshesBefore",
+    replace: "              (refreshes.get(provider) ?? 0) > 0",
+    catcher: {
+      test: credentials,
+      title:
+        "fails a call whose login the provider refuses, and leaves the next call's failure its own",
     },
   },
 ];

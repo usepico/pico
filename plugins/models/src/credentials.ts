@@ -26,7 +26,7 @@ export interface Credentials {
 interface Snapshot {
   readonly stamp: string;
   readonly storage: AuthStorage;
-  readonly refreshed: ReadonlySet<string>;
+  readonly refreshes: ReadonlyMap<string, number>;
 }
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
@@ -100,16 +100,16 @@ const noUsageFetch = Object.assign(
 );
 
 const authStorage = (copy: Database) => {
-  const refreshed = new Set<string>();
+  const refreshes = new Map<string, number>();
   const storage = new AuthStorage(new SqliteAuthCredentialStore(copy), {
     copilotBillingProbe: false,
     usageFetch: noUsageFetch,
     refreshOAuthCredential: async (provider) => {
-      refreshed.add(provider);
+      refreshes.set(provider, (refreshes.get(provider) ?? 0) + 1);
       throw new Error(`pico/models refreshes no ${provider} login`);
     },
   });
-  return { storage, refreshed };
+  return { storage, refreshes };
 };
 
 export const credentials = (
@@ -133,10 +133,10 @@ export const credentials = (
               `the file does not exist; log in to ${provider} with omp, or set authFile in [plugins."pico/models"]`,
             );
           if (current?.stamp === stamp) return current;
-          const { storage, refreshed } = authStorage(yield* memoryCopy(fs, file, dir));
+          const { storage, refreshes } = authStorage(yield* memoryCopy(fs, file, dir));
           yield* Effect.tryPromise({ try: () => storage.credentials.reload(), catch: reason });
           current?.storage.close();
-          current = { stamp, storage, refreshed };
+          current = { stamp, storage, refreshes };
           return current;
         }).pipe(
           Effect.mapError(
@@ -149,8 +149,9 @@ export const credentials = (
     return {
       file,
       key: (provider, options) =>
-        Effect.map(snapshot(provider), ({ storage, refreshed }) => {
+        Effect.map(snapshot(provider), ({ storage, refreshes }) => {
           const resolver = storage.keys.resolver(provider, options);
+          const refreshesBefore = refreshes.get(provider) ?? 0;
           let found = true;
           const apiKey: ApiKeyResolver = async (context) => {
             const resolved = await resolver(context);
@@ -160,7 +161,11 @@ export const credentials = (
           return {
             apiKey,
             refusal: () =>
-              refreshed.has(provider) ? "Expired" : found ? undefined : "NoCredentials",
+              (refreshes.get(provider) ?? 0) > refreshesBefore
+                ? "Expired"
+                : found
+                  ? undefined
+                  : "NoCredentials",
           };
         }),
     };

@@ -69,6 +69,9 @@ export const startup = (): Startup => {
           context: yield* hookOrder("context", kept(collected.context)),
           providers: yield* providersByName(kept(collected.providers), yields),
         };
+        collected.actionCall.splice(0);
+        collected.context.splice(0);
+        collected.providers.splice(0);
       }),
     handlers: (caller, action) =>
       Effect.suspend(() =>

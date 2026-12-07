@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import * as Fiber from "effect/Fiber";
 import type { ModelRef } from "@pico/plugin-api";
 import {
@@ -8,6 +9,7 @@ import {
   deadUrl,
   droppingServer,
   failsMidReply,
+  failsMidReplyForGood,
   fakeModel,
   hang,
   malformed,
@@ -16,6 +18,9 @@ import {
   reply,
   status,
 } from "../test/fake-model.ts";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import { Models } from "@pico/plugin-models/api";
 import {
   authFile,
   contextOf,
@@ -31,6 +36,38 @@ const apis = [
   ["anthropic-messages", opusRef],
   ["openai-responses", lunaRef],
 ] as const;
+
+// One model of each api pico/models supports, from a provider that sends with an api key alone.
+const everyApi: ReadonlyArray<readonly [string, ModelRef]> = [
+  ["anthropic-messages", opusRef],
+  ["openai-responses", lunaRef],
+  ["openai-completions", { provider: "deepseek", model: "deepseek-v4-flash" }],
+  ["openai-codex-responses", { provider: "openai-codex", model: "gpt-5.6-luna" }],
+  ["azure-openai-responses", { provider: "azure", model: "codex-mini" }],
+  [
+    "bedrock-converse-stream",
+    { provider: "amazon-bedrock", model: "anthropic.claude-3-5-haiku-20241022-v1:0" },
+  ],
+  ["google-generative-ai", { provider: "google", model: "gemini-2.5-flash" }],
+  ["google-vertex", { provider: "google-vertex", model: "gemini-3-flash-preview" }],
+  ["ollama-chat", { provider: "ollama-cloud", model: "beam" }],
+  ["openrouter", { provider: "openrouter", model: "aion-labs/aion-2.0" }],
+  ["devin-agent", { provider: "devin", model: "swe-1-6" }],
+];
+
+// pi-ai finds an Azure deployment only through the environment.
+const azureBase = Effect.acquireRelease(
+  Effect.sync(() => {
+    const before = Bun.env.AZURE_OPENAI_BASE_URL;
+    Bun.env.AZURE_OPENAI_BASE_URL = "https://pico-test.openai.azure.com/openai/v1";
+    return before;
+  }),
+  (before) =>
+    Effect.sync(() => {
+      if (before === undefined) delete Bun.env.AZURE_OPENAI_BASE_URL;
+      else Bun.env.AZURE_OPENAI_BASE_URL = before;
+    }),
+);
 
 const boom = JSON.stringify({ error: { type: "api_error", message: "boom" } });
 const tooLong = JSON.stringify({
@@ -55,7 +92,10 @@ const once = (
     const url =
       at === "dead" ? yield* deadUrl : at === "dropping" ? (yield* droppingServer).url : fake.url;
     const dir = yield* tempDir;
-    const file = yield* authFile(dir, { "github-copilot": copilotKey });
+    const file = yield* authFile(dir, {
+      "github-copilot": copilotKey,
+      [ref.provider]: ref.provider === "github-copilot" ? copilotKey : "key-1",
+    });
     const models = yield* startModels(
       { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
       { fetch: redirectTo(url, sent) },
@@ -65,6 +105,60 @@ const once = (
   }).pipe(Effect.scoped);
 
 describe("one provider call sends one model request", () => {
+  it("covers every api of the models pico/models supports", () => {
+    const supported = new Set(
+      getBundledProviders().flatMap((provider) =>
+        getBundledModels(provider)
+          .filter((model) =>
+            Result.isSuccess(
+              Schema.decodeUnknownResult(Models.actions.select.input)({
+                model: `${provider}/${model.id}`,
+              }),
+            ),
+          )
+          .map((model) => model.api),
+      ),
+    );
+    expect(new Set(everyApi.map(([api]) => api))).toEqual(supported);
+  });
+
+  it.effect.each(everyApi)("%s: a 503 is transient after one request", ([, ref]) =>
+    Effect.gen(function* () {
+      yield* azureBase;
+      const { result, sent } = yield* once(ref, [
+        status(503, {}, boom),
+        reply([{ type: "text", text: "late" }]),
+      ]);
+      expect(sent).toBe(1);
+      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each(everyApi)("%s: a refused connection is transient after one attempt", ([, ref]) =>
+    Effect.gen(function* () {
+      yield* azureBase;
+      const { result, sent } = yield* once(ref, [], "dead");
+      expect(sent).toBe(1);
+      expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "openai-codex-responses: a 503 that a 401 would follow stays the call's failure, with its wait",
+    () =>
+      Effect.gen(function* () {
+        const { result, sent } = yield* once({ provider: "openai-codex", model: "gpt-5.6-luna" }, [
+          status(503, { "retry-after": "7" }, boom),
+          status(401, {}, badCredentials),
+        ]);
+        expect(sent).toBe(1);
+        expect(result).toMatchObject({
+          _tag: "Error",
+          error: { _tag: "Transient", after: 7000 },
+        });
+      }),
+  );
+
   it.effect.each(apis)(
     "%s: a 500 is transient, in pi-ai's own words, after one request",
     ([api, ref]) =>
@@ -181,6 +275,19 @@ describe("one provider call sends one model request", () => {
             message: "the reply from api.githubcopilot.com failed: Overloaded",
           },
         });
+      }),
+  );
+
+  it.effect.each(apis)(
+    "%s: a reply that fails mid-stream for good is rejected after one request",
+    ([, ref]) =>
+      Effect.gen(function* () {
+        const { result, sent } = yield* once(ref, [
+          failsMidReplyForGood,
+          reply([{ type: "text", text: "late" }]),
+        ]);
+        expect(sent).toBe(1);
+        expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Rejected" } });
       }),
   );
 

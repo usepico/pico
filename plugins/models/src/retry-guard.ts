@@ -1,14 +1,26 @@
 import { isOpenAIResponsesRefusedEncryptedReasoningError } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import type { RawSseEvent } from "@oh-my-pi/pi-ai/types";
+import { getRetryAfterMsFromHeaders } from "@oh-my-pi/pi-ai/utils/retry-after";
 
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+export interface TransientFailure {
+  readonly message: string;
+  readonly status?: number;
+  readonly after?: number;
+}
 
 export interface RetryGuard {
   readonly fetch: Fetch;
   readonly signal: AbortSignal;
   readonly onSseEvent: (event: RawSseEvent) => void;
-  readonly failure: () => string | undefined;
+  readonly failure: () => TransientFailure | undefined;
+  readonly stopped: () => boolean;
 }
+
+// The headers pi-ai reads a wait from. A part of pi-ai that resends anyway would sleep that long
+// before the guard can refuse; the guard keeps the wait for core instead.
+const waitHeaders = ["retry-after", "retry-after-ms", "x-ratelimit-reset", "x-ratelimit-reset-ms"];
 
 const transientStatus = (status: number): boolean =>
   status === 408 || status === 409 || status === 429 || status >= 500;
@@ -37,25 +49,27 @@ const errorText = (event: unknown): string | undefined => {
       : typeof response === "object" && response !== null && "error" in response
         ? response.error
         : undefined;
-  // A refused replay of encrypted reasoning is no transient failure: pi-ai sends the request
-  // again without it.
+  // A refused replay of encrypted reasoning is no failure: pi-ai sends the request again without it.
   if (isOpenAIResponsesRefusedEncryptedReasoningError(error)) return undefined;
   const found =
     typeof error === "object" && error !== null && "message" in error ? error.message : undefined;
   return typeof found === "string" ? found : String(type);
 };
 
-// pi-ai resends a request after a transient failure in several places (its provider loops, its
-// HTTP helpers, its network retries), and none takes an option to stop. Core owns retries, so
-// within one provider call this guard lets no request follow a transient failure: it marks a
-// transient status with x-should-retry: false, which pi-ai honors and still classifies itself,
-// and it ends the call at once on a broken connection or a reply that fails mid-stream.
+// pi-ai sends a request again after a transient failure in several places (its provider loops, its
+// HTTP helpers, its network retries), and none takes an option to stop. Core owns retries, so once
+// a provider call has seen a transient failure, this guard refuses every later request of that
+// call. It marks a transient status with x-should-retry: false, which most of pi-ai honors while
+// it still classifies the failure itself, and it ends the call at once on a broken connection or a
+// reply it cannot read. The first failure, with its wait, is the call's failure.
 export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
   const own = new AbortController();
   let host = "the model endpoint";
-  let failure: string | undefined;
-  const stop = (message: string) => {
-    failure ??= message;
+  let seen: TransientFailure | undefined;
+  let stopped = false;
+  const stop = (failure?: TransientFailure) => {
+    seen ??= failure;
+    stopped = true;
     own.abort();
   };
 
@@ -69,7 +83,10 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
         try {
           chunk = await reader.read();
         } catch (error) {
-          stop(`the connection to ${from} closed before the reply ended: ${reason(error)}`);
+          if (!interrupt.aborted && !stopped)
+            stop({
+              message: `the connection to ${from} closed before the reply ended: ${reason(error)}`,
+            });
           return controller.error(error);
         }
         if (chunk.done) controller.close();
@@ -80,23 +97,45 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
   };
 
   const fetch: Fetch = async (input, init) => {
+    if (seen !== undefined) {
+      stop();
+      throw new DOMException(
+        "pico/models sends no request after a transient failure",
+        "AbortError",
+      );
+    }
     host = hostOf(input);
     const from = host;
     let response: Response;
     try {
       response = await base(input, init);
     } catch (error) {
-      stop(`cannot reach ${from}: ${reason(error)}`);
+      if (!interrupt.aborted) stop({ message: `cannot reach ${from}: ${reason(error)}` });
       throw error;
     }
-    const headers = new Headers(response.headers);
-    if (transientStatus(response.status)) headers.set("x-should-retry", "false");
-    const body =
-      response.ok && response.body !== null ? watched(response.body, from) : response.body;
-    return new Response(body, {
+    if (transientStatus(response.status)) {
+      const text = (await response.text().catch(() => "")).trim();
+      const after = getRetryAfterMsFromHeaders(response.headers);
+      seen ??= {
+        message: `${from} answered ${response.status}${text === "" ? "" : `: ${text}`}`,
+        status: response.status,
+        ...(after === undefined ? {} : { after }),
+      };
+      const headers = new Headers(response.headers);
+      for (const name of ["content-encoding", "content-length", ...waitHeaders])
+        headers.delete(name);
+      headers.set("x-should-retry", "false");
+      return new Response(text, {
+        status: response.status,
+        statusText: response.statusText,
+        headers,
+      });
+    }
+    if (!response.ok || response.body === null) return response;
+    return new Response(watched(response.body, from), {
       status: response.status,
       statusText: response.statusText,
-      headers,
+      headers: response.headers,
     });
   };
 
@@ -106,10 +145,11 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
     onSseEvent: ({ data }) => {
       if (data === "[DONE]") return;
       const event = parsed(data);
-      if (event === undefined) return stop(`the reply from ${host} could not be read`);
+      if (event === undefined) return stop({ message: `the reply from ${host} could not be read` });
       const error = errorText(event);
-      if (error !== undefined) stop(`the reply from ${host} failed: ${error}`);
+      if (error !== undefined) seen ??= { message: `the reply from ${host} failed: ${error}` };
     },
-    failure: () => failure,
+    failure: () => seen,
+    stopped: () => stopped,
   };
 };

@@ -238,6 +238,35 @@ export const failsMidReply: Answer = (request) =>
       : `${anthropicEvents([]).split("\n\n")[0] ?? ""}\n\n${sse([["error", { type: "error", error: { type: "overloaded_error", message: "Overloaded" } }]])}`,
   );
 
+const failedReply =
+  (anthropic: unknown, openai: unknown): Answer =>
+  (request) =>
+    stream(
+      new URL(request.url).pathname.endsWith("/responses")
+        ? sse([
+            [
+              "response.created",
+              {
+                type: "response.created",
+                response: { id: "resp_fake", status: "in_progress", output: [] },
+              },
+            ],
+            [
+              "response.failed",
+              {
+                type: "response.failed",
+                response: { id: "resp_fake", status: "failed", error: openai },
+              },
+            ],
+          ])
+        : `${anthropicEvents([]).split("\n\n")[0] ?? ""}\n\n${sse([["error", { type: "error", error: anthropic }]])}`,
+    );
+
+export const failsMidReplyForGood: Answer = failedReply(
+  { type: "invalid_request_error", message: "The request was refused" },
+  { code: "invalid_prompt", message: "The prompt was refused" },
+);
+
 // The reply's events, on a connection the server keeps open after the last one.
 export const openAfter =
   (blocks: ReadonlyArray<Block>): Answer =>

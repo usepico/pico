@@ -1,6 +1,7 @@
 import * as Duration from "effect/Duration";
 import * as AIError from "@oh-my-pi/pi-ai/error";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai/types";
+import { stripRawHttpRequestDiagnostics } from "@oh-my-pi/pi-ai/utils/http-inspector";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
 import type { ModelError } from "@pico/plugin-api";
 
@@ -9,7 +10,11 @@ const longestWait = Duration.minutes(1);
 const rejected = (message: string, status: number | undefined): ModelError =>
   status === undefined ? { _tag: "Rejected", message } : { _tag: "Rejected", message, status };
 
-const transientOf = (message: string, after: number | undefined, status?: number): ModelError => {
+export const transientError = (
+  message: string,
+  after: number | undefined,
+  status?: number,
+): ModelError => {
   if (after === undefined) return { _tag: "Transient", message };
   const wait = Duration.millis(after);
   return Duration.isGreaterThan(wait, longestWait)
@@ -23,14 +28,19 @@ const transientOf = (message: string, after: number | undefined, status?: number
 export const modelErrorOf = (
   failure: AssistantMessage,
   contextWindow: number | undefined,
+  after: number | undefined,
 ): ModelError => {
-  const message = failure.errorMessage ?? failure.stopReason;
+  const message = stripRawHttpRequestDiagnostics(failure.errorMessage ?? failure.stopReason);
   if (AIError.isContextOverflow(failure, contextWindow)) return { _tag: "Overflow", message };
   const status = failure.errorStatus;
   const transient =
     AIError.is(failure.errorId, AIError.Flag.Transient) &&
     (status === undefined || AIError.isTransientStatus(status));
   return transient
-    ? transientOf(message, extractProviderRetryHint(failure.provider, failure.errorMessage), status)
+    ? transientError(
+        message,
+        after ?? extractProviderRetryHint(failure.provider, failure.errorMessage),
+        status,
+      )
     : rejected(message, status);
 };

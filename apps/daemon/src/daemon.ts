@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import type * as Path from "effect/Path";
 import * as Host from "@pico/host";
+import models from "@pico/plugin-models";
 import { daemonUrl, protocolVersion } from "@pico/protocol";
 import { bootStepLine } from "./boot-step-line.ts";
 import { daemonPlugin } from "./daemon-plugin.ts";
@@ -34,6 +35,7 @@ const platform = Layer.mergeAll(
 interface Options {
   readonly idleSeconds: number;
   readonly maxRequestBytes: number;
+  readonly models?: typeof models;
   readonly stepLimits?: {
     readonly importDeadline: Duration.Duration;
     readonly setupTimeout: Duration.Duration;
@@ -42,14 +44,14 @@ interface Options {
 
 const onBootStep = (step: Host.BootStep) => Console.log(bootStepLine(step));
 
-const daemon = ({ idleSeconds, maxRequestBytes, stepLimits }: Options) =>
+const daemon = ({ idleSeconds, maxRequestBytes, stepLimits, ...options }: Options) =>
   Effect.gen(function* () {
     const home = yield* homeDir;
     yield* holdHomeLock(home);
     yield* Effect.addFinalizer(() => Effect.logInfo("closed the host"));
     const services = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
     const hold = yield* restartHold;
-    const builtins = [daemonPlugin(home, services, hold), picoPlugin];
+    const builtins = [daemonPlugin(home, services, hold), picoPlugin, options.models ?? models];
     const host = yield* Layer.build(Host.layer({ home, builtins, onBootStep, ...stepLimits }));
     yield* Effect.addFinalizer(() => hold.reached);
     yield* Effect.addFinalizer(() => Effect.logInfo("closing the host"));

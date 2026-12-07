@@ -501,7 +501,82 @@ const copyOf = (name: string): Readonly<Record<string, string>> => ({
   [`node_modules/${name}/own.js`]: `export const copy = "the plugin's own ${name} loaded";\n`,
 });
 
+const chat = `
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, InputId, Plugin, PluginData, SessionId, Sessions } from "@pico/plugin-api";
+
+const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const ulid = () => {
+  let time = "";
+  for (let now = Date.now(), i = 0; i < 10; i++, now = Math.floor(now / 32)) time = crockford[now % 32] + time;
+  const random = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => crockford[byte % 32]);
+  return time + random.join("");
+};
+
+const Chat = Plugin.api("test/chat", {
+  actions: {
+    start: Action.command({
+      description: "Start a session with the text as its first input, and answer its id.",
+      expose: "never",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Struct({ session: SessionId }),
+    }),
+    send: Action.command({
+      description: "Send the text to the session as its next input.",
+      expose: "never",
+      input: Schema.Struct({ session: SessionId, text: Schema.String }),
+      output: Schema.Null,
+    }),
+    echo: Action.query({
+      description: "Answer the value.",
+      expose: "eager",
+      input: Schema.Struct({ value: Schema.Json }),
+      output: Schema.Json,
+    }),
+    env: Action.query({
+      description: "Answer the daemon's environment variable, or null when it is not set.",
+      expose: "never",
+      input: Schema.Struct({ name: Schema.String }),
+      output: Schema.NullOr(Schema.String),
+    }),
+    fetch: Action.command({
+      description: "Fetch the url and answer whether it answered.",
+      expose: "never",
+      input: Schema.Struct({ url: Schema.String }),
+      output: Schema.Boolean,
+    }),
+  },
+});
+
+export default Plugin.define(Chat, {
+  setup: () =>
+    Effect.gen(function* () {
+      const dir = yield* PluginData.dir;
+      const send = (session, text) => Sessions.send(session, { id: InputId.make(ulid()), text });
+      return {
+        start: {
+          run: ({ text }) =>
+            Effect.gen(function* () {
+              const session = SessionId.make(ulid());
+              yield* Sessions.create({ id: session, cwd: dir });
+              yield* send(session, text);
+              return { session };
+            }).pipe(Effect.orDie),
+        },
+        send: { run: ({ session, text }) => Effect.as(Effect.orDie(send(session, text)), null) },
+        echo: { run: ({ value }) => Effect.succeed(value) },
+        env: { run: ({ name }) => Effect.succeed(Bun.env[name] ?? null) },
+        fetch: {
+          run: ({ url }) => Effect.promise(() => fetch(url).then(() => true, () => false)),
+        },
+      };
+    }),
+});
+`;
+
 const plugins = {
+  chat: { "src/index.ts": chat },
   probe: { "src/index.ts": probe },
   lonely: { "src/index.ts": lonely },
   inner: { "src/index.ts": inner },

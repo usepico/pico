@@ -26,8 +26,8 @@ export default [
   {
     id: "the daemon hands host no pico/pico",
     file: "apps/daemon/src/daemon.ts",
-    find: "const builtins = [daemonPlugin(home, services, hold), picoPlugin];",
-    replace: "const builtins = [daemonPlugin(home, services, hold)];",
+    find: "const builtins = [daemonPlugin(home, services, hold), picoPlugin, ",
+    replace: "const builtins = [daemonPlugin(home, services, hold), ",
     catcher: { test: pico, title: offered },
   },
   {

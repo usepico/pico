@@ -22,6 +22,26 @@ export default [
     catcher: { test: loadTest, title: beforeSetup },
   },
   {
+    id: "builtins that define one action name are turned off instead of ending the boot",
+    file: conflict,
+    find: "      return kept.length > 1;",
+    replace: "      return false;",
+    catcher: {
+      test: "packages/host/src/plugin-conflict.test.ts",
+      title: "dies of a defect when builtins and the host's plugins conflict among themselves",
+    },
+  },
+  {
+    id: "builtins in a requires cycle are turned off instead of ending the boot",
+    file: conflict,
+    find: "      return kept.length === conflict.plugins.length;",
+    replace: "      return false;",
+    catcher: {
+      test: "packages/host/src/plugin-conflict.test.ts",
+      title: "dies of a defect when builtins and the host's plugins conflict among themselves",
+    },
+  },
+  {
     id: "an order that one plugin that yields is part of ends the boot",
     file: conflict,
     find: "      return kept.length === conflict.plugins.length;",

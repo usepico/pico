@@ -245,12 +245,81 @@ describe("the pico/models provider", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("registers one provider for each provider in the catalog", () =>
+  it.effect(
+    "registers each catalog provider that has a model pi-ai can serve, and leaves the rest free",
+    () =>
+      Effect.gen(function* () {
+        const { models } = yield* started;
+        expect(models.providers.size).toBe(77);
+        for (const name of ["github-copilot", "anthropic", "openai-codex", "amazon-bedrock"])
+          expect(models.providers.has(name)).toBe(true);
+        for (const name of ["cursor", "antigravity-cli", "gitlab-duo-agent", "web", "local"])
+          expect(models.providers.has(name)).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    [
+      "a block that lacks the fields pi-ai reads",
+      { stopReason: "toolUse", content: [{ type: "toolCall" }] },
+    ],
+    [
+      "a block a later pi-ai no longer writes",
+      { stopReason: "toolUse", content: [{ type: "thoughtTrace", trace: "x" }] },
+    ],
+    ["not an object", "sig-1"],
+  ] as const)("replays a reply whose native holds %s from its parts alone", ([, native]) =>
     Effect.gen(function* () {
-      const { models } = yield* started;
-      expect(models.providers.size).toBe(86);
-      expect(models.providers.has("github-copilot")).toBe(true);
-      expect(models.providers.has("anthropic")).toBe(true);
+      const { fake, models } = yield* started;
+      fake.answer([reply(signedCall), reply([{ type: "text", text: "Done." }])]);
+      const first = yield* models.call(contextOf(opusRef, [userText(1, "Echo 1.")]));
+      const broken = (message: Message) =>
+        message.role === "assistant" ? { ...message, native } : message;
+      expect(
+        yield* models.call(contextOf(opusRef, afterCall(opusRef, first, broken))),
+      ).toMatchObject({
+        _tag: "Reply",
+      });
+      expect(sent(fake.seen[1]?.body)).toMatchObject([
+        { role: "user" },
+        {
+          role: "assistant",
+          content: [
+            { type: "text", text: "Echoing." },
+            { type: "tool_use", id: "call_1", name: "test_echo", input: { value: 1 } },
+          ],
+        },
+        { role: "user" },
+      ]);
+      expect(textOf(fake.seen[1]?.body)).not.toContain("sig-1");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    ["anthropic-messages", opusRef],
+    ["openai-responses", lunaRef],
+  ] as const)(
+    "%s: keeps the key it sent out of a failure that echoes it, and drops pi-ai's local file lines",
+    ([, ref]) =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        const echo = (code: number) => (request: Request) =>
+          new Response(
+            JSON.stringify({
+              error: {
+                type: "invalid_request_error",
+                message: `refused ${request.headers.get("authorization") ?? request.headers.get("x-api-key")}`,
+              },
+            }),
+            { status: code, headers: { "content-type": "application/json" } },
+          );
+        for (const code of [400, 503]) {
+          fake.answer([echo(code)]);
+          const result = yield* models.call(contextOf(ref, [userText(1, "Hi.")]));
+          expect(result._tag === "Error" && result.error.message).toContain("***");
+          expect(textOf(result)).not.toContain("tid=fake");
+          expect(textOf(result)).not.toContain("raw-http-request");
+        }
+      }).pipe(Effect.scoped),
   );
 });

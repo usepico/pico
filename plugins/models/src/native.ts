@@ -27,13 +27,45 @@ export const partsOf = (content: ReadonlyArray<Block>): ReplyParts =>
     return [call];
   });
 
-const Native = Schema.Struct({
-  stopReason: Schema.Literals(["stop", "length", "toolUse"]),
-  content: Schema.Array(
-    Schema.StructWithRest(Schema.Struct({ type: Schema.String }), [
+const block = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
+  Schema.StructWithRest(Schema.Struct(fields), [Schema.Record(Schema.String, Schema.Json)]);
+
+const signature = Schema.optionalKey(Schema.String);
+
+// What pi-ai needs of each block it replays; a native that fails here was written by another
+// pi-ai, and the reply replays from its parts alone.
+const NativeBlock = Schema.Union([
+  block({ type: Schema.Literal("text"), text: Schema.String, textSignature: signature }),
+  block({
+    type: Schema.Literal("thinking"),
+    thinking: Schema.String,
+    thinkingSignature: signature,
+  }),
+  block({ type: Schema.Literal("redactedThinking"), data: Schema.String }),
+  block({
+    type: Schema.Literal("toolCall"),
+    id: Schema.String,
+    name: Schema.String,
+    arguments: Schema.Record(Schema.String, Schema.Json),
+    thoughtSignature: signature,
+  }),
+  block({ type: Schema.Literal("image"), data: Schema.String, mimeType: Schema.String }),
+  block({
+    type: Schema.Literal("fallback"),
+    from: Schema.Struct({ model: Schema.String }),
+    to: Schema.Struct({ model: Schema.String }),
+  }),
+  block({
+    type: Schema.Literal("anthropicServerTool"),
+    block: Schema.StructWithRest(Schema.Struct({ type: Schema.String }), [
       Schema.Record(Schema.String, Schema.Json),
     ]),
-  ),
+  }),
+]);
+
+const Native = Schema.Struct({
+  stopReason: Schema.Literals(["stop", "length", "toolUse"]),
+  content: Schema.Array(NativeBlock),
   providerPayload: Schema.optionalKey(Schema.Json),
   requestControls: Schema.optionalKey(Schema.Json),
 });
@@ -74,8 +106,8 @@ type Restored = Pick<
   "stopReason" | "content" | "providerPayload" | "requestControls"
 >;
 
-// A native is what pi-ai returned, read back from pico.db; pi-ai's types are not schemas, so the
-// decoded fields are taken as pi-ai's.
+// pi-ai's types are not schemas; Native checks the fields each block needs and keeps the rest as
+// pi-ai wrote them.
 const restored = (native: Native): Restored => {
   const { stopReason, content, providerPayload, requestControls } = native;
   return { stopReason, content, providerPayload, requestControls } as unknown as Restored;

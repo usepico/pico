@@ -14,6 +14,7 @@ import {
   Action,
   Decision,
   Hook,
+  type HandlerOptions,
   Hooks,
   Lifecycle,
   Plugin,
@@ -292,6 +293,46 @@ describe("Core.layer", () => {
           },
           "test/alpha": { _tag: "On" },
         });
+      }),
+  );
+
+  it.effect(
+    "settles an order conflict as it finds it: plugins that yield and order their hooks in a cycle all go off, even when one of them also forms a cycle with a plugin that does not yield; on a requires cycle, every plugin goes off either way",
+    () =>
+      Effect.gen(function* () {
+        const ordering = (api: typeof A | typeof B | typeof C, options: HandlerOptions) =>
+          Plugin.define(api, {
+            setup: () =>
+              Hooks.actionCall.on(
+                { _tag: "Exists", target: "/action" },
+                (_call, input) => Effect.succeed(Decision.continue(input)),
+                options,
+              ),
+          });
+        const log = yield* Ref.make<ReadonlyArray<string>>([]);
+        const cycle = (plugins: ReadonlyArray<string>) => ({
+          _tag: "Off",
+          reason: { _tag: "HookOrder", hook: "action.call", conflict: "cycle", plugins },
+        });
+        expect(
+          yield* statusesOf({
+            plugins: [ordering(C, {}), traced(F, log, { requires: [E] })],
+            yielding: [
+              ordering(A, { before: [B.id] }),
+              ordering(B, { before: [A.id, C.id], after: [C.id] }),
+              traced(D, log, { requires: [E] }),
+              traced(E, log, { requires: [D, F] }),
+            ],
+          }),
+        ).toMatchObject({
+          "test/a": cycle(["test/b"]),
+          "test/b": cycle(["test/a"]),
+          "test/c": { _tag: "On" },
+          "test/d": { _tag: "Off", reason: { _tag: "RequiresCycle", plugins: ["test/e"] } },
+          "test/e": { _tag: "Off", reason: { _tag: "RequiresCycle", plugins: ["test/d"] } },
+          "test/f": { _tag: "Off", reason: { _tag: "Requires", plugins: ["test/e"] } },
+        });
+        expect(yield* Ref.get(log)).toStrictEqual([]);
       }),
   );
 

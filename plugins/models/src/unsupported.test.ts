@@ -4,6 +4,7 @@ import { isBuiltinApi } from "@oh-my-pi/pi-ai/api-registry";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import type { Api, Model } from "@oh-my-pi/pi-catalog/types";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { Models } from "@pico/plugin-models/api";
 
@@ -58,10 +59,10 @@ describe("the models pico/models does not support", () => {
     ],
   ] as const)("refuse %s, naming why", ([name, why]) =>
     Effect.gen(function* () {
-      const refused = yield* Effect.flip(
-        Schema.decodeUnknownEffect(Models.actions.select.input)({ model: name }),
+      const decoded = Schema.decodeUnknownResult(Models.actions.select.input)({ model: name });
+      expect(Result.isFailure(decoded) && decoded.failure.message).toContain(
+        `pico/models does not support ${name}: ${why}`,
       );
-      expect(refused.message).toContain(`pico/models does not support ${name}: ${why}`);
     }),
   );
 

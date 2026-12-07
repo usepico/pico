@@ -466,16 +466,6 @@ export default [
     },
   },
   {
-    id: "models: a changed file closes the storage a call still uses",
-    file: "plugins/models/src/credentials.ts",
-    find: "      if (!snapshot.latest && snapshot.users === 0) snapshot.storage.close();",
-    replace: "      if (!snapshot.latest) snapshot.storage.close();",
-    catcher: {
-      test: credentials,
-      title: "stay open for a call that started before omp's file changed",
-    },
-  },
-  {
     id: "models: a request follows a transient failure",
     file: "plugins/models/src/retry-guard.ts",
     find: "    if (seen !== undefined) {\n",

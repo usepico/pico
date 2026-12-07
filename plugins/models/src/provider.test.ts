@@ -261,7 +261,7 @@ describe("the pico/models provider", () => {
   it.effect.each([
     [
       "a block that lacks the fields pi-ai reads",
-      { stopReason: "toolUse", content: [{ type: "toolCall" }] },
+      { stopReason: "toolUse", content: [{ type: "toolCall", id: "call_1", name: "test_echo" }] },
     ],
     [
       "a block a later pi-ai no longer writes",

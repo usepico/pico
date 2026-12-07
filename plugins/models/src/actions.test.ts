@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
 import {
   authFile,
@@ -92,11 +93,13 @@ describe("models_complete", () => {
             "pico/models does not support cursor/claude-4-sonnet: pi-ai reaches Cursor over its own HTTP/2 connection, which pico/models cannot watch, so one call could send more than one request",
           ],
         ] as const) {
-          const complete = yield* Effect.flip(models.complete({ model, prompt: "Hi." }));
-          const select = yield* Effect.flip(models.select(session, { model }));
+          const complete = yield* Effect.result(models.complete({ model, prompt: "Hi." }));
+          const select = yield* Effect.result(models.select(session, { model }));
           for (const refused of [complete, select]) {
-            expect(refused).toMatchObject({ _tag: "SchemaError" });
-            expect(String(refused)).toContain(message);
+            expect(Result.isFailure(refused) && refused.failure).toMatchObject({
+              _tag: "SchemaError",
+            });
+            expect(Result.isFailure(refused) && String(refused.failure)).toContain(message);
           }
         }
         expect(fake.seen).toHaveLength(1);

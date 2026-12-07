@@ -7,7 +7,6 @@ import type { Api, Model } from "@oh-my-pi/pi-catalog/types";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { Models } from "@pico/plugin-models/api";
-import { startModels, tempDir } from "../test/plugin-host.ts";
 
 const catalog = getBundledProviders().flatMap((provider) => getBundledModels(provider));
 
@@ -23,12 +22,6 @@ const recorded = () => {
   };
   return { sent, fetch: Object.assign(fetch, { preconnect: () => {} }) };
 };
-
-// pi-ai writes the requests a provider refused with 400, and its logs, under ~/.omp; pico/models'
-// setup points those writes elsewhere for the rest of the process, as it does in the daemon.
-const piFilesKeptOut = Effect.flatMap(tempDir, (dir) =>
-  startModels({ authFile: `${dir}/agent.db`, roles: { main: "github-copilot/claude-opus-5.5" } }),
-);
 
 // What pi-ai answers or throws for one call, as text.
 const piAiCall = (model: Model<Api>, fetch: ReturnType<typeof recorded>["fetch"]) =>
@@ -77,7 +70,6 @@ describe("the models pico/models does not support", () => {
 
   it.effect("are the ones pi-ai has no chat request for", () =>
     Effect.gen(function* () {
-      yield* piFilesKeptOut;
       const unserved = firstOfEachApi(catalog.filter((model) => !isBuiltinApi(model.api)));
       expect(unserved.length).toBeGreaterThan(0);
       for (const model of unserved) {
@@ -87,14 +79,13 @@ describe("the models pico/models does not support", () => {
         );
         expect(sent).toEqual([]);
       }
-    }).pipe(Effect.scoped),
+    }),
   );
 
   it.effect(
     "include google-vertex's other apis, which pi-ai signs with Google's credentials, not the key it is given",
     () =>
       Effect.gen(function* () {
-        yield* piFilesKeptOut;
         const before = Bun.env.GOOGLE_CLOUD_ACCESS_TOKEN;
         Bun.env.GOOGLE_CLOUD_ACCESS_TOKEN = "adc-token-1";
         yield* Effect.addFinalizer(() =>

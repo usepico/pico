@@ -44,9 +44,10 @@ export const until = (
     }
   });
 
-// The daemon's default home is under HOME, so a daemon a test starts never sees the user's own.
+// The daemon's default home and omp's directory are under HOME, so a daemon a test starts never sees
+// the user's own, and starts with the environment a user's daemon has.
 const inherited = () => {
-  const { PICO_HOME: _ignored, ...rest } = Bun.env;
+  const { PICO_HOME: _home, PI_CONFIG_DIR: _omp, ...rest } = Bun.env;
   return { ...rest, HOME: Bun.env.TMPDIR ?? "/tmp" };
 };
 

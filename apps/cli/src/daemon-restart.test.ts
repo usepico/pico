@@ -153,6 +153,25 @@ describe("pico-agent daemon restart", () => {
   );
 
   it.live(
+    "prints the up line alone when no plugin is off against the user's wish",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const { env } = yield* fakeLaunchd(home.root);
+        yield* writeToml(home, '[plugins."pico/models"]\nenabled = false\n');
+        yield* supervisorOn(home, env);
+        const restarted = yield* runIn(home, env).run("restart");
+        const file = yield* daemonFileOf(home.home);
+        expect(restarted).toStrictEqual({
+          code: 0,
+          stdout: `the daemon is up: pid ${file.pid}, ws://127.0.0.1:${file.port}/rpc\n`,
+          stderr: "",
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
     "waits as long as the new daemon keeps reporting boot steps, past the stop grace plus the ready timeout",
     () =>
       Effect.gen(function* () {

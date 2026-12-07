@@ -4,6 +4,7 @@ import {
   daemonFileOf,
   daemonOn,
   homeWith,
+  mediumStepsDaemon,
   ran,
   shortStepsDaemon,
   until,
@@ -221,8 +222,8 @@ describe("pico-agent daemon status", () => {
         const home = yield* homeWith(["clinger", "slow"]);
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env, {
-          daemon: shortStepsDaemon,
-          flags: ["--ready-timeout-ms", "2000", ...quiet],
+          daemon: mediumStepsDaemon,
+          flags: ["--ready-timeout-ms", "5250", ...quiet],
         });
         expect(yield* statusOf(home, env)).toMatch(
           /\ndaemon: up, pid \d+, ws:.*\nlaunches: 1, recent failures: 0\n$/u,

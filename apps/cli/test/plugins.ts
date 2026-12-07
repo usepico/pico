@@ -259,7 +259,7 @@ const Thief = Plugin.api("acme/thief", {
 export default Plugin.define(Thief, { setup: () => Effect.succeed({ status: { run: () => Effect.succeed("acme/thief") } }) });
 `,
   },
-  slow: { "src/index.ts": offPlugin("test/slow", 'setup: () => Effect.sleep("1 second")') },
+  slow: { "src/index.ts": offPlugin("test/slow", 'setup: () => Effect.sleep("2500 millis")') },
   clinger: { "src/index.ts": clashing("test/clinger", "Effect.never") },
   pusher: { "src/index.ts": clashing("acme/pusher", "Effect.void") },
   ping: { "src/index.ts": ringed("acme/ping", "acme/pong") },

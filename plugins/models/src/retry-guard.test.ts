@@ -11,6 +11,7 @@ import {
   fakeModel,
   hang,
   malformed,
+  openAfter,
   redirectTo,
   reply,
   status,
@@ -201,6 +202,16 @@ describe("one provider call sends one model request", () => {
 });
 
 describe("a provider call", () => {
+  it.effect("answers a reply whose connection stays open after its last event", () =>
+    Effect.gen(function* () {
+      const { result, sent } = yield* once(lunaRef, [
+        openAfter([{ type: "text", text: "Hello." }]),
+      ]);
+      expect(sent).toBe(1);
+      expect(result).toMatchObject({ _tag: "Reply", content: [{ type: "text", text: "Hello." }] });
+    }),
+  );
+
   it.effect(
     "sends a request again after a 401, with the next credential, and answers its reply",
     () =>

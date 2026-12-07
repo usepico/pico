@@ -55,18 +55,21 @@ export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
     own.abort();
   };
 
+  // Only a failed read breaks the connection: pi-ai may stop reading a reply after its last
+  // event, and the stream then refuses the chunk this pull still holds.
   const watched = (body: ReadableStream<Uint8Array>, from: string) => {
     const reader = body.getReader();
     return new ReadableStream<Uint8Array>({
       async pull(controller) {
+        let chunk: Awaited<ReturnType<typeof reader.read>>;
         try {
-          const { done, value } = await reader.read();
-          if (done) controller.close();
-          else controller.enqueue(value);
+          chunk = await reader.read();
         } catch (error) {
           stop(`the connection to ${from} closed before the reply ended: ${reason(error)}`);
-          controller.error(error);
+          return controller.error(error);
         }
+        if (chunk.done) controller.close();
+        else controller.enqueue(chunk.value);
       },
       cancel: (cause) => reader.cancel(cause),
     });

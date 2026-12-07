@@ -311,4 +311,15 @@ export default [
       title: "refuse any role, custom ones too, that names a model or effort the catalog lacks",
     },
   },
+  {
+    id: "models: a body pi-ai stops reading reads as a broken connection",
+    file: "plugins/models/src/retry-guard.ts",
+    find: "          chunk = await reader.read();\n        } catch (error) {",
+    replace:
+      "          chunk = await reader.read();\n          if (chunk.done) controller.close();\n          else controller.enqueue(chunk.value);\n          return;\n        } catch (error) {",
+    catcher: {
+      test: guard,
+      title: "answers a reply whose connection stays open after its last event",
+    },
+  },
 ];

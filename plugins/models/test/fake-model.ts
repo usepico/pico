@@ -238,6 +238,21 @@ export const failsMidReply: Answer = (request) =>
       : `${anthropicEvents([]).split("\n\n")[0] ?? ""}\n\n${sse([["error", { type: "error", error: { type: "overloaded_error", message: "Overloaded" } }]])}`,
   );
 
+// The reply's events, on a connection the server keeps open after the last one.
+export const openAfter =
+  (blocks: ReadonlyArray<Block>): Answer =>
+  (request) => {
+    const text = new URL(request.url).pathname.endsWith("/responses")
+      ? openaiEvents(blocks)
+      : anthropicEvents(blocks);
+    return new Response(
+      new ReadableStream({
+        start: (controller) => controller.enqueue(encoder.encode(text)),
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  };
+
 export const malformed: Answer = () => stream("event: message_start\ndata: {not json\n\n");
 
 export const hang: Answer = () =>

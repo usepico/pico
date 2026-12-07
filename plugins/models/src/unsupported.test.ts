@@ -58,7 +58,7 @@ describe("the models pico/models does not support", () => {
       "pi-ai signs its requests with Google application default credentials, not with a login from omp's agent.db",
     ],
   ] as const)("refuse %s, naming why", ([name, why]) =>
-    Effect.gen(function* () {
+    Effect.sync(() => {
       const decoded = Schema.decodeUnknownResult(Models.actions.select.input)({ model: name });
       expect(Result.isFailure(decoded) && decoded.failure.message).toContain(
         `pico/models does not support ${name}: ${why}`,

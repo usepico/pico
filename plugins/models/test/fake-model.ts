@@ -253,6 +253,33 @@ export const openAfter =
     );
   };
 
+export const refusesEncryptedReasoning: Answer = () =>
+  stream(
+    sse([
+      [
+        "response.created",
+        {
+          type: "response.created",
+          response: { id: "resp_fake", status: "in_progress", output: [] },
+        },
+      ],
+      [
+        "response.failed",
+        {
+          type: "response.failed",
+          response: {
+            id: "resp_fake",
+            status: "failed",
+            error: {
+              code: "invalid_encrypted_content",
+              message: "The encrypted content could not be verified.",
+            },
+          },
+        },
+      ],
+    ]),
+  );
+
 export const malformed: Answer = () => stream("event: message_start\ndata: {not json\n\n");
 
 export const hang: Answer = () =>

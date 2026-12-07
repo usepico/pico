@@ -8,7 +8,14 @@ import {
   type ProviderResult,
   Seq,
 } from "@pico/plugin-api";
-import { type Block, fakeModel, reply, stream, anthropicEvents } from "../test/fake-model.ts";
+import {
+  anthropicEvents,
+  type Block,
+  fakeModel,
+  refusesEncryptedReasoning,
+  reply,
+  stream,
+} from "../test/fake-model.ts";
 import {
   authFile,
   contextOf,
@@ -169,6 +176,27 @@ describe("the pico/models provider", () => {
         { type: "function_call_output", call_id: "call_1", output: "1" },
       ]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends a request again without the encrypted reasoning the provider refused to replay",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([
+          reply(signedCall),
+          refusesEncryptedReasoning,
+          reply([{ type: "text", text: "Done." }]),
+        ]);
+        const first = yield* models.call(contextOf(lunaRef, [userText(1, "Echo 1.")]));
+        expect(yield* models.call(contextOf(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
+          _tag: "Reply",
+          content: [{ type: "text", text: "Done." }],
+        });
+        expect(
+          fake.seen.map(({ body }) => textOf(body).includes('"encrypted_content":"sig-1"')),
+        ).toEqual([false, true, false]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("replays a reply a plugin edited, or another model wrote, without its signatures", () =>

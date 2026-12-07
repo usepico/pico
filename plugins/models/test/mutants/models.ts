@@ -333,4 +333,14 @@ export default [
         "fails a call whose login the provider refuses, and leaves the next call's failure its own",
     },
   },
+  {
+    id: "models: a refused encrypted reasoning replay reads as a transient failure",
+    file: "plugins/models/src/retry-guard.ts",
+    find: "  if (isOpenAIResponsesRefusedEncryptedReasoningError(error)) return undefined;\n",
+    replace: "",
+    catcher: {
+      test: provider,
+      title: "sends a request again without the encrypted reasoning the provider refused to replay",
+    },
+  },
 ];

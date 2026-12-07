@@ -1,3 +1,4 @@
+import { isOpenAIResponsesRefusedEncryptedReasoningError } from "@oh-my-pi/pi-ai/providers/openai-shared";
 import type { RawSseEvent } from "@oh-my-pi/pi-ai/types";
 
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
@@ -36,6 +37,9 @@ const errorText = (event: unknown): string | undefined => {
       : typeof response === "object" && response !== null && "error" in response
         ? response.error
         : undefined;
+  // A refused replay of encrypted reasoning is no transient failure: pi-ai sends the request
+  // again without it.
+  if (isOpenAIResponsesRefusedEncryptedReasoningError(error)) return undefined;
   const found =
     typeof error === "object" && error !== null && "message" in error ? error.message : undefined;
   return typeof found === "string" ? found : String(type);

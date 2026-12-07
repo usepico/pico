@@ -174,32 +174,88 @@ export const status =
       headers: { "content-type": "application/json", ...headers },
     });
 
-export const dropAfterStart: Answer = (request) => {
-  const first = new URL(request.url).pathname.endsWith("/responses")
-    ? sse([
-        [
-          "response.created",
-          {
-            type: "response.created",
-            response: { id: "resp_fake", status: "in_progress", output: [] },
-          },
-        ],
-      ])
-    : anthropicEvents([]).split("\n\n")[0] + "\n\n";
-  return new Response(
-    new ReadableStream({
-      start(controller) {
-        controller.enqueue(encoder.encode(first));
-        controller.error(new Error("the fake model dropped the connection"));
+// A raw socket answers the request with a reply's head and first event, then closes, so the
+// connection breaks after the response has started.
+export const droppingServer = Effect.acquireRelease(
+  Effect.sync(() => {
+    const seen: Array<string> = [];
+    const server = Bun.listen({
+      hostname: "127.0.0.1",
+      port: 0,
+      socket: {
+        data(socket, data) {
+          const request = new TextDecoder().decode(data);
+          const path = request.split(" ")[1] ?? "";
+          if (seen.length > 0 && !request.startsWith("POST")) return;
+          seen.push(path);
+          const first = path.endsWith("/responses")
+            ? sse([
+                [
+                  "response.created",
+                  {
+                    type: "response.created",
+                    response: { id: "resp_fake", status: "in_progress", output: [] },
+                  },
+                ],
+              ])
+            : `${anthropicEvents([]).split("\n\n")[0] ?? ""}\n\n`;
+          const chunk = encoder.encode(first);
+          socket.write(
+            `HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n${chunk.length.toString(16)}\r\n${first}\r\n`,
+          );
+          socket.end();
+        },
       },
-    }),
-    { headers: { "content-type": "text/event-stream" } },
+    });
+    return { server, url: `http://127.0.0.1:${server.port}`, seen };
+  }),
+  ({ server }) => Effect.sync(() => server.stop(true)),
+).pipe(Effect.map(({ url, seen }) => ({ url, seen: seen as ReadonlyArray<string> })));
+
+export const failsMidReply: Answer = (request) =>
+  stream(
+    new URL(request.url).pathname.endsWith("/responses")
+      ? sse([
+          [
+            "response.created",
+            {
+              type: "response.created",
+              response: { id: "resp_fake", status: "in_progress", output: [] },
+            },
+          ],
+          [
+            "response.failed",
+            {
+              type: "response.failed",
+              response: {
+                id: "resp_fake",
+                status: "failed",
+                error: { code: "server_error", message: "Overloaded" },
+              },
+            },
+          ],
+        ])
+      : `${anthropicEvents([]).split("\n\n")[0] ?? ""}\n\n${sse([["error", { type: "error", error: { type: "overloaded_error", message: "Overloaded" } }]])}`,
   );
-};
+
+export const malformed: Answer = () => stream("event: message_start\ndata: {not json\n\n");
+
+export const hang: Answer = () =>
+  new Response(new ReadableStream({ start: () => {} }), {
+    headers: { "content-type": "text/event-stream" },
+  });
+
+export const deadUrl = Effect.sync(() => {
+  const server = Bun.serve({ port: 0, fetch: () => new Response("") });
+  const url = `http://127.0.0.1:${server.port}`;
+  void server.stop(true);
+  return url;
+});
 
 export interface FakeModel {
   readonly url: string;
   readonly seen: ReadonlyArray<Seen>;
+  readonly received: Promise<void>;
   readonly closed: Promise<void>;
   readonly answer: (answers: ReadonlyArray<Answer>) => void;
 }
@@ -210,6 +266,10 @@ export const fakeModel = Effect.acquireRelease(
     let answers: ReadonlyArray<Answer> = [];
     let from = 0;
     let onClose: () => void = () => {};
+    let onReceive: () => void = () => {};
+    const received = new Promise<void>((resolve) => {
+      onReceive = resolve;
+    });
     const closed = new Promise<void>((resolve) => {
       onClose = resolve;
     });
@@ -222,6 +282,7 @@ export const fakeModel = Effect.acquireRelease(
           .catch(() => undefined);
         seen.push({ path: new URL(request.url).pathname, headers: request.headers, body });
         request.signal.addEventListener("abort", () => onClose());
+        onReceive();
         const next = answers[seen.length - 1 - from] ?? answers.at(-1);
         return next === undefined
           ? new Response("no answer scripted", { status: 599 })
@@ -231,6 +292,7 @@ export const fakeModel = Effect.acquireRelease(
     const fake: FakeModel = {
       url: `http://127.0.0.1:${server.port}`,
       seen,
+      received,
       closed,
       answer: (next) => {
         answers = next;
@@ -243,8 +305,9 @@ export const fakeModel = Effect.acquireRelease(
 ).pipe(Effect.map(({ fake }) => fake));
 
 export const redirectTo =
-  (url: string) =>
+  (url: string, sent: Array<string> = []) =>
   (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const target = new URL(input instanceof Request ? input.url : input);
+    sent.push(target.pathname);
     return Bun.fetch(`${url}${target.pathname}${target.search}`, init);
   };

@@ -1,15 +1,14 @@
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import { THINKING_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import type { Context, ModelRef, ProviderResult } from "@pico/plugin-api";
 import { catalogModel, type CatalogModel } from "./catalog.ts";
 import type { Credentials } from "./credentials.ts";
 import { modelErrorOf } from "./model-error.ts";
+import type { Fetch } from "./fetch.ts";
 import { replyOf } from "./reply.ts";
+import { retryGuard } from "./retry-guard.ts";
 import { requestOf } from "./request.ts";
-
-export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export type ModelRequest = Pick<Context, "system" | "actions" | "messages">;
 
@@ -20,9 +19,12 @@ const rejected = (message: string): ProviderResult => ({
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
 
+const coworkFetch: Fetch = async (input, init) =>
+  (await import("@oh-my-pi/pi-ai/providers/cowork-fetch")).coworkFetch(input, init);
+
 // The transport pi-ai picks when it is given no fetch (pi-ai utils/transport-fetch.ts).
-const defaultFetch = (target: CatalogModel): Fetch | undefined =>
-  target.provider === "anthropic" && target.api === "anthropic-messages" ? undefined : fetch;
+const defaultFetch = (target: CatalogModel): Fetch =>
+  target.provider === "anthropic" && target.api === "anthropic-messages" ? coworkFetch : fetch;
 
 export const modelCaller = (credentials: Credentials, given: Fetch | undefined) => {
   const send = (target: CatalogModel, ref: ModelRef, request: ModelRequest, session?: string) =>
@@ -33,27 +35,26 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
       });
       const reasoning = THINKING_EFFORTS.find((effort) => effort === ref.effort);
       const transport = given ?? defaultFetch(target);
-      const sent = yield* Effect.result(
-        Effect.tryPromise({
-          try: (signal) =>
-            streamSimple(target, requestOf(request, target), {
-              apiKey: key.apiKey,
-              signal,
-              loopGuard: { enabled: false },
-              acceptEmptyResponse: true,
-              ...(session === undefined ? {} : { sessionId: session }),
-              ...(reasoning === undefined ? {} : { reasoning }),
-              ...(transport === undefined ? {} : { fetch: transport }),
-            }).result(),
-          catch: reason,
-        }),
-      );
-      if (
-        Result.isSuccess(sent) &&
-        sent.success.stopReason !== "error" &&
-        sent.success.stopReason !== "aborted"
-      )
-        return replyOf(sent.success);
+      const sent = yield* Effect.promise((interrupt) => {
+        const guard = retryGuard(transport, interrupt);
+        return streamSimple(target, requestOf(request, target), {
+          apiKey: key.apiKey,
+          signal: guard.signal,
+          fetch: guard.fetch,
+          onSseEvent: guard.onSseEvent,
+          loopGuard: { enabled: false },
+          acceptEmptyResponse: true,
+          ...(session === undefined ? {} : { sessionId: session }),
+          ...(reasoning === undefined ? {} : { reasoning }),
+        })
+          .result()
+          .then(
+            (message) => ({ message, failure: guard.failure() }),
+            (error: unknown) => ({ error: reason(error), failure: guard.failure() }),
+          );
+      });
+      if ("message" in sent && !["error", "aborted"].includes(sent.message.stopReason))
+        return replyOf(sent.message);
       const refusal = key.refusal();
       if (refusal === "NoCredentials")
         return rejected(
@@ -63,12 +64,14 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
         return rejected(
           `the ${target.provider} login in ${credentials.file} has expired or was refused, and pico does not renew omp's logins; log in to ${target.provider} again with omp`,
         );
-      return Result.isSuccess(sent)
-        ? ({
+      if (sent.failure !== undefined)
+        return { _tag: "Error", error: { _tag: "Transient", message: sent.failure } } as const;
+      return "error" in sent
+        ? rejected(sent.error)
+        : ({
             _tag: "Error",
-            error: modelErrorOf(sent.success, target.contextWindow ?? undefined),
-          } as const)
-        : rejected(sent.failure);
+            error: modelErrorOf(sent.message, target.contextWindow ?? undefined),
+          } as const);
     }).pipe(Effect.catch((message) => Effect.succeed(rejected(message))));
 
   return (

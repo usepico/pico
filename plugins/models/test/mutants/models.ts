@@ -2,6 +2,7 @@ const actions = "plugins/models/src/actions.test.ts";
 const credentials = "plugins/models/src/credentials.test.ts";
 const provider = "plugins/models/src/provider.test.ts";
 const settings = "plugins/models/src/settings.test.ts";
+const guard = "plugins/models/src/retry-guard.test.ts";
 
 const smallSet = "asks the model of role small when it is set, and main's model when it is not";
 const smallUnset = "asks main's model for an unset small role, and answers which model it used";
@@ -11,7 +12,8 @@ const answers =
   "answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering only eager actions";
 const signed = "replays a reply to the model that wrote it with its signed thinking";
 const unsigned = "replays a reply a plugin edited, or another model wrote, without its signatures";
-const readOnly = "stays byte for byte as it was through a reply, a usage limit and a refused key";
+const readOnly =
+  "stays byte for byte as it was through a reply, a usage limit, a refused key and a 503";
 const expired = "fails a call on an expired login before any request, and renews nothing";
 
 export default [
@@ -173,6 +175,66 @@ export default [
       test: credentials,
       title:
         "fail a call naming the file and the provider when the file is missing, and create no file",
+    },
+  },
+  {
+    id: "models: pi-ai retries a transient status itself",
+    file: "plugins/models/src/retry-guard.ts",
+    find: '    if (transientStatus(response.status)) headers.set("x-should-retry", "false");\n',
+    replace: "",
+    catcher: {
+      test: guard,
+      title: "anthropic-messages: a 500 is transient, in pi-ai's own words, after one request",
+    },
+  },
+  {
+    id: "models: pi-ai retries a broken connection itself",
+    file: "plugins/models/src/retry-guard.ts",
+    find: "    failure ??= message;\n    own.abort();\n",
+    replace: "    failure ??= message;\n",
+    catcher: {
+      test: guard,
+      title: "openai-responses: a refused connection is transient after one attempt",
+    },
+  },
+  {
+    id: "models: pi-ai retries a reply that failed mid-stream",
+    file: "plugins/models/src/retry-guard.ts",
+    find: "      if (error !== undefined) stop(",
+    replace: "      if (error !== undefined && Math.random() > 2) stop(",
+    catcher: {
+      test: guard,
+      title: "anthropic-messages: a reply that fails mid-stream is transient after one request",
+    },
+  },
+  {
+    id: "models: pi-ai retries a reply it cannot read",
+    file: "plugins/models/src/retry-guard.ts",
+    find: "      if (event === undefined) return stop(",
+    replace: "      if (event === undefined && Math.random() > 2) return stop(",
+    catcher: {
+      test: guard,
+      title: "anthropic-messages: a reply that cannot be read is transient after one request",
+    },
+  },
+  {
+    id: "models: pi-ai retries a connection dropped mid-reply",
+    file: "plugins/models/src/retry-guard.ts",
+    find: "          stop(`the connection to ${from} closed before the reply ended: ${reason(error)}`);\n",
+    replace: "",
+    catcher: {
+      test: guard,
+      title: "anthropic-messages: a connection dropped mid-reply is transient after one request",
+    },
+  },
+  {
+    id: "models: an interrupt leaves the request running",
+    file: "plugins/models/src/retry-guard.ts",
+    find: "    signal: AbortSignal.any([interrupt, own.signal]),",
+    replace: "    signal: own.signal,",
+    catcher: {
+      test: guard,
+      title: "stops its request when it is interrupted, and answers nothing",
     },
   },
 ];

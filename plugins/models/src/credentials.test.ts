@@ -68,22 +68,31 @@ const files = (file: string) =>
   );
 
 describe("omp's agent.db", () => {
-  it.effect("stays byte for byte as it was through a reply, a usage limit and a refused key", () =>
-    Effect.gen(function* () {
-      const fake = yield* fakeModel;
-      const file = yield* authFile(yield* tempDir, { "github-copilot": "tid=fake;exp=9999999999" });
-      const before = yield* files(file);
-      expect(before.map((bytes) => bytes !== undefined)).toEqual([true, true, true]);
-      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
-      const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
-      fake.answer([reply([{ type: "text", text: "Hello." }])]);
-      expect(yield* call()).toMatchObject({ _tag: "Reply" });
-      fake.answer([status(429, {}, usageLimit)]);
-      yield* call();
-      fake.answer([status(401, {}, badCredentials)]);
-      yield* call();
-      expect(yield* files(file)).toEqual(before);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "stays byte for byte as it was through a reply, a usage limit, a refused key and a 503",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        const file = yield* authFile(yield* tempDir, {
+          "github-copilot": "tid=fake;exp=9999999999",
+        });
+        const before = yield* files(file);
+        expect(before.map((bytes) => bytes !== undefined)).toEqual([true, true, true]);
+        const models = yield* startModels(
+          { authFile: file, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        expect(yield* call()).toMatchObject({ _tag: "Reply" });
+        fake.answer([status(429, {}, usageLimit)]);
+        yield* call();
+        fake.answer([status(401, {}, badCredentials)]);
+        yield* call();
+        fake.answer([status(503, {}, badCredentials)]);
+        expect(yield* call()).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
+        expect(yield* files(file)).toEqual(before);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("reaches the next call when omp logs in after pico started", () =>

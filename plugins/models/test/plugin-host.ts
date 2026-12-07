@@ -47,7 +47,7 @@ export const tempDir = Effect.gen(function* () {
 // Writes credentials the way omp does, so a test can stand in for omp's agent.db.
 export const authFile = (
   dir: string,
-  credentials: Readonly<Record<string, string | OAuthCredential>>,
+  credentials: Readonly<Record<string, string | OAuthCredential | ReadonlyArray<string>>>,
 ) =>
   Effect.promise(async () => {
     const file = `${dir}/agent.db`;
@@ -55,7 +55,11 @@ export const authFile = (
     for (const [provider, credential] of Object.entries(credentials))
       await auth.credentials.set(
         provider,
-        typeof credential === "string" ? { type: "api_key", key: credential } : credential,
+        typeof credential === "string"
+          ? { type: "api_key", key: credential }
+          : "type" in credential
+            ? credential
+            : credential.map((key) => ({ type: "api_key" as const, key })),
       );
     auth.close();
     return file;

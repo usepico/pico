@@ -182,7 +182,7 @@ seq   kind           data
 ## 7. plugin 自己的库
 
 - **每个 plugin 一个数据目录** `<data>/<name>/`，由 host 分配，plugin 用 plugin-api 的 `PluginData.dir` 拿到它。里面放什么、用什么存储，由 plugin 自己决定。
-  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(migrations)` 处理 pragma 和 migration。
+  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(migrations)`（[packages/sqlite/src/database.ts](../packages/sqlite/src/database.ts)）在数据目录里打开 `<name>.db`，一个文件一个连接，设好和 `pico.db` 一样的 pragma（WAL、`synchronous = FULL`、外键），跑完 migration 才交给 plugin。第一个用它的是 `pico/models` 的 `models.db`。
   - 想让界面实时看到数据变化的 plugin，自己写一个 stream query，在自己写完数据以后推出新值（第 16 节）。
 - **卸载 plugin 就是删掉它的目录。** `pico.db` 不受影响。
 - **用 transcript 里的 id 关联数据**：session id、input id、call id 或 seq。
@@ -346,7 +346,7 @@ core 自己的转换：
 - **context hook 可以写自己的库，但每条数据只写一次。** 用正在 apply 的 entry 做键：没有这一行，就算出来写进去；有，就直接读。比如 compaction 在 apply 一条 `Overflow` 时生成摘要，以这条的 seq 为键存下，以后每次载入都读出同一份摘要。被关掉的 run 的 fiber 可能还在跑 hook，同时下一个 run 在 apply 同一条 entry（第 13 节“并发”），两边都可能没读到这一行、都算一遍，所以写的时候用保留已有行的插入（比如以这条 entry 为键的 `INSERT ... ON CONFLICT DO NOTHING`），再把这一行读回来，每次 apply 都用第一个写进去的值。
 - **context hook 不能往 `pico.db` 追加 entry。** 追加的 entry 又会被 apply，重新载入时还会再追加一次。plugin 想让 session 继续工作，就在 hook 之外调用 `Sessions.send`。
 - **载入时可以刷新的内容，从文件读；必须和当时一致的内容，存在 plugin 的库里。** `AGENTS.md` 和 skills 每次载入都读最新的文件。INDEX.md 快照和压缩摘要存在 plugin 的库里。
-- **Context 是完整的。** provider plugin 只把它翻译成请求格式，不再读任何库或文件。
+- **Context 是完整的。** provider plugin 只把它翻译成请求格式，请求的内容不再取自别的库或文件。唯一的例外是凭证：`pico/models` 每次调用都看一眼 omp 的 `agent.db` 有没有变，只读不写（第 10 节和第 15 节）。
 
 ## 9. 循环
 
@@ -370,7 +370,7 @@ flowchart TD
 - `changed` 表示 apply 这条 entry 时，有 plugin 改了 `model`、`system`、`actions` 或 `messages`。core 只看对象是不是同一个，不做深比较。
 - `seen` 由 core 在发出请求前记下（CachedSession 的 `lastSeq`），不靠 provider 填。
 - `end` 是 run 结束的唯一出口，只用一个写事务：先确认这个 run 还开着，再给最后一条 `Reply` 里还没有结果的调用各补一条 `interrupted` 结果，写 run-end，然后看有没有等着的 input，需要时写下一条 run-start。调用都在下一次模型调用之前执行完，所以只有最后一条 model-result 是 `Reply` 时才会有没有结果的调用；`end` 只读这条 model-result 和它之后的 entry，不解码整个 run，事务很短。任何一条结束的路，都不会留下没有结果的调用；崩溃也不会留下补了结果、却没有 run-end 的 run。
-- **provider 注册**：provider plugin 在 setup 里用 `Providers.register(name, provider)` 登记自己。循环用 `callProvider`（[packages/core/src/providers.ts](../packages/core/src/providers.ts)）调用名字等于 `context.model.provider` 的那个 provider。两个开着的 plugin 登记同一个名字是冲突（`DuplicateProvider`），和 action 重名一样按第 14 节“冲突”处理：所有 setup 跑完以后，core 关掉冲突里的 plugin 目录，内置 plugin 和 host 的 plugin 留下。plugin 最后没有开着，它登记的 provider 也不算。plugin 不能调用 provider：`Providers` 和 `Hooks` 一样只在 setup 里有，handler 拿不到它。循环以外要调用模型（比如 compaction 生成摘要），走 models plugin 的 action。
+- **provider 注册**：provider plugin 在 setup 里用 `Providers.register(name, provider)` 登记自己。循环用 `callProvider`（[packages/core/src/providers.ts](../packages/core/src/providers.ts)）调用名字等于 `context.model.provider` 的那个 provider。两个开着的 plugin 登记同一个名字是冲突（`DuplicateProvider`），和 action 重名一样按第 14 节“冲突”处理：所有 setup 跑完以后，core 关掉冲突里的 plugin 目录，内置 plugin 和 host 的 plugin 留下。`pico/models` 是内置 plugin，它为 pi-catalog 随包带的离线目录里、至少有一个它支持的模型的 provider 各登记一个 provider（pi-catalog 19.4.7 的 86 个名字里有 77 个），这些名字都归它：登记了其中某个名字的 plugin 目录被关掉，原因是 `DuplicateProvider`，`pico/models` 照常开着。另外 9 个名字（比如 `cursor`、`antigravity-cli`、`gitlab-duo-agent`）的模型它都不支持（第 10 节），这些名字留给别的 provider plugin。plugin 最后没有开着，它登记的 provider 也不算。plugin 不能调用 provider：`Providers` 和 `Hooks` 一样只在 setup 里有，handler 拿不到它。循环以外要调用模型（比如 compaction 生成摘要），走 models plugin 的 action。
   - 接口是 `Providers`、`Provider`、`ProviderResult`（[packages/plugin-api/src/providers.ts](../packages/plugin-api/src/providers.ts)）。`Provider` 的 `call` 是一次模型调用，用登记它的 plugin 的服务运行。它返回 `ProviderResult`，也就是不带 `model` 和 `seen` 的 `Reply` 或 `Error`，这两个字段由 core 填。
 
 规则：
@@ -389,7 +389,8 @@ flowchart TD
   - apply 这条 `Error` 时有 plugin 改了请求：马上重试。比如 compaction 遇到 `Overflow` 压缩了历史，request-repair 遇到 `Rejected` 修好了消息，或者某个 plugin 遇到限流把 `context.model` 换成了备用模型。这一条优先于下一条。
   - `Transient`（限流、5xx、网络）：等一段时间后重试。provider 给了 `after` 就按它等。
   - 其他情况：run 以 `Failed` 结束。
-- **没有模型**：`context.model` 为空（比如 models plugin 关着，或者这个 session 没选过模型），run 以 `Failed` 结束。
+- **没有模型**：`context.model` 为空（比如 models plugin 关着，或者这个 session 没选过模型），run 以 `Failed` 结束。`pico/models` 的设置没写 `main`，或者任何一个角色（自定义的也算）写了目录里没有的模型或 effort，它就以 `BadSettings` 关着，于是每个 run 都这样结束（第 10 节）。
+- **一次调用只发一个模型请求。** 重试只由 core 按上面的规则做，provider 自己不重试，也不换模型。`pico/models` 怎么挡住 pi-ai 自己的重试，见第 10 节。
 - **停滞上限**：从上一次进展（一条 `Reply` 或一条 action-result）和这个 run 的 run-start 中较晚的那一条算起，`resume` 和 `Error` 合计到 5 条，run 以 `Failed` 结束。`resume` 接着跑同一个 run，不清零这个计数。所以停滞过一次的 session，下一个 run 仍会调用模型。这一条替代旧版的三个上限：临时错误重试、错误 hook 重试和崩溃恢复次数。
 
 ## 10. Hook
@@ -540,6 +541,7 @@ const summaryAt = (ctx: Context, seq: Seq) =>
       ctx.messages.findIndex((m) => m.seq === firstKept),
     );
     const { text } = yield* Actions.call(Models.actions.complete, {
+      model: "main", // a role or provider/model#effort; the answer names the model it used
       prompt: SUMMARY_PROMPT,
       messages: older,
     });
@@ -554,14 +556,18 @@ const summaryAt = (ctx: Context, seq: Seq) =>
 - apply 改了消息，循环看到 `changed`，马上重试（第 9 节）。
 - compaction 的库丢了，下次载入会重新生成摘要。这是它自己的数据，由它负责。
 
-models：载入时从自己的库读出这个 session 选的模型。换模型时，`models_select` 写进自己的库，再调用 `Sessions.evict([id])`，下次载入就用新的模型。
+models（[plugins/models](../plugins/models)，术语见它的 `AGENTS.md`）：`context.init` 从自己的 `models.db` 读出这个 session 的模型。第一次载入、库里还没有时，写入 `main` 角色此刻对应的模型，用保留已有行的插入再读回来（第 8 节“每条数据只写一次”），以后一直用它，所以改 `main` 不会换掉已有 session 的模型（`choices`，[plugins/models/src/choices.ts](../plugins/models/src/choices.ts)）。`models_select` 写进新的选择，再调用 `Sessions.evict([id])`，下次载入就用新的模型。库里存的是具体的模型，不是角色名。
 
-```ts
-Hooks.context({
-  init: (ctx) => choiceOf(db, ctx.session.id).pipe(Effect.map((model) => ({ ...ctx, model }))),
-  entry: (ctx) => Effect.succeed(ctx),
-});
-```
+- **角色**：`[plugins."pico/models".roles]` 里每一项是一个角色，值写成 `<provider>/<model>` 或 `<provider>/<model>#<effort>`，provider、模型和 effort 都按 pi-catalog 随包带的离线目录检查（[plugins/models/src/settings.ts](../plugins/models/src/settings.ts)）。`main` 必填；别的角色都可选，没设的角色就是 `main` 的模型，effort 也一样（`roleModel`，[plugins/models/src/roles.ts](../plugins/models/src/roles.ts)）。这条规则对每个带角色名进来的地方都一样：`models_complete`、`models_select`，以及以后别的 plugin 传进来的角色。`small` 不是声明过的角色，只是内置 plugin 之间的约定：想要便宜、快的模型做短小的后台调用时就要 `small`，用户设了 `roles.small` 就用它，没设就用 `main`。代价是 plugin 把角色名拼错时，会悄悄拿到 `main`。
+- **写错的设置关掉整个 plugin**：没写 `main`，或者任何一个角色（自定义的也算）写了目录里没有的模型或 effort，`pico/models` 以 `BadSettings` 关掉，原因写出那一项（比如 `["roles"]["reviewer"]`）和那个名字，`pico-agent plugins status` 显示它。它关着，每个 run 都没有模型（第 9 节）。目录里没有的具体模型（`provider/model#effort`）作为 action 的 input 也被拒绝。
+- **一次调用**：把 Context 翻译成 pi-ai 的请求（[plugins/models/src/request.ts](../plugins/models/src/request.ts)），只有 `expose: "eager"` 的 action 作为 tool 发给模型；用 pi-ai 的完整结果，不流式；把回复翻译成 `Reply`（[plugins/models/src/reply.ts](../plugins/models/src/reply.ts)），失败翻译成 `ModelError`（[plugins/models/src/model-error.ts](../plugins/models/src/model-error.ts)）：Context 太长是 `Overflow`；pi-ai 判为临时的失败是 `Transient`，`after` 取 provider 给的重试提示，提示超过 1 分钟时改成 `Rejected`，消息写出要等多久；其他是 `Rejected`，带着状态码。
+- **只发一个请求**：pi-ai 在好几处自己重发请求（provider 的循环、HTTP 辅助函数、网络重试），都没有选项能关。`retryGuard`（[plugins/models/src/retry-guard.ts](../plugins/models/src/retry-guard.ts)）包住 pi-ai 用的 fetch：408、409、429 和 5xx 的回答加上 `x-should-retry: false`，pi-ai 照常给它分类，但不再重发；连接断开、回答读到一半断了、回答里是错误事件或者读不懂，马上结束这次调用，记成 `Transient`。所以一次调用最多一个请求，重试只由 core 做。401 之后 pi-ai 换下一个凭证再发一次不算重试，照常发出。这是对 pi-ai 的变通，依赖 pi-ai 认 `x-should-retry`；两种 API（`anthropic-messages` 和 `openai-responses`）上的测试检查每种失败只发一个请求，pi-ai 升级以后不认这个头，测试就失败。
+- **`native`** 是 models 自己的 JSON：pi-ai 回放这条回复要用的东西，即 pi-ai 的 content 块（带签名的思考、redacted thinking）、`providerPayload` 和 `requestControls`（[plugins/models/src/native.ts](../plugins/models/src/native.ts)）。回放时只交给写出它的那个模型：plugin 没改过 `parts` 时整条照原样回放；改过时只给没改的块带上它们的签名，`providerPayload` 不带。解码不了的 `native`（比如 pi-ai 升级以后）当作没有。
+- **模型离开了目录**（pi-ai 升级）：`context.init` 照样用存着的模型；调用以 `Rejected` 失败，消息说出这个模型并指向 `models_select`，run 以 `Failed` 结束，不悄悄换成 `main`。
+- **中断**：run 被中断时，这次调用的 HTTP 请求跟着中止，不写 model-result（第 13 节）。
+- **凭证**（第 15 节）：每次调用前看一眼 omp 的 `agent.db` 有没有变，变了就重新读一份，所以在 omp 里新登录的 provider 下一次调用就能用。pico 不替 omp 续期登录：过期或者被拒的登录让这次调用失败，消息让用户在 omp 里重新登录。
+- 有父 session 的 session 和别的 session 一样从 `main` 开始，以后由 session plugin 决定。session 删掉以后，它在 `models.db` 里的那一行留着，以后再清理（第 7 节）。
+- pi-ai 自己的文件（日志，被 provider 以 400 拒绝的请求）写进 models 的数据目录，不写进 `~/.omp`（[plugins/models/src/pi-files.ts](../plugins/models/src/pi-files.ts)）。
 
 guard：按设置里的规则拦下调用。每条规则注册一个 `action.call` handler，规则匹配就返回 `Block`。
 
@@ -1074,7 +1080,7 @@ flowchart TD
       - <name>: 一个 plugin 的数据目录，也就是它的 `PluginData.dir`
   ```
 
-- 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥存在单独的 auth 存储里。
+- 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥不在 pico 里：`pico/models` 读 omp 的 `~/.omp/agent/agent.db`（设置 `authFile`），只读，把它的字节读成内存里的一份交给 pi-ai，pico 从不写 `~/.omp` 下的任何文件（[plugins/models/src/credentials.ts](../plugins/models/src/credentials.ts)）。pico 自己的登录和密钥存储以后再做。
 - **host 自己的两个 plugin**：host 用 `Plugin.api` 和 `Plugin.define` 定义 `pico/config` 和 `pico/plugins`，和找到的 plugin 一起交给 core。它们的 handler 用到只有 host 才有的东西：`pico.toml` 的路径、启动时读到的 config、找到的每个 plugin 的定义和 settings schema（关着的也有）、启动时的状态表。
   - `pico/config`：`config_get`（query）、`config_set`（command）。
   - `pico/plugins`：`plugins_list`、`plugins_hooks`（query），`plugins_enable`、`plugins_disable`（command）。
@@ -1357,7 +1363,8 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
 ### plugin 目录
 
-- 一个 plugin 一个目录：`src/index.ts`、只放数据的 `src/api.ts`、`AGENTS.md`，测试放在代码旁边。例外是 `apps/daemon` 自己定义的内置 plugin `pico/daemon` 和 `pico/pico`：它们没有 plugin 目录，各是 `apps/daemon/src/` 里的一个文件（第 15 节）。
+- 一个 plugin 一个目录：`src/index.ts`、只放数据的 `src/api.ts`、`AGENTS.md`，测试放在代码旁边，比如 [plugins/models](../plugins/models)。例外是 `apps/daemon` 自己定义的内置 plugin `pico/daemon` 和 `pico/pico`：它们没有 plugin 目录，各是 `apps/daemon/src/` 里的一个文件（第 15 节）。
+- 内置 plugin 的主入口默认导出 `Plugin.define(...)` 的值，也可以再导出一个工厂，给测试留一个接缝：`modelsPlugin({ fetch })` 让 daemon 的测试入口（[apps/daemon/test/fake-models.ts](../apps/daemon/test/fake-models.ts)）把模型请求交给本机的假服务器。接缝不是设置，用户看不到它。
 - plugin 的术语和规则写在它自己的 `AGENTS.md` 里。
 - host 在两个地方找 plugin：daemon 交给它的内置 plugin 列表，和 `<home>/user/plugins/`。内置 plugin 是一份 `Plugin.define(...)` 值的列表，不是目录，每一个都过和 import 进来的模块一样的检查，不能用的是 `Broken`。读不出合法 id 的内置 plugin 让启动失败，因为状态表里它那一行要带 id；内置 plugin 是 daemon 的代码，这是 daemon 的缺陷。开关和设置的规则和用户的 plugin 一样（第 15 节）。`<home>/user/plugins/` 的每个子目录都是一个 plugin 目录，按名字排序；文件、`node_modules` 和名字以点开头的跳过。
 - 用户的 plugin 不需要 `node_modules`：host import 第一个用户 plugin 之前，在这个进程里注册一个 `Bun.plugin`，把 `effect` 和 `@pico/plugin-api` 的每个导出子路径（展开 `package.json` 里 `exports` 的 `*`，跳过值是 `null` 的）映射到 daemon 自己正在用的模块。所以 plugin 拿到的 `Effect` 和 daemon 的是同一个。plugin 自己带了这两个包的时候，映射过的子路径照样用 daemon 的；没映射的子路径 import 失败，plugin 是 `Broken`：同一个 `Bun.plugin` 拒绝加载真实路径落在 `node_modules/effect/` 或 `node_modules/@pico/plugin-api/` 下、又不在 daemon 自己那份里的文件。这条检查有一个已知的缺口：plugin 的这两个包如果是符号链接，指向任何 `node_modules` 之外的目录（比如 `bun link` 到一份源码），真实路径里就没有这一段，plugin 能加载那一份里 daemon 没映射的子路径。按文件所属的包名检查能补上这个缺口，但 Bun 运行时的 `onLoad` 不能把文件交回默认的加载器，自己返回文件内容又会让 CommonJS 模块的默认导出失效，所以 pico 不做这个检查。别的包按普通的方式解析，找不到就 import 失败，plugin 也是 `Broken`。pico 从不替 plugin 安装依赖。
@@ -1415,4 +1422,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 - `pico update` 的暂存和坏版本回滚（旧版 supervisor 的 `stage`），移植 `pico update` 时再定。
 - Linux 和 Windows 的登录项（systemd 的 user unit、计划任务）。那两个平台的 daemon 能跑起来时再定。
 - 各 plugin 的库里存哪些数据，有的数据也许可以不存。移植各 plugin 时再定。
+- 模型输出的流式显示（第 19 节），下一个 PR 做；现在 `pico/models` 用 pi-ai 的完整结果。
+- pico 自己的登录和密钥存储；现在只读 omp 的 `agent.db`。
+- 被删的 session 在 `models.db` 里留下的行，什么时候清理。
 - `models_complete` 在 pico/models 里，只能用 pico/models 自己登记的 provider。所以用第三方 provider 的 session 能跑，但 compaction 和标题生成会失败。以后的做法有两种：在 handler 的服务里加 `Providers.find`（一条绕过 `action.call` 的第二条路），或者由 pico/models 独占一个 provider 名字，各家后端放在它里面。第一个第三方 provider plugin 出现时再定。

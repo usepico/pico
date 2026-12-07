@@ -4,6 +4,8 @@ const provider = "plugins/models/src/provider.test.ts";
 const settings = "plugins/models/src/settings.test.ts";
 const guard = "plugins/models/src/retry-guard.test.ts";
 const daemon = "apps/daemon/src/models.test.ts";
+const runs =
+  "runs a session on main's model: the model calls an eager action and replies, and the next input replays the run with its signed thinking";
 const egress =
   "contacts nothing but the model endpoint, and writes nothing under the home directory's .omp, through a run, models_complete on both APIs and a refused request; a plugin's own fetch shows the proxy that would see anything else";
 
@@ -253,5 +255,60 @@ export default [
     find: "  if (before === undefined) delete Bun.env.PI_CONFIG_DIR;\n",
     replace: "  if (before === undefined) void 0;\n",
     catcher: { test: daemon, title: egress },
+  },
+  {
+    id: "models: models_complete is offered to the model",
+    file: "plugins/models/src/api.ts",
+    find: 'expose: "never",\n      timeout: Duration.minutes(10),',
+    replace: 'expose: "eager",\n      timeout: Duration.minutes(10),',
+    catcher: { test: daemon, title: runs },
+  },
+  {
+    id: "models: two choices for one session",
+    file: "plugins/models/src/migrations/0001-choices.ts",
+    find: "  session TEXT PRIMARY KEY,",
+    replace: "  session TEXT NOT NULL,",
+    catcher: { test: actions, title: keeps },
+  },
+  {
+    id: "models: an overflow reads as a refusal",
+    file: "plugins/models/src/model-error.ts",
+    find: '  if (AIError.isContextOverflow(failure, contextWindow)) return { _tag: "Overflow", message };\n',
+    replace: "",
+    catcher: {
+      test: guard,
+      title: "anthropic-messages: a prompt over the context window is an overflow",
+    },
+  },
+  {
+    id: "models: a retry hint is dropped",
+    file: "plugins/models/src/model-error.ts",
+    find: '    : { _tag: "Transient", message, after };',
+    replace: '    : { _tag: "Transient", message };',
+    catcher: {
+      test: guard,
+      title: "openai-responses: a 429 waits as long as retry-after says, after one request",
+    },
+  },
+  {
+    id: "models: any wait counts as short",
+    file: "plugins/models/src/model-error.ts",
+    find: "  return Duration.isGreaterThan(wait, longestWait)",
+    replace: "  return false",
+    catcher: {
+      test: guard,
+      title:
+        "anthropic-messages: a 429 that asks for more than a minute is refused, naming the wait",
+    },
+  },
+  {
+    id: "models: a name without a provider reads as a missing provider",
+    file: "plugins/models/src/model-name.ts",
+    find: "  if (match === null)\n",
+    replace: "  if (match === null && Math.random() > 2)\n",
+    catcher: {
+      test: settings,
+      title: "refuse any role, custom ones too, that names a model or effort the catalog lacks",
+    },
   },
 ];

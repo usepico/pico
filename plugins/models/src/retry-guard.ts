@@ -1,5 +1,6 @@
 import type { RawSseEvent } from "@oh-my-pi/pi-ai/types";
-import type { Fetch } from "./fetch.ts";
+
+export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export interface RetryGuard {
   readonly fetch: Fetch;

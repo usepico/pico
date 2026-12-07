@@ -44,4 +44,11 @@ export default [
     replace: "",
     catcher: { test, title },
   },
+  {
+    id: "sqlite: the migrations given are ignored",
+    file: "packages/sqlite/src/migrate.ts",
+    find: "Migrator.fromRecord({ ...migrations })",
+    replace: "Migrator.fromRecord({})",
+    catcher: { test, title },
+  },
 ];

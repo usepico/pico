@@ -5,9 +5,8 @@ import type { Context, ModelRef, ProviderResult } from "@pico/plugin-api";
 import { catalogModel, type CatalogModel } from "./catalog.ts";
 import type { Credentials } from "./credentials.ts";
 import { modelErrorOf } from "./model-error.ts";
-import type { Fetch } from "./fetch.ts";
 import { replyOf } from "./reply.ts";
-import { retryGuard } from "./retry-guard.ts";
+import { type Fetch, retryGuard } from "./retry-guard.ts";
 import { requestOf } from "./request.ts";
 
 export type ModelRequest = Pick<Context, "system" | "actions" | "messages">;

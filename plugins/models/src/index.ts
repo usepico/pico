@@ -18,9 +18,9 @@ import { modelCaller } from "./call-model.ts";
 import { catalogProviders } from "./catalog.ts";
 import { choices, migrations } from "./choices.ts";
 import { credentials } from "./credentials.ts";
-import type { Fetch } from "./fetch.ts";
 import { wantedModel } from "./roles.ts";
 import { keepPiFilesIn } from "./pi-files.ts";
+import type { Fetch } from "./retry-guard.ts";
 import { Settings } from "./settings.ts";
 
 export interface ModelsOptions {

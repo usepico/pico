@@ -6,5 +6,7 @@ export default defineConfig({
     exclude: [...defaultExclude, "repos/**", "**/*.large.test.{ts,tsx}"],
     allowOnly: false,
     forceRerunTriggers: [],
+    // pi-ai ships TypeScript source that imports .html files as text; Bun loads it, Vite cannot.
+    server: { deps: { external: [/\/@oh-my-pi\//u] } },
   },
 });

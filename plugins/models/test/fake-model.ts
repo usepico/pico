@@ -1,0 +1,250 @@
+// An HTTP double of the model endpoints pi-ai calls: Anthropic Messages and OpenAI Responses,
+// answered with scripted server-sent events, so pi-ai's own request and parsing code runs.
+import * as Effect from "effect/Effect";
+
+export interface Seen {
+  readonly path: string;
+  readonly headers: Headers;
+  readonly body: unknown;
+}
+
+export type Answer = (request: Request) => Response | Promise<Response>;
+
+const encoder = new TextEncoder();
+
+const sse = (events: ReadonlyArray<readonly [string, unknown]>): string =>
+  events.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+
+export const stream = (text: string): Response =>
+  new Response(text, { headers: { "content-type": "text/event-stream" } });
+
+export type Block =
+  | { readonly type: "text"; readonly text: string }
+  | { readonly type: "thinking"; readonly text: string; readonly signature: string }
+  | { readonly type: "call"; readonly id: string; readonly name: string; readonly input: unknown };
+
+export interface Usage {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
+}
+
+const usage0: Usage = { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 };
+
+export const anthropicEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usage0): string =>
+  sse([
+    [
+      "message_start",
+      {
+        type: "message_start",
+        message: {
+          id: "msg_fake",
+          type: "message",
+          role: "assistant",
+          model: "fake",
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: {
+            input_tokens: usage.input,
+            output_tokens: 1,
+            cache_read_input_tokens: usage.cacheRead,
+            cache_creation_input_tokens: usage.cacheWrite,
+          },
+        },
+      },
+    ],
+    ...blocks.flatMap((block, index): ReadonlyArray<readonly [string, unknown]> => {
+      const start =
+        block.type === "text"
+          ? { type: "text", text: "" }
+          : block.type === "thinking"
+            ? { type: "thinking", thinking: "", signature: "" }
+            : { type: "tool_use", id: block.id, name: block.name, input: {} };
+      const deltas =
+        block.type === "text"
+          ? [{ type: "text_delta", text: block.text }]
+          : block.type === "thinking"
+            ? [
+                { type: "thinking_delta", thinking: block.text },
+                { type: "signature_delta", signature: block.signature },
+              ]
+            : [{ type: "input_json_delta", partial_json: JSON.stringify(block.input) }];
+      return [
+        ["content_block_start", { type: "content_block_start", index, content_block: start }],
+        ...deltas.map(
+          (delta) =>
+            ["content_block_delta", { type: "content_block_delta", index, delta }] as const,
+        ),
+        ["content_block_stop", { type: "content_block_stop", index }],
+      ];
+    }),
+    [
+      "message_delta",
+      {
+        type: "message_delta",
+        delta: {
+          stop_reason: blocks.some((block) => block.type === "call") ? "tool_use" : "end_turn",
+          stop_sequence: null,
+        },
+        usage: { output_tokens: usage.output },
+      },
+    ],
+    ["message_stop", { type: "message_stop" }],
+  ]);
+
+export const openaiEvents = (blocks: ReadonlyArray<Block>, usage: Usage = usage0): string => {
+  const items = blocks.map((block, index) =>
+    block.type === "text"
+      ? {
+          type: "message",
+          id: `msg_${index}`,
+          role: "assistant",
+          status: "completed",
+          content: [{ type: "output_text", text: block.text, annotations: [] }],
+        }
+      : block.type === "thinking"
+        ? {
+            type: "reasoning",
+            id: `rs_${index}`,
+            summary: [{ type: "summary_text", text: block.text }],
+            encrypted_content: block.signature,
+          }
+        : {
+            type: "function_call",
+            id: `fc_${index}`,
+            call_id: block.id,
+            name: block.name,
+            arguments: JSON.stringify(block.input),
+            status: "completed",
+          },
+  );
+  const response = { id: "resp_fake", object: "response", model: "fake", output: [] };
+  return sse([
+    [
+      "response.created",
+      { type: "response.created", response: { ...response, status: "in_progress" } },
+    ],
+    ...items.flatMap((item, index): ReadonlyArray<readonly [string, unknown]> => [
+      [
+        "response.output_item.added",
+        { type: "response.output_item.added", output_index: index, item },
+      ],
+      [
+        "response.output_item.done",
+        { type: "response.output_item.done", output_index: index, item },
+      ],
+    ]),
+    [
+      "response.completed",
+      {
+        type: "response.completed",
+        response: {
+          ...response,
+          status: "completed",
+          output: items,
+          usage: {
+            input_tokens: usage.input + usage.cacheRead,
+            output_tokens: usage.output,
+            total_tokens: usage.input + usage.cacheRead + usage.output,
+            input_tokens_details: { cached_tokens: usage.cacheRead },
+            output_tokens_details: { reasoning_tokens: 0 },
+          },
+        },
+      },
+    ],
+  ]);
+};
+
+export const reply =
+  (blocks: ReadonlyArray<Block>, usage?: Usage): Answer =>
+  (request) =>
+    stream(
+      new URL(request.url).pathname.endsWith("/responses")
+        ? openaiEvents(blocks, usage)
+        : anthropicEvents(blocks, usage),
+    );
+
+export const status =
+  (code: number, headers: Record<string, string> = {}, body?: string): Answer =>
+  () =>
+    new Response(body ?? JSON.stringify({ error: { type: "api_error", message: "boom" } }), {
+      status: code,
+      headers: { "content-type": "application/json", ...headers },
+    });
+
+export const dropAfterStart: Answer = (request) => {
+  const first = new URL(request.url).pathname.endsWith("/responses")
+    ? sse([
+        [
+          "response.created",
+          {
+            type: "response.created",
+            response: { id: "resp_fake", status: "in_progress", output: [] },
+          },
+        ],
+      ])
+    : anthropicEvents([]).split("\n\n")[0] + "\n\n";
+  return new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(first));
+        controller.error(new Error("the fake model dropped the connection"));
+      },
+    }),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+};
+
+export interface FakeModel {
+  readonly url: string;
+  readonly seen: ReadonlyArray<Seen>;
+  readonly closed: Promise<void>;
+  readonly answer: (answers: ReadonlyArray<Answer>) => void;
+}
+
+export const fakeModel = Effect.acquireRelease(
+  Effect.sync(() => {
+    const seen: Seen[] = [];
+    let answers: ReadonlyArray<Answer> = [];
+    let from = 0;
+    let onClose: () => void = () => {};
+    const closed = new Promise<void>((resolve) => {
+      onClose = resolve;
+    });
+    const server = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        const body: unknown = await request
+          .clone()
+          .json()
+          .catch(() => undefined);
+        seen.push({ path: new URL(request.url).pathname, headers: request.headers, body });
+        request.signal.addEventListener("abort", () => onClose());
+        const next = answers[seen.length - 1 - from] ?? answers.at(-1);
+        return next === undefined
+          ? new Response("no answer scripted", { status: 599 })
+          : next(request);
+      },
+    });
+    const fake: FakeModel = {
+      url: `http://127.0.0.1:${server.port}`,
+      seen,
+      closed,
+      answer: (next) => {
+        answers = next;
+        from = seen.length;
+      },
+    };
+    return { server, fake };
+  }),
+  ({ server }) => Effect.promise(() => server.stop(true)),
+).pipe(Effect.map(({ fake }) => fake));
+
+export const redirectTo =
+  (url: string) =>
+  (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const target = new URL(input instanceof Request ? input.url : input);
+    return Bun.fetch(`${url}${target.pathname}${target.search}`, init);
+  };

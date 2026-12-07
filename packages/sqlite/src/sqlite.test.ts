@@ -1,7 +1,9 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as SqlClient from "effect/sql/SqlClient";
 import { PluginData } from "@pico/plugin-api";
@@ -48,6 +50,26 @@ describe("Sqlite.open", () => {
       db.close();
       expect(pragmas).toEqual([{ journal_mode: "wal" }, { auto_vacuum: 2 }]);
       expect(migrations).toEqual([{ migration_id: 1, name: "notes" }]);
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
+  it.effect("refuses a second open of the same file while the first is open", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = `${yield* fs.makeTempDirectoryScoped()}/notes`;
+      yield* fs.makeDirectory(dir);
+      const both = Effect.gen(function* () {
+        const first = yield* Sqlite.open(notes);
+        const second = yield* Effect.exit(Sqlite.open(notes));
+        const rows = yield* first<{ readonly text: string }>`SELECT text FROM notes`;
+        return { second, rows };
+      }).pipe(Effect.scoped, Effect.provideService(PluginData, PluginData.of({ dir })));
+      const { second, rows } = yield* both;
+      expect(Exit.isFailure(second) && Cause.pretty(second.cause)).toContain(
+        `${dir}/notes.db is already open in this process`,
+      );
+      expect(rows).toEqual([{ text: "first" }]);
+      expect((yield* opened(dir)).rows).toEqual([{ text: "first" }]);
     }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 });

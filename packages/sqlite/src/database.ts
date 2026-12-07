@@ -15,13 +15,29 @@ const pragmas = [
   "PRAGMA foreign_keys = ON",
 ];
 
+const opened = new Set<string>();
+
+const claim = (file: string) =>
+  Effect.acquireRelease(
+    Effect.suspend(() =>
+      opened.has(file)
+        ? Effect.die(
+            new Error(
+              `${file} is already open in this process; Sqlite.open opens a plugin's database once, in setup`,
+            ),
+          )
+        : Effect.sync(() => void opened.add(file)),
+    ),
+    () => Effect.sync(() => void opened.delete(file)),
+  );
+
 const open = (migrations: Migrations) =>
   Effect.gen(function* () {
     const dir = yield* PluginData.dir;
     const name = dir.slice(dir.lastIndexOf("/") + 1);
-    const client = yield* Layer.build(
-      SqliteClient.layer({ filename: `${dir}/${name}.db`, disableWAL: true }),
-    );
+    const file = `${dir}/${name}.db`;
+    yield* claim(file);
+    const client = yield* Layer.build(SqliteClient.layer({ filename: file, disableWAL: true }));
     const sql = Context.get(client, SqlClient.SqlClient);
     for (const pragma of pragmas) yield* sql.unsafe(pragma);
     yield* migrate(migrations).pipe(Effect.provideService(SqlClient.SqlClient, sql));

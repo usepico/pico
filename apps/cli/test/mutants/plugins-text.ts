@@ -273,4 +273,28 @@ export default [
     replace: "reasonText([], row.status.reason)",
     catcher: { test: restart, title: upOff },
   },
+  {
+    id: "restart leaves out a plugin a requires cycle turned off",
+    file: rendered,
+    find: '    row.status._tag === "On" || row.status.reason._tag === "Disabled"\n',
+    replace:
+      '    row.status._tag === "On" || row.status.reason._tag === "Disabled" || row.status.reason._tag === "RequiresCycle"\n',
+    catcher: { test: restart, title: upOff },
+  },
+  {
+    id: "restart leaves out a plugin a shared provider name turned off",
+    file: rendered,
+    find: '    row.status._tag === "On" || row.status.reason._tag === "Disabled"\n',
+    replace:
+      '    row.status._tag === "On" || row.status.reason._tag === "Disabled" || row.status.reason._tag === "DuplicateProvider"\n',
+    catcher: { test: restart, title: upOff },
+  },
+  {
+    id: "restart leaves out a plugin a hook order conflict turned off",
+    file: rendered,
+    find: '    row.status._tag === "On" || row.status.reason._tag === "Disabled"\n',
+    replace:
+      '    row.status._tag === "On" || row.status.reason._tag === "Disabled" || row.status.reason._tag === "HookOrder"\n',
+    catcher: { test: restart, title: upOff },
+  },
 ];

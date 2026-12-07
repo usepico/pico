@@ -195,6 +195,18 @@ export default Plugin.define(Plugin.api("${id}", {}), {
 });
 `;
 
+const ringed = (id: string, requires: string) =>
+  offPlugin(id, `requires: [Plugin.api("${requires}", {})], setup: () => Effect.void`);
+
+const modelled = (id: string) => `
+import * as Effect from "effect/Effect";
+import { Plugin, Providers } from "@pico/plugin-api";
+
+export default Plugin.define(Plugin.api("${id}", {}), {
+  setup: () => Providers.register("model", { call: () => Effect.never }),
+});
+`;
+
 const plugins = {
   smoke: { "src/index.ts": smoke },
   sleepy: { "src/index.ts": sleepy },
@@ -249,6 +261,11 @@ export default Plugin.define(Thief, { setup: () => Effect.succeed({ status: { ru
   },
   slow: { "src/index.ts": offPlugin("test/slow", 'setup: () => Effect.sleep("1 second")') },
   clinger: { "src/index.ts": clashing("test/clinger", "Effect.never") },
+  pusher: { "src/index.ts": clashing("acme/pusher", "Effect.void") },
+  ping: { "src/index.ts": ringed("acme/ping", "acme/pong") },
+  pong: { "src/index.ts": ringed("acme/pong", "acme/ping") },
+  model: { "src/index.ts": modelled("acme/model") },
+  rival: { "src/index.ts": modelled("acme/rival") },
   stalling: {
     "src/index.ts": clashing("test/stalling", "Effect.sync(() => {\n        for (;;);\n      })"),
   },

@@ -110,7 +110,18 @@ describe("pico-agent daemon restart", () => {
         const { env } = yield* fakeLaunchd(home.root);
         yield* supervisorOn(home, env);
         const before = daemonPid(yield* statusOf(home, env));
-        yield* addPlugins(home, ["idle", "failing", "config", "daemon", "thief"]);
+        yield* addPlugins(home, [
+          "idle",
+          "failing",
+          "config",
+          "daemon",
+          "thief",
+          "ping",
+          "pong",
+          "model",
+          "rival",
+          "pusher",
+        ]);
         yield* writeToml(home, '[plugins."test/smoke"]\nenabled = false\n');
         const restarted = yield* runIn(home, env).run("restart");
         const file = yield* daemonFileOf(home.home);
@@ -123,6 +134,11 @@ describe("pico-agent daemon restart", () => {
             "  acme/config: skipped: the host's plugin pico/config is also named config",
             `  pico/daemon (${dir("daemon")}): skipped: the builtin pico/daemon has the same id`,
             "  test/failing: setup failed: the notes database is locked",
+            `  acme/model: skipped: the plugin in ${dir("rival")} also registers the provider model`,
+            "  acme/ping: skipped: it requires acme/pong, which requires it",
+            "  acme/pong: skipped: it requires acme/ping, which requires it",
+            '  acme/pusher: skipped: its action.call handlers and those of the builtin pico/daemon ask for an order that before: "*" or after: "*" contradicts',
+            `  acme/rival: skipped: the plugin in ${dir("model")} also registers the provider model`,
             "  acme/thief: skipped: the builtin pico/daemon also defines the action daemon_status",
             "",
           ].join("\n"),

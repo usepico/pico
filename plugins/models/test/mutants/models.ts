@@ -138,8 +138,8 @@ export default [
   {
     id: "models: missing credentials get pi-ai's message",
     file: "plugins/models/src/call-model.ts",
-    find: "        refusal !== undefined\n",
-    replace: "        refusal !== undefined && Math.random() > 2\n",
+    find: "        refusal === undefined\n",
+    replace: "        refusal === undefined || Math.random() < 2\n",
     catcher: {
       test: credentials,
       title:
@@ -348,5 +348,37 @@ export default [
     find: "        yield* keepPiFilesOut(home).pipe(Effect.provide(BunFileSystem.layer));\n",
     replace: "",
     catcher: { test: daemon, title: egress },
+  },
+  {
+    id: "models: a key the provider echoes JSON-escaped reaches pico.db",
+    file: "plugins/models/src/call-model.ts",
+    find: "      .flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])\n",
+    replace: "      .flatMap((secret) => [secret])\n",
+    catcher: {
+      test: provider,
+      title: "anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped",
+    },
+  },
+  {
+    id: "models: a login the provider refused loses the status it answered",
+    file: "plugins/models/src/call-model.ts",
+    find: 'observed._tag === "Rejected" && observed.status !== undefined',
+    replace: 'observed._tag === "Rejected" && observed.status === -1',
+    catcher: {
+      test: credentials,
+      title:
+        "fails a call whose login the provider refuses, and leaves the next call's failure its own",
+    },
+  },
+  {
+    id: "models: a result names the first call with its id",
+    file: "plugins/models/src/request.ts",
+    find: 'if (part.type === "call") actions.set(part.id, part.action);',
+    replace:
+      'if (part.type === "call" && !actions.has(part.id)) actions.set(part.id, part.action);',
+    catcher: {
+      test: provider,
+      title: "names each result's action after the latest call with its id",
+    },
   },
 ];

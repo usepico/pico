@@ -172,6 +172,7 @@ describe("omp's agent.db", () => {
           error: {
             _tag: "Rejected",
             message: `the github-copilot login in ${file} has expired or was refused, and pico does not renew omp's logins; log in to github-copilot again with omp`,
+            status: 401,
           },
         });
         fake.answer([status(503, {}, badCredentials)]);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import {
   ActionName,
   CallId,
@@ -160,6 +161,50 @@ describe("the pico/models provider", () => {
           [path, ["test_echo"]],
         ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("names each result's action after the latest call with its id", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      const ollama: ModelRef = { provider: "ollama-cloud", model: "beam" };
+      const file = yield* authFile(yield* tempDir, {
+        "github-copilot": copilotKey,
+        "ollama-cloud": "ollama-key-1",
+      });
+      const models = yield* startModels(
+        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
+        { fakeUrl: fake.url },
+      );
+      fake.answer([status(400, {}, '{"error":"stop here"}')]);
+      const turn = (seq: number, action: string): ReadonlyArray<Message> => [
+        userText(seq, "Go."),
+        {
+          role: "assistant",
+          seq: Seq.make(seq + 1),
+          model: ollama,
+          parts: [
+            { type: "call", id: CallId.make("call_0"), action: ActionName.make(action), input: {} },
+          ],
+        },
+        {
+          role: "result",
+          seq: Seq.make(seq + 2),
+          call: CallId.make("call_0"),
+          failed: false,
+          parts: [{ type: "text", text: action }],
+        },
+      ];
+      yield* models.call(contextOf(ollama, [...turn(1, "test_echo"), ...turn(4, "test_later")]));
+      const toolResults = (body: unknown) =>
+        Schema.decodeUnknownSync(
+          Schema.Array(
+            Schema.Struct({ role: Schema.String, tool_name: Schema.optionalKey(Schema.String) }),
+          ),
+        )(sent(body))
+          .filter(({ role }) => role === "tool")
+          .map(({ tool_name }) => tool_name);
+      expect(toolResults(fake.seen[0]?.body)).toEqual(["test_echo", "test_later"]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("answers a reply the output limit cut with stop length", () =>
@@ -399,6 +444,38 @@ describe("the pico/models provider", () => {
           expect(textOf(result)).not.toContain("raw-http-request");
         }
       }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    ["anthropic-messages", opusRef],
+    ["openai-responses", lunaRef],
+  ] as const)("%s: keeps a key out of a failure that echoes it JSON-escaped", ([, ref]) =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      const key =
+        'tid=fake"quote\\backslash;exp=9999999999;proxy-ep=proxy.individual.githubcopilot.com';
+      const file = yield* authFile(yield* tempDir, { "github-copilot": key });
+      const models = yield* startModels(
+        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
+        { fakeUrl: fake.url },
+      );
+      fake.answer([
+        (request) =>
+          new Response(
+            JSON.stringify({
+              error: {
+                type: "api_error",
+                message: `refused ${request.headers.get("authorization")}`,
+              },
+            }),
+            { status: 503, headers: { "content-type": "application/json" } },
+          ),
+      ]);
+      const result = yield* models.call(contextOf(ref, [userText(1, "Hi.")]));
+      expect(result._tag === "Error" && result.error.message).toContain("***");
+      expect(textOf(result)).not.toContain("quote");
+      expect(textOf(result)).not.toContain("backslash");
+    }).pipe(Effect.scoped),
   );
 
   it.effect("keeps the login token pi-ai sends out of a failure that echoes it", () =>

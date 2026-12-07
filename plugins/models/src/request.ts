@@ -13,34 +13,31 @@ const contentOf = (parts: ReadonlyArray<Part>): Exclude<Content, string> =>
       : { type: "image", mimeType: part.mime, data: Base64.encode(part.data) },
   );
 
-const actionOf = (messages: ReadonlyArray<Message>, call: string): string => {
-  for (const message of messages)
-    if (message.role === "assistant")
-      for (const part of message.parts)
-        if (part.type === "call" && part.id === call) return part.action;
-  return call;
-};
-
 const ownModel = ({ provider, model }: ModelRef): CatalogModel | undefined => {
   const found = catalogModel({ provider, model });
   return typeof found === "string" ? undefined : found;
 };
 
-const messageOf =
-  (target: CatalogModel, messages: ReadonlyArray<Message>) =>
-  (message: Message): PiMessage => {
+// A provider may reuse a call id in a later reply, so a result names the latest call before it.
+const messagesOf = (target: CatalogModel, messages: ReadonlyArray<Message>): Array<PiMessage> => {
+  const actions = new Map<string, string>();
+  return messages.map((message) => {
     if (message.role === "user")
       return { role: "user", content: contentOf(message.parts), timestamp: 0 };
-    if (message.role === "assistant") return assistantOf(message, target, ownModel(message.model));
+    if (message.role === "assistant") {
+      for (const part of message.parts) if (part.type === "call") actions.set(part.id, part.action);
+      return assistantOf(message, target, ownModel(message.model));
+    }
     return {
       role: "toolResult",
       toolCallId: message.call,
-      toolName: actionOf(messages, message.call),
+      toolName: actions.get(message.call) ?? message.call,
       content: contentOf(message.parts),
       isError: message.failed,
       timestamp: 0,
     };
-  };
+  });
+};
 
 // pi-ai types a tool's parameters as a TypeBox schema; it sends any JSON Schema.
 const toolOf = (action: Context["actions"][number]): Tool => ({
@@ -54,6 +51,6 @@ export const requestOf = (
   target: CatalogModel,
 ): PiContext => ({
   systemPrompt: context.system.map((part) => part.text),
-  messages: context.messages.map(messageOf(target, context.messages)),
+  messages: messagesOf(target, context.messages),
   tools: context.actions.filter((action) => action.expose === "eager").map(toolOf),
 });

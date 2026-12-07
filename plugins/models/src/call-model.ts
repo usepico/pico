@@ -36,12 +36,14 @@ const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/gu;
 
 // A provider may echo a credential it was sent in its error text, which pico.db would then keep:
 // a stored key, a credential header pi-ai derived from it, or a token pi-ai fetched and sent in
-// the request body, such as Devin's JWT.
+// the request body, such as Devin's JWT. The text may hold the JSON body the provider answered,
+// where the credential is JSON-escaped.
 const redacted = (error: ModelError, secrets: ReadonlyArray<string>): ProviderResult => ({
   _tag: "Error",
   error: {
     ...error,
-    message: [...secrets]
+    message: secrets
+      .flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])
       .sort((a, b) => b.length - a.length)
       .reduce((text, secret) => text.replaceAll(secret, "***"), error.message)
       .replace(jwt, "***"),
@@ -81,19 +83,26 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
         !["error", "aborted"].includes(sent.message.stopReason)
       )
         return replyOf(sent.message);
+      const observed: ModelError =
+        guard.stopped() && first !== undefined
+          ? transientError(
+              first.message,
+              first.after ?? extractProviderRetryHint(target.provider, first.message),
+              first.status,
+            )
+          : "error" in sent
+            ? rejected(sent.error)
+            : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
       const refusal = key.refusal();
       const error: ModelError =
-        refusal !== undefined
-          ? rejected(refusalText[refusal](target.provider, credentials.file))
-          : guard.stopped() && first !== undefined
-            ? transientError(
-                first.message,
-                first.after ?? extractProviderRetryHint(target.provider, first.message),
-                first.status,
-              )
-            : "error" in sent
-              ? rejected(sent.error)
-              : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
+        refusal === undefined
+          ? observed
+          : {
+              ...rejected(refusalText[refusal](target.provider, credentials.file)),
+              ...(observed._tag === "Rejected" && observed.status !== undefined
+                ? { status: observed.status }
+                : {}),
+            };
       return redacted(inPicoWords(error, target.provider, credentials.file), [
         ...key.sent(),
         ...guard.secrets(),

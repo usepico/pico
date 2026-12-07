@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
+import { SessionId } from "@pico/plugin-api";
 import { connect } from "@pico/protocol";
 import { type Block, fakeModel } from "../test/fake-model.ts";
 import { daemonFileOf, homeWith, spawned, until } from "../test/daemon-process.ts";
@@ -72,12 +73,13 @@ const booted = (home: string, url: string, env: Readonly<Record<string, string>>
     });
     yield* daemon.ready;
     const client = yield* connect(yield* daemonFileOf(home));
-    const call = (action: string, input: Schema.Json) => client.Call({ action, input });
+    const call = (action: string, input: Schema.Json, session?: SessionId) =>
+      client.Call({ action, input, ...(session === undefined ? {} : { session }) });
     return { daemon, call };
   });
 
-const sessionOf = (outcome: unknown): string =>
-  Schema.decodeUnknownSync(Schema.Struct({ output: Schema.Struct({ session: Schema.String }) }))(
+const sessionOf = (outcome: unknown): SessionId =>
+  Schema.decodeUnknownSync(Schema.Struct({ output: Schema.Struct({ session: SessionId }) }))(
     outcome,
   ).output.session;
 
@@ -367,17 +369,24 @@ describe("pico/models in a daemon", () => {
     () =>
       Effect.gen(function* () {
         const fake = yield* fakeModel;
+        fake.answer([[{ type: "text", text: "Hello." }]]);
         const home = yield* homeWith(["chat"]);
         const auth = yield* authFile(home);
         yield* Effect.promise(() =>
           Bun.write(`${home}/user/pico.toml`, tomlOf(auth, { main: opus })),
         );
         const { call } = yield* booted(home, fake.url);
-        for (const action of ["models_complete", "models_select"])
-          expect(
-            yield* call(action, { model: "github-copilot/no-such-model", prompt: "Hi." }),
-          ).toMatchObject({ _tag: "Failure", code: "invalid" });
-        expect(fake.seen).toStrictEqual([]);
+        const session = sessionOf(yield* call("chat_start", { text: "Hi." }));
+        yield* runsEnded(home, session, 1);
+        const model = "github-copilot/no-such-model";
+        for (const refused of [
+          yield* call("models_complete", { model, prompt: "Hi." }),
+          yield* call("models_select", { model }, session),
+        ]) {
+          expect(refused).toMatchObject({ _tag: "Failure", code: "invalid" });
+          expect(textOf(refused)).toContain(`the model catalog has no ${model}`);
+        }
+        expect(fake.seen.length).toBe(1);
       }),
     60_000,
   );

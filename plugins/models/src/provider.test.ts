@@ -15,6 +15,7 @@ import {
   fakeModel,
   refusesEncryptedReasoning,
   reply,
+  status,
   stream,
 } from "../test/fake-model.ts";
 import {
@@ -230,6 +231,24 @@ describe("the pico/models provider", () => {
         expect(
           fake.seen.map(({ body }) => textOf(body).includes('"encrypted_content":"sig-1"')),
         ).toEqual([false, true, false]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    ["a second refusal", refusesEncryptedReasoning, "Rejected"],
+    ["a 503", status(503, {}, '{"error":{"message":"overloaded"}}'), "Transient"],
+  ] as const)(
+    "sends it again without the encrypted reasoning only once, and %s of that request ends the call",
+    ([, second, tag]) =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([reply(signedCall), refusesEncryptedReasoning, second]);
+        const first = yield* models.call(contextOf(lunaRef, [userText(1, "Echo 1.")]));
+        expect(yield* models.call(contextOf(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
+          _tag: "Error",
+          error: { _tag: tag },
+        });
+        expect(fake.seen).toHaveLength(3);
       }).pipe(Effect.scoped),
   );
 

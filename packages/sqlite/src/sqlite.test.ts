@@ -54,7 +54,7 @@ describe("Sqlite.open", () => {
   );
 
   it.effect(
-    "refuses a second open of the same file while the first is open, also through a symlink",
+    "refuses a second open of the same file while the first is open, also through a symlink or a hard link",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -62,14 +62,18 @@ describe("Sqlite.open", () => {
         const dir = `${temp}/real/notes`;
         yield* fs.makeDirectory(dir, { recursive: true });
         yield* fs.symlink(`${temp}/real`, `${temp}/alias`);
+        yield* opened(dir);
+        yield* fs.makeDirectory(`${temp}/linked/notes`, { recursive: true });
+        yield* fs.link(`${dir}/notes.db`, `${temp}/linked/notes/notes.db`);
         const openIn = (at: string) =>
           Sqlite.open(notes).pipe(Effect.provideService(PluginData, PluginData.of({ dir: at })));
         const all = Effect.gen(function* () {
           const first = yield* openIn(dir);
           const same = yield* Effect.exit(openIn(dir));
           const alias = yield* Effect.exit(openIn(`${temp}/alias/notes`));
+          const linked = yield* Effect.exit(openIn(`${temp}/linked/notes`));
           const rows = yield* first<{ readonly text: string }>`SELECT text FROM notes`;
-          return { refused: [same, alias], rows };
+          return { refused: [same, alias, linked], rows };
         }).pipe(Effect.scoped);
         const { refused, rows } = yield* all;
         for (const exit of refused)

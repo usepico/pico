@@ -23,7 +23,7 @@ pi-ai (`@oh-my-pi/pi-ai`), and turns the answer or the failure into a model-resu
   reads it and its `-wal` as bytes and never opens it with SQLite, so nothing under `~/.omp`
   changes. It writes the bytes to a short-lived copy in its own data dir (`credentials/`, 0700,
   files 0600), lets SQLite recover the copy, loads it into memory for pi-ai and deletes the copy;
-  setup and every copy clear that dir first.
+  setup and every copy clear that dir first. A copy a crash left stays until models next starts.
 
 ## Rules
 

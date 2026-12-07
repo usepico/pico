@@ -182,7 +182,7 @@ seq   kind           data
 ## 7. plugin 自己的库
 
 - **每个 plugin 一个数据目录** `<data>/<name>/`，由 host 分配，plugin 用 plugin-api 的 `PluginData.dir` 拿到它。里面放什么、用什么存储，由 plugin 自己决定。
-  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(migrations)`（[packages/sqlite/src/database.ts](../packages/sqlite/src/database.ts)）在数据目录里打开 `<name>.db`，一个文件一个连接：同一个进程里，第一次打开的连接还在时再打开同一个文件是缺陷，`Sqlite.open` 拒绝，按 SQLite 实际打开的文件判断，所以经过符号链接的另一条路径也算同一个文件；它设好和 `pico.db` 一样的 pragma（WAL、`synchronous = FULL`、外键），跑完 migration 才交给 plugin。第一个用它的是 `pico/models` 的 `models.db`。
+  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(migrations)`（[packages/sqlite/src/database.ts](../packages/sqlite/src/database.ts)）在数据目录里打开 `<name>.db`，一个文件一个连接：同一个进程里，第一次打开的连接还在时再打开同一个文件是缺陷，`Sqlite.open` 拒绝，按文件的设备号和 inode 判断，所以经过符号链接或硬链接的另一个名字也算同一个文件（SQLite 给每个名字各开一个 `-wal`，两个连接可能弄坏这个库）；它设好和 `pico.db` 一样的 pragma（WAL、`synchronous = FULL`、外键），跑完 migration 才交给 plugin。第一个用它的是 `pico/models` 的 `models.db`。
   - 想让界面实时看到数据变化的 plugin，自己写一个 stream query，在自己写完数据以后推出新值（第 16 节）。
 - **卸载 plugin 就是删掉它的目录。** `pico.db` 不受影响。
 - **用 transcript 里的 id 关联数据**：session id、input id、call id 或 seq。
@@ -1082,7 +1082,7 @@ flowchart TD
       - <name>: 一个 plugin 的数据目录，也就是它的 `PluginData.dir`
   ```
 
-- 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥不在 pico 里：`pico/models` 只从 omp 的 `~/.omp/agent/agent.db`（设置 `authFile`）取密钥，不用环境变量；它只读，不对这个文件开 SQLite 连接（只读的连接也会改写 WAL 库的 `-shm`）：把 `agent.db` 和 `-wal` 的字节读出来，在 models 自己的数据目录 `credentials/` 里写成一份短暂的副本（目录 0700，文件 0600），让 SQLite 从它恢复出完整的库，载入内存交给 pi-ai，再删掉这份副本。setup 和每次复制前都清空这个目录，所以崩溃时留下的副本活不过下一次启动。pico 从不写 `~/.omp` 下的任何文件（[plugins/models/src/credentials.ts](../plugins/models/src/credentials.ts)）。pico 自己的登录和密钥存储以后再做。
+- 判断规则：会提交进 git 的用户意图是 config，写进 TOML；其他都是 state，存进 plugin 自己的库。密钥不在 pico 里：`pico/models` 只从 omp 的 `~/.omp/agent/agent.db`（设置 `authFile`）取密钥，不用环境变量；它只读，不对这个文件开 SQLite 连接（只读的连接也会改写 WAL 库的 `-shm`）：把 `agent.db` 和 `-wal` 的字节读出来，在 models 自己的数据目录 `credentials/` 里写成一份短暂的副本（目录 0700，文件 0600），让 SQLite 从它恢复出完整的库，载入内存交给 pi-ai，再删掉这份副本。setup 和每次复制前都清空这个目录，所以崩溃时留下的副本最多留到 `pico/models` 下一次启动；`pico/models` 关着时不跑任何代码，副本就一直留在这个目录里。pico 从不写 `~/.omp` 下的任何文件（[plugins/models/src/credentials.ts](../plugins/models/src/credentials.ts)）。pico 自己的登录和密钥存储以后再做。
 - **host 自己的两个 plugin**：host 用 `Plugin.api` 和 `Plugin.define` 定义 `pico/config` 和 `pico/plugins`，和找到的 plugin 一起交给 core。它们的 handler 用到只有 host 才有的东西：`pico.toml` 的路径、启动时读到的 config、找到的每个 plugin 的定义和 settings schema（关着的也有）、启动时的状态表。
   - `pico/config`：`config_get`（query）、`config_set`（command）。
   - `pico/plugins`：`plugins_list`、`plugins_hooks`（query），`plugins_enable`、`plugins_disable`（command）。

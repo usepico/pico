@@ -54,23 +54,23 @@ export default [
   {
     id: "sqlite: a second open of the same file is allowed",
     file: "packages/sqlite/src/database.ts",
-    find: "      opened.has(file)\n",
-    replace: "      Math.random() > 2\n",
+    find: "        return first === undefined\n",
+    replace: "        return first === undefined || Math.random() < 2\n",
     catcher: {
       test,
       title:
-        "refuses a second open of the same file while the first is open, also through a symlink",
+        "refuses a second open of the same file while the first is open, also through a symlink or a hard link",
     },
   },
   {
-    id: "sqlite: a symlinked path opens the same file twice",
+    id: "sqlite: another name of the file, a symlink or a hard link, opens it twice",
     file: "packages/sqlite/src/database.ts",
-    find: "    yield* claim(opened?.file ?? file);",
-    replace: "    yield* claim(file);",
+    find: "    return { id: `${dev}:${Option.getOrElse(ino, () => file)}`, path: yield* fs.realPath(file) };",
+    replace: "    return { id: file, path: yield* fs.realPath(file) };",
     catcher: {
       test,
       title:
-        "refuses a second open of the same file while the first is open, also through a symlink",
+        "refuses a second open of the same file while the first is open, also through a symlink or a hard link",
     },
   },
 ];

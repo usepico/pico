@@ -87,12 +87,10 @@
     "packages/sqlite": {
       "name": "@pico/sqlite",
       "dependencies": {
+        "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
         "@pico/plugin-api": "workspace:*",
         "effect": "catalog:",
-      },
-      "devDependencies": {
-        "@effect/platform-bun": "catalog:",
       },
     },
     "plugins/models": {

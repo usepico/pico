@@ -114,4 +114,22 @@ export default [
     replace: "",
     catcher: { test: conflict, title: stolen },
   },
+  {
+    id: "a conflict among builtins and the host's plugins is a config error, so the daemon exits 78",
+    file: layer,
+    find: "          }),\n        ),\n      );\n    }),\n  );\n",
+    replace:
+      "          }).pipe(\n            Layer.tapCause((cause) =>\n              Cause.hasDies(cause)\n                ? Effect.fail(new BadConfig({ file: home.picoToml, problem: Cause.pretty(cause) }))\n                : Effect.void,\n            ),\n          ),\n        ),\n      );\n    }),\n  );\n",
+    also: [
+      {
+        find: 'import { picoToml } from "./api/pico-toml.ts";\n',
+        replace:
+          'import { BadConfig, picoToml } from "./api/pico-toml.ts";\nimport * as Cause from "effect/Cause";\n',
+      },
+    ],
+    catcher: {
+      test: conflict,
+      title: "dies of a defect when builtins and the host's plugins conflict among themselves",
+    },
+  },
 ];

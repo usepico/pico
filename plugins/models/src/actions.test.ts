@@ -76,21 +76,45 @@ describe("models_complete", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("asks an explicit model, and refuses one the catalog lacks without a request", () =>
-    Effect.gen(function* () {
-      const { fake, models } = yield* withModels({ main });
-      fake.answer([reply([{ type: "text", text: "Hello." }])]);
-      expect(
-        yield* models.complete({ model: "github-copilot/gpt-6-luna", prompt: "Hi." }),
-      ).toMatchObject({ text: "Hello.", model: lunaRef });
-      const refused = yield* Effect.flip(
-        models.complete({ model: "github-copilot/no-such-model", prompt: "Hi." }),
-      );
-      expect(refused).toMatchObject({
-        message: "the model catalog has no github-copilot/no-such-model",
-      });
-      expect(fake.seen).toHaveLength(1);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "asks an explicit model, and refuses as invalid input one the catalog lacks or pico/models does not support",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* withModels({ main });
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        expect(
+          yield* models.complete({ model: "github-copilot/gpt-6-luna", prompt: "Hi." }),
+        ).toMatchObject({ text: "Hello.", model: lunaRef });
+        for (const [model, message] of [
+          ["github-copilot/no-such-model", "the model catalog has no github-copilot/no-such-model"],
+          [
+            "cursor/claude-4-sonnet",
+            "pico/models does not support cursor/claude-4-sonnet: pi-ai reaches Cursor over its own HTTP/2 connection, which pico/models cannot watch, so one call could send more than one request",
+          ],
+        ] as const) {
+          const complete = yield* Effect.flip(models.complete({ model, prompt: "Hi." }));
+          const select = yield* Effect.flip(models.select(session, { model }));
+          for (const refused of [complete, select]) {
+            expect(refused).toMatchObject({ _tag: "SchemaError" });
+            expect(String(refused)).toContain(message);
+          }
+        }
+        expect(fake.seen).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect.each(["toString", "constructor", "__proto__", "hasOwnProperty"])(
+    "takes main's model for an unset role named %s, in models_complete and models_select",
+    (role) =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* withModels({ main });
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        expect(yield* models.complete({ model: role, prompt: "Hi." })).toMatchObject({
+          model: mainRef,
+        });
+        expect(yield* models.select(session, { model: role })).toEqual(mainRef);
+        expect((yield* models.init(loadedContext())).model).toEqual(mainRef);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("answers a failed call with its failure after one request, on no other model", () =>
@@ -110,8 +134,12 @@ describe("a session's model", () => {
       const dir = yield* tempDir;
       const file = yield* authFile(dir, { "github-copilot": copilotKey });
       const data = `${dir}/models`;
-      const first = yield* startModels({ authFile: file, roles: { main } }, { dir: data });
-      expect((yield* first.init(contextOf(lunaRef, []))).model).toEqual(mainRef);
+      const first = yield* Effect.scoped(
+        Effect.flatMap(startModels({ authFile: file, roles: { main } }, { dir: data }), (models) =>
+          models.init(contextOf(lunaRef, [])),
+        ),
+      );
+      expect(first.model).toEqual(mainRef);
       const later = yield* startModels(
         { authFile: file, roles: { main: "github-copilot/gpt-6-luna" } },
         { dir: data },
@@ -134,9 +162,9 @@ describe("a session's model", () => {
       expect(yield* models.select(session, { model: "reviewer" })).toEqual(mainRef);
       expect((yield* models.init(loaded)).model).toEqual(mainRef);
       expect(models.evicted).toEqual([session, session]);
-      const refused = yield* Effect.flip(models.select(session, { model: "github-copilot/nope" }));
-      expect(refused).toMatchObject({ message: "the model catalog has no github-copilot/nope" });
+      yield* Effect.flip(models.select(session, { model: "github-copilot/nope" }));
       expect((yield* models.init(loaded)).model).toEqual(mainRef);
+      expect(models.evicted).toEqual([session, session]);
     }).pipe(Effect.scoped),
   );
 });

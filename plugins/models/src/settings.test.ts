@@ -71,6 +71,12 @@ describe("pico/models settings", () => {
         expect(yield* refusal({ roles: { main, small: "no-such-provider/x" } })).toBe(
           'the model catalog has no provider no-such-provider\n  at ["roles"]["small"]',
         );
+        expect(yield* refusal({ roles: { main, reviewer: "cursor/claude-4-sonnet" } })).toBe(
+          'pico/models does not support cursor/claude-4-sonnet: pi-ai reaches Cursor over its own HTTP/2 connection, which pico/models cannot watch, so one call could send more than one request\n  at ["roles"]["reviewer"]',
+        );
+        expect(yield* refusal({ roles: { main: "openai/text-embedding-3-large" } })).toBe(
+          'pico/models does not support openai/text-embedding-3-large: pi-ai has no chat request for api openai-embeddings\n  at ["roles"]["main"]',
+        );
         expect(yield* refusal({ roles: { main: "claude-opus-5.5" } })).toBe(
           'claude-opus-5.5 is not a model; write it as <provider>/<model> or <provider>/<model>#<effort>\n  at ["roles"]["main"]',
         );

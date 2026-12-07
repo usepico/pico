@@ -97,9 +97,13 @@ export const layer = (options: {
             onBootStep,
             setupTimeout: options.setupTimeout,
             plugins: [
-              { definition: configPlugin(shared, booted), settings: {} },
-              { definition: pluginsPlugin(shared, booted), settings: {} },
-              ...started.map(({ definition, settings }) => ({ definition, settings })),
+              { definition: configPlugin(shared, booted), settings: {}, yields: false },
+              { definition: pluginsPlugin(shared, booted), settings: {}, yields: false },
+              ...started.map(({ source, definition, settings }) => ({
+                definition,
+                settings,
+                yields: source._tag === "Directory",
+              })),
             ],
           }),
         ),

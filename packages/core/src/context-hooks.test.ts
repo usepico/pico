@@ -21,7 +21,7 @@ import {
 } from "@pico/plugin-api";
 import { input, sessionId } from "../test/fixtures.ts";
 import { Echo, echo } from "../test/plugins.ts";
-import { loadFailure, probe } from "../test/probe.ts";
+import { loadDefect, probe, statusesOf } from "../test/probe.ts";
 import {
   call,
   linesOf,
@@ -70,7 +70,10 @@ const marking = (log: Array<string>, tag: string): ContextHook => ({
     }),
 });
 
-const oneCall = (plugins: Parameters<typeof probe>[0]["plugins"]) =>
+const oneCall = (
+  plugins: Parameters<typeof probe>[0]["plugins"],
+  yielding: Parameters<typeof probe>[0]["yielding"] = [],
+) =>
   Effect.gen(function* () {
     const provider = yield* scripted();
     yield* provider.answer(reply(text("Done.")));
@@ -78,7 +81,9 @@ const oneCall = (plugins: Parameters<typeof probe>[0]["plugins"]) =>
       yield* Sessions.create({ id: s1, cwd: "/work/S1" });
       yield* Sessions.send(s1, input("N1", "Is the printer back?"));
       yield* transcriptOnce(s1, runEnds(1));
-    }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models(), ...(plugins ?? [])] })));
+    }).pipe(
+      Effect.provide(probe({ plugins: [provider.plugin, models(), ...(plugins ?? [])], yielding })),
+    );
     return provider.received;
   });
 
@@ -143,43 +148,53 @@ describe("context hooks", () => {
   );
 });
 
-describe("a load fails with HookOrder for context hooks", () => {
+describe("a context hook order conflict", () => {
   const plain = marking([], "x");
 
-  it.effect("when before and after form a cycle", () =>
-    Effect.gen(function* () {
-      expect(
-        yield* loadFailure({
-          plugins: [
-            hooked(A, [[plain, { after: at("test/b") }]]),
-            hooked(B, [[plain, { after: at("test/a") }]]),
-          ],
-        }),
-      ).toStrictEqual({
-        _tag: "HookOrder",
-        hook: "context",
-        conflict: "cycle",
-        plugins: ["test/a", "test/b"],
-      });
-    }),
+  it.effect(
+    "among plugins that do not yield ends the load with a defect, for a cycle or a group contradiction",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* loadDefect({
+            plugins: [
+              hooked(A, [[plain, { after: at("test/b") }]]),
+              hooked(B, [[plain, { after: at("test/a") }]]),
+            ],
+          }),
+        ).toBe("died: the context handlers of test/a, test/b order each other in a cycle");
+        expect(
+          yield* loadDefect({
+            plugins: [
+              hooked(A, [[plain, { after: "*", before: at("test/b") }]]),
+              hooked(B, [[plain]]),
+            ],
+          }),
+        ).toBe(
+          'died: the context handlers of test/a, test/b ask for an order their groups ("*") contradict',
+        );
+      }),
   );
 
-  it.effect("when a hook names a plugin in a group its own group contradicts", () =>
-    Effect.gen(function* () {
-      expect(
-        yield* loadFailure({
-          plugins: [
-            hooked(A, [[plain, { after: "*", before: at("test/b") }]]),
-            hooked(B, [[plain]]),
-          ],
-        }),
-      ).toStrictEqual({
-        _tag: "HookOrder",
-        hook: "context",
-        conflict: "group",
-        plugins: ["test/a", "test/b"],
-      });
-    }),
+  it.effect(
+    "turns off after its setup a plugin that yields, so its hooks never run, and keeps on the one that does not",
+    () =>
+      Effect.gen(function* () {
+        const log: Array<string> = [];
+        const a = hooked(A, [[marking(log, "a"), { before: "*" }]]);
+        const b = hooked(B, [[marking(log, "b"), { before: at("test/a") }]]);
+        expect((yield* statusesOf({ plugins: [a], yielding: [b] }))["test/b"]).toStrictEqual({
+          _tag: "Off",
+          reason: {
+            _tag: "HookOrder",
+            hook: "context",
+            conflict: "wildcard",
+            plugins: ["test/a"],
+          },
+        });
+        yield* oneCall([a], [b]);
+        expect(log.filter((line) => line.startsWith("init"))).toStrictEqual(["init a after []"]);
+      }),
   );
 });
 

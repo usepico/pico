@@ -18,9 +18,17 @@ import switchable from "./roots/builtin/switch/src/index.ts";
 import browser from "./roots/defaults/browser/src/index.ts";
 import after from "./roots/hooked/after/src/index.ts";
 import before from "./roots/hooked/before/src/index.ts";
+import first from "./roots/hooked/first/src/index.ts";
+import pusher from "./roots/hooked/pusher/src/index.ts";
 import impostor from "./roots/impostors/config/src/index.ts";
+import model from "./roots/models/model/src/index.ts";
+import other from "./roots/models/other/src/index.ts";
 import namesake from "./roots/namesakes/notes/src/index.ts";
 import probe from "./roots/probes/probe/src/index.ts";
+import ping from "./roots/rings/ping/src/index.ts";
+import pong from "./roots/rings/pong/src/index.ts";
+import lister from "./roots/thieves/lister/src/index.ts";
+import thief from "./roots/thieves/thief/src/index.ts";
 import twin from "./roots/twins/twin/src/index.ts";
 import usurper from "./roots/usurpers/config/src/index.ts";
 
@@ -41,11 +49,19 @@ export const definitions = {
   after,
   before,
   fine,
+  first,
   impostor,
+  lister,
+  model,
   namesake,
   notes,
+  other,
+  ping,
+  pong,
   probe,
+  pusher,
   strict,
+  thief,
   twin,
   usurper,
 };
@@ -68,6 +84,10 @@ export const roots = {
   probes: `${fixtures}/probes`,
   settings: `${fixtures}/settings`,
   hooked: `${fixtures}/hooked`,
+  thieves: `${fixtures}/thieves`,
+  readers: `${fixtures}/readers`,
+  rings: `${fixtures}/rings`,
+  models: `${fixtures}/models`,
 };
 
 export const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);

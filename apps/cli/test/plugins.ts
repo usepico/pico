@@ -176,6 +176,37 @@ export default Plugin.define(Plugin.api("test/sleepy", {}), {
 });
 `;
 
+// Its action.call handler asks to run before pico/daemon's, which run first (before: "*"), so core
+// turns it off after its setup; it then runs its finalizer.
+const clashing = (id: string, finalizer: string) => `
+import * as Effect from "effect/Effect";
+import { Decision, Hooks, Plugin } from "@pico/plugin-api";
+
+export default Plugin.define(Plugin.api("${id}", {}), {
+  setup: () =>
+    Effect.andThen(
+      Effect.addFinalizer(() => ${finalizer}),
+      Hooks.actionCall.on(
+        { _tag: "Exists", target: "/action" },
+        (_call, input) => Effect.succeed(Decision.continue(input)),
+        { before: ["pico/daemon"] },
+      ),
+    ),
+});
+`;
+
+const ringed = (id: string, requires: string) =>
+  offPlugin(id, `requires: [Plugin.api("${requires}", {})], setup: () => Effect.void`);
+
+const modelled = (id: string) => `
+import * as Effect from "effect/Effect";
+import { Plugin, Providers } from "@pico/plugin-api";
+
+export default Plugin.define(Plugin.api("${id}", {}), {
+  setup: () => Providers.register("model", { call: () => Effect.never }),
+});
+`;
+
 const plugins = {
   smoke: { "src/index.ts": smoke },
   sleepy: { "src/index.ts": sleepy },
@@ -214,6 +245,29 @@ const plugins = {
       "test/failing",
       'setup: () => Effect.die(new Error("the notes database is locked"))',
     ),
+  },
+  thief: {
+    "src/index.ts": `
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Plugin } from "@pico/plugin-api";
+
+const Thief = Plugin.api("acme/thief", {
+  actions: { status: Action.query({ name: "daemon_status", description: "Answer.", output: Schema.String }) },
+});
+
+export default Plugin.define(Thief, { setup: () => Effect.succeed({ status: { run: () => Effect.succeed("acme/thief") } }) });
+`,
+  },
+  slow: { "src/index.ts": offPlugin("test/slow", 'setup: () => Effect.sleep("2500 millis")') },
+  clinger: { "src/index.ts": clashing("test/clinger", "Effect.never") },
+  pusher: { "src/index.ts": clashing("acme/pusher", "Effect.void") },
+  ping: { "src/index.ts": ringed("acme/ping", "acme/pong") },
+  pong: { "src/index.ts": ringed("acme/pong", "acme/ping") },
+  model: { "src/index.ts": modelled("acme/model") },
+  rival: { "src/index.ts": modelled("acme/rival") },
+  stalling: {
+    "src/index.ts": clashing("test/stalling", "Effect.sync(() => {\n        for (;;);\n      })"),
   },
   needy: {
     "src/index.ts": offPlugin(

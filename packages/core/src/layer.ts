@@ -10,7 +10,6 @@ import { type Client, client } from "./client.ts";
 import { database } from "./database.ts";
 import { type HookOrders, hookOrders } from "./hook-orders.ts";
 import { load } from "./load.ts";
-import type { LoadFailed } from "./load-failed.ts";
 import type { DatabaseTooNew } from "./migrate.ts";
 import type { Enabled } from "./plugin.ts";
 import { type PluginStatuses, pluginStatuses } from "./plugin-statuses.ts";
@@ -24,7 +23,7 @@ export const layer = (options: {
   readonly setupTimeout?: Duration.Duration | undefined;
 }): Layer.Layer<
   PluginStatuses | HookOrders | Client,
-  LoadFailed | DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError,
+  DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError,
   FileSystem.FileSystem
 > => {
   const onBootStep = options.onBootStep ?? ignoreBootSteps;

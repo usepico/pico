@@ -153,6 +153,23 @@ import { Plugin } from "@pico/plugin-api";
 export default Plugin.define(Plugin.api("pico/daemon", {}), { setup: () => Effect.void });
 `;
 
+// It also defines daemon_status, which pico/daemon defines.
+const thief = `
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { Action, Plugin } from "@pico/plugin-api";
+
+const Thief = Plugin.api("acme/thief", {
+  actions: {
+    status: Action.query({ name: "daemon_status", description: "Answer.", output: Schema.String }),
+  },
+});
+
+export default Plugin.define(Thief, {
+  setup: () => Effect.succeed({ status: { run: () => Effect.succeed("acme/thief answered") } }),
+});
+`;
+
 const dying = `
 import * as Effect from "effect/Effect";
 import { Plugin } from "@pico/plugin-api";
@@ -491,6 +508,7 @@ const plugins = {
   sleepy: { "src/index.ts": sleepy },
   config: { "src/index.ts": config },
   daemon: { "src/index.ts": daemon },
+  thief: { "src/index.ts": thief },
   dying: { "src/index.ts": dying },
   "own-effect": { "src/index.ts": ownEffect, ...copyOf("effect") },
   "own-api": { "src/index.ts": ownApi, ...copyOf("@pico/plugin-api") },

@@ -1,7 +1,10 @@
 import * as Effect from "effect/Effect";
 import type { HandlerOptions, PluginId } from "@pico/plugin-api";
-import { HookOrder, LoadFailed } from "./load-failed.ts";
+import { type Conflict, othersIn } from "./conflict.ts";
+import type { OffReason } from "./plugin-statuses.ts";
 import { topoSort } from "./topo-sort.ts";
+
+type HookOrder = Extract<OffReason, { readonly _tag: "HookOrder" }>;
 
 export interface Placed {
   readonly owner: PluginId;
@@ -21,15 +24,30 @@ const groupOf = ({ before, after }: HandlerOptions): number =>
 const listed = (list: HandlerOptions["before"], plugin: PluginId): boolean =>
   Array.isArray(list) && list.includes(plugin);
 
+const hookConflict = (
+  hook: HookOrder["hook"],
+  conflict: HookOrder["conflict"],
+  owners: ReadonlyArray<PluginId>,
+): Conflict => {
+  const plugins = [...new Set(owners)];
+  return {
+    _tag: "Order",
+    plugins,
+    reason: (plugin) => ({ _tag: "HookOrder", hook, conflict, plugins: othersIn(plugins, plugin) }),
+    defect: () =>
+      conflict === "cycle"
+        ? `the ${hook} handlers of ${plugins.join(", ")} order each other in a cycle`
+        : `the ${hook} handlers of ${plugins.join(", ")} ask for an order their groups ("*") contradict`,
+  };
+};
+
 export const hookOrder = <H extends Placed>(
   hook: HookOrder["hook"],
   handlers: ReadonlyArray<H>,
-): Effect.Effect<ReadonlyArray<H>, LoadFailed> =>
+): Effect.Effect<ReadonlyArray<H>, Conflict> =>
   Effect.gen(function* () {
     const failed = (conflict: HookOrder["conflict"], plugins: ReadonlyArray<PluginId>) =>
-      new LoadFailed({
-        reason: new HookOrder({ hook, conflict, plugins: [...new Set(plugins)] }),
-      });
+      Effect.fail(hookConflict(hook, conflict, plugins));
     const nodes: ReadonlyArray<Node<H>> = handlers
       .map((handler, index) => ({
         handler,
@@ -52,9 +70,9 @@ export const hookOrder = <H extends Placed>(
         listed(then.handler.options.after, first.owner));
     for (const node of nodes) {
       if (node.handler.options.before === "*" && node.handler.options.after === "*")
-        return yield* failed("group", [node.owner]);
+        return yield* failed("wildcard", [node.owner]);
       const against = nodes.find((then) => named(node, then) && node.group > then.group);
-      if (against !== undefined) return yield* failed("group", [node.owner, against.owner]);
+      if (against !== undefined) return yield* failed("wildcard", [node.owner, against.owner]);
     }
     const prerequisites = new Map(
       nodes.map((then) => [

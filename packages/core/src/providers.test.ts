@@ -2,7 +2,6 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -17,7 +16,7 @@ import {
 } from "@pico/plugin-api";
 import { input, sessionId } from "../test/fixtures.ts";
 import { Seen, seen } from "../test/plugins.ts";
-import { loadFailure, probe, statusesOf } from "../test/probe.ts";
+import { loadDefect, probe, statusesOf } from "../test/probe.ts";
 import {
   linesOf,
   model,
@@ -267,19 +266,68 @@ describe("a run without a provider for its model", () => {
 describe("provider registration", () => {
   const Second = Plugin.api("test/second", {});
 
-  it.effect("fails the load with DuplicateProvider when two On plugins register one name", () =>
-    Effect.gen(function* () {
-      const [first, second] = [yield* scripted(), yield* scripted()];
-      const plugins = [first.plugin, Plugin.define(Second, { setup: second.plugin.setup })];
-      expect(yield* loadFailure({ plugins })).toStrictEqual({
-        _tag: "DuplicateProvider",
-        provider: "scripted",
-        plugins: ["test/scripted", "test/second"],
-      });
-      expect((yield* Effect.flip(Effect.scoped(Layer.build(probe({ plugins }))))).message).toBe(
-        "the provider scripted is registered by both test/scripted and test/second",
-      );
-    }),
+  it.effect(
+    "ends the load with a defect when two plugins that do not yield register one name",
+    () =>
+      Effect.gen(function* () {
+        const [first, second] = [yield* scripted(), yield* scripted()];
+        expect(
+          yield* loadDefect({
+            plugins: [first.plugin, Plugin.define(Second, { setup: second.plugin.setup })],
+          }),
+        ).toBe("died: the provider scripted is registered by both test/scripted and test/second");
+      }),
+  );
+
+  it.effect(
+    "turns off after its setup a plugin that yields and registers a name another plugin registers, and calls the other's provider",
+    () =>
+      Effect.gen(function* () {
+        const [kept, yielding] = [yield* scripted(), yield* scripted()];
+        yield* kept.answer(reply(text("from the plugin that stays")));
+        yield* yielding.answer(reply(text("from the plugin that yields")));
+        const options = {
+          plugins: [kept.plugin, models()],
+          yielding: [Plugin.define(Second, { setup: yielding.plugin.setup })],
+        };
+        expect((yield* statusesOf(options))["test/second"]).toStrictEqual({
+          _tag: "Off",
+          reason: { _tag: "DuplicateProvider", provider: "scripted", plugins: ["test/scripted"] },
+        });
+        expect(linesOf(yield* firstRun.pipe(Effect.provide(probe(options))))).toContain(
+          "Reply from the plugin that stays",
+        );
+        expect(yielding.received).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
+    "turns off every plugin when only plugins that yield register one name, and a plugin that yields and registers a name twice",
+    () =>
+      Effect.gen(function* () {
+        const [second, third] = [yield* scripted(), yield* scripted()];
+        const Third = Plugin.api("test/third", {});
+        const twice = Plugin.define(Plugin.api("test/twice", {}), {
+          setup: () => Effect.andThen(second.plugin.setup({}), third.plugin.setup({})),
+        });
+        const duplicate = (plugins: ReadonlyArray<string>) => ({
+          _tag: "Off",
+          reason: { _tag: "DuplicateProvider", provider: "scripted", plugins },
+        });
+        const statuses = yield* statusesOf({
+          yielding: [
+            Plugin.define(Second, { setup: second.plugin.setup }),
+            Plugin.define(Third, { setup: third.plugin.setup }),
+          ],
+        });
+        expect([statuses["test/second"], statuses["test/third"]]).toStrictEqual([
+          duplicate(["test/third"]),
+          duplicate(["test/second"]),
+        ]);
+        expect((yield* statusesOf({ yielding: [twice] }))["test/twice"]).toStrictEqual(
+          duplicate([]),
+        );
+      }),
   );
 
   it.effect(

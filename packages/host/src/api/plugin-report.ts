@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { PluginId } from "@pico/plugin-api";
+import { ActionName, PluginId } from "@pico/plugin-api";
 
 const Located = Schema.Union([
   Schema.TaggedStruct("Directory", { id: PluginId, dir: Schema.String }),
@@ -24,6 +24,17 @@ export const CoreOffReason = Schema.Union([
   Schema.TaggedStruct("SetupFailed", { message: Schema.String }),
   Schema.TaggedStruct("SetupTimedOut", { after: Schema.DurationFromMillis }),
   Schema.TaggedStruct("Requires", { plugins: Schema.NonEmptyArray(PluginId) }),
+  Schema.TaggedStruct("DuplicateAction", { action: ActionName, plugins: Schema.Array(PluginId) }),
+  Schema.TaggedStruct("RequiresCycle", { plugins: Schema.Array(PluginId) }),
+  Schema.TaggedStruct("DuplicateProvider", {
+    provider: Schema.String,
+    plugins: Schema.Array(PluginId),
+  }),
+  Schema.TaggedStruct("HookOrder", {
+    hook: Schema.Literals(["action.call", "context"]),
+    conflict: Schema.Literals(["cycle", "wildcard"]),
+    plugins: Schema.Array(PluginId),
+  }),
 ]);
 
 const PluginStatus = Schema.Union([

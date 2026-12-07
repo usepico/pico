@@ -32,7 +32,7 @@ const loaded = (plugins: ReadonlyArray<Definition>) =>
   Layer.build(
     coreLayer(
       {},
-      plugins.map((definition) => ({ definition, settings: {} })),
+      plugins.map((definition) => ({ definition, settings: {}, yields: false })),
     ),
   );
 

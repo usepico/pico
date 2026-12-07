@@ -55,8 +55,8 @@ export default [
   {
     id: "an Off plugin's scope stays open for its works",
     file: "packages/core/src/load.ts",
-    find: "        closed(scope, exit).pipe(\n",
-    replace: "        Effect.void.pipe(\n",
+    find: "      closed(scope, exit).pipe(\n",
+    replace: "      Effect.void.pipe(\n",
     catcher: { test: tests, title: "never runs the work of a plugin that ends Off" },
   },
   {

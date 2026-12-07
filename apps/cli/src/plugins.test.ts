@@ -4,6 +4,9 @@ import type { Plugins } from "@pico/host/api";
 import { daemonDouble } from "../test/daemon-double.ts";
 import { daemonOn, homeWith, parsedJson, ran } from "../test/processes.ts";
 
+type Listed = typeof Plugins.actions.list.output.Encoded;
+type OffReason = Extract<Listed["plugins"][number]["status"], { readonly _tag: "Off" }>["reason"];
+
 describe("pico-agent plugins", () => {
   it.live(
     "status lists each plugin on or off, the boot warnings and whether a restart is pending; enable and disable write pico.toml; --json prints each action's output",
@@ -222,6 +225,110 @@ describe("pico-agent plugins", () => {
           ].join("\n"),
           stderr: "",
         });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "status shows each conflict that turned a plugin off, naming the other plugins as builtins, plugins of the host or directories by the plugin each id started",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* homeWith([]);
+        const off = (dir: string, id: string, reason: OffReason) => ({
+          _tag: "Directory" as const,
+          dir: `/home/user/plugins/${dir}`,
+          id,
+          status: { _tag: "Off" as const, reason },
+        });
+        const list = {
+          plugins: [
+            { _tag: "Host", id: "pico/plugins", status: { _tag: "On" } },
+            { _tag: "Builtin", id: "pico/daemon", status: { _tag: "On" } },
+            off("daemon", "pico/daemon", {
+              _tag: "DuplicateId",
+              plugins: [{ _tag: "Builtin", id: "pico/daemon" }],
+            }),
+            off("thief", "acme/thief", {
+              _tag: "DuplicateAction",
+              action: "daemon_status",
+              plugins: ["pico/daemon"],
+            }),
+            off("lister", "acme/lister", {
+              _tag: "DuplicateAction",
+              action: "plugins_list",
+              plugins: ["pico/plugins"],
+            }),
+            off("one", "acme/one", {
+              _tag: "DuplicateAction",
+              action: "read",
+              plugins: ["acme/two", "acme/three"],
+            }),
+            off("two-old", "acme/two", { _tag: "Broken", message: "its directory is not two" }),
+            off("two", "acme/two", { _tag: "DuplicateAction", action: "read", plugins: [] }),
+            off("three", "acme/three", {
+              _tag: "DuplicateProvider",
+              provider: "model",
+              plugins: ["acme/two"],
+            }),
+            off("four", "acme/four", {
+              _tag: "DuplicateProvider",
+              provider: "model",
+              plugins: ["acme/two", "acme/three"],
+            }),
+            off("five", "acme/five", { _tag: "DuplicateProvider", provider: "own", plugins: [] }),
+            off("lost", "acme/lost", {
+              _tag: "DuplicateProvider",
+              provider: "model",
+              plugins: ["acme/gone"],
+            }),
+            off("ping", "acme/ping", {
+              _tag: "RequiresCycle",
+              plugins: ["acme/pong", "acme/pang"],
+            }),
+            off("loop", "acme/loop", { _tag: "RequiresCycle", plugins: [] }),
+            off("pusher", "acme/pusher", {
+              _tag: "HookOrder",
+              hook: "action.call",
+              conflict: "wildcard",
+              plugins: ["pico/daemon"],
+            }),
+            off("tangle", "acme/tangle", {
+              _tag: "HookOrder",
+              hook: "context",
+              conflict: "cycle",
+              plugins: ["acme/two", "acme/three"],
+            }),
+            off("knot", "acme/knot", {
+              _tag: "HookOrder",
+              hook: "action.call",
+              conflict: "cycle",
+              plugins: [],
+            }),
+          ],
+          warnings: [],
+          restartPending: false,
+        } satisfies Listed;
+        yield* daemonDouble(home.home, {
+          answer: Effect.succeed({ _tag: "Success", output: list }),
+        });
+        const status = yield* ran(home.root, ["plugins", "status", "--home", home.home]);
+        expect(status.stdout.split("\n").filter((line) => line.startsWith("  "))).toStrictEqual([
+          "  skipped: the builtin pico/daemon has the same id",
+          "  skipped: the builtin pico/daemon also defines the action daemon_status",
+          "  skipped: the host's plugin pico/plugins also defines the action plugins_list",
+          "  skipped: the plugin in /home/user/plugins/two and the plugin in /home/user/plugins/three also define the action read",
+          "  broken: its directory is not two",
+          "  skipped: it defines the action read more than once",
+          "  skipped: the plugin in /home/user/plugins/two also registers the provider model",
+          "  skipped: the plugin in /home/user/plugins/two and the plugin in /home/user/plugins/three also register the provider model",
+          "  skipped: it registers the provider own more than once",
+          "  skipped: acme/gone also registers the provider model",
+          "  skipped: it requires acme/pong, which requires acme/pang, which requires it",
+          "  skipped: it requires itself",
+          '  skipped: its action.call handlers and those of the builtin pico/daemon ask for an order that before: "*" or after: "*" contradicts',
+          "  skipped: its context.init and context.entry handlers and those of the plugin in /home/user/plugins/two and the plugin in /home/user/plugins/three order each other in a cycle",
+          "  skipped: its action.call handlers order each other in a cycle",
+        ]);
       }),
     60_000,
   );

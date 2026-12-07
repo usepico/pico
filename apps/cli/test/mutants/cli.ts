@@ -410,7 +410,7 @@ export default [
   {
     id: "an off plugin's reason is left out",
     file: "apps/cli/src/plugins-text.ts",
-    find: '      return { word: "off", why: [`  ${reasonText(status.reason)}`] };',
+    find: '      return { word: "off", why: [`  ${reasonText(rows, status.reason)}`] };',
     replace: '      return { word: "off", why: [] };',
     catcher: { test: plugins, title: offReason },
   },

@@ -45,9 +45,9 @@ export default [
   {
     id: "the host hands core its plugins without what they require",
     file: "packages/host/src/layer.ts",
-    find: "...started.map(({ definition, settings }) => ({ definition, settings })),",
+    find: "                definition,\n                settings,\n                yields:",
     replace:
-      "...started.map(({ definition, settings }) => ({ definition: { ...definition, requires: [] }, settings })),",
+      "                definition: { ...definition, requires: [] },\n                settings,\n                yields:",
     catcher: { test: conflict, title: requires },
   },
   {

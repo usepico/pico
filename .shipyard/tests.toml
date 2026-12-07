@@ -82,6 +82,7 @@ cli-supervisor = [
   "apps/cli/**",
   "apps/daemon/src/**",
   "apps/daemon/test/short-steps.ts",
+  "apps/daemon/test/medium-steps.ts",
   "packages/core/src/**",
   "packages/host/src/**",
   "packages/plugin-api/src/**",

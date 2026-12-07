@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import type { ActionName, PluginId } from "@pico/plugin-api";
 import type { Registration } from "./action-call.ts";
 import type { ContextRegistration } from "./context-hooks.ts";
+import type { Conflict, Yields } from "./conflict.ts";
 import { hookOrder } from "./hook-order.ts";
-import type { LoadFailed } from "./load-failed.ts";
 import { type ProviderRegistration, providersByName } from "./providers.ts";
 
 export interface Started {
@@ -18,7 +18,10 @@ export interface Startup {
     readonly context: (registration: ContextRegistration) => Effect.Effect<void>;
     readonly provider: (registration: ProviderRegistration) => Effect.Effect<void>;
   };
-  readonly finish: (on: (plugin: PluginId) => boolean) => Effect.Effect<void, LoadFailed>;
+  readonly finish: (
+    on: (plugin: PluginId) => boolean,
+    yields: Yields,
+  ) => Effect.Effect<void, Conflict>;
   readonly handlers: (
     caller: PluginId,
     action: ActionName,
@@ -57,15 +60,18 @@ export const startup = (): Startup => {
           collected.providers.push(registration),
         ),
     },
-    finish: (on) =>
+    finish: (on, yields) =>
       Effect.gen(function* () {
         const kept = <R extends { readonly owner: PluginId }>(registrations: Array<R>) =>
-          registrations.splice(0).filter(({ owner }) => on(owner));
+          registrations.filter(({ owner }) => on(owner));
         started = {
           actionCall: yield* hookOrder("action.call", kept(collected.actionCall)),
           context: yield* hookOrder("context", kept(collected.context)),
-          providers: yield* providersByName(kept(collected.providers)),
+          providers: yield* providersByName(kept(collected.providers), yields),
         };
+        collected.actionCall.splice(0);
+        collected.context.splice(0);
+        collected.providers.splice(0);
       }),
     handlers: (caller, action) =>
       Effect.suspend(() =>

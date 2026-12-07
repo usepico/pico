@@ -6,6 +6,7 @@ const notTable = "refuses a pico.toml whose plugins key is not a table";
 const offAtBoot = "waits until the new daemon is up";
 const notStarted = "exits 1 with what status shows";
 const superseded = "ends both restarts";
+const upAlone = "prints the up line alone";
 const statusUp = "shows the login item, the supervisor, and the daemon up";
 const crashLoop = "shows a daemon backing off in a crash loop";
 const configStop = "shows a daemon stopped on exit 78";
@@ -122,7 +123,7 @@ export default [
     file: "apps/cli/src/plugins-text.ts",
     find: "off.length === 0 ? [] :",
     replace: 'off.length === 0 ? ["every plugin is on"] :',
-    catcher: { test: restarts, title: superseded },
+    catcher: { test: restarts, title: upAlone },
   },
   {
     id: "an up daemon's status leaves out its url",

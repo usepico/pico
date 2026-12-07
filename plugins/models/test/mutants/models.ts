@@ -2,7 +2,6 @@ const actions = "plugins/models/src/actions.test.ts";
 const credentials = "plugins/models/src/credentials.test.ts";
 const provider = "plugins/models/src/provider.test.ts";
 const settings = "plugins/models/src/settings.test.ts";
-const guard = "plugins/models/src/retry-guard.test.ts";
 const daemon = "apps/daemon/src/models.test.ts";
 const runs =
   "runs a session on main's model: the model calls an eager action and replies, and the next input replays the run with its signed thinking";
@@ -11,8 +10,6 @@ const egress =
 const unsupported = "plugins/models/src/unsupported.test.ts";
 const refuseSetting =
   "refuse any role, custom ones too, that names a model or effort the catalog lacks";
-const keys = "come from omp's agent.db alone, never from the environment, even when omp holds none";
-
 const smallSet = "asks the model of role small when it is set, and main's model when it is not";
 const smallUnset = "asks main's model for an unset small role, and answers which model it used";
 const keeps = "is main's model when the session first loads, and stays when main changes";
@@ -21,9 +18,6 @@ const answers =
   "answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering only eager actions";
 const signed = "replays a reply to the model that wrote it with its signed thinking";
 const unsigned = "replays a reply a plugin edited, or another model wrote, without its signatures";
-const readOnly =
-  "stays byte for byte as it was through a reply, a usage limit, a refused key and a 503";
-const expired = "fails a call on an expired login before any request, and renews nothing";
 
 export default [
   {
@@ -142,109 +136,14 @@ export default [
     },
   },
   {
-    id: "models: pi-ai opens omp's agent.db itself",
-    file: "plugins/models/src/credentials.ts",
-    find: "            const { storage, refreshes } = authStorage(yield* memoryCopy(fs, bytes, dir));",
-    replace: "            const { storage, refreshes } = authStorage(new Database(file));",
-    catcher: { test: credentials, title: readOnly },
-  },
-  {
-    id: "models: pi-ai renews omp's logins",
-    file: "plugins/models/src/credentials.ts",
-    find: "    refreshOAuthCredential: async (provider) => {\n      refreshes.set(provider, (refreshes.get(provider) ?? 0) + 1);\n      throw new Error(`pico/models refreshes no ${provider} login`);\n    },\n",
-    replace: "",
-    catcher: { test: credentials, title: expired },
-  },
-  {
-    id: "models: a new omp login waits for a restart",
-    file: "plugins/models/src/credentials.ts",
-    find: "          if (latest?.digest !== digest) {",
-    replace: "          if (latest === undefined) {",
-    catcher: {
-      test: credentials,
-      title: "reaches the next call when omp logs in after pico started",
-    },
-  },
-  {
     id: "models: missing credentials get pi-ai's message",
     file: "plugins/models/src/call-model.ts",
-    find: '        refusal === "NoCredentials"\n',
-    replace: '        refusal === "NoCredentials" && Math.random() > 2\n',
+    find: "        refusal !== undefined\n",
+    replace: "        refusal !== undefined && Math.random() > 2\n",
     catcher: {
       test: credentials,
       title:
         "fail a call naming the file and the provider when the file holds no credentials for it",
-    },
-  },
-  {
-    id: "models: a missing file goes unnoticed",
-    file: "plugins/models/src/credentials.ts",
-    find: "          if (!(yield* fs.exists(file)))\n",
-    replace: "          if (!(yield* fs.exists(file)) && Math.random() > 2)\n",
-    catcher: {
-      test: credentials,
-      title:
-        "fail a call naming the file and the provider when the file is missing, and create no file",
-    },
-  },
-  {
-    id: "models: pi-ai retries a transient status itself",
-    file: "plugins/models/src/retry-guard.ts",
-    find: '      headers.set("x-should-retry", "false");\n',
-    replace: "",
-    catcher: {
-      test: guard,
-      title: "anthropic-messages: a 500 is transient, in pi-ai's own words, after one request",
-    },
-  },
-  {
-    id: "models: pi-ai retries a broken connection itself",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "    stopped = true;\n    own.abort();\n",
-    replace: "    stopped = true;\n",
-    catcher: {
-      test: guard,
-      title: "openai-responses: a refused connection is transient after one attempt",
-    },
-  },
-  {
-    id: "models: pi-ai retries a reply that failed mid-stream",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "      if (error !== undefined) seen ??= {",
-    replace: "      if (error !== undefined && Math.random() > 2) seen ??= {",
-    catcher: {
-      test: guard,
-      title: "anthropic-messages: a reply that fails mid-stream is transient after one request",
-    },
-  },
-  {
-    id: "models: pi-ai retries a reply it cannot read",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "      if (event === undefined) return stop(",
-    replace: "      if (event === undefined && Math.random() > 2) return stop(",
-    catcher: {
-      test: guard,
-      title: "anthropic-messages: a reply that cannot be read is transient after one request",
-    },
-  },
-  {
-    id: "models: pi-ai retries a connection dropped mid-reply",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "          if (!interrupt.aborted && !stopped)\n            stop({",
-    replace: "          if (Math.random() > 2)\n            stop({",
-    catcher: {
-      test: guard,
-      title: "anthropic-messages: a connection dropped mid-reply is transient after one request",
-    },
-  },
-  {
-    id: "models: an interrupt leaves the request running",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "    signal: AbortSignal.any([interrupt, own.signal]),",
-    replace: "    signal: own.signal,",
-    catcher: {
-      test: guard,
-      title: "stops its request when it is interrupted, and answers nothing",
     },
   },
   {
@@ -276,37 +175,6 @@ export default [
     catcher: { test: actions, title: keeps },
   },
   {
-    id: "models: an overflow reads as a refusal",
-    file: "plugins/models/src/model-error.ts",
-    find: '  if (AIError.isContextOverflow(failure, contextWindow)) return { _tag: "Overflow", message };\n',
-    replace: "",
-    catcher: {
-      test: guard,
-      title: "anthropic-messages: a prompt over the context window is an overflow",
-    },
-  },
-  {
-    id: "models: a retry hint is dropped",
-    file: "plugins/models/src/model-error.ts",
-    find: '    : { _tag: "Transient", message, after };',
-    replace: '    : { _tag: "Transient", message };',
-    catcher: {
-      test: guard,
-      title: "openai-responses: a 429 waits as long as retry-after says, after one request",
-    },
-  },
-  {
-    id: "models: any wait counts as short",
-    file: "plugins/models/src/model-error.ts",
-    find: "  return Duration.isGreaterThan(wait, longestWait)",
-    replace: "  return false",
-    catcher: {
-      test: guard,
-      title:
-        "anthropic-messages: a 429 that asks for more than a minute is refused, naming the wait",
-    },
-  },
-  {
     id: "models: a name without a provider reads as a missing provider",
     file: "plugins/models/src/model-name.ts",
     find: "  if (match === null)\n",
@@ -314,39 +182,6 @@ export default [
     catcher: {
       test: settings,
       title: "refuse any role, custom ones too, that names a model or effort the catalog lacks",
-    },
-  },
-  {
-    id: "models: a body pi-ai stops reading reads as a broken connection",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "          chunk = await reader.read();\n        } catch (error) {",
-    replace:
-      "          chunk = await reader.read();\n          if (chunk.done) controller.close();\n          else controller.enqueue(chunk.value);\n          return;\n        } catch (error) {",
-    catcher: {
-      test: guard,
-      title: "answers a reply whose connection stays open after its last event",
-    },
-  },
-  {
-    id: "models: one refused login marks every later call",
-    file: "plugins/models/src/credentials.ts",
-    find: "  return { apiKey, refusal: () => refusal, sent: () => [...sent] };",
-    replace:
-      '  return {\n    apiKey,\n    refusal: () => ((refreshes.get(provider) ?? 0) > 0 ? "Expired" : refusal),\n    sent: () => [...sent],\n  };',
-    catcher: {
-      test: credentials,
-      title:
-        "fails a call whose login the provider refuses, and leaves the next call's failure its own",
-    },
-  },
-  {
-    id: "models: a refused encrypted reasoning replay reads as a transient failure",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "  if (isOpenAIResponsesRefusedEncryptedReasoningError(error)) return undefined;\n",
-    replace: "",
-    catcher: {
-      test: provider,
-      title: "sends a request again without the encrypted reasoning the provider refused to replay",
     },
   },
   {
@@ -421,9 +256,9 @@ export default [
   },
   {
     id: "models: an explicit model is checked only by the handler",
-    file: "plugins/models/src/api.ts",
-    find: '    return typeof parsed === "string" ? parsed : undefined;',
-    replace: "    return undefined;",
+    file: "plugins/models/src/model-name.ts",
+    find: '        text.includes("/") ? Effect.as(checked(text), text) : Effect.succeed(text),',
+    replace: "        Effect.succeed(text),",
     catcher: {
       test: daemon,
       title:
@@ -432,100 +267,20 @@ export default [
   },
   {
     id: "models: omp's .env files stay in the daemon's environment",
-    file: "plugins/models/src/process-env.ts",
-    find: "  for (const name of Object.keys(Bun.env)) if (!Object.hasOwn(before, name)) delete Bun.env[name];\n",
+    file: "plugins/models/src/pi.ts",
+    find: "    for (const name of Object.keys(Bun.env)) if (!Object.hasOwn(before, name)) delete Bun.env[name];\n",
     replace: "",
     catcher: { test: daemon, title: egress },
   },
   {
-    id: "models: a key from the environment is sent",
-    file: "plugins/models/src/credentials.ts",
-    find: "    const key = stored(resolved) ?? storedApiKey(storage, provider);",
-    replace:
-      '    const key = (typeof resolved === "object" ? resolved : undefined) ?? storedApiKey(storage, provider);',
-    catcher: { test: credentials, title: keys },
-  },
-  {
-    id: "models: a stored key names an environment variable",
-    file: "plugins/models/src/credentials.ts",
-    find: "    configValueResolver: async (config) => config,\n",
-    replace: "",
-    catcher: {
-      test: credentials,
-      title: "take a stored key as the key itself, though an environment variable has its name",
-    },
-  },
-  {
-    id: "models: a change that keeps the file's size goes unseen",
-    file: "plugins/models/src/credentials.ts",
-    find: '  [db, ...Option.toArray(wal)].map((bytes) => Bun.hash(bytes).toString(36)).join(":");',
-    replace: '  [db, ...Option.toArray(wal)].map((bytes) => bytes.length).join(":");',
-    catcher: {
-      test: credentials,
-      title: "follow omp's file when it changes in place and keeps its size and times",
-    },
-  },
-  {
-    id: "models: a request follows a transient failure",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "    if (seen !== undefined) {\n",
-    replace: "    if (Math.random() > 2) {\n",
-    catcher: { test: guard, title: "openai-codex-responses: a 503 is transient after one request" },
-  },
-  {
-    id: "models: the first failure's wait is lost",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "        ...(after === undefined ? {} : { after }),\n",
-    replace: "",
-    catcher: {
-      test: guard,
-      title:
-        "openai-codex-responses: a 503 that a 401 would follow stays the call's failure, with its wait",
-    },
-  },
-  {
-    id: "models: pi-ai sleeps out the provider's wait before the guard refuses",
-    file: "plugins/models/src/retry-guard.ts",
-    find: '      for (const name of ["content-encoding", "content-length", ...waitHeaders])',
-    replace: '      for (const name of ["content-encoding", "content-length"])',
-    catcher: {
-      test: guard,
-      title:
-        "openai-codex-responses: a 503 that a 401 would follow stays the call's failure, with its wait",
-    },
-  },
-  {
-    id: "models: a reply that fails for good reads as transient",
-    file: "plugins/models/src/retry-guard.ts",
-    find: "      if (error !== undefined) seen ??= { message: `the reply from ${host} failed: ${error}` };",
-    replace:
-      "      if (error !== undefined) stop({ message: `the reply from ${host} failed: ${error}` });",
-    catcher: {
-      test: guard,
-      title:
-        "anthropic-messages: a reply that fails mid-stream for good is rejected after one request",
-    },
-  },
-  {
     id: "models: an echoed key reaches pico.db",
     file: "plugins/models/src/call-model.ts",
-    find: '    message: secrets.reduce((text, secret) => text.replaceAll(secret, "***"), error.message),',
-    replace: "    message: error.message,",
+    find: '      .reduce((text, secret) => text.replaceAll(secret, "***"), error.message)',
+    replace: "      .reduce((text) => text, error.message)",
     catcher: {
       test: provider,
       title:
         "anthropic-messages: keeps the key it sent out of a failure that echoes it, and drops pi-ai's local file lines",
-    },
-  },
-  {
-    id: "models: pi-ai's local file lines reach pico.db",
-    file: "plugins/models/src/model-error.ts",
-    find: "  const message = stripRawHttpRequestDiagnostics(failure.errorMessage ?? failure.stopReason);",
-    replace: "  const message = failure.errorMessage ?? failure.stopReason;",
-    catcher: {
-      test: provider,
-      title:
-        "openai-responses: keeps the key it sent out of a failure that echoes it, and drops pi-ai's local file lines",
     },
   },
   {
@@ -557,6 +312,40 @@ export default [
     id: "models: pi-ai's files follow $XDG_STATE_HOME into omp's directory",
     file: "plugins/models/src/pi-files.ts",
     find: '    for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete Bun.env[name];\n',
+    replace: "",
+    catcher: { test: daemon, title: egress },
+  },
+  {
+    id: "models: a login token pi-ai sends reaches pico.db",
+    file: "plugins/models/src/call-model.ts",
+    find: "      return redacted(error, [...key.sent(), ...guard.secrets()]);",
+    replace: "      return redacted(error, key.sent());",
+    catcher: {
+      test: provider,
+      title: "keeps the login token pi-ai sends out of a failure that echoes it",
+    },
+  },
+  {
+    id: "models: a token pi-ai sent in the request body reaches pico.db",
+    file: "plugins/models/src/call-model.ts",
+    find: '      .replace(jwt, "***"),',
+    replace: "      ,",
+    catcher: {
+      test: provider,
+      title: "keeps a token pi-ai fetched and sent in the request body out of a failure",
+    },
+  },
+  {
+    id: "models: an explicit model in an action resolves as a role",
+    file: "plugins/models/src/roles.ts",
+    find: '  text.includes("/") ? catalogRef(text) : Effect.succeed(roleModel(roles, text));',
+    replace: "  Effect.succeed(roleModel(roles, text));",
+    catcher: { test: actions, title: selects },
+  },
+  {
+    id: "models: pi-ai writes under omp's directories and asks npm for Codex's version",
+    file: "plugins/models/src/index.ts",
+    find: "        yield* keepPiFilesOut(home).pipe(Effect.provide(BunFileSystem.layer));\n",
     replace: "",
     catcher: { test: daemon, title: egress },
   },

@@ -26,6 +26,12 @@ const refusalText: Record<Refusal, (provider: string, file: string) => string> =
     `the ${provider} login in ${file} has expired or was refused, and pico does not renew omp's logins; log in to ${provider} again with omp`,
 };
 
+// pi-ai words a refused login with omp's own commands, such as /login github-copilot.
+const inPicoWords = (error: ModelError, provider: string, file: string): ModelError =>
+  error._tag === "Rejected" && error.status === 401
+    ? { ...error, message: refusalText.Expired(provider, file) }
+    : error;
+
 const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/gu;
 
 // A provider may echo a credential it was sent in its error text, which pico.db would then keep:
@@ -88,7 +94,10 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
             : "error" in sent
               ? rejected(sent.error)
               : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
-      return redacted(error, [...key.sent(), ...guard.secrets()]);
+      return redacted(inPicoWords(error, target.provider, credentials.file), [
+        ...key.sent(),
+        ...guard.secrets(),
+      ]);
     }).pipe(
       Effect.scoped,
       Effect.catch((message) =>

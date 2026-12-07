@@ -111,4 +111,34 @@ export default [
         "fail a call naming the file when it holds credentials in a shape pi-ai cannot read, and read it once omp rewrites it",
     },
   },
+  {
+    id: "models: a copy of omp's logins a crash left stays in pico's data dir",
+    file: "plugins/models/src/credentials.ts",
+    find: "    yield* fs.chmod(dir, 0o700);\n    yield* clear(fs, dir);\n",
+    replace: "    yield* fs.chmod(dir, 0o700);\n",
+    catcher: {
+      test: credentials,
+      title: "leave no copy of omp's logins in pico's data dir, also one a crash left there",
+    },
+  },
+  {
+    id: "models: a file that is not SQLite fails as out of memory",
+    file: "plugins/models/src/credentials.ts",
+    find: '          opened.query("SELECT count(*) FROM sqlite_schema").get();\n',
+    replace: "",
+    catcher: {
+      test: credentials,
+      title: "fail a call naming the file when it is not an SQLite database",
+    },
+  },
+  {
+    id: "models: a refused key tells the user to run omp's /login",
+    file: "plugins/models/src/call-model.ts",
+    find: '  error._tag === "Rejected" && error.status === 401\n',
+    replace: '  error._tag === "Rejected" && error.status === 4010\n',
+    catcher: {
+      test: credentials,
+      title: "fail a call whose key the provider refuses in pico's words, keeping the status",
+    },
+  },
 ];

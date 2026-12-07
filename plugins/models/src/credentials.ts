@@ -66,9 +66,18 @@ const consistentBytes = (fs: FileSystem.FileSystem, file: string) =>
 const digestOf = ({ db, wal }: Bytes): string =>
   [db, ...Option.toArray(wal)].map((bytes) => Bun.hash(bytes).toString(36)).join(":");
 
+// A crash between writing the copy and deleting it would leave omp's logins in pico's data dir.
+const clear = (fs: FileSystem.FileSystem, dir: string) =>
+  Effect.flatMap(fs.readDirectory(dir), (names) =>
+    Effect.forEach(names, (name) => fs.remove(`${dir}/${name}`, { recursive: true, force: true }), {
+      discard: true,
+    }),
+  );
+
 // Bytes 18 and 19 of a WAL database's header mark it as WAL, which a memory database cannot open.
 const memoryCopy = (fs: FileSystem.FileSystem, { db, wal }: Bytes, dir: string) =>
   Effect.gen(function* () {
+    yield* clear(fs, dir);
     const copy = `${dir}/agent.db`;
     yield* fs.writeFile(copy, db, { mode: 0o600 });
     if (Option.isSome(wal)) yield* fs.writeFile(`${copy}-wal`, wal.value, { mode: 0o600 });
@@ -76,6 +85,8 @@ const memoryCopy = (fs: FileSystem.FileSystem, { db, wal }: Bytes, dir: string) 
       try: () => {
         const opened = new Database(copy);
         try {
+          // serialize() reports a file that is not SQLite as "Out of memory"; a query names it.
+          opened.query("SELECT count(*) FROM sqlite_schema").get();
           return opened.serialize();
         } finally {
           opened.close();
@@ -86,15 +97,7 @@ const memoryCopy = (fs: FileSystem.FileSystem, { db, wal }: Bytes, dir: string) 
     bytes[18] = 1;
     bytes[19] = 1;
     return yield* Effect.try({ try: () => Database.deserialize(bytes), catch: reason });
-  }).pipe(
-    Effect.ensuring(
-      Effect.ignore(
-        Effect.forEach(["", "-wal", "-shm"], (suffix) =>
-          fs.remove(`${dir}/agent.db${suffix}`, { force: true }),
-        ),
-      ),
-    ),
-  );
+  }).pipe(Effect.ensuring(Effect.ignore(clear(fs, dir))));
 
 const noUsageFetch = Object.assign(
   () => Promise.reject(new Error("pico/models fetches no usage reports")),
@@ -175,6 +178,7 @@ export const credentials = (
     const fs = yield* FileSystem.FileSystem;
     yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
     yield* fs.chmod(dir, 0o700);
+    yield* clear(fs, dir);
     const lock = yield* Semaphore.make(1);
     let latest: Snapshot | undefined;
     yield* Effect.addFinalizer(() => Effect.sync(() => latest?.storage.close()));

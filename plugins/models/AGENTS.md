@@ -20,8 +20,10 @@ pi-ai (`@oh-my-pi/pi-ai`), and turns the answer or the failure into a model-resu
   content blocks (signatures, redacted thinking), `providerPayload` and `requestControls`. It is
   replayed only to the model that wrote it, and only for the parts a plugin left unchanged.
 - **Credentials file**: omp's `agent.db` (setting `authFile`), the only source of keys. models
-  reads it as bytes, never opens it with SQLite, and gives pi-ai an in-memory copy, so nothing
-  under `~/.omp` changes.
+  reads it and its `-wal` as bytes and never opens it with SQLite, so nothing under `~/.omp`
+  changes. It writes the bytes to a short-lived copy in its own data dir (`credentials/`, 0700,
+  files 0600), lets SQLite recover the copy, loads it into memory for pi-ai and deletes the copy;
+  setup and every copy clear that dir first.
 
 ## Rules
 

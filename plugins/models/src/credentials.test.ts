@@ -333,6 +333,64 @@ describe("pico/models' keys", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("fail a call naming the file when it is not an SQLite database", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      const file = `${yield* tempDir}/agent.db`;
+      yield* Effect.promise(() => Bun.write(file, "not a database\n".repeat(300)));
+      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
+      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+        _tag: "Error",
+        error: {
+          _tag: "Rejected",
+          message: `cannot read the credentials for github-copilot from ${file}: file is not a database`,
+        },
+      });
+      expect(fake.seen).toEqual([]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("fail a call whose key the provider refuses in pico's words, keeping the status", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      fake.answer([status(401, {}, badCredentials)]);
+      const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
+      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
+      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+        _tag: "Error",
+        error: {
+          _tag: "Rejected",
+          status: 401,
+          message: `the github-copilot login in ${file} has expired or was refused, and pico does not renew omp's logins; log in to github-copilot again with omp`,
+        },
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("leave no copy of omp's logins in pico's data dir, also one a crash left there", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const fake = yield* fakeModel;
+      fake.answer([reply([{ type: "text", text: "Hello." }])]);
+      const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
+      const dir = `${yield* tempDir}/models`;
+      const copies = `${dir}/credentials`;
+      yield* fs.makeDirectory(copies, { recursive: true });
+      for (const name of ["agent.db", "agent.db-wal", "agent.db-shm"])
+        yield* fs.writeFileString(`${copies}/${name}`, "a copy a crash left");
+      const models = yield* startModels(
+        { authFile: file, roles: { main } },
+        { fakeUrl: fake.url, dir },
+      );
+      expect(yield* fs.readDirectory(copies)).toEqual([]);
+      expect(((yield* fs.stat(copies)).mode & 0o777).toString(8)).toBe("700");
+      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toMatchObject({
+        _tag: "Reply",
+      });
+      expect(yield* fs.readDirectory(copies)).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
   it.effect(
     "take a stored key as the key itself, though an environment variable has its name",
     () =>

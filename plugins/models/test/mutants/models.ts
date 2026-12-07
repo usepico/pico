@@ -318,8 +318,8 @@ export default [
   {
     id: "models: a login token pi-ai sends reaches pico.db",
     file: "plugins/models/src/call-model.ts",
-    find: "      return redacted(error, [...key.sent(), ...guard.secrets()]);",
-    replace: "      return redacted(error, key.sent());",
+    find: "        ...guard.secrets(),\n",
+    replace: "",
     catcher: {
       test: provider,
       title: "keeps the login token pi-ai sends out of a failure that echoes it",

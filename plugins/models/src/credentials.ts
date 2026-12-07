@@ -74,10 +74,27 @@ const clear = (fs: FileSystem.FileSystem, dir: string) =>
     }),
   );
 
+// chmod, readDirectory and writeFile follow a link that stands in the directory's place, out of
+// pico's data; lstat and remove act on the link itself.
+const ownDir = (fs: FileSystem.FileSystem, dir: string) =>
+  Effect.gen(function* () {
+    const entry = yield* fs.lstat(dir).pipe(
+      Effect.map(Option.some),
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeedNone,
+      ),
+    );
+    if (Option.isSome(entry) && entry.value.type !== "Directory") yield* fs.remove(dir);
+    yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
+    yield* fs.chmod(dir, 0o700);
+    yield* clear(fs, dir);
+  });
+
 // Bytes 18 and 19 of a WAL database's header mark it as WAL, which a memory database cannot open.
 const memoryCopy = (fs: FileSystem.FileSystem, { db, wal }: Bytes, dir: string) =>
   Effect.gen(function* () {
-    yield* clear(fs, dir);
+    yield* ownDir(fs, dir);
     const copy = `${dir}/agent.db`;
     yield* fs.writeFile(copy, db, { mode: 0o600 });
     if (Option.isSome(wal)) yield* fs.writeFile(`${copy}-wal`, wal.value, { mode: 0o600 });
@@ -176,9 +193,7 @@ export const credentials = (
 ): Effect.Effect<Credentials, PlatformError.PlatformError, Scope.Scope | FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
-    yield* fs.chmod(dir, 0o700);
-    yield* clear(fs, dir);
+    yield* ownDir(fs, dir);
     const lock = yield* Semaphore.make(1);
     let latest: Snapshot | undefined;
     yield* Effect.addFinalizer(() => Effect.sync(() => latest?.storage.close()));

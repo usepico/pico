@@ -393,6 +393,40 @@ describe("pico/models' keys", () => {
   );
 
   it.effect(
+    "change nothing through a link put where pico keeps the copy, at setup or before a copy",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const fake = yield* fakeModel;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
+        const elsewhere = yield* tempDir;
+        yield* fs.chmod(elsewhere, 0o755);
+        yield* fs.writeFileString(`${elsewhere}/notes.txt`, "not pico's");
+        const dir = `${yield* tempDir}/models`;
+        const copies = `${dir}/credentials`;
+        yield* fs.makeDirectory(dir, { recursive: true });
+        yield* fs.symlink(elsewhere, copies);
+        const untouched = Effect.gen(function* () {
+          expect(yield* fs.readDirectory(elsewhere)).toEqual(["notes.txt"]);
+          expect(((yield* fs.stat(elsewhere)).mode & 0o777).toString(8)).toBe("755");
+          expect((yield* fs.lstat(copies)).type).toBe("Directory");
+        });
+        const models = yield* startModels(
+          { authFile: file, roles: { main } },
+          { fakeUrl: fake.url, dir },
+        );
+        yield* untouched;
+        yield* fs.remove(copies);
+        yield* fs.symlink(elsewhere, copies);
+        expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toMatchObject({
+          _tag: "Reply",
+        });
+        yield* untouched;
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
+  it.effect(
     "take a stored key as the key itself, though an environment variable has its name",
     () =>
       Effect.gen(function* () {

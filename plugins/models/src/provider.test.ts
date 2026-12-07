@@ -446,14 +446,18 @@ describe("the pico/models provider", () => {
       }).pipe(Effect.scoped),
   );
 
+  const jsonOf = (value: unknown) => JSON.stringify(value);
+  const slashesEscaped = (value: unknown) => JSON.stringify(value).replaceAll("/", "\\/");
   it.effect.each([
-    ["anthropic-messages", opusRef],
-    ["openai-responses", lunaRef],
-  ] as const)("%s: keeps a key out of a failure that echoes it JSON-escaped", ([, ref]) =>
+    ["anthropic-messages", "JSON-escaped", opusRef, jsonOf],
+    ["openai-responses", "JSON-escaped", lunaRef, jsonOf],
+    ["anthropic-messages", "JSON-escaped with its slashes escaped", opusRef, slashesEscaped],
+    ["openai-responses", "JSON-escaped with its slashes escaped", lunaRef, slashesEscaped],
+  ] as const)("%s: keeps a key out of a failure that echoes it %s", ([, , ref, encode]) =>
     Effect.gen(function* () {
       const fake = yield* fakeModel;
       const key =
-        'tid=fake"quote\\backslash;exp=9999999999;proxy-ep=proxy.individual.githubcopilot.com';
+        'tid=fake"quote\\backslash/solidus;exp=9999999999;proxy-ep=proxy.individual.githubcopilot.com';
       const file = yield* authFile(yield* tempDir, { "github-copilot": key });
       const models = yield* startModels(
         { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
@@ -462,7 +466,7 @@ describe("the pico/models provider", () => {
       fake.answer([
         (request) =>
           new Response(
-            JSON.stringify({
+            encode({
               error: {
                 type: "api_error",
                 message: `refused ${request.headers.get("authorization")}`,
@@ -475,6 +479,7 @@ describe("the pico/models provider", () => {
       expect(result._tag === "Error" && result.error.message).toContain("***");
       expect(textOf(result)).not.toContain("quote");
       expect(textOf(result)).not.toContain("backslash");
+      expect(textOf(result)).not.toContain("solidus");
     }).pipe(Effect.scoped),
   );
 

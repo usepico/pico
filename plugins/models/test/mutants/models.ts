@@ -352,11 +352,22 @@ export default [
   {
     id: "models: a key the provider echoes JSON-escaped reaches pico.db",
     file: "plugins/models/src/call-model.ts",
-    find: "      .flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])\n",
-    replace: "      .flatMap((secret) => [secret])\n",
+    find: "  return [secret, escaped, escaped.replaceAll",
+    replace: "  return [secret, escaped.replaceAll",
     catcher: {
       test: provider,
       title: "anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped",
+    },
+  },
+  {
+    id: "models: a key the provider echoes with its slashes escaped reaches pico.db",
+    file: "plugins/models/src/call-model.ts",
+    find: '  return [secret, escaped, escaped.replaceAll("/", "\\\\/")];',
+    replace: "  return [secret, escaped];",
+    catcher: {
+      test: provider,
+      title:
+        "anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped with its slashes escaped",
     },
   },
   {

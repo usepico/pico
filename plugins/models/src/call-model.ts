@@ -37,13 +37,18 @@ const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/gu;
 // A provider may echo a credential it was sent in its error text, which pico.db would then keep:
 // a stored key, a credential header pi-ai derived from it, or a token pi-ai fetched and sent in
 // the request body, such as Devin's JWT. The text may hold the JSON body the provider answered,
-// where the credential is JSON-escaped.
+// where the credential is JSON-escaped, and some JSON writers also escape "/" as "\/".
+const escapedForms = (secret: string): ReadonlyArray<string> => {
+  const escaped = JSON.stringify(secret).slice(1, -1);
+  return [secret, escaped, escaped.replaceAll("/", "\\/")];
+};
+
 const redacted = (error: ModelError, secrets: ReadonlyArray<string>): ProviderResult => ({
   _tag: "Error",
   error: {
     ...error,
     message: secrets
-      .flatMap((secret) => [secret, JSON.stringify(secret).slice(1, -1)])
+      .flatMap(escapedForms)
       .sort((a, b) => b.length - a.length)
       .reduce((text, secret) => text.replaceAll(secret, "***"), error.message)
       .replace(jwt, "***"),

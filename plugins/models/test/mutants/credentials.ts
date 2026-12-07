@@ -3,6 +3,8 @@ const keys = "come from omp's agent.db alone, never from the environment, even w
 const readOnly =
   "stays byte for byte as it was through a reply, a usage limit, a refused key and a 503";
 const expired = "fails a call on an expired login before any request, and renews nothing";
+const linked =
+  "change nothing through a link put where pico keeps the copy, at setup or before a copy";
 
 export default [
   {
@@ -120,6 +122,20 @@ export default [
       test: credentials,
       title: "leave no copy of omp's logins in pico's data dir, also one a crash left there",
     },
+  },
+  {
+    id: "models: setup chmods and empties the directory a link in the copy's place points at",
+    file: "plugins/models/src/credentials.ts",
+    find: '    if (Option.isSome(entry) && entry.value.type !== "Directory") yield* fs.remove(dir);\n',
+    replace: "",
+    catcher: { test: credentials, title: linked },
+  },
+  {
+    id: "models: a copy of omp's logins goes through a link put in its directory's place",
+    file: "plugins/models/src/credentials.ts",
+    find: "  Effect.gen(function* () {\n    yield* ownDir(fs, dir);\n    const copy",
+    replace: "  Effect.gen(function* () {\n    yield* clear(fs, dir);\n    const copy",
+    catcher: { test: credentials, title: linked },
   },
   {
     id: "models: a file that is not SQLite fails as out of memory",

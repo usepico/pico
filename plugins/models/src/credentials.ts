@@ -5,7 +5,7 @@ import * as Option from "effect/Option";
 import type * as PlatformError from "effect/PlatformError";
 import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
-import type { ApiKeyResolver } from "@oh-my-pi/pi-ai/auth-retry";
+import type { ApiKeyResolution, ApiKeyResolver, ResolvedApiKey } from "@oh-my-pi/pi-ai/auth-retry";
 import { AuthStorage, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai/auth-storage";
 
 export type Refusal = "NoCredentials" | "Expired";
@@ -13,6 +13,7 @@ export type Refusal = "NoCredentials" | "Expired";
 export interface Key {
   readonly apiKey: ApiKeyResolver;
   readonly refusal: () => Refusal | undefined;
+  readonly sent: () => ReadonlyArray<string>;
 }
 
 export interface Credentials {
@@ -20,27 +21,23 @@ export interface Credentials {
   readonly key: (
     provider: string,
     options: { readonly sessionId?: string; readonly modelId: string },
-  ) => Effect.Effect<Key, string>;
+  ) => Effect.Effect<Key, string, Scope.Scope>;
 }
 
 interface Snapshot {
-  readonly stamp: string;
+  readonly digest: string;
   readonly storage: AuthStorage;
-  readonly refreshes: ReadonlyMap<string, number>;
+  readonly refreshes: Map<string, number>;
+  users: number;
+  latest: boolean;
+}
+
+interface Bytes {
+  readonly db: Uint8Array;
+  readonly wal: Option.Option<Uint8Array>;
 }
 
 const reason = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
-
-const stampOf = (fs: FileSystem.FileSystem, file: string) =>
-  Effect.gen(function* () {
-    if (!(yield* fs.exists(file))) return undefined;
-    const time = (info: FileSystem.File.Info) =>
-      Option.match(info.mtime, { onNone: () => 0, onSome: (date) => date.getTime() });
-    const main = yield* fs.stat(file);
-    if (!(yield* fs.exists(`${file}-wal`))) return `${time(main)}:${main.size}`;
-    const wal = yield* fs.stat(`${file}-wal`);
-    return `${time(main)}:${main.size}:${time(wal)}:${wal.size}`;
-  });
 
 // Even a read-only SQLite connection writes the -shm file of a WAL database, so pico reads omp's
 // files as bytes and lets SQLite recover a copy. A checkpoint that restarts the WAL while pico
@@ -58,15 +55,19 @@ const consistentBytes = (fs: FileSystem.FileSystem, file: string) =>
       const before = yield* walOf;
       const db = yield* fs.readFile(file);
       const wal = yield* walOf;
-      if (salt(before) === salt(wal)) return { db, wal };
+      if (salt(before) === salt(wal)) return { db, wal } satisfies Bytes;
     }
     return yield* Effect.fail("omp rewrote it three times while pico read it");
   });
 
+// omp can rewrite a credential in place and leave the file's size and times as they were, so pico
+// compares the bytes.
+const digestOf = ({ db, wal }: Bytes): string =>
+  [db, ...Option.toArray(wal)].map((bytes) => Bun.hash(bytes).toString(36)).join(":");
+
 // Bytes 18 and 19 of a WAL database's header mark it as WAL, which a memory database cannot open.
-const memoryCopy = (fs: FileSystem.FileSystem, file: string, dir: string) =>
+const memoryCopy = (fs: FileSystem.FileSystem, { db, wal }: Bytes, dir: string) =>
   Effect.gen(function* () {
-    const { db, wal } = yield* consistentBytes(fs, file);
     const copy = `${dir}/agent.db`;
     yield* fs.writeFile(copy, db, { mode: 0o600 });
     if (Option.isSome(wal)) yield* fs.writeFile(`${copy}-wal`, wal.value, { mode: 0o600 });
@@ -104,12 +105,52 @@ const authStorage = (copy: Database) => {
   const storage = new AuthStorage(new SqliteAuthCredentialStore(copy), {
     copilotBillingProbe: false,
     usageFetch: noUsageFetch,
+    // A stored key is the key itself, never the name of an environment variable to read.
+    configValueResolver: async (config) => config,
     refreshOAuthCredential: async (provider) => {
       refreshes.set(provider, (refreshes.get(provider) ?? 0) + 1);
       throw new Error(`pico/models refreshes no ${provider} login`);
     },
   });
   return { storage, refreshes };
+};
+
+const stored = (resolved: ApiKeyResolution): ResolvedApiKey | undefined =>
+  typeof resolved === "object" && resolved.credentialId !== undefined ? resolved : undefined;
+
+// pi-ai ranks a key from the environment above a stored key that no login wrote; pico takes keys
+// from omp's agent.db only.
+const storedApiKey = (storage: AuthStorage, provider: string): ResolvedApiKey | undefined => {
+  for (const { id, credential, disabledCause } of storage.credentials.list(provider))
+    if (credential.type === "api_key" && disabledCause === null)
+      return { apiKey: credential.key, credentialId: id };
+  return undefined;
+};
+
+// A refused renewal counts against the call whose resolve asked for it and found no other key, so
+// a call that fails for another reason keeps its own failure.
+const keyOf = (
+  { storage, refreshes }: Snapshot,
+  provider: string,
+  options: { readonly sessionId?: string; readonly modelId: string },
+): Key => {
+  const resolver = storage.keys.resolver(provider, options);
+  const sent = new Set<string>();
+  let refusal: Refusal | undefined;
+  const apiKey: ApiKeyResolver = async (context) => {
+    const before = refreshes.get(provider) ?? 0;
+    const resolved = await Promise.resolve(resolver(context)).catch(() => undefined);
+    const key = stored(resolved) ?? storedApiKey(storage, provider);
+    if (key === undefined) {
+      if ((refreshes.get(provider) ?? 0) > before) refusal = "Expired";
+      else if (context.error === undefined) refusal = "NoCredentials";
+      throw new Error(`no stored credentials for ${provider}`);
+    }
+    sent.add(key.apiKey);
+    if (key.oauthAccess !== undefined) sent.add(key.oauthAccess);
+    return key;
+  };
+  return { apiKey, refusal: () => refusal, sent: () => [...sent] };
 };
 
 export const credentials = (
@@ -121,23 +162,35 @@ export const credentials = (
     yield* fs.makeDirectory(dir, { recursive: true, mode: 0o700 });
     yield* fs.chmod(dir, 0o700);
     const lock = yield* Semaphore.make(1);
-    let current: Snapshot | undefined;
-    yield* Effect.addFinalizer(() => Effect.sync(() => current?.storage.close()));
+    let latest: Snapshot | undefined;
+    yield* Effect.addFinalizer(() => Effect.sync(() => latest?.storage.close()));
 
-    const snapshot = (provider: string) =>
+    // A call keeps the storage it started with: pi-ai asks it again after a 401.
+    const retire = (snapshot: Snapshot) => {
+      if (!snapshot.latest && snapshot.users === 0) snapshot.storage.close();
+    };
+
+    const take = (provider: string) =>
       lock.withPermits(1)(
         Effect.gen(function* () {
-          const stamp = yield* stampOf(fs, file);
-          if (stamp === undefined)
+          if (!(yield* fs.exists(file)))
             return yield* Effect.fail(
               `the file does not exist; log in to ${provider} with omp, or set authFile in [plugins."pico/models"]`,
             );
-          if (current?.stamp === stamp) return current;
-          const { storage, refreshes } = authStorage(yield* memoryCopy(fs, file, dir));
-          yield* Effect.tryPromise({ try: () => storage.credentials.reload(), catch: reason });
-          current?.storage.close();
-          current = { stamp, storage, refreshes };
-          return current;
+          const bytes = yield* consistentBytes(fs, file);
+          const digest = digestOf(bytes);
+          if (latest?.digest !== digest) {
+            const { storage, refreshes } = authStorage(yield* memoryCopy(fs, bytes, dir));
+            yield* Effect.tryPromise({ try: () => storage.credentials.reload(), catch: reason });
+            const replaced = latest;
+            latest = { digest, storage, refreshes, users: 0, latest: true };
+            if (replaced !== undefined) {
+              replaced.latest = false;
+              retire(replaced);
+            }
+          }
+          latest.users++;
+          return latest;
         }).pipe(
           Effect.mapError(
             (error) =>
@@ -146,27 +199,17 @@ export const credentials = (
         ),
       );
 
+    const give = (snapshot: Snapshot) =>
+      Effect.sync(() => {
+        snapshot.users--;
+        retire(snapshot);
+      });
+
     return {
       file,
       key: (provider, options) =>
-        Effect.map(snapshot(provider), ({ storage, refreshes }) => {
-          const resolver = storage.keys.resolver(provider, options);
-          const refreshesBefore = refreshes.get(provider) ?? 0;
-          let found = true;
-          const apiKey: ApiKeyResolver = async (context) => {
-            const resolved = await resolver(context);
-            if (context.error === undefined && resolved === undefined) found = false;
-            return resolved;
-          };
-          return {
-            apiKey,
-            refusal: () =>
-              (refreshes.get(provider) ?? 0) > refreshesBefore
-                ? "Expired"
-                : found
-                  ? undefined
-                  : "NoCredentials",
-          };
-        }),
+        Effect.map(Effect.acquireRelease(take(provider), give), (snapshot) =>
+          keyOf(snapshot, provider, options),
+        ),
     };
   });

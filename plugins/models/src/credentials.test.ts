@@ -1,7 +1,18 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
-import { authFile, contextOf, startModels, tempDir, userText } from "../test/plugin-host.ts";
+import {
+  authFile,
+  contextOf,
+  copilotKey,
+  startModels,
+  tempDir,
+  userText,
+} from "../test/plugin-host.ts";
 
 const opusRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 const main = "github-copilot/claude-opus-5.5#high";
@@ -165,5 +176,200 @@ describe("omp's agent.db", () => {
         fake.answer([status(503, {}, badCredentials)]);
         expect(yield* call()).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
       }).pipe(Effect.scoped),
+  );
+});
+
+const withEnv = (name: string, value: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const before = Bun.env[name];
+      Bun.env[name] = value;
+      return before;
+    }),
+    (before) =>
+      Effect.sync(() => {
+        if (before === undefined) delete Bun.env[name];
+        else Bun.env[name] = before;
+      }),
+  );
+
+const fable = { provider: "anthropic", model: "claude-fable-5" };
+
+// An answer the test releases, so a second call can run while the first one waits.
+const held = (answer: (request: Request) => Response) => {
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {
+    release: () => release(),
+    answer: async (request: Request) => {
+      await released;
+      return answer(request);
+    },
+  };
+};
+
+describe("pico/models' keys", () => {
+  it.effect(
+    "come from omp's agent.db alone, never from the environment, even when omp holds none",
+    () =>
+      Effect.gen(function* () {
+        yield* withEnv("ANTHROPIC_API_KEY", "env-key-0000");
+        const fake = yield* fakeModel;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const dir = yield* tempDir;
+        const none = yield* authFile(dir, { "other-provider": "key-1" });
+        const models = yield* startModels(
+          { authFile: none, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        expect(yield* models.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+          error: {
+            message: `found no credentials for anthropic in ${none}; log in to anthropic with omp, or set authFile in [plugins."pico/models"]`,
+          },
+        });
+        const expiredDir = yield* tempDir;
+        const expired = yield* authFile(expiredDir, {
+          anthropic: { type: "oauth", access: "sk-ant-oat-expired", refresh: "r", expires: 1 },
+        });
+        const withExpired = yield* startModels(
+          { authFile: expired, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        expect(yield* withExpired.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+          error: { message: expect.stringContaining("has expired or was refused") },
+        });
+        expect(fake.seen).toEqual([]);
+        const storedDir = yield* tempDir;
+        const stored = yield* authFile(storedDir, { anthropic: "stored-key-1" });
+        const withStored = yield* startModels(
+          { authFile: stored, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        expect(yield* withStored.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+          _tag: "Reply",
+        });
+        expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual(["stored-key-1"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "take a stored key as the key itself, though an environment variable has its name",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        yield* withEnv("PICO_STORED_NAME", "env-key-1111");
+        const storedDir = yield* tempDir;
+        const stored = yield* authFile(storedDir, { anthropic: "PICO_STORED_NAME" });
+        const withStored = yield* startModels(
+          { authFile: stored, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        expect(yield* withStored.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+          _tag: "Reply",
+        });
+        expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual([
+          "PICO_STORED_NAME",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("follow omp's file when it changes in place and keeps its size and times", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      fake.answer([reply([{ type: "text", text: "Hello." }])]);
+      const first = yield* authFile(yield* tempDir, { anthropic: "key-AAAA" });
+      const second = yield* authFile(yield* tempDir, { anthropic: "key-BBBB" });
+      const models = yield* startModels(
+        { authFile: first, roles: { main } },
+        { fakeUrl: fake.url },
+      );
+      yield* models.call(contextOf(fable, [userText(1, "Hi.")]));
+      const fs = yield* FileSystem.FileSystem;
+      const before = yield* Effect.forEach(["", "-wal"], (suffix) => fs.stat(`${first}${suffix}`));
+      for (const suffix of ["", "-wal"])
+        yield* fs.writeFile(`${first}${suffix}`, yield* fs.readFile(`${second}${suffix}`));
+      yield* Effect.forEach(["", "-wal"], (suffix, index) =>
+        Effect.gen(function* () {
+          const stat = before[index];
+          if (stat === undefined) return;
+          yield* fs.utimes(
+            `${first}${suffix}`,
+            Option.getOrThrow(stat.atime),
+            Option.getOrThrow(stat.mtime),
+          );
+        }),
+      );
+      const after = yield* Effect.forEach(["", "-wal"], (suffix) => fs.stat(`${first}${suffix}`));
+      expect(after.map(({ size, mtime, ino }) => [size, mtime, ino])).toEqual(
+        before.map(({ size, mtime, ino }) => [size, mtime, ino]),
+      );
+      yield* models.call(contextOf(fable, [userText(1, "Hi.")]));
+      expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual([
+        "key-AAAA",
+        "key-BBBB",
+      ]);
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
+  it.effect(
+    "let a call that waits on a 503 keep its failure while another call's login is refused",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        const slow = held(
+          () => status(503, {}, badCredentials)(new Request("http://x")) as Response,
+        );
+        fake.answer([slow.answer, status(401, {}, badCredentials)]);
+        const file = yield* authFile(yield* tempDir, {
+          "github-copilot": {
+            type: "oauth",
+            access: "gho-1",
+            refresh: "gho-1",
+            expires: 4_102_444_800_000,
+          },
+        });
+        const models = yield* startModels(
+          { authFile: file, roles: { main } },
+          { fakeUrl: fake.url },
+        );
+        const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+        const waiting = yield* Effect.forkChild(call());
+        yield* Effect.promise(() => fake.received);
+        expect(yield* call()).toMatchObject({
+          error: {
+            _tag: "Rejected",
+            message: expect.stringContaining("has expired or was refused"),
+          },
+        });
+        slow.release();
+        expect(yield* Fiber.join(waiting)).toMatchObject({ error: { _tag: "Transient" } });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("stay open for a call that started before omp's file changed", () =>
+    Effect.gen(function* () {
+      const fake = yield* fakeModel;
+      const first = held(
+        () => status(401, {}, badCredentials)(new Request("http://x")) as Response,
+      );
+      const hello = reply([{ type: "text", text: "Hello." }]);
+      fake.answer([first.answer, hello, hello]);
+      const dir = yield* tempDir;
+      const file = yield* authFile(dir, {
+        "github-copilot": [`${copilotKey};first`, `${copilotKey};second`],
+      });
+      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
+      const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+      const waiting = yield* Effect.forkChild(call());
+      yield* Effect.promise(() => fake.received);
+      yield* authFile(dir, { "other-provider": "key-1" });
+      expect(yield* call()).toMatchObject({ _tag: "Reply" });
+      first.release();
+      expect(yield* Fiber.join(waiting)).toMatchObject({ _tag: "Reply" });
+      expect(fake.seen).toHaveLength(3);
+    }).pipe(Effect.scoped),
   );
 });

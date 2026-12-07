@@ -11,13 +11,47 @@ const copilotKey = "tid=fake;exp=9999999999;proxy-ep=proxy.individual.githubcopi
 const opus = "github-copilot/claude-opus-5.5#high";
 const luna = "github-copilot/gpt-6-luna";
 
-const authFile = (home: string) =>
+const authFile = (home: string, others: ReadonlyArray<string> = []) =>
   Effect.promise(async () => {
     const file = `${home}/omp-agent.db`;
     const auth = await AuthStorage.create(file, { copilotBillingProbe: false });
     await auth.credentials.set("github-copilot", { type: "api_key", key: copilotKey });
+    for (const provider of others)
+      if (provider !== "github-copilot")
+        await auth.credentials.set(provider, { type: "api_key", key: `${provider}-key-1` });
     auth.close();
     return file;
+  });
+
+// One model of each api pico/models supports, as in plugins/models' one-request tests.
+const everyApi = [
+  ["anthropic-messages", { provider: "github-copilot", model: "claude-opus-5.5" }],
+  ["openai-responses", { provider: "github-copilot", model: "gpt-6-luna" }],
+  ["openai-completions", { provider: "deepseek", model: "deepseek-v4-flash" }],
+  ["openai-codex-responses", { provider: "openai-codex", model: "gpt-5.6-luna" }],
+  ["azure-openai-responses", { provider: "azure", model: "codex-mini" }],
+  [
+    "bedrock-converse-stream",
+    { provider: "amazon-bedrock", model: "anthropic.claude-3-5-haiku-20241022-v1:0" },
+  ],
+  ["google-generative-ai", { provider: "google", model: "gemini-2.5-flash" }],
+  ["google-vertex", { provider: "google-vertex", model: "gemini-3-flash-preview" }],
+  ["ollama-chat", { provider: "ollama-cloud", model: "beam" }],
+  ["openrouter", { provider: "openrouter", model: "aion-labs/aion-2.0" }],
+  ["devin-agent", { provider: "devin", model: "swe-1-6" }],
+] as const;
+
+// Every path under the directory with its size and modification time.
+const treeOf = (dir: string) =>
+  Effect.promise(async () => {
+    const paths = [...new Bun.Glob("**/*").scanSync({ cwd: dir, dot: true, onlyFiles: false })];
+    const entries = await Promise.all(
+      paths.sort().map(async (path) => {
+        const stat = await Bun.file(`${dir}/${path}`).stat();
+        return [path, stat.size, stat.mtimeMs] as const;
+      }),
+    );
+    return entries;
   });
 
 const tomlOf = (auth: string, roles: Readonly<Record<string, string>>) =>
@@ -252,26 +286,41 @@ describe("pico/models in a daemon", () => {
   );
 
   it.live(
-    "contacts nothing but the model endpoint, and writes nothing under the home directory's .omp, through a run, models_complete on both APIs and a refused request; a plugin's own fetch shows the proxy that would see anything else",
+    "contacts nothing but each api's model endpoint in production, writes nothing under the home directory or omp's directories, and leaves the daemon's environment as it was",
     () =>
       Effect.gen(function* () {
         const fake = yield* fakeModel;
         fake.answer([
           ...callThenText,
-          [{ type: "text", text: "A title." }],
           { status: 400, body: '{"error":{"type":"invalid_request_error","message":"bad field"}}' },
         ]);
         const proxy = yield* recordingProxy;
         const home = yield* homeWith(["chat"]);
         const userHome = `${home}/user-home`;
-        yield* Effect.promise(() => Bun.$`mkdir -p ${userHome}`.quiet());
-        const auth = yield* authFile(home);
+        yield* Effect.promise(async () => {
+          for (const dir of [".omp/agent", ".omp/omp", ".local/state/omp", ".cache/omp"])
+            await Bun.$`mkdir -p ${userHome}/${dir}`.quiet();
+          await Bun.write(`${userHome}/.env`, "PICO_HOME_DOTENV=from-home\n");
+          await Bun.write(`${userHome}/.omp/agent/.env`, "PICO_OMP_DOTENV=from-omp\n");
+        });
+        const auth = yield* authFile(
+          home,
+          everyApi.map(([, ref]) => ref.provider),
+        );
         yield* Effect.promise(() =>
           Bun.write(`${home}/user/pico.toml`, tomlOf(auth, { main: opus, small: luna })),
         );
+        const before = yield* treeOf(userHome);
         const proxied = `http://127.0.0.1:${proxy.port}`;
         const { call } = yield* booted(home, fake.url, {
           HOME: userHome,
+          NODE_ENV: "production",
+          XDG_STATE_HOME: `${userHome}/.omp`,
+          XDG_DATA_HOME: `${userHome}/.local/state`,
+          XDG_CACHE_HOME: `${userHome}/.cache`,
+          // Bun itself caches transpiled files under $XDG_CACHE_HOME/bun.
+          BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+          AZURE_OPENAI_BASE_URL: "https://pico-test.openai.azure.com/openai/v1",
           HTTP_PROXY: proxied,
           HTTPS_PROXY: proxied,
           ALL_PROXY: proxied,
@@ -283,37 +332,52 @@ describe("pico/models in a daemon", () => {
         });
         const session = sessionOf(yield* call("chat_start", { text: "Echo 1." }));
         yield* runsEnded(home, session, 1);
-        expect(
-          yield* call("models_complete", { model: "small", prompt: "Title this." }),
-        ).toMatchObject({
-          _tag: "Success",
-          output: { text: "A title.", model: { provider: "github-copilot", model: "gpt-6-luna" } },
-        });
-        expect(
-          yield* call("models_complete", { model: opus, prompt: "Title this." }),
-        ).toMatchObject({
-          _tag: "Failure",
-          code: "failed",
-        });
+        for (const [, ref] of everyApi) {
+          const refused = yield* call("models_complete", {
+            model: `${ref.provider}/${ref.model}`,
+            prompt: "Title this.",
+          });
+          expect(refused).toMatchObject({ _tag: "Failure", code: "failed" });
+          expect(textOf(refused)).not.toContain("raw-http-request");
+        }
         expect(yield* call("chat_fetch", { url: "https://egress-check.invalid/" })).toMatchObject({
           _tag: "Success",
         });
         expect(proxy.lines).toStrictEqual(["CONNECT egress-check.invalid:443 HTTP/1.1"]);
-        expect(fake.seen.map(({ path }) => path)).toStrictEqual([
-          "/v1/messages",
-          "/v1/messages",
-          "/responses",
-          "/v1/messages",
-        ]);
-        expect(yield* Effect.promise(() => Bun.file(`${userHome}/.omp`).exists())).toBe(false);
-        expect(yield* call("chat_env", { name: "PI_CONFIG_DIR" })).toStrictEqual({
-          _tag: "Success",
-          output: null,
-        });
-        const dumps = yield* Effect.promise(() =>
-          Bun.$`ls ${home}/data/models/pi/logs/http-400-requests`.text(),
+        expect(fake.seen.length).toBe(2 + everyApi.length);
+        expect(yield* treeOf(userHome)).toStrictEqual(before);
+        for (const [name, value] of [
+          ["PICO_HOME_DOTENV", null],
+          ["PICO_OMP_DOTENV", null],
+          ["PI_CONFIG_DIR", null],
+          ["PI_CODING_AGENT_DIR", null],
+          ["NODE_ENV", "production"],
+          ["XDG_STATE_HOME", `${userHome}/.omp`],
+        ] as const)
+          expect(yield* call("chat_env", { name })).toStrictEqual({
+            _tag: "Success",
+            output: value,
+          });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "refuses a model the catalog lacks as invalid input, in models_complete and models_select",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        const home = yield* homeWith(["chat"]);
+        const auth = yield* authFile(home);
+        yield* Effect.promise(() =>
+          Bun.write(`${home}/user/pico.toml`, tomlOf(auth, { main: opus })),
         );
-        expect(dumps.trim().split("\n")).toHaveLength(1);
+        const { call } = yield* booted(home, fake.url);
+        for (const action of ["models_complete", "models_select"])
+          expect(
+            yield* call(action, { model: "github-copilot/no-such-model", prompt: "Hi." }),
+          ).toMatchObject({ _tag: "Failure", code: "invalid" });
+        expect(fake.seen).toStrictEqual([]);
       }),
     60_000,
   );

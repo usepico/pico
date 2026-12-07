@@ -19,7 +19,7 @@ import { catalogProviders } from "./catalog.ts";
 import { choices, migrations } from "./choices.ts";
 import { credentials } from "./credentials.ts";
 import { wantedModel } from "./roles.ts";
-import { keepPiFilesIn } from "./pi-files.ts";
+import { keepPiFilesOut } from "./pi-files.ts";
 import type { Fetch } from "./retry-guard.ts";
 import { Settings } from "./settings.ts";
 
@@ -34,7 +34,7 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
       Effect.gen(function* () {
         const home = yield* Config.String("HOME");
         const dir = yield* PluginData.dir;
-        keepPiFilesIn(home, `${dir}/pi`);
+        yield* keepPiFilesOut(home).pipe(Effect.provide(BunFileSystem.layer));
         const file = settings.authFile ?? `${home}/.omp/agent/agent.db`;
         const call = modelCaller(
           yield* credentials(file, `${dir}/credentials`).pipe(Effect.provide(BunFileSystem.layer)),

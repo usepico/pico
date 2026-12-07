@@ -14,13 +14,10 @@ import {
 } from "@pico/plugin-api";
 import { Sqlite } from "@pico/sqlite";
 import { Models } from "./api.ts";
-import { modelCaller } from "./call-model.ts";
-import { catalogProviders } from "./catalog.ts";
 import { choices, migrations } from "./choices.ts";
-import { credentials } from "./credentials.ts";
-import { wantedModel } from "./roles.ts";
-import { keepPiFilesOut } from "./pi-files.ts";
+import { pi } from "./pi.ts";
 import type { Fetch } from "./retry-guard.ts";
+import { wantedModel } from "./roles.ts";
 import { Settings } from "./settings.ts";
 
 export interface ModelsOptions {
@@ -34,6 +31,7 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
       Effect.gen(function* () {
         const home = yield* Config.String("HOME");
         const dir = yield* PluginData.dir;
+        const { catalogProviders, credentials, keepPiFilesOut, modelCaller } = yield* pi;
         yield* keepPiFilesOut(home).pipe(Effect.provide(BunFileSystem.layer));
         const file = settings.authFile ?? `${home}/.omp/agent/agent.db`;
         const call = modelCaller(
@@ -55,12 +53,12 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
           entry: (context) => Effect.succeed(context),
         });
 
-        const resolved = (name: string) => {
-          const model = wantedModel(settings.roles, name);
-          return typeof model === "string"
-            ? Effect.fail(ActionFailed.failed(model))
-            : Effect.succeed(model);
-        };
+        const resolved = (name: string) =>
+          Effect.flatMap(wantedModel(settings.roles, name), (model) =>
+            typeof model === "string"
+              ? Effect.fail(ActionFailed.failed(model))
+              : Effect.succeed(model),
+          );
 
         return {
           complete: {

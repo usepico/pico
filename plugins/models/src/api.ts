@@ -1,18 +1,7 @@
-import { restoreProcessEnv } from "./process-env.ts";
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Message, ModelRef, Plugin, Usage } from "@pico/plugin-api";
-import { parseModelName } from "./model-name.ts";
-
-restoreProcessEnv();
-
-const ModelChoice = Schema.String.check(
-  Schema.makeFilter((text) => {
-    if (!text.includes("/")) return undefined;
-    const parsed = parseModelName(text);
-    return typeof parsed === "string" ? parsed : undefined;
-  }),
-);
+import { ModelChoice } from "./model-name.ts";
 
 export const Models = Plugin.api("pico/models", {
   actions: {

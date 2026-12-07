@@ -15,9 +15,6 @@ export const catalogProviders = (): ReadonlyArray<string> =>
     getBundledModels(provider).some((model) => unsupportedBecause(model) === undefined),
   );
 
-export const modelText = ({ provider, model, effort }: ModelRef): string =>
-  `${provider}/${model}${effort === undefined ? "" : `#${effort}`}`;
-
 // getBundledModel types a missing id as a Model.
 const lookup = (provider: string, id: string): CatalogModel | undefined =>
   getBundledModel(provider, id) ?? undefined;

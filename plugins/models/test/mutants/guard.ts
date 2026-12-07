@@ -207,4 +207,26 @@ export default [
         "devin-agent: logs in again and sends with the next key after a 401, though the call's first login had a 2xx reply",
     },
   },
+  {
+    id: "models: the transport drops the extra CA pi-ai's transport adds",
+    file: "plugins/models/src/transport.ts",
+    find: "    if (extraCa !== undefined) sent = withExtraCaInit(sent, extraCa);\n",
+    replace: "",
+    catcher: {
+      test: "plugins/models/src/transport.test.ts",
+      title:
+        "sends what pi-ai's own transport sends, for a Copilot model behind a proxy, with an extra CA",
+    },
+  },
+  {
+    id: "models: the transport sends a direct Anthropic request without Cowork",
+    file: "plugins/models/src/transport.ts",
+    find: '    (target.provider === "anthropic" && target.api === "anthropic-messages" ? coworkFetch : fetch);',
+    replace: "    fetch;",
+    catcher: {
+      test: "plugins/models/src/transport.test.ts",
+      title:
+        "sends what pi-ai's own transport sends, for a direct Anthropic model behind a proxy, with an extra CA",
+    },
+  },
 ];

@@ -150,8 +150,13 @@ export const report = Plugin.define(ReportApi, {
   same requirements as the static functions.
 - `Plugin.define` accepts only what it can check: a plugin id known at compile time, and
   `requires` written as a tuple whose every element has one such id. A wide array such as
-  `Array<typeof TodoApi | typeof JobApi>`, an element whose type is a union of plugin APIs, and
+  `Array<typeof TodoApi | typeof JobApi>`, a union of tuples such as
+  `readonly [] | readonly [typeof JobApi]`, an element whose type is a union of plugin APIs, and
   an API whose id is only a `string` are type errors.
+- The check trusts the declared type of `requires`. Two cases escape it: an options object held in
+  a variable whose type makes `requires` optional, and a tuple changed after its type was fixed,
+  such as `const requires: [typeof JobApi] = [JobApi]; requires.pop()`. The runtime check below
+  catches both.
 - The runtime check stays (sketch; PR 3 builds it). Bun strips types without checking them, so the
   kernel still fails an `Actions.call` or `Actions.subscribe` to a plugin outside `requires` as a
   defect.

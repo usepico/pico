@@ -3,6 +3,13 @@ const services = "packages/kernel-api/src/services.test.ts";
 
 export default [
   {
+    id: "kernel-api: Plugin.api ignores a name the spec sets",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: '  if (Object.hasOwn(spec, "name"))\n    throw new Error(`${name}: the spec sets "name", but an action is named <plugin id>/<key>`);\n',
+    replace: "",
+    catcher: { test: plugin, title: "rejects a spec that names its action" },
+  },
+  {
     id: "kernel-api: actions are named <plugin id>_<key>",
     file: "packages/kernel-api/src/plugin.ts",
     find: "  const name = ActionName.make(`${plugin}/${key}`);",

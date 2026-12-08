@@ -118,6 +118,18 @@ describe("Plugin.api", () => {
     ).toBe("pico/notes/added");
   });
 
+  it("rejects a spec that names its action, which takes <plugin id>/<key>", () => {
+    const named = { description: "Add a todo.", output: Empty, name: "todo_add" };
+    expect(() =>
+      Plugin.api("acme/todo", {
+        // @ts-expect-error a spec with a name is a type error; this pins the runtime check behind it
+        actions: { add: Action.command(named) },
+      }),
+    ).toThrow(
+      new Error('acme/todo/add: the spec sets "name", but an action is named <plugin id>/<key>'),
+    );
+  });
+
   it("rejects an input whose JSON Schema root is not an object, and names what the root has", () => {
     const loose: Schema.Codec<unknown, Schema.Json> = Empty;
     const either = Schema.Union([

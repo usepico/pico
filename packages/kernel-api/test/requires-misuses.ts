@@ -239,9 +239,7 @@ export const requiresPatternId = Plugin.define(Digest, {
 const byName = Effect.asVoid(Kernel.call("pico/job/wait", { seconds: 1 }));
 const followByName = Stream.runDrain(Kernel.subscribe("pico/job/lines", {}));
 const readCatalog = Effect.asVoid(Kernel.catalog);
-const viaInstance = Effect.gen(function* () {
-  yield* Kernel;
-});
+const viaInstance = Effect.asVoid(Effect.service(Kernel));
 const viaServiceOption = Effect.gen(function* () {
   const kernel = yield* Effect.serviceOption(Kernel);
   if (Option.isSome(kernel)) yield* kernel.value.call("pico/job/wait", { seconds: 1 });

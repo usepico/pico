@@ -224,6 +224,13 @@ export const requiresUnion = Plugin.define(Digest, {
   setup: () => Effect.succeed({ send: callsJob, feed }),
 });
 
+declare const notesOrBoth: readonly [typeof Notes] | readonly [typeof Notes, typeof Job];
+export const requiresTupleUnion = Plugin.define(Digest, {
+  // @ts-expect-error (requires, tuple union) a requires that may or may not hold a plugin proves nothing
+  requires: notesOrBoth,
+  setup: () => Effect.succeed({ send: callsJob, feed }),
+});
+
 declare const someId: string;
 const Dynamic = Plugin.api(someId, {
   actions: {

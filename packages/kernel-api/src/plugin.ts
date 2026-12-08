@@ -121,13 +121,15 @@ type ApiCheck<Api extends AnyPluginApi> =
 
 type RequiresCheck<Req extends Requires> = number extends Req["length"]
   ? Invalid<"a tuple of plugin APIs, such as [TodoApi]">
-  : {
-      readonly [I in keyof Req]: Req[I] extends { readonly id: infer Id }
-        ? IsKnownId<Id> extends true
-          ? unknown
-          : Invalid<"a plugin API whose id is one plugin id known at compile time">
-        : unknown;
-    };
+  : [IsUnion<Req>] extends [true]
+    ? Invalid<"one tuple of plugin APIs, not a choice between tuples">
+    : {
+        readonly [I in keyof Req]: Req[I] extends { readonly id: infer Id }
+          ? IsKnownId<Id> extends true
+            ? unknown
+            : Invalid<"a plugin API whose id is one plugin id known at compile time">
+          : unknown;
+      };
 
 type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["id"] | Req[number]["id"];
 

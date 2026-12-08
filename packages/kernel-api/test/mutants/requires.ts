@@ -357,7 +357,18 @@ export default [
       line: [
         "  // @ts-expect-error (requires, wide) an array type cannot say which plugins it holds",
         "  // @ts-expect-error (requires, union) an element that may be either plugin proves neither",
+        "  // @ts-expect-error (requires, tuple union) a requires that may or may not hold a plugin proves nothing",
       ],
+    },
+  },
+  {
+    id: "kernel-api: (requires, tuple union) a choice between tuples counts as one tuple",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: "  : [IsUnion<Req>] extends [true]",
+    replace: "  : [false] extends [true]",
+    catcher: {
+      typecheck: misuses,
+      line: "  // @ts-expect-error (requires, tuple union) a requires that may or may not hold a plugin proves nothing",
     },
   },
   {

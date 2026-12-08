@@ -1,0 +1,202 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import { Action, Actions, Hooks, KernelApi, Plugin, type PluginId } from "@pico/kernel-api";
+import { Caller, callerHandlers, Declared, streamsText, Undeclared } from "./plugins.ts";
+
+const callUndeclared = Actions.call(Undeclared.actions.query, { text: "text" });
+const callsUndeclared = { run: () => callUndeclared };
+
+// @effect-diagnostics missingEffectContext:off
+
+// A handler's run cannot call an action of a plugin missing from requires.
+export const undeclaredCallInRun = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared call in run
+    Effect.succeed({ command: callsUndeclared, stream: streamsText }),
+});
+
+// A stream handler cannot follow an action of a plugin missing from requires.
+export const undeclaredSubscribeInRun = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared subscribe in run
+    Effect.succeed({
+      command: callsUndeclared,
+      stream: { run: () => Actions.subscribe(Undeclared.actions.stream, {}) },
+    }),
+});
+
+// A handler of a plugin's hook cannot call an action of a plugin missing from requires.
+export const undeclaredCallInHookHandler = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared call in a hook handler
+    Effect.as(
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(callUndeclared, text)),
+      callerHandlers,
+    ),
+});
+
+// A pico/kernel/action-call handler cannot call an action of a plugin missing from requires.
+export const undeclaredCallInActionCallHandler = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared call in an action-call handler
+    Effect.as(
+      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(callUndeclared, value)),
+      callerHandlers,
+    ),
+});
+
+// Work a pico/kernel/started handler forks cannot call an action of a plugin missing from requires.
+export const undeclaredCallInStartedWork = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared call in work a started handler forks
+    Effect.gen(function* () {
+      const scope = yield* Scope.Scope;
+      yield* Hooks.on(KernelApi.hooks.started, () =>
+        Effect.asVoid(Effect.forkIn(callUndeclared, scope)),
+      );
+      return callerHandlers;
+    }),
+});
+
+// A setup calls no action, not even of a plugin in its requires, nor in work it forks or in its
+// finalizers.
+export const undeclaredCallInSetup = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared call in setup
+    Effect.as(callUndeclared, callerHandlers),
+});
+const callDeclared = Actions.call(Declared.actions.query, { text: "text" });
+const NoActions = Plugin.api("test/no-actions", {});
+export const declaredCallInSetup = Plugin.define(NoActions, {
+  requires: [Declared],
+  // @ts-expect-error setup: a call to a declared plugin
+  setup: () => Effect.asVoid(callDeclared),
+});
+export const declaredCallForkedInSetup = Plugin.define(NoActions, {
+  requires: [Declared],
+  // @ts-expect-error setup: a call in forked work
+  setup: () => Effect.asVoid(Effect.forkScoped(callDeclared)),
+});
+export const declaredCallInSetupFinalizer = Plugin.define(NoActions, {
+  requires: [Declared],
+  // @ts-expect-error setup: a call in a finalizer
+  setup: () => Effect.addFinalizer(() => Effect.ignore(callDeclared)),
+});
+
+// The Actions and Hooks services check requires as their static functions do.
+export const undeclaredCallThroughActions = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared call through the Actions service
+    Effect.succeed({
+      command: {
+        run: () =>
+          Effect.gen(function* () {
+            const actions = yield* Actions;
+            return yield* actions.call(Undeclared.actions.query, { text: "text" });
+          }),
+      },
+      stream: streamsText,
+    }),
+});
+export const undeclaredSubscribeThroughActions = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared subscribe through the Actions service
+    Effect.succeed({
+      command: callsUndeclared,
+      stream: {
+        run: () =>
+          Stream.unwrap(
+            Effect.map(Actions, (actions) => actions.subscribe(Undeclared.actions.stream, {})),
+          ),
+      },
+    }),
+});
+export const undeclaredCallThroughHooks = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error undeclared call in a handler registered through the Hooks service
+    Effect.gen(function* () {
+      const hooks = yield* Hooks;
+      yield* hooks.on(Declared.hooks.text, (text) => Effect.as(callUndeclared, text));
+      return callerHandlers;
+    }),
+});
+
+// An action whose plugin id is any PluginId belongs to no plugin in requires.
+declare const widenedQuery: Omit<typeof Declared.actions.query, "plugin"> & {
+  readonly plugin: PluginId;
+};
+export const callToWidenedAction = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    // @ts-expect-error call to an action with a widened plugin id
+    Effect.succeed({
+      command: { run: () => Actions.call(widenedQuery, { text: "text" }) },
+      stream: streamsText,
+    }),
+});
+
+// requires is one tuple of plugin APIs whose ids are known at compile time.
+const wideRequires: Array<typeof Declared | typeof Undeclared> = [Declared];
+export const requiresWideArray = Plugin.define(Caller, {
+  // @ts-expect-error requires: an array type
+  requires: wideRequires,
+  setup: () => Effect.succeed({ command: callsUndeclared, stream: streamsText }),
+});
+declare const declaredOrUndeclared: typeof Declared | typeof Undeclared;
+export const requiresUnionElement = Plugin.define(Caller, {
+  // @ts-expect-error requires: a union element
+  requires: [declaredOrUndeclared],
+  setup: () => Effect.succeed({ command: callsUndeclared, stream: streamsText }),
+});
+declare const declaredOrBoth:
+  | readonly [typeof Declared]
+  | readonly [typeof Declared, typeof Undeclared];
+export const requiresTupleUnion = Plugin.define(Caller, {
+  // @ts-expect-error requires: a union of tuples
+  requires: declaredOrBoth,
+  setup: () => Effect.succeed({ command: callsUndeclared, stream: streamsText }),
+});
+
+const answer = Action.command({ description: "Answer.", output: Schema.String });
+
+// A plugin's own id is known at compile time, so it cannot stand for another plugin.
+declare const anyId: string;
+const AnyId = Plugin.api(anyId, { actions: { command: answer } });
+// @ts-expect-error own id: any string
+export const ownIdAnyString = Plugin.define(AnyId, {
+  setup: () => Effect.succeed({ command: callsUndeclared }),
+});
+declare const undeclaredLikeId: `test/undecl${string}`;
+const PatternId = Plugin.api(undeclaredLikeId, { actions: { command: answer } });
+// @ts-expect-error own id: a pattern
+export const ownIdPattern = Plugin.define(PatternId, {
+  setup: () => Effect.succeed({ command: callsUndeclared }),
+});
+export const requiresPatternId = Plugin.define(Caller, {
+  // @ts-expect-error requires: an id pattern
+  requires: [PatternId],
+  setup: () => Effect.succeed({ command: callsUndeclared, stream: streamsText }),
+});
+
+// @effect-diagnostics missingEffectContext:error
+
+// Plugin.define has no optional; a plugin finds an action it may lack with Actions.find.
+export const optionalOnDefine = Plugin.define(NoActions, {
+  // @ts-expect-error optional: on Plugin.define
+  optional: [Undeclared],
+  setup: () => Effect.void,
+});
+const optionsWithOptional = { optional: [Undeclared], setup: () => Effect.void };
+// @ts-expect-error optional: in an options variable
+export const optionalInVariable = Plugin.define(NoActions, optionsWithOptional);

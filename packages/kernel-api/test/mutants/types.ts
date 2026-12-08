@@ -1,5 +1,7 @@
-const misuses = "packages/kernel-api/test/misuses.ts";
-const examples = "packages/kernel-api/test/examples.ts";
+const accepted = "packages/kernel-api/test/types/accepted.type-test.ts";
+const handlers = "packages/kernel-api/test/types/handlers.type-test.ts";
+const requires = "packages/kernel-api/test/types/requires.type-test.ts";
+const specs = "packages/kernel-api/test/types/specs.type-test.ts";
 
 export default [
   {
@@ -8,10 +10,7 @@ export default [
     find: '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<Allowed>>;',
     replace:
       '  readonly [K in keyof Api["actions"]]?: Handler<Api["actions"][K], Granted<Allowed>>;',
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (a) setup returns no handler for `add`",
-    },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error handlers: one missing" },
   },
   {
     id: "kernel-api: (b) handler key [handlers become optional and extra keys pass]",
@@ -21,26 +20,23 @@ export default [
       '  readonly [K in keyof Api["actions"]]?: Handler<Api["actions"][K], Granted<Allowed>>;',
     also: [
       {
-        find: "Result & ExtraCheck<Api, Result>>,",
-        replace: "Result>,",
+        find: "      Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>",
+        replace: "      Result & HandlerCheck<Api, Result>",
       },
     ],
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (b) handlers are keyed by `add`, not by the action name `pico/notes/add`",
-    },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error handlers: keyed by name" },
   },
   {
     id: "kernel-api: (extra) handler for an undeclared action [extra keys pass]",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "Result & ExtraCheck<Api, Result>>,",
-    replace: "Result>,",
+    find: "      Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>",
+    replace: "      Result & HandlerCheck<Api, Result>",
     catcher: {
-      typecheck: misuses,
+      typecheck: handlers,
       line: [
-        "// @ts-expect-error (extra) a handler for an undeclared action never runs",
-        "// @ts-expect-error (extra, union) one member of the result has a handler for an undeclared action",
-        "// @ts-expect-error (extra, gen) one return has a handler for an undeclared action",
+        "// @ts-expect-error handlers: an extra key",
+        "// @ts-expect-error handlers: in one member of a union, an extra key",
+        "// @ts-expect-error handlers: on one return path, an extra key",
       ],
     },
   },
@@ -50,8 +46,8 @@ export default [
     find: '        K in Exclude<MemberKeys<Result>, keyof Api["actions"]>',
     replace: '        K in Exclude<keyof Result, keyof Api["actions"]>',
     catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (extra, union) one member of the result has a handler for an undeclared action",
+      typecheck: handlers,
+      line: "// @ts-expect-error handlers: in one member of a union, an extra key",
     },
   },
   {
@@ -60,71 +56,56 @@ export default [
     find: "    ? ActionDef<`${Id}/${K}`, Id, Kind, S>",
     replace:
       "    ? ActionDef<`${Id extends `${string}/${infer Name}` ? Name : never}_${K}`, Id, Kind, S>",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (names) the action is named `pico/notes/add`, not `notes_add`",
-    },
+    catcher: { typecheck: specs, line: "// @ts-expect-error action name: not <name>_<key>" },
   },
   {
     id: "kernel-api: (names) an action is named <plugin id>_<key> [the type names it with an underscore]",
     file: "packages/kernel-api/src/plugin.ts",
     find: "    ? ActionDef<`${Id}/${K}`, Id, Kind, S>",
     replace: "    ? ActionDef<`${Id}_${K}`, Id, Kind, S>",
-    catcher: { typecheck: examples, line: "export const todoNames: Types.Equals<" },
+    catcher: { typecheck: accepted, line: "export const actionAndHookNames: Types.Equals<" },
   },
   {
     id: "kernel-api: (names) a hook is named <name>.<key> [the type keeps the old form]",
     file: "packages/kernel-api/src/plugin.ts",
     find: "      ? HookDef<V, `${Id}/${K}`>",
     replace: "      ? HookDef<V, `${Id extends `${string}/${infer Name}` ? Name : never}.${K}`>",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (names) the hook is named `pico/notes/added`, not `notes.added`",
-    },
+    catcher: { typecheck: specs, line: "// @ts-expect-error hook name: not <name>.<key>" },
   },
   {
     id: "kernel-api: (names) a hook is named <plugin id>_<key> [the type names it with an underscore]",
     file: "packages/kernel-api/src/plugin.ts",
     find: "      ? HookDef<V, `${Id}/${K}`>",
     replace: "      ? HookDef<V, `${Id}_${K}`>",
-    catcher: { typecheck: examples, line: "export const todoNames: Types.Equals<" },
+    catcher: { typecheck: accepted, line: "export const actionAndHookNames: Types.Equals<" },
   },
   {
     id: "kernel-api: (F3) wrong input to a found action [the found function takes any action's input]",
     file: "packages/kernel-api/src/actions.ts",
     find: "  ) => Effect.Effect<Option.Option<CallAction<D>>>;",
     replace: "  ) => Effect.Effect<Option.Option<CallAction<CallableAction>>>;",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (F3) `pico/job/wait` takes `seconds`, also when found through Actions.find",
-    },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error found action: wrong input" },
   },
   {
     id: "kernel-api: (e) timeout as a number [timeout also takes a number]",
     file: "packages/kernel-api/src/action.ts",
     find: "  readonly timeout?: Duration.Duration;",
     replace: "  readonly timeout?: Duration.Duration | number;",
-    catcher: { typecheck: misuses, line: "// @ts-expect-error (e) a fixed timeout is a Duration" },
+    catcher: { typecheck: specs, line: "// @ts-expect-error spec timeout: a number" },
   },
   {
     id: "kernel-api: (e) CallOptions.timeout as a number [timeout also takes a number]",
     file: "packages/kernel-api/src/call.ts",
     find: "  readonly timeout?: Duration.Duration;",
     replace: "  readonly timeout?: Duration.Duration | number;",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (e) CallOptions.timeout is a Duration",
-    },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error call options timeout: a number" },
   },
   {
     id: "kernel-api: (e) HandlerOptions.timeout as a number [timeout also takes a number]",
     file: "packages/kernel-api/src/hooks.ts",
     find: "  readonly timeout?: Duration.Duration;",
     replace: "  readonly timeout?: Duration.Duration | number;",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (e) HandlerOptions.timeout is a Duration",
-    },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error handler options timeout: a number" },
   },
   {
     id: "kernel-api: (run) Hooks.run takes options",
@@ -132,7 +113,7 @@ export default [
     find: "  static readonly run = <A>(hook: HookDef<A>, value: A) =>",
     replace:
       "  static readonly run = <A>(hook: HookDef<A>, value: A, _options?: HandlerOptions) =>",
-    catcher: { typecheck: misuses, line: "// @ts-expect-error (run) Hooks.run takes no options" },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error Hooks.run: options" },
   },
   {
     id: "kernel-api: (h) run result off the output schema [run may succeed with anything]",
@@ -140,8 +121,8 @@ export default [
     find: "  ) => Effect.Effect<OutputOf<D>, ActionFailed, HandlerServices | R>;",
     replace: "  ) => Effect.Effect<unknown, ActionFailed, HandlerServices | R>;",
     catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (h) `add` outputs `count` as a number",
+      typecheck: handlers,
+      line: "// @ts-expect-error handler output: a number for a string",
     },
   },
   {
@@ -158,10 +139,10 @@ export default [
       },
     ],
     catcher: {
-      typecheck: misuses,
+      typecheck: handlers,
       line: [
-        "// @ts-expect-error (S3) a listener returns the hook's value type",
-        "// @ts-expect-error (i) an action-call handler passes on the call and a decision; the kernel makes the outcome",
+        "// @ts-expect-error hook handler: another type",
+        "// @ts-expect-error action-call handler: an outcome",
       ],
     },
   },
@@ -170,20 +151,14 @@ export default [
     file: "packages/kernel-api/src/plugin.ts",
     find: '    id: Id & Checked<Id, IsPluginId<Id>, "a plugin id, <scope>/<name> in lowercase kebab">,',
     replace: "    id: Id,",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (id) a plugin id is <scope>/<name> in lowercase kebab",
-    },
+    catcher: { typecheck: specs, line: "// @ts-expect-error plugin id: capitals" },
   },
   {
     id: "kernel-api: (id, union) a union with an invalid member [validity checked per member]",
     file: "packages/kernel-api/src/names.ts",
     find: "> = string extends S ? unknown : [Ok] extends [true] ? unknown : Invalid<Expected>;",
     replace: "> = string extends S ? unknown : Ok extends true ? unknown : Invalid<Expected>;",
-    catcher: {
-      typecheck: misuses,
-      line: ["// @ts-expect-error (id, union) every member of the union must be a plugin id"],
-    },
+    catcher: { typecheck: specs, line: "// @ts-expect-error plugin id: one bad member of a union" },
   },
   {
     id: "kernel-api: (key) invalid action key [no key check on actions]",
@@ -191,14 +166,14 @@ export default [
     find: "      readonly actions?: A & KeyCheck<A>;",
     replace: "      readonly actions?: A;",
     catcher: {
-      typecheck: misuses,
+      typecheck: specs,
       line: [
-        "// @ts-expect-error (key) an action key is lowercase kebab",
-        "// @ts-expect-error (key, camel) an action key has no capitals",
-        "// @ts-expect-error (key, dot) an action key has no dot",
-        "// @ts-expect-error (key, slash) a key is one segment; the name adds the plugin id",
-        "// @ts-expect-error (key, empty) an action key is not empty",
-        "  // @ts-expect-error (key, union) an action map that may hold either action binds neither",
+        "// @ts-expect-error action key: underscore",
+        "// @ts-expect-error action key: capitals",
+        "// @ts-expect-error action key: dot",
+        "// @ts-expect-error action key: slash",
+        "// @ts-expect-error action key: empty",
+        "// @ts-expect-error action map: a union",
       ],
     },
   },
@@ -208,11 +183,11 @@ export default [
     find: "      readonly hooks?: H & KeyCheck<H> & SharedKeyCheck<NoInfer<A>, NoInfer<H>>;",
     replace: "      readonly hooks?: H & SharedKeyCheck<NoInfer<A>, NoInfer<H>>;",
     catcher: {
-      typecheck: misuses,
+      typecheck: specs,
       line: [
-        "// @ts-expect-error (hook-key) a hook key is lowercase kebab",
-        "// @ts-expect-error (hook-key, slash) a hook key is one segment",
-        "  // @ts-expect-error (hook-key, union) a hook map that may hold either hook binds neither",
+        "// @ts-expect-error hook key: capitals",
+        "// @ts-expect-error hook key: slash",
+        "// @ts-expect-error hook map: a union",
       ],
     },
   },
@@ -222,11 +197,11 @@ export default [
     find: "type KeyCheck<R> = [IsUnion<R>] extends [true]",
     replace: "type KeyCheck<R> = [false] extends [true]",
     catcher: {
-      typecheck: misuses,
+      typecheck: specs,
       line: [
-        "  // @ts-expect-error (key, union) an action map that may hold either action binds neither",
-        "  // @ts-expect-error (hook-key, union) a hook map that may hold either hook binds neither",
-        "  // @ts-expect-error (key, overlapping union) a map that may or may not hold `wait` binds only `send`",
+        "// @ts-expect-error action map: a union",
+        "// @ts-expect-error hook map: a union",
+        "// @ts-expect-error action map: an overlapping union",
       ],
     },
   },
@@ -236,30 +211,21 @@ export default [
     find: "type IsUnion<T, U = T> = true extends (T extends unknown ? ([U] extends [T] ? false : true) : never)\n  ? true\n  : false;",
     replace:
       "type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never;",
-    catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (key, overlapping union) a map that may or may not hold `wait` binds only `send`",
-    },
+    catcher: { typecheck: specs, line: "// @ts-expect-error action map: an overlapping union" },
   },
   {
     id: "kernel-api: (key, index) a map with a string index passes [Handlers asks for no handler]",
     file: "packages/kernel-api/src/plugin.ts",
     find: '      ? Invalid<"a map whose keys are known at compile time">',
     replace: "      ? unknown",
-    catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (key, index) a map with any string key names no action to handle",
-    },
+    catcher: { typecheck: specs, line: "// @ts-expect-error action map: any string key" },
   },
   {
     id: "kernel-api: (name) a spec takes a name [SpecFields keeps name]",
     file: "packages/kernel-api/src/action.ts",
     find: "interface SpecFields {\n  readonly description: string;",
     replace: "interface SpecFields {\n  readonly description: string;\n  readonly name?: string;",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (name) a spec has no name; an action's name is <plugin id>/<key>",
-    },
+    catcher: { typecheck: specs, line: "// @ts-expect-error spec field: name" },
   },
   {
     id: "kernel-api: (key, slash) a key may hold a slash [IsKebab takes /]",
@@ -267,11 +233,8 @@ export default [
     find: '  ? C extends Alnum\n    ? KebabRest<Rest>\n    : C extends "-"',
     replace: '  ? C extends Alnum | "/"\n    ? KebabRest<Rest>\n    : C extends "-"',
     catcher: {
-      typecheck: misuses,
-      line: [
-        "// @ts-expect-error (key, slash) a key is one segment; the name adds the plugin id",
-        "// @ts-expect-error (hook-key, slash) a hook key is one segment",
-      ],
+      typecheck: specs,
+      line: ["// @ts-expect-error action key: slash", "// @ts-expect-error hook key: slash"],
     },
   },
   {
@@ -279,10 +242,7 @@ export default [
     file: "packages/kernel-api/src/names.ts",
     find: "  : false;\n\nexport type IsPluginId",
     replace: "  : true;\n\nexport type IsPluginId",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (key, empty) an action key is not empty",
-    },
+    catcher: { typecheck: specs, line: "// @ts-expect-error action key: empty" },
   },
   {
     id: "kernel-api: (S7, union) a field only one union member declares [Field reads the union's common keys]",
@@ -290,8 +250,8 @@ export default [
     find: "type Field<S, K extends PropertyKey, Default> = S extends unknown",
     replace: "type Field<S, K extends PropertyKey, Default> = [S] extends [unknown]",
     catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (S7, union) one member of `crawl`'s spec declares a fixed timeout",
+      typecheck: handlers,
+      line: "// @ts-expect-error handler timeout: next to a union's fixed one",
     },
   },
   {
@@ -301,10 +261,10 @@ export default [
     replace:
       "    ? (input: InputOf<D>) => Duration.Duration\n    : (input: InputOf<D>) => Duration.Duration;",
     catcher: {
-      typecheck: misuses,
+      typecheck: handlers,
       line: [
-        "// @ts-expect-error (S7, widened) `crawl` may declare a fixed timeout in api.ts",
-        "// @ts-expect-error (S7) `write` declares a fixed timeout in api.ts",
+        "// @ts-expect-error handler timeout: next to a maybe fixed one",
+        "// @ts-expect-error handler timeout: next to a fixed one",
       ],
     },
   },
@@ -314,8 +274,8 @@ export default [
     find: '  readonly timeout?: [D["timeout"]] extends [undefined]',
     replace: '  readonly timeout?: undefined extends D["timeout"]',
     catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (S7, widened) `crawl` may declare a fixed timeout in api.ts",
+      typecheck: handlers,
+      line: "// @ts-expect-error handler timeout: next to a maybe fixed one",
     },
   },
   {
@@ -324,10 +284,10 @@ export default [
     find: '    ? { readonly input: Invalid<"an empty Struct accepts any value; leave input out"> }',
     replace: "    ? unknown",
     catcher: {
-      typecheck: misuses,
+      typecheck: specs,
       line: [
-        "// @ts-expect-error (input) an empty Struct accepts any value; leave input out",
-        "// @ts-expect-error (input, alias) an empty Struct behind a name accepts any value as well",
+        "// @ts-expect-error input: an empty Struct",
+        "// @ts-expect-error input: a named empty Struct",
       ],
     },
   },
@@ -337,14 +297,14 @@ export default [
     find: '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;',
     replace: "  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: unknown;",
     catcher: {
-      typecheck: misuses,
+      typecheck: specs,
       line: [
-        "// @ts-expect-error (agent field) the loop, not the spec, decides what the model sees",
-        "// @ts-expect-error (agent field) a spec has no session",
-        "// @ts-expect-error (agent field) recovery reruns queries and never commands",
-        "// @ts-expect-error (agent field) any handler may nest calls with `under`",
-        "// @ts-expect-error (agent field, union) one member of the spec carries an agent field",
-        "// @ts-expect-error (name) a spec has no name; an action's name is <plugin id>/<key>",
+        "// @ts-expect-error spec field: expose",
+        "// @ts-expect-error spec field: session",
+        "// @ts-expect-error spec field: replaySafe",
+        "// @ts-expect-error spec field: delegates",
+        "// @ts-expect-error spec field: in one member of a union, expose",
+        "// @ts-expect-error spec field: name",
       ],
     },
   },
@@ -355,8 +315,8 @@ export default [
     replace:
       '  readonly [K in Exclude<keyof S, SpecKey>]?: Invalid<"not a field of an action spec">;',
     catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (agent field, union) one member of the spec carries an agent field",
+      typecheck: specs,
+      line: "// @ts-expect-error spec field: in one member of a union, expose",
     },
   },
   {
@@ -365,10 +325,7 @@ export default [
     find: "  reason: Schema.Union([Failed, Invalid, Denied, Timeout]),",
     replace:
       '  reason: Schema.Union([Failed, Invalid, Denied, Timeout, Schema.TaggedStruct("Interrupted", { message: Schema.String })]),',
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (reason) interruption is not a reason of ActionFailed",
-    },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error ActionFailed reason: Interrupted" },
   },
   {
     id: "kernel-api: (setup) a setup reaches every handler service [SetupServices widens to HandlerServices]",
@@ -376,11 +333,11 @@ export default [
     find: "export type SetupServices = PluginData | Hooks;",
     replace: 'export type SetupServices = import("./handler-services.ts").HandlerServices;',
     catcher: {
-      typecheck: misuses,
+      typecheck: requires,
       line: [
-        "// @ts-expect-error (setup) a setup cannot call an action, even of a plugin it requires",
-        "// @ts-expect-error (setup, forked) work a setup forks cannot call an action either",
-        "// @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action",
+        "// @ts-expect-error setup: a call to a declared plugin",
+        "// @ts-expect-error setup: a call in forked work",
+        "// @ts-expect-error setup: a call in a finalizer",
       ],
     },
   },
@@ -391,10 +348,8 @@ export default [
     replace:
       '  ) => Effect.Effect<Result, unknown, import("./handler-services.ts").HandlerServices | Scope.Scope | Uses<Allowed>>;',
     catcher: {
-      typecheck: misuses,
-      line: [
-        "// @ts-expect-error (setup) a setup cannot call an action, even of a plugin it requires",
-      ],
+      typecheck: requires,
+      line: "// @ts-expect-error setup: a call to a declared plugin",
     },
   },
   {
@@ -403,44 +358,44 @@ export default [
     find: "export type HandlerServices = PluginData | Hooks | Actions;",
     replace:
       'export type HandlerServices = PluginData | Hooks | Actions | import("effect/Scope").Scope;',
-    catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (hook services) a hook handler gets the handler services, not the setup's Scope",
-    },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error hook handler: the setup's Scope" },
   },
   {
     id: "kernel-api: (services) handlers lose Actions [HandlerServices narrows]",
     file: "packages/kernel-api/src/handler-services.ts",
     find: "export type HandlerServices = PluginData | Hooks | Actions;",
     replace: "export type HandlerServices = PluginData | Hooks;",
-    catcher: { typecheck: examples, line: "export const handlerServices: Types.Equals<" },
+    catcher: { typecheck: accepted, line: "export const handlerServices: Types.Equals<" },
   },
   {
     id: "kernel-api: (Kernel.call) a call by name answers with its output [Outcome becomes Json]",
     file: "packages/kernel-api/src/kernel.ts",
     find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;",
     replace: "  ) => Effect.Effect<Schema.Json, E, Uses<typeof kernelId & PluginId>>;",
-    catcher: { typecheck: examples, line: "export const byNameOutcome: Types.Equals<" },
+    catcher: { typecheck: accepted, line: "export const byNameAnswersOutcome: Types.Equals<" },
   },
   {
     id: "kernel-api: (Kernel.call) a settled failure is dropped [the call never fails]",
     file: "packages/kernel-api/src/kernel.ts",
     find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;",
     replace: "  ) => Effect.Effect<Outcome, never, Uses<typeof kernelId & PluginId>>;",
-    catcher: { typecheck: examples, line: "export const settledError: Types.Equals<" },
+    catcher: {
+      typecheck: accepted,
+      line: "export const settledFailureIsTheCallsFailure: Types.Equals<",
+    },
   },
   {
     id: "kernel-api: (Kernel.catalog) the catalog lists names only",
     file: "packages/kernel-api/src/kernel.ts",
     find: "    ReadonlyArray<CatalogEntry>,\n    never,",
     replace: "    ReadonlyArray<ActionName>,\n    never,",
-    catcher: { typecheck: examples, line: "export const catalogEntries: Types.Equals<" },
+    catcher: { typecheck: accepted, line: "export const catalogListsEntries: Types.Equals<" },
   },
   {
     id: "kernel-api: (Kernel.call) a call by name with no settled may fail with anything",
     file: "packages/kernel-api/src/kernel.ts",
     find: "  static override readonly call = <E = never>(",
     replace: "  static override readonly call = <E = unknown>(",
-    catcher: { typecheck: examples, line: "export const byNameFailsOnlyInSettled: Types.Equals<" },
+    catcher: { typecheck: accepted, line: "export const byNameFailsOnlyInSettled: Types.Equals<" },
   },
 ];

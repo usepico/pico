@@ -1,26 +1,6 @@
-const misuses = "packages/kernel-api/test/requires-misuses.ts";
-const general = "packages/kernel-api/test/misuses.ts";
-const examples = "packages/kernel-api/test/examples.ts";
-
-const undeclared = {
-  handler:
-    "// @ts-expect-error (requires, handler) `send` calls pico/job, which is not in requires",
-  hook: "// @ts-expect-error (requires, Hooks.on) a hook handler calls pico/job, which is not in requires",
-  actionCall:
-    "// @ts-expect-error (requires, action-call) a pico/kernel/action-call handler calls pico/job, which is not in requires",
-  started:
-    "// @ts-expect-error (requires, started) work a pico/kernel/started handler forks calls pico/job, which is not in requires",
-  subscribe:
-    "// @ts-expect-error (requires, subscribe) `feed` follows pico/job's lines, and pico/job is not in requires",
-  widened:
-    "// @ts-expect-error (requires, widened) an action whose plugin id is any PluginId is in no requires",
-  actionsInstance:
-    "// @ts-expect-error (requires, Actions instance) `send` calls pico/job through the Actions service",
-  actionsInstanceSubscribe:
-    "// @ts-expect-error (requires, Actions instance subscribe) `feed` follows pico/job through the Actions service",
-  hooksInstance:
-    "// @ts-expect-error (requires, Hooks instance) a hook handler registered through the Hooks service calls pico/job",
-};
+const accepted = "packages/kernel-api/test/types/accepted.type-test.ts";
+const handlers = "packages/kernel-api/test/types/handlers.type-test.ts";
+const requires = "packages/kernel-api/test/types/requires.type-test.ts";
 
 export default [
   {
@@ -29,15 +9,15 @@ export default [
     find: '  ) => Effect.Effect<OutputOf<D>, ActionFailed, Uses<D["plugin"]>>;',
     replace: "  ) => Effect.Effect<OutputOf<D>, ActionFailed>;",
     catcher: {
-      typecheck: misuses,
+      typecheck: requires,
       line: [
-        undeclared.handler,
-        undeclared.hook,
-        undeclared.actionCall,
-        undeclared.started,
-        undeclared.widened,
-        undeclared.actionsInstance,
-        undeclared.hooksInstance,
+        "// @ts-expect-error undeclared call in run",
+        "// @ts-expect-error undeclared call in a hook handler",
+        "// @ts-expect-error undeclared call in an action-call handler",
+        "// @ts-expect-error undeclared call in work a started handler forks",
+        "// @ts-expect-error call to an action with a widened plugin id",
+        "// @ts-expect-error undeclared call through the Actions service",
+        "// @ts-expect-error undeclared call in a handler registered through the Hooks service",
       ],
     },
   },
@@ -47,8 +27,11 @@ export default [
     find: '  ) => Stream.Stream<OutputOf<D>, ActionFailed, Uses<D["plugin"]>>;',
     replace: "  ) => Stream.Stream<OutputOf<D>, ActionFailed>;",
     catcher: {
-      typecheck: misuses,
-      line: [undeclared.subscribe, undeclared.actionsInstanceSubscribe],
+      typecheck: requires,
+      line: [
+        "// @ts-expect-error undeclared subscribe in run",
+        "// @ts-expect-error undeclared subscribe through the Actions service",
+      ],
     },
   },
   {
@@ -63,7 +46,10 @@ export default [
           '  ): Effect.Effect<OutputOf<D>, ActionFailed, Actions | Uses<D["plugin"]>> =>\n    Actions.use((actions) => actions.call(action, input, options));',
       },
     ],
-    catcher: { typecheck: misuses, line: undeclared.actionsInstance },
+    catcher: {
+      typecheck: requires,
+      line: "// @ts-expect-error undeclared call through the Actions service",
+    },
   },
   {
     id: "kernel-api: (requires, Actions instance subscribe) only the static Actions.subscribe puts Uses in R",
@@ -77,7 +63,10 @@ export default [
           '  static readonly subscribe = <D extends StreamAction>(action: D, input: InputOf<D>): Stream.Stream<OutputOf<D>, ActionFailed, Actions | Uses<D["plugin"]>> =>',
       },
     ],
-    catcher: { typecheck: misuses, line: undeclared.actionsInstanceSubscribe },
+    catcher: {
+      typecheck: requires,
+      line: "// @ts-expect-error undeclared subscribe through the Actions service",
+    },
   },
   {
     id: "kernel-api: (requires, Hooks instance) only the static Hooks.on passes a handler's Uses to setup",
@@ -91,7 +80,10 @@ export default [
           "  ): Effect.Effect<void, never, Hooks | Registered<R>> =>\n    Hooks.use((hooks) => hooks.on(hook, handler, options));",
       },
     ],
-    catcher: { typecheck: misuses, line: undeclared.hooksInstance },
+    catcher: {
+      typecheck: requires,
+      line: "// @ts-expect-error undeclared call in a handler registered through the Hooks service",
+    },
   },
   {
     id: "kernel-api: (requires, find) Actions.find puts Uses in R [find needs requires]",
@@ -99,10 +91,7 @@ export default [
     find: "  static readonly find = <D extends CallableAction>(action: D) =>\n    Actions.use((actions) => actions.find(action));",
     replace:
       '  static readonly find = <D extends CallableAction>(action: D): Effect.Effect<Option.Option<CallAction<D>>, never, Actions | Uses<D["plugin"]>> =>\n    Actions.use((actions) => actions.find(action));',
-    catcher: {
-      typecheck: examples,
-      line: "export const findUsesNothing: Types.Equals<",
-    },
+    catcher: { typecheck: accepted, line: "export const findNeedsOnlyActions: Types.Equals<" },
   },
   {
     id: "kernel-api: (requires, Hooks.on) a hook handler's Uses stay out of setup's R",
@@ -110,8 +99,13 @@ export default [
     find: "  ) => Effect.Effect<void, never, Registered<R>>;",
     replace: "  ) => Effect.Effect<void>;",
     catcher: {
-      typecheck: misuses,
-      line: [undeclared.hook, undeclared.actionCall, undeclared.started, undeclared.hooksInstance],
+      typecheck: requires,
+      line: [
+        "// @ts-expect-error undeclared call in a hook handler",
+        "// @ts-expect-error undeclared call in an action-call handler",
+        "// @ts-expect-error undeclared call in work a started handler forks",
+        "// @ts-expect-error undeclared call in a handler registered through the Hooks service",
+      ],
     },
   },
   {
@@ -120,11 +114,11 @@ export default [
     find: "  ) => Effect.Effect<void, never, Registered<R>>;",
     replace: "  ) => Effect.Effect<void, never, R>;",
     catcher: {
-      typecheck: examples,
+      typecheck: accepted,
       line: [
-        "export const callingListenerNeeds: Types.Equals<",
-        "export const callingDeciderNeeds: Types.Equals<",
-        "export const warmTodosNeeds: Types.Equals<",
+        "export const hookHandlerPassesUses: Types.Equals<",
+        "export const actionCallHandlerPassesUses: Types.Equals<",
+        "export const startedHandlerPassesUses: Types.Equals<",
       ],
     },
   },
@@ -133,10 +127,7 @@ export default [
     file: "packages/kernel-api/src/hooks.ts",
     find: "type HandlerNeeds = HandlerServices | Kernel | Uses<string>;",
     replace: "type HandlerNeeds = unknown;",
-    catcher: {
-      typecheck: general,
-      line: "  // @ts-expect-error (hook services) a hook handler gets the handler services, not the setup's Scope",
-    },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error hook handler: the setup's Scope" },
   },
   {
     id: "kernel-api: (requires, setup) setup may carry Uses of any plugin",
@@ -144,8 +135,12 @@ export default [
     find: "  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;",
     replace: "  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<string>>;",
     catcher: {
-      typecheck: misuses,
-      line: [undeclared.hook, undeclared.actionCall, undeclared.started],
+      typecheck: requires,
+      line: [
+        "// @ts-expect-error undeclared call in a hook handler",
+        "// @ts-expect-error undeclared call in an action-call handler",
+        "// @ts-expect-error undeclared call in work a started handler forks",
+      ],
     },
   },
   {
@@ -154,8 +149,12 @@ export default [
     find: '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<Allowed>>;',
     replace: '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<string>>;',
     catcher: {
-      typecheck: misuses,
-      line: [undeclared.handler, undeclared.subscribe, undeclared.widened],
+      typecheck: requires,
+      line: [
+        "// @ts-expect-error undeclared call in run",
+        "// @ts-expect-error undeclared subscribe in run",
+        "// @ts-expect-error call to an action with a widened plugin id",
+      ],
     },
   },
   {
@@ -165,14 +164,14 @@ export default [
     replace:
       'type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["id"] | PluginId;',
     catcher: {
-      typecheck: misuses,
+      typecheck: requires,
       line: [
-        undeclared.handler,
-        undeclared.hook,
-        undeclared.actionCall,
-        undeclared.started,
-        undeclared.subscribe,
-        undeclared.widened,
+        "// @ts-expect-error undeclared call in run",
+        "// @ts-expect-error undeclared call in a hook handler",
+        "// @ts-expect-error undeclared call in an action-call handler",
+        "// @ts-expect-error undeclared call in work a started handler forks",
+        "// @ts-expect-error undeclared subscribe in run",
+        "// @ts-expect-error call to an action with a widened plugin id",
       ],
     },
   },
@@ -182,8 +181,8 @@ export default [
     find: 'type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["id"] | Req[number]["id"];',
     replace: 'type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["id"];',
     catcher: {
-      typecheck: examples,
-      line: "  setup: () => Effect.succeed({ count: { run: () => countTodos } }),",
+      typecheck: accepted,
+      line: "  setup: () => Effect.succeed({ command: { run: () => callDeclared }, stream: streamsText }),",
     },
   },
   {
@@ -192,8 +191,8 @@ export default [
     find: "  readonly plugin: Plugin & PluginId;",
     replace: "  readonly plugin: PluginId;",
     catcher: {
-      typecheck: examples,
-      line: "  setup: () => Effect.succeed({ count: { run: () => countTodos } }),",
+      typecheck: accepted,
+      line: "  setup: () => Effect.succeed({ command: { run: () => callDeclared }, stream: streamsText }),",
     },
   },
   {
@@ -202,8 +201,12 @@ export default [
     find: "  readonly [UsesId]: Id;",
     replace: "  readonly [UsesId]: string;",
     catcher: {
-      typecheck: misuses,
-      line: [undeclared.handler, undeclared.hook, undeclared.widened],
+      typecheck: requires,
+      line: [
+        "// @ts-expect-error undeclared call in run",
+        "// @ts-expect-error undeclared call in a hook handler",
+        "// @ts-expect-error call to an action with a widened plugin id",
+      ],
     },
   },
   {
@@ -212,10 +215,10 @@ export default [
     find: "  readonly optional?: never;",
     replace: "  readonly optional?: Requires;",
     catcher: {
-      typecheck: general,
+      typecheck: requires,
       line: [
-        "  // @ts-expect-error (optional) `optional` is gone; Actions.find needs no declaration",
-        "// @ts-expect-error (optional, variable) options held in a variable cannot carry `optional` either",
+        "// @ts-expect-error optional: on Plugin.define",
+        "// @ts-expect-error optional: in an options variable",
       ],
     },
   },
@@ -224,47 +227,35 @@ export default [
     file: "packages/kernel-api/src/plugin.ts",
     find: 'type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["id"] | Req[number]["id"];',
     replace: 'type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Req[number]["id"];',
-    catcher: { typecheck: examples, line: "    Effect.gen(function* setupTodo() {" },
+    catcher: { typecheck: accepted, line: "    Effect.gen(function* callsOwnActions() {" },
   },
   {
     id: "kernel-api: (requires, wide) a requires typed as an array passes",
     file: "packages/kernel-api/src/plugin.ts",
     find: '  ? Invalid<"a tuple of plugin APIs, such as [TodoApi]">',
     replace: "  ? unknown",
-    catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (requires, wide) an array type cannot say which plugins it holds",
-    },
+    catcher: { typecheck: requires, line: "// @ts-expect-error requires: an array type" },
   },
   {
     id: "kernel-api: (requires, union) a union of plugin ids counts as known",
     file: "packages/kernel-api/src/plugin.ts",
     find: "type IsKnownId<Id> = PluginId extends Id ? false : [IsUnion<Id>] extends [false] ? true : false;",
     replace: "type IsKnownId<Id> = PluginId extends Id ? false : true;",
-    catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (requires, union) an element that may be either plugin proves neither",
-    },
+    catcher: { typecheck: requires, line: "// @ts-expect-error requires: a union element" },
   },
   {
     id: "kernel-api: (requires, dynamic id) a plugin id typed as string counts as known",
     file: "packages/kernel-api/src/plugin.ts",
     find: "type IsKnownId<Id> = PluginId extends Id ? false : [IsUnion<Id>] extends [false] ? true : false;",
     replace: "type IsKnownId<Id> = [IsUnion<Id>] extends [false] ? true : false;",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (requires, dynamic id) a plugin whose id is any string could be any plugin",
-    },
+    catcher: { typecheck: requires, line: "// @ts-expect-error own id: any string" },
   },
   {
     id: "kernel-api: (requires, dynamic id) Plugin.define skips the check on its own id",
     file: "packages/kernel-api/src/plugin.ts",
     find: "    api: Api & ApiCheck<Api>,",
     replace: "    api: Api,",
-    catcher: {
-      typecheck: misuses,
-      line: "// @ts-expect-error (requires, dynamic id) a plugin whose id is any string could be any plugin",
-    },
+    catcher: { typecheck: requires, line: "// @ts-expect-error own id: any string" },
   },
   {
     id: "kernel-api: (requires, union) Plugin.define skips the check on requires",
@@ -272,11 +263,11 @@ export default [
     find: "  readonly requires?: Req & RequiresCheck<Req>;",
     replace: "  readonly requires?: Req;",
     catcher: {
-      typecheck: misuses,
+      typecheck: requires,
       line: [
-        "  // @ts-expect-error (requires, wide) an array type cannot say which plugins it holds",
-        "  // @ts-expect-error (requires, union) an element that may be either plugin proves neither",
-        "  // @ts-expect-error (requires, tuple union) a requires that may or may not hold a plugin proves nothing",
+        "// @ts-expect-error requires: an array type",
+        "// @ts-expect-error requires: a union element",
+        "// @ts-expect-error requires: a union of tuples",
       ],
     },
   },
@@ -285,20 +276,17 @@ export default [
     file: "packages/kernel-api/src/plugin.ts",
     find: "  : [IsUnion<Req>] extends [true]",
     replace: "  : [false] extends [true]",
-    catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (requires, tuple union) a requires that may or may not hold a plugin proves nothing",
-    },
+    catcher: { typecheck: requires, line: "// @ts-expect-error requires: a union of tuples" },
   },
   {
     id: "kernel-api: (extra, no actions) a plugin with no actions may return any handler",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "] extends [never]\n  ? unknown\n  : {",
+    find: 'Exclude<MemberKeys<Result>, keyof Api["actions"]>,\n] extends [never]\n  ? unknown\n  : {',
     replace:
-      '] extends [never]\n  ? unknown\n  : keyof Api["actions"] extends never\n  ? unknown\n  : {',
+      'Exclude<MemberKeys<Result>, keyof Api["actions"]>,\n] extends [never]\n  ? unknown\n  : keyof Api["actions"] extends never\n  ? unknown\n  : {',
     catcher: {
-      typecheck: general,
-      line: "    // @ts-expect-error (extra, no actions) a plugin with no actions returns no handler",
+      typecheck: handlers,
+      line: "// @ts-expect-error handlers: any key on a plugin with no actions",
     },
   },
   {
@@ -307,10 +295,10 @@ export default [
     find: "type KnownId<Id extends string> = {} extends Record<Id, 1> ? string : Id;",
     replace: "type KnownId<Id extends string> = Id;",
     catcher: {
-      typecheck: misuses,
+      typecheck: requires,
       line: [
-        "// @ts-expect-error (requires, id pattern) a plugin whose id is a pattern could be pico/job",
-        "  // @ts-expect-error (requires, id pattern) a required plugin whose id is a pattern proves no plugin",
+        "// @ts-expect-error own id: a pattern",
+        "// @ts-expect-error requires: an id pattern",
       ],
     },
   },

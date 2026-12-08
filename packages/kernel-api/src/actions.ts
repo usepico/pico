@@ -16,14 +16,14 @@ interface ActionsShape {
     action: D,
     input: InputOf<D>,
     options?: CallOptions,
-  ) => Effect.Effect<OutputOf<D>, ActionFailed>;
+  ) => Effect.Effect<OutputOf<D>, ActionFailed, Uses<D["plugin"]>>;
   readonly find: <D extends CallableAction>(
     action: D,
   ) => Effect.Effect<Option.Option<CallAction<D>>>;
   readonly subscribe: <D extends StreamAction>(
     action: D,
     input: InputOf<D>,
-  ) => Stream.Stream<OutputOf<D>, ActionFailed>;
+  ) => Stream.Stream<OutputOf<D>, ActionFailed, Uses<D["plugin"]>>;
 }
 
 export class Actions extends EffectContext.Service<Actions, ActionsShape>()(
@@ -33,13 +33,9 @@ export class Actions extends EffectContext.Service<Actions, ActionsShape>()(
     action: D,
     input: InputOf<D>,
     options?: CallOptions,
-  ): Effect.Effect<OutputOf<D>, ActionFailed, Actions | Uses<D["plugin"]>> =>
-    Actions.use((actions) => actions.call(action, input, options));
+  ) => Actions.use((actions) => actions.call(action, input, options));
   static readonly find = <D extends CallableAction>(action: D) =>
     Actions.use((actions) => actions.find(action));
-  static readonly subscribe = <D extends StreamAction>(
-    action: D,
-    input: InputOf<D>,
-  ): Stream.Stream<OutputOf<D>, ActionFailed, Actions | Uses<D["plugin"]>> =>
+  static readonly subscribe = <D extends StreamAction>(action: D, input: InputOf<D>) =>
     Stream.unwrap(Actions.useSync((actions) => actions.subscribe(action, input)));
 }

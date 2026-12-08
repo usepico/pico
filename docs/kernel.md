@@ -145,8 +145,16 @@ export const report = Plugin.define(ReportApi, {
   it through `Actions.call` does not compile.
 - `Uses` is compile-time only. Nothing provides it; the kernel removes it from the requirements
   of the plugin code it runs.
-- The runtime check stays. Bun strips types without checking them, so the kernel still fails an
-  `Actions.call` or `Actions.subscribe` to a plugin outside `requires` as a defect.
+- The same check covers the service instances: `const actions = yield* Actions` then
+  `actions.call(…)`, and the `on` and `afterStartup` of a `Hooks` or `Lifecycle` instance, carry the
+  same requirements as the static functions.
+- `Plugin.define` accepts only what it can check: a plugin id known at compile time, and
+  `requires` written as a tuple whose every element has one such id. A wide array such as
+  `Array<typeof TodoApi | typeof JobApi>`, an element whose type is a union of plugin APIs, and
+  an API whose id is only a `string` are type errors.
+- The runtime check stays (sketch; PR 3 builds it). Bun strips types without checking them, so the
+  kernel still fails an `Actions.call` or `Actions.subscribe` to a plugin outside `requires` as a
+  defect.
 
 ## Boot
 
@@ -164,8 +172,12 @@ conflict. The kernel then runs these steps (sketch; PR 2 builds them, porting th
    (`SetupTimedOut`) turns its plugin off, and step 2 runs again for the plugins that require it.
    Importing a plugin directory has the same 1-minute limit, in the host.
 4. After every setup returned, check the hook order: `before`/`after` constraints no order
-   satisfies (`HookOrder`). The plugins that yield in such a conflict are stopped, in reverse
-   setup order, each scope given 1 minute to close.
+   satisfies (`HookOrder`). The plugins that yield in such a conflict are turned off, and every
+   plugin that requires one of them, directly or not, is turned off with `Requires`, until no
+   conflict is left. These plugins already ran their setup: the kernel removes their actions and
+   hook handlers, then stops them in reverse setup order, so a plugin stops before the plugins it
+   requires. Each scope gets 1 minute to close; a scope still closing after that keeps closing in a
+   fiber of its own, and shutdown waits for it. Their `afterStartup` work never starts.
 5. Record one status per plugin: on, or off with exactly one reason.
 6. Start each plugin's `afterStartup` work in the plugin's scope.
 
@@ -239,12 +251,34 @@ Example: the model asks the repl to run code, and the code calls bash.
 
 ### `settled`: the conclusion contract
 
-1. Each call gets exactly one `Outcome`, decided at one point: either the handler ended, or the
-   kernel stopped the call (interruption, timeout, its parent's end, shutdown).
-2. When the handler ended, `settled(outcome)` runs at that moment, inside an uninterruptible
+1. Each call gets exactly one `Outcome`, decided at one point: either the call ended, or the
+   kernel stopped it because its caller, its parent or shutdown ended it.
+2. When the call ended, `settled(outcome)` runs once at that moment, inside an uninterruptible
    region, on the caller's chain: a call `settled` makes is a sibling of the settled call, not its
    child.
 3. A failure of `settled` returns to the caller as the error of `Kernel.call`. It is never dropped.
+
+A call ends with every outcome the kernel decides while the caller still waits for it: the
+handler's own outcome (`success` or `failed`), `timeout`, and the outcomes decided before any
+handler starts, which are `invalid` (an unknown name, a chain deeper than 16, an input that does
+not decode) and `denied`. `settled` runs for each of them. A call is stopped when its caller is
+interrupted, its parent ends, or the kernel shuts down. Its outcome is then `interrupted`, and
+`settled` does not run, because nobody waits for the result.
+
+`settled` has the type `(outcome: Outcome) => Effect<void, E>`: it needs no service, so it cannot
+use the caller's services through its requirements. A caller that calls again from `settled`
+captures a `Kernel` before the call and calls by name through it. Because `settled` runs on the
+caller's chain, that call is a sibling of the settled call
+([examples.ts](../packages/kernel-api/test/examples.ts), `model`):
+
+```ts
+const kernel = yield * Kernel;
+yield *
+  kernel.call(name, input, {
+    under: call,
+    settled: (outcome) => Effect.asVoid(kernel.call("audit_record", { tag: outcome._tag })),
+  });
+```
 
 The kernel has no transactions. A plugin that must record an outcome, such as the transcript
 writing an action result, does it in `settled`. Writes that must land together use that plugin's
@@ -292,8 +326,6 @@ Sketch; PR 2 and PR 3 build it.
 4. Wait for setups and scopes that boot gave up on, which still run in fibers of their own.
 
 ## PR order
-
-Each PR opens after the previous one merged.
 
 1. `packages/kernel-api` and this document: types and the contract, no runtime.
 2. `packages/kernel`, plugin assembly: `requires` order, cascade-off, `yields` conflicts, the

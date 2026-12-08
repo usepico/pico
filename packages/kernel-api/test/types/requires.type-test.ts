@@ -3,7 +3,14 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Action, Actions, Hooks, KernelApi, Plugin, type PluginId } from "@pico/kernel-api";
-import { Caller, callerHandlers, Declared, streamsText, Undeclared } from "./plugins.ts";
+import {
+  answersText,
+  Caller,
+  callerHandlers,
+  Declared,
+  streamsText,
+  Undeclared,
+} from "./plugins.ts";
 
 const callUndeclared = Actions.call(Undeclared.actions.query, { text: "text" });
 const callsUndeclared = { run: () => callUndeclared };
@@ -24,7 +31,7 @@ export const undeclaredSubscribeInRun = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error undeclared subscribe in run
     Effect.succeed({
-      command: callsUndeclared,
+      command: answersText,
       stream: { run: () => Actions.subscribe(Undeclared.actions.stream, {}) },
     }),
 });
@@ -112,7 +119,7 @@ export const undeclaredSubscribeThroughActions = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error undeclared subscribe through the Actions service
     Effect.succeed({
-      command: callsUndeclared,
+      command: answersText,
       stream: {
         run: () =>
           Stream.unwrap(

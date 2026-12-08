@@ -194,7 +194,10 @@ export default [
     replace: "    parts: { readonly actions?: A; readonly hooks?: H & KeyCheck<H> },",
     catcher: {
       typecheck: misuses,
-      line: "// @ts-expect-error (key) an action key is lowercase kebab",
+      line: [
+        "// @ts-expect-error (key) an action key is lowercase kebab",
+        "  // @ts-expect-error (key, union) an action map that may hold either action binds neither",
+      ],
     },
   },
   {
@@ -204,7 +207,23 @@ export default [
     replace: "    parts: { readonly actions?: A & KeyCheck<A>; readonly hooks?: H },",
     catcher: {
       typecheck: misuses,
-      line: "// @ts-expect-error (hook-key) a hook key is lowercase kebab",
+      line: [
+        "// @ts-expect-error (hook-key) a hook key is lowercase kebab",
+        "  // @ts-expect-error (hook-key, union) a hook map that may hold either hook binds neither",
+      ],
+    },
+  },
+  {
+    id: "kernel-api: (key, union) a choice between maps counts as one map [actions and hooks a member lacks vanish]",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: "type KeyCheck<R> = [IsUnion<R>] extends [true]",
+    replace: "type KeyCheck<R> = [false] extends [true]",
+    catcher: {
+      typecheck: misuses,
+      line: [
+        "  // @ts-expect-error (key, union) an action map that may hold either action binds neither",
+        "  // @ts-expect-error (hook-key, union) a hook map that may hold either hook binds neither",
+      ],
     },
   },
   {

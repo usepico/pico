@@ -382,4 +382,17 @@ export default [
       line: "    // @ts-expect-error (extra, no actions) a plugin with no actions returns no handler",
     },
   },
+  {
+    id: "kernel-api: (requires, id pattern) a plugin id typed as a pattern counts as known",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: "type KnownId<Id extends string> = {} extends Record<Id, 1> ? string : Id;",
+    replace: "type KnownId<Id extends string> = Id;",
+    catcher: {
+      typecheck: misuses,
+      line: [
+        "// @ts-expect-error (requires, id pattern) a plugin whose id is a pattern could be pico/job",
+        "  // @ts-expect-error (requires, id pattern) a required plugin whose id is a pattern proves no plugin",
+      ],
+    },
+  },
 ];

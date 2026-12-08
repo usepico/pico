@@ -23,11 +23,15 @@ type BindAction<U, Id extends string, K extends string> =
     ? ActionDef<Field<S, "name", `${NameOf<Id>}_${K}`>, Id, Kind, S>
     : never;
 
-type KeyCheck<R> = {
-  readonly [K in keyof R]: K extends string
-    ? Checked<K, IsKebab<K>, "a key in lowercase kebab">
-    : never;
-};
+type KeyCheck<R> = [IsUnion<R>] extends [true]
+  ? Invalid<"one map, not a choice between maps">
+  : {
+      readonly [K in keyof R]: K extends string
+        ? Checked<K, IsKebab<K>, "a key in lowercase kebab">
+        : never;
+    };
+
+type KnownId<Id extends string> = {} extends Record<Id, 1> ? string : Id;
 
 interface PluginApi<
   Id extends string,
@@ -173,7 +177,7 @@ export const Plugin = {
   >(
     id: Id & Checked<Id, IsPluginId<Id>, "a plugin id, <scope>/<name> in lowercase kebab">,
     parts: { readonly actions?: A & KeyCheck<A>; readonly hooks?: H & KeyCheck<H> },
-  ): ApiOf<Id, A, H> => {
+  ): ApiOf<KnownId<Id>, A, H> => {
     const plugin = Schema.decodeSync(PluginId)(id);
     const prefix = plugin.slice(plugin.indexOf("/") + 1);
     const actions: Readonly<Record<string, UnboundAction>> = parts.actions ?? {};
@@ -193,7 +197,7 @@ export const Plugin = {
         ]),
       ),
     };
-    return api as ApiOf<Id, A, H>;
+    return api as ApiOf<KnownId<Id>, A, H>;
   },
   define: <
     Api extends AnyPluginApi,

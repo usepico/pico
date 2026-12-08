@@ -241,6 +241,22 @@ const Dynamic = Plugin.api(someId, {
 export const dynamicId = Plugin.define(Dynamic, {
   setup: () => Effect.succeed({ send: callsJob }),
 });
+
+declare const jobLikeId: `pico/jo${string}`;
+const JobLike = Plugin.api(jobLikeId, {
+  actions: {
+    send: Action.command({ description: "Send.", output: Schema.Struct({ sent: Schema.Int }) }),
+  },
+});
+// @ts-expect-error (requires, id pattern) a plugin whose id is a pattern could be pico/job
+export const patternId = Plugin.define(JobLike, {
+  setup: () => Effect.succeed({ send: callsJob }),
+});
+export const requiresPatternId = Plugin.define(Digest, {
+  // @ts-expect-error (requires, id pattern) a required plugin whose id is a pattern proves no plugin
+  requires: [JobLike],
+  setup: () => Effect.succeed({ send: callsJob, feed }),
+});
 // @effect-diagnostics missingEffectContext:error
 
 // @effect-diagnostics missingEffectContext:off
@@ -448,6 +464,24 @@ export const UnionName = Action.query({
 export const BadHook = Plugin.api("pico/bad-hook", {
   // @ts-expect-error (hook-key) a hook key is lowercase kebab
   hooks: { summaryPrompt: Hook.define(Schema.String) },
+});
+
+const sendAction = Action.command({ description: "Send.", output: Schema.String });
+const waitAction = Action.query({ description: "Wait.", output: Schema.String });
+declare const sendOrWait:
+  | { readonly send: typeof sendAction }
+  | { readonly wait: typeof waitAction };
+export const UnionActions = Plugin.api("pico/union-actions", {
+  // @ts-expect-error (key, union) an action map that may hold either action binds neither
+  actions: sendOrWait,
+});
+const lineHook = Hook.define(Schema.String);
+declare const addedOrEnded:
+  | { readonly added: typeof lineHook }
+  | { readonly ended: typeof lineHook };
+export const UnionHooks = Plugin.api("pico/union-hooks", {
+  // @ts-expect-error (hook-key, union) a hook map that may hold either hook binds neither
+  hooks: addedOrEnded,
 });
 
 const Report = Plugin.api("pico/report", {

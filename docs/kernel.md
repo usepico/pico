@@ -272,11 +272,13 @@ caller's chain, that call is a sibling of the settled call
 ([examples.ts](../packages/kernel-api/test/examples.ts), `model`):
 
 ```ts
-const kernel = yield * Kernel;
-yield *
-  kernel.call(name, input, {
-    under: call,
-    settled: (outcome) => Effect.asVoid(kernel.call("audit_record", { tag: outcome._tag })),
+run: ({ name, input }, call) =>
+  Effect.gen(function* () {
+    const kernel = yield* Kernel;
+    return yield* kernel.call(name, input, {
+      under: call,
+      settled: (outcome) => Effect.asVoid(kernel.call("audit_record", { tag: outcome._tag })),
+    });
   });
 ```
 

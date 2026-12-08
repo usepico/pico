@@ -97,9 +97,11 @@ type SetupResult<
   Allowed extends string,
 > = keyof Api["actions"] extends never ? unknown : Handlers<Api, Allowed>;
 
-type MemberKeys<T> = T extends unknown ? keyof T : never;
+type MemberKeys<T> = T extends object ? keyof T : never;
 
-type ExtraCheck<Api extends AnyPluginApi, Result> = keyof Api["actions"] extends never
+type ExtraCheck<Api extends AnyPluginApi, Result> = [
+  Exclude<MemberKeys<Result>, keyof Api["actions"]>,
+] extends [never]
   ? unknown
   : {
       readonly [
@@ -109,6 +111,24 @@ type ExtraCheck<Api extends AnyPluginApi, Result> = keyof Api["actions"] extends
 
 type SettingsCodec = Schema.Codec<unknown, unknown>;
 type Requires = ReadonlyArray<AnyPluginApi>;
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never;
+type IsKnownId<Id> = PluginId extends Id ? false : [IsUnion<Id>] extends [false] ? true : false;
+
+type ApiCheck<Api extends AnyPluginApi> =
+  IsKnownId<Api["id"]> extends true
+    ? unknown
+    : { readonly id: Invalid<'one plugin id known at compile time, such as "acme/todo"'> };
+
+type RequiresCheck<Req extends Requires> = number extends Req["length"]
+  ? Invalid<"a tuple of plugin APIs, such as [TodoApi]">
+  : {
+      readonly [I in keyof Req]: Req[I] extends { readonly id: infer Id }
+        ? IsKnownId<Id> extends true
+          ? unknown
+          : Invalid<"a plugin API whose id is one plugin id known at compile time">
+        : unknown;
+    };
+
 type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["id"] | Req[number]["id"];
 
 interface DefineOptions<
@@ -119,7 +139,8 @@ interface DefineOptions<
 > {
   readonly defaultEnabled?: boolean;
   readonly settings?: Settings;
-  readonly requires?: Req;
+  readonly requires?: Req & RequiresCheck<Req>;
+  readonly optional?: never;
   readonly setup: (
     settings: Settings["Type"],
   ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;
@@ -178,7 +199,7 @@ export const Plugin = {
     const Req extends Requires = readonly [],
     Result extends SetupResult<Api, AllowedOf<Api, Req>> = SetupResult<Api, AllowedOf<Api, Req>>,
   >(
-    api: Api,
+    api: Api & ApiCheck<Api>,
     options: DefineOptions<Settings, Req, AllowedOf<Api, Req>, Result & ExtraCheck<Api, Result>>,
   ): PluginDefinition<Api, Settings, Req> => ({
     api,

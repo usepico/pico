@@ -32,14 +32,21 @@ const make = Effect.gen(function* () {
     Effect.map(sql`SELECT 1 FROM sessions WHERE id = ${session}`, (rows) => rows.length > 0);
   const read = (
     session: SessionId,
-    options?: { readonly after?: Seq; readonly from?: Seq; readonly limit?: number },
+    options?: {
+      readonly order?: "asc" | "desc";
+      readonly after?: Seq;
+      readonly from?: Seq;
+      readonly before?: Seq;
+      readonly limit?: number;
+    },
   ) =>
     sql<Row>`
       ${selectEntries}
       WHERE session_id = ${session}
       ${options?.after === undefined ? sql.literal("") : sql`AND seq > ${options.after}`}
       ${options?.from === undefined ? sql.literal("") : sql`AND seq >= ${options.from}`}
-      ORDER BY seq
+      ${options?.before === undefined ? sql.literal("") : sql`AND seq < ${options.before}`}
+      ORDER BY seq ${sql.literal(options?.order === "desc" ? "DESC" : "ASC")}
       ${options?.limit === undefined ? sql.literal("") : sql`LIMIT ${options.limit}`}
     `.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));
 

@@ -1203,8 +1203,9 @@ sequenceDiagram
 
 ## 17. 读 transcript 和搜索
 
-plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-api/src/transcript.ts](../packages/plugin-api/src/transcript.ts)）：`read` 读一个 session 的 entry，可以带 `after` 和 `limit`；`tail` 见下面。core 的实现在 `transcriptOf`（[packages/core/src/transcript.ts](../packages/core/src/transcript.ts)）。
+plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-api/src/transcript.ts](../packages/plugin-api/src/transcript.ts)）：`read` 读一个 session 的 entry；`tail` 见下面。core 的实现在 `transcriptOf`（[packages/core/src/transcript.ts](../packages/core/src/transcript.ts)）。
 
+- **`read` 不带选项时，按 seq 从小到大给出这个 session 的全部 entry。** 带选项时必须写 `order`（`asc` 或 `desc`），类型不让省略。`order` 同时决定返回的顺序和 `limit` 从哪一头取。`after` 和 `before` 都不含端点本身，可以一起用，取出两者之间的一段；`after` 不小于 `before` 时什么也不给。比如最新一页是 `{ order: "desc", limit: 100 }`，再早一页是 `{ order: "desc", before: m, limit: 100 }`（`m` 是上一页最小的 seq），之后的 entry 是 `{ order: "asc", after: M, limit: 100 }`。`limit` 没有上限，plugin 是受信任的。两种顺序、带不带 `after` 和 `before`，查询都走 `entries_session_seq` 索引，不另外排序（`EXPLAIN QUERY PLAN` 实测，SQLite 3.54.0）。core 载入 session 不经过 `read`，自己按 seq 从小到大读（第 12 节）。
 - **任何 plugin 都能只读任何 session 的 transcript。** 写入只有 `Sessions.send` 一个入口。
 - **`tail` 先给已经在 `pico.db` 里的行，再给之后每一条新提交的行，中间没有任何标记。**
   - 不传 `session` 时读全库，按全局 seq 的顺序；传了只给这个 session 的行。

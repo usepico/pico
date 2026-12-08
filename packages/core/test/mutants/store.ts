@@ -289,8 +289,8 @@ export default [
   {
     id: "read in descending seq order",
     file: "packages/core/src/store.ts",
-    find: "      ORDER BY seq\n      ${options?.limit",
-    replace: "      ORDER BY seq DESC\n      ${options?.limit",
+    find: 'sql.literal(options?.order === "desc" ? "DESC" : "ASC")',
+    replace: 'sql.literal(options?.order === "asc" ? "ASC" : "DESC")',
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "read returns the entries after a seq",
@@ -299,11 +299,57 @@ export default [
   {
     id: "read without ORDER BY",
     file: "packages/core/src/store.ts",
-    find: "      ORDER BY seq\n      ${options?.limit",
-    replace: "      ${options?.limit",
+    find: '      ORDER BY seq ${sql.literal(options?.order === "desc" ? "DESC" : "ASC")}\n',
+    replace: "",
     catcher: {
       test: "packages/core/src/pico-db.test.ts",
       title: "another index of the file orders entries otherwise",
+    },
+  },
+  {
+    id: "read ignores before",
+    file: "packages/core/src/store.ts",
+    find: 'options?.before === undefined ? sql.literal("") : sql`AND seq < ${options.before}`',
+    replace: 'sql.literal("")',
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "read returns the entries after a seq, before a seq",
+    },
+  },
+  {
+    id: "read includes the entry at before",
+    file: "packages/core/src/store.ts",
+    find: "sql`AND seq < ${options.before}`",
+    replace: "sql`AND seq <= ${options.before}`",
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "read returns the entries after a seq, before a seq",
+    },
+  },
+  {
+    id: "read ignores a descending order",
+    file: "packages/core/src/store.ts",
+    find: 'sql.literal(options?.order === "desc" ? "DESC" : "ASC")',
+    replace: 'sql.literal("ASC")',
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "read returns the entries after a seq, before a seq",
+    },
+  },
+  {
+    id: "read takes a descending page from the oldest end",
+    file: "packages/core/src/store.ts",
+    find: '.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));',
+    replace: '.pipe(Effect.map((rows) => options?.order === "desc" ? rows.toSorted((a, b) => b.seq - a.seq) : rows), Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));',
+    also: [
+      {
+        find: 'sql.literal(options?.order === "desc" ? "DESC" : "ASC")',
+        replace: 'sql.literal("ASC")',
+      },
+    ],
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "read returns the entries after a seq, before a seq",
     },
   },
   {

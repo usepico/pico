@@ -7,7 +7,12 @@ import type { Seq, SessionId } from "./ids.ts";
 interface TranscriptShape {
   readonly read: (
     session: SessionId,
-    options?: { readonly after?: Seq; readonly limit?: number },
+    options?: {
+      readonly order: "asc" | "desc";
+      readonly after?: Seq;
+      readonly before?: Seq;
+      readonly limit?: number;
+    },
   ) => Effect.Effect<ReadonlyArray<Entry>>;
   readonly tail: (after: Seq, options?: { readonly session?: SessionId }) => Stream.Stream<Entry>;
 }

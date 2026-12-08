@@ -366,8 +366,9 @@ describe("the session cache", () => {
           const first = yield* runOnce(s1, "N1");
           const end = first.at(-1)?.seq ?? Seq.make(0);
           const runEndsAfter = (count: number) =>
-            until(Transcript.read(s1, { after: end }), (entries: ReadonlyArray<Entry>) =>
-              runEnds(count)(entries),
+            until(
+              Transcript.read(s1, { order: "asc", after: end }),
+              (entries: ReadonlyArray<Entry>) => runEnds(count)(entries),
             );
           yield* Sessions.evict([s1]);
           setStop("sideways");

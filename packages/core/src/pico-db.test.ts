@@ -333,7 +333,7 @@ describe("pico.db", () => {
               },
             ]);
             yield* Sessions.send(s1, input("N2", "Hi again"));
-            expect(yield* Transcript.read(s1, { limit: 1 })).toStrictEqual([
+            expect(yield* Transcript.read(s1, { order: "asc", limit: 1 })).toStrictEqual([
               inputEntry(before, s1, 0, "N1", "Hi"),
             ]);
             expect(yield* defectOf(Transcript.read(s1))).toMatchObject({

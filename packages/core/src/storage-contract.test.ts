@@ -197,7 +197,7 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
     );
 
     test(
-      "read returns the entries after a seq, up to a limit, in seq order",
+      "read returns the entries after a seq, before a seq, or between the two, up to a limit taken from the end its order names",
       Effect.gen(function* () {
         const [a, b] = [sessionId("A"), sessionId("B")];
         yield* Sessions.create({ id: a, cwd: "/w/a" });
@@ -227,17 +227,52 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
           fourth,
           fifth,
         ]);
-        expect(yield* Transcript.read(a, { after: second.seq })).toStrictEqual([
+        expect(yield* Transcript.read(a, { order: "asc", after: second.seq })).toStrictEqual([
           third,
           fourth,
           fifth,
         ]);
-        expect(yield* Transcript.read(a, { limit: 2 })).toStrictEqual([first, runStart]);
-        expect(yield* Transcript.read(a, { after: first.seq, limit: 2 })).toStrictEqual([
+        expect(yield* Transcript.read(a, { order: "asc", limit: 2 })).toStrictEqual([
+          first,
           runStart,
-          second,
         ]);
-        expect(yield* Transcript.read(a, { after: fifth.seq })).toStrictEqual([]);
+        expect(
+          yield* Transcript.read(a, { order: "asc", after: first.seq, limit: 2 }),
+        ).toStrictEqual([runStart, second]);
+        expect(yield* Transcript.read(a, { order: "asc", after: fifth.seq })).toStrictEqual([]);
+        expect(yield* Transcript.read(a, { order: "desc", limit: 2 })).toStrictEqual([
+          fifth,
+          fourth,
+        ]);
+        expect(
+          yield* Transcript.read(a, { order: "desc", before: fourth.seq, limit: 2 }),
+        ).toStrictEqual([third, second]);
+        expect(yield* Transcript.read(a, { order: "desc" })).toStrictEqual([
+          fifth,
+          fourth,
+          third,
+          second,
+          runStart,
+          first,
+        ]);
+        expect(yield* Transcript.read(a, { order: "asc", before: second.seq })).toStrictEqual([
+          first,
+          runStart,
+        ]);
+        expect(
+          yield* Transcript.read(a, { order: "asc", after: first.seq, before: fourth.seq }),
+        ).toStrictEqual([runStart, second, third]);
+        expect(
+          yield* Transcript.read(a, {
+            order: "desc",
+            after: first.seq,
+            before: fourth.seq,
+            limit: 2,
+          }),
+        ).toStrictEqual([third, second]);
+        expect(
+          yield* Transcript.read(a, { order: "asc", after: third.seq, before: third.seq }),
+        ).toStrictEqual([]);
       }),
     );
 

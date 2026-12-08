@@ -376,6 +376,10 @@ export const setupFinalizerCalls = Plugin.define(Early, {
   // @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action
   setup: () => Effect.addFinalizer(() => Effect.ignore(addMilk)),
 });
+export const readWithoutOrder = Effect.asVoid(
+  // @ts-expect-error (read, order) a read with options says which end its limit takes from
+  Transcript.read(someone, { limit: 100 }),
+);
 export const delegatingTail = Plugin.define(Early, {
   setup: () =>
     Lifecycle.afterStartup(

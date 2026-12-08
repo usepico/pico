@@ -258,6 +258,11 @@ export const model = Plugin.define(ModelApi, {
   setup: () =>
     Effect.gen(function* setupModel() {
       yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Kernel.catalog));
+      yield* Hooks.on(KernelApi.hooks.started, () =>
+        Effect.flatMap(Effect.serviceOption(Kernel), (kernel) =>
+          Option.isSome(kernel) ? Effect.asVoid(kernel.value.catalog) : Effect.void,
+        ),
+      );
       yield* Hooks.on(TodoApi.hooks.added, (added) =>
         Effect.as(Kernel.call("acme/audit/record", { tag: "added" }), added),
       );
@@ -273,6 +278,7 @@ export const model = Plugin.define(ModelApi, {
           run: ({ calls }, call) =>
             Effect.gen(function* () {
               const kernel = yield* Kernel;
+              const usesKernel = yield* Effect.context<Uses<typeof KernelApi.id>>();
               const catalog = yield* Kernel.catalog;
               const offered = catalog.filter((entry) => !entry.stream && entry.kind === "query");
               const outcomes = yield* Effect.forEach(calls, ({ name }, at) => {
@@ -287,7 +293,9 @@ export const model = Plugin.define(ModelApi, {
                     settled: (outcome) =>
                       Effect.andThen(
                         record(id, outcome),
-                        Effect.asVoid(kernel.call("acme/audit/record", { tag: outcome._tag })),
+                        kernel
+                          .call("acme/audit/record", { tag: outcome._tag })
+                          .pipe(Effect.asVoid, Effect.provideContext(usesKernel)),
                       ),
                   },
                 );

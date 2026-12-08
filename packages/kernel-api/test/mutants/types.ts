@@ -418,22 +418,22 @@ export default [
   {
     id: "kernel-api: (Kernel.call) a call by name answers with its output [Outcome becomes Json]",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Effect.Effect<Outcome, E>;",
-    replace: "  ) => Effect.Effect<Schema.Json, E>;",
+    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;",
+    replace: "  ) => Effect.Effect<Schema.Json, E, Uses<typeof kernelId & PluginId>>;",
     catcher: { typecheck: examples, line: "export const byNameOutcome: Types.Equals<" },
   },
   {
     id: "kernel-api: (Kernel.call) a settled failure is dropped [the call never fails]",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Effect.Effect<Outcome, E>;",
-    replace: "  ) => Effect.Effect<Outcome>;",
+    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;",
+    replace: "  ) => Effect.Effect<Outcome, never, Uses<typeof kernelId & PluginId>>;",
     catcher: { typecheck: examples, line: "export const settledError: Types.Equals<" },
   },
   {
     id: "kernel-api: (Kernel.catalog) the catalog lists names only",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  readonly catalog: Effect.Effect<ReadonlyArray<CatalogEntry>>;",
-    replace: "  readonly catalog: Effect.Effect<ReadonlyArray<ActionName>>;",
+    find: "    ReadonlyArray<CatalogEntry>,\n    never,",
+    replace: "    ReadonlyArray<ActionName>,\n    never,",
     catcher: { typecheck: examples, line: "export const catalogEntries: Types.Equals<" },
   },
   {

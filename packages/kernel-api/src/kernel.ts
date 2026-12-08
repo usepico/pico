@@ -42,19 +42,20 @@ interface KernelShape {
     name: string,
     input: Schema.Json,
     options?: CallByNameOptions<E>,
-  ) => Effect.Effect<Outcome, E>;
+  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;
   readonly subscribe: (
     name: string,
     input: Schema.Json,
     options?: SubscribeByNameOptions,
-  ) => Stream.Stream<Schema.Json, ActionFailed>;
-  readonly catalog: Effect.Effect<ReadonlyArray<CatalogEntry>>;
+  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelId & PluginId>>;
+  readonly catalog: Effect.Effect<
+    ReadonlyArray<CatalogEntry>,
+    never,
+    Uses<typeof kernelId & PluginId>
+  >;
 }
 
-const needsKernelApi = <A, E>(
-  effect: Effect.Effect<A, E, Kernel>,
-): Effect.Effect<A, E, Kernel | Uses<typeof kernelId & PluginId>> => effect;
-
+// @effect-diagnostics-next-line leakingRequirements:off
 export class Kernel extends EffectContext.Service<Kernel, KernelShape>()(
   "@pico/kernel-api/Kernel",
 ) {
@@ -62,14 +63,11 @@ export class Kernel extends EffectContext.Service<Kernel, KernelShape>()(
     name: string,
     input: Schema.Json,
     options?: CallByNameOptions<E>,
-  ) => needsKernelApi(Kernel.use((kernel) => kernel.call(name, input, options)));
+  ) => Kernel.use((kernel) => kernel.call(name, input, options));
   static readonly subscribe = (
     name: string,
     input: Schema.Json,
     options?: SubscribeByNameOptions,
-  ) =>
-    Stream.unwrap(
-      needsKernelApi(Kernel.useSync((kernel) => kernel.subscribe(name, input, options))),
-    );
-  static readonly catalog = needsKernelApi(Kernel.use((kernel) => kernel.catalog));
+  ) => Stream.unwrap(Kernel.useSync((kernel) => kernel.subscribe(name, input, options)));
+  static readonly catalog = Kernel.use((kernel) => kernel.catalog);
 }

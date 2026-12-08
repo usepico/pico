@@ -10,18 +10,28 @@ const hookPositions = ["Hooks.on", "action-call", "started"];
 
 export default [
   {
-    id: "kernel-api: (kernel, statics) Kernel.call, subscribe and catalog carry no Uses<pico/kernel>",
+    id: "kernel-api: (kernel, instance) a Kernel instance's call carries no Uses<pico/kernel>",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "): Effect.Effect<A, E, Kernel | Uses<typeof kernelId & PluginId>> => effect;",
-    replace: "): Effect.Effect<A, E, Kernel> => effect;",
+    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;",
+    replace: "  ) => Effect.Effect<Outcome, E>;",
     catcher: {
-      typecheck: examples,
-      line: [
-        "export const byNameUses: Types.Equals<",
-        "export const subscribeByNameUses: Types.Equals<",
-        "export const catalogUses: Types.Equals<",
-      ],
+      typecheck: misuses,
+      line: [kernelLine("handler", "serviceOption"), kernelLine("Hooks.on", "serviceOption")],
     },
+  },
+  {
+    id: "kernel-api: (kernel, instance) a Kernel instance's subscribe carries no Uses<pico/kernel>",
+    file: "packages/kernel-api/src/kernel.ts",
+    find: "  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelId & PluginId>>;",
+    replace: "  ) => Stream.Stream<Schema.Json, ActionFailed>;",
+    catcher: { typecheck: misuses, line: kernelLine("stream", "serviceOption") },
+  },
+  {
+    id: "kernel-api: (kernel, instance) a Kernel instance's catalog carries no Uses<pico/kernel>",
+    file: "packages/kernel-api/src/kernel.ts",
+    find: "    never,\n    Uses<typeof kernelId & PluginId>\n  >;",
+    replace: "    never\n  >;",
+    catcher: { typecheck: examples, line: "export const catalogUses: Types.Equals<" },
   },
   {
     id: "kernel-api: (kernel, granted) a handler reaches Kernel without requiring pico/kernel",

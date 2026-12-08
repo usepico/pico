@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Scope from "effect/Scope";
@@ -242,6 +243,17 @@ const viaInstance = Effect.gen(function* () {
   const kernel = yield* Kernel;
   yield* kernel.call("pico/job/wait", { seconds: 1 });
 });
+const viaServiceOption = Effect.gen(function* () {
+  const kernel = yield* Effect.serviceOption(Kernel);
+  if (Option.isSome(kernel)) yield* kernel.value.call("pico/job/wait", { seconds: 1 });
+});
+const followViaServiceOption = Stream.unwrap(
+  Effect.map(Effect.serviceOption(Kernel), (kernel) =>
+    Option.isSome(kernel)
+      ? Stream.map(kernel.value.subscribe("pico/job/lines", {}), () => ({ text: "line" }))
+      : Stream.empty,
+  ),
+);
 
 // @effect-diagnostics missingEffectContext:off
 export const kernelHandlerCall = Plugin.define(Digest, {
@@ -267,6 +279,18 @@ export const kernelHandlerKernelInstance = Plugin.define(Digest, {
   setup: () =>
     // @ts-expect-error (kernel, handler, Kernel instance) `send` takes the Kernel service, and pico/kernel is not in requires
     Effect.succeed({ send: { run: () => Effect.as(viaInstance, { sent: 1 }) }, feed }),
+});
+export const kernelHandlerServiceOption = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (kernel, handler, serviceOption) `send` finds the Kernel service with serviceOption and calls by name, and pico/kernel is not in requires
+    Effect.succeed({ send: { run: () => Effect.as(viaServiceOption, { sent: 1 }) }, feed }),
+});
+export const kernelStreamServiceOption = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (kernel, stream, serviceOption) `feed` finds the Kernel service with serviceOption and follows by name, and pico/kernel is not in requires
+    Effect.succeed({ send: sent, feed: { run: () => followViaServiceOption } }),
 });
 export const kernelHooksOnCall = Plugin.define(Digest, {
   requires: [Notes],
@@ -301,6 +325,15 @@ export const kernelHooksOnKernelInstance = Plugin.define(Digest, {
     // @ts-expect-error (kernel, Hooks.on, Kernel instance) a pico/notes/added handler takes the Kernel service, and pico/kernel is not in requires
     Effect.as(
       Hooks.on(Notes.hooks.added, (note) => Effect.as(viaInstance, note)),
+      { send: sent, feed },
+    ),
+});
+export const kernelHooksOnServiceOption = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (kernel, Hooks.on, serviceOption) a pico/notes/added handler finds the Kernel service with serviceOption and calls by name, and pico/kernel is not in requires
+    Effect.as(
+      Hooks.on(Notes.hooks.added, (note) => Effect.as(viaServiceOption, note)),
       { send: sent, feed },
     ),
 });

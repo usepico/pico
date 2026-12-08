@@ -255,8 +255,8 @@ export default [
   {
     id: "kernel-api: Kernel.call drops its options",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => needsKernelApi(Kernel.use((kernel) => kernel.call(name, input, options)));",
-    replace: "  ) => needsKernelApi(Kernel.use((kernel) => kernel.call<E>(name, input)));",
+    find: "  ) => Kernel.use((kernel) => kernel.call(name, input, options));",
+    replace: "  ) => Kernel.use((kernel) => kernel.call<E>(name, input));",
     catcher: { test: services, title: "hand each call" },
   },
   {
@@ -269,9 +269,8 @@ export default [
   {
     id: "kernel-api: Kernel.catalog is empty",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  static readonly catalog = needsKernelApi(Kernel.use((kernel) => kernel.catalog));",
-    replace:
-      "  static readonly catalog = needsKernelApi(Kernel.useSync((): ReadonlyArray<CatalogEntry> => []));",
+    find: "  static readonly catalog = Kernel.use((kernel) => kernel.catalog);",
+    replace: "  static readonly catalog = Kernel.useSync((): ReadonlyArray<CatalogEntry> => []);",
     catcher: { test: services, title: "hand each call" },
   },
   {

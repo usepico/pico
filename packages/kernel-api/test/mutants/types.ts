@@ -138,16 +138,9 @@ export default [
   {
     id: "kernel-api: (i) action.call handler returns an outcome [handler may succeed with anything]",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "    on: <R extends HandlerNeeds>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, R>,",
+    find: "type AnyActionCallHandler = ActionCallHandler<Uses<string>>;",
     replace:
-      "    on: <R extends HandlerNeeds>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<unknown, unknown, R>,",
-    also: [
-      {
-        find: "    readonly on: <R extends HandlerNeeds>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, R>,",
-        replace:
-          "    readonly on: <R extends HandlerNeeds>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<unknown, unknown, R>,",
-      },
-    ],
+      "type AnyActionCallHandler = (call: Call, input: Schema.Json) => Effect.Effect<unknown, unknown, HandlerServices | Uses<string>>;",
     catcher: {
       typecheck: misuses,
       line: "// @ts-expect-error (i) a handler decides; the kernel makes the outcome",
@@ -372,8 +365,14 @@ export default [
   {
     id: "kernel-api: (lifecycle) afterStartup work cannot fail [error never]",
     file: "packages/kernel-api/src/lifecycle.ts",
-    find: "    work: Effect.Effect<void, unknown, R>,\n  ): Effect.Effect<void, never,",
-    replace: "    work: Effect.Effect<void, never, R>,\n  ): Effect.Effect<void, never,",
+    find: "    work: Effect.Effect<void, unknown, R>,\n  ) => Effect.Effect<void, never,",
+    replace: "    work: Effect.Effect<void, never, R>,\n  ) => Effect.Effect<void, never,",
+    also: [
+      {
+        find: "<R extends WorkNeeds>(work: Effect.Effect<void, unknown, R>) =>",
+        replace: "<R extends WorkNeeds>(work: Effect.Effect<void, never, R>) =>",
+      },
+    ],
     catcher: {
       typecheck: misuses,
       line: "  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),",

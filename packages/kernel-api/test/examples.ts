@@ -62,24 +62,35 @@ export const todoNames: Types.Equals<
 
 const warmCache: Effect.Effect<void, never, PluginData> = Effect.asVoid(PluginData.dir);
 
+const listOwn = Actions.call(TodoApi.actions.list, {});
+
 export const todo = Plugin.define(TodoApi, {
   settings: Schema.Struct({ max: Schema.Int }),
   setup: ({ max }) =>
-    Effect.map(Effect.andThen(Lifecycle.afterStartup(warmCache), PluginData.dir), (dir) => ({
-      add: {
-        run: ({ text }) =>
-          Effect.gen(function* () {
-            if (text.length > max) return yield* ActionFailed.failed(`at most ${max} characters`);
-            const added = yield* Hooks.run(TodoApi.hooks.added, { id: 1, text });
-            return { id: added.id };
-          }),
-        render: ({ id }) => `added #${id}`,
-        timeout: ({ text }) => Duration.seconds(text.length),
-      },
-      list: { run: () => Effect.succeed([]) },
-      changes: { run: () => Stream.empty },
-      export: { run: () => Effect.succeed({ path: `${dir}/todos.json` }) },
-    })),
+    Effect.gen(function* setupTodo() {
+      yield* Lifecycle.afterStartup(warmCache);
+      yield* Lifecycle.afterStartup(Effect.ignore(listOwn));
+      yield* Hooks.on(TodoApi.hooks.added, (added) => Effect.as(listOwn, added));
+      yield* Hooks.actionCall.on((_call, input) => Effect.as(listOwn, Decision.continue(input)));
+      const dir = yield* PluginData.dir;
+      return {
+        add: {
+          run: ({ text }) =>
+            Effect.gen(function* () {
+              if (text.length > max) return yield* ActionFailed.failed(`at most ${max} characters`);
+              const added = yield* Hooks.run(TodoApi.hooks.added, { id: 1, text });
+              return { id: added.id };
+            }),
+          render: ({ id }) => `added #${id}`,
+          timeout: ({ text }) => Duration.seconds(text.length),
+        },
+        list: { run: () => Effect.succeed([]) },
+        changes: { run: () => Stream.empty },
+        export: {
+          run: () => Effect.as(Effect.ignore(listOwn), { path: `${dir}/todos.json` }),
+        },
+      };
+    }),
 });
 
 const JobApi = Plugin.api("acme/job", {
@@ -134,7 +145,8 @@ export const report = Plugin.define(ReportApi, {
         run: {
           run: ({ text }, call) =>
             Effect.gen(function* () {
-              const todos = yield* Actions.call(TodoApi.actions.list, {});
+              const actions = yield* Actions;
+              const todos = yield* actions.call(TodoApi.actions.list, {});
               const wait = yield* Actions.find(JobApi.actions.wait);
               if (Option.isSome(wait))
                 yield* Effect.ignore(wait.value({ seconds: 1 }, { under: call }));
@@ -219,18 +231,23 @@ export const model = Plugin.define(ModelApi, {
       turn: {
         run: ({ calls }, call) =>
           Effect.gen(function* () {
+            const kernel = yield* Kernel;
             const catalog = yield* Kernel.catalog;
             const offered = catalog.filter((entry) => !entry.stream && entry.kind === "query");
             const outcomes = yield* Effect.forEach(calls, ({ name }, at) => {
               const id = CallId.make(`${call.id}/${at}`);
-              return Kernel.call(
+              return kernel.call(
                 name,
                 {},
                 {
                   id,
                   under: call,
                   timeout: Duration.minutes(10),
-                  settled: (outcome) => record(id, outcome),
+                  settled: (outcome) =>
+                    Effect.andThen(
+                      record(id, outcome),
+                      Effect.asVoid(kernel.call("audit_record", { tag: outcome._tag })),
+                    ),
                 },
               );
             });

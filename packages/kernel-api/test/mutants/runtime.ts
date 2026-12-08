@@ -187,6 +187,20 @@ export default [
     catcher: { test: plugin, title: "keeps the plugins a definition requires" },
   },
   {
+    id: "kernel-api: define drops settings",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: "    settings: options.settings,",
+    replace: "    settings: undefined,",
+    catcher: { test: plugin, title: "keeps the settings a definition gives" },
+  },
+  {
+    id: "kernel-api: define's setup never reaches the plugin's setup",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: "    setup: options.setup,",
+    replace: "    setup: () => options.setup(undefined as never),",
+    catcher: { test: plugin, title: "keeps the settings a definition gives" },
+  },
+  {
     id: "kernel-api: Decision.continue drops the input",
     file: "packages/kernel-api/src/hooks.ts",
     find: '  continue: (input: Schema.Json): Decision => ({ _tag: "Continue", input }),',
@@ -226,8 +240,8 @@ export default [
   {
     id: "kernel-api: Actions.call drops its options",
     file: "packages/kernel-api/src/actions.ts",
-    find: "    Actions.use((actions) => actions.call(action, input, options));",
-    replace: "    Actions.use((actions) => actions.call(action, input));",
+    find: "Actions.use((actions) => actions.call(action, input, options));",
+    replace: "Actions.use((actions) => actions.call(action, input));",
     catcher: { test: services, title: "hand each call" },
   },
   {
@@ -288,8 +302,8 @@ export default [
   {
     id: "kernel-api: Hooks.on drops its options",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "    Hooks.use((hooks) => hooks.on(hook, handler, options));",
-    replace: "    Hooks.use((hooks) => hooks.on(hook, handler));",
+    find: "Hooks.use((hooks) => hooks.on(hook, handler, options));",
+    replace: "Hooks.use((hooks) => hooks.on(hook, handler));",
     catcher: { test: services, title: "hand each call" },
   },
   {

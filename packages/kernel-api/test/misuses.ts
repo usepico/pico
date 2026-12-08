@@ -141,6 +141,99 @@ export const callsWidened = Plugin.define(Digest, {
       feed,
     }),
 });
+
+export const actionsInstanceCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, Actions instance) `send` calls pico/job through the Actions service
+    Effect.succeed({
+      send: {
+        run: () =>
+          Effect.gen(function* () {
+            const actions = yield* Actions;
+            yield* actions.call(Job.actions.wait, { seconds: 1 });
+            return { sent: 1 };
+          }),
+      },
+      feed,
+    }),
+});
+
+export const actionsInstanceSubscribesUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, Actions instance subscribe) `feed` follows pico/job through the Actions service
+    Effect.succeed({
+      send: sent,
+      feed: {
+        run: () =>
+          Stream.unwrap(
+            Effect.map(Actions, (actions) => actions.subscribe(Job.actions.lines, {})),
+          ).pipe(Stream.map(({ line }) => ({ text: line }))),
+      },
+    }),
+});
+
+export const hooksInstanceCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, Hooks instance) a hook handler registered through the Hooks service calls pico/job
+    Effect.gen(function* () {
+      const hooks = yield* Hooks;
+      yield* hooks.on(Notes.hooks.added, (note) => Effect.as(waitForJobs, note));
+      return { send: sent, feed };
+    }),
+});
+
+export const actionCallInstanceCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, Hooks instance actionCall) an action.call handler registered through the Hooks service calls pico/job
+    Effect.gen(function* () {
+      const hooks = yield* Hooks;
+      yield* hooks.actionCall.on((_call, input) =>
+        Effect.as(waitForJobs, Decision.continue(input)),
+      );
+      return { send: sent, feed };
+    }),
+});
+
+export const lifecycleInstanceCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, Lifecycle instance) work registered through the Lifecycle service calls pico/job
+    Effect.gen(function* () {
+      const lifecycle = yield* Lifecycle;
+      yield* lifecycle.afterStartup(Effect.ignore(waitForJobs));
+      return { send: sent, feed };
+    }),
+});
+
+const callsJob = { run: () => Effect.as(waitForJobs, { sent: 1 }) };
+const wideRequires: Array<typeof Notes | typeof Job> = [Notes];
+export const requiresWide = Plugin.define(Digest, {
+  // @ts-expect-error (requires, wide) an array type cannot say which plugins it holds
+  requires: wideRequires,
+  setup: () => Effect.succeed({ send: callsJob, feed }),
+});
+
+declare const notesOrJob: typeof Notes | typeof Job;
+export const requiresUnion = Plugin.define(Digest, {
+  // @ts-expect-error (requires, union) an element that may be either plugin proves neither
+  requires: [notesOrJob],
+  setup: () => Effect.succeed({ send: callsJob, feed }),
+});
+
+declare const someId: string;
+const Dynamic = Plugin.api(someId, {
+  actions: {
+    send: Action.command({ description: "Send.", output: Schema.Struct({ sent: Schema.Int }) }),
+  },
+});
+// @ts-expect-error (requires, dynamic id) a plugin whose id is any string could be any plugin
+export const dynamicId = Plugin.define(Dynamic, {
+  setup: () => Effect.succeed({ send: callsJob }),
+});
 // @effect-diagnostics missingEffectContext:error
 
 // @effect-diagnostics missingEffectContext:off
@@ -163,6 +256,9 @@ export const optionalDependency = Plugin.define(Digest, {
   optional: [Job],
   setup: () => Effect.succeed({ send: sent, feed }),
 });
+const withOptional = { optional: [Job], setup: () => Effect.succeed({ send: sent, feed }) };
+// @ts-expect-error (optional, variable) options held in a variable cannot carry `optional` either
+export const optionalInVariable = Plugin.define(Digest, withOptional);
 
 export const exposed = Action.query({
   description: "List the notes.",
@@ -206,6 +302,12 @@ export const misnamedHandler = Plugin.define(Notes, {
 // @ts-expect-error (b) the derived name is `notes_add`
 export const addName: "notes-add" = Notes.actions.add.name;
 
+const Empty = Plugin.api("pico/empty", {});
+export const emptyExtra = Plugin.define(Empty, {
+  setup: () =>
+    // @ts-expect-error (extra, no actions) a plugin with no actions returns no handler
+    Effect.succeed({ add }),
+});
 export const extraHandler = Plugin.define(Notes, {
   setup: () =>
     // @ts-expect-error (extra) a handler for an undeclared action never runs

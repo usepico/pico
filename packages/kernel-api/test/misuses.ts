@@ -472,11 +472,7 @@ const last = { run: () => Effect.succeed({ text: "buy milk" }) };
 export const renderedStream = Plugin.define(Feed, {
   setup: () =>
     // @ts-expect-error (stream, render) a stream query has no render
-    Effect.succeed({
-      add,
-      list,
-      lines: { ...lines, render: (note: typeof Note.Type) => note.text },
-    }),
+    Effect.succeed({ lines: { ...lines, render: (note: typeof Note.Type) => note.text }, last }),
 });
 export const timedStreamHandler = Plugin.define(Feed, {
   setup: () =>

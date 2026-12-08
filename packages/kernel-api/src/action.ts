@@ -95,7 +95,6 @@ interface CallHandler<D extends AnyAction, R> {
     input: InputOf<D>,
     call: Call,
   ) => Effect.Effect<OutputOf<D>, ActionFailed, HandlerServices | R>;
-  readonly render?: (output: OutputOf<D>) => string;
   readonly timeout?: [D["timeout"]] extends [undefined]
     ? (input: InputOf<D>) => Duration.Duration
     : never;
@@ -106,7 +105,6 @@ interface StreamHandler<D extends AnyAction, R> {
     input: InputOf<D>,
     call: Call,
   ) => Stream.Stream<OutputOf<D>, ActionFailed, HandlerServices | R>;
-  readonly render?: never;
   readonly timeout?: never;
 }
 

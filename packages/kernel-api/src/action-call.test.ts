@@ -19,7 +19,7 @@ describe("Decision", () => {
 });
 
 describe("pico/kernel/action-call", () => {
-  const decode = Schema.decodeUnknownSync(KernelApi.hooks["action-call"].schema);
+  const decode = Schema.decodeUnknownSync(KernelApi.hooks["action-call"].value);
   const call = {
     id: "r7/1",
     action: "pico/shell/bash",

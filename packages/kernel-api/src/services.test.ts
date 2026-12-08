@@ -34,7 +34,7 @@ const Notes = Plugin.api("pico/notes", {
       output: Schema.Struct({ text: Schema.String }),
     }),
   },
-  hooks: { title: Hook.define(Schema.String) },
+  hooks: { title: Hook.define({ description: "A line.", value: Schema.String }) },
 });
 
 const under: Call = {

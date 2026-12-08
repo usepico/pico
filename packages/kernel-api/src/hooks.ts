@@ -5,6 +5,7 @@ import type * as Schema from "effect/Schema";
 import type { HandlerServices } from "./handler-services.ts";
 import type { kernelId, PluginId } from "./ids.ts";
 import type { Kernel } from "./kernel.ts";
+import type { Invalid } from "./names.ts";
 import type { Uses } from "./uses.ts";
 
 export interface HandlerOptions {
@@ -21,15 +22,27 @@ type Registered<R> =
 export interface HookDef<A, Name extends string = string> {
   readonly name: Name;
   readonly plugin: PluginId;
-  readonly schema: Schema.Codec<A, unknown>;
+  readonly description: string;
+  readonly value: Schema.Codec<A, unknown>;
 }
 
 export interface UnboundHook<A> {
-  readonly schema: Schema.Codec<A, unknown>;
+  readonly description: string;
+  readonly value: Schema.Codec<A, unknown>;
 }
 
+type HookSpec = UnboundHook<unknown>;
+type MemberKeys<T> = T extends unknown ? keyof T : never;
+
+type FieldCheck<S> = {
+  readonly [K in Exclude<MemberKeys<S>, keyof HookSpec>]?: Invalid<"not a field of a hook spec">;
+};
+
 export const Hook = {
-  define: <A>(schema: Schema.Codec<A, unknown>): UnboundHook<A> => ({ schema }),
+  define: <const S extends HookSpec>(spec: S & FieldCheck<S>): UnboundHook<S["value"]["Type"]> => ({
+    description: spec.description,
+    value: spec.value,
+  }),
 };
 
 interface HooksShape {

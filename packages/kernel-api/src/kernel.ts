@@ -13,7 +13,18 @@ import { Plugin } from "./plugin.ts";
 import type { Uses } from "./uses.ts";
 
 export const KernelApi = Plugin.api(kernelId, {
-  hooks: { "action-call": Hook.define(ActionCall), started: Hook.define(Schema.Void) },
+  hooks: {
+    "action-call": Hook.define({
+      description:
+        "Runs before each action call, before the kernel decodes its input. The value is the call and a decision, which starts as Continue with the call's input. A handler returns Continue, with the same or a changed input, or Block with a message, which ends the call as denied. Once a handler returns Block, no later handler runs. Changes a handler makes to the call are ignored. A handler that fails or times out is skipped, and the call goes on. The handlers of the plugin that makes the call do not run for it.",
+      value: ActionCall,
+    }),
+    started: Hook.define({
+      description:
+        "Runs once, after every plugin's setup has returned. The value is nothing. A handler has the usual hook timeout of 10 seconds, so fork long work into the setup's scope instead of running it in the handler.",
+      value: Schema.Void,
+    }),
+  },
 });
 
 export interface CatalogEntry {
@@ -23,7 +34,6 @@ export interface CatalogEntry {
   readonly description: string;
   readonly input: JsonSchema.JsonSchema;
   readonly stream: boolean;
-  readonly render?: (output: Schema.Json) => string;
 }
 
 interface CallByNameOptions<E> {

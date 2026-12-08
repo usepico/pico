@@ -19,7 +19,12 @@ describe("Plugin.api", () => {
       },
     });
     const Compaction = Plugin.api("pico/compaction", {
-      hooks: { "summary-prompt": Hook.define(Schema.String) },
+      hooks: {
+        "summary-prompt": Hook.define({
+          description: "The prompt that asks for a summary.",
+          value: Schema.String,
+        }),
+      },
     });
     expect(Job.actions.list.name).toBe("pico/job/list");
     expect(Automation.actions["log-entries"].name).toBe("pico/automation/log-entries");
@@ -35,6 +40,32 @@ describe("Plugin.api", () => {
       name: "pico/kernel/started",
       plugin: "pico/kernel",
     });
+  });
+
+  it("binds each hook to its plugin with the description and value of its spec", () => {
+    const Compaction = Plugin.api("pico/compaction", {
+      hooks: {
+        "summary-prompt": Hook.define({
+          description: "The prompt that asks for a summary.",
+          value: Schema.String,
+        }),
+      },
+    });
+    expect(Compaction.hooks["summary-prompt"]).toEqual({
+      name: "pico/compaction/summary-prompt",
+      plugin: "pico/compaction",
+      description: "The prompt that asks for a summary.",
+      value: Schema.String,
+    });
+  });
+
+  it("describes the kernel's hooks with the rules their handlers follow", () => {
+    expect(KernelApi.hooks.started.description).toMatch(/once, after every plugin's setup/);
+    expect(KernelApi.hooks.started.description).toMatch(/fork long work into the setup's scope/);
+    expect(KernelApi.hooks["action-call"].description).toMatch(/Once a handler returns Block/);
+    expect(KernelApi.hooks["action-call"].description).toMatch(/Changes a handler makes/);
+    expect(KernelApi.hooks["action-call"].description).toMatch(/fails or times out is skipped/);
+    expect(KernelApi.hooks["action-call"].description).toMatch(/plugin that makes the call/);
   });
 
   it("binds each action to its plugin and kind, not streaming and with no timeout unless the spec says so", () => {
@@ -93,8 +124,10 @@ describe("Plugin.api", () => {
         }),
       ).toThrow(/lowercase kebab/);
       expect(() =>
-        // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
-        Plugin.api("pico/automation", { hooks: { [key]: Hook.define(Schema.String) } }),
+        Plugin.api("pico/automation", {
+          // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
+          hooks: { [key]: Hook.define({ description: "A line.", value: Schema.String }) },
+        }),
       ).toThrow(/lowercase kebab/);
     }
   });
@@ -105,7 +138,7 @@ describe("Plugin.api", () => {
       Plugin.api("pico/notes", {
         actions: { added: Action.query({ description: "x", output: Empty }) },
         // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
-        hooks: { [key]: Hook.define(Schema.String) },
+        hooks: { [key]: Hook.define({ description: "A line.", value: Schema.String }) },
       }),
     ).toThrow(
       new Error("pico/notes/added: an action and a hook have this name; give them different keys"),
@@ -113,7 +146,7 @@ describe("Plugin.api", () => {
     expect(
       Plugin.api("pico/notes", {
         actions: { add: Action.query({ description: "x", output: Empty }) },
-        hooks: { added: Hook.define(Schema.String) },
+        hooks: { added: Hook.define({ description: "A line.", value: Schema.String }) },
       }).hooks.added.name,
     ).toBe("pico/notes/added");
   });

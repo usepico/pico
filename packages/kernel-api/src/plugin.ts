@@ -121,6 +121,20 @@ type ExtraCheck<Api extends AnyPluginApi, Result> = [
       ]: Invalid<"no action has this key">;
     };
 
+type HandlerFields<Result, K extends PropertyKey> = Result extends { readonly [P in K]: infer H }
+  ? MemberKeys<H>
+  : never;
+
+type HandlerCheck<Api extends AnyPluginApi, Result> = [keyof Api["actions"]] extends [never]
+  ? unknown
+  : {
+      readonly [K in keyof Api["actions"]]?: {
+        readonly [
+          F in Exclude<HandlerFields<Result, K>, "run" | "timeout">
+        ]: Invalid<"not a field of a handler">;
+      };
+    };
+
 type SettingsCodec = Schema.Codec<unknown, unknown>;
 type Requires = ReadonlyArray<AnyPluginApi>;
 type IsUnion<T, U = T> = true extends (T extends unknown ? ([U] extends [T] ? false : true) : never)
@@ -210,9 +224,9 @@ export const Plugin = {
         ]),
       ),
       hooks: Object.fromEntries(
-        Object.entries(hooks).map(([key, { schema }]) => [
+        Object.entries(hooks).map(([key, { description, value }]) => [
           key,
-          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, schema },
+          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, description, value },
         ]),
       ),
     };
@@ -225,7 +239,12 @@ export const Plugin = {
     Result extends SetupResult<Api, AllowedOf<Api, Req>> = SetupResult<Api, AllowedOf<Api, Req>>,
   >(
     api: Api & ApiCheck<Api>,
-    options: DefineOptions<Settings, Req, AllowedOf<Api, Req>, Result & ExtraCheck<Api, Result>>,
+    options: DefineOptions<
+      Settings,
+      Req,
+      AllowedOf<Api, Req>,
+      Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>
+    >,
   ): PluginDefinition<Api, Settings, Req> => {
     if (api.id === kernelId)
       throw new Error(`${kernelId} is the kernel's own plugin id; no plugin can define it`);

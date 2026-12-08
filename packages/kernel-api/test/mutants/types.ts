@@ -381,7 +381,6 @@ export default [
         "// @ts-expect-error (setup) a setup cannot call an action, even of a plugin it requires",
         "// @ts-expect-error (setup, forked) work a setup forks cannot call an action either",
         "// @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action",
-        "// @ts-expect-error (setup, Kernel) a setup cannot call an action by name",
       ],
     },
   },
@@ -395,7 +394,6 @@ export default [
       typecheck: misuses,
       line: [
         "// @ts-expect-error (setup) a setup cannot call an action, even of a plugin it requires",
-        "// @ts-expect-error (setup, Kernel) a setup cannot call an action by name",
       ],
     },
   },

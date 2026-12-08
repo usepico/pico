@@ -44,23 +44,39 @@ actions like any other plugin.
 ## The plugin API
 
 A plugin has two entries: an `/api` entry with data only, which other plugins import, and a main
-entry with its setup.
+entry with its setup. The example in [packages/kernel-api/example](../packages/kernel-api/example)
+shows a whole plugin, [todo.ts](../packages/kernel-api/example/todo.ts), with two plugins that use
+it, [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts) and
+[todo-stats.ts](../packages/kernel-api/example/todo-stats.ts). It typechecks in CI and cannot run
+until the kernel runtime lands.
 
 ```ts
-// acme/todo/api.ts
 export const TodoApi = Plugin.api("acme/todo", {
   actions: {
     add: Action.command({
-      description: "Add a todo.",
+      description: "Add a todo with the given text, and return the new todo's id.",
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Struct({ id: Schema.Int }),
     }),
-    list: Action.query({ description: "List todos.", output: Schema.Array(Todo) }),
-    changes: Action.query({ description: "Follow todo changes.", output: Todo, stream: true }),
+    list: Action.query({
+      description: "List every todo, oldest first.",
+      output: Schema.Array(Todo),
+    }),
+    changes: Action.query({
+      description: "Each todo as it is added, starting with the next one.",
+      stream: true,
+      output: Todo,
+    }),
   },
-  hooks: { added: Hook.define(Todo) },
+  hooks: {
+    "before-add": Hook.define({
+      description:
+        "Runs with a new todo's text before the todo is stored. A handler may rewrite the text; the todo is stored with the text the last handler returns.",
+      value: Schema.String,
+    }),
+  },
 });
-// TodoApi.actions.add.name === "acme/todo/add"; TodoApi.hooks.added.name === "acme/todo/added"
+// TodoApi.actions.add.name === "acme/todo/add"; TodoApi.hooks["before-add"].name === "acme/todo/before-add"
 ```
 
 - Every name is lowercase kebab segments joined by `/`. A plugin id is `<scope>/<name>`, two
@@ -80,9 +96,17 @@ export const TodoApi = Plugin.api("acme/todo", {
   ([action.ts](../packages/kernel-api/src/action.ts), `Action`). `Plugin.api` also rejects `name`
   at runtime. What the model sees is the loop's decision; recovery reruns queries and never
   commands.
+- A hook spec has a `description` and a `value` schema, the type the hook runs with and each
+  handler returns. Both are required and any other field is a type error
+  ([hooks.ts](../packages/kernel-api/src/hooks.ts), `Hook`). The description says when the hook
+  runs and what a handler may change in the value; `Plugin.api` binds it onto the hook with its
+  name and plugin.
 - `Plugin.define(api, { defaultEnabled?, settings?, requires?, setup })` returns the definition the
   kernel runs. `setup` gets the decoded settings and returns one handler per action
   ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.define`). There is no `optional`.
+- A handler has `run` and, for an action whose spec fixes no timeout, `timeout(input)`. Any other
+  field, a handler for a key with no action, or a missing handler is a type error. An action's
+  output is data; turning it into text for a model is a concern of the loop, in a later PR.
 
 Services the kernel provides:
 
@@ -98,14 +122,17 @@ in a setup returns `None` (sketch; PR 2). Work that needs to call
 actions once every plugin is set up goes in a handler of the `pico/kernel/started` hook. That
 handler follows the rules of every hook handler, including the 10-second default timeout, so long
 work is forked into the setup's scope, where it runs until the plugin stops
-([examples.ts](../packages/kernel-api/test/examples.ts), `todo`):
+([accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts),
+`forksIntoSetupScope`):
 
 ```ts
 setup: () =>
   Effect.gen(function* () {
     const scope = yield* Scope.Scope;
     yield* Hooks.on(KernelApi.hooks.started, () =>
-      Effect.asVoid(Effect.forkIn(Effect.forever(refresh), scope)),
+      Effect.asVoid(
+        Effect.forkIn(Stream.runDrain(Actions.subscribe(TodoApi.actions.changes, {})), scope),
+      ),
     );
     // ...
   });
@@ -118,15 +145,28 @@ The kernel has a plugin API of its own, with the id `pico/kernel` and two hooks
 
 ```ts
 export const KernelApi = Plugin.api("pico/kernel", {
-  hooks: { "action-call": Hook.define(ActionCall), started: Hook.define(Schema.Void) },
+  hooks: {
+    "action-call": Hook.define({
+      description: "Runs before each action call, …",
+      value: ActionCall,
+    }),
+    started: Hook.define({
+      description: "Runs once, after every plugin's setup has returned. …",
+      value: Schema.Void,
+    }),
+  },
 });
 ```
+
+Each hook's description states the rules in [Per hook](#per-hook), so a plugin author reads them
+where the hook is defined.
 
 - `pico/kernel` has no `Plugin.define`. It is always on and cannot be turned off. Its id is
   reserved: `Plugin.define` rejects an API with the id `pico/kernel`, at compile time and at
   runtime ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.define`). The host and the
   kernel treat any plugin that claims `pico/kernel` like a duplicate plugin id (sketch; PR 2).
-- Calling by name needs `requires: [KernelApi]`. `Kernel.call`, `Kernel.subscribe` and
+- Calling by name needs `requires: [KernelApi]`
+  ([dispatch.ts](../packages/kernel-api/example/dispatch.ts) is a plugin that calls by name). `Kernel.call`, `Kernel.subscribe` and
   `Kernel.catalog` carry `Uses<"pico/kernel">`, and so do the methods of a `Kernel` instance,
   however a plugin got it: `yield* Kernel` or `Effect.serviceOption(Kernel)`. The `Kernel`
   service itself is offered only to plugins that require `KernelApi`, so `yield* Kernel` without
@@ -184,6 +224,11 @@ export const report = Plugin.define(ReportApi, {
 });
 ```
 
+- [todo-stats.ts](../packages/kernel-api/example/todo-stats.ts) calls `acme/todo/list` with
+  `requires: [TodoApi]`. The type tests in
+  [requires.type-test.ts](../packages/kernel-api/test/types/requires.type-test.ts) and
+  [kernel.type-test.ts](../packages/kernel-api/test/types/kernel.type-test.ts) pin each rule
+  below.
 - The `Uses` of a hook handler flow into the setup's requirements through `Hooks.on`, where the
   same check covers them. That holds for the kernel's hooks too, and for work a
   `pico/kernel/started` handler forks. A hook handler that uses `Kernel` adds
@@ -275,7 +320,8 @@ steps (sketch; PR 3):
 
 `Actions.subscribe` and `Kernel.subscribe` run steps 1 to 4 for a stream query, then stream the
 handler's items, each encoded with the output schema. `Kernel.catalog` lists every action of every
-plugin that is on, with its JSON Schema input and its `render`.
+plugin that is on, as plain data: its name, plugin, kind, description, JSON Schema input, and
+whether it streams ([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogEntry`).
 
 ### The call chain
 
@@ -334,7 +380,7 @@ use the caller's services through its requirements. A call by name carries
 the call, with `Effect.context`, and provides it to that call. The capture carries
 `Uses<"pico/kernel">` itself, so it compiles only in a plugin that requires `KernelApi`. Because
 `settled` runs on the caller's chain, that call is a sibling of the settled call
-([examples.ts](../packages/kernel-api/test/examples.ts), `model`):
+([accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts), `callsByName`):
 
 ```ts
 run: ({ name, input }, call) =>
@@ -344,9 +390,9 @@ run: ({ name, input }, call) =>
     return yield* kernel.call(name, input, {
       under: call,
       settled: (outcome) =>
-        kernel
-          .call("acme/audit/record", { tag: outcome._tag })
-          .pipe(Effect.asVoid, Effect.provideContext(usesKernel)),
+        outcome._tag === "Failure" && outcome.code === "timeout"
+          ? kernel.call(name, input).pipe(Effect.asVoid, Effect.provideContext(usesKernel))
+          : Effect.void,
     });
   });
 ```
@@ -370,8 +416,12 @@ Otherwise an interruption that lands after the effect and before the return make
 
 ## Per hook
 
-- **Plugin-defined hooks**: a plugin declares a hook in `Plugin.api(id, { hooks })` and runs it with
-  `Hooks.run(hook, value)`. Other plugins listen with `Hooks.on(hook, handler, options?)`. The
+- **Plugin-defined hooks**: a plugin declares a hook in `Plugin.api(id, { hooks })` with
+  `Hook.define({ description, value })` and runs it with `Hooks.run(hook, value)`. Other plugins
+  listen with `Hooks.on(hook, handler, options?)`. In the example, `acme/todo` runs
+  `acme/todo/before-add` before it stores a todo, and `acme/todo-tidy` rewrites the text in a
+  handler ([todo.ts](../packages/kernel-api/example/todo.ts),
+  [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts)). The
   value passes from handler to handler, each returning the next value; nothing wraps anything.
 - **`pico/kernel/started`**: the kernel runs it once, with no value, after every setup returned
   (see [Boot](#boot)).

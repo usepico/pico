@@ -240,8 +240,7 @@ const byName = Effect.asVoid(Kernel.call("pico/job/wait", { seconds: 1 }));
 const followByName = Stream.runDrain(Kernel.subscribe("pico/job/lines", {}));
 const readCatalog = Effect.asVoid(Kernel.catalog);
 const viaInstance = Effect.gen(function* () {
-  const kernel = yield* Kernel;
-  yield* kernel.call("pico/job/wait", { seconds: 1 });
+  yield* Kernel;
 });
 const viaServiceOption = Effect.gen(function* () {
   const kernel = yield* Effect.serviceOption(Kernel);

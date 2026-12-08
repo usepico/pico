@@ -13,6 +13,7 @@ import {
   type Entry,
   Hook,
   Hooks,
+  type InputConflict,
   InputId,
   Lifecycle,
   Message,
@@ -218,9 +219,14 @@ export const reportToParent: Effect.Effect<Option.Option<Seq>, never, Sessions> 
   { id: InputId.make("01KDVDNAZX8DQ7N17QADFVZ2F7"), text: "The child session finished." },
 ).pipe(
   Effect.asSome,
-  Effect.catchTag("SessionNotFound", ({ session }) =>
-    Effect.logWarning(`dropped the report: ${session} is gone`).pipe(Effect.as(Option.none())),
-  ),
+  Effect.catchTags({
+    SessionNotFound: ({ session }) =>
+      Effect.logWarning(`dropped the report: ${session} is gone`).pipe(Effect.as(Option.none())),
+    InputConflict: ({ session, input }) =>
+      Effect.logError(`${session} already has another input ${input}`).pipe(
+        Effect.as(Option.none()),
+      ),
+  }),
 );
 
 export const stopChild: Effect.Effect<void, never, Sessions> = Sessions.interrupt(child, {
@@ -237,7 +243,7 @@ export const createErrors: Types.Equals<
 > = true;
 export const sendErrors: Types.Equals<
   Effect.Error<ReturnType<typeof Sessions.send>>,
-  SessionNotFound
+  SessionNotFound | InputConflict
 > = true;
 export const interruptErrors: Types.Equals<
   Effect.Error<ReturnType<typeof Sessions.interrupt>>,
@@ -249,6 +255,8 @@ export const deleteErrors: Types.Equals<
 > = true;
 export const notDescendantSession: Types.Equals<NotDescendant["session"], SessionId> = true;
 export const notDescendantCaller: Types.Equals<NotDescendant["caller"], SessionId> = true;
+export const inputConflictSession: Types.Equals<InputConflict["session"], SessionId> = true;
+export const inputConflictInput: Types.Equals<InputConflict["input"], InputId> = true;
 export const sessionExistsSession: Types.Equals<SessionExists["session"], SessionId> = true;
 export const parentNotFoundSession: Types.Equals<ParentNotFound["session"], SessionId> = true;
 export const parentNotFoundParent: Types.Equals<ParentNotFound["parent"], SessionId> = true;

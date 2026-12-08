@@ -5,6 +5,7 @@ import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
 import {
   type Entry,
+  InputConflict,
   ParentNotFound,
   Seq,
   SessionExists,
@@ -177,14 +178,18 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
     );
 
     test(
-      "an input whose id the session already has returns the first seq and adds nothing",
+      "an input whose id the session already has returns the first seq and adds nothing when its text is the same, and fails with InputConflict otherwise",
       Effect.gen(function* () {
         const s1 = sessionId("S1");
         yield* Sessions.create({ id: s1, cwd: "/work/S1" });
         const first = yield* Sessions.send(s1, input("N1", "Why is it offline?"));
-        const again = yield* Sessions.send(s1, input("N1", "Different text"));
+        const again = yield* Sessions.send(s1, input("N1", "Why is it offline?"));
+        const conflict = yield* Effect.flip(Sessions.send(s1, input("N1", "Different text")));
         const other = yield* Sessions.send(s1, input("N2", "Why is it offline?"));
         expect(again).toBe(first);
+        expect(conflict).toStrictEqual(
+          new InputConflict({ session: s1, input: input("N1", "Different text").id }),
+        );
         expect(other).toBeGreaterThan(first);
         expect(inputsOf(yield* Transcript.read(s1))).toStrictEqual([
           inputEntry(first, s1, 0, "N1", "Why is it offline?"),
@@ -201,7 +206,7 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
         const [first, second] = yield* Effect.all(
           [
             Sessions.send(s1, input("N1", "Is the printer back?")),
-            Sessions.send(s1, input("N1", "Is the printer back yet?")),
+            Sessions.send(s1, input("N1", "Is the printer back?")),
           ],
           { concurrency: "unbounded" },
         ).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));

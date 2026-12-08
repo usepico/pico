@@ -24,6 +24,7 @@
 . Hook const
 . HookDef interface
 . Hooks class
+. InputConflict class
 . InputId const+type
 . Invalid class
 . Json from effect/Schema

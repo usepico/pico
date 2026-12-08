@@ -11,6 +11,7 @@ import {
   Delegate,
   Hook,
   Hooks,
+  InputConflict,
   InputId,
   NotDescendant,
   ParentNotFound,
@@ -155,6 +156,16 @@ const notUlidFields: ReadonlyArray<
     { _tag: "ParentNotFound", session: child, parent: "S1" },
   ],
   [
+    "InputConflict.session",
+    Schema.decodeUnknownResult(InputConflict),
+    { _tag: "InputConflict", session: "S1", input: "01KDVDNAZT5A3CSKN9TJ5H6DKD" },
+  ],
+  [
+    "InputConflict.input",
+    Schema.decodeUnknownResult(InputConflict),
+    { _tag: "InputConflict", session: s1, input: "N1" },
+  ],
+  [
     "NotDescendant.session",
     Schema.decodeUnknownResult(NotDescendant),
     { _tag: "NotDescendant", session: "S1", caller: s1 },
@@ -189,6 +200,10 @@ describe("Sessions errors", () => {
     expect(
       Schema.decodeSync(NotDescendant)({ _tag: "NotDescendant", session: s1, caller: child }),
     ).toStrictEqual(new NotDescendant({ session: s1, caller: child }));
+    const input = InputId.make("01KDVDNAZT5A3CSKN9TJ5H6DKD");
+    expect(
+      Schema.decodeSync(InputConflict)({ _tag: "InputConflict", session: s1, input }),
+    ).toStrictEqual(new InputConflict({ session: s1, input }));
   });
 
   it.each(notUlidFields)("reject %s that is not a ULID", (_field, decode, encoded) => {

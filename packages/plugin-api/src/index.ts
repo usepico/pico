@@ -33,6 +33,7 @@ export { Plugin } from "./plugin.ts";
 export { type Provider, type ProviderResult, Providers } from "./providers.ts";
 export { type CallFacts, Pointer, Rule } from "./rule.ts";
 export {
+  InputConflict,
   NotDescendant,
   ParentNotFound,
   SessionExists,

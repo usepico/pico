@@ -1,7 +1,7 @@
 import * as EffectContext from "effect/Context";
 import type * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { type InputId, type Seq, SessionId } from "./ids.ts";
+import { InputId, type Seq, SessionId } from "./ids.ts";
 
 export class SessionExists extends Schema.TaggedError<
   SessionExists,
@@ -25,6 +25,14 @@ export class SessionNotFound extends Schema.TaggedError<
   session: SessionId,
 }) {}
 
+export class InputConflict extends Schema.TaggedError<
+  InputConflict,
+  { readonly brand: unique symbol }
+>()("InputConflict", {
+  session: SessionId,
+  input: InputId,
+}) {}
+
 export class NotDescendant extends Schema.TaggedError<
   NotDescendant,
   { readonly brand: unique symbol }
@@ -42,7 +50,7 @@ interface SessionsShape {
   readonly send: (
     session: SessionId,
     input: { readonly id: InputId; readonly text: string },
-  ) => Effect.Effect<Seq, SessionNotFound>;
+  ) => Effect.Effect<Seq, SessionNotFound | InputConflict>;
   readonly interrupt: (
     session: SessionId,
     options?: { readonly children?: boolean },

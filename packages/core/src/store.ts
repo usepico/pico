@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import {
   type Context as SessionContext,
+  InputConflict,
   ParentNotFound,
   Seq,
   SessionExists,
@@ -105,13 +106,23 @@ const make = Effect.gen(function* () {
       encodeInput(input).pipe(
         Effect.flatMap((data) =>
           Effect.gen(function* () {
-            const [first] = yield* sql<{ readonly seq: Seq }>`
-                SELECT seq FROM entries
+            const [first] = yield* sql<{
+              readonly seq: Seq;
+              readonly text: string;
+              readonly sender: string;
+            }>`
+                SELECT seq, json_extract(data, '$.text') AS text,
+                  json_extract(data, '$.from') AS sender
+                FROM entries
                 WHERE session_id = ${session} AND kind = 'input'
                   AND json_extract(data, '$.id') = ${input.id}
                 ORDER BY seq LIMIT 1
               `;
-            if (first !== undefined) return { seq: first.seq, duplicate: true };
+            if (first !== undefined) {
+              if (first.text !== input.text || first.sender !== input.from)
+                return yield* new InputConflict({ session, input: input.id });
+              return { seq: first.seq, duplicate: true };
+            }
             const at = yield* Clock.currentTimeMillis;
             const [row] = yield* sql<{ readonly seq: Seq }>`
                 INSERT INTO entries (session_id, kind, data, created_at)

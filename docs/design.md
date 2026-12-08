@@ -162,7 +162,7 @@ seq   kind           data
   - 查一个 run 的 entry 要按 seq 范围查，`entries_session_seq` 索引够用。
   - 查哪个 run 开着，只读这个 session 最后一条 run-start 或 run-end：`WHERE session_id = ? AND kind IN ('run-start', 'run-end') ORDER BY seq DESC LIMIT 1`。`entries_run_marks` 只收这两种 entry，所以这次查询不随 run 变长而变慢。查询要写出同样的 `kind IN (…)` 条件，SQLite 才会用这个索引。run 每写一条 entry 都要查一次（第 9 节）。
 - **input**：
-  - `id` 是发送方生成的 ULID。`Sessions.send` 在一个 `pico.db` 写事务里先查这个 id 写过没有：写过就返回那一条的 seq，不追加第二次，哪怕 text 不同。
+  - `id` 是发送方生成的 ULID。`Sessions.send` 在一个 `pico.db` 写事务里先查这个 id 在这个 session 里写过没有。写过、而且 text 和 `from` 都一样，就返回那一条的 seq，不追加第二次；text 或 `from` 不一样，就以 `InputConflict` 失败，什么也不写。同一个 id 配上不同的内容只可能是调用方的 bug，悄悄丢掉第二条会把 bug 藏起来；Stripe 和 AWS 对参数不同的重复幂等键也是报错。
   - `from` 由 core 填写，是调用 `Sessions.send` 的 plugin id。你打的字经过 chat plugin，所以是 `pico/chat`。
   - 附件、斜杠命令的含义、“这是哪个 job 的报告”这类细节，存在发送它的 plugin 的库里，用 `id` 关联。
 - **model-result** 是 provider 返回的原始结果。它先写进 `pico.db`，plugin 才看得到它，所以 plugin 改不了磁盘上的内容。
@@ -873,7 +873,7 @@ core 私有的 `CachedSession`、`sessionCache`（[packages/core/src/session-cac
 - `stalls`：从上一次进展（一条 `Reply` 或一条 action-result）和这个 run 的 run-start 中较晚的那一条算起，`resume` 和 `Error` 的条数（第 9 节“停滞上限”）。apply run-start 时清零，所以停滞过的 run 之后的新 run 从 0 开始。
 - `reply`：最后一条 `Reply` 的 seq 和它每个调用的 action 名字。apply 结果时用它找 action 的 `render`，把结果放在这条回复后面。
 
-plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`、`NotDescendant`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`create` 对同一个 id 可以重复调用：parent 相同（都没有，或者是同一个）、cwd 也相同时成功，什么也不写；parent 或 cwd 不同时以 `SessionExists` 失败。daemon 重启后重放的 plugin（比如用调用算出子 session 的 id 的 plugin，或者重放一步的 automation）用同样的参数再调一次 `create`，不用捕获 `SessionExists`；捕获它会把真正的 id 冲突也吞掉。`send` 返回这条 input 的 seq，`from` 由 core 填（第 6 节）；`interrupt` 默认只中断这个 session 的 run，带 `children: true` 时连同它所有后代的 run 一起中断；`delete` 删掉这个 session、它的子 session 和它们的 entry；在一个 run 里调用这两个，只能指向这个 run 所在的 session 或它的后代，否则以 `NotDescendant` 失败（这三条见第 13 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
+plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`、`InputConflict`、`NotDescendant`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`create` 对同一个 id 可以重复调用：parent 相同（都没有，或者是同一个）、cwd 也相同时成功，什么也不写；parent 或 cwd 不同时以 `SessionExists` 失败。daemon 重启后重放的 plugin（比如用调用算出子 session 的 id 的 plugin，或者重放一步的 automation）用同样的参数再调一次 `create`，不用捕获 `SessionExists`；捕获它会把真正的 id 冲突也吞掉。`send` 返回这条 input 的 seq，`from` 由 core 填，同一个 id 配上不同的 text 或 `from` 以 `InputConflict` 失败（第 6 节）；`interrupt` 默认只中断这个 session 的 run，带 `children: true` 时连同它所有后代的 run 一起中断；`delete` 删掉这个 session、它的子 session 和它们的 entry；在一个 run 里调用这两个，只能指向这个 run 所在的 session 或它的后代，否则以 `NotDescendant` 失败（这三条见第 13 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
 
 规则：
 

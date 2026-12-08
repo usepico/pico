@@ -54,8 +54,10 @@ export default [
     id: "send stamps at without the Clock",
     file: "packages/core/src/store.ts",
     find: `duplicate: true };
+            }
             const at = yield* Clock.currentTimeMillis;`,
     replace: `duplicate: true };
+            }
             const at = 0;`,
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
@@ -268,10 +270,30 @@ export default [
     },
   },
   {
+    id: "a resent input id with other text returns the first seq",
+    file: "packages/core/src/store.ts",
+    find: "if (first.text !== input.text || first.sender !== input.from)",
+    replace: "if (first.sender !== input.from)",
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "an input whose id the session already has",
+    },
+  },
+  {
+    id: "a resent input id from another plugin returns the first seq",
+    file: "packages/core/src/store.ts",
+    find: "if (first.text !== input.text || first.sender !== input.from)",
+    replace: "if (first.text !== input.text)",
+    catcher: {
+      test: "packages/core/src/sessions-send.test.ts",
+      title: "of an input id the session already has from another plugin",
+    },
+  },
+  {
     id: "skip the idempotency lookup",
     file: "packages/core/src/store.ts",
-    find: "if (first !== undefined) return { seq: first.seq, duplicate: true };",
-    replace: "",
+    find: "            if (first !== undefined) {\n",
+    replace: "            if (false) {\n",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "returns the first seq and adds nothing",

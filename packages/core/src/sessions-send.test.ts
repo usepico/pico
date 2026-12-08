@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import { Database } from "bun:sqlite";
+import type * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -8,7 +9,16 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as References from "effect/References";
 import * as Scheduler from "effect/Scheduler";
-import { type Entry, Hooks, Plugin, Sessions, Transcript } from "@pico/plugin-api";
+import {
+  type Entry,
+  type HandlerServices,
+  Hooks,
+  InputConflict,
+  Lifecycle,
+  Plugin,
+  Sessions,
+  Transcript,
+} from "@pico/plugin-api";
 import { conversation, firstRun, s1 } from "../test/conversation.ts";
 import { input, tempFile } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
@@ -244,7 +254,7 @@ describe("Sessions.send", () => {
       const { layer } = yield* conversation([reply(text("Yes.")), reply(text("Again."))]);
       const { first, again, entries } = yield* Effect.gen(function* () {
         const entries = yield* firstRun;
-        const again = yield* Sessions.send(s1, input("N1", "Is the printer back yet?"));
+        const again = yield* Sessions.send(s1, input("N1", "Is the printer back?"));
         yield* Effect.repeat(Effect.yieldNow, { times: 20 });
         return { first: entries[0]?.seq, again, entries: yield* Transcript.read(s1) };
       }).pipe(Effect.provide(layer));
@@ -256,6 +266,39 @@ describe("Sessions.send", () => {
         "run-end Done",
       ]);
     }),
+  );
+
+  it.effect(
+    "of an input id the session already has from another plugin fails with InputConflict and writes nothing",
+    () =>
+      Effect.gen(function* () {
+        const other = yield* Deferred.make<Context.Context<HandlerServices>>();
+        const sender = Plugin.define(Plugin.api("test/sender", {}), {
+          setup: () =>
+            Lifecycle.afterStartup(
+              Effect.flatMap(Effect.context<HandlerServices>(), (services) =>
+                Deferred.succeed(other, services),
+              ),
+            ),
+        });
+        const { conflict, senders } = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("N1", "Is the printer back?"));
+          const conflict = yield* Effect.flip(
+            Sessions.send(s1, input("N1", "Is the printer back?")).pipe(
+              Effect.provideContext(yield* Deferred.await(other)),
+            ),
+          );
+          const senders = (yield* Transcript.read(s1)).flatMap((entry) =>
+            entry.kind === "input" ? [entry.data.from] : [],
+          );
+          return { conflict, senders };
+        }).pipe(Effect.provide(probe({ plugins: [...held, sender] })));
+        expect(conflict).toStrictEqual(
+          new InputConflict({ session: s1, input: input("N1", "").id }),
+        );
+        expect(senders).toStrictEqual(["test/probe"]);
+      }),
   );
 
   it.effect(

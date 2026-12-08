@@ -33,8 +33,8 @@ export default [
   {
     id: "Sessions.send no longer fails with SessionNotFound",
     file: "packages/plugin-api/src/sessions.ts",
-    find: ") => Effect.Effect<Seq, SessionNotFound>;",
-    replace: ") => Effect.Effect<Seq>;",
+    find: ") => Effect.Effect<Seq, SessionNotFound | InputConflict>;",
+    replace: ") => Effect.Effect<Seq, InputConflict>;",
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: "export const sendErrors: Types.Equals<",
@@ -43,8 +43,9 @@ export default [
   {
     id: "Sessions.send may also fail with ActionFailed",
     file: "packages/plugin-api/src/sessions.ts",
-    find: ") => Effect.Effect<Seq, SessionNotFound>;",
-    replace: ') => Effect.Effect<Seq, SessionNotFound | import("./call.ts").ActionFailed>;',
+    find: ") => Effect.Effect<Seq, SessionNotFound | InputConflict>;",
+    replace:
+      ') => Effect.Effect<Seq, SessionNotFound | InputConflict | import("./call.ts").ActionFailed>;',
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: "export const sendErrors: Types.Equals<",
@@ -77,7 +78,7 @@ export default [
     replace: '>()("SessionMissing", {',
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
-      line: 'Effect.catchTag("SessionNotFound", ({ session }) =>',
+      line: "SessionNotFound: ({ session }) =>",
     },
   },
   {
@@ -201,12 +202,6 @@ export default [
   session: SessionId,`,
     replace: `>()("SessionExists", {
   session: Schema.Union([SessionId, InputId]),`,
-    also: [
-      {
-        find: 'import { type InputId, type Seq, SessionId } from "./ids.ts";',
-        replace: 'import { InputId, type Seq, SessionId } from "./ids.ts";',
-      },
-    ],
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: 'export const sessionExistsSession: Types.Equals<SessionExists["session"], SessionId> = true;',
@@ -219,12 +214,6 @@ export default [
   session: SessionId,`,
     replace: `>()("ParentNotFound", {
   session: Schema.Union([SessionId, InputId]),`,
-    also: [
-      {
-        find: 'import { type InputId, type Seq, SessionId } from "./ids.ts";',
-        replace: 'import { InputId, type Seq, SessionId } from "./ids.ts";',
-      },
-    ],
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: 'export const parentNotFoundSession: Types.Equals<ParentNotFound["session"], SessionId> = true;',
@@ -239,12 +228,6 @@ export default [
     replace: `>()("ParentNotFound", {
   session: SessionId,
   parent: Schema.Union([SessionId, InputId]),`,
-    also: [
-      {
-        find: 'import { type InputId, type Seq, SessionId } from "./ids.ts";',
-        replace: 'import { InputId, type Seq, SessionId } from "./ids.ts";',
-      },
-    ],
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: 'export const parentNotFoundParent: Types.Equals<ParentNotFound["parent"], SessionId> = true;',
@@ -257,12 +240,6 @@ export default [
   session: SessionId,`,
     replace: `>()("SessionNotFound", {
   session: Schema.Union([SessionId, InputId]),`,
-    also: [
-      {
-        find: 'import { type InputId, type Seq, SessionId } from "./ids.ts";',
-        replace: 'import { InputId, type Seq, SessionId } from "./ids.ts";',
-      },
-    ],
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: 'export const sessionNotFoundSession: Types.Equals<SessionNotFound["session"], SessionId> = true;',
@@ -293,9 +270,9 @@ export default [
   {
     id: "Sessions.send may also fail with a look-alike SessionNotFound",
     file: "packages/plugin-api/src/sessions.ts",
-    find: ") => Effect.Effect<Seq, SessionNotFound>;",
+    find: ") => Effect.Effect<Seq, SessionNotFound | InputConflict>;",
     replace:
-      ') => Effect.Effect<Seq, SessionNotFound | { readonly _tag: "SessionNotFound"; readonly session: string }>;',
+      ') => Effect.Effect<Seq, SessionNotFound | InputConflict | { readonly _tag: "SessionNotFound"; readonly session: string }>;',
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: "export const sendErrors: Types.Equals<",
@@ -317,7 +294,7 @@ export default [
     file: "packages/plugin-api/src/sessions.ts",
     find: "Sessions.use((sessions) => sessions.send(...args));",
     replace:
-      'Sessions.use((sessions) => sessions.send(...args) as Effect.Effect<Seq, SessionNotFound | { readonly _tag: "SessionNotFound"; readonly session: string }>);',
+      'Sessions.use((sessions) => sessions.send(...args) as Effect.Effect<Seq, SessionNotFound | InputConflict | { readonly _tag: "SessionNotFound"; readonly session: string }>);',
     catcher: {
       typecheck: "packages/plugin-api/test/examples.ts",
       line: "export const sendErrors: Types.Equals<",
@@ -413,5 +390,62 @@ export default [
     find: "  NotDescendant,\n",
     replace: "",
     catcher: { typecheck: "packages/plugin-api/src/services.test.ts", line: "NotDescendant," },
+  },
+  {
+    id: "Sessions.send no longer fails with InputConflict",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: ") => Effect.Effect<Seq, SessionNotFound | InputConflict>;",
+    replace: ") => Effect.Effect<Seq, SessionNotFound>;",
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: "export const sendErrors: Types.Equals<",
+    },
+  },
+  {
+    id: "InputConflict has another tag",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: '>()("InputConflict", {',
+    replace: '>()("InputReused", {',
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: "InputConflict: ({ session, input }) =>",
+    },
+  },
+  {
+    id: "InputConflict.input is named id",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: "  session: SessionId,\n  input: InputId,",
+    replace: "  session: SessionId,\n  id: InputId,",
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: 'export const inputConflictInput: Types.Equals<InputConflict["input"], InputId> = true;',
+    },
+  },
+  {
+    id: "InputConflict.session decodes any string",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: '>()("InputConflict", {\n  session: SessionId,',
+    replace: '>()("InputConflict", {\n  session: Schema.String,',
+    catcher: {
+      test: "packages/plugin-api/src/services.test.ts",
+      title: "reject InputConflict.session that is not a ULID",
+    },
+  },
+  {
+    id: "InputConflict.input decodes any string",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: "  input: InputId,",
+    replace: "  input: Schema.String,",
+    catcher: {
+      test: "packages/plugin-api/src/services.test.ts",
+      title: "reject InputConflict.input that is not a ULID",
+    },
+  },
+  {
+    id: "the entry does not export InputConflict",
+    file: "packages/plugin-api/src/index.ts",
+    find: "  InputConflict,\n",
+    replace: "",
+    catcher: { typecheck: "packages/plugin-api/src/services.test.ts", line: "InputConflict," },
   },
 ];

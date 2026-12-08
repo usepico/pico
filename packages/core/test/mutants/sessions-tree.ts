@@ -4,6 +4,8 @@ const stopsBoth =
   "stops only the session it names, and with children also closes every descendant's run";
 const atomic = "with children closes no run of the subtree when the write for one descendant fails";
 const atOnce = "with children commits every closure of the subtree at once";
+const unseen =
+  "with children lets a reader on another connection see every run of the subtree open until the interrupt commits";
 const reaches = "from a run reach only its session's descendants and a missing session";
 
 export default [
@@ -55,6 +57,43 @@ export default [
       },
     ],
     catcher: { test: children, title: atOnce },
+  },
+  {
+    id: "an interrupt with children commits the session's closure mid-transaction and keeps the connection",
+    file: "packages/core/src/runs.ts",
+    find: '                yield* close(run, { _tag: "Interrupted" });',
+    replace:
+      '                yield* close(run, { _tag: "Interrupted" });\n                if (closed.length === 0) yield* store.recommit;',
+    also: [
+      {
+        file: "packages/core/src/store.ts",
+        find: "    transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => sql.withTransaction(effect),",
+        replace:
+          "    transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => sql.withTransaction(effect),\n    recommit: Effect.andThen(sql`COMMIT`, sql`BEGIN`),",
+      },
+    ],
+    catcher: { test: children, title: atomic },
+  },
+  {
+    id: "an interrupt with children closes leaves first and commits the first closure mid-transaction",
+    file: "packages/core/src/runs.ts",
+    find: "const sessions = options.children ? yield* store.subtree(session) : [session];",
+    replace:
+      "const sessions = options.children ? (yield* store.subtree(session)).toReversed() : [session];",
+    also: [
+      {
+        find: '                yield* close(run, { _tag: "Interrupted" });',
+        replace:
+          '                yield* close(run, { _tag: "Interrupted" });\n                if (closed.length === 0) yield* store.recommit;',
+      },
+      {
+        file: "packages/core/src/store.ts",
+        find: "    transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => sql.withTransaction(effect),",
+        replace:
+          "    transaction: <A, E, R>(effect: Effect.Effect<A, E, R>) => sql.withTransaction(effect),\n    recommit: Effect.andThen(sql`COMMIT`, sql`BEGIN`),",
+      },
+    ],
+    catcher: { test: children, title: unseen },
   },
   {
     id: "an interrupt with children stops only the first run it closed",

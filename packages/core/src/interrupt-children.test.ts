@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Statement from "effect/sql/Statement";
 import { type Entry, Sessions, type SessionId, Transcript } from "@pico/plugin-api";
 import { control } from "../test/control.ts";
 import { input, sessionId, tempFile } from "../test/fixtures.ts";
@@ -193,6 +194,50 @@ describe("Sessions.interrupt", () => {
         expect(seen).toStrictEqual({
           before: ["open", "open", "open", "open"],
           during: ["closed", "closed", "closed", "closed"],
+        });
+      }),
+  );
+
+  it.effect(
+    "with children lets a reader on another connection see every run of the subtree open until the interrupt commits, when it reads before each run-end the interrupt writes",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* tempFile;
+        const provider = scriptedBySession(tree.map((session) => [session, [Effect.never]]));
+        const seen = yield* Effect.gen(function* () {
+          yield* makeTree;
+          for (const session of tree)
+            yield* Sessions.send(session, input("N1", "Print the report."));
+          for (const session of tree) yield* transcriptOnce(session, started);
+          const raw = new Database(database, { readonly: true });
+          const runs = () =>
+            tree.map((session) =>
+              raw
+                .query<{ kind: string }, [string]>(
+                  "SELECT kind FROM entries WHERE session_id = ? AND kind IN ('run-start', 'run-end') ORDER BY seq DESC LIMIT 1",
+                )
+                .get(session)?.kind === "run-end"
+                ? "closed"
+                : "open",
+            );
+          const beforeEachRunEnd: Array<ReadonlyArray<string>> = [];
+          const readBeforeRunEnds: Statement.Transformer = (statement) =>
+            Effect.sync(() => {
+              const [query, params] = statement.compile();
+              if (query.includes("INSERT INTO entries") && params.includes("run-end"))
+                beforeEachRunEnd.push(runs());
+              return statement;
+            });
+          yield* Sessions.interrupt(parent, { children: true }).pipe(
+            Effect.provideService(Statement.CurrentTransformer, readBeforeRunEnds),
+          );
+          const after = runs();
+          raw.close();
+          return { beforeEachRunEnd, after };
+        }).pipe(Effect.provide(probe({ database, plugins: [provider, models()] })));
+        expect(seen).toStrictEqual({
+          beforeEachRunEnd: tree.map(() => ["open", "open", "open", "open"]),
+          after: ["closed", "closed", "closed", "closed"],
         });
       }),
   );

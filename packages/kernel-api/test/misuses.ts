@@ -475,6 +475,18 @@ export const UnionActions = Plugin.api("pico/union-actions", {
   // @ts-expect-error (key, union) an action map that may hold either action binds neither
   actions: sendOrWait,
 });
+declare const sendOrBoth:
+  | { readonly send: typeof sendAction }
+  | { readonly send: typeof sendAction; readonly wait: typeof waitAction };
+export const OverlappingActions = Plugin.api("pico/overlapping-actions", {
+  // @ts-expect-error (key, overlapping union) a map that may or may not hold `wait` binds only `send`
+  actions: sendOrBoth,
+});
+declare const anyActions: Record<string, typeof sendAction>;
+export const IndexedActions = Plugin.api("pico/indexed-actions", {
+  // @ts-expect-error (key, index) a map with any string key names no action to handle
+  actions: anyActions,
+});
 const lineHook = Hook.define(Schema.String);
 declare const addedOrEnded:
   | { readonly added: typeof lineHook }

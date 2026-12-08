@@ -223,7 +223,29 @@ export default [
       line: [
         "  // @ts-expect-error (key, union) an action map that may hold either action binds neither",
         "  // @ts-expect-error (hook-key, union) a hook map that may hold either hook binds neither",
+        "  // @ts-expect-error (key, overlapping union) a map that may or may not hold `wait` binds only `send`",
       ],
+    },
+  },
+  {
+    id: "kernel-api: (key, overlapping union) a union whose members share keys counts as one map [IsUnion answers boolean]",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: "type IsUnion<T, U = T> = true extends (T extends unknown ? ([U] extends [T] ? false : true) : never)\n  ? true\n  : false;",
+    replace:
+      "type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never;",
+    catcher: {
+      typecheck: misuses,
+      line: "  // @ts-expect-error (key, overlapping union) a map that may or may not hold `wait` binds only `send`",
+    },
+  },
+  {
+    id: "kernel-api: (key, index) a map with a string index passes [Handlers asks for no handler]",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: '      ? Invalid<"a map whose keys are known at compile time">',
+    replace: "      ? unknown",
+    catcher: {
+      typecheck: misuses,
+      line: "  // @ts-expect-error (key, index) a map with any string key names no action to handle",
     },
   },
   {

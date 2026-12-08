@@ -25,11 +25,15 @@ type BindAction<U, Id extends string, K extends string> =
 
 type KeyCheck<R> = [IsUnion<R>] extends [true]
   ? Invalid<"one map, not a choice between maps">
-  : {
-      readonly [K in keyof R]: K extends string
-        ? Checked<K, IsKebab<K>, "a key in lowercase kebab">
-        : never;
-    };
+  : [keyof R] extends [never]
+    ? unknown
+    : {} extends Record<keyof R, 1>
+      ? Invalid<"a map whose keys are known at compile time">
+      : {
+          readonly [K in keyof R]: K extends string
+            ? Checked<K, IsKebab<K>, "a key in lowercase kebab">
+            : never;
+        };
 
 type KnownId<Id extends string> = {} extends Record<Id, 1> ? string : Id;
 
@@ -115,7 +119,9 @@ type ExtraCheck<Api extends AnyPluginApi, Result> = [
 
 type SettingsCodec = Schema.Codec<unknown, unknown>;
 type Requires = ReadonlyArray<AnyPluginApi>;
-type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never;
+type IsUnion<T, U = T> = true extends (T extends unknown ? ([U] extends [T] ? false : true) : never)
+  ? true
+  : false;
 type IsKnownId<Id> = PluginId extends Id ? false : [IsUnion<Id>] extends [false] ? true : false;
 
 type ApiCheck<Api extends AnyPluginApi> =

@@ -87,10 +87,12 @@ describe("Plugin.api", () => {
       expect(() => Plugin.api(each, {})).toThrow(/<scope>\/<name> in lowercase kebab/);
     expect(() =>
       Plugin.api("pico/automation", {
+        // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
         actions: { [key]: Action.query({ description: "x", output: Empty }) },
       }),
     ).toThrow(/lowercase kebab/);
     expect(() =>
+      // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
       Plugin.api("pico/automation", { hooks: { [key]: Hook.define(Schema.String) } }),
     ).toThrow(/lowercase kebab/);
     expect(() =>
@@ -104,6 +106,7 @@ describe("Plugin.api", () => {
     for (const key of ["bad.key", "bad_key"] as ReadonlyArray<string>) {
       expect(() =>
         Plugin.api("pico/workspace", {
+          // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
           actions: {
             [key]: Action.query({ name: "read", description: "x", output: Empty }),
           },

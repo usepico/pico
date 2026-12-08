@@ -57,6 +57,22 @@ describe("layer table", () => {
     ]);
   });
 
+  it("fails kernel-api importing any other pico package, the old plugin-api among them", () => {
+    const file = "packages/kernel-api/src/index.ts";
+    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+    roots.push(root);
+    mkdirSync(join(root, "packages/kernel-api/src"), { recursive: true });
+    writeFileSync(
+      join(root, file),
+      'import * as Effect from "effect/Effect";\nimport "./action.ts";\nimport "@pico/plugin-api";\nimport "@pico/core";\nimport "../../plugin-api/src/index.ts";\n',
+    );
+    expect(checkDeps(root, [file]).map(({ message }) => message)).toEqual([
+      'packages/kernel-api/src/index.ts:3 imports @pico/plugin-api: it is layer plugin-api, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+      'packages/kernel-api/src/index.ts:4 imports @pico/core: it is layer core, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+      'packages/kernel-api/src/index.ts:5 imports ../../plugin-api/src/index.ts: it is layer plugin-api, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+    ]);
+  });
+
   it("passes every import direction AGENTS.md allows", () => {
     expect(
       check({

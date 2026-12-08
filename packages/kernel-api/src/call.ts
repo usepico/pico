@@ -1,19 +1,15 @@
 import type * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import type { ActionName, CallId, PluginId, Seq, SessionId } from "./ids.ts";
+import type { ActionName, CallId, PluginId } from "./ids.ts";
 
-export type Caller =
-  | { readonly _tag: "Model"; readonly reply: Seq; readonly seen: Seq }
-  | { readonly _tag: "Plugin"; readonly id: PluginId }
-  | { readonly _tag: "Client" };
-
-export interface Call<HasSession extends boolean = boolean> {
+export interface Frame {
   readonly id: CallId;
   readonly action: ActionName;
-  readonly session: HasSession extends true ? SessionId : SessionId | undefined;
-  readonly by: Caller;
-  readonly root: Caller;
-  readonly parent?: CallId;
+  readonly by: PluginId;
+}
+
+export interface Call extends Frame {
+  readonly chain: ReadonlyArray<Frame>;
 }
 
 export class Failed extends Schema.TaggedError<Failed, { readonly brand: unique symbol }>()(
@@ -53,6 +49,7 @@ export class ActionFailed extends Schema.TaggedError<
 
 export interface CallOptions {
   readonly timeout?: Duration.Duration;
+  readonly under?: Call;
 }
 
 export const Outcome = Schema.Union([

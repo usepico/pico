@@ -5,7 +5,7 @@ interface PluginDataShape {
 }
 
 export class PluginData extends EffectContext.Service<PluginData, PluginDataShape>()(
-  "@pico/plugin-api/PluginData",
+  "@pico/kernel-api/PluginData",
 ) {
   static readonly dir = PluginData.useSync((data) => data.dir);
 }

@@ -1,8 +1,10 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { Action, Hook, Plugin } from "@pico/plugin-api";
+import { Action, Hook, Plugin } from "@pico/kernel-api";
 
 const Empty = Schema.Struct({});
 
@@ -21,7 +23,10 @@ describe("Plugin.api", () => {
     });
     expect(Job.actions.list.name).toBe("job_list");
     expect(Automation.actions["log-entries"].name).toBe("automation_log-entries");
-    expect(Compaction.hooks["summary-prompt"].name).toBe("compaction.summary-prompt");
+    expect(Compaction.hooks["summary-prompt"]).toMatchObject({
+      name: "compaction.summary-prompt",
+      plugin: "pico/compaction",
+    });
   });
 
   it("uses an action's own name in place of the derived one", () => {
@@ -37,54 +42,41 @@ describe("Plugin.api", () => {
     expect(Workspace.actions.read.name).toBe("read");
   });
 
-  it("defaults an action to deferred, sessionless, not replay-safe and not streaming", () => {
+  it("binds each action to its plugin and kind, not streaming and with no timeout unless the spec says so", () => {
     const Job = Plugin.api("pico/job", {
       actions: {
         list: Action.query({ description: "List jobs.", output: Empty }),
         cancel: Action.command({
           description: "Cancel a job.",
-          expose: "eager",
-          session: true,
-          replaySafe: true,
           timeout: Duration.minutes(1),
           output: Empty,
         }),
+        lines: Action.query({ description: "Follow job lines.", stream: true, output: Empty }),
       },
     });
     expect(Job.id).toBe("pico/job");
     expect(Job.actions.list).toMatchObject({
+      name: "job_list",
       plugin: "pico/job",
       kind: "query",
-      expose: "deferred",
-      session: false,
-      replaySafe: false,
-      delegates: false,
+      description: "List jobs.",
       stream: false,
       timeout: undefined,
     });
     expect(Job.actions.cancel).toMatchObject({
+      name: "job_cancel",
       plugin: "pico/job",
       kind: "command",
-      expose: "eager",
-      session: true,
-      replaySafe: true,
-      delegates: false,
+      description: "Cancel a job.",
       stream: false,
       timeout: Duration.minutes(1),
     });
-  });
-
-  it("binds a stream query as a query that streams, which is never offered to the model, whatever expose it got", () => {
-    const spec = { description: "Each new log line.", stream: true, output: Empty } as const;
-    const Log = Plugin.api("pico/log", {
-      actions: {
-        tail: Action.query(spec),
-        follow: Action.query({ ...spec, ...({ expose: "eager" } as {}) }),
-      },
+    expect(Job.actions.lines).toMatchObject({
+      plugin: "pico/job",
+      kind: "query",
+      stream: true,
+      timeout: undefined,
     });
-    const bound = { kind: "query", stream: true, expose: "never", timeout: undefined };
-    expect(Log.actions.tail).toMatchObject(bound);
-    expect(Log.actions.follow).toMatchObject(bound);
   });
 
   it("rejects an id, a key or a name that the compiler could not see", () => {
@@ -147,26 +139,26 @@ describe("Plugin.api", () => {
       }).actions.list.name,
     ).toBe("job_list");
   });
-
-  it("rejects a command that is replay-safe and delegates", () => {
-    const run = Action.command({
-      description: "Run code that calls actions by name.",
-      delegates: true,
-      // @ts-expect-error the compiler rejects it as well
-      replaySafe: true,
-      output: Empty,
-    });
-    expect(() => Plugin.api("pico/repl", { actions: { run } })).toThrow(
-      /repl_run: a command that delegates is not replaySafe/,
-    );
-    const safe = Action.command({
-      description: "Run code that calls actions by name.",
-      delegates: true,
-      output: Empty,
-    });
-    expect(Plugin.api("pico/repl", { actions: { run: safe } }).actions.run).toMatchObject({
-      replaySafe: false,
-      delegates: true,
+  it("binds an action that leaves input out to one that takes only {}, and names what it got instead", () => {
+    const { input } = Plugin.api("pico/job", {
+      actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
+    }).actions.list;
+    const decode = Schema.decodeUnknownResult(input);
+    expect(Result.getOrThrow(decode({}))).toEqual({});
+    const rejections = [
+      [{ status: "running", limit: 3 }, "it takes no fields, and it got status, limit"],
+      [[], "it takes {}, and it got []"],
+      ["all", 'it takes {}, and it got "all"'],
+      [null, "it takes {}, and it got null"],
+      [10n, "it takes {}, and it got 10n"],
+    ] as const;
+    for (const [value, message] of rejections) {
+      const issue = Result.getFailure(decode(value));
+      expect(Option.map(issue, (error) => error.message)).toEqual(Option.some(message));
+    }
+    expect(Schema.toJsonSchemaDocument(input).schema).toEqual({
+      type: "object",
+      additionalProperties: false,
     });
   });
 });
@@ -178,5 +170,13 @@ describe("Plugin.define", () => {
     expect(Plugin.define(Browser, { setup }).defaultEnabled).toBe(true);
     expect(Plugin.define(Browser, { defaultEnabled: false, setup }).defaultEnabled).toBe(false);
     expect(Plugin.define(Browser, { defaultEnabled: true, setup }).defaultEnabled).toBe(true);
+  });
+
+  it("keeps the plugins a definition requires, and requires none when it lists none", () => {
+    const Browser = Plugin.api("pico/browser", {});
+    const Tabs = Plugin.api("pico/tabs", {});
+    const setup = () => Effect.void;
+    expect(Plugin.define(Tabs, { setup }).requires).toEqual([]);
+    expect(Plugin.define(Tabs, { requires: [Browser], setup }).requires).toEqual([Browser]);
   });
 });

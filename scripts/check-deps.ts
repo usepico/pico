@@ -15,6 +15,7 @@ import {
 } from "./test-import-rules.ts";
 
 type LayerName =
+  | "kernel-api"
   | "plugin-api"
   | "core"
   | "host"
@@ -31,6 +32,7 @@ interface Layer {
 }
 
 const layers: Readonly<Record<LayerName, Layer>> = {
+  "kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: [] },
   "plugin-api": { dir: "packages/plugin-api", name: "@pico/plugin-api", imports: [] },
   core: { dir: "packages/core", name: "@pico/core", imports: ["plugin-api"] },
   host: { dir: "packages/host", name: "@pico/host", imports: ["core", "plugin-api"] },

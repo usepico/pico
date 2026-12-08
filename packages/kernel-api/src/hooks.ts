@@ -2,20 +2,10 @@ import * as EffectContext from "effect/Context";
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import type { Call, CallOptions } from "./call.ts";
-import type { Context } from "./context.ts";
-import type { Entry } from "./entry.ts";
+import type { Call } from "./call.ts";
 import type { HandlerServices } from "./handler-services.ts";
 import type { PluginId } from "./ids.ts";
-import type { Rule } from "./rule.ts";
-
-export interface ContextHook {
-  readonly init: (context: Context) => Effect.Effect<Context, unknown, HandlerServices>;
-  readonly entry: (
-    context: Context,
-    entry: Entry,
-  ) => Effect.Effect<Context, unknown, HandlerServices>;
-}
+import type { Uses } from "./uses.ts";
 
 export interface HandlerOptions {
   readonly before?: ReadonlyArray<PluginId> | "*";
@@ -32,10 +22,12 @@ export const Decision = {
   block: (message: string): Decision => ({ _tag: "Block", message }),
 };
 
-export type ActionCallHandler = (
+export type ActionCallHandler<R extends Uses<string> = never> = (
   call: Call,
   input: Schema.Json,
-) => Effect.Effect<Decision, unknown, HandlerServices>;
+) => Effect.Effect<Decision, unknown, HandlerServices | R>;
+
+type HandlerNeeds = HandlerServices | Uses<string>;
 
 export interface HookDef<A, Name extends string = string> {
   readonly name: Name;
@@ -52,42 +44,34 @@ export const Hook = {
 };
 
 interface HooksShape {
-  readonly context: (hook: ContextHook, options?: HandlerOptions) => Effect.Effect<void>;
   readonly actionCall: {
-    readonly on: (
-      rule: Rule,
-      handler: ActionCallHandler,
+    readonly on: <R extends HandlerNeeds>(
+      handler: (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, R>,
       options?: HandlerOptions,
     ) => Effect.Effect<void>;
   };
-  readonly run: <A>(hook: HookDef<A>, value: A, options?: CallOptions) => Effect.Effect<A>;
-  readonly on: <A>(
+  readonly run: <A>(hook: HookDef<A>, value: A) => Effect.Effect<A>;
+  readonly on: <A, R extends HandlerNeeds>(
     hook: HookDef<A>,
-    handler: (value: A) => Effect.Effect<A, unknown, HandlerServices>,
+    handler: (value: A) => Effect.Effect<A, unknown, R>,
     options?: HandlerOptions,
   ) => Effect.Effect<void>;
 }
 
-// Context.Service's static context(service) helper would clash with the Hooks.context accessor.
-const HooksService: Omit<
-  EffectContext.ServiceClass<Hooks, "@pico/plugin-api/Hooks", HooksShape>,
-  "context"
-> &
-  (new (_: never) => EffectContext.ServiceClass.Shape<"@pico/plugin-api/Hooks", HooksShape>) =
-  EffectContext.Service<Hooks, HooksShape>()("@pico/plugin-api/Hooks");
-
-export class Hooks extends HooksService {
-  static readonly context = (hook: ContextHook, options?: HandlerOptions) =>
-    Hooks.use((hooks) => hooks.context(hook, options));
+export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@pico/kernel-api/Hooks") {
   static readonly actionCall = {
-    on: (rule: Rule, handler: ActionCallHandler, options?: HandlerOptions) =>
-      Hooks.use((hooks) => hooks.actionCall.on(rule, handler, options)),
+    on: <R extends HandlerNeeds = never>(
+      handler: (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, R>,
+      options?: HandlerOptions,
+    ): Effect.Effect<void, never, Hooks | Exclude<R, HandlerServices>> =>
+      Hooks.use((hooks) => hooks.actionCall.on(handler, options)),
   };
-  static readonly run = <A>(hook: HookDef<A>, value: A, options?: CallOptions) =>
-    Hooks.use((hooks) => hooks.run(hook, value, options));
-  static readonly on = <A>(
+  static readonly run = <A>(hook: HookDef<A>, value: A) =>
+    Hooks.use((hooks) => hooks.run(hook, value));
+  static readonly on = <A, R extends HandlerNeeds = never>(
     hook: HookDef<A>,
-    handler: (value: A) => Effect.Effect<A, unknown, HandlerServices>,
+    handler: (value: A) => Effect.Effect<A, unknown, R>,
     options?: HandlerOptions,
-  ) => Hooks.use((hooks) => hooks.on(hook, handler, options));
+  ): Effect.Effect<void, never, Hooks | Exclude<R, HandlerServices>> =>
+    Hooks.use((hooks) => hooks.on(hook, handler, options));
 }

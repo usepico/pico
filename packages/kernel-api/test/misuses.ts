@@ -6,23 +6,15 @@ import * as Stream from "effect/Stream";
 import {
   Action,
   Actions,
+  type AnyAction,
   Decision,
-  Delegate,
   Hook,
   Hooks,
+  Kernel,
   Lifecycle,
-  ParentNotFound,
   Plugin,
-  Providers,
-  type Rule,
-  Seq,
-  SessionExists,
-  type SessionId,
-  SessionNotFound,
-  Sessions,
-  Transcript,
-} from "@pico/plugin-api";
-import { Job } from "./job/api.ts";
+  type PluginId,
+} from "@pico/kernel-api";
 
 const Note = Schema.Struct({ text: Schema.String });
 
@@ -37,19 +29,179 @@ const Notes = Plugin.api("pico/notes", {
       description: "List the notes.",
       output: Schema.Array(Note),
     }),
+    lines: Action.query({
+      description: "Each note as it is added.",
+      stream: true,
+      output: Note,
+    }),
+  },
+  hooks: { added: Hook.define(Note) },
+});
+
+const Job = Plugin.api("pico/job", {
+  actions: {
+    wait: Action.query({
+      description: "Wait until the running jobs end, or until `seconds` pass.",
+      input: Schema.Struct({ seconds: Schema.Int }),
+      output: Schema.Array(Schema.String),
+    }),
+    lines: Action.query({
+      description: "Each line the running jobs print.",
+      stream: true,
+      output: Schema.Struct({ line: Schema.String }),
+    }),
+  },
+  hooks: { ended: Hook.define(Schema.String) },
+});
+
+const Digest = Plugin.api("pico/digest", {
+  actions: {
+    send: Action.command({
+      description: "Send the digest.",
+      output: Schema.Struct({ sent: Schema.Int }),
+    }),
+    feed: Action.query({
+      description: "Each line of the digest as it is written.",
+      stream: true,
+      output: Note,
+    }),
   },
 });
 
+const add = { run: () => Effect.succeed({ count: 1 }) };
 const list = { run: () => Effect.succeed([{ text: "buy milk" }]) };
+const lines = { run: () => Stream.make({ text: "buy milk" }) };
+const sent = { run: () => Effect.succeed({ sent: 1 }) };
+const feed = { run: () => Stream.make({ text: "buy milk" }) };
+
+const waitForJobs = Actions.call(Job.actions.wait, { seconds: 1 });
+
+// @effect-diagnostics missingEffectContext:off
+export const handlerCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, handler) `send` calls pico/job, which is not in requires
+    Effect.succeed({ send: { run: () => Effect.as(waitForJobs, { sent: 1 }) }, feed }),
+});
+
+export const hookCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, Hooks.on) a hook handler calls pico/job, which is not in requires
+    Effect.as(
+      Hooks.on(Notes.hooks.added, (note) => Effect.as(waitForJobs, note)),
+      { send: sent, feed },
+    ),
+});
+
+export const actionCallHookCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, actionCall.on) an action.call handler calls pico/job, which is not in requires
+    Effect.as(
+      Hooks.actionCall.on((_call, input) => Effect.as(waitForJobs, Decision.continue(input))),
+      { send: sent, feed },
+    ),
+});
+
+export const afterStartupCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, afterStartup) work after startup calls pico/job, which is not in requires
+    Effect.as(Lifecycle.afterStartup(Effect.ignore(waitForJobs)), { send: sent, feed }),
+});
+
+export const setupCallsUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, setup) a setup that calls pico/job fails, on Actions as well as on requires
+    Effect.as(waitForJobs, { send: sent, feed }),
+});
+
+export const subscribesUndeclared = Plugin.define(Digest, {
+  requires: [Notes],
+  setup: () =>
+    // @ts-expect-error (requires, subscribe) `feed` follows pico/job's lines, and pico/job is not in requires
+    Effect.succeed({
+      send: sent,
+      feed: {
+        run: () =>
+          Actions.subscribe(Job.actions.lines, {}).pipe(Stream.map(({ line }) => ({ text: line }))),
+      },
+    }),
+});
+
+declare const widenedWait: Omit<typeof Job.actions.wait, "plugin"> & { readonly plugin: PluginId };
+export const callsWidened = Plugin.define(Digest, {
+  requires: [Job],
+  setup: () =>
+    // @ts-expect-error (requires, widened) an action whose plugin id is any PluginId is in no requires
+    Effect.succeed({
+      send: { run: () => Effect.as(Actions.call(widenedWait, { seconds: 1 }), { sent: 1 }) },
+      feed,
+    }),
+});
+// @effect-diagnostics missingEffectContext:error
+
+// @effect-diagnostics missingEffectContext:off
+export const hookNeedsLifecycle = Hooks.on(Job.hooks.ended, (line) =>
+  // @ts-expect-error (hook services) a hook handler gets the handler services, not Lifecycle
+  Effect.as(Lifecycle.afterStartup(Effect.void), line),
+);
+export const decisionNeedsLifecycle = Hooks.actionCall.on((_call, input) =>
+  // @ts-expect-error (actionCall services) an action.call handler gets the handler services, not Lifecycle
+  Effect.as(Lifecycle.afterStartup(Effect.void), Decision.continue(input)),
+);
+export const workNeedsLifecycle = Lifecycle.afterStartup(
+  // @ts-expect-error (afterStartup services) work after startup gets the handler services, not Lifecycle
+  Lifecycle.afterStartup(Effect.void),
+);
+// @effect-diagnostics missingEffectContext:error
+
+export const optionalDependency = Plugin.define(Digest, {
+  // @ts-expect-error (optional) `optional` is gone; Actions.find needs no declaration
+  optional: [Job],
+  setup: () => Effect.succeed({ send: sent, feed }),
+});
+
+export const exposed = Action.query({
+  description: "List the notes.",
+  // @ts-expect-error (agent field) the loop, not the spec, decides what the model sees
+  expose: "eager",
+  output: Schema.Array(Note),
+});
+
+export const sessioned = Action.query({
+  description: "List the notes.",
+  // @ts-expect-error (agent field) a spec has no session
+  session: true,
+  output: Schema.Array(Note),
+});
+
+export const replayed = Action.command({
+  description: "Add a note.",
+  // @ts-expect-error (agent field) recovery reruns queries and never commands
+  replaySafe: true,
+  input: Note,
+  output: Note,
+});
+
+export const delegating = Action.command({
+  description: "Run code that calls actions by name.",
+  // @ts-expect-error (agent field) any handler may nest calls with `under`
+  delegates: true,
+  input: Schema.Struct({ code: Schema.String }),
+  output: Schema.Struct({ stdout: Schema.String }),
+});
 
 export const missingHandler = Plugin.define(Notes, {
   // @ts-expect-error (a) setup returns no handler for `add`
-  setup: () => Effect.succeed({ list }),
+  setup: () => Effect.succeed({ list, lines }),
 });
 
 export const misnamedHandler = Plugin.define(Notes, {
   // @ts-expect-error (b) handlers are keyed by `add`, not by the action name `notes_add`
-  setup: () => Effect.succeed({ notes_add: { run: () => Effect.succeed({ count: 1 }) }, list }),
+  setup: () => Effect.succeed({ notes_add: add, list, lines }),
 });
 // @ts-expect-error (b) the derived name is `notes_add`
 export const addName: "notes-add" = Notes.actions.add.name;
@@ -57,42 +209,15 @@ export const addName: "notes-add" = Notes.actions.add.name;
 export const extraHandler = Plugin.define(Notes, {
   setup: () =>
     // @ts-expect-error (extra) a handler for an undeclared action never runs
-    Effect.succeed({ add: { run: () => Effect.succeed({ count: 1 }) }, list, typo: list }),
+    Effect.succeed({ add, list, lines, typo: list }),
 });
 
-export const sessionless = Plugin.define(Notes, {
-  setup: () =>
-    Effect.succeed({
-      add: {
-        run: ({ text }, call) => {
-          // @ts-expect-error (c) `add` lacks `session: true`, so `call.session` may be undefined
-          const session: SessionId = call.session;
-          return Effect.succeed({ count: text.length + session.length });
-        },
-      },
-      list,
-    }),
-});
-
-// @ts-expect-error (d) `job_list` has `session: true`
-export const unsessioned = Actions.call(Job.actions.list, {});
-export const unsessionedFind = Actions.find(Job.actions.wait).pipe(
-  Effect.flatMap(
-    Option.match({
-      onNone: () => Effect.succeed([]),
-      // @ts-expect-error (d) `job_wait` has `session: true`, also when found through Actions.find
-      onSome: (wait) => wait({ seconds: 60 }),
-    }),
-  ),
-);
-
-declare const someone: SessionId;
 export const misfedFind = Actions.find(Job.actions.wait).pipe(
   Effect.flatMap(
     Option.match({
       onNone: () => Effect.succeed([]),
       // @ts-expect-error (F3) `job_wait` takes `seconds`, also when found through Actions.find
-      onSome: (wait) => wait({ secs: 60 }, { session: someone }),
+      onSome: (wait) => wait({ secs: 60 }),
     }),
   ),
 );
@@ -129,48 +254,25 @@ export const slowCall = Actions.call(
   // @ts-expect-error (e) CallOptions.timeout is a Duration
   { timeout: 60_000 },
 );
-export const slowHook = Hooks.context(
-  { init: Effect.succeed, entry: (context) => Effect.succeed(context) },
+export const slowHook = Hooks.on(
+  Notes.hooks.added,
+  Effect.succeed,
   // @ts-expect-error (e) HandlerOptions.timeout is a Duration
   { timeout: 10_000 },
 );
 
-export const replayedQuery = Action.query({
-  description: "List the notes.",
-  // @ts-expect-error (f) only a command declares replaySafe
-  replaySafe: true,
-  output: Schema.Array(Note),
-});
+export const timedRun = Hooks.run(
+  Notes.hooks.added,
+  { text: "x" },
+  // @ts-expect-error (run) Hooks.run takes no options
+  { timeout: Duration.seconds(1) },
+);
 
-export const replayedDelegate = Action.command({
-  description: "Run code that calls actions by name.",
-  delegates: true,
-  // @ts-expect-error (g) a delegating command must not rerun after a crash
-  replaySafe: true,
-  input: Schema.Struct({ code: Schema.String }),
-  output: Schema.Struct({ stdout: Schema.String }),
-});
-
-declare const maybe: boolean;
 declare const maybeTimeout: { readonly timeout?: Duration.Duration };
 declare const maybeName: { readonly name?: string };
 
-export const maybeDelegating = Action.command({
-  description: "Run code that may call actions by name.",
-  delegates: maybe,
-  // @ts-expect-error (g, widened) a command that may delegate must not rerun after a crash
-  replaySafe: true,
-  input: Schema.Struct({ code: Schema.String }),
-  output: Schema.Struct({ stdout: Schema.String }),
-});
-
 const Maybe = Plugin.api("pico/maybe", {
   actions: {
-    look: Action.query({
-      description: "Look around.",
-      session: maybe,
-      output: Note,
-    }),
     crawl: Action.command({
       ...maybeTimeout,
       description: "Crawl a site.",
@@ -180,15 +282,12 @@ const Maybe = Plugin.api("pico/maybe", {
     find: Action.query({ ...maybeName, description: "Find a note.", input: Note, output: Note }),
   },
 });
-// @ts-expect-error (d, widened) `look` may need a session
-export const maybeUnsessioned = Actions.call(Maybe.actions.look, {});
 // @ts-expect-error (b, widened) `find` may carry its own name
 export const maybeFindName: "maybe_find" = Maybe.actions.find.name;
 export const maybeDoubleTimeout = Plugin.define(Maybe, {
   setup: () =>
     // @ts-expect-error (S7, widened) `crawl` may declare a fixed timeout in api.ts
     Effect.succeed({
-      look: { run: () => Effect.succeed({ text: "look" }) },
       crawl: { run: () => Effect.succeed({ pages: 1 }), timeout: () => Duration.minutes(5) },
       find: { run: (note) => Effect.succeed(note) },
     }),
@@ -200,22 +299,18 @@ export const wrongOutput = Plugin.define(Notes, {
     Effect.succeed({
       add: { run: ({ text }) => Effect.succeed({ count: text }) },
       list,
+      lines,
     }),
 });
 
-declare const anyBash: Rule;
-export const outcomeDecision = Hooks.actionCall.on(anyBash, (_call, input) =>
-  // @ts-expect-error (i) a handler decides; the core makes the outcome
+export const outcomeDecision = Hooks.actionCall.on((_call, input) =>
+  // @ts-expect-error (i) a handler decides; the kernel makes the outcome
   Effect.succeed({ _tag: "Success", output: input }),
 );
-export const SummaryPrompt = Plugin.api("pico/summary", {
-  hooks: { prompt: Hook.define(Schema.String) },
-});
-export const wrongListener = Hooks.on(SummaryPrompt.hooks.prompt, (prompt) =>
+export const wrongListener = Hooks.on(Notes.hooks.added, (note) =>
   // @ts-expect-error (S3) a listener returns the hook's value type
-  Effect.succeed(prompt.length),
+  Effect.succeed(note.text.length),
 );
-export const blocks = Hooks.actionCall.on(anyBash, () => Effect.succeed(Decision.block("no")));
 
 // @ts-expect-error (id) a plugin id is <scope>/<name> in lowercase kebab
 export const BadId = Plugin.api("Pico/Notes", {});
@@ -246,65 +341,47 @@ export const BadHook = Plugin.api("pico/bad-hook", {
   hooks: { summaryPrompt: Hook.define(Schema.String) },
 });
 
-export const doubleTimeout = Plugin.define(Job, {
+const Report = Plugin.api("pico/report", {
+  actions: {
+    write: Action.command({
+      description: "Write the report.",
+      timeout: Duration.minutes(30),
+      output: Schema.Struct({ reported: Schema.Int }),
+    }),
+  },
+});
+export const doubleTimeout = Plugin.define(Report, {
   setup: () =>
-    // @ts-expect-error (S7) `report` declares a fixed timeout in api.ts
+    // @ts-expect-error (S7) `write` declares a fixed timeout in api.ts
     Effect.succeed({
-      list: { run: () => Effect.succeed([]) },
-      cancel: { run: () => Effect.die("unused") },
-      wait: { run: () => Effect.succeed([]) },
-      report: { run: () => Effect.succeed({ reported: 0 }), timeout: () => Duration.minutes(5) },
+      write: { run: () => Effect.succeed({ reported: 0 }), timeout: () => Duration.minutes(5) },
     }),
 });
-
-// @effect-diagnostics missingEffectContext:off
-export const undelegated = Plugin.define(Notes, {
-  setup: () =>
-    // @ts-expect-error (S11) `add` does not declare `delegates: true`
-    Effect.succeed({
-      add: {
-        run: ({ text }) =>
-          Delegate.call("bash", { command: `echo ${text}` }).pipe(Effect.as({ count: 1 })),
-      },
-      list,
-    }),
-});
-// @effect-diagnostics missingEffectContext:error
 
 interface Look {
   readonly description: string;
   readonly input: typeof Note;
   readonly output: typeof Note;
 }
-declare const lookWithSession: Look | (Look & { readonly session: true });
 declare const lookWithName: Look | (Look & { readonly name: "renamed" });
 declare const lookWithTimeout: Look | (Look & { readonly timeout: Duration.Duration });
-declare const lookWithReplay:
-  | Look
-  | (Look & { readonly delegates: true; readonly replaySafe: true });
 
 const Either = Plugin.api("pico/either", {
   actions: {
-    look: Action.query(lookWithSession),
     named: Action.query(lookWithName),
     crawl: Action.command(lookWithTimeout),
   },
 });
-// @ts-expect-error (d, union) one member of `look`'s spec has `session: true`
-export const eitherUnsessioned = Actions.call(Either.actions.look, { text: "x" });
 // @ts-expect-error (b, union) one member of `named`'s spec carries its own name
 export const eitherName: "either_named" = Either.actions.named.name;
 export const eitherDoubleTimeout = Plugin.define(Either, {
   setup: () =>
     // @ts-expect-error (S7, union) one member of `crawl`'s spec declares a fixed timeout
     Effect.succeed({
-      look: { run: (note) => Effect.succeed(note) },
       named: { run: (note) => Effect.succeed(note) },
       crawl: { run: (note) => Effect.succeed(note), timeout: () => Duration.minutes(5) },
     }),
 });
-// @ts-expect-error (g, union) one member of the spec delegates and declares replaySafe
-export const eitherReplayed = Action.command(lookWithReplay);
 
 declare const lookWithBadName: Look | (Look & { readonly name: "bad.name" });
 // @ts-expect-error (name, union spec) one member of the spec carries an invalid name
@@ -317,11 +394,14 @@ export const MaybeBadName = Action.query({
   input: Note,
   output: Note,
 });
+declare const lookWithExpose: Look | (Look & { readonly expose: "eager" });
+// @ts-expect-error (agent field, union) one member of the spec carries an agent field
+export const eitherExposed = Action.query(lookWithExpose);
 
-const add = { run: () => Effect.succeed({ count: 1 }) };
+declare const maybe: boolean;
 declare const withTypo:
-  | { add: typeof add; list: typeof list }
-  | { add: typeof add; list: typeof list; typo: typeof list };
+  | { add: typeof add; list: typeof list; lines: typeof lines }
+  | { add: typeof add; list: typeof list; lines: typeof lines; typo: typeof list };
 export const unionExtra = Plugin.define(Notes, {
   // @ts-expect-error (extra, union) one member of the result has a handler for an undeclared action
   setup: () => Effect.succeed(withTypo),
@@ -331,23 +411,10 @@ export const genExtra = Plugin.define(Notes, {
     // @ts-expect-error (extra, gen) one return has a handler for an undeclared action
     Effect.gen(function* () {
       yield* Effect.void;
-      if (maybe) return { add, list };
-      return { add, list, typo: list };
+      if (maybe) return { add, list, lines };
+      return { add, list, lines, typo: list };
     }),
 });
-
-export const looseExists = () =>
-  // @ts-expect-error (error) SessionExists.session is a SessionId
-  new SessionExists({ session: "S1" });
-export const looseChild = () =>
-  // @ts-expect-error (error) ParentNotFound.session is a SessionId
-  new ParentNotFound({ session: "S1", parent: someone });
-export const looseParent = () =>
-  // @ts-expect-error (error) ParentNotFound.parent is a SessionId
-  new ParentNotFound({ session: someone, parent: "S1" });
-export const looseNotFound = () =>
-  // @ts-expect-error (error) SessionNotFound.session is a SessionId
-  new SessionNotFound({ session: "S1" });
 
 export const interruptedReason = Actions.call(Notes.actions.add, { text: "buy milk" }).pipe(
   // @ts-expect-error (reason) interruption is not a reason of ActionFailed
@@ -359,7 +426,7 @@ const Early = Plugin.api("pico/early", {});
 const addMilk = Actions.call(Notes.actions.add, { text: "buy milk" });
 export const setupCalls = Plugin.define(Early, {
   requires: [Notes],
-  // @ts-expect-error (setup) a setup cannot call an action
+  // @ts-expect-error (setup) a setup cannot call an action, even of a plugin it requires
   setup: () => Effect.asVoid(addMilk),
 });
 export const setupForks = Plugin.define(Early, {
@@ -367,55 +434,20 @@ export const setupForks = Plugin.define(Early, {
   // @ts-expect-error (setup, forked) work a setup forks cannot call an action either
   setup: () => Effect.asVoid(Effect.forkScoped(Effect.forever(Effect.ignore(addMilk)))),
 });
-export const setupSends = Plugin.define(Early, {
-  // @ts-expect-error (setup, sessions) a setup cannot reach sessions
-  setup: () => Effect.asVoid(Sessions.exists(someone)),
-});
 export const setupFinalizerCalls = Plugin.define(Early, {
   requires: [Notes],
   // @ts-expect-error (setup, finalizer) a setup's finalizer cannot call an action
   setup: () => Effect.addFinalizer(() => Effect.ignore(addMilk)),
 });
-export const delegatingTail = Plugin.define(Early, {
-  setup: () =>
-    Lifecycle.afterStartup(
-      // @ts-expect-error (F1) a tail consumer gets no Delegate
-      Stream.runForEach(Transcript.tail(Seq.make(0)), () =>
-        Delegate.call("bash", { command: "ls" }),
-      ),
-    ),
+export const setupCallsByName = Plugin.define(Early, {
+  // @ts-expect-error (setup, Kernel) a setup cannot call an action by name
+  setup: () => Effect.asVoid(Kernel.call("notes_add", { text: "buy milk" })),
 });
 // @effect-diagnostics missingEffectContext:error
 export const afterStartupCalls = Plugin.define(Early, {
   requires: [Notes],
   setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),
 });
-// @effect-diagnostics missingEffectContext:off
-export const handlerRegisters = Plugin.define(Notes, {
-  setup: () =>
-    // @ts-expect-error (handler) a handler cannot register or reach a provider
-    Effect.succeed({
-      add: {
-        run: () =>
-          Effect.as(Providers.register("notes", { call: () => Effect.never }), { count: 0 }),
-      },
-      list,
-    }),
-});
-
-const Feed = Plugin.api("pico/feed", {
-  actions: {
-    lines: Action.query({
-      description: "The lines logged after `after`, then each new line.",
-      stream: true,
-      input: Schema.Struct({ after: Schema.Int }),
-      output: Note,
-    }),
-    last: Action.query({ description: "The last line logged.", output: Note }),
-  },
-});
-const lines = { run: () => Stream.make({ text: "buy milk" }) };
-const last = { run: () => Effect.succeed({ text: "buy milk" }) };
 
 export const streamedCommand = Action.command({
   description: "Print and report each page.",
@@ -430,30 +462,27 @@ export const timedStream = Action.query({
   timeout: Duration.minutes(5),
   output: Note,
 });
-export const exposedStream = Action.query({
-  description: "The lines logged after `after`, then each new line.",
-  stream: true,
-  // @ts-expect-error (stream, expose) a stream query is never offered to the model
-  expose: "eager",
-  output: Note,
-});
-export const renderedStream = Plugin.define(Feed, {
+export const renderedStream = Plugin.define(Notes, {
   setup: () =>
     // @ts-expect-error (stream, render) a stream query has no render
-    Effect.succeed({ lines: { ...lines, render: (note: typeof Note.Type) => note.text }, last }),
+    Effect.succeed({
+      add,
+      list,
+      lines: { ...lines, render: (note: typeof Note.Type) => note.text },
+    }),
 });
-export const timedStreamHandler = Plugin.define(Feed, {
+export const timedStreamHandler = Plugin.define(Notes, {
   setup: () =>
     // @ts-expect-error (stream, handler timeout) a stream query has no timeout
-    Effect.succeed({ lines: { ...lines, timeout: () => Duration.minutes(5) }, last }),
+    Effect.succeed({ add, list, lines: { ...lines, timeout: () => Duration.minutes(5) } }),
 });
-export const effectStream = Plugin.define(Feed, {
+export const effectStream = Plugin.define(Notes, {
   // @ts-expect-error (stream, Effect) a stream query's handler returns a Stream
-  setup: () => Effect.succeed({ lines: last, last }),
+  setup: () => Effect.succeed({ add, list, lines: list }),
 });
-export const streamedQuery = Plugin.define(Feed, {
+export const streamedQuery = Plugin.define(Notes, {
   // @ts-expect-error (query, Stream) a query's handler returns an Effect
-  setup: () => Effect.succeed({ lines, last: lines }),
+  setup: () => Effect.succeed({ add, list: lines, lines }),
 });
 declare const streaming: boolean;
 const Wavering = Plugin.api("pico/wavering", {
@@ -463,7 +492,7 @@ const Wavering = Plugin.api("pico/wavering", {
 });
 export const waveringStream = Plugin.define(Wavering, {
   // @ts-expect-error (stream, boolean) an action that may stream has no Effect handler
-  setup: () => Effect.succeed({ lines: last }),
+  setup: () => Effect.succeed({ lines: list }),
 });
 declare const linesSpec:
   | { readonly description: string; readonly output: typeof Note }
@@ -473,7 +502,13 @@ export const splicedStream = Plugin.define(Spliced, {
   // @ts-expect-error (stream, union) an action that may not stream has no Stream handler
   setup: () => Effect.succeed({ lines }),
 });
-// @ts-expect-error (stream, Actions.call) a plugin cannot call a stream query
-export const calledStream = Actions.call(Feed.actions.lines, { after: 0 });
-// @ts-expect-error (stream, Actions.find) a plugin cannot find a stream query to call
-export const foundStream = Actions.find(Feed.actions.lines);
+// @ts-expect-error (stream, Actions.call) Actions.call cannot call a stream query
+export const calledStream = Actions.call(Notes.actions.lines, {});
+// @ts-expect-error (stream, Actions.find) Actions.find cannot find a stream query to call
+export const foundStream = Actions.find(Notes.actions.lines);
+// @ts-expect-error (stream, Actions.subscribe) Actions.subscribe follows only a stream query
+export const subscribedQuery = Actions.subscribe(Notes.actions.list, {});
+
+declare const loose: AnyAction;
+// @ts-expect-error (AnyAction) an action that may stream is not callable
+export const calledLoose = Actions.call(loose, {});

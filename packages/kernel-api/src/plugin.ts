@@ -8,6 +8,7 @@ import { EmptyObject } from "./empty-object.ts";
 import { DefinedActionName, PluginId } from "./ids.ts";
 import { type Checked, type Invalid, type IsKebab, type IsPluginId, Kebab } from "./names.ts";
 import type { SetupServices } from "./setup-services.ts";
+import type { Uses } from "./uses.ts";
 
 interface AnyPluginApi {
   readonly id: PluginId;
@@ -17,9 +18,9 @@ interface AnyPluginApi {
 
 type NameOf<Id extends string> = Id extends `${string}/${infer Name}` ? Name : string;
 
-type BindAction<U, Prefix extends string, K extends string> =
+type BindAction<U, Id extends string, K extends string> =
   U extends UnboundAction<infer Kind extends ActionKind, infer S>
-    ? ActionDef<Field<S, "name", `${Prefix}_${K}`>, Kind, S>
+    ? ActionDef<Field<S, "name", `${NameOf<Id>}_${K}`>, Id, Kind, S>
     : never;
 
 type KeyCheck<R> = {
@@ -44,7 +45,7 @@ type ApiOf<
   H extends Readonly<Record<string, UnboundHook<unknown>>>,
 > = PluginApi<
   Id,
-  { readonly [K in keyof A & string]: BindAction<A[K], NameOf<Id>, K> },
+  { readonly [K in keyof A & string]: BindAction<A[K], Id, K> },
   {
     readonly [K in keyof H & string]: H[K] extends UnboundHook<infer V>
       ? HookDef<V, `${NameOf<Id>}.${K}`>
@@ -68,12 +69,6 @@ const bindAction = (
   { kind, spec }: UnboundAction,
 ): AnyAction => {
   const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`);
-  const replaySafe = spec.replaySafe ?? false;
-  const delegates = spec.delegates ?? false;
-  const stream = spec.stream ?? false;
-  if (replaySafe && delegates) {
-    throw new Error(`${name}: a command that delegates is not replaySafe`);
-  }
   const input = spec.input ?? EmptyObject;
   const root = Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema;
   if (root.type !== "object") {
@@ -86,24 +81,21 @@ const bindAction = (
     plugin,
     kind,
     description: spec.description,
-    expose: stream ? "never" : (spec.expose ?? "deferred"),
-    session: spec.session ?? false,
     input,
     output: spec.output,
     timeout: spec.timeout,
-    replaySafe,
-    delegates,
-    stream,
+    stream: spec.stream ?? false,
   };
 };
 
-type Handlers<Api extends AnyPluginApi> = {
-  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K]>;
+type Handlers<Api extends AnyPluginApi, Allowed extends string> = {
+  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Uses<Allowed>>;
 };
 
-type SetupResult<Api extends AnyPluginApi> = keyof Api["actions"] extends never
-  ? unknown
-  : Handlers<Api>;
+type SetupResult<
+  Api extends AnyPluginApi,
+  Allowed extends string,
+> = keyof Api["actions"] extends never ? unknown : Handlers<Api, Allowed>;
 
 type MemberKeys<T> = T extends unknown ? keyof T : never;
 
@@ -116,24 +108,38 @@ type ExtraCheck<Api extends AnyPluginApi, Result> = keyof Api["actions"] extends
     };
 
 type SettingsCodec = Schema.Codec<unknown, unknown>;
+type Requires = ReadonlyArray<AnyPluginApi>;
+type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["id"] | Req[number]["id"];
 
-interface DefineOptions<Settings extends SettingsCodec, Result> {
+interface DefineOptions<
+  Settings extends SettingsCodec,
+  Req extends Requires,
+  Allowed extends string,
+  Result,
+> {
   readonly defaultEnabled?: boolean;
   readonly settings?: Settings;
-  readonly requires?: ReadonlyArray<AnyPluginApi>;
-  readonly optional?: ReadonlyArray<AnyPluginApi>;
+  readonly requires?: Req;
   readonly setup: (
     settings: Settings["Type"],
-  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope>;
+  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;
 }
 
-interface PluginDefinition<Api extends AnyPluginApi, Settings extends SettingsCodec> {
+interface PluginDefinition<
+  Api extends AnyPluginApi,
+  Settings extends SettingsCodec,
+  Req extends Requires,
+> {
   readonly api: Api;
   readonly defaultEnabled: boolean;
   readonly settings: Settings | undefined;
-  readonly requires: ReadonlyArray<AnyPluginApi>;
-  readonly optional: ReadonlyArray<AnyPluginApi>;
-  readonly setup: DefineOptions<Settings, SetupResult<Api>>["setup"];
+  readonly requires: Req | readonly [];
+  readonly setup: DefineOptions<
+    Settings,
+    Req,
+    AllowedOf<Api, Req>,
+    SetupResult<Api, AllowedOf<Api, Req>>
+  >["setup"];
 }
 
 export const Plugin = {
@@ -169,16 +175,16 @@ export const Plugin = {
   define: <
     Api extends AnyPluginApi,
     Settings extends SettingsCodec = Schema.Struct<{}>,
-    Result extends SetupResult<Api> = SetupResult<Api>,
+    const Req extends Requires = readonly [],
+    Result extends SetupResult<Api, AllowedOf<Api, Req>> = SetupResult<Api, AllowedOf<Api, Req>>,
   >(
     api: Api,
-    options: DefineOptions<Settings, Result & ExtraCheck<Api, Result>>,
-  ): PluginDefinition<Api, Settings> => ({
+    options: DefineOptions<Settings, Req, AllowedOf<Api, Req>, Result & ExtraCheck<Api, Result>>,
+  ): PluginDefinition<Api, Settings, Req> => ({
     api,
     defaultEnabled: options.defaultEnabled ?? true,
     settings: options.settings,
     requires: options.requires ?? [],
-    optional: options.optional ?? [],
     setup: options.setup,
   }),
 };

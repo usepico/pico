@@ -106,7 +106,7 @@ describe("services", () => {
     const settled: Array<Outcome> = [];
     const listener = (title: string) => Effect.succeed(`${title}!`);
     const decider: ActionCallHandler = (_call, input) => Effect.succeed(Decision.continue(input));
-    const work = Effect.void;
+    const work = Effect.sleep(Duration.seconds(1));
     const answers = Effect.gen(function* () {
       const counted = yield* withoutUses(
         Actions.call(Notes.actions.count, { tag: "a" }, { under }),

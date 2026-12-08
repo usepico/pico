@@ -83,7 +83,8 @@ describe("Plugin.api", () => {
     const id: string = "Pico/Job";
     const key: string = "log_entries";
     const name: string = "job.list";
-    expect(() => Plugin.api(id, {})).toThrow(/<scope>\/<name> in lowercase kebab/);
+    for (const each of [id, "job"])
+      expect(() => Plugin.api(each, {})).toThrow(/<scope>\/<name> in lowercase kebab/);
     expect(() =>
       Plugin.api("pico/automation", {
         actions: { [key]: Action.query({ description: "x", output: Empty }) },
@@ -130,7 +131,9 @@ describe("Plugin.api", () => {
           actions: { list: Action.query({ description: "List jobs.", input, output: Empty }) },
         }),
       ).toThrow(
-        `job_list: its input must have "type": "object" at its JSON Schema root, but the root has ${root}`,
+        new Error(
+          `job_list: its input must have "type": "object" at its JSON Schema root, but the root has ${root}`,
+        ),
       );
     }
     expect(

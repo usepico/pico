@@ -462,7 +462,14 @@ export const timedStream = Action.query({
   timeout: Duration.minutes(5),
   output: Note,
 });
-export const renderedStream = Plugin.define(Notes, {
+const Feed = Plugin.api("pico/feed", {
+  actions: {
+    lines: Action.query({ description: "Each note as it is added.", stream: true, output: Note }),
+    last: Action.query({ description: "The last note added.", output: Note }),
+  },
+});
+const last = { run: () => Effect.succeed({ text: "buy milk" }) };
+export const renderedStream = Plugin.define(Feed, {
   setup: () =>
     // @ts-expect-error (stream, render) a stream query has no render
     Effect.succeed({
@@ -471,18 +478,18 @@ export const renderedStream = Plugin.define(Notes, {
       lines: { ...lines, render: (note: typeof Note.Type) => note.text },
     }),
 });
-export const timedStreamHandler = Plugin.define(Notes, {
+export const timedStreamHandler = Plugin.define(Feed, {
   setup: () =>
     // @ts-expect-error (stream, handler timeout) a stream query has no timeout
-    Effect.succeed({ add, list, lines: { ...lines, timeout: () => Duration.minutes(5) } }),
+    Effect.succeed({ lines: { ...lines, timeout: () => Duration.minutes(5) }, last }),
 });
-export const effectStream = Plugin.define(Notes, {
+export const effectStream = Plugin.define(Feed, {
   // @ts-expect-error (stream, Effect) a stream query's handler returns a Stream
-  setup: () => Effect.succeed({ add, list, lines: list }),
+  setup: () => Effect.succeed({ lines: last, last }),
 });
-export const streamedQuery = Plugin.define(Notes, {
+export const streamedQuery = Plugin.define(Feed, {
   // @ts-expect-error (query, Stream) a query's handler returns an Effect
-  setup: () => Effect.succeed({ add, list: lines, lines }),
+  setup: () => Effect.succeed({ lines, last: lines }),
 });
 declare const streaming: boolean;
 const Wavering = Plugin.api("pico/wavering", {
@@ -492,7 +499,7 @@ const Wavering = Plugin.api("pico/wavering", {
 });
 export const waveringStream = Plugin.define(Wavering, {
   // @ts-expect-error (stream, boolean) an action that may stream has no Effect handler
-  setup: () => Effect.succeed({ lines: list }),
+  setup: () => Effect.succeed({ lines: last }),
 });
 declare const linesSpec:
   | { readonly description: string; readonly output: typeof Note }

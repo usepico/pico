@@ -138,9 +138,9 @@ export default [
   {
     id: "kernel-api: (i) action.call handler returns an outcome [handler may succeed with anything]",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "    on: <R extends HandlerNeeds = never>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, R>,",
+    find: "    on: <R extends HandlerNeeds>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, R>,",
     replace:
-      "    on: <R extends HandlerNeeds = never>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<unknown, unknown, R>,",
+      "    on: <R extends HandlerNeeds>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<unknown, unknown, R>,",
     also: [
       {
         find: "    readonly on: <R extends HandlerNeeds>(\n      handler: (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, R>,",
@@ -161,9 +161,9 @@ export default [
       "  readonly on: <A, R extends HandlerNeeds>(\n    hook: HookDef<A>,\n    handler: (value: A) => Effect.Effect<unknown, unknown, R>,",
     also: [
       {
-        find: "  static readonly on = <A, R extends HandlerNeeds = never>(\n    hook: HookDef<A>,\n    handler: (value: A) => Effect.Effect<A, unknown, R>,",
+        find: "  static readonly on = <A, R extends HandlerNeeds>(\n    hook: HookDef<A>,\n    handler: (value: A) => Effect.Effect<A, unknown, R>,",
         replace:
-          "  static readonly on = <A, R extends HandlerNeeds = never>(\n    hook: HookDef<A>,\n    handler: (value: A) => Effect.Effect<unknown, unknown, R>,",
+          "  static readonly on = <A, R extends HandlerNeeds>(\n    hook: HookDef<A>,\n    handler: (value: A) => Effect.Effect<unknown, unknown, R>,",
       },
     ],
     catcher: {
@@ -286,8 +286,8 @@ export default [
   {
     id: "kernel-api: (agent field) a spec takes any field [no field check]",
     file: "packages/kernel-api/src/action.ts",
-    find: '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]: Invalid<"not a field of an action spec">;',
-    replace: "  readonly [K in Exclude<MemberKeys<S>, SpecKey>]: unknown;",
+    find: '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;',
+    replace: "  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: unknown;",
     catcher: {
       typecheck: misuses,
       line: [
@@ -302,9 +302,9 @@ export default [
   {
     id: "kernel-api: (agent field, union) a field only one member of the spec carries [fields read from keyof S]",
     file: "packages/kernel-api/src/action.ts",
-    find: '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]: Invalid<"not a field of an action spec">;',
+    find: '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;',
     replace:
-      '  readonly [K in Exclude<keyof S, SpecKey>]: Invalid<"not a field of an action spec">;',
+      '  readonly [K in Exclude<keyof S, SpecKey>]?: Invalid<"not a field of an action spec">;',
     catcher: {
       typecheck: misuses,
       line: "// @ts-expect-error (agent field, union) one member of the spec carries an agent field",
@@ -399,5 +399,12 @@ export default [
     find: "  readonly catalog: Effect.Effect<ReadonlyArray<CatalogEntry>>;",
     replace: "  readonly catalog: Effect.Effect<ReadonlyArray<ActionName>>;",
     catcher: { typecheck: examples, line: "export const catalogEntries: Types.Equals<" },
+  },
+  {
+    id: "kernel-api: (Kernel.call) a call by name with no settled may fail with anything",
+    file: "packages/kernel-api/src/kernel.ts",
+    find: "  static override readonly call = <E = never>(",
+    replace: "  static override readonly call = <E = unknown>(",
+    catcher: { typecheck: examples, line: "export const byNameFailsOnlyInSettled: Types.Equals<" },
   },
 ];

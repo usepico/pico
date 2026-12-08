@@ -56,7 +56,7 @@ type InputCheck<S> = S extends { readonly input: Schema.Struct<infer Fields> }
 type MemberKeys<T> = T extends unknown ? keyof T : never;
 
 type FieldCheck<S> = {
-  readonly [K in Exclude<MemberKeys<S>, SpecKey>]: Invalid<"not a field of an action spec">;
+  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;
 };
 
 type AnySpec = QuerySpec | StreamSpec | CommandSpec;

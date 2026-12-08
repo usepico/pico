@@ -245,6 +245,8 @@ export const model = Plugin.define(ModelApi, {
     }),
 });
 
+const byName = Kernel.call("todo_list", {});
+export const byNameFailsOnlyInSettled: Types.Equals<Effect.Error<typeof byName>, never> = true;
 export const byNameOutcome: Types.Equals<
   Effect.Success<ReturnType<typeof Kernel.call>>,
   Outcome

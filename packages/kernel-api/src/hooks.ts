@@ -60,7 +60,7 @@ interface HooksShape {
 
 export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@pico/kernel-api/Hooks") {
   static readonly actionCall = {
-    on: <R extends HandlerNeeds = never>(
+    on: <R extends HandlerNeeds>(
       handler: (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, R>,
       options?: HandlerOptions,
     ): Effect.Effect<void, never, Hooks | Exclude<R, HandlerServices>> =>
@@ -68,7 +68,7 @@ export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@pico/ker
   };
   static readonly run = <A>(hook: HookDef<A>, value: A) =>
     Hooks.use((hooks) => hooks.run(hook, value));
-  static readonly on = <A, R extends HandlerNeeds = never>(
+  static readonly on = <A, R extends HandlerNeeds>(
     hook: HookDef<A>,
     handler: (value: A) => Effect.Effect<A, unknown, R>,
     options?: HandlerOptions,

@@ -100,32 +100,10 @@ export default [
     catcher: { typecheck: examples, line: "export const warmCacheNeeds: Types.Equals<" },
   },
   {
-    id: "kernel-api: (leak, default) a hook handler that needs nothing puts every Uses in setup's R",
-    file: "packages/kernel-api/src/hooks.ts",
-    find: "  static readonly on = <A, R extends HandlerNeeds = never>(",
-    replace: "  static readonly on = <A, R extends HandlerNeeds = HandlerNeeds>(",
-    catcher: { typecheck: examples, line: "export const listenerNeeds: Types.Equals<" },
-  },
-  {
-    id: "kernel-api: (leak, default) an action.call handler that needs nothing puts every Uses in setup's R",
-    file: "packages/kernel-api/src/hooks.ts",
-    find: "    on: <R extends HandlerNeeds = never>(",
-    replace: "    on: <R extends HandlerNeeds = HandlerNeeds>(",
-    catcher: { typecheck: examples, line: "export const deciderNeeds: Types.Equals<" },
-  },
-  {
-    id: "kernel-api: (leak, default) work that needs nothing puts every Uses in setup's R",
-    file: "packages/kernel-api/src/lifecycle.ts",
-    find: "  static readonly afterStartup = <R extends HandlerServices | Uses<string> = never>(",
-    replace:
-      "  static readonly afterStartup = <R extends HandlerServices | Uses<string> = HandlerServices | Uses<string>>(",
-    catcher: { typecheck: examples, line: "export const warmTodosNeeds: Types.Equals<" },
-  },
-  {
     id: "kernel-api: (afterStartup services) work after startup may need any service [no constraint on R]",
     file: "packages/kernel-api/src/lifecycle.ts",
-    find: "  static readonly afterStartup = <R extends HandlerServices | Uses<string> = never>(",
-    replace: "  static readonly afterStartup = <R = never>(",
+    find: "  static readonly afterStartup = <R extends HandlerServices | Uses<string>>(",
+    replace: "  static readonly afterStartup = <R>(",
     catcher: {
       typecheck: misuses,
       line: "  // @ts-expect-error (afterStartup services) work after startup gets the handler services, not Lifecycle",
@@ -134,8 +112,8 @@ export default [
   {
     id: "kernel-api: (actionCall services) an action.call handler may need any service [no constraint on R]",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "    on: <R extends HandlerNeeds = never>(",
-    replace: "    on: <R = never>(",
+    find: "    on: <R extends HandlerNeeds>(",
+    replace: "    on: <R>(",
     catcher: {
       typecheck: misuses,
       line: "  // @ts-expect-error (actionCall services) an action.call handler gets the handler services, not Lifecycle",
@@ -144,8 +122,8 @@ export default [
   {
     id: "kernel-api: (hook services) a hook handler may need any service [no constraint on R]",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "  static readonly on = <A, R extends HandlerNeeds = never>(",
-    replace: "  static readonly on = <A, R = never>(",
+    find: "  static readonly on = <A, R extends HandlerNeeds>(",
+    replace: "  static readonly on = <A, R>(",
     catcher: {
       typecheck: misuses,
       line: "  // @ts-expect-error (hook services) a hook handler gets the handler services, not Lifecycle",

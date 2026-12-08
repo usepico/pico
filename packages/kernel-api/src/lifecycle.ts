@@ -12,7 +12,7 @@ interface LifecycleShape {
 export class Lifecycle extends EffectContext.Service<Lifecycle, LifecycleShape>()(
   "@pico/kernel-api/Lifecycle",
 ) {
-  static readonly afterStartup = <R extends HandlerServices | Uses<string> = never>(
+  static readonly afterStartup = <R extends HandlerServices | Uses<string>>(
     work: Effect.Effect<void, unknown, R>,
   ): Effect.Effect<void, never, Lifecycle | Exclude<R, HandlerServices>> =>
     Lifecycle.use((lifecycle) => lifecycle.afterStartup(work));

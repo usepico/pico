@@ -152,7 +152,9 @@ export const report = Plugin.define(ReportApi, {
   `requires` written as a tuple whose every element has one such id. A wide array such as
   `Array<typeof TodoApi | typeof JobApi>`, a union of tuples such as
   `readonly [] | readonly [typeof JobApi]`, an element whose type is a union of plugin APIs, and
-  an API whose id is only a `string` are type errors.
+  an API whose id is only a `string` or a pattern such as `` `acme/to${string}` `` are type errors.
+  `Plugin.api` also rejects an action or hook map whose type is a union of maps, since only the keys
+  every member shares would get handlers.
 - The check trusts the declared type of `requires`. Two cases escape it: an options object held in
   a variable whose type makes `requires` optional, and a tuple changed after its type was fixed,
   such as `const requires: [typeof JobApi] = [JobApi]; requires.pop()`. The runtime check below

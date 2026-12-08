@@ -1,5 +1,6 @@
 const plugin = "packages/kernel-api/src/plugin.test.ts";
 const services = "packages/kernel-api/src/services.test.ts";
+const actionCall = "packages/kernel-api/src/action-call.test.ts";
 
 export default [
   {
@@ -8,6 +9,13 @@ export default [
     find: '  if (Object.hasOwn(spec, "name"))\n    throw new Error(`${name}: the spec sets "name", but an action is named <plugin id>/<key>`);\n',
     replace: "",
     catcher: { test: plugin, title: "rejects a spec that names its action" },
+  },
+  {
+    id: "kernel-api: ActionName takes any non-empty string",
+    file: "packages/kernel-api/src/ids.ts",
+    find: "  Schema.isPattern(new RegExp(`^${kebab}/${kebab}/${kebab}$`), {",
+    replace: "  Schema.isPattern(/./, {",
+    catcher: { test: actionCall, title: "rejects an action name that is not" },
   },
   {
     id: "kernel-api: actions are named <plugin id>_<key>",

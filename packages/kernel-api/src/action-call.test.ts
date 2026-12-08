@@ -34,6 +34,21 @@ describe("pico/kernel/action-call", () => {
     expect(decode(continued)).toEqual(continued);
   });
 
+  it("rejects an action name that is not <scope>/<name>/<key> in lowercase kebab", () => {
+    const names = ["todo_add", "todo.add", "acme/todo_add", "acme/todo", "acme/todo/add/now"];
+    for (const action of names) {
+      expect(() => decode({ call: { ...call, action }, decision: Decision.block("no") })).toThrow(
+        /<scope>\/<name>\/<key> in lowercase kebab/,
+      );
+      expect(() =>
+        decode({
+          call: { ...call, chain: [{ id: "r7", action, by: "pico/loop" }] },
+          decision: Decision.block("no"),
+        }),
+      ).toThrow(/<scope>\/<name>\/<key> in lowercase kebab/);
+    }
+  });
+
   it("rejects a decision that neither continues nor blocks, and a call with no chain", () => {
     expect(() => decode({ call, decision: { _tag: "Allow" } })).toThrow();
     expect(() =>

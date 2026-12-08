@@ -12,8 +12,8 @@ export default [
   {
     id: "kernel-api: (kernel, statics) Kernel.call, subscribe and catalog carry no Uses<pico/kernel>",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "type KernelNeeds = Kernel | Uses<KernelId>;",
-    replace: "type KernelNeeds = Kernel;",
+    find: "): Effect.Effect<A, E, Kernel | Uses<typeof kernelId & PluginId>> => effect;",
+    replace: "): Effect.Effect<A, E, Kernel> => effect;",
     catcher: {
       typecheck: examples,
       line: [
@@ -40,7 +40,7 @@ export default [
   {
     id: "kernel-api: (kernel, lift) a hook handler's Kernel stays out of setup's R",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "  | (Kernel extends R ? Uses<KernelId> : never);",
+    find: "  | (Kernel extends R ? Uses<typeof kernelId & PluginId> : never);",
     replace: "  | never;",
     catcher: {
       typecheck: misuses,

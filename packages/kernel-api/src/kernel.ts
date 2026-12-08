@@ -8,7 +8,7 @@ import type { ActionKind } from "./action.ts";
 import { ActionCall } from "./action-call.ts";
 import type { ActionFailed, Call, Outcome } from "./call.ts";
 import { Hook } from "./hooks.ts";
-import { type ActionName, type CallId, kernelId, type KernelId, type PluginId } from "./ids.ts";
+import { type ActionName, type CallId, kernelId, type PluginId } from "./ids.ts";
 import { Plugin } from "./plugin.ts";
 import type { Uses } from "./uses.ts";
 
@@ -51,10 +51,9 @@ interface KernelShape {
   readonly catalog: Effect.Effect<ReadonlyArray<CatalogEntry>>;
 }
 
-type KernelNeeds = Kernel | Uses<KernelId>;
 const needsKernelApi = <A, E>(
   effect: Effect.Effect<A, E, Kernel>,
-): Effect.Effect<A, E, KernelNeeds> => effect;
+): Effect.Effect<A, E, Kernel | Uses<typeof kernelId & PluginId>> => effect;
 
 export class Kernel extends EffectContext.Service<Kernel, KernelShape>()(
   "@pico/kernel-api/Kernel",

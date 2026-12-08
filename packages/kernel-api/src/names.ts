@@ -68,12 +68,6 @@ export type IsPluginId<S extends string> = S extends `${infer Scope}/${infer Nam
     : false
   : false;
 
-export type IsActionName<S extends string> = S extends `${infer Name}_${infer Verb}`
-  ? [IsKebab<Name>, IsKebab<Verb>] extends [true, true]
-    ? true
-    : false
-  : IsKebab<S>;
-
 export interface Invalid<Expected extends string> {
   readonly "~expected": Expected;
 }

@@ -2,9 +2,9 @@ import * as EffectContext from "effect/Context";
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
-import type { Call } from "./call.ts";
 import type { HandlerServices } from "./handler-services.ts";
-import type { PluginId } from "./ids.ts";
+import type { KernelId, PluginId } from "./ids.ts";
+import type { Kernel } from "./kernel.ts";
 import type { Uses } from "./uses.ts";
 
 export interface HandlerOptions {
@@ -13,21 +13,10 @@ export interface HandlerOptions {
   readonly timeout?: Duration.Duration;
 }
 
-export type Decision =
-  | { readonly _tag: "Continue"; readonly input: Schema.Json }
-  | { readonly _tag: "Block"; readonly message: string };
-
-export const Decision = {
-  continue: (input: Schema.Json): Decision => ({ _tag: "Continue", input }),
-  block: (message: string): Decision => ({ _tag: "Block", message }),
-};
-
-export type ActionCallHandler<R extends Uses<string> = never> = (
-  call: Call,
-  input: Schema.Json,
-) => Effect.Effect<Decision, unknown, HandlerServices | R>;
-
-type HandlerNeeds = HandlerServices | Uses<string>;
+type HandlerNeeds = HandlerServices | Kernel | Uses<string>;
+type Registered<R> =
+  | Exclude<R, HandlerServices | Kernel>
+  | (Kernel extends R ? Uses<KernelId> : never);
 
 export interface HookDef<A, Name extends string = string> {
   readonly name: Name;
@@ -43,29 +32,16 @@ export const Hook = {
   define: <A>(schema: Schema.Codec<A, unknown>): UnboundHook<A> => ({ schema }),
 };
 
-type AnyActionCallHandler = ActionCallHandler<Uses<string>>;
-type ServicesOf<H extends AnyActionCallHandler> = Effect.Services<ReturnType<H>>;
-
 interface HooksShape {
-  readonly actionCall: {
-    readonly on: <H extends AnyActionCallHandler>(
-      handler: H,
-      options?: HandlerOptions,
-    ) => Effect.Effect<void, never, Exclude<ServicesOf<H>, HandlerServices>>;
-  };
   readonly run: <A>(hook: HookDef<A>, value: A) => Effect.Effect<A>;
   readonly on: <A, R extends HandlerNeeds>(
     hook: HookDef<A>,
     handler: (value: A) => Effect.Effect<A, unknown, R>,
     options?: HandlerOptions,
-  ) => Effect.Effect<void, never, Exclude<R, HandlerServices>>;
+  ) => Effect.Effect<void, never, Registered<R>>;
 }
 
 export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@pico/kernel-api/Hooks") {
-  static readonly actionCall = {
-    on: <H extends AnyActionCallHandler>(handler: H, options?: HandlerOptions) =>
-      Hooks.use((hooks) => hooks.actionCall.on(handler, options)),
-  };
   static readonly run = <A>(hook: HookDef<A>, value: A) =>
     Hooks.use((hooks) => hooks.run(hook, value));
   static readonly on = <A, R extends HandlerNeeds>(

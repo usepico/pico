@@ -7,13 +7,11 @@ import {
   Action,
   Actions,
   type AnyAction,
-  Decision,
   Hook,
   Hooks,
   Kernel,
-  Lifecycle,
+  KernelApi,
   Plugin,
-  type PluginId,
 } from "@pico/kernel-api";
 
 const Note = Schema.Struct({ text: Schema.String });
@@ -74,203 +72,13 @@ const lines = { run: () => Stream.make({ text: "buy milk" }) };
 const sent = { run: () => Effect.succeed({ sent: 1 }) };
 const feed = { run: () => Stream.make({ text: "buy milk" }) };
 
-const waitForJobs = Actions.call(Job.actions.wait, { seconds: 1 });
-
 // @effect-diagnostics missingEffectContext:off
-export const handlerCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, handler) `send` calls pico/job, which is not in requires
-    Effect.succeed({ send: { run: () => Effect.as(waitForJobs, { sent: 1 }) }, feed }),
-});
-
-export const hookCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, Hooks.on) a hook handler calls pico/job, which is not in requires
-    Effect.as(
-      Hooks.on(Notes.hooks.added, (note) => Effect.as(waitForJobs, note)),
-      { send: sent, feed },
-    ),
-});
-
-export const actionCallHookCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, actionCall.on) an action.call handler calls pico/job, which is not in requires
-    Effect.as(
-      Hooks.actionCall.on((_call, input) => Effect.as(waitForJobs, Decision.continue(input))),
-      { send: sent, feed },
-    ),
-});
-
-export const afterStartupCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, afterStartup) work after startup calls pico/job, which is not in requires
-    Effect.as(Lifecycle.afterStartup(Effect.ignore(waitForJobs)), { send: sent, feed }),
-});
-
-export const setupCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, setup) a setup that calls pico/job fails, on Actions as well as on requires
-    Effect.as(waitForJobs, { send: sent, feed }),
-});
-
-export const subscribesUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, subscribe) `feed` follows pico/job's lines, and pico/job is not in requires
-    Effect.succeed({
-      send: sent,
-      feed: {
-        run: () =>
-          Actions.subscribe(Job.actions.lines, {}).pipe(Stream.map(({ line }) => ({ text: line }))),
-      },
-    }),
-});
-
-declare const widenedWait: Omit<typeof Job.actions.wait, "plugin"> & { readonly plugin: PluginId };
-export const callsWidened = Plugin.define(Digest, {
-  requires: [Job],
-  setup: () =>
-    // @ts-expect-error (requires, widened) an action whose plugin id is any PluginId is in no requires
-    Effect.succeed({
-      send: { run: () => Effect.as(Actions.call(widenedWait, { seconds: 1 }), { sent: 1 }) },
-      feed,
-    }),
-});
-
-export const actionsInstanceCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, Actions instance) `send` calls pico/job through the Actions service
-    Effect.succeed({
-      send: {
-        run: () =>
-          Effect.gen(function* () {
-            const actions = yield* Actions;
-            yield* actions.call(Job.actions.wait, { seconds: 1 });
-            return { sent: 1 };
-          }),
-      },
-      feed,
-    }),
-});
-
-export const actionsInstanceSubscribesUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, Actions instance subscribe) `feed` follows pico/job through the Actions service
-    Effect.succeed({
-      send: sent,
-      feed: {
-        run: () =>
-          Stream.unwrap(
-            Effect.map(Actions, (actions) => actions.subscribe(Job.actions.lines, {})),
-          ).pipe(Stream.map(({ line }) => ({ text: line }))),
-      },
-    }),
-});
-
-export const hooksInstanceCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, Hooks instance) a hook handler registered through the Hooks service calls pico/job
-    Effect.gen(function* () {
-      const hooks = yield* Hooks;
-      yield* hooks.on(Notes.hooks.added, (note) => Effect.as(waitForJobs, note));
-      return { send: sent, feed };
-    }),
-});
-
-export const actionCallInstanceCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, Hooks instance actionCall) an action.call handler registered through the Hooks service calls pico/job
-    Effect.gen(function* () {
-      const hooks = yield* Hooks;
-      yield* hooks.actionCall.on((_call, input) =>
-        Effect.as(waitForJobs, Decision.continue(input)),
-      );
-      return { send: sent, feed };
-    }),
-});
-
-export const lifecycleInstanceCallsUndeclared = Plugin.define(Digest, {
-  requires: [Notes],
-  setup: () =>
-    // @ts-expect-error (requires, Lifecycle instance) work registered through the Lifecycle service calls pico/job
-    Effect.gen(function* () {
-      const lifecycle = yield* Lifecycle;
-      yield* lifecycle.afterStartup(Effect.ignore(waitForJobs));
-      return { send: sent, feed };
-    }),
-});
-
-const callsJob = { run: () => Effect.as(waitForJobs, { sent: 1 }) };
-const wideRequires: Array<typeof Notes | typeof Job> = [Notes];
-export const requiresWide = Plugin.define(Digest, {
-  // @ts-expect-error (requires, wide) an array type cannot say which plugins it holds
-  requires: wideRequires,
-  setup: () => Effect.succeed({ send: callsJob, feed }),
-});
-
-declare const notesOrJob: typeof Notes | typeof Job;
-export const requiresUnion = Plugin.define(Digest, {
-  // @ts-expect-error (requires, union) an element that may be either plugin proves neither
-  requires: [notesOrJob],
-  setup: () => Effect.succeed({ send: callsJob, feed }),
-});
-
-declare const notesOrBoth: readonly [typeof Notes] | readonly [typeof Notes, typeof Job];
-export const requiresTupleUnion = Plugin.define(Digest, {
-  // @ts-expect-error (requires, tuple union) a requires that may or may not hold a plugin proves nothing
-  requires: notesOrBoth,
-  setup: () => Effect.succeed({ send: callsJob, feed }),
-});
-
-declare const someId: string;
-const Dynamic = Plugin.api(someId, {
-  actions: {
-    send: Action.command({ description: "Send.", output: Schema.Struct({ sent: Schema.Int }) }),
-  },
-});
-// @ts-expect-error (requires, dynamic id) a plugin whose id is any string could be any plugin
-export const dynamicId = Plugin.define(Dynamic, {
-  setup: () => Effect.succeed({ send: callsJob }),
-});
-
-declare const jobLikeId: `pico/jo${string}`;
-const JobLike = Plugin.api(jobLikeId, {
-  actions: {
-    send: Action.command({ description: "Send.", output: Schema.Struct({ sent: Schema.Int }) }),
-  },
-});
-// @ts-expect-error (requires, id pattern) a plugin whose id is a pattern could be pico/job
-export const patternId = Plugin.define(JobLike, {
-  setup: () => Effect.succeed({ send: callsJob }),
-});
-export const requiresPatternId = Plugin.define(Digest, {
-  // @ts-expect-error (requires, id pattern) a required plugin whose id is a pattern proves no plugin
-  requires: [JobLike],
-  setup: () => Effect.succeed({ send: callsJob, feed }),
-});
-// @effect-diagnostics missingEffectContext:error
-
-// @effect-diagnostics missingEffectContext:off
-export const hookNeedsLifecycle = Hooks.on(Job.hooks.ended, (line) =>
-  // @ts-expect-error (hook services) a hook handler gets the handler services, not Lifecycle
-  Effect.as(Lifecycle.afterStartup(Effect.void), line),
-);
-export const decisionNeedsLifecycle = Hooks.actionCall.on((_call, input) =>
-  // @ts-expect-error (actionCall services) an action.call handler gets the handler services, not Lifecycle
-  Effect.as(Lifecycle.afterStartup(Effect.void), Decision.continue(input)),
-);
-export const workNeedsLifecycle = Lifecycle.afterStartup(
-  // @ts-expect-error (afterStartup services) work after startup gets the handler services, not Lifecycle
-  Lifecycle.afterStartup(Effect.void),
+export const hookNeedsScope = Hooks.on(Job.hooks.ended, (line) =>
+  // @ts-expect-error (hook services) a hook handler gets the handler services, not the setup's Scope
+  Effect.as(
+    Effect.addFinalizer(() => Effect.void),
+    line,
+  ),
 );
 // @effect-diagnostics missingEffectContext:error
 
@@ -305,6 +113,14 @@ export const replayed = Action.command({
   output: Note,
 });
 
+export const named = Action.query({
+  description: "Read a file.",
+  // @ts-expect-error (name) a spec has no name; an action's name is <plugin id>/<key>
+  name: "read",
+  input: Note,
+  output: Note,
+});
+
 export const delegating = Action.command({
   description: "Run code that calls actions by name.",
   // @ts-expect-error (agent field) any handler may nest calls with `under`
@@ -319,11 +135,13 @@ export const missingHandler = Plugin.define(Notes, {
 });
 
 export const misnamedHandler = Plugin.define(Notes, {
-  // @ts-expect-error (b) handlers are keyed by `add`, not by the action name `notes_add`
-  setup: () => Effect.succeed({ notes_add: add, list, lines }),
+  // @ts-expect-error (b) handlers are keyed by `add`, not by the action name `pico/notes/add`
+  setup: () => Effect.succeed({ "pico/notes/add": add, list, lines }),
 });
-// @ts-expect-error (b) the derived name is `notes_add`
-export const addName: "notes-add" = Notes.actions.add.name;
+// @ts-expect-error (names) the action is named `pico/notes/add`, not `notes_add`
+export const addName: "notes_add" = Notes.actions.add.name;
+// @ts-expect-error (names) the hook is named `pico/notes/added`, not `notes.added`
+export const addedName: "notes.added" = Notes.hooks.added.name;
 
 const Empty = Plugin.api("pico/empty", {});
 export const emptyExtra = Plugin.define(Empty, {
@@ -341,7 +159,7 @@ export const misfedFind = Actions.find(Job.actions.wait).pipe(
   Effect.flatMap(
     Option.match({
       onNone: () => Effect.succeed([]),
-      // @ts-expect-error (F3) `job_wait` takes `seconds`, also when found through Actions.find
+      // @ts-expect-error (F3) `pico/job/wait` takes `seconds`, also when found through Actions.find
       onSome: (wait) => wait({ secs: 60 }),
     }),
   ),
@@ -394,7 +212,6 @@ export const timedRun = Hooks.run(
 );
 
 declare const maybeTimeout: { readonly timeout?: Duration.Duration };
-declare const maybeName: { readonly name?: string };
 
 const Maybe = Plugin.api("pico/maybe", {
   actions: {
@@ -404,17 +221,13 @@ const Maybe = Plugin.api("pico/maybe", {
       input: Schema.Struct({ url: Schema.String }),
       output: Schema.Struct({ pages: Schema.Int }),
     }),
-    find: Action.query({ ...maybeName, description: "Find a note.", input: Note, output: Note }),
   },
 });
-// @ts-expect-error (b, widened) `find` may carry its own name
-export const maybeFindName: "maybe_find" = Maybe.actions.find.name;
 export const maybeDoubleTimeout = Plugin.define(Maybe, {
   setup: () =>
     // @ts-expect-error (S7, widened) `crawl` may declare a fixed timeout in api.ts
     Effect.succeed({
       crawl: { run: () => Effect.succeed({ pages: 1 }), timeout: () => Duration.minutes(5) },
-      find: { run: (note) => Effect.succeed(note) },
     }),
 });
 
@@ -428,9 +241,9 @@ export const wrongOutput = Plugin.define(Notes, {
     }),
 });
 
-export const outcomeDecision = Hooks.actionCall.on((_call, input) =>
-  // @ts-expect-error (i) a handler decides; the kernel makes the outcome
-  Effect.succeed({ _tag: "Success", output: input }),
+export const outcomeDecision = Hooks.on(KernelApi.hooks["action-call"], ({ decision }) =>
+  // @ts-expect-error (i) an action-call handler passes on the call and a decision; the kernel makes the outcome
+  Effect.succeed({ _tag: "Success", output: decision }),
 );
 export const wrongListener = Hooks.on(Notes.hooks.added, (note) =>
   // @ts-expect-error (S3) a listener returns the hook's value type
@@ -442,24 +255,35 @@ export const BadId = Plugin.api("Pico/Notes", {});
 declare const unionId: "pico/good" | "Pico/bad";
 // @ts-expect-error (id, union) every member of the union must be a plugin id
 export const UnionId = Plugin.api(unionId, {});
+const entries = Action.query({ description: "x", input: Note, output: Note });
 export const BadKey = Plugin.api("pico/bad-key", {
   // @ts-expect-error (key) an action key is lowercase kebab
-  actions: { log_entries: Action.query({ description: "x", input: Note, output: Note }) },
+  actions: { log_entries: entries },
 });
-export const BadName = Action.query({
-  // @ts-expect-error (name) an action name has no dot
-  name: "notes.add",
-  description: "x",
-  input: Note,
-  output: Note,
+export const CamelKey = Plugin.api("pico/camel-key", {
+  // @ts-expect-error (key, camel) an action key has no capitals
+  actions: { logEntries: entries },
 });
-declare const unionName: "good" | "bad.name";
-export const UnionName = Action.query({
-  // @ts-expect-error (name, union) every member of the union must be an action name
-  name: unionName,
-  description: "x",
-  input: Note,
-  output: Note,
+export const DottedKey = Plugin.api("pico/dotted-key", {
+  // @ts-expect-error (key, dot) an action key has no dot
+  actions: { "log.entries": entries },
+});
+export const SlashKey = Plugin.api("pico/slash-key", {
+  // @ts-expect-error (key, slash) a key is one segment; the name adds the plugin id
+  actions: { "log/entries": entries },
+});
+export const EmptyKey = Plugin.api("pico/empty-key", {
+  // @ts-expect-error (key, empty) an action key is not empty
+  actions: { "": entries },
+});
+export const SharedKey = Plugin.api("pico/shared-key", {
+  actions: { added: entries },
+  // @ts-expect-error (shared key) an action and a hook of one plugin cannot share a key, which would share one name
+  hooks: { added: Hook.define(Note) },
+});
+export const SlashHook = Plugin.api("pico/slash-hook", {
+  // @ts-expect-error (hook-key, slash) a hook key is one segment
+  hooks: { "summary/prompt": Hook.define(Schema.String) },
 });
 export const BadHook = Plugin.api("pico/bad-hook", {
   // @ts-expect-error (hook-key) a hook key is lowercase kebab
@@ -518,37 +342,21 @@ interface Look {
   readonly input: typeof Note;
   readonly output: typeof Note;
 }
-declare const lookWithName: Look | (Look & { readonly name: "renamed" });
 declare const lookWithTimeout: Look | (Look & { readonly timeout: Duration.Duration });
 
 const Either = Plugin.api("pico/either", {
   actions: {
-    named: Action.query(lookWithName),
     crawl: Action.command(lookWithTimeout),
   },
 });
-// @ts-expect-error (b, union) one member of `named`'s spec carries its own name
-export const eitherName: "either_named" = Either.actions.named.name;
 export const eitherDoubleTimeout = Plugin.define(Either, {
   setup: () =>
     // @ts-expect-error (S7, union) one member of `crawl`'s spec declares a fixed timeout
     Effect.succeed({
-      named: { run: (note) => Effect.succeed(note) },
       crawl: { run: (note) => Effect.succeed(note), timeout: () => Duration.minutes(5) },
     }),
 });
 
-declare const lookWithBadName: Look | (Look & { readonly name: "bad.name" });
-// @ts-expect-error (name, union spec) one member of the spec carries an invalid name
-export const eitherBadName = Action.query(lookWithBadName);
-declare const maybeBadName: { readonly name?: "bad.name" };
-// @ts-expect-error (name, optional) a name the spec may carry is still an action name
-export const MaybeBadName = Action.query({
-  ...maybeBadName,
-  description: "x",
-  input: Note,
-  output: Note,
-});
 declare const lookWithExpose: Look | (Look & { readonly expose: "eager" });
 // @ts-expect-error (agent field, union) one member of the spec carries an agent field
 export const eitherExposed = Action.query(lookWithExpose);
@@ -596,13 +404,15 @@ export const setupFinalizerCalls = Plugin.define(Early, {
 });
 export const setupCallsByName = Plugin.define(Early, {
   // @ts-expect-error (setup, Kernel) a setup cannot call an action by name
-  setup: () => Effect.asVoid(Kernel.call("notes_add", { text: "buy milk" })),
+  setup: () => Effect.asVoid(Kernel.call("pico/notes/add", { text: "buy milk" })),
 });
 // @effect-diagnostics missingEffectContext:error
-export const afterStartupCalls = Plugin.define(Early, {
-  requires: [Notes],
-  setup: () => Lifecycle.afterStartup(Effect.forever(addMilk)),
-});
+
+// @ts-expect-error (reserved) pico/kernel is the kernel's own plugin, which no plugin defines
+export const kernelDefined = Plugin.define(KernelApi, { setup: () => Effect.void });
+const Impostor = Plugin.api("pico/kernel", {});
+// @ts-expect-error (reserved, api) a plugin cannot take the kernel's id either
+export const impostor = Plugin.define(Impostor, { setup: () => Effect.void });
 
 export const streamedCommand = Action.command({
   description: "Print and report each page.",

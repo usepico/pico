@@ -3,83 +3,68 @@ const services = "packages/kernel-api/src/services.test.ts";
 
 export default [
   {
-    id: "kernel-api: actions are named <name>-<key>",
+    id: "kernel-api: actions are named <plugin id>_<key>",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "  const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`);",
-    replace:
-      "  const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}-${key}`);",
-    catcher: { test: plugin, title: "names each action" },
+    find: "  const name = ActionName.make(`${plugin}/${key}`);",
+    replace: "  const name = ActionName.make(`${plugin}_${key}`);",
+    catcher: { test: plugin, title: "names each action and each hook" },
   },
   {
-    id: "kernel-api: hooks are named <name>_<key>",
+    id: "kernel-api: hooks are named <plugin id>.<key>",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "          { name: `${prefix}.${Schema.decodeSync(Kebab)(key)}`, plugin, schema },",
-    replace: "          { name: `${prefix}_${Schema.decodeSync(Kebab)(key)}`, plugin, schema },",
-    catcher: { test: plugin, title: "names each action" },
+    find: "          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, schema },",
+    replace: "          { name: `${plugin}.${Schema.decodeSync(Kebab)(key)}`, plugin, schema },",
+    catcher: { test: plugin, title: "names each action and each hook" },
   },
   {
     id: "kernel-api: a hook does not know its plugin",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "          { name: `${prefix}.${Schema.decodeSync(Kebab)(key)}`, plugin, schema },",
+    find: "          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, schema },",
     replace:
-      "          { name: `${prefix}.${Schema.decodeSync(Kebab)(key)}`, plugin: prefix, schema },",
-    catcher: { test: plugin, title: "names each action" },
+      "          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin: kernelId, schema },",
+    catcher: { test: plugin, title: "names each action and each hook" },
   },
   {
-    id: "kernel-api: an action's own name is ignored",
+    id: "kernel-api: action keys are not checked",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "  const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`);",
-    replace: "  const name = Schema.decodeSync(DefinedActionName)(`${prefix}_${key}`);",
-    catcher: { test: plugin, title: "uses an action's own name" },
-  },
-  {
-    id: "kernel-api: the binding checks a key only when the action has no name",
-    file: "packages/kernel-api/src/plugin.ts",
-    find: "          bindAction(plugin, prefix, Schema.decodeSync(Kebab)(key), unbound),",
-    replace: "          bindAction(plugin, prefix, key, unbound),",
-    also: [
-      {
-        find: "  const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`);",
-        replace:
-          "  const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${Schema.decodeSync(Kebab)(key)}`);",
-      },
-    ],
-    catcher: { test: plugin, title: "rejects a bad key on an action that names itself" },
+    find: "          bindAction(plugin, Schema.decodeSync(Kebab)(key), unbound),",
+    replace: "          bindAction(plugin, key, unbound),",
+    catcher: { test: plugin, title: "rejects an id or a key" },
   },
   {
     id: "kernel-api: the plugin id is only checked to be non-empty",
     file: "packages/kernel-api/src/plugin.ts",
     find: "    const plugin = Schema.decodeSync(PluginId)(id);",
     replace: "    const plugin = Schema.decodeSync(Schema.NonEmptyString)(id);",
-    catcher: { test: plugin, title: "rejects an id" },
+    catcher: { test: plugin, title: "rejects an id or a key" },
   },
   {
     id: "kernel-api: hook keys are not checked",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "          { name: `${prefix}.${Schema.decodeSync(Kebab)(key)}`, plugin, schema },",
-    replace: "          { name: `${prefix}.${key}`, plugin, schema },",
-    catcher: { test: plugin, title: "rejects an id" },
-  },
-  {
-    id: "kernel-api: an action name is only checked to be non-empty",
-    file: "packages/kernel-api/src/ids.ts",
-    find: 'export const DefinedActionName = ActionName.check(\n  Schema.isPattern(new RegExp(`^${kebab}(?:_${kebab})?$`), {\n    expected: "an action name, <kebab> or <kebab>_<kebab>",\n  }),\n);',
-    replace: "export const DefinedActionName = ActionName;",
-    catcher: { test: plugin, title: "rejects an id" },
+    find: "          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, schema },",
+    replace: "          { name: `${plugin}/${key}`, plugin, schema },",
+    catcher: { test: plugin, title: "rejects an id or a key" },
   },
   {
     id: "kernel-api: a plugin id may have no scope",
     file: "packages/kernel-api/src/ids.ts",
     find: "  Schema.isPattern(new RegExp(`^${kebab}/${kebab}$`), {",
     replace: "  Schema.isPattern(new RegExp(`^(?:${kebab}/)?${kebab}$`), {",
-    catcher: { test: plugin, title: "rejects an id" },
+    catcher: { test: plugin, title: "rejects an id or a key" },
   },
   {
     id: "kernel-api: a key may hold an underscore",
     file: "packages/kernel-api/src/names.ts",
     find: 'export const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";',
     replace: 'export const kebab = "[a-z0-9_]+(?:-[a-z0-9]+)*";',
-    catcher: { test: plugin, title: "rejects a bad key on an action that names itself" },
+    catcher: { test: plugin, title: "rejects an id or a key" },
+  },
+  {
+    id: "kernel-api: a key may hold a slash",
+    file: "packages/kernel-api/src/names.ts",
+    find: 'export const kebab = "[a-z0-9]+(?:-[a-z0-9]+)*";',
+    replace: 'export const kebab = "[a-z0-9/]+(?:-[a-z0-9]+)*";',
+    catcher: { test: plugin, title: "rejects an id or a key" },
   },
   {
     id: "kernel-api: Plugin.api takes an input that is not an object",
@@ -202,18 +187,21 @@ export default [
   },
   {
     id: "kernel-api: Decision.continue drops the input",
-    file: "packages/kernel-api/src/hooks.ts",
+    file: "packages/kernel-api/src/action-call.ts",
     find: '  continue: (input: Schema.Json): Decision => ({ _tag: "Continue", input }),',
     replace: '  continue: (_input: Schema.Json): Decision => ({ _tag: "Continue", input: {} }),',
-    catcher: { test: "packages/kernel-api/src/hooks.test.ts", title: "continues with the input" },
+    catcher: {
+      test: "packages/kernel-api/src/action-call.test.ts",
+      title: "continues with the input",
+    },
   },
   {
     id: "kernel-api: Decision.block continues",
-    file: "packages/kernel-api/src/hooks.ts",
+    file: "packages/kernel-api/src/action-call.ts",
     find: '  block: (message: string): Decision => ({ _tag: "Block", message }),',
     replace: '  block: (message: string): Decision => ({ _tag: "Continue", input: message }),',
     catcher: {
-      test: "packages/kernel-api/src/hooks.test.ts",
+      test: "packages/kernel-api/src/action-call.test.ts",
       title: "blocks with the handler's message",
     },
   },
@@ -267,8 +255,8 @@ export default [
   {
     id: "kernel-api: Kernel.call drops its options",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Kernel.use((kernel) => kernel.call(name, input, options));",
-    replace: "  ) => Kernel.use((kernel) => kernel.call<E>(name, input));",
+    find: "  ) => needsKernelApi(Kernel.use((kernel) => kernel.call(name, input, options)));",
+    replace: "  ) => needsKernelApi(Kernel.use((kernel) => kernel.call<E>(name, input)));",
     catcher: { test: services, title: "hand each call" },
   },
   {
@@ -281,8 +269,9 @@ export default [
   {
     id: "kernel-api: Kernel.catalog is empty",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  static readonly catalog = Kernel.use((kernel) => kernel.catalog);",
-    replace: "  static readonly catalog = Kernel.useSync((): ReadonlyArray<CatalogEntry> => []);",
+    find: "  static readonly catalog = needsKernelApi(Kernel.use((kernel) => kernel.catalog));",
+    replace:
+      "  static readonly catalog = needsKernelApi(Kernel.useSync((): ReadonlyArray<CatalogEntry> => []));",
     catcher: { test: services, title: "hand each call" },
   },
   {
@@ -304,26 +293,6 @@ export default [
     file: "packages/kernel-api/src/hooks.ts",
     find: "Hooks.use((hooks) => hooks.on(hook, handler, options));",
     replace: "Hooks.use((hooks) => hooks.on(hook, handler));",
-    catcher: { test: services, title: "hand each call" },
-  },
-  {
-    id: "kernel-api: Hooks.actionCall.on drops its options",
-    file: "packages/kernel-api/src/hooks.ts",
-    find: "      Hooks.use((hooks) => hooks.actionCall.on(handler, options)),",
-    replace: "      Hooks.use((hooks) => hooks.actionCall.on(handler)),",
-    catcher: { test: services, title: "hand each call" },
-  },
-  {
-    id: "kernel-api: Lifecycle.afterStartup drops the work",
-    file: "packages/kernel-api/src/lifecycle.ts",
-    find: "    Lifecycle.use((lifecycle) => lifecycle.afterStartup(work));",
-    replace: "    Lifecycle.use((lifecycle) => lifecycle.afterStartup(Effect.void));",
-    also: [
-      {
-        find: 'import type * as Effect from "effect/Effect";',
-        replace: 'import * as Effect from "effect/Effect";',
-      },
-    ],
     catcher: { test: services, title: "hand each call" },
   },
 ];

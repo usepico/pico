@@ -6,14 +6,13 @@ import type { ActionFailed, Call } from "./call.ts";
 import type { EmptyObject } from "./empty-object.ts";
 import type { HandlerServices } from "./handler-services.ts";
 import type { ActionName, PluginId } from "./ids.ts";
-import type { Checked, Invalid, IsActionName } from "./names.ts";
+import type { Invalid } from "./names.ts";
 
 export type ActionKind = "query" | "command";
 type JsonCodec = Schema.Codec<unknown, Schema.Json>;
 
 interface SpecFields {
   readonly description: string;
-  readonly name?: string;
   readonly timeout?: Duration.Duration;
   readonly input?: JsonCodec;
   readonly output: JsonCodec;
@@ -34,14 +33,7 @@ interface CommandSpec extends SpecFields {
 
 type SpecKey = keyof SpecFields | "stream";
 
-type NameCheck<S, N extends string = Extract<Field<S, "name", never>, string>> =
-  Checked<N, IsActionName<N>, "an action name, <kebab> or <kebab>_<kebab>"> extends Invalid<
-    infer Expected
-  >
-    ? { readonly name: Invalid<Expected> }
-    : unknown;
-
-export type Field<S, K extends PropertyKey, Default> = S extends unknown
+type Field<S, K extends PropertyKey, Default> = S extends unknown
   ? K extends keyof S
     ? Exclude<S[K], undefined> | (undefined extends S[K] ? Default : never)
     : Default
@@ -126,12 +118,12 @@ export type Handler<D extends AnyAction, R> = [D["stream"]] extends [false]
 
 export const Action = {
   query: <const S extends QuerySpec | StreamSpec>(
-    spec: S & NameCheck<S> & InputCheck<S> & FieldCheck<S>,
+    spec: S & InputCheck<S> & FieldCheck<S>,
   ): UnboundAction<"query", S> => ({
     kind: "query",
     spec,
   }),
   command: <const S extends CommandSpec>(
-    spec: S & NameCheck<S> & InputCheck<S> & FieldCheck<S>,
+    spec: S & InputCheck<S> & FieldCheck<S>,
   ): UnboundAction<"command", S> => ({ kind: "command", spec }),
 };

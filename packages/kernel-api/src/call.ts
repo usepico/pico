@@ -1,6 +1,6 @@
 import type * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import type { ActionName, CallId, PluginId } from "./ids.ts";
+import { ActionName, CallId, PluginId } from "./ids.ts";
 
 export interface Frame {
   readonly id: CallId;
@@ -11,6 +11,12 @@ export interface Frame {
 export interface Call extends Frame {
   readonly chain: ReadonlyArray<Frame>;
 }
+
+const FrameSchema = Schema.Struct({ id: CallId, action: ActionName, by: PluginId });
+export const CallSchema: Schema.Codec<Call, unknown> = Schema.Struct({
+  ...FrameSchema.fields,
+  chain: Schema.Array(FrameSchema),
+});
 
 export class Failed extends Schema.TaggedError<Failed, { readonly brand: unique symbol }>()(
   "Failed",

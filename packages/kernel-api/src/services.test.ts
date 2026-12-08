@@ -7,16 +7,13 @@ import * as Stream from "effect/Stream";
 import { describe, expect, it } from "vitest";
 import {
   Action,
-  type ActionCallHandler,
   Actions,
   ActionName,
   type Call,
   CallId,
-  Decision,
   Hook,
   Hooks,
   Kernel,
-  Lifecycle,
   type Outcome,
   Plugin,
   PluginData,
@@ -42,7 +39,7 @@ const Notes = Plugin.api("pico/notes", {
 
 const under: Call = {
   id: CallId.make("c1"),
-  action: ActionName.make("chat_send"),
+  action: ActionName.make("pico/chat/send"),
   by: PluginId.make("pico/chat"),
   chain: [],
 };
@@ -87,11 +84,9 @@ const kernel = Layer.mergeAll(
   }),
   Layer.succeed(PluginData, { dir: "/data/notes" }),
   Layer.succeed(Hooks, {
-    actionCall: { on: (handler, options) => receive("action.call", handler, options) },
     run: (hook, value) => Effect.as(receive("run", hook.name, value), value),
     on: (hook, handler, options) => receive("on", hook.name, handler, options),
   }),
-  Layer.succeed(Lifecycle, { afterStartup: (work) => receive("afterStartup", work) }),
 );
 
 // Uses is compile-time only; the kernel drops it where it runs plugin code.
@@ -105,8 +100,6 @@ describe("services", () => {
     received.length = 0;
     const settled: Array<Outcome> = [];
     const listener = (title: string) => Effect.succeed(`${title}!`);
-    const decider: ActionCallHandler = (_call, input) => Effect.succeed(Decision.continue(input));
-    const work = Effect.sleep(Duration.seconds(1));
     const answers = Effect.gen(function* () {
       const counted = yield* withoutUses(
         Actions.call(Notes.actions.count, { tag: "a" }, { under }),
@@ -116,23 +109,25 @@ describe("services", () => {
       const followed = yield* Stream.runCollect(
         streamWithoutUses(Actions.subscribe(Notes.actions.added, {})),
       );
-      const outcome = yield* Kernel.call(
-        "notes_count",
-        { tag: "c" },
-        {
-          id: CallId.make("c9"),
-          under,
-          timeout: Duration.seconds(5),
-          settled: (each) => Effect.sync(() => settled.push(each)),
-        },
+      const outcome = yield* withoutUses(
+        Kernel.call(
+          "pico/notes/count",
+          { tag: "c" },
+          {
+            id: CallId.make("c9"),
+            under,
+            timeout: Duration.seconds(5),
+            settled: (each) => Effect.sync(() => settled.push(each)),
+          },
+        ),
       );
-      const byName = yield* Stream.runCollect(Kernel.subscribe("notes_added", {}, { under }));
-      const catalog = yield* Kernel.catalog;
+      const byName = yield* Stream.runCollect(
+        streamWithoutUses(Kernel.subscribe("pico/notes/added", {}, { under })),
+      );
+      const catalog = yield* withoutUses(Kernel.catalog);
       const dir = yield* PluginData.dir;
       const title = yield* Hooks.run(Notes.hooks.title, "Groceries");
       yield* Hooks.on(Notes.hooks.title, listener, { timeout: Duration.seconds(1) });
-      yield* Hooks.actionCall.on(decider, { after: "*" });
-      yield* Lifecycle.afterStartup(work);
       return [counted, foundCount, followed, outcome, byName, catalog, dir, title];
     }).pipe(Effect.provide(kernel), Effect.runSync);
 
@@ -148,16 +143,14 @@ describe("services", () => {
     ]);
     expect(settled).toStrictEqual([{ _tag: "Success", output: { tag: "c" } }]);
     expect(received).toStrictEqual([
-      ["call", "notes_count", { tag: "a" }, { under }],
-      ["found", "notes_count", { tag: "b" }, { under }],
-      ["subscribe", "notes_added", {}],
-      ["call by name", "notes_count", { tag: "c" }, "c9", under, Duration.seconds(5)],
-      ["subscribe by name", "notes_added", {}, { under }],
+      ["call", "pico/notes/count", { tag: "a" }, { under }],
+      ["found", "pico/notes/count", { tag: "b" }, { under }],
+      ["subscribe", "pico/notes/added", {}],
+      ["call by name", "pico/notes/count", { tag: "c" }, "c9", under, Duration.seconds(5)],
+      ["subscribe by name", "pico/notes/added", {}, { under }],
       ["catalog"],
-      ["run", "notes.title", "Groceries"],
-      ["on", "notes.title", listener, { timeout: Duration.seconds(1) }],
-      ["action.call", decider, { after: "*" }],
-      ["afterStartup", work],
+      ["run", "pico/notes/title", "Groceries"],
+      ["on", "pico/notes/title", listener, { timeout: Duration.seconds(1) }],
     ]);
   });
 });

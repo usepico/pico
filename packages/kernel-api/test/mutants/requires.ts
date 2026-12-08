@@ -1,4 +1,5 @@
-const misuses = "packages/kernel-api/test/misuses.ts";
+const misuses = "packages/kernel-api/test/requires-misuses.ts";
+const general = "packages/kernel-api/test/misuses.ts";
 const examples = "packages/kernel-api/test/examples.ts";
 
 const undeclared = {
@@ -6,9 +7,9 @@ const undeclared = {
     "// @ts-expect-error (requires, handler) `send` calls pico/job, which is not in requires",
   hook: "// @ts-expect-error (requires, Hooks.on) a hook handler calls pico/job, which is not in requires",
   actionCall:
-    "// @ts-expect-error (requires, actionCall.on) an action.call handler calls pico/job, which is not in requires",
-  afterStartup:
-    "// @ts-expect-error (requires, afterStartup) work after startup calls pico/job, which is not in requires",
+    "// @ts-expect-error (requires, action-call) a pico/kernel/action-call handler calls pico/job, which is not in requires",
+  started:
+    "// @ts-expect-error (requires, started) work a pico/kernel/started handler forks calls pico/job, which is not in requires",
   subscribe:
     "// @ts-expect-error (requires, subscribe) `feed` follows pico/job's lines, and pico/job is not in requires",
   widened:
@@ -19,10 +20,6 @@ const undeclared = {
     "// @ts-expect-error (requires, Actions instance subscribe) `feed` follows pico/job through the Actions service",
   hooksInstance:
     "// @ts-expect-error (requires, Hooks instance) a hook handler registered through the Hooks service calls pico/job",
-  actionCallInstance:
-    "// @ts-expect-error (requires, Hooks instance actionCall) an action.call handler registered through the Hooks service calls pico/job",
-  lifecycleInstance:
-    "// @ts-expect-error (requires, Lifecycle instance) work registered through the Lifecycle service calls pico/job",
 };
 
 export default [
@@ -37,12 +34,10 @@ export default [
         undeclared.handler,
         undeclared.hook,
         undeclared.actionCall,
-        undeclared.afterStartup,
+        undeclared.started,
         undeclared.widened,
         undeclared.actionsInstance,
         undeclared.hooksInstance,
-        undeclared.actionCallInstance,
-        undeclared.lifecycleInstance,
       ],
     },
   },
@@ -87,44 +82,16 @@ export default [
   {
     id: "kernel-api: (requires, Hooks instance) only the static Hooks.on passes a handler's Uses to setup",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "  ) => Effect.Effect<void, never, Exclude<R, HandlerServices>>;",
+    find: "  ) => Effect.Effect<void, never, Registered<R>>;",
     replace: "  ) => Effect.Effect<void>;",
     also: [
       {
         find: "  ) => Hooks.use((hooks) => hooks.on(hook, handler, options));",
         replace:
-          "  ): Effect.Effect<void, never, Hooks | Exclude<R, HandlerServices>> =>\n    Hooks.use((hooks) => hooks.on(hook, handler, options));",
+          "  ): Effect.Effect<void, never, Hooks | Registered<R>> =>\n    Hooks.use((hooks) => hooks.on(hook, handler, options));",
       },
     ],
     catcher: { typecheck: misuses, line: undeclared.hooksInstance },
-  },
-  {
-    id: "kernel-api: (requires, Hooks instance actionCall) only the static Hooks.actionCall.on passes a handler's Uses to setup",
-    file: "packages/kernel-api/src/hooks.ts",
-    find: "    ) => Effect.Effect<void, never, Exclude<ServicesOf<H>, HandlerServices>>;",
-    replace: "    ) => Effect.Effect<void>;",
-    also: [
-      {
-        find: "    on: <H extends AnyActionCallHandler>(handler: H, options?: HandlerOptions) =>",
-        replace:
-          "    on: <H extends AnyActionCallHandler>(handler: H, options?: HandlerOptions): Effect.Effect<void, never, Hooks | Exclude<ServicesOf<H>, HandlerServices>> =>",
-      },
-    ],
-    catcher: { typecheck: misuses, line: undeclared.actionCallInstance },
-  },
-  {
-    id: "kernel-api: (requires, Lifecycle instance) only the static Lifecycle.afterStartup passes work's Uses to setup",
-    file: "packages/kernel-api/src/lifecycle.ts",
-    find: "  ) => Effect.Effect<void, never, Exclude<R, HandlerServices>>;",
-    replace: "  ) => Effect.Effect<void>;",
-    also: [
-      {
-        find: "  static readonly afterStartup = <R extends WorkNeeds>(work: Effect.Effect<void, unknown, R>) =>",
-        replace:
-          "  static readonly afterStartup = <R extends WorkNeeds>(work: Effect.Effect<void, unknown, R>): Effect.Effect<void, never, Lifecycle | Exclude<R, HandlerServices>> =>",
-      },
-    ],
-    catcher: { typecheck: misuses, line: undeclared.lifecycleInstance },
   },
   {
     id: "kernel-api: (requires, find) Actions.find puts Uses in R [find needs requires]",
@@ -140,83 +107,35 @@ export default [
   {
     id: "kernel-api: (requires, Hooks.on) a hook handler's Uses stay out of setup's R",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "  ) => Effect.Effect<void, never, Exclude<R, HandlerServices>>;",
+    find: "  ) => Effect.Effect<void, never, Registered<R>>;",
     replace: "  ) => Effect.Effect<void>;",
     catcher: {
       typecheck: misuses,
-      line: [undeclared.hook, undeclared.hooksInstance],
-    },
-  },
-  {
-    id: "kernel-api: (requires, actionCall.on) an action.call handler's Uses stay out of setup's R",
-    file: "packages/kernel-api/src/hooks.ts",
-    find: "    ) => Effect.Effect<void, never, Exclude<ServicesOf<H>, HandlerServices>>;",
-    replace: "    ) => Effect.Effect<void>;",
-    catcher: {
-      typecheck: misuses,
-      line: [undeclared.actionCall, undeclared.actionCallInstance],
-    },
-  },
-  {
-    id: "kernel-api: (requires, afterStartup) work's Uses stay out of setup's R",
-    file: "packages/kernel-api/src/lifecycle.ts",
-    find: "  ) => Effect.Effect<void, never, Exclude<R, HandlerServices>>;",
-    replace: "  ) => Effect.Effect<void>;",
-    catcher: {
-      typecheck: misuses,
-      line: [undeclared.afterStartup, undeclared.lifecycleInstance],
+      line: [undeclared.hook, undeclared.actionCall, undeclared.started, undeclared.hooksInstance],
     },
   },
   {
     id: "kernel-api: (leak, Hooks.on) a hook handler's handler services reach setup's R",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "  ) => Effect.Effect<void, never, Exclude<R, HandlerServices>>;",
+    find: "  ) => Effect.Effect<void, never, Registered<R>>;",
     replace: "  ) => Effect.Effect<void, never, R>;",
-    catcher: { typecheck: examples, line: "export const callingListenerNeeds: Types.Equals<" },
-  },
-  {
-    id: "kernel-api: (leak, actionCall.on) an action.call handler's handler services reach setup's R",
-    file: "packages/kernel-api/src/hooks.ts",
-    find: "    ) => Effect.Effect<void, never, Exclude<ServicesOf<H>, HandlerServices>>;",
-    replace: "    ) => Effect.Effect<void, never, ServicesOf<H>>;",
-    catcher: { typecheck: examples, line: "export const callingDeciderNeeds: Types.Equals<" },
-  },
-  {
-    id: "kernel-api: (leak, afterStartup) work's handler services reach setup's R",
-    file: "packages/kernel-api/src/lifecycle.ts",
-    find: "  ) => Effect.Effect<void, never, Exclude<R, HandlerServices>>;",
-    replace: "  ) => Effect.Effect<void, never, R>;",
-    catcher: { typecheck: examples, line: "export const warmCacheNeeds: Types.Equals<" },
-  },
-  {
-    id: "kernel-api: (afterStartup services) work after startup may need any service [no constraint on R]",
-    file: "packages/kernel-api/src/lifecycle.ts",
-    find: "type WorkNeeds = HandlerServices | Uses<string>;",
-    replace: "type WorkNeeds = unknown;",
     catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (afterStartup services) work after startup gets the handler services, not Lifecycle",
-    },
-  },
-  {
-    id: "kernel-api: (actionCall services) an action.call handler may need any service [no constraint on R]",
-    file: "packages/kernel-api/src/hooks.ts",
-    find: "type AnyActionCallHandler = ActionCallHandler<Uses<string>>;",
-    replace:
-      "type AnyActionCallHandler = (call: Call, input: Schema.Json) => Effect.Effect<Decision, unknown, unknown>;",
-    catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (actionCall services) an action.call handler gets the handler services, not Lifecycle",
+      typecheck: examples,
+      line: [
+        "export const callingListenerNeeds: Types.Equals<",
+        "export const callingDeciderNeeds: Types.Equals<",
+        "export const warmTodosNeeds: Types.Equals<",
+      ],
     },
   },
   {
     id: "kernel-api: (hook services) a hook handler may need any service [no constraint on R]",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "type HandlerNeeds = HandlerServices | Uses<string>;",
+    find: "type HandlerNeeds = HandlerServices | Kernel | Uses<string>;",
     replace: "type HandlerNeeds = unknown;",
     catcher: {
-      typecheck: misuses,
-      line: "  // @ts-expect-error (hook services) a hook handler gets the handler services, not Lifecycle",
+      typecheck: general,
+      line: "  // @ts-expect-error (hook services) a hook handler gets the handler services, not the setup's Scope",
     },
   },
   {
@@ -226,14 +145,14 @@ export default [
     replace: "  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<string>>;",
     catcher: {
       typecheck: misuses,
-      line: [undeclared.hook, undeclared.actionCall, undeclared.afterStartup],
+      line: [undeclared.hook, undeclared.actionCall, undeclared.started],
     },
   },
   {
     id: "kernel-api: (requires, handlers) a handler may carry Uses of any plugin",
     file: "packages/kernel-api/src/plugin.ts",
-    find: '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Uses<Allowed>>;',
-    replace: '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Uses<string>>;',
+    find: '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<Allowed>>;',
+    replace: '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<string>>;',
     catcher: {
       typecheck: misuses,
       line: [undeclared.handler, undeclared.subscribe, undeclared.widened],
@@ -251,7 +170,7 @@ export default [
         undeclared.handler,
         undeclared.hook,
         undeclared.actionCall,
-        undeclared.afterStartup,
+        undeclared.started,
         undeclared.subscribe,
         undeclared.widened,
       ],
@@ -293,7 +212,7 @@ export default [
     find: "  readonly optional?: never;",
     replace: "  readonly optional?: Requires;",
     catcher: {
-      typecheck: misuses,
+      typecheck: general,
       line: [
         "  // @ts-expect-error (optional) `optional` is gone; Actions.find needs no declaration",
         "// @ts-expect-error (optional, variable) options held in a variable cannot carry `optional` either",
@@ -378,7 +297,7 @@ export default [
     replace:
       '] extends [never]\n  ? unknown\n  : keyof Api["actions"] extends never\n  ? unknown\n  : {',
     catcher: {
-      typecheck: misuses,
+      typecheck: general,
       line: "    // @ts-expect-error (extra, no actions) a plugin with no actions returns no handler",
     },
   },

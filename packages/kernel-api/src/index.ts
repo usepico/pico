@@ -11,18 +11,11 @@ export {
   Outcome,
   Timeout,
 } from "./call.ts";
+export { Decision } from "./action-call.ts";
 export type { HandlerServices } from "./handler-services.ts";
-export {
-  type ActionCallHandler,
-  Decision,
-  type HandlerOptions,
-  Hook,
-  type HookDef,
-  Hooks,
-} from "./hooks.ts";
+export { type HandlerOptions, Hook, type HookDef, Hooks } from "./hooks.ts";
 export { ActionName, CallId, PluginId } from "./ids.ts";
-export { type CatalogEntry, Kernel } from "./kernel.ts";
-export { Lifecycle } from "./lifecycle.ts";
+export { type CatalogEntry, Kernel, KernelApi } from "./kernel.ts";
 export { PluginData } from "./plugin-data.ts";
 export { Plugin } from "./plugin.ts";
 export type { SetupServices } from "./setup-services.ts";

@@ -2,10 +2,11 @@ import type * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
-import type { ActionDef, ActionKind, AnyAction, Field, Handler, UnboundAction } from "./action.ts";
+import type { ActionDef, ActionKind, AnyAction, Handler, UnboundAction } from "./action.ts";
 import type { HookDef, UnboundHook } from "./hooks.ts";
 import { EmptyObject } from "./empty-object.ts";
-import { DefinedActionName, PluginId } from "./ids.ts";
+import { ActionName, kernelId, type KernelId, PluginId } from "./ids.ts";
+import type { Kernel } from "./kernel.ts";
 import { type Checked, type Invalid, type IsKebab, type IsPluginId, Kebab } from "./names.ts";
 import type { SetupServices } from "./setup-services.ts";
 import type { Uses } from "./uses.ts";
@@ -16,11 +17,9 @@ interface AnyPluginApi {
   readonly hooks: { readonly [key: string]: HookDef<unknown> };
 }
 
-type NameOf<Id extends string> = Id extends `${string}/${infer Name}` ? Name : string;
-
 type BindAction<U, Id extends string, K extends string> =
   U extends UnboundAction<infer Kind extends ActionKind, infer S>
-    ? ActionDef<Field<S, "name", `${NameOf<Id>}_${K}`>, Id, Kind, S>
+    ? ActionDef<`${Id}/${K}`, Id, Kind, S>
     : never;
 
 type KeyCheck<R> = [IsUnion<R>] extends [true]
@@ -34,6 +33,10 @@ type KeyCheck<R> = [IsUnion<R>] extends [true]
             ? Checked<K, IsKebab<K>, "a key in lowercase kebab">
             : never;
         };
+
+type SharedKeyCheck<A, H> = {
+  readonly [K in keyof A & keyof H]: Invalid<"a key no action of the plugin has">;
+};
 
 type KnownId<Id extends string> = {} extends Record<Id, 1> ? string : Id;
 
@@ -56,7 +59,7 @@ type ApiOf<
   { readonly [K in keyof A & string]: BindAction<A[K], Id, K> },
   {
     readonly [K in keyof H & string]: H[K] extends UnboundHook<infer V>
-      ? HookDef<V, `${NameOf<Id>}.${K}`>
+      ? HookDef<V, `${Id}/${K}`>
       : never;
   }
 >;
@@ -70,13 +73,8 @@ const keywordsOf = (root: object): string => {
   return keywords.length === 0 ? "no keywords" : keywords.join(", ");
 };
 
-const bindAction = (
-  plugin: PluginId,
-  prefix: string,
-  key: string,
-  { kind, spec }: UnboundAction,
-): AnyAction => {
-  const name = Schema.decodeSync(DefinedActionName)(spec.name ?? `${prefix}_${key}`);
+const bindAction = (plugin: PluginId, key: string, { kind, spec }: UnboundAction): AnyAction => {
+  const name = ActionName.make(`${plugin}/${key}`);
   const input = spec.input ?? EmptyObject;
   const root = Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema;
   if (root.type !== "object") {
@@ -96,8 +94,12 @@ const bindAction = (
   };
 };
 
+type Granted<Allowed extends string> =
+  | Uses<Allowed>
+  | ([Extract<Allowed, KernelId>] extends [never] ? never : Kernel);
+
 type Handlers<Api extends AnyPluginApi, Allowed extends string> = {
-  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Uses<Allowed>>;
+  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<Allowed>>;
 };
 
 type SetupResult<
@@ -126,7 +128,9 @@ type IsKnownId<Id> = PluginId extends Id ? false : [IsUnion<Id>] extends [false]
 
 type ApiCheck<Api extends AnyPluginApi> =
   IsKnownId<Api["id"]> extends true
-    ? unknown
+    ? [Api["id"]] extends [KernelId]
+      ? { readonly id: Invalid<"an id other than pico/kernel, which the kernel holds"> }
+      : unknown
     : { readonly id: Invalid<'one plugin id known at compile time, such as "acme/todo"'> };
 
 type RequiresCheck<Req extends Requires> = number extends Req["length"]
@@ -182,24 +186,31 @@ export const Plugin = {
     const H extends Readonly<Record<string, UnboundHook<unknown>>> = {},
   >(
     id: Id & Checked<Id, IsPluginId<Id>, "a plugin id, <scope>/<name> in lowercase kebab">,
-    parts: { readonly actions?: A & KeyCheck<A>; readonly hooks?: H & KeyCheck<H> },
+    parts: {
+      readonly actions?: A & KeyCheck<A>;
+      readonly hooks?: H & KeyCheck<H> & SharedKeyCheck<NoInfer<A>, NoInfer<H>>;
+    },
   ): ApiOf<KnownId<Id>, A, H> => {
     const plugin = Schema.decodeSync(PluginId)(id);
-    const prefix = plugin.slice(plugin.indexOf("/") + 1);
     const actions: Readonly<Record<string, UnboundAction>> = parts.actions ?? {};
     const hooks: Readonly<Record<string, UnboundHook<unknown>>> = parts.hooks ?? {};
+    const shared = Object.keys(hooks).find((key) => Object.hasOwn(actions, key));
+    if (shared !== undefined)
+      throw new Error(
+        `${plugin}/${shared}: an action and a hook have this name; give them different keys`,
+      );
     const api: AnyPluginApi = {
       id: plugin,
       actions: Object.fromEntries(
         Object.entries(actions).map(([key, unbound]) => [
           key,
-          bindAction(plugin, prefix, Schema.decodeSync(Kebab)(key), unbound),
+          bindAction(plugin, Schema.decodeSync(Kebab)(key), unbound),
         ]),
       ),
       hooks: Object.fromEntries(
         Object.entries(hooks).map(([key, { schema }]) => [
           key,
-          { name: `${prefix}.${Schema.decodeSync(Kebab)(key)}`, plugin, schema },
+          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, schema },
         ]),
       ),
     };
@@ -213,11 +224,15 @@ export const Plugin = {
   >(
     api: Api & ApiCheck<Api>,
     options: DefineOptions<Settings, Req, AllowedOf<Api, Req>, Result & ExtraCheck<Api, Result>>,
-  ): PluginDefinition<Api, Settings, Req> => ({
-    api,
-    defaultEnabled: options.defaultEnabled ?? true,
-    settings: options.settings,
-    requires: options.requires ?? [],
-    setup: options.setup,
-  }),
+  ): PluginDefinition<Api, Settings, Req> => {
+    if (api.id === kernelId)
+      throw new Error(`${kernelId} is the kernel's own plugin id; no plugin can define it`);
+    return {
+      api,
+      defaultEnabled: options.defaultEnabled ?? true,
+      settings: options.settings,
+      requires: options.requires ?? [],
+      setup: options.setup,
+    };
+  },
 };

@@ -1,0 +1,43 @@
+import * as Schema from "effect/Schema";
+import { describe, expect, it } from "vitest";
+import { Decision, KernelApi } from "@pico/kernel-api";
+
+describe("Decision", () => {
+  it("continues with the input the handler passes on", () => {
+    expect(Decision.continue({ command: "ls" })).toEqual({
+      _tag: "Continue",
+      input: { command: "ls" },
+    });
+  });
+
+  it("blocks with the handler's message", () => {
+    expect(Decision.block("rm is not allowed here")).toEqual({
+      _tag: "Block",
+      message: "rm is not allowed here",
+    });
+  });
+});
+
+describe("pico/kernel/action-call", () => {
+  const decode = Schema.decodeUnknownSync(KernelApi.hooks["action-call"].schema);
+  const call = {
+    id: "r7/1",
+    action: "pico/shell/bash",
+    by: "pico/repl",
+    chain: [{ id: "r7", action: "pico/repl/run", by: "pico/loop" }],
+  };
+
+  it("carries the call and a decision that continues or blocks", () => {
+    const blocked = { call, decision: { _tag: "Block", message: "rm is not allowed here" } };
+    const continued = { call, decision: { _tag: "Continue", input: { command: "ls" } } };
+    expect(decode(blocked)).toEqual(blocked);
+    expect(decode(continued)).toEqual(continued);
+  });
+
+  it("rejects a decision that neither continues nor blocks, and a call with no chain", () => {
+    expect(() => decode({ call, decision: { _tag: "Allow" } })).toThrow();
+    expect(() =>
+      decode({ call: { ...call, chain: undefined }, decision: Decision.block("no") }),
+    ).toThrow();
+  });
+});

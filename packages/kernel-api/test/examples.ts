@@ -2,11 +2,11 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import {
   Action,
-  type ActionCallHandler,
   ActionFailed,
   ActionName,
   Actions,
@@ -24,7 +24,7 @@ import {
   Hooks,
   type Json,
   Kernel,
-  Lifecycle,
+  KernelApi,
   Outcome,
   Plugin,
   PluginData,
@@ -57,8 +57,15 @@ const TodoApi = Plugin.api("acme/todo", {
 
 export const todoNames: Types.Equals<
   [typeof TodoApi.actions.add.name, typeof TodoApi.hooks.added.name],
-  ["todo_add" & ActionName, "todo.added"]
+  ["acme/todo/add" & ActionName, "acme/todo/added"]
 > = true;
+export const kernelHookNames: Types.Equals<
+  [typeof KernelApi.hooks.started.name, (typeof KernelApi.hooks)["action-call"]["name"]],
+  ["pico/kernel/started", "pico/kernel/action-call"]
+> = true;
+
+export const startedTakesNothing: Types.Equals<typeof KernelApi.hooks.started.schema.Type, void> =
+  true;
 
 const warmCache: Effect.Effect<void, never, PluginData> = Effect.asVoid(PluginData.dir);
 
@@ -68,10 +75,13 @@ export const todo = Plugin.define(TodoApi, {
   settings: Schema.Struct({ max: Schema.Int }),
   setup: ({ max }) =>
     Effect.gen(function* setupTodo() {
-      yield* Lifecycle.afterStartup(warmCache);
-      yield* Lifecycle.afterStartup(Effect.ignore(listOwn));
+      const scope = yield* Scope.Scope;
+      yield* Hooks.on(KernelApi.hooks.started, () => warmCache);
+      yield* Hooks.on(KernelApi.hooks.started, () =>
+        Effect.asVoid(Effect.forkIn(Effect.forever(listOwn), scope)),
+      );
       yield* Hooks.on(TodoApi.hooks.added, (added) => Effect.as(listOwn, added));
-      yield* Hooks.actionCall.on((_call, input) => Effect.as(listOwn, Decision.continue(input)));
+      yield* Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(listOwn, value));
       const dir = yield* PluginData.dir;
       return {
         add: {
@@ -118,8 +128,6 @@ const ReportApi = Plugin.api("acme/report", {
   },
 });
 
-const auditCall: ActionCallHandler = (call, input) =>
-  Effect.succeed(call.chain.length > 3 ? Decision.block("too deep") : Decision.continue(input));
 const auditOrder: HandlerOptions = { after: "*", timeout: Duration.seconds(2) };
 
 export const report = Plugin.define(ReportApi, {
@@ -130,15 +138,26 @@ export const report = Plugin.define(ReportApi, {
       yield* Hooks.on(TodoApi.hooks.added, (added) =>
         Effect.as(Actions.call(TodoApi.actions.list, {}), added),
       );
-      yield* Hooks.actionCall.on(auditCall, auditOrder);
-      yield* Hooks.actionCall.on((call, input) =>
+      yield* Hooks.on(
+        KernelApi.hooks["action-call"],
+        ({ call, decision }) =>
+          Effect.succeed({
+            call,
+            decision: call.chain.length > 3 ? Decision.block("too deep") : decision,
+          }),
+        auditOrder,
+      );
+      yield* Hooks.on(KernelApi.hooks["action-call"], ({ call, decision }) =>
         Effect.gen(function* () {
-          if (call.by === "acme/report") return Decision.continue(input);
+          if (call.by === "acme/report" || decision._tag === "Block") return { call, decision };
           const todos = yield* Actions.call(TodoApi.actions.list, {});
-          return todos.length > 100 ? Decision.block("too many todos") : Decision.continue(input);
+          return {
+            call,
+            decision: todos.length > 100 ? Decision.block("too many todos") : decision,
+          };
         }),
       );
-      yield* Lifecycle.afterStartup(
+      yield* Hooks.on(KernelApi.hooks.started, () =>
         Effect.ignore(Actions.call(TodoApi.actions.add, { text: "report ready" })),
       );
       return {
@@ -153,8 +172,7 @@ export const report = Plugin.define(ReportApi, {
               yield* Effect.forkDetach(
                 Actions.call(TodoApi.actions.add, { text }, { under: call }),
               );
-              const outcome = yield* Kernel.call("todo_add", { text: "x" });
-              return { count: todos.length + (outcome._tag === "Success" ? 1 : 0) };
+              return { count: todos.length };
             }),
         },
         follow: {
@@ -186,11 +204,17 @@ export const count = Plugin.define(CountApi, {
 const listener = Hooks.on(TodoApi.hooks.added, (added) => Effect.succeed(added));
 const listCalls = Actions.call(TodoApi.actions.list, {});
 const callingListener = Hooks.on(TodoApi.hooks.added, (added) => Effect.as(listCalls, added));
-const decider = Hooks.actionCall.on((_call, input) => Effect.succeed(Decision.continue(input)));
-const callingDecider = Hooks.actionCall.on((_call, input) =>
-  Effect.as(listCalls, Decision.continue(input)),
+const decider = Hooks.on(KernelApi.hooks["action-call"], Effect.succeed);
+const callingDecider = Hooks.on(KernelApi.hooks["action-call"], (value) =>
+  Effect.as(listCalls, value),
 );
-const warmTodos = Lifecycle.afterStartup(Effect.ignore(listCalls));
+const warmTodos = Hooks.on(KernelApi.hooks.started, () => Effect.ignore(listCalls));
+const warmFromCatalog = Hooks.on(KernelApi.hooks.started, () =>
+  Effect.gen(function* () {
+    const kernel = yield* Kernel;
+    yield* Effect.asVoid(kernel.catalog);
+  }),
+);
 export const listenerNeeds: Types.Equals<Effect.Services<typeof listener>, Hooks> = true;
 export const callingListenerNeeds: Types.Equals<
   Effect.Services<typeof callingListener>,
@@ -202,12 +226,16 @@ export const callingDeciderNeeds: Types.Equals<
   Hooks | Uses<typeof TodoApi.id>
 > = true;
 export const warmCacheNeeds: Types.Equals<
-  Effect.Services<ReturnType<typeof Lifecycle.afterStartup<PluginData>>>,
-  Lifecycle
+  Effect.Services<ReturnType<typeof Hooks.on<void, PluginData>>>,
+  Hooks
 > = true;
 export const warmTodosNeeds: Types.Equals<
   Effect.Services<typeof warmTodos>,
-  Lifecycle | Uses<typeof TodoApi.id>
+  Hooks | Uses<typeof TodoApi.id>
+> = true;
+export const kernelListenerNeeds: Types.Equals<
+  Effect.Services<typeof warmFromCatalog>,
+  Hooks | Uses<typeof KernelApi.id>
 > = true;
 
 const ModelApi = Plugin.api("acme/model", {
@@ -226,43 +254,69 @@ const record = (call: CallId, outcome: Outcome): Effect.Effect<void, ActionFaile
     : Effect.void;
 
 export const model = Plugin.define(ModelApi, {
+  requires: [KernelApi],
   setup: () =>
-    Effect.succeed({
-      turn: {
-        run: ({ calls }, call) =>
-          Effect.gen(function* () {
-            const kernel = yield* Kernel;
-            const catalog = yield* Kernel.catalog;
-            const offered = catalog.filter((entry) => !entry.stream && entry.kind === "query");
-            const outcomes = yield* Effect.forEach(calls, ({ name }, at) => {
-              const id = CallId.make(`${call.id}/${at}`);
-              return kernel.call(
-                name,
-                {},
-                {
-                  id,
-                  under: call,
-                  timeout: Duration.minutes(10),
-                  settled: (outcome) =>
-                    Effect.andThen(
-                      record(id, outcome),
-                      Effect.asVoid(kernel.call("audit_record", { tag: outcome._tag })),
-                    ),
-                },
+    Effect.gen(function* setupModel() {
+      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Kernel.catalog));
+      yield* Hooks.on(TodoApi.hooks.added, (added) =>
+        Effect.as(Kernel.call("acme/audit/record", { tag: "added" }), added),
+      );
+      yield* Hooks.on(KernelApi.hooks["action-call"], (value) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel;
+          yield* Stream.runDrain(kernel.subscribe("acme/audit/lines", {}).pipe(Stream.take(1)));
+          return value;
+        }),
+      );
+      return {
+        turn: {
+          run: ({ calls }, call) =>
+            Effect.gen(function* () {
+              const kernel = yield* Kernel;
+              const catalog = yield* Kernel.catalog;
+              const offered = catalog.filter((entry) => !entry.stream && entry.kind === "query");
+              const outcomes = yield* Effect.forEach(calls, ({ name }, at) => {
+                const id = CallId.make(`${call.id}/${at}`);
+                return kernel.call(
+                  name,
+                  {},
+                  {
+                    id,
+                    under: call,
+                    timeout: Duration.minutes(10),
+                    settled: (outcome) =>
+                      Effect.andThen(
+                        record(id, outcome),
+                        Effect.asVoid(kernel.call("acme/audit/record", { tag: outcome._tag })),
+                      ),
+                  },
+                );
+              });
+              yield* Stream.runDrain(
+                Kernel.subscribe("acme/report/follow", {}, { under: call }).pipe(
+                  Stream.take(offered.length),
+                ),
               );
-            });
-            yield* Stream.runDrain(
-              Kernel.subscribe("report_follow", {}, { under: call }).pipe(
-                Stream.take(offered.length),
-              ),
-            );
-            return { ended: outcomes.length };
-          }),
-      },
+              return { ended: outcomes.length };
+            }),
+        },
+      };
     }),
 });
 
-const byName = Kernel.call("todo_list", {});
+const byName = Kernel.call("acme/todo/list", {});
+export const byNameUses: Types.Equals<
+  Effect.Services<typeof byName>,
+  Kernel | Uses<typeof KernelApi.id>
+> = true;
+export const subscribeByNameUses: Types.Equals<
+  Stream.Services<ReturnType<typeof Kernel.subscribe>>,
+  Kernel | Uses<typeof KernelApi.id>
+> = true;
+export const catalogUses: Types.Equals<
+  Effect.Services<typeof Kernel.catalog>,
+  Kernel | Uses<typeof KernelApi.id>
+> = true;
 export const byNameFailsOnlyInSettled: Types.Equals<Effect.Error<typeof byName>, never> = true;
 export const byNameOutcome: Types.Equals<
   Effect.Success<ReturnType<typeof Kernel.call>>,
@@ -284,18 +338,17 @@ export const findUsesNothing: Types.Equals<
   Effect.Services<ReturnType<typeof Actions.find<typeof JobApi.actions.wait>>>,
   Actions
 > = true;
-export const handlerServices: Types.Equals<HandlerServices, PluginData | Hooks | Actions | Kernel> =
-  true;
-export const setupServices: Types.Equals<SetupServices, PluginData | Hooks | Lifecycle> = true;
+export const handlerServices: Types.Equals<HandlerServices, PluginData | Hooks | Actions> = true;
+export const setupServices: Types.Equals<SetupServices, PluginData | Hooks> = true;
 
 const root: Frame = {
   id: CallId.make("r7"),
-  action: ActionName.make("repl"),
+  action: ActionName.make("acme/repl/run"),
   by: PluginId.make("acme/model"),
 };
 export const nested: Call = {
   id: CallId.make("r7/1"),
-  action: ActionName.make("bash"),
+  action: ActionName.make("acme/shell/bash"),
   by: PluginId.make("acme/repl"),
   chain: [root],
 };

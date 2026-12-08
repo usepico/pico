@@ -1,6 +1,5 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . Action const
-. ActionCallHandler type
 . ActionFailed class
 . ActionName const+type
 . Actions class
@@ -20,7 +19,7 @@
 . Invalid class
 . Json from effect/Schema
 . Kernel class
-. Lifecycle class
+. KernelApi const
 . Outcome const+type
 . Plugin const
 . PluginData class

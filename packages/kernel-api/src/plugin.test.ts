@@ -4,12 +4,12 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { Action, Hook, Plugin } from "@pico/kernel-api";
+import { Action, Hook, KernelApi, Plugin } from "@pico/kernel-api";
 
 const Empty = Schema.Struct({});
 
 describe("Plugin.api", () => {
-  it("names each action <name>_<key> and each hook <name>.<key>", () => {
+  it("names each action and each hook <plugin id>/<key>", () => {
     const Job = Plugin.api("pico/job", {
       actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
     });
@@ -21,25 +21,20 @@ describe("Plugin.api", () => {
     const Compaction = Plugin.api("pico/compaction", {
       hooks: { "summary-prompt": Hook.define(Schema.String) },
     });
-    expect(Job.actions.list.name).toBe("job_list");
-    expect(Automation.actions["log-entries"].name).toBe("automation_log-entries");
+    expect(Job.actions.list.name).toBe("pico/job/list");
+    expect(Automation.actions["log-entries"].name).toBe("pico/automation/log-entries");
     expect(Compaction.hooks["summary-prompt"]).toMatchObject({
-      name: "compaction.summary-prompt",
+      name: "pico/compaction/summary-prompt",
       plugin: "pico/compaction",
     });
-  });
-
-  it("uses an action's own name in place of the derived one", () => {
-    const Workspace = Plugin.api("pico/workspace", {
-      actions: {
-        read: Action.query({
-          name: "read",
-          description: "Read a file.",
-          output: Empty,
-        }),
-      },
+    expect(KernelApi.hooks["action-call"]).toMatchObject({
+      name: "pico/kernel/action-call",
+      plugin: "pico/kernel",
     });
-    expect(Workspace.actions.read.name).toBe("read");
+    expect(KernelApi.hooks.started).toMatchObject({
+      name: "pico/kernel/started",
+      plugin: "pico/kernel",
+    });
   });
 
   it("binds each action to its plugin and kind, not streaming and with no timeout unless the spec says so", () => {
@@ -56,7 +51,7 @@ describe("Plugin.api", () => {
     });
     expect(Job.id).toBe("pico/job");
     expect(Job.actions.list).toMatchObject({
-      name: "job_list",
+      name: "pico/job/list",
       plugin: "pico/job",
       kind: "query",
       description: "List jobs.",
@@ -64,7 +59,7 @@ describe("Plugin.api", () => {
       timeout: undefined,
     });
     expect(Job.actions.cancel).toMatchObject({
-      name: "job_cancel",
+      name: "pico/job/cancel",
       plugin: "pico/job",
       kind: "command",
       description: "Cancel a job.",
@@ -79,40 +74,48 @@ describe("Plugin.api", () => {
     });
   });
 
-  it("rejects an id, a key or a name that the compiler could not see", () => {
+  it("rejects an id or a key that the compiler could not see", () => {
     const id: string = "Pico/Job";
-    const key: string = "log_entries";
-    const name: string = "job.list";
-    for (const each of [id, "job"])
+    for (const each of [id, "job", "pico/job/list"])
       expect(() => Plugin.api(each, {})).toThrow(/<scope>\/<name> in lowercase kebab/);
-    expect(() =>
-      Plugin.api("pico/automation", {
-        // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
-        actions: { [key]: Action.query({ description: "x", output: Empty }) },
-      }),
-    ).toThrow(/lowercase kebab/);
-    expect(() =>
-      // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
-      Plugin.api("pico/automation", { hooks: { [key]: Hook.define(Schema.String) } }),
-    ).toThrow(/lowercase kebab/);
-    expect(() =>
-      Plugin.api("pico/job", {
-        actions: { list: Action.query({ name, description: "x", output: Empty }) },
-      }),
-    ).toThrow(/<kebab> or <kebab>_<kebab>/);
-  });
-
-  it("rejects a bad key on an action that names itself", () => {
-    for (const key of ["bad.key", "bad_key"] as ReadonlyArray<string>) {
+    const keys: ReadonlyArray<string> = [
+      "log_entries",
+      "logEntries",
+      "log.entries",
+      "log/entries",
+      "",
+    ];
+    for (const key of keys) {
       expect(() =>
-        Plugin.api("pico/workspace", {
+        Plugin.api("pico/automation", {
           // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
-          actions: {
-            [key]: Action.query({ name: "read", description: "x", output: Empty }),
-          },
+          actions: { [key]: Action.query({ description: "x", output: Empty }) },
         }),
       ).toThrow(/lowercase kebab/);
+      expect(() =>
+        // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
+        Plugin.api("pico/automation", { hooks: { [key]: Hook.define(Schema.String) } }),
+      ).toThrow(/lowercase kebab/);
     }
+  });
+
+  it("rejects an action and a hook with the same key, which would share one name", () => {
+    const key: string = "added";
+    expect(() =>
+      Plugin.api("pico/notes", {
+        actions: { added: Action.query({ description: "x", output: Empty }) },
+        // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
+        hooks: { [key]: Hook.define(Schema.String) },
+      }),
+    ).toThrow(
+      new Error("pico/notes/added: an action and a hook have this name; give them different keys"),
+    );
+    expect(
+      Plugin.api("pico/notes", {
+        actions: { add: Action.query({ description: "x", output: Empty }) },
+        hooks: { added: Hook.define(Schema.String) },
+      }).hooks.added.name,
+    ).toBe("pico/notes/added");
   });
 
   it("rejects an input whose JSON Schema root is not an object, and names what the root has", () => {
@@ -135,7 +138,7 @@ describe("Plugin.api", () => {
         }),
       ).toThrow(
         new Error(
-          `job_list: its input must have "type": "object" at its JSON Schema root, but the root has ${root}`,
+          `pico/job/list: its input must have "type": "object" at its JSON Schema root, but the root has ${root}`,
         ),
       );
     }
@@ -143,7 +146,7 @@ describe("Plugin.api", () => {
       Plugin.api("pico/job", {
         actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
       }).actions.list.name,
-    ).toBe("job_list");
+    ).toBe("pico/job/list");
   });
   it("binds an action that leaves input out to one that takes only {}, and names what it got instead", () => {
     const { input } = Plugin.api("pico/job", {
@@ -170,6 +173,17 @@ describe("Plugin.api", () => {
 });
 
 describe("Plugin.define", () => {
+  it("refuses the kernel's own id, which no plugin can define", () => {
+    const setup = () => Effect.void;
+    const kernel = Plugin.api("pico/kernel", {});
+    const error = new Error("pico/kernel is the kernel's own plugin id; no plugin can define it");
+    // @ts-expect-error pico/kernel is a type error; this pins the runtime check behind it
+    expect(() => Plugin.define(kernel, { setup })).toThrow(error);
+    // @ts-expect-error pico/kernel is a type error; this pins the runtime check behind it
+    expect(() => Plugin.define(KernelApi, { setup })).toThrow(error);
+    expect(Plugin.define(Plugin.api("pico/kernels", {}), { setup }).api.id).toBe("pico/kernels");
+  });
+
   it("turns a plugin on by default unless it says defaultEnabled: false", () => {
     const Browser = Plugin.api("pico/browser", {});
     const setup = () => Effect.void;

@@ -68,15 +68,18 @@ export const TodoApi = Plugin.api("acme/todo", {
   segment. `Plugin.api` binds these names and rejects, at compile time and at runtime, an id or a
   key that breaks these rules (such as `log_entries`, `logEntries`, `log.entries`, `log/entries`
   or an empty key), an action and a hook with the same key, and an input whose JSON Schema root is
-  not an object ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.api`).
+  not an object ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.api`). The
+  `ActionName` schema, which decodes the action names in a `Call` and its chain, accepts only the
+  three-segment form ([ids.ts](../packages/kernel-api/src/ids.ts), `ActionName`).
 - So a name alone identifies one thing: plugin ids are unique, a plugin id has two segments and
   every other name three, and one plugin gives an action and a hook different keys. Two plugins
   cannot define the same action name; the only name conflict left is a duplicate plugin id.
 - An action spec has `description`, `timeout`, `input`, `output` and, for a query, `stream`. Any
   other field is a type error: `name`, since a spec cannot rename its action, and the old agent
   fields `expose`, `session`, `replaySafe` and `delegates`
-  ([action.ts](../packages/kernel-api/src/action.ts), `Action`). What the model sees is the
-  loop's decision; recovery reruns queries and never commands.
+  ([action.ts](../packages/kernel-api/src/action.ts), `Action`). `Plugin.api` also rejects `name`
+  at runtime. What the model sees is the loop's decision; recovery reruns queries and never
+  commands.
 - `Plugin.define(api, { defaultEnabled?, settings?, requires?, setup })` returns the definition the
   kernel runs. `setup` gets the decoded settings and returns one handler per action
   ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.define`). There is no `optional`.
@@ -89,7 +92,9 @@ Services the kernel provides:
 | action handlers and hook handlers               | `PluginData`, `Hooks`, `Actions` | [`HandlerServices`](../packages/kernel-api/src/handler-services.ts) |
 | the same, in a plugin that requires `KernelApi` | also `Kernel`                    | [`Kernel`](../packages/kernel-api/src/kernel.ts)                    |
 
-A setup cannot call an action: it has neither `Actions` nor `Kernel`. Work that needs to call
+A setup cannot call an action: it has neither `Actions` nor `Kernel`. The kernel runs it with a
+context that holds neither, so `Effect.serviceOption(Actions)` or `Effect.serviceOption(Kernel)`
+in a setup returns `None` (sketch; PR 2). Work that needs to call
 actions once every plugin is set up goes in a handler of the `pico/kernel/started` hook. That
 handler follows the rules of every hook handler, including the 10-second default timeout, so long
 work is forked into the setup's scope, where it runs until the plugin stops
@@ -122,9 +127,11 @@ export const KernelApi = Plugin.api("pico/kernel", {
   runtime ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.define`). The host and the
   kernel treat any plugin that claims `pico/kernel` like a duplicate plugin id (sketch; PR 2).
 - Calling by name needs `requires: [KernelApi]`. `Kernel.call`, `Kernel.subscribe` and
-  `Kernel.catalog` carry `Uses<"pico/kernel">`, and the `Kernel` service itself is offered only
-  to plugins that require `KernelApi`, so `yield* Kernel` without it does not compile either.
-  Because `pico/kernel` is always on, the requirement never turns a plugin off.
+  `Kernel.catalog` carry `Uses<"pico/kernel">`, and so do the methods of a `Kernel` instance,
+  however a plugin got it: `yield* Kernel` or `Effect.serviceOption(Kernel)`. The `Kernel`
+  service itself is offered only to plugins that require `KernelApi`, so `yield* Kernel` without
+  it does not compile either. Because `pico/kernel` is always on, the requirement never turns a
+  plugin off.
 - `Actions`, `Hooks` and `PluginData` need no `requires`.
 - Only the kernel runs its two hooks. A plugin that calls `Hooks.run` on a `pico/kernel/*` hook is
   a defect (sketch; PR 4). Plugins listen to them with `Hooks.on`, like any other hook.
@@ -192,9 +199,8 @@ export const report = Plugin.define(ReportApi, {
 - `Uses` is compile-time only. Nothing provides it; the kernel removes it from the requirements
   of the plugin code it runs.
 - The same check covers the service instances: `const actions = yield* Actions` then
-  `actions.call(…)`, and the `on` of a `Hooks` instance, carry the same requirements as the static
-  functions. A `Kernel` instance needs `requires: [KernelApi]` to obtain, and its methods then need
-  nothing more.
+  `actions.call(…)`, the `on` of a `Hooks` instance, and the methods of a `Kernel` instance carry
+  the same requirements as the static functions, however the plugin got the instance.
 - `Plugin.define` accepts only what it can check: a plugin id known at compile time, and
   `requires` written as a tuple whose every element has one such id. A wide array such as
   `Array<typeof TodoApi | typeof JobApi>`, a union of tuples such as
@@ -241,8 +247,8 @@ conflict. The kernel then runs these steps (sketch; PR 2 builds them, porting th
 ## Per call
 
 ```ts
-Kernel.call(name, input, { id?, under?, timeout?, settled? }): Effect<Outcome, E, Kernel>
-Actions.call(def, input, { timeout?, under? }): Effect<Output, ActionFailed, Actions | Uses<Plugin>>
+Kernel.call(name, input, { id?, under?, timeout?, settled? }): Effect<Outcome, E, Kernel | Uses<"pico/kernel">>
+Actions.call(def, input, { timeout?, under? }): Effect<Output, ActionFailed, Actions | Uses<def.plugin>>
 ```
 
 `Kernel.call` is the one dispatch ([kernel.ts](../packages/kernel-api/src/kernel.ts), `Kernel`).
@@ -323,19 +329,24 @@ interrupted, its parent ends, or the kernel shuts down. Its outcome is then `int
 `settled` does not run, because nobody waits for the result.
 
 `settled` has the type `(outcome: Outcome) => Effect<void, E>`: it needs no service, so it cannot
-use the caller's services through its requirements. A caller that calls again from `settled`
-captures a `Kernel` before the call and calls by name through it; the caller requires `KernelApi`
-for both. Because `settled` runs on the
-caller's chain, that call is a sibling of the settled call
+use the caller's services through its requirements. A call by name carries
+`Uses<"pico/kernel">`, so a caller that calls again from `settled` captures its own context before
+the call, with `Effect.context`, and provides it to that call. The capture carries
+`Uses<"pico/kernel">` itself, so it compiles only in a plugin that requires `KernelApi`. Because
+`settled` runs on the caller's chain, that call is a sibling of the settled call
 ([examples.ts](../packages/kernel-api/test/examples.ts), `model`):
 
 ```ts
 run: ({ name, input }, call) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel;
+    const usesKernel = yield* Effect.context<Uses<typeof KernelApi.id>>();
     return yield* kernel.call(name, input, {
       under: call,
-      settled: (outcome) => Effect.asVoid(kernel.call("acme/audit/record", { tag: outcome._tag })),
+      settled: (outcome) =>
+        kernel
+          .call("acme/audit/record", { tag: outcome._tag })
+          .pipe(Effect.asVoid, Effect.provideContext(usesKernel)),
     });
   });
 ```

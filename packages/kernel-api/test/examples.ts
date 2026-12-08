@@ -16,12 +16,14 @@ import {
   type CallOptions,
   type CatalogEntry,
   Decision,
+  Denied,
   type Frame,
   type HandlerOptions,
   type HandlerServices,
   Hook,
   type HookDef,
   Hooks,
+  Invalid,
   type Json,
   Kernel,
   KernelApi,
@@ -72,8 +74,8 @@ const warmCache: Effect.Effect<void, never, PluginData> = Effect.asVoid(PluginDa
 const listOwn = Actions.call(TodoApi.actions.list, {});
 
 export const todo = Plugin.define(TodoApi, {
-  settings: Schema.Struct({ max: Schema.Int }),
-  setup: ({ max }) =>
+  settings: Schema.Struct({ max: Schema.Int, exports: Schema.Boolean }),
+  setup: ({ max, exports }) =>
     Effect.gen(function* setupTodo() {
       const scope = yield* Scope.Scope;
       yield* Hooks.on(KernelApi.hooks.started, () => warmCache);
@@ -87,6 +89,10 @@ export const todo = Plugin.define(TodoApi, {
         add: {
           run: ({ text }) =>
             Effect.gen(function* () {
+              if (text.length === 0)
+                return yield* new ActionFailed({
+                  reason: new Invalid({ message: "text is empty" }),
+                });
               if (text.length > max) return yield* ActionFailed.failed(`at most ${max} characters`);
               const added = yield* Hooks.run(TodoApi.hooks.added, { id: 1, text });
               return { id: added.id };
@@ -97,7 +103,12 @@ export const todo = Plugin.define(TodoApi, {
         list: { run: () => Effect.succeed([]) },
         changes: { run: () => Stream.empty },
         export: {
-          run: () => Effect.as(Effect.ignore(listOwn), { path: `${dir}/todos.json` }),
+          run: () =>
+            exports
+              ? Effect.as(Effect.ignore(listOwn), { path: `${dir}/todos.json` })
+              : Effect.fail(
+                  new ActionFailed({ reason: new Denied({ message: "exports are off" }) }),
+                ),
         },
       };
     }),
@@ -170,7 +181,16 @@ export const report = Plugin.define(ReportApi, {
               if (Option.isSome(wait))
                 yield* Effect.ignore(wait.value({ seconds: 1 }, { under: call }));
               yield* Effect.forkDetach(
-                Actions.call(TodoApi.actions.add, { text }, { under: call }),
+                Actions.call(TodoApi.actions.add, { text }, { under: call }).pipe(
+                  Effect.catchReason("ActionFailed", "Invalid", (invalid: Invalid) =>
+                    Effect.logWarning(`not added: ${invalid.message}`),
+                  ),
+                ),
+              );
+              yield* Actions.call(TodoApi.actions.export, {}, { under: call }).pipe(
+                Effect.catchReason("ActionFailed", "Denied", (denied: Denied) =>
+                  Effect.logInfo(`not exported: ${denied.message}`),
+                ),
               );
               return { count: todos.length };
             }),

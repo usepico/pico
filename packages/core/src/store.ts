@@ -50,6 +50,17 @@ const make = Effect.gen(function* () {
       ${options?.limit === undefined ? sql.literal("") : sql`LIMIT ${options.limit}`}
     `.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));
 
+  const sessionOf = (session: SessionId) =>
+    Effect.map(
+      sql<{ readonly parent: SessionId | null; readonly cwd: string }>`
+        SELECT parent_id AS parent, cwd FROM sessions WHERE id = ${session}
+      `,
+      ([row]): SessionContext["session"] | undefined =>
+        row === undefined
+          ? undefined
+          : { id: session, ...(row.parent === null ? {} : { parent: row.parent }), cwd: row.cwd },
+    );
+
   return {
     createSession: (session: {
       readonly id: SessionId;
@@ -59,7 +70,11 @@ const make = Effect.gen(function* () {
       sql.withTransaction(
         Effect.gen(function* () {
           const { id, parent, cwd } = session;
-          if (yield* sessionExists(id)) return yield* new SessionExists({ session: id });
+          const existing = yield* sessionOf(id);
+          if (existing !== undefined) {
+            if (existing.parent === parent && existing.cwd === cwd) return;
+            return yield* new SessionExists({ session: id });
+          }
           if (parent !== undefined && !(yield* sessionExists(parent))) {
             return yield* new ParentNotFound({ session: id, parent });
           }
@@ -111,16 +126,7 @@ const make = Effect.gen(function* () {
           }),
         ),
       ),
-    session: (session: SessionId) =>
-      Effect.map(
-        sql<{ readonly parent: SessionId | null; readonly cwd: string }>`
-          SELECT parent_id AS parent, cwd FROM sessions WHERE id = ${session}
-        `,
-        ([row]): SessionContext["session"] | undefined =>
-          row === undefined
-            ? undefined
-            : { id: session, ...(row.parent === null ? {} : { parent: row.parent }), cwd: row.cwd },
-      ),
+    session: sessionOf,
     openRun: (session: SessionId) =>
       Effect.map(
         sql<{ readonly seq: Seq; readonly kind: string }>`

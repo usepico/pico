@@ -1,5 +1,46 @@
 export default [
   {
+    id: "create of an existing id fails even with its parent and cwd",
+    file: "packages/core/src/store.ts",
+    find: "            if (existing.parent === parent && existing.cwd === cwd) return;\n",
+    replace: "",
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "creating a session again with its parent and cwd succeeds",
+    },
+  },
+  {
+    id: "create of an existing id compares only its cwd",
+    file: "packages/core/src/store.ts",
+    find: "if (existing.parent === parent && existing.cwd === cwd) return;",
+    replace: "if (existing.cwd === cwd) return;",
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "creating a session again with its parent and cwd succeeds",
+    },
+  },
+  {
+    id: "create of an existing id compares only its parent",
+    file: "packages/core/src/store.ts",
+    find: "if (existing.parent === parent && existing.cwd === cwd) return;",
+    replace: "if (existing.parent === parent) return;",
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "creating a session again with its parent and cwd succeeds",
+    },
+  },
+  {
+    id: "create of an existing id with its parent and cwd writes the session again",
+    file: "packages/core/src/store.ts",
+    find: "if (existing.parent === parent && existing.cwd === cwd) return;",
+    replace:
+      "if (existing.parent === parent && existing.cwd === cwd) { yield* sql`DELETE FROM sessions WHERE id = ${id}`; } else",
+    catcher: {
+      test: "packages/core/src/storage-contract.test.ts",
+      title: "creating a session again with its parent and cwd succeeds",
+    },
+  },
+  {
     id: "read takes at from nothing",
     file: "packages/core/src/store.ts",
     find: "created_at AS at",
@@ -34,8 +75,7 @@ export default [
   {
     id: "createSession skips the SessionExists check",
     file: "packages/core/src/store.ts",
-    find: `          if (yield* sessionExists(id)) return yield* new SessionExists({ session: id });
-`,
+    find: "            return yield* new SessionExists({ session: id });\n",
     replace: "",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
@@ -45,8 +85,7 @@ export default [
   {
     id: "createSession upserts silently",
     file: "packages/core/src/store.ts",
-    find: `          if (yield* sessionExists(id)) return yield* new SessionExists({ session: id });
-`,
+    find: "            return yield* new SessionExists({ session: id });\n",
     replace: "",
     also: [
       {
@@ -62,8 +101,7 @@ export default [
   {
     id: "createSession replaces the session before it fails with SessionExists",
     file: "packages/core/src/store.ts",
-    find: `          if (yield* sessionExists(id)) return yield* new SessionExists({ session: id });
-`,
+    find: "          const existing = yield* sessionOf(id);\n          if (existing !== undefined) {\n            if (existing.parent === parent && existing.cwd === cwd) return;\n            return yield* new SessionExists({ session: id });\n          }\n",
     replace: `          const existed = yield* sessionExists(id);
 `,
     also: [
@@ -93,10 +131,9 @@ export default [
   {
     id: "createSession updates cwd before it fails with SessionExists",
     file: "packages/core/src/store.ts",
-    find: `          if (yield* sessionExists(id)) return yield* new SessionExists({ session: id });
-`,
+    find: "            return yield* new SessionExists({ session: id });\n",
     replace:
-      "          if (yield* sessionExists(id)) {\n            yield* sql`UPDATE sessions SET cwd = ${cwd} WHERE id = ${id}`;\n            return yield* new SessionExists({ session: id });\n          }\n",
+      "            yield* sql`UPDATE sessions SET cwd = ${cwd} WHERE id = ${id}`;\n            return yield* new SessionExists({ session: id });\n",
     also: [
       {
         find: `      sql.withTransaction(
@@ -115,10 +152,9 @@ export default [
   {
     id: "createSession updates created_at before it fails with SessionExists",
     file: "packages/core/src/store.ts",
-    find: `          if (yield* sessionExists(id)) return yield* new SessionExists({ session: id });
-`,
+    find: "            return yield* new SessionExists({ session: id });\n",
     replace:
-      "          if (yield* sessionExists(id)) {\n            yield* sql`UPDATE sessions SET created_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`;\n            return yield* new SessionExists({ session: id });\n          }\n",
+      "            yield* sql`UPDATE sessions SET created_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`;\n            return yield* new SessionExists({ session: id });\n",
     also: [
       {
         find: `      sql.withTransaction(
@@ -137,10 +173,9 @@ export default [
   {
     id: "createSession updates parent_id before it fails with SessionExists",
     file: "packages/core/src/store.ts",
-    find: `          if (yield* sessionExists(id)) return yield* new SessionExists({ session: id });
-`,
+    find: "            return yield* new SessionExists({ session: id });\n",
     replace:
-      "          if (yield* sessionExists(id)) {\n            yield* sql`UPDATE sessions SET parent_id = ${parent ?? null} WHERE id = ${id}`;\n            return yield* new SessionExists({ session: id });\n          }\n",
+      "            yield* sql`UPDATE sessions SET parent_id = ${parent ?? null} WHERE id = ${id}`;\n            return yield* new SessionExists({ session: id });\n",
     also: [
       {
         find: `      sql.withTransaction(
@@ -339,8 +374,9 @@ export default [
   {
     id: "read takes a descending page from the oldest end",
     file: "packages/core/src/store.ts",
-    find: '.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));',
-    replace: '.pipe(Effect.map((rows) => options?.order === "desc" ? rows.toSorted((a, b) => b.seq - a.seq) : rows), Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));',
+    find: ".pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));",
+    replace:
+      '.pipe(Effect.map((rows) => options?.order === "desc" ? rows.toSorted((a, b) => b.seq - a.seq) : rows), Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));',
     also: [
       {
         find: 'sql.literal(options?.order === "desc" ? "DESC" : "ASC")',

@@ -65,6 +65,35 @@ const contract = (name: string, layer: Layer.Layer<Sessions | Transcript, unknow
     );
 
     test(
+      "creating a session again with its parent and cwd succeeds and keeps it as it was, while another parent or cwd fails with SessionExists",
+      Effect.gen(function* () {
+        const [root, other, child] = [sessionId("R"), sessionId("X"), sessionId("R1")];
+        yield* Sessions.create({ id: root, cwd: "/w/r" });
+        yield* Sessions.create({ id: other, cwd: "/w/x" });
+        yield* Sessions.create({ id: child, parent: root, cwd: "/w/r1" });
+        const sent = yield* Sessions.send(child, input("N1", "Hi"));
+        yield* Sessions.create({ id: root, cwd: "/w/r" });
+        yield* Sessions.create({ id: child, parent: root, cwd: "/w/r1" });
+        expect(inputsOf(yield* Transcript.read(child))).toStrictEqual([
+          inputEntry(sent, child, 0, "N1", "Hi"),
+        ]);
+        const clashes = [
+          { id: child, parent: root, cwd: "/w/other" },
+          { id: child, parent: other, cwd: "/w/r1" },
+          { id: child, cwd: "/w/r1" },
+          { id: root, parent: other, cwd: "/w/r" },
+        ];
+        for (const clash of clashes)
+          expect(yield* Effect.flip(Sessions.create(clash))).toStrictEqual(
+            new SessionExists({ session: clash.id }),
+          );
+        expect(inputsOf(yield* Transcript.read(child))).toStrictEqual([
+          inputEntry(sent, child, 0, "N1", "Hi"),
+        ]);
+      }),
+    );
+
+    test(
       "two creates of one id at once create it once and fail the other with SessionExists, even when their fibers yield after every step",
       Effect.gen(function* () {
         const s1 = sessionId("S1");

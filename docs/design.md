@@ -872,7 +872,7 @@ core 私有的 `CachedSession`、`sessionCache`（[packages/core/src/session-cac
 - `stalls`：从上一次进展（一条 `Reply` 或一条 action-result）和这个 run 的 run-start 中较晚的那一条算起，`resume` 和 `Error` 的条数（第 9 节“停滞上限”）。apply run-start 时清零，所以停滞过的 run 之后的新 run 从 0 开始。
 - `reply`：最后一条 `Reply` 的 seq 和它每个调用的 action 名字。apply 结果时用它找 action 的 `render`，把结果放在这条回复后面。
 
-plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`send` 返回这条 input 的 seq，`from` 由 core 填（第 6 节）；`delete` 删掉这个 session、它的子 session 和它们的 entry（第 13 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
+plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`create` 对同一个 id 可以重复调用：parent 相同（都没有，或者是同一个）、cwd 也相同时成功，什么也不写；parent 或 cwd 不同时以 `SessionExists` 失败。daemon 重启后重放的 plugin（比如用调用算出子 session 的 id 的 plugin，或者重放一步的 automation）用同样的参数再调一次 `create`，不用捕获 `SessionExists`；捕获它会把真正的 id 冲突也吞掉。`send` 返回这条 input 的 seq，`from` 由 core 填（第 6 节）；`delete` 删掉这个 session、它的子 session 和它们的 entry（第 13 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
 
 规则：
 

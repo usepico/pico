@@ -203,7 +203,9 @@ export const startChild: Effect.Effect<boolean, never, Sessions> = Sessions.crea
   Effect.as(true),
   Effect.catchTags({
     SessionExists: ({ session }) =>
-      Effect.logDebug(`${session} already exists`).pipe(Effect.as(true)),
+      Effect.logWarning(`not starting ${session}: another session has its id`).pipe(
+        Effect.as(false),
+      ),
     ParentNotFound: ({ session, parent: gone }) =>
       Effect.logWarning(`not starting ${session}: its parent ${gone} is gone`).pipe(
         Effect.as(false),

@@ -3,6 +3,7 @@ const reach = "packages/core/src/stop-reach.test.ts";
 const stopsBoth =
   "stops only the session it names, and with children also closes every descendant's run";
 const atomic = "with children closes no run of the subtree when the write for one descendant fails";
+const atOnce = "with children commits every closure of the subtree at once";
 const reaches = "from a run reach only its session's descendants and a missing session";
 
 export default [
@@ -42,6 +43,20 @@ export default [
     catcher: { test: children, title: atomic },
   },
   {
+    id: "an interrupt with children commits the session's closure before its descendants'",
+    file: "packages/core/src/runs.ts",
+    find: "const sessions = options.children ? yield* store.subtree(session) : [session];",
+    replace: "const sessions = [session];",
+    also: [
+      {
+        find: "          yield* fibers.stop(yield* fibers.of((run) => closed.some((each) => sameRun(run, each))));",
+        replace:
+          '          if (options.children)\n            for (const target of (yield* store.subtree(session)).slice(1)) {\n              const runStart = yield* store.openRun(target);\n              if (runStart === undefined) continue;\n              const run = { session: target, runStart };\n              yield* store.transaction(close(run, { _tag: "Interrupted" }));\n              closed.push(run);\n            }\n          yield* fibers.stop(yield* fibers.of((run) => closed.some((each) => sameRun(run, each))));',
+      },
+    ],
+    catcher: { test: children, title: atOnce },
+  },
+  {
     id: "an interrupt with children stops only the first run it closed",
     file: "packages/core/src/runs.ts",
     find: "fibers.of((run) => closed.some((each) => sameRun(run, each)))",
@@ -53,6 +68,33 @@ export default [
     file: "packages/core/src/runs.ts",
     find: "              yield* reach(session);\n              const sessions",
     replace: "              const sessions",
+    catcher: { test: reach, title: reaches },
+  },
+  {
+    id: "an interrupt checks its reach after it commits",
+    file: "packages/core/src/runs.ts",
+    find: "              yield* reach(session);\n              const sessions",
+    replace: "              const sessions",
+    also: [
+      {
+        find: "          yield* fibers.stop(yield* fibers.of((run) => closed.some((each) => sameRun(run, each))));",
+        replace:
+          "          yield* reach(session);\n          yield* fibers.stop(yield* fibers.of((run) => closed.some((each) => sameRun(run, each))));",
+      },
+    ],
+    catcher: { test: reach, title: reaches },
+  },
+  {
+    id: "a delete checks its reach after it commits",
+    file: "packages/core/src/runs.ts",
+    find: "              yield* reach(session);\n              const deleted",
+    replace: "              const deleted",
+    also: [
+      {
+        find: "          yield* fibers.stop(targets);",
+        replace: "          yield* reach(session);\n          yield* fibers.stop(targets);",
+      },
+    ],
     catcher: { test: reach, title: reaches },
   },
   {

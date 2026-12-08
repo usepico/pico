@@ -4,10 +4,11 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as SqlClient from "effect/sql/SqlClient";
 import { type Entry, Sessions, type SessionId, Transcript } from "@pico/plugin-api";
 import { control } from "../test/control.ts";
 import { input, sessionId, tempFile } from "../test/fixtures.ts";
-import { probe } from "../test/probe.ts";
+import { probe, probeSharingSql } from "../test/probe.ts";
 import {
   call,
   linesOf,
@@ -140,6 +141,58 @@ describe("Sessions.interrupt", () => {
           stoppedBefore: [],
           stoppedAfter: tree,
           closed: [interrupted, interrupted, interrupted, interrupted],
+        });
+      }),
+  );
+
+  it.effect(
+    "with children commits every closure of the subtree at once, so a reader on another connection that gets pico.db the first time the interrupt lets it go sees every run closed",
+    () =>
+      Effect.gen(function* () {
+        const database = yield* tempFile;
+        const provider = scriptedBySession(tree.map((session) => [session, [Effect.never]]));
+        const seen = yield* Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* makeTree;
+          for (const session of tree)
+            yield* Sessions.send(session, input("N1", "Print the report."));
+          for (const session of tree) yield* transcriptOnce(session, started);
+          const raw = new Database(database, { readonly: true });
+          const runs = () =>
+            tree.map((session) =>
+              raw
+                .query<{ kind: string }, [string]>(
+                  "SELECT kind FROM entries WHERE session_id = ? AND kind IN ('run-start', 'run-end') ORDER BY seq DESC LIMIT 1",
+                )
+                .get(session)?.kind === "run-end"
+                ? "closed"
+                : "open",
+            );
+          const holding = yield* Deferred.make<void>();
+          const hold = yield* Deferred.make<void>();
+          const holder = yield* Effect.forkChild(
+            sql.withTransaction(
+              Deferred.succeed(holding, undefined).pipe(Effect.andThen(Deferred.await(hold))),
+            ),
+          );
+          yield* Deferred.await(holding);
+          const before = runs();
+          const stopping = yield* Effect.forkChild(Sessions.interrupt(parent, { children: true }), {
+            startImmediately: true,
+          });
+          const reader = yield* Effect.forkChild(sql.withTransaction(Effect.sync(runs)), {
+            startImmediately: true,
+          });
+          yield* Deferred.succeed(hold, undefined);
+          yield* Fiber.join(holder);
+          const during = yield* Fiber.join(reader);
+          yield* Fiber.join(stopping);
+          raw.close();
+          return { before, during };
+        }).pipe(Effect.provide(probeSharingSql({ database, plugins: [provider, models()] })));
+        expect(seen).toStrictEqual({
+          before: ["open", "open", "open", "open"],
+          during: ["closed", "closed", "closed", "closed"],
         });
       }),
   );

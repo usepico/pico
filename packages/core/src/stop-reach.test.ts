@@ -2,10 +2,24 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Action, NotDescendant, Plugin, Sessions, type SessionId } from "@pico/plugin-api";
+import {
+  Action,
+  NotDescendant,
+  Plugin,
+  Sessions,
+  type SessionId,
+  Transcript,
+} from "@pico/plugin-api";
 import { input, sessionId } from "../test/fixtures.ts";
 import { probe } from "../test/probe.ts";
-import { call, models, reply, scriptedBySession } from "../test/scripted.ts";
+import {
+  call,
+  linesOf,
+  models,
+  reply,
+  scriptedBySession,
+  transcriptOnce,
+} from "../test/scripted.ts";
 
 const parent = sessionId("P1");
 const child = sessionId("C1");
@@ -53,9 +67,12 @@ const reach = (
       }),
   });
 
+const running = [parent, sibling, other] as const;
+const asked = ["input Print the report.", "run-start"];
+
 describe("Sessions.interrupt and Sessions.delete", () => {
   it.effect(
-    "from a run reach only its session's descendants and a missing session, fail with NotDescendant for any other session and leave it as it was, and from outside a run reach any session",
+    "from a run reach only its session's descendants and a missing session, fail with NotDescendant for any other session and leave it and its run as they were, and from outside a run reach any session",
     () =>
       Effect.gen(function* () {
         const outcomes = yield* Deferred.make<ReadonlyArray<NotDescendant | "done">>();
@@ -74,23 +91,46 @@ describe("Sessions.interrupt and Sessions.delete", () => {
           ["interrupt with children", grandchild],
           ["delete", grandchild],
         ];
-        const provider = scriptedBySession([[child, [reply(call("c1", "reach_try", {}))]]]);
+        const stopped = new Set<SessionId>();
+        const provider = scriptedBySession([
+          [child, [reply(call("c1", "reach_try", {}))]],
+          ...running.map(
+            (session) =>
+              [
+                session,
+                [Effect.onInterrupt(Effect.never, () => Effect.sync(() => stopped.add(session)))],
+              ] as const,
+          ),
+        ]);
         const { tried, inRun, outside } = yield* Effect.gen(function* () {
           yield* Sessions.create({ id: parent, cwd: "/work/P1" });
           yield* Sessions.create({ id: child, parent, cwd: "/work/C1" });
           yield* Sessions.create({ id: sibling, parent, cwd: "/work/C2" });
           yield* Sessions.create({ id: grandchild, parent: child, cwd: "/work/G1" });
           yield* Sessions.create({ id: other, cwd: "/work/X1" });
+          for (const session of running) {
+            yield* Sessions.send(session, input("N1", "Print the report."));
+            yield* transcriptOnce(session, (entries) => linesOf(entries).includes("run-start"));
+          }
           yield* Sessions.send(child, input("N1", "Stop the others."));
           const tried = yield* Deferred.await(outcomes);
-          const exists = Effect.forEach([parent, child, sibling, grandchild, other], (session) =>
-            Sessions.exists(session),
-          );
-          const inRun = yield* exists;
+          const state = Effect.gen(function* () {
+            return {
+              exists: yield* Effect.forEach(
+                [parent, child, sibling, grandchild, other],
+                (session) => Sessions.exists(session),
+              ),
+              runs: yield* Effect.forEach(running, (session) =>
+                Effect.map(Transcript.read(session), linesOf),
+              ),
+              stopped: running.filter((session) => stopped.has(session)),
+            };
+          });
+          const inRun = yield* state;
           yield* Sessions.interrupt(other);
           yield* Sessions.interrupt(parent, { children: true });
           yield* Sessions.delete(sibling);
-          return { tried, inRun, outside: yield* exists };
+          return { tried, inRun, outside: yield* state };
         }).pipe(
           Effect.provide(
             probe({ plugins: [provider, models(), reach([...refused, ...allowed], outcomes)] }),
@@ -101,8 +141,16 @@ describe("Sessions.interrupt and Sessions.delete", () => {
           ...allowed.map(() => "done"),
         ]);
         expect({ inRun, outside }).toStrictEqual({
-          inRun: [true, true, true, false, true],
-          outside: [true, true, false, false, true],
+          inRun: {
+            exists: [true, true, true, false, true],
+            runs: [asked, asked, asked],
+            stopped: [],
+          },
+          outside: {
+            exists: [true, true, false, false, true],
+            runs: [[...asked, "run-end Interrupted"], [], [...asked, "run-end Interrupted"]],
+            stopped: running,
+          },
         });
       }),
   );

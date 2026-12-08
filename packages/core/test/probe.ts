@@ -7,6 +7,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Core from "@pico/core";
+import { layerSharingSql } from "@pico/core/testing";
 import { type HandlerServices, Lifecycle, Plugin } from "@pico/plugin-api";
 
 type Enabled = Parameters<typeof Core.layer>[0]["plugins"][number];
@@ -31,13 +32,16 @@ export const coreLayer = (where: Where, plugins: ReadonlyArray<Enabled>) =>
 
 const Probe = Plugin.api("test/probe", {});
 
-export const probe = (
-  options: Where & {
-    readonly plugins?: ReadonlyArray<Enabled["definition"]>;
-    readonly yielding?: ReadonlyArray<Enabled["definition"]>;
-    readonly requires?: Dependencies;
-    readonly optional?: Dependencies;
-  },
+type ProbeOptions = Where & {
+  readonly plugins?: ReadonlyArray<Enabled["definition"]>;
+  readonly yielding?: ReadonlyArray<Enabled["definition"]>;
+  readonly requires?: Dependencies;
+  readonly optional?: Dependencies;
+};
+
+const probeOn = <Out, E>(
+  options: ProbeOptions,
+  core: (plugins: ReadonlyArray<Enabled>) => Layer.Layer<Out, E>,
 ) =>
   Layer.unwrap(
     Effect.gen(function* () {
@@ -64,10 +68,18 @@ export const probe = (
           yields: true,
         })),
       ];
-      return Layer.effectContext(Deferred.await(captured)).pipe(
-        Layer.provideMerge(coreLayer(options, plugins)),
-      );
+      return Layer.effectContext(Deferred.await(captured)).pipe(Layer.provideMerge(core(plugins)));
     }),
+  );
+
+export const probe = (options: ProbeOptions) =>
+  probeOn(options, (plugins) => coreLayer(options, plugins));
+
+export const probeSharingSql = (options: ProbeOptions & { readonly database: string }) =>
+  probeOn(options, (plugins) =>
+    layerSharingSql({ database: options.database, data: "/test/data", plugins }).pipe(
+      Layer.provide(noDisk),
+    ),
   );
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));

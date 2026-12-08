@@ -15,30 +15,42 @@ import type { Enabled } from "./plugin.ts";
 import { type PluginStatuses, pluginStatuses } from "./plugin-statuses.ts";
 import { Store } from "./store.ts";
 
-export const layer = (options: {
+interface Options {
   readonly database: string;
   readonly data: string;
   readonly plugins: ReadonlyArray<Enabled>;
   readonly onBootStep?: OnBootStep;
   readonly setupTimeout?: Duration.Duration | undefined;
-}): Layer.Layer<
-  PluginStatuses | HookOrders | Client,
-  DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError,
-  FileSystem.FileSystem
-> => {
-  const onBootStep = options.onBootStep ?? ignoreBootSteps;
-  const boot = { onBootStep, setupTimeout: options.setupTimeout };
+}
+
+const layerOn = (options: Omit<Options, "database">) => {
+  const boot = {
+    onBootStep: options.onBootStep ?? ignoreBootSteps,
+    setupTimeout: options.setupTimeout,
+  };
   return Layer.effectContext(
     Effect.flatMap(load(options.data, options.plugins, boot), ({ statuses, started, state }) =>
       Effect.map(client(state, started.actionCall), (clients) =>
         Context.mergeAll(pluginStatuses(statuses), hookOrders(started), clients),
       ),
     ),
-  ).pipe(
-    Layer.provide(Store.layer),
-    Layer.fresh,
+  ).pipe(Layer.provide(Store.layer), Layer.fresh);
+};
+
+export const layer = (
+  options: Options,
+): Layer.Layer<
+  PluginStatuses | HookOrders | Client,
+  DatabaseTooNew | SqlError.SqlError | Migrator.MigrationError,
+  FileSystem.FileSystem
+> => {
+  const onBootStep = options.onBootStep ?? ignoreBootSteps;
+  return layerOn(options).pipe(
     Layer.provide(
       Layer.unwrap(Effect.as(onBootStep({ _tag: "OpenDatabase" }), database(options.database))),
     ),
   );
 };
+
+export const layerSharingSql = (options: Options) =>
+  layerOn(options).pipe(Layer.provideMerge(database(options.database)));

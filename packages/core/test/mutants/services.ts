@@ -12,7 +12,7 @@ export default [
   {
     id: "Sessions.delete does nothing",
     file: "packages/core/src/sessions.ts",
-    find: "      delete: (session) => Effect.orDie(runs.remove(session)),",
+    find: '      delete: (session) => runs.remove(session).pipe(Effect.catchTag("SqlError", Effect.die)),',
     replace: "      delete: () => Effect.void,",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",

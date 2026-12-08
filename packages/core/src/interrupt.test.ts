@@ -28,6 +28,7 @@ import {
   reply,
   runEnds,
   scripted,
+  scriptedBySession,
   text,
   transcriptOnce,
 } from "../test/scripted.ts";
@@ -44,7 +45,7 @@ const stopsAt = (kind: Entry["kind"]) =>
         init: (context) => Effect.succeed(context),
         entry: (context, entry) =>
           entry.kind === kind
-            ? Effect.as(Sessions.interrupt(context.session.id), context)
+            ? Effect.as(Effect.orDie(Sessions.interrupt(context.session.id)), context)
             : Effect.succeed(context),
       }),
   });
@@ -228,73 +229,64 @@ describe("Sessions.interrupt", () => {
   );
 
   it.effect(
-    "called by two runs on each other returns or stops in both, with both runs Interrupted",
+    "called by a run on its child returns while the child's run waits on its own interrupt of a grandchild whose model call ignores interrupts",
     () =>
       Effect.gen(function* () {
-        const s2 = sessionId("S2");
-        const [ready1, ready2, exited1, exited2] = [
-          yield* Deferred.make<void>(),
-          yield* Deferred.make<void>(),
-          yield* Deferred.make<void>(),
-          yield* Deferred.make<void>(),
-        ];
-        const sides = {
-          first: { ready: ready1, waits: ready2, exited: exited1, other: s2 },
-          second: { ready: ready2, waits: ready1, exited: exited2, other: s1 },
-        };
-        const Cross = Plugin.api("test/cross", {
-          actions: {
-            stop: Action.command({
-              description: "Stop the other session once both are here.",
-              expose: "eager",
-              session: true,
-              output: Schema.Struct({}),
-            }),
-          },
-        });
-        const cross = Plugin.define(Cross, {
-          setup: () =>
-            Effect.succeed({
-              stop: {
-                run: (_input, { session }) => {
-                  const side = session === s1 ? sides.first : sides.second;
-                  return Deferred.succeed(side.ready, undefined).pipe(
-                    Effect.andThen(Deferred.await(side.waits)),
-                    Effect.andThen(Sessions.interrupt(side.other)),
-                    Effect.uninterruptible,
-                    Effect.ensuring(Deferred.succeed(side.exited, undefined)),
-                    Effect.as({}),
-                  );
-                },
-              },
-            }),
-        });
-        const provider = yield* scripted();
-        yield* provider.answer(
-          reply(call("c1", "cross_stop", {})),
-          reply(call("c1", "cross_stop", {})),
-        );
-        const lines = yield* Effect.gen(function* () {
-          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
-          yield* Sessions.create({ id: s2, cwd: "/work/S2" });
-          yield* Sessions.send(s1, input("N1", "Stop the scanner."));
-          yield* Sessions.send(s2, input("M1", "Stop the printer."));
+        const [parent, child, grandchild] = [sessionId("P1"), sessionId("C1"), sessionId("G1")];
+        const calling = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const returned = yield* Ref.make(0);
+        const provider = scriptedBySession([
+          [
+            grandchild,
+            [
+              Effect.uninterruptible(
+                Deferred.succeed(calling, undefined).pipe(
+                  Effect.andThen(Deferred.await(release)),
+                  Effect.as(reply(text("Late."))),
+                ),
+              ),
+            ],
+          ],
+          [
+            child,
+            [
+              Effect.as(
+                Deferred.await(calling),
+                reply(call("c1", "control_interrupt", { session: grandchild })),
+              ),
+            ],
+          ],
+          [
+            parent,
+            [
+              Effect.as(
+                transcriptOnce(grandchild, has("run-end Interrupted")),
+                reply(call("c1", "control_interrupt", { session: child })),
+              ),
+            ],
+          ],
+        ]);
+        const stopper = control(() => Ref.update(returned, (count) => count + 1));
+        const outcome = yield* Effect.gen(function* () {
+          yield* Sessions.create({ id: parent, cwd: "/work/P1" });
+          yield* Sessions.create({ id: child, parent, cwd: "/work/C1" });
+          yield* Sessions.create({ id: grandchild, parent: child, cwd: "/work/G1" });
+          yield* Sessions.send(grandchild, input("N1", "Print the report."));
+          yield* Sessions.send(child, input("N2", "Stop your helper."));
+          yield* Sessions.send(parent, input("N3", "Stop your helper."));
           for (let polls = 0; polls < 1000; polls++) {
-            if ((yield* Deferred.isDone(exited1)) && (yield* Deferred.isDone(exited2))) break;
+            if ((yield* Ref.get(returned)) > 0) break;
             yield* Effect.yieldNow;
           }
-          return {
-            exited: [yield* Deferred.isDone(exited1), yield* Deferred.isDone(exited2)],
-            ends: [
-              linesOf(yield* transcriptOnce(s1, runEnds(1))).at(-1),
-              linesOf(yield* transcriptOnce(s2, runEnds(1))).at(-1),
-            ],
+          const beforeRelease = {
+            returned: yield* Ref.get(returned),
+            child: linesOf(yield* Transcript.read(child)).at(-1),
           };
-        }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models(), cross] })));
-        expect(lines).toStrictEqual({
-          exited: [true, true],
-          ends: ["run-end Interrupted", "run-end Interrupted"],
-        });
+          yield* Deferred.succeed(release, undefined);
+          return beforeRelease;
+        }).pipe(Effect.provide(probe({ plugins: [provider, models(), stopper] })));
+        expect(outcome).toStrictEqual({ returned: 1, child: "run-end Interrupted" });
       }),
   );
 
@@ -304,7 +296,7 @@ describe("Sessions.interrupt", () => {
       Effect.gen(function* () {
         const provider = yield* scripted();
         yield* provider.answer(
-          Sessions.interrupt(s1).pipe(Effect.as(reply(text("Yes.")))),
+          Effect.orDie(Sessions.interrupt(s1)).pipe(Effect.as(reply(text("Yes.")))),
           reply(text("Unused.")),
         );
         const entries = yield* Effect.gen(function* () {

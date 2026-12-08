@@ -25,6 +25,14 @@ export class SessionNotFound extends Schema.TaggedError<
   session: SessionId,
 }) {}
 
+export class NotDescendant extends Schema.TaggedError<
+  NotDescendant,
+  { readonly brand: unique symbol }
+>()("NotDescendant", {
+  session: SessionId,
+  caller: SessionId,
+}) {}
+
 interface SessionsShape {
   readonly create: (input: {
     readonly id: SessionId;
@@ -35,8 +43,11 @@ interface SessionsShape {
     session: SessionId,
     input: { readonly id: InputId; readonly text: string },
   ) => Effect.Effect<Seq, SessionNotFound>;
-  readonly interrupt: (session: SessionId) => Effect.Effect<void>;
-  readonly delete: (session: SessionId) => Effect.Effect<void>;
+  readonly interrupt: (
+    session: SessionId,
+    options?: { readonly children?: boolean },
+  ) => Effect.Effect<void, NotDescendant>;
+  readonly delete: (session: SessionId) => Effect.Effect<void, NotDescendant>;
   readonly exists: (session: SessionId) => Effect.Effect<boolean>;
   readonly cached: Effect.Effect<
     ReadonlyArray<{ readonly id: SessionId; readonly lastUsed: number }>

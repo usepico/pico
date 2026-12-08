@@ -172,8 +172,8 @@ export default [
   {
     id: "deleteSession reports only the session it names",
     file: "packages/core/src/store.ts",
-    find: `              UNION ALL
-              SELECT sessions.id FROM sessions JOIN tree ON sessions.parent_id = tree.id
+    find: `          UNION ALL
+          SELECT sessions.id FROM sessions JOIN tree ON sessions.parent_id = tree.id
 `,
     replace: "",
     catcher: { test: cache, title: "drops a deleted session and every child it deleted" },

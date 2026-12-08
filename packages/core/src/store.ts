@@ -50,6 +50,19 @@ const make = Effect.gen(function* () {
       ${options?.limit === undefined ? sql.literal("") : sql`LIMIT ${options.limit}`}
     `.pipe(Effect.flatMap((rows) => Effect.forEach(rows, (row) => decodeRow(session, row))));
 
+  const subtree = (session: SessionId) =>
+    Effect.map(
+      sql<{ readonly id: SessionId }>`
+        WITH RECURSIVE tree(id) AS (
+          SELECT id FROM sessions WHERE id = ${session}
+          UNION ALL
+          SELECT sessions.id FROM sessions JOIN tree ON sessions.parent_id = tree.id
+        )
+        SELECT id FROM tree
+      `,
+      (rows) => rows.map(({ id }) => id),
+    );
+
   const sessionOf = (session: SessionId) =>
     Effect.map(
       sql<{ readonly parent: SessionId | null; readonly cwd: string }>`
@@ -183,19 +196,25 @@ const make = Effect.gen(function* () {
         ),
       ),
     wakeUp: wakes.register,
+    subtree,
+    lineage: (session: SessionId) =>
+      Effect.map(
+        sql<{ readonly id: SessionId }>`
+          WITH RECURSIVE line(id, parent) AS (
+            SELECT id, parent_id FROM sessions WHERE id = ${session}
+            UNION ALL
+            SELECT sessions.id, sessions.parent_id FROM sessions JOIN line ON sessions.id = line.parent
+          )
+          SELECT id FROM line
+        `,
+        (rows) => rows.map(({ id }) => id),
+      ),
     deleteSession: (session: SessionId) =>
       sql.withTransaction(
         Effect.gen(function* () {
-          const deleted = yield* sql<{ readonly id: SessionId }>`
-            WITH RECURSIVE tree(id) AS (
-              SELECT id FROM sessions WHERE id = ${session}
-              UNION ALL
-              SELECT sessions.id FROM sessions JOIN tree ON sessions.parent_id = tree.id
-            )
-            SELECT id FROM tree
-          `;
+          const deleted = yield* subtree(session);
           yield* sql`DELETE FROM sessions WHERE id = ${session}`;
-          return deleted.map(({ id }) => id);
+          return deleted;
         }),
       ),
   };

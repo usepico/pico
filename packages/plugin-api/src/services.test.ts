@@ -12,6 +12,7 @@ import {
   Hook,
   Hooks,
   InputId,
+  NotDescendant,
   ParentNotFound,
   Plugin,
   PluginData,
@@ -154,6 +155,16 @@ const notUlidFields: ReadonlyArray<
     { _tag: "ParentNotFound", session: child, parent: "S1" },
   ],
   [
+    "NotDescendant.session",
+    Schema.decodeUnknownResult(NotDescendant),
+    { _tag: "NotDescendant", session: "S1", caller: s1 },
+  ],
+  [
+    "NotDescendant.caller",
+    Schema.decodeUnknownResult(NotDescendant),
+    { _tag: "NotDescendant", session: child, caller: "S1" },
+  ],
+  [
     "SessionNotFound.session",
     Schema.decodeUnknownResult(SessionNotFound),
     { _tag: "SessionNotFound", session: "S1" },
@@ -175,6 +186,9 @@ describe("Sessions errors", () => {
     expect(
       Schema.decodeSync(SessionNotFound)({ _tag: "SessionNotFound", session: missing }),
     ).toStrictEqual(new SessionNotFound({ session: missing }));
+    expect(
+      Schema.decodeSync(NotDescendant)({ _tag: "NotDescendant", session: s1, caller: child }),
+    ).toStrictEqual(new NotDescendant({ session: s1, caller: child }));
   });
 
   it.each(notUlidFields)("reject %s that is not a ULID", (_field, decode, encoded) => {

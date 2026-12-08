@@ -131,7 +131,7 @@ describe("Sessions.delete", () => {
               again: {
                 run: (_input, { session }) =>
                   Effect.gen(function* () {
-                    yield* Sessions.delete(session);
+                    yield* Effect.orDie(Sessions.delete(session));
                     yield* Effect.orDie(Sessions.create({ id: session, cwd: "/work/S1" }));
                     yield* Effect.orDie(Sessions.send(session, input("M1", "Hello again.")));
                     yield* Deferred.succeed(returned, undefined);
@@ -154,7 +154,7 @@ describe("Sessions.delete", () => {
       }),
   );
 
-  it.effect("by an action in a run of the session or of its child returns", () =>
+  it.effect("by an action in a run of the session or of its parent returns", () =>
     Effect.gen(function* () {
       const parent = sessionId("P1");
       const child = sessionId("C1");
@@ -162,7 +162,7 @@ describe("Sessions.delete", () => {
       const provider = yield* scripted();
       yield* provider.answer(
         reply(call("c1", "control_delete", { session: s1 })),
-        reply(call("c1", "control_delete", { session: parent })),
+        reply(call("c1", "control_delete", { session: child })),
       );
       const remover = control(() => Ref.update(returned, (count) => count + 1));
       const exists = yield* Effect.gen(function* () {
@@ -174,7 +174,7 @@ describe("Sessions.delete", () => {
         );
         yield* Sessions.create({ id: parent, cwd: "/work/P1" });
         yield* Sessions.create({ id: child, parent, cwd: "/work/C1" });
-        yield* Sessions.send(child, input("M1", "Delete your parent."));
+        yield* Sessions.send(parent, input("M1", "Delete your child."));
         yield* Ref.get(returned).pipe(
           Effect.tap(() => Effect.yieldNow),
           Effect.repeat({ until: (count) => count === 2 }),
@@ -185,7 +185,7 @@ describe("Sessions.delete", () => {
           yield* Sessions.exists(child),
         ];
       }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models(), remover] })));
-      expect(exists).toStrictEqual([false, false, false]);
+      expect(exists).toStrictEqual([false, true, false]);
     }),
   );
 

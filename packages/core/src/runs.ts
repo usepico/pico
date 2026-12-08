@@ -25,6 +25,7 @@ import { runFibers } from "./run-fibers.ts";
 import type { Input } from "./rows.ts";
 import { contextBuilder } from "./session-context.ts";
 import { sessionCache } from "./session-cache.ts";
+import { withinReach } from "./stop-reach.ts";
 import type { Store } from "./store.ts";
 
 const failed = (error: string): RunEnd => ({ _tag: "Failed", error });
@@ -67,6 +68,7 @@ export const runs = (
     const fibers = yield* runFibers;
     const open = stillOpen(store);
     const guarded = whileOpen(store);
+    const reach = withinReach(store);
 
     const answer = (run: RunRef, part: CallPart, by: Caller, offered: ReadonlyArray<ActionSpec>) =>
       Effect.andThen(
@@ -209,20 +211,25 @@ export const runs = (
         }),
       );
 
-    const interrupt = (session: SessionId) =>
+    const interrupt = (session: SessionId, options: { readonly children: boolean }) =>
       Effect.uninterruptible(
         Effect.gen(function* () {
           const closed = yield* store.transaction(
             Effect.gen(function* () {
-              const runStart = yield* store.openRun(session);
-              if (runStart === undefined) return undefined;
-              const run = { session, runStart };
-              yield* close(run, { _tag: "Interrupted" });
-              return run;
+              yield* reach(session);
+              const sessions = options.children ? yield* store.subtree(session) : [session];
+              const closed: Array<RunRef> = [];
+              for (const target of sessions) {
+                const runStart = yield* store.openRun(target);
+                if (runStart === undefined) continue;
+                const run = { session: target, runStart };
+                yield* close(run, { _tag: "Interrupted" });
+                closed.push(run);
+              }
+              return closed;
             }),
           );
-          if (closed !== undefined)
-            yield* fibers.stop(yield* fibers.of((run) => sameRun(run, closed)));
+          yield* fibers.stop(yield* fibers.of((run) => closed.some((each) => sameRun(run, each))));
         }),
       );
 
@@ -231,6 +238,7 @@ export const runs = (
         Effect.gen(function* () {
           const targets = yield* store.transaction(
             Effect.gen(function* () {
+              yield* reach(session);
               const deleted = new Set(yield* store.deleteSession(session));
               yield* cache.evict([...deleted]);
               return yield* fibers.of((run) => deleted.has(run.session));

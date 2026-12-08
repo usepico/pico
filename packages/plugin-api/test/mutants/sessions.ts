@@ -326,15 +326,92 @@ export default [
   {
     id: "the entry does not export SessionNotFound",
     file: "packages/plugin-api/src/index.ts",
-    find: "SessionExists, SessionNotFound, Sessions }",
-    replace: "SessionExists, Sessions }",
+    find: "  SessionNotFound,\n  Sessions,\n",
+    replace: "  Sessions,\n",
     catcher: { typecheck: "packages/plugin-api/src/services.test.ts", line: "SessionNotFound," },
   },
   {
     id: "the entry does not export ParentNotFound",
     file: "packages/plugin-api/src/index.ts",
-    find: "export { ParentNotFound, SessionExists,",
-    replace: "export { SessionExists,",
+    find: "  ParentNotFound,\n  SessionExists,\n",
+    replace: "  SessionExists,\n",
     catcher: { typecheck: "packages/plugin-api/src/services.test.ts", line: "ParentNotFound," },
+  },
+  {
+    id: "NotDescendant has another tag",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: '>()("NotDescendant", {',
+    replace: '>()("NotAChild", {',
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: 'Effect.catchTag("NotDescendant", ({ session, caller }) =>',
+    },
+  },
+  {
+    id: "NotDescendant.caller is named by",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: "  session: SessionId,\n  caller: SessionId,",
+    replace: "  session: SessionId,\n  by: SessionId,",
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: 'export const notDescendantCaller: Types.Equals<NotDescendant["caller"], SessionId> = true;',
+    },
+  },
+  {
+    id: "NotDescendant.session decodes any string",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: '>()("NotDescendant", {\n  session: SessionId,',
+    replace: '>()("NotDescendant", {\n  session: Schema.String,',
+    catcher: {
+      test: "packages/plugin-api/src/services.test.ts",
+      title: "reject NotDescendant.session that is not a ULID",
+    },
+  },
+  {
+    id: "NotDescendant.caller decodes any string",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: "  caller: SessionId,",
+    replace: "  caller: Schema.String,",
+    catcher: {
+      test: "packages/plugin-api/src/services.test.ts",
+      title: "reject NotDescendant.caller that is not a ULID",
+    },
+  },
+  {
+    id: "Sessions.interrupt no longer fails with NotDescendant",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: "  ) => Effect.Effect<void, NotDescendant>;\n  readonly delete",
+    replace: "  ) => Effect.Effect<void>;\n  readonly delete",
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: "export const interruptErrors: Types.Equals<",
+    },
+  },
+  {
+    id: "Sessions.delete no longer fails with NotDescendant",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: "readonly delete: (session: SessionId) => Effect.Effect<void, NotDescendant>;",
+    replace: "readonly delete: (session: SessionId) => Effect.Effect<void>;",
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: "export const deleteErrors: Types.Equals<",
+    },
+  },
+  {
+    id: "Sessions.interrupt takes no children option",
+    file: "packages/plugin-api/src/sessions.ts",
+    find: "    options?: { readonly children?: boolean },\n",
+    replace: "",
+    catcher: {
+      typecheck: "packages/plugin-api/test/examples.ts",
+      line: "export const stopChild: Effect.Effect<void, never, Sessions> = Sessions.interrupt(child, {",
+    },
+  },
+  {
+    id: "the entry does not export NotDescendant",
+    file: "packages/plugin-api/src/index.ts",
+    find: "  NotDescendant,\n",
+    replace: "",
+    catcher: { typecheck: "packages/plugin-api/src/services.test.ts", line: "NotDescendant," },
   },
 ];

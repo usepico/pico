@@ -16,6 +16,7 @@ import {
   InputId,
   Lifecycle,
   Message,
+  type NotDescendant,
   type ParentNotFound,
   Plugin,
   Providers,
@@ -222,6 +223,14 @@ export const reportToParent: Effect.Effect<Option.Option<Seq>, never, Sessions> 
   ),
 );
 
+export const stopChild: Effect.Effect<void, never, Sessions> = Sessions.interrupt(child, {
+  children: true,
+}).pipe(
+  Effect.catchTag("NotDescendant", ({ session, caller }) =>
+    Effect.logWarning(`${caller} may not stop ${session}: it is not a descendant`),
+  ),
+);
+
 export const createErrors: Types.Equals<
   Effect.Error<ReturnType<typeof Sessions.create>>,
   SessionExists | ParentNotFound
@@ -230,6 +239,16 @@ export const sendErrors: Types.Equals<
   Effect.Error<ReturnType<typeof Sessions.send>>,
   SessionNotFound
 > = true;
+export const interruptErrors: Types.Equals<
+  Effect.Error<ReturnType<typeof Sessions.interrupt>>,
+  NotDescendant
+> = true;
+export const deleteErrors: Types.Equals<
+  Effect.Error<ReturnType<typeof Sessions.delete>>,
+  NotDescendant
+> = true;
+export const notDescendantSession: Types.Equals<NotDescendant["session"], SessionId> = true;
+export const notDescendantCaller: Types.Equals<NotDescendant["caller"], SessionId> = true;
 export const sessionExistsSession: Types.Equals<SessionExists["session"], SessionId> = true;
 export const parentNotFoundSession: Types.Equals<ParentNotFound["session"], SessionId> = true;
 export const parentNotFoundParent: Types.Equals<ParentNotFound["parent"], SessionId> = true;

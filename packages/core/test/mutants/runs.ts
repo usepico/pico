@@ -81,15 +81,24 @@ export default [
   {
     id: "an interrupt of a session with no open run dies",
     file: "packages/core/src/runs.ts",
-    find: "              if (runStart === undefined) return undefined;",
-    replace: '              if (runStart === undefined) return yield* Effect.die("no open run");',
+    find: "                if (runStart === undefined) continue;",
+    replace: '                if (runStart === undefined) return yield* Effect.die("no open run");',
     catcher: { test: interrupt, title: "or a session with no open run, do nothing" },
   },
   {
     id: "Sessions.interrupt does nothing",
     file: "packages/core/src/sessions.ts",
-    find: "      interrupt: (session) => Effect.orDie(runs.interrupt(session)),",
-    replace: "      interrupt: () => Effect.void,",
+    find: `      interrupt: (session, options) =>
+        runs
+          .interrupt(session, { children: options?.children ?? false })
+          .pipe(
+            Effect.catchTag(
+              ["SqlError", "SchemaError", "SessionNotFound", "CorruptEntry"],
+              Effect.die,
+            ),
+          ),
+`,
+    replace: "      interrupt: () => Effect.void,\n",
     catcher: { test: interrupt, title: closesFirst },
   },
   {
@@ -118,7 +127,10 @@ export default [
     file: "packages/core/src/run-fibers.ts",
     find: "Effect.interruptible(Fiber.awaitAll(targets))",
     replace: "Fiber.awaitAll(targets)",
-    catcher: { test: interrupt, title: "called by two runs on each other" },
+    catcher: {
+      test: interrupt,
+      title: "called by a run on its child returns while the child's run waits",
+    },
   },
   {
     id: "a call waits for the run it is part of",
@@ -373,9 +385,9 @@ export default [
   {
     id: "an interrupt writes its interrupted results and run-end outside a transaction",
     file: "packages/core/src/runs.ts",
-    find: "          const closed = yield* store.transaction(\n            Effect.gen(function* () {\n              const runStart = yield* store.openRun(session);",
+    find: "          const closed = yield* store.transaction(\n            Effect.gen(function* () {\n              yield* reach(session);",
     replace:
-      "          const closed = yield* (<A, E, R>(close: Effect.Effect<A, E, R>) => close)(\n            Effect.gen(function* () {\n              const runStart = yield* store.openRun(session);",
+      "          const closed = yield* (<A, E, R>(close: Effect.Effect<A, E, R>) => close)(\n            Effect.gen(function* () {\n              yield* reach(session);",
     catcher: {
       test: interrupt,
       title: "whose run-end fails to write keeps none of its interrupted results",

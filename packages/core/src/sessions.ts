@@ -23,8 +23,16 @@ export const sessionsFor = (
             );
           return yield* runs.send(session, { ...input, from });
         }).pipe(Effect.catchTag(["SqlError", "SchemaError"], Effect.die)),
-      interrupt: (session) => Effect.orDie(runs.interrupt(session)),
-      delete: (session) => Effect.orDie(runs.remove(session)),
+      interrupt: (session, options) =>
+        runs
+          .interrupt(session, { children: options?.children ?? false })
+          .pipe(
+            Effect.catchTag(
+              ["SqlError", "SchemaError", "SessionNotFound", "CorruptEntry"],
+              Effect.die,
+            ),
+          ),
+      delete: (session) => runs.remove(session).pipe(Effect.catchTag("SqlError", Effect.die)),
       exists: (session) => Effect.orDie(store.sessionExists(session)),
       cached: runs.cached,
       evict: runs.evict,

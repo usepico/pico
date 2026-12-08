@@ -25,6 +25,8 @@ export const model: ModelRef = { provider: "scripted", model: "scripted-1" };
 
 export type Answer = ProviderResult | Effect.Effect<ProviderResult, never, HandlerServices>;
 
+const asEffect = (answer: Answer) => (Effect.isEffect(answer) ? answer : Effect.succeed(answer));
+
 const Scripted = Plugin.api("test/scripted", {});
 
 export const scripted = (name = model.provider) =>
@@ -41,13 +43,23 @@ export const scripted = (name = model.provider) =>
     return {
       plugin: Plugin.define(Scripted, { setup: () => Providers.register(name, provider) }),
       received,
-      answer: (...next: ReadonlyArray<Answer>) =>
-        Queue.offerAll(
-          answers,
-          next.map((answer) => (Effect.isEffect(answer) ? answer : Effect.succeed(answer))),
-        ),
+      answer: (...next: ReadonlyArray<Answer>) => Queue.offerAll(answers, next.map(asEffect)),
     };
   });
+
+export const scriptedBySession = (
+  script: ReadonlyArray<readonly [SessionId, ReadonlyArray<Answer>]>,
+) => {
+  const left = new Map(script.map(([session, answers]) => [session, [...answers]]));
+  const provider: Provider = {
+    call: (context) =>
+      Effect.suspend(() => {
+        const next = left.get(context.session.id)?.shift();
+        return next === undefined ? Effect.never : asEffect(next);
+      }),
+  };
+  return Plugin.define(Scripted, { setup: () => Providers.register(model.provider, provider) });
+};
 
 const Models = Plugin.api("test/models", {});
 

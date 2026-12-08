@@ -32,6 +32,7 @@
 . ModelError const+type
 . ModelRef const+type
 . ModelResult const+type
+. NotDescendant class
 . Outcome const+type
 . ParentNotFound class
 . Part const+type

@@ -872,7 +872,7 @@ core 私有的 `CachedSession`、`sessionCache`（[packages/core/src/session-cac
 - `stalls`：从上一次进展（一条 `Reply` 或一条 action-result）和这个 run 的 run-start 中较晚的那一条算起，`resume` 和 `Error` 的条数（第 9 节“停滞上限”）。apply run-start 时清零，所以停滞过的 run 之后的新 run 从 0 开始。
 - `reply`：最后一条 `Reply` 的 seq 和它每个调用的 action 名字。apply 结果时用它找 action 的 `render`，把结果放在这条回复后面。
 
-plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`create` 对同一个 id 可以重复调用：parent 相同（都没有，或者是同一个）、cwd 也相同时成功，什么也不写；parent 或 cwd 不同时以 `SessionExists` 失败。daemon 重启后重放的 plugin（比如用调用算出子 session 的 id 的 plugin，或者重放一步的 automation）用同样的参数再调一次 `create`，不用捕获 `SessionExists`；捕获它会把真正的 id 冲突也吞掉。`send` 返回这条 input 的 seq，`from` 由 core 填（第 6 节）；`delete` 删掉这个 session、它的子 session 和它们的 entry（第 13 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
+plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`、`NotDescendant`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`create` 对同一个 id 可以重复调用：parent 相同（都没有，或者是同一个）、cwd 也相同时成功，什么也不写；parent 或 cwd 不同时以 `SessionExists` 失败。daemon 重启后重放的 plugin（比如用调用算出子 session 的 id 的 plugin，或者重放一步的 automation）用同样的参数再调一次 `create`，不用捕获 `SessionExists`；捕获它会把真正的 id 冲突也吞掉。`send` 返回这条 input 的 seq，`from` 由 core 填（第 6 节）；`interrupt` 默认只中断这个 session 的 run，带 `children: true` 时连同它所有后代的 run 一起中断；`delete` 删掉这个 session、它的子 session 和它们的 entry；在一个 run 里调用这两个，只能指向这个 run 所在的 session 或它的后代，否则以 `NotDescendant` 失败（这三条见第 13 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
 
 规则：
 
@@ -921,16 +921,18 @@ plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFoun
 
 **中断**：
 
-- `Sessions.interrupt` 先在库里关掉 run，再停 fiber。它在一个 `pico.db` 写事务里，给最后一条 `Reply` 里没有结果的调用补 `interrupted`，追加 `run-end` `Interrupted`。提交以后，它中断这个 run 的 fiber，等 fiber 退出再返回；这段等待可以被中断，所以两个 run 互相中断也不会死锁。
+- `Sessions.interrupt` 先在库里关掉 run，再停 fiber。它在一个 `pico.db` 写事务里，给最后一条 `Reply` 里没有结果的调用补 `interrupted`，追加 `run-end` `Interrupted`。提交以后，它中断这个 run 的 fiber，等 fiber 退出再返回。这段等待可以被中断：等着的一方自己被中断时（比如它的父 session 中断了它），马上退出，不会因为一个不理会中断的后代 run 一直卡住。run 只能中断自己和后代（见下面“范围”），所以等待只指向后代，不会成环，两个 run 不会互相等待。
   - 提交以后发来的 input 看到没有 run 在跑，马上开始新的 run。提交以前到达的 input 被取消（第 9 节“等着的 input”）。`end` 刚为一条等着的 input 开始的 run，如果紧接着被中断，那条 input 也一样被取消。
   - run 的 fiber 被中断以后，它的写入都会被拒绝（第 9 节），所以晚到的模型结果和 action 结果都不会写进去，那个调用记成 `interrupted`。不理会中断的 action 可能和下一个 run 短暂重叠。
   - 中断一提交就落盘：之后崩溃，恢复也不会把这个 run 接着跑下去。
   - 没有 run 在跑时，中断什么也不做。库里开着、但已经没有 fiber 的 run（比如 `end` 写库失败留下的），中断照样能关掉，不用重启。
   - run 的 fiber 在打开这个 run 的那个事务里登记，所以之后提交的中断或删除一定能找到它。fiber 做的第一件事是确认这个 run 还开着（第 9 节），这次读库要等这个事务结束，所以 run-start 提交之前，run 什么也不做。这个事务回滚时（比如 `send` 被中断，或者 COMMIT 失败），登记的 fiber 在载入 session、跑任何 hook 之前就发现库里没有它的 run-start，安静退出；之后的 `send` 重用同一个 seq 时，新 run 的登记会中断它。
+- **带 `children: true` 的中断**：在同一个 `pico.db` 写事务里，用删除 session 时的那个递归查询找出这个 session 和它所有后代（孙 session 也算），像上面一样关掉其中每一个开着的 run：补 `interrupted`，写 run-end `Interrupted`。提交以后，一起中断这些 run 的 fiber，再一起等它们退出。这些 run 在一次提交里关掉，所以没有读者会看到其中一部分关了、另一部分还开着；任何一条写入失败，整个事务回滚，一个 run 也不关。不从叶子到根逐个中断：先停下的子 session 可能被还在跑的父 session 发消息重新唤醒。
+- **范围**：在 session S 的 run 里（core 私有的 run 引用存在时，见下面“在自己的 run 里中断或删除自己”），`Sessions.interrupt` 和 `Sessions.delete` 只能指向 S 或 S 的后代。指向别的 session 时以 `NotDescendant` 失败，什么也不做；它的 `session` 是目标，`caller` 是 S。目标不存在时什么也不做，不报错，和 run 外面一样：不存在的 session 不会被影响。没有这个引用的调用不受限制，比如客户端的调用（你按停止）和 `afterStartup` 的工作。`Sessions.send` 没有这条限制，子 session 要能给父 session 汇报。检查和关掉 run（或删除）在同一个写事务里。
 - action 里分出去的工作随这次调用一起结束。要活得比调用更久，就做成 job。
-- **stop 是 plugin 的操作**：它中断 run，再调用 job plugin 和 session plugin 的 action，取消 job、停掉子 session。core 只看到中断。
+- **stop 是 plugin 的操作**：它用带 `children: true` 的 `Sessions.interrupt` 中断这个 session 和它所有后代的 run，再调用 job plugin 的 action 取消 job。core 只看到中断。
 - **删除 session**：`Sessions.delete` 在一个事务里删掉这个 session、它所有子 session 和它们的 entry，在同一个事务里把它们移出 `sessionCache`，并记下这些 session 的 run 的 fiber，这一步不可中断。提交以后，它只中断记下的这些 fiber，并等它们退出。旧 run 的 run-start 已经删掉，它们之后的写入都会被拒绝。删除一提交就用同一个 id 重建的 session，载入的是自己的记录，它的 run 也不在记下的 fiber 里，所以它只有自己的记录，模型也看不到旧 session 的内容，它的 run 不会被这次删除停掉。之后对被删 session 的 `send` 失败。plugin 数据怎么处理，见第 17 节。
-- **在自己的 run 里中断或删除自己**：在 session S 的 run 里执行的调用（action、它触发的 hook、provider，以及从它们分出去的 fiber）中断 S，或删除 S 或 S 的祖先，效果和你按停止一样：库里先关掉 run，这个调用自己的结果记成 `interrupted`（删除时这些行直接删掉）。这个调用从不中断、也不等自己所在的 run 的 fiber，所以不会卡住：它照常返回，run 在下一步之前（写库、载入 Context、调用模型或执行下一个调用）发现自己已经关了，安静退出。core 靠 run 的 fiber 上一个 core 私有的引用（session 和 run-start）认出这种调用；引用跟着从 run 分出去的 fiber 走，`afterStartup` 的工作不带它。plugin 把 run 里分出的工作放进自己的 scope 时，引用也跟着走：这样的工作在同一个 run 还开着时中断自己的 session，会被当作自己中断自己，run 的 fiber 不会被中断：正在进行的那一步（一次模型调用或一个调用）会做完，run 在下一步之前停下。
+- **在自己的 run 里中断或删除自己**：在 session S 的 run 里执行的调用（action、它触发的 hook、provider，以及从它们分出去的 fiber）中断 S（带不带 `children` 都一样）或删除 S，效果和你按停止一样：库里先关掉 run，这个调用自己的结果记成 `interrupted`（删除时这些行直接删掉）。这个调用从不中断、也不等自己所在的 run 的 fiber，所以不会卡住：它照常返回，run 在下一步之前（写库、载入 Context、调用模型或执行下一个调用）发现自己已经关了，安静退出。带 `children: true` 时，它照样中断并等待后代的 run 的 fiber，只跳过自己的。core 靠 run 的 fiber 上一个 core 私有的引用（session 和 run-start）认出这种调用；引用跟着从 run 分出去的 fiber 走，`afterStartup` 的工作不带它。plugin 把 run 里分出的工作放进自己的 scope 时，引用也跟着走：这样的工作在同一个 run 还开着时中断自己的 session，会被当作自己中断自己，run 的 fiber 不会被中断：正在进行的那一步（一次模型调用或一个调用）会做完，run 在下一步之前停下。
   - 经 `Delegate` 发起的子调用这样关掉自己的 run 时，它的 `Nested` 写入被拒绝，`Delegate.call` 照样把结果交给 handler。同一个 handler 之后的 `Delegate.call` 发现 run 已经关了，得到 `interrupted`，什么也不执行（第 11 节“Delegate”）。
 
 **关机**：daemon 收到 supervisor 的 SIGTERM 时，不再开始新的工作，停掉所有 fiber，然后退出。启动时按上面的恢复处理。所以重启和崩溃走同一条路，没有第二套逻辑。

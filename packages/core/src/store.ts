@@ -13,6 +13,7 @@ import {
   SessionNotFound,
 } from "@pico/plugin-api";
 import { appended, decodeRow, encodeInput, type Input, type Row } from "./rows.ts";
+import type { RunRef, RunState } from "./open-run.ts";
 import { RunMark } from "./run-entries.ts";
 import { wakeUps } from "./wake-ups.ts";
 
@@ -148,6 +149,20 @@ const make = Effect.gen(function* () {
           ORDER BY seq DESC LIMIT 1
         `,
         ([last]): Seq | undefined => (last?.kind === "run-start" ? last.seq : undefined),
+      ),
+    runState: (run: RunRef) =>
+      Effect.map(
+        sql<{ readonly seq: Seq; readonly interrupted: number }>`
+          SELECT seq, json_extract(data, '$._tag') IS 'Interrupted' AS interrupted FROM entries
+          WHERE session_id = ${run.session} AND kind IN ('run-start', 'run-end')
+            AND seq >= ${run.runStart}
+          ORDER BY seq LIMIT 2
+        `,
+        ([start, end]): RunState => {
+          if (start?.seq !== run.runStart) return "Deleted";
+          if (end === undefined) return "Open";
+          return end.interrupted === 1 ? "Interrupted" : "Ended";
+        },
       ),
     sessionIds: Effect.map(sql<{ readonly id: SessionId }>`SELECT id FROM sessions`, (rows) =>
       rows.map(({ id }) => id),

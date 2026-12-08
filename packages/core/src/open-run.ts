@@ -9,6 +9,8 @@ export interface RunRef {
   readonly runStart: Seq;
 }
 
+export type RunState = "Open" | "Ended" | "Interrupted" | "Deleted";
+
 export const sameRun = (a: RunRef, b: RunRef): boolean =>
   a.session === b.session && a.runStart === b.runStart;
 
@@ -31,3 +33,19 @@ export const whileOpen = (store: Store["Service"]) => {
   return <A, E, R>(run: RunRef, write: Effect.Effect<A, E, R>) =>
     store.transaction(Effect.andThen(open(run), write));
 };
+
+const refusesNewWork = (state: RunState): boolean => state === "Interrupted" || state === "Deleted";
+
+export const unlessStopped =
+  (store: Store["Service"]) =>
+  <A, E, R>(write: Effect.Effect<A, E, R>) =>
+    Effect.gen(function* () {
+      const run = yield* CurrentRun;
+      if (run === undefined) return yield* write;
+      return yield* store.transaction(
+        Effect.gen(function* () {
+          if (refusesNewWork(yield* store.runState(run))) return yield* Effect.interrupt;
+          return yield* write;
+        }),
+      );
+    });

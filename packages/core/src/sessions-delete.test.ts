@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberSet from "effect/FiberSet";
 import * as Ref from "effect/Ref";
@@ -111,10 +113,11 @@ describe("Sessions.delete", () => {
   );
 
   it.effect(
-    "by an action in the run it deletes, which makes the session again, refuses that run's later writes",
+    "by an action in the run it deletes refuses that run's later writes, its create and send of the session included, while the session made again from outside holds only its own rows",
     () =>
       Effect.gen(function* () {
-        const returned = yield* Deferred.make<void>();
+        const tried = yield* Deferred.make<ReadonlyArray<string>>();
+        const remade = yield* Deferred.make<void>();
         const Rebuild = Plugin.api("test/rebuild", {
           actions: {
             again: Action.command({
@@ -125,6 +128,8 @@ describe("Sessions.delete", () => {
             }),
           },
         });
+        const outcome = (exit: Exit.Exit<unknown, unknown>) =>
+          Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) ? "interrupted" : "written";
         const rebuild = Plugin.define(Rebuild, {
           setup: () =>
             Effect.succeed({
@@ -132,9 +137,14 @@ describe("Sessions.delete", () => {
                 run: (_input, { session }) =>
                   Effect.gen(function* () {
                     yield* Effect.orDie(Sessions.delete(session));
-                    yield* Effect.orDie(Sessions.create({ id: session, cwd: "/work/S1" }));
-                    yield* Effect.orDie(Sessions.send(session, input("M1", "Hello again.")));
-                    yield* Deferred.succeed(returned, undefined);
+                    const created = yield* Effect.exit(
+                      Sessions.create({ id: session, cwd: "/work/S1" }),
+                    );
+                    const sent = yield* Effect.exit(
+                      Sessions.send(session, input("M0", "Hello from the deleted run.")),
+                    );
+                    yield* Deferred.succeed(tried, [outcome(created), outcome(sent)]);
+                    yield* Deferred.await(remade);
                     return {};
                   }),
               },
@@ -142,14 +152,18 @@ describe("Sessions.delete", () => {
         });
         const provider = yield* scripted();
         yield* provider.answer(reply(call("c1", "rebuild_again", {})), reply(text("Hi.")));
-        const entries = yield* Effect.gen(function* () {
+        const { refused, entries } = yield* Effect.gen(function* () {
           yield* Sessions.create({ id: s1, cwd: "/work/S1" });
           yield* Sessions.send(s1, input("N1", "Start over."));
-          yield* Deferred.await(returned);
+          const refused = yield* Deferred.await(tried);
+          yield* Sessions.create({ id: s1, cwd: "/work/S1" });
+          yield* Sessions.send(s1, input("M1", "Hello again."));
+          yield* Deferred.succeed(remade, undefined);
           yield* transcriptOnce(s1, runEnds(1));
           yield* Effect.repeat(Effect.yieldNow, { times: 50 });
-          return yield* Transcript.read(s1);
+          return { refused, entries: yield* Transcript.read(s1) };
         }).pipe(Effect.provide(probe({ plugins: [provider.plugin, models(), rebuild] })));
+        expect(refused).toStrictEqual(["interrupted", "interrupted"]);
         expect(linesOf(entries)).toStrictEqual(hello);
       }),
   );

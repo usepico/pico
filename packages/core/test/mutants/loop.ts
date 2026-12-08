@@ -154,8 +154,8 @@ export default [
   {
     id: "the open-run check ignores run-end",
     file: "packages/core/src/store.ts",
-    find: "kind IN ('run-start', 'run-end')",
-    replace: "kind IN ('run-start')",
+    find: "WHERE session_id = ${session} AND kind IN ('run-start', 'run-end')",
+    replace: "WHERE session_id = ${session} AND kind IN ('run-start')",
     catcher: { test: sessionsSend, title: "sent once the run-end is in the transcript" },
   },
   {

@@ -378,6 +378,7 @@ flowchart TD
 - **唤醒**：唤醒 session 的唯一方式是追加一条 input。session 没有 run 在跑时，core 追加 run-start，开始一个 run。
 - **一个 session 同一时间只有一个 run。** 有没有 run 在跑，看 `pico.db` 里这个 session 最后一条 run-start 或 run-end 是哪一种（`entries_run_marks` 索引），内存里不另记。写 input、没有 run 在跑时写 run-start，这两件事在一个 `pico.db` 写事务里做；`end` 在另一个写事务里做（见上）。SQLite 同一时间只有一个写事务，所以两个同时到达的 input 只会开始一个 run，run 结束的那一刻到达的 input 也不会被漏掉。这两个事务只包住几次读写库，不包住 apply 和模型调用。上一个进程留下没结束的 run 时，`send` 只写 input，由启动时的恢复接上（第 13 节）。
 - **run 写库前确认自己还开着。** run 写的每一条 entry（model-result、模型发起的调用的 action-result、补的 `interrupted`、`resume`、run-end，以及 `end` 写的下一条 run-start），都在写它的那个事务里先确认：这个 session 最后一条 run-start 或 run-end，就是这个 run 的 run-start。确认不通过就什么也不写，这个 run 的 fiber 安静退出，不写 run-end。每一步开始（载入 Context、跑 hook 之前）、每次调用模型、每次执行一个调用之前，run 也这样确认一次，所以关掉的 run 不会再开始下一步：不再载入 Context 或跑 hook，不再调用模型，也不再执行还没开始的调用。中断和删除靠这一条：它们先在库里关掉 run，之后到的写入都会被拒绝，之后的步骤也不会开始（第 13 节）。
+- **被中断或被删除的 run 不能再建 session 或发 input。** 带着 run 的引用（第 13 节“在自己的 run 里中断或删除自己”）调用 `Sessions.create` 或 `Sessions.send` 时，core 在写它的那个事务里先读这个 run 的结局：它的 run-end 是 `Interrupted`，或者它的 run-start 那一行已经不在了（session 被删除），这次调用就被中断，和 run 关掉以后的 `Delegate.call` 一样（第 11 节），什么也不写。还开着的 run 和以 `Done` 或 `Failed` 结束的 run 照常能写，所以 run 留在 plugin 的 scope 里的工作（比如 job 结束时的报告）在 run 正常结束以后照样能发 input。这样，带 `children: true` 的中断提交以后，被停下的 session 里还没跑完的 handler（比如正在派生子 session）不会再建出一个中断没看到的子 session，也不会再唤醒别的 session。
 - **run 中途到达的 input**，进入下一次模型调用的 Context。它不打断正在跑的调用，也不跳过这次回复里还没执行的调用。这条 input 可能是补充、纠正，也可能是一件要一起做的新事，由模型判断。要停下正在做的事，用中断。
   - 模型要等手头的调用结束，才看到这条 input。要跑很久的工作交给 job，模型就能很快回来看新消息。
 - **等着的 input**：seq 比最后一条 run-start 大、也比这条 run-start 之后最后一条 model-result 的 `seen` 大（没有这样的 model-result 就不看这一条）、后面没有 `Interrupted` run-end 的 input，就是还没有模型看到、也没有被中断取消的 input。run-start 之前到达的 input，都算被这个 run 收下了，不管它有没有调用过模型。所以一个在调用模型前就失败的 run（比如没有模型），不会因为同一条 input 一直重开。run 以 `Done` 或 `Failed` 结束时还有等着的 input，core 马上开始下一个 run。比如最后一次模型调用进行中你又发了一条消息。被中断的 run 不再处理中断前到达的 input。
@@ -923,7 +924,7 @@ plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFoun
 
 - `Sessions.interrupt` 先在库里关掉 run，再停 fiber。它在一个 `pico.db` 写事务里，给最后一条 `Reply` 里没有结果的调用补 `interrupted`，追加 `run-end` `Interrupted`。提交以后，它中断这个 run 的 fiber，等 fiber 退出再返回。这段等待可以被中断：等着的一方自己被中断时（比如它的父 session 中断了它），马上退出，不会因为一个不理会中断的后代 run 一直卡住。run 只能中断自己和后代（见下面“范围”），所以等待只指向后代，不会成环，两个 run 不会互相等待。
   - 提交以后发来的 input 看到没有 run 在跑，马上开始新的 run。提交以前到达的 input 被取消（第 9 节“等着的 input”）。`end` 刚为一条等着的 input 开始的 run，如果紧接着被中断，那条 input 也一样被取消。
-  - run 的 fiber 被中断以后，它的写入都会被拒绝（第 9 节），所以晚到的模型结果和 action 结果都不会写进去，那个调用记成 `interrupted`。不理会中断的 action 可能和下一个 run 短暂重叠。
+  - run 的 fiber 被中断以后，它的写入都会被拒绝（第 9 节），所以晚到的模型结果和 action 结果都不会写进去，那个调用记成 `interrupted`；还在跑的 handler 也建不了 session、发不了 input（第 9 节）。不理会中断的 action 可能和下一个 run 短暂重叠。
   - 中断一提交就落盘：之后崩溃，恢复也不会把这个 run 接着跑下去。
   - 没有 run 在跑时，中断什么也不做。库里开着、但已经没有 fiber 的 run（比如 `end` 写库失败留下的），中断照样能关掉，不用重启。
   - run 的 fiber 在打开这个 run 的那个事务里登记，所以之后提交的中断或删除一定能找到它。fiber 做的第一件事是确认这个 run 还开着（第 9 节），这次读库要等这个事务结束，所以 run-start 提交之前，run 什么也不做。这个事务回滚时（比如 `send` 被中断，或者 COMMIT 失败），登记的 fiber 在载入 session、跑任何 hook 之前就发现库里没有它的 run-start，安静退出；之后的 `send` 重用同一个 seq 时，新 run 的登记会中断它。

@@ -23,7 +23,7 @@ export default [
     replace: "(yield* store.openRun(run.session)) === undefined",
     catcher: {
       test: remove,
-      title: "which makes the session again, refuses that run's later writes",
+      title: "by an action in the run it deletes refuses that run's later writes",
     },
   },
   {

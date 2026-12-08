@@ -22,8 +22,8 @@ export default [
   {
     id: "Sessions.create turns its typed errors into defects",
     file: "packages/core/src/sessions.ts",
-    find: 'store.createSession(session).pipe(Effect.catchTag("SqlError", Effect.die))',
-    replace: "store.createSession(session).pipe(Effect.orDie)",
+    find: 'live(store.createSession(session)).pipe(Effect.catchTag("SqlError", Effect.die))',
+    replace: "live(store.createSession(session)).pipe(Effect.orDie)",
     catcher: {
       test: "packages/core/src/storage-contract.test.ts",
       title: "fails with SessionExists",
@@ -42,8 +42,8 @@ export default [
   {
     id: "Sessions.create lets SqlError into its error channel",
     file: "packages/core/src/sessions.ts",
-    find: 'store.createSession(session).pipe(Effect.catchTag("SqlError", Effect.die))',
-    replace: "store.createSession(session)",
+    find: 'live(store.createSession(session)).pipe(Effect.catchTag("SqlError", Effect.die))',
+    replace: "live(store.createSession(session))",
     catcher: { typecheck: "packages/core" },
   },
   {

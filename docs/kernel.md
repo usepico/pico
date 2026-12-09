@@ -444,18 +444,21 @@ Sketch; PR 3 builds it.
 1. A call has exactly one `Outcome`, and the kernel decides it at one point. It is the handler's
    own outcome (`success` or `failed`), `timeout`, or an outcome decided before any handler starts:
    `invalid` (an unknown name, a chain deeper than 16, an input that does not decode) or `denied`.
-   A caller's interruption makes the outcome `interrupted` only when it lands before the handler's
-   result is in; after that, the conclusion in point 2 applies. A call whose parent ends, or that
-   shutdown stops, also ends as `interrupted`.
+   A call ends as `interrupted` when its caller is interrupted, its parent ends, or shutdown stops
+   it while the kernel waits for the handler. Once the handler's result is in, that result is the
+   outcome, even when the caller, the parent or shutdown ends the call during the conclusion,
+   because the kernel concludes without interruption (point 2).
 2. `Kernel.call` and `Actions.call` can be interrupted only while they wait for the handler. The
    kernel waits with `Effect.interruptible`, so this holds even when the caller runs the call inside
    `Effect.uninterruptible`. An interruption there stops the handler. Once the handler's result is
    in, the kernel concludes without interruption and returns that result. `Kernel.call` returns
-   `interrupted` as an `Outcome` value, and a caller sees that value only when it runs the call
-   inside its own `Effect.uninterruptible`; otherwise the caller is interrupted as soon as the call
-   returns. The typed `Actions.call` turns an `interrupted` outcome into the caller's own
-   interruption once the kernel has concluded. So a caller that must record every outcome calls by
-   name with `Kernel.call`, as the loop does.
+   `interrupted` as an `Outcome` value. When the caller itself is interrupted, it sees that value
+   only inside its own `Effect.uninterruptible`; otherwise it is interrupted as soon as the call
+   returns. A call that ends `interrupted` for another reason, such as a handler that interrupts
+   itself, a parent that ends, or shutdown, returns the value to any caller. The typed
+   `Actions.call` turns an `interrupted` outcome into the caller's own interruption once the
+   kernel has concluded. So a caller that must record every outcome calls by name with
+   `Kernel.call`, as the loop does.
 3. Such a caller wraps the call and the record in its own `Effect.uninterruptible`. The record is
    an ordinary call by name on the caller's chain, made with `under: call` from a fiber of its own
    that the caller forks and joins inside the region (`Effect.forkChild`, then `Fiber.join`). A
@@ -464,8 +467,8 @@ Sketch; PR 3 builds it.
    which has not ended while its handler is in the region, so the parent's end does not cut the
    record short. When an interruption came in meanwhile, the caller ends interrupted after the
    record finishes.
-4. Shutdown has no step that waits for recording: closing a scope already waits for the
-   uninterruptible regions in it.
+4. Shutdown has no step that waits for recording. What shutdown does to a record that is already
+   running is open (item 1 of the list after the sketch).
 
 A caller that records the outcome of each call it makes by name. It requires `KernelApi`, and
 `acme/call-log` is a sketch and not part of the example:
@@ -483,6 +486,19 @@ run: ({ name, input }, call) =>
   );
 ```
 
+Open for PR 3 (each needs a user decision):
+
+1. A record call already running when shutdown starts is interrupted by shutdown step 1, so the
+   record is not written (an Effect 4.2 probe left it unwritten).
+2. A caller at depth 16 cannot record by a call: the record call would be at depth 17 and
+   conclude `invalid`.
+3. Which scope a handler's fiber runs in, and so whether closing plugin scopes at shutdown waits
+   for a caller's uninterruptible region.
+4. `Actions.call` has no `Interrupted` reason on `ActionFailed`, so a caller that must record
+   every outcome has to call by name.
+5. No handler option makes the kernel wait for a handler without interruption, so a caller that
+   sees `interrupted` cannot tell whether an irreversible effect took place.
+
 The kernel has no transactions. A plugin that must record an outcome, such as the transcript
 writing an action result, does it as points 2 and 3 say. Writes that must land together use that
 plugin's own storage transaction.
@@ -497,11 +513,13 @@ itself:
 run: ({ path }) => Effect.uninterruptible(Effect.as(removeFile(path), { removed: path }));
 ```
 
-An interruption then waits until the effect is whole, so the effect is never half done. The
-outcome is still `interrupted` when the interruption arrived meanwhile: Effect 4.2 interrupts the
-handler as the region ends, and the return is lost. So a caller that sees `interrupted` cannot
-tell whether such an effect took place. An action whose effect must be known records it itself
-inside the region, in its own storage (sketch).
+An interruption cannot stop the handler inside the region, so it waits until the region ends. A
+failure or a crash inside the region can still leave the effect partly done, and the region does
+not make the effect and any record of it land together. The outcome is still `interrupted` when
+the interruption arrived meanwhile: Effect 4.2 interrupts the handler as the region ends, and the
+return is lost. So a caller that sees `interrupted` cannot tell whether such an effect took place.
+An action whose effect must be known records it itself inside the region, in its own storage
+(sketch).
 
 ## Per hook
 
@@ -541,8 +559,7 @@ Sketch; PR 2 and PR 3 build it.
 
 1. Interrupt every call whose handler has not ended. Their outcome is `interrupted`.
 2. Close each plugin's scope in reverse setup order, so a plugin closes before the plugins it
-   requires. Work a plugin forked into its scope ends with it. Closing a scope waits for the
-   uninterruptible regions in it, such as a caller recording an outcome, to finish.
+   requires. Work a plugin forked into its scope ends with it.
 3. Wait for setups and scopes that boot gave up on, which still run in fibers of their own.
 
 ## PR order

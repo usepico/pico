@@ -258,6 +258,13 @@ export default [
     catcher: { test: startedTest, title: wildcard },
   },
   {
+    id: "kernel: a handler's timeout is not registered",
+    file: "packages/kernel/src/action-table.ts",
+    find: "[action, handlers[key] as Handler]",
+    replace: "[action, { run: handlers[key]?.run } as Handler]",
+    catcher: { test: setupTest, title: table },
+  },
+  {
     id: "kernel: the actions of a plugin stopped at boot stay in the table",
     file: "packages/kernel/src/boot.ts",
     find: "    for (const [name, { action }] of actions) if (!on(action.plugin)) actions.delete(name);\n",

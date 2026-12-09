@@ -349,10 +349,10 @@ export const report = Plugin.define(ReportApi, {
 ## Boot
 
 The host hands the kernel the plugins it found and turned on. No plugin is preferred, and no
-conflict among them is a defect: a conflict turns off every plugin in it, the plugins that require
-them follow by the `Requires` cascade, and boot goes on. The kernel runs these steps, porting the
-rules of `docs/design.md` sections 13 and 14 minus providers
-([boot.ts](../packages/kernel/src/boot.ts), `boot`):
+conflict among them is a defect: a conflict turns off the plugins whose own name, `requires` or
+`before`/`after` form it, the plugins that require them follow by the `Requires` cascade, and boot
+goes on. The kernel runs these steps, porting the rules of `docs/design.md` sections 13 and 14 minus
+providers ([boot.ts](../packages/kernel/src/boot.ts), `boot`):
 
 1. Check the conflicts that need no setup. A plugin whose name another plugin handed in also has,
    and a plugin that claims `pico/kernel`, is turned off with `DuplicateName`. The host turns off

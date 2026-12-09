@@ -444,32 +444,39 @@ Sketch; PR 3 builds it.
 1. A call has exactly one `Outcome`, and the kernel decides it at one point. It is the handler's
    own outcome (`success` or `failed`), `timeout`, or an outcome decided before any handler starts:
    `invalid` (an unknown name, a chain deeper than 16, an input that does not decode) or `denied`.
-   A call whose caller is interrupted, whose parent ends, or that shutdown stops ends as
-   `interrupted`.
+   A caller's interruption makes the outcome `interrupted` only when it lands before the handler's
+   result is in; after that, the conclusion in point 2 applies. A call whose parent ends, or that
+   shutdown stops, also ends as `interrupted`.
 2. `Kernel.call` and `Actions.call` can be interrupted only while they wait for the handler. The
    kernel waits with `Effect.interruptible`, so this holds even when the caller runs the call inside
    `Effect.uninterruptible`. An interruption there stops the handler. Once the handler's result is
    in, the kernel concludes without interruption and returns that result. `Kernel.call` returns
-   `interrupted` as an `Outcome` value; the interruption does not reach the caller from inside the
-   call. The typed `Actions.call` turns an `interrupted` outcome into the caller's own interruption
-   once the kernel has concluded. So a caller that must record every outcome calls by name with
-   `Kernel.call`, as the loop does, or reads `Actions.call` with `Effect.exit` inside its
-   uninterruptible region.
+   `interrupted` as an `Outcome` value, and a caller sees that value only when it runs the call
+   inside its own `Effect.uninterruptible`; otherwise the caller is interrupted as soon as the call
+   returns. The typed `Actions.call` turns an `interrupted` outcome into the caller's own
+   interruption once the kernel has concluded. So a caller that must record every outcome calls by
+   name with `Kernel.call`, as the loop does.
 3. Such a caller wraps the call and the record in its own `Effect.uninterruptible`. The record is
-   an ordinary call on the caller's own chain. When an interruption came in meanwhile, the caller
-   ends interrupted after the record finishes.
+   an ordinary call by name on the caller's chain, made with `under: call` from a fiber of its own
+   that the caller forks and joins inside the region (`Effect.forkChild`, then `Fiber.join`). A
+   call made from the interrupted fiber would itself be interrupted at once by the wait in point 2,
+   while a fresh fiber has no pending interruption. The record is a child of the caller's call,
+   which has not ended while its handler is in the region, so the parent's end does not cut the
+   record short. When an interruption came in meanwhile, the caller ends interrupted after the
+   record finishes.
 4. Shutdown has no step that waits for recording: closing a scope already waits for the
    uninterruptible regions in it.
 
-A caller that records the outcome of each call it makes by name (`acme/call-log` is a sketch and
-not part of the example):
+A caller that records the outcome of each call it makes by name. It requires `KernelApi`, and
+`acme/call-log` is a sketch and not part of the example:
 
 ```ts
-run: ({ name, input }) =>
+run: ({ name, input }, call) =>
   Effect.uninterruptible(
     Effect.gen(function* () {
       const outcome = yield* Kernel.call(name, input);
-      const recorded = yield* Kernel.call("acme/call-log/record", { name, outcome });
+      const record = Kernel.call("acme/call-log/record", { name, outcome }, { under: call });
+      const recorded = yield* Effect.flatMap(Effect.forkChild(record), Fiber.join);
       if (recorded._tag === "Failure") return yield* ActionFailed.failed(recorded.message);
       return outcome;
     }),
@@ -490,8 +497,11 @@ itself:
 run: ({ path }) => Effect.uninterruptible(Effect.as(removeFile(path), { removed: path }));
 ```
 
-Otherwise an interruption that lands after the effect and before the return makes the outcome
-`interrupted` for an effect that took place.
+An interruption then waits until the effect is whole, so the effect is never half done. The
+outcome is still `interrupted` when the interruption arrived meanwhile: Effect 4.2 interrupts the
+handler as the region ends, and the return is lost. So a caller that sees `interrupted` cannot
+tell whether such an effect took place. An action whose effect must be known records it itself
+inside the region, in its own storage (sketch).
 
 ## Per hook
 

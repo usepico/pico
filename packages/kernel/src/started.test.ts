@@ -94,7 +94,7 @@ describe("pico/kernel/started", () => {
   );
 
   it.effect(
-    "skips a handler that fails or runs past its timeout, 10 seconds unless it sets one, logs it, and runs the rest",
+    "skips a handler that fails, throws, or runs past its timeout, 10 seconds unless it sets one, logs it, and runs the rest",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
@@ -123,6 +123,14 @@ describe("pico/kernel/started", () => {
               }),
             ),
             entry(Plugin.define(D, { setup: traced(lines, D.name, { started: {} }) })),
+            entry(
+              Plugin.define(E, {
+                setup: () =>
+                  Hooks.on(KernelApi.hooks.started, (): Effect.Effect<void> => {
+                    throw new Error("the handler throws before it returns an effect");
+                  }),
+              }),
+            ),
           ]).pipe(Effect.provide(warnings(logs))),
         );
         const skip = (plugin: string) =>
@@ -138,7 +146,7 @@ describe("pico/kernel/started", () => {
         yield* after("999 millis");
         expect(logs).toStrictEqual([skip(A.name), skip(B.name)]);
         yield* after("1 milli");
-        expect(logs).toStrictEqual([skip(A.name), skip(B.name), skip(C.name)]);
+        expect(logs).toStrictEqual([skip(A.name), skip(B.name), skip(C.name), skip(E.name)]);
         expect(lines).toStrictEqual(["setup test/d", "started test/d", "close test/d"]);
         expect(fiber.pollUnsafe()?._tag).toBe("Success");
       }).pipe(Effect.ensuring(TestClock.adjust("1 minute"))),

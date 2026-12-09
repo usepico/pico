@@ -2,7 +2,7 @@ const startedTest = "packages/kernel/src/started.test.ts";
 const setupTest = "packages/kernel/src/setup.test.ts";
 
 const order = "runs once after every setup returned, its handlers by plugin name";
-const skipped = "skips a handler that fails or runs past its timeout";
+const skipped = "skips a handler that fails, throws, or runs past its timeout";
 const stopped = "turns off after every setup the plugins that yield in a conflict on any hook";
 const defect = "ends the boot with a defect when only plugins that do not yield are in a conflict";
 const misuse = "is a defect when a plugin registers a handler outside its setup";

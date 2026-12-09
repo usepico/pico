@@ -16,6 +16,7 @@ import {
 
 type LayerName =
   | "kernel-api"
+  | "kernel"
   | "plugin-api"
   | "core"
   | "host"
@@ -33,6 +34,7 @@ interface Layer {
 
 const layers: Readonly<Record<LayerName, Layer>> = {
   "kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: [] },
+  kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api"] },
   "plugin-api": { dir: "packages/plugin-api", name: "@pico/plugin-api", imports: [] },
   core: { dir: "packages/core", name: "@pico/core", imports: ["plugin-api"] },
   host: { dir: "packages/host", name: "@pico/host", imports: ["core", "plugin-api"] },

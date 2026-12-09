@@ -1,5 +1,28 @@
 export default [
   {
+    id: "layer table: kernel imports plugin-api",
+    file: "scripts/check-deps.ts",
+    find: 'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api"] }',
+    replace:
+      'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api", "plugin-api"] }',
+    catcher: {
+      test: "scripts/check-deps.test.ts",
+      title:
+        "passes kernel importing kernel-api and effect, and fails it importing any other pico package",
+    },
+  },
+  {
+    id: "layer table: kernel imports nothing",
+    file: "scripts/check-deps.ts",
+    find: 'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api"] }',
+    replace: 'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: [] }',
+    catcher: {
+      test: "scripts/check-deps.test.ts",
+      title:
+        "passes kernel importing kernel-api and effect, and fails it importing any other pico package",
+    },
+  },
+  {
     id: "layer table: kernel-api imports plugin-api",
     file: "scripts/check-deps.ts",
     find: '"kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: [] }',

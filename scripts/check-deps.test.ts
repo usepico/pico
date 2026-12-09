@@ -73,6 +73,22 @@ describe("layer table", () => {
     ]);
   });
 
+  it("passes kernel importing kernel-api and effect, and fails it importing any other pico package", () => {
+    const file = "packages/kernel/src/boot.ts";
+    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+    roots.push(root);
+    mkdirSync(join(root, "packages/kernel/src"), { recursive: true });
+    writeFileSync(
+      join(root, file),
+      'import * as Effect from "effect/Effect";\nimport "@pico/kernel-api";\nimport "./plugin.ts";\nimport "@pico/plugin-api";\nimport "@pico/core";\nimport "../../host/src/index.ts";\n',
+    );
+    expect(checkDeps(root, [file]).map(({ message }) => message)).toEqual([
+      'packages/kernel/src/boot.ts:4 imports @pico/plugin-api: it is layer plugin-api, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+      'packages/kernel/src/boot.ts:5 imports @pico/core: it is layer core, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+      'packages/kernel/src/boot.ts:6 imports ../../host/src/index.ts: it is layer host, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+    ]);
+  });
+
   it("passes every import direction AGENTS.md allows", () => {
     expect(
       check({

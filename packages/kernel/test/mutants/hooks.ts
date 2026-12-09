@@ -1,0 +1,152 @@
+const startedTest = "packages/kernel/src/started.test.ts";
+const setupTest = "packages/kernel/src/setup.test.ts";
+
+const order = "runs once after every setup returned, its handlers by plugin name";
+const skipped = "skips a handler that fails or runs past its timeout";
+const stopped = "turns off after every setup the plugins that yield in a conflict on any hook";
+const defect = "ends the boot with a defect when only plugins that do not yield are in a conflict";
+const misuse = "is a defect when a plugin registers a handler outside its setup";
+const services = "gets the settings and the data directory the host handed over";
+
+export default [
+  {
+    id: "kernel: the started hook never runs",
+    file: "packages/kernel/src/boot.ts",
+    find: "    yield* runHook(registry.handlers(KernelApi.hooks.started.name), undefined);\n",
+    replace: "",
+    catcher: { test: startedTest, title: order },
+  },
+  {
+    id: "kernel: hook handlers keep no order",
+    file: "packages/kernel/src/hook-registry.ts",
+    find: "        ordered = next;\n",
+    replace: "",
+    catcher: { test: startedTest, title: order },
+  },
+  {
+    id: 'kernel: before: "*" handlers run last',
+    file: "packages/kernel/src/hook-order.ts",
+    find: '  before === "*" ? 0 : after === "*" ? 2 : 1;',
+    replace: '  before === "*" ? 2 : after === "*" ? 0 : 1;',
+    catcher: { test: startedTest, title: order },
+  },
+  {
+    id: "kernel: hook handlers run by plugin name in reverse",
+    file: "packages/kernel/src/hook-order.ts",
+    find: "            ? a.owner < b.owner\n",
+    replace: "            ? a.owner > b.owner\n",
+    catcher: { test: startedTest, title: order },
+  },
+  {
+    id: "kernel: a handler's before is ignored",
+    file: "packages/kernel/src/hook-order.ts",
+    find: "      (listed(first.handler.options.before, then.owner) ||\n",
+    replace: "      (false ||\n",
+    catcher: { test: startedTest, title: stopped },
+  },
+  {
+    id: "kernel: a handler's after is ignored",
+    file: "packages/kernel/src/hook-order.ts",
+    find: "        listed(then.handler.options.after, first.owner));",
+    replace: "        false);",
+    catcher: { test: startedTest, title: order },
+  },
+  {
+    id: "kernel: one plugin's handlers may run against their registration order",
+    file: "packages/kernel/src/hook-order.ts",
+    find: "(named(first, then) || (first.owner === then.owner && first.index < then.index))",
+    replace: "named(first, then)",
+    catcher: { test: startedTest, title: defect },
+  },
+  {
+    id: 'kernel: before: "*" with after: "*" is no conflict',
+    file: "packages/kernel/src/hook-order.ts",
+    find: '      if (node.handler.options.before === "*" && node.handler.options.after === "*")',
+    replace: "      if (false)",
+    catcher: { test: startedTest, title: stopped },
+  },
+  {
+    id: "kernel: a named order against a group is no conflict",
+    file: "packages/kernel/src/hook-order.ts",
+    find: "named(node, then) && node.group > then.group",
+    replace: "named(node, then) && false",
+    catcher: { test: startedTest, title: defect },
+  },
+  {
+    id: "kernel: the handlers of a plugin that is off take part in the order",
+    file: "packages/kernel/src/hook-registry.ts",
+    find: "        const kept = registered.filter(({ owner }) => on(owner));",
+    replace: "        const kept = registered;",
+    catcher: { test: startedTest, title: stopped },
+  },
+  {
+    id: "kernel: a handler's options are dropped",
+    file: "packages/kernel/src/hooks.ts",
+    find: "          options: options ?? {},",
+    replace: "          options: {},",
+    catcher: { test: startedTest, title: order },
+  },
+  {
+    id: "kernel: a hook handler has 11 seconds by default",
+    file: "packages/kernel/src/hook-timeout.ts",
+    find: "Duration.seconds(10)",
+    replace: "Duration.seconds(11)",
+    catcher: { test: startedTest, title: skipped },
+  },
+  {
+    id: "kernel: a hook handler's own timeout is ignored",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "registration.options.timeout ?? hookTimeout",
+    replace: "hookTimeout",
+    catcher: { test: startedTest, title: skipped },
+  },
+  {
+    id: "kernel: a failing hook handler fails the boot",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "    Effect.catchCause((cause) =>",
+    replace: "    Effect.catchCauseIf(Cause.hasInterruptsOnly, (cause) =>",
+    also: [
+      {
+        find: 'import * as Duration from "effect/Duration";',
+        replace:
+          'import * as Cause from "effect/Cause";\nimport * as Duration from "effect/Duration";',
+      },
+    ],
+    catcher: { test: startedTest, title: skipped },
+  },
+  {
+    id: "kernel: a hook handler runs with the kernel's services",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "    withOwnServices(registration.services),\n",
+    replace: "    Effect.provide(registration.services),\n",
+    catcher: { test: setupTest, title: services },
+  },
+  {
+    id: "kernel: Hooks.on works after setup",
+    file: "packages/kernel/src/hook-registry.ts",
+    find: "        if (!open.has(registration.owner))",
+    replace: "        if (false)",
+    catcher: { test: startedTest, title: misuse },
+  },
+  {
+    id: "kernel: a setup cannot register hook handlers",
+    file: "packages/kernel/src/boot.ts",
+    find: "      yield* registry.open(plugin.name);\n",
+    replace: "",
+    catcher: { test: startedTest, title: order },
+  },
+  {
+    id: "kernel: registration stays open after setup",
+    file: "packages/kernel/src/boot.ts",
+    find: "            registry.close(plugin.name),",
+    replace: "            Effect.void,",
+    catcher: { test: startedTest, title: misuse },
+  },
+  {
+    id: "kernel: Hooks.run on a pico/kernel hook reads as not built yet",
+    file: "packages/kernel/src/hooks.ts",
+    find: "            hook.plugin === KernelApi.name",
+    replace: "            false",
+    catcher: { test: startedTest, title: misuse },
+  },
+];

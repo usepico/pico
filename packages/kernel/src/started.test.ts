@@ -261,6 +261,17 @@ describe("hook order", () => {
             ]),
             bootDefect([
               entry(
+                Plugin.define(C, {
+                  setup: () =>
+                    Effect.andThen(
+                      started(lines, C)(),
+                      Hooks.on(KernelApi.hooks.started, Effect.succeed, { before: at("test/c") }),
+                    ),
+                }),
+              ),
+            ]),
+            bootDefect([
+              entry(
                 Plugin.define(A, {
                   setup: started(lines, A, { after: "*", before: at("test/b") }),
                 }),
@@ -270,6 +281,7 @@ describe("hook order", () => {
           ]),
         ).toStrictEqual([
           "died: the pico/kernel/started handlers of test/a, test/b order each other in a cycle",
+          "died: the pico/kernel/started handlers of test/c order each other in a cycle",
           'died: the pico/kernel/started handlers of test/a, test/b ask for an order their groups ("*") contradict',
         ]);
         expect(lines.filter((line) => line.startsWith("started"))).toStrictEqual([]);

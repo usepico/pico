@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import { type ActionTable, actionTable } from "./action-table.ts";
 import { boot } from "./boot.ts";
 import { ignoreBootSteps, type OnBootStep } from "./boot-step.ts";
-import type { Enabled } from "./enabled.ts";
+import type { Enabled } from "./plugin.ts";
 import { type PluginStatuses, pluginStatuses } from "./plugin-statuses.ts";
 
 export const layer = (options: {

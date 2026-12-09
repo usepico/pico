@@ -7,6 +7,7 @@ import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import * as Kernel from "@pico/kernel";
 import {
@@ -59,6 +60,7 @@ const services = Effect.gen(function* () {
     hooks: yield* has(Hooks),
     actions: yield* has(Actions),
     kernel: yield* has(KernelService),
+    scope: yield* has(Scope.Scope),
   };
 });
 
@@ -71,7 +73,7 @@ const warnings = (logs: Lines) =>
 
 describe("a setup", () => {
   it.effect(
-    "gets the settings and the data directory the host handed over, PluginData and Hooks, and no Kernel or Actions, even when the caller provides them",
+    "gets the settings and the data directory the host handed over, PluginData, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, and so does a started handler, without a Scope",
     () =>
       Effect.gen(function* () {
         const seen: Array<unknown> = [];
@@ -96,7 +98,10 @@ describe("a setup", () => {
         );
         expect(statuses).toStrictEqual([[Seen.name, on]]);
         const own = { dir: "/home/data/@acme/seen", hooks: true, actions: false, kernel: false };
-        expect(seen).toStrictEqual([{ setup: own, settings }, { started: own }]);
+        expect(seen).toStrictEqual([
+          { setup: { ...own, scope: true }, settings },
+          { started: { ...own, scope: false } },
+        ]);
         expect((seen[0] as { readonly settings: unknown }).settings).toBe(settings);
       }),
   );

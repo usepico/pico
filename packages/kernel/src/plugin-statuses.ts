@@ -2,7 +2,7 @@ import type * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import { KernelApi, type PluginName } from "@pico/kernel-api";
-import type { Enabled } from "./enabled.ts";
+import type { Enabled } from "./plugin.ts";
 
 export type OffReason =
   | { readonly _tag: "DuplicateName"; readonly name: PluginName }

@@ -18,12 +18,11 @@ import {
 import { handlersOf, type Registered } from "./action-table.ts";
 import type { OnBootStep } from "./boot-step.ts";
 import { turnedOff } from "./conflict.ts";
-import type { Enabled } from "./enabled.ts";
 import { hookRegistry } from "./hook-registry.ts";
 import { hooksFor } from "./hooks.ts";
 import { withOwnServices } from "./own-services.ts";
 import { pluginData } from "./plugin-data.ts";
-import { enter, type Plugin } from "./plugin.ts";
+import { type Enabled, enter, type Plugin } from "./plugin.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
 import { runHook } from "./run-hook.ts";
 import { setupOrder } from "./setup-order.ts";

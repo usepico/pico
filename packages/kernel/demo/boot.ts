@@ -51,6 +51,7 @@ const Eager = Plugin.api("acme/eager", {});
 const EagerPanel = Plugin.api("acme/eager-panel", {});
 const BrokenStart = Plugin.api("acme/broken-start", {});
 const SlowStart = Plugin.api("acme/slow-start", {});
+const Greeter = Plugin.api("acme/greeter", {});
 const Twin = Plugin.api("acme/twin", {});
 const Impostor = Plugin.api("acme/impostor", {});
 const RingA = Plugin.api("acme/ring-a", {});
@@ -93,6 +94,7 @@ const plugins: ReadonlyArray<Kernel.Enabled["definition"]> = [
       onStarted: Effect.sleep("5 seconds"),
     }),
   }),
+  Plugin.define(Greeter, { setup: traced("acme/greeter", { started: {} }) }),
   Plugin.define(Twin, { setup: traced("acme/twin (1)") }),
   Plugin.define(Twin, { setup: traced("acme/twin (2)") }),
   { ...impostor, api: { ...impostor.api, name: KernelApi.name } },

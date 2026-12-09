@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Action, Actions, type AnyAction, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
-import { answersText, Caller, Declared, recordsText, streamsText } from "./plugins.ts";
+import { answersText, Caller, Declared, recordsEntries, streamsText } from "./plugins.ts";
 
 // A setup returns one handler for each action, keyed by the action's key.
 export const missingHandler = Plugin.define(Caller, {
@@ -33,11 +33,11 @@ declare const extraOnOnePath: boolean;
 export const extraHandlerOnOnePath = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error handlers: on one return path, an extra key
-    Effect.gen(function* () {
-      yield* Effect.void;
-      if (extraOnOnePath) return { command: answersText, stream: streamsText };
-      return { command: answersText, stream: streamsText, typo: answersText };
-    }),
+    Effect.sync(() =>
+      extraOnOnePath
+        ? { command: answersText, stream: streamsText }
+        : { command: answersText, stream: streamsText, typo: answersText },
+    ),
 });
 const NoActions = Plugin.api("test/no-actions", {});
 export const handlerWithoutActions = Plugin.define(NoActions, {
@@ -68,10 +68,13 @@ export const renderOnStreamHandler = Plugin.define(Caller, {
 export const wrongOutput = Plugin.define(Declared, {
   setup: () =>
     // @ts-expect-error handler output: a number for a string
-    Effect.succeed({
-      query: { run: ({ text }) => Effect.succeed(text.length) },
-      record: recordsText,
-      stream: streamsText,
+    Effect.gen(function* () {
+      const record = yield* recordsEntries;
+      return {
+        query: { run: ({ text }) => Effect.succeed(text.length) },
+        record,
+        stream: streamsText,
+      };
     }),
 });
 
@@ -115,7 +118,8 @@ export const timeoutNextToUnionFixed = Plugin.define(UnionFixedTimeout, {
     Effect.succeed({ command: { ...answersText, timeout: () => Duration.minutes(5) } }),
 });
 
-// A stream query's handler returns a Stream and has no timeout; a query's returns an Effect.
+// A stream query's handler returns a Stream and has no timeout; the handler of an action that does
+// not stream returns an Effect.
 export const timeoutOnStreamHandler = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error stream handler: a timeout
@@ -128,8 +132,8 @@ export const effectForStream = Plugin.define(Caller, {
   // @ts-expect-error stream handler: an Effect
   setup: () => Effect.succeed({ command: answersText, stream: answersText }),
 });
-export const streamForQuery = Plugin.define(Caller, {
-  // @ts-expect-error query handler: a Stream
+export const streamHandlerForCommand = Plugin.define(Caller, {
+  // @ts-expect-error command handler: a Stream
   setup: () => Effect.succeed({ command: streamsText, stream: streamsText }),
 });
 declare const streaming: boolean;

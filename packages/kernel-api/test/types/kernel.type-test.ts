@@ -2,27 +2,38 @@
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Actions, Hooks, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
-import { answersText, Caller, callerHandlers, Declared, streamsText } from "./plugins.ts";
+import {
+  answersText,
+  Caller,
+  callerHandlers,
+  Declared,
+  recordByName,
+  streamsText,
+  warnOnFailure,
+} from "./plugins.ts";
 
-const recordByName = (text: string) => Kernel.call("test/declared/record", { text });
+// record answers with {}, so a case that records has no answer to use.
+const recordDeclared = (entry: string) => Actions.call(Declared.actions.record, { entry });
 const followTexts = Kernel.subscribe("test/declared/stream", {}).pipe(
   Stream.filter(Schema.is(Schema.String)),
 );
-const recordFollowedTexts = Stream.runForEach(followTexts, (text) =>
-  Actions.call(Declared.actions.record, { text }),
-);
+const recordFollowedTexts = Stream.runForEach(followTexts, recordDeclared);
+const recordFirstFollowedText = Stream.runForEach(Stream.take(followTexts, 1), recordDeclared);
 const recordCatalogSize = Effect.flatMap(Kernel.catalog, (entries) =>
-  Actions.call(Declared.actions.record, { text: `${entries.length} actions` }),
+  recordDeclared(`${entries.length} actions`),
 );
+// These cases only take Kernel: a method call would add Uses<pico/kernel> itself, and the case
+// would fail without the service check it proves.
 const takeKernel = Effect.asVoid(Effect.service(Kernel));
 const recordThroughServiceOption = (text: string) =>
   Effect.gen(function* () {
     const kernel = yield* Effect.serviceOption(Kernel);
-    if (Option.isNone(kernel)) return "no kernel";
-    const outcome = yield* kernel.value.call("test/declared/record", { text });
-    return outcome._tag;
+    if (Option.isNone(kernel)) return yield* Effect.logWarning("no Kernel to record with");
+    const outcome = yield* kernel.value.call("test/declared/record", { entry: text });
+    yield* warnOnFailure("test/declared/record")(outcome);
   });
 const followThroughServiceOption = Stream.unwrap(
   Effect.map(Effect.serviceOption(Kernel), (kernel) =>
@@ -40,7 +51,7 @@ export const runCallsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in run: Kernel.call
     Effect.succeed({
-      command: { run: () => Effect.map(recordByName("text"), (outcome) => outcome._tag) },
+      command: { run: () => Effect.as(recordByName("text"), "recorded") },
       stream: streamsText,
     }),
 });
@@ -59,6 +70,7 @@ export const runReadsCatalog = Plugin.define(Caller, {
       stream: streamsText,
     }),
 });
+// Only takes Kernel, for the reason given at takeKernel.
 export const runTakesKernel = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
@@ -73,7 +85,7 @@ export const runCallsThroughServiceOption = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in run: serviceOption, then call
     Effect.succeed({
-      command: { run: () => recordThroughServiceOption("text") },
+      command: { run: () => Effect.as(recordThroughServiceOption("text"), "recorded") },
       stream: streamsText,
     }),
 });
@@ -111,7 +123,7 @@ export const hookHandlerFollowsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a hook handler: Kernel.subscribe
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordFollowedTexts, text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordFirstFollowedText, text)),
       callerHandlers,
     ),
 });
@@ -124,6 +136,7 @@ export const hookHandlerReadsCatalog = Plugin.define(Caller, {
       callerHandlers,
     ),
 });
+// Only takes Kernel, for the reason given at takeKernel.
 export const hookHandlerTakesKernel = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
@@ -151,7 +164,9 @@ export const actionCallHandlerFollowsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in an action-call handler: Kernel.subscribe
     Effect.as(
-      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(recordFollowedTexts, value)),
+      Hooks.on(KernelApi.hooks["action-call"], (value) =>
+        Effect.as(recordFirstFollowedText, value),
+      ),
       callerHandlers,
     ),
 });
@@ -164,6 +179,7 @@ export const actionCallHandlerReadsCatalog = Plugin.define(Caller, {
       callerHandlers,
     ),
 });
+// Only takes Kernel, for the reason given at takeKernel.
 export const actionCallHandlerTakesKernel = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
@@ -180,18 +196,22 @@ export const startedHandlerCallsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a started handler: Kernel.call
     Effect.as(
-      Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(recordByName("started"))),
+      Hooks.on(KernelApi.hooks.started, () => recordByName("started")),
       callerHandlers,
     ),
 });
+// Following a stream is long work, so the started handler forks it into the setup's scope.
 export const startedHandlerFollowsByName = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
     // @ts-expect-error kernel in a started handler: Kernel.subscribe
-    Effect.as(
-      Hooks.on(KernelApi.hooks.started, () => recordFollowedTexts),
-      callerHandlers,
-    ),
+    Effect.gen(function* () {
+      const scope = yield* Scope.Scope;
+      yield* Hooks.on(KernelApi.hooks.started, () =>
+        Effect.asVoid(Effect.forkIn(recordFollowedTexts, scope)),
+      );
+      return callerHandlers;
+    }),
 });
 export const startedHandlerReadsCatalog = Plugin.define(Caller, {
   requires: [Declared],
@@ -202,6 +222,7 @@ export const startedHandlerReadsCatalog = Plugin.define(Caller, {
       callerHandlers,
     ),
 });
+// Only takes Kernel, for the reason given at takeKernel.
 export const startedHandlerTakesKernel = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
@@ -216,7 +237,7 @@ export const startedHandlerTakesKernel = Plugin.define(Caller, {
 const NoActions = Plugin.api("test/no-actions", {});
 export const setupCallsByName = Plugin.define(NoActions, {
   // @ts-expect-error setup: a call by name
-  setup: () => Effect.asVoid(recordByName("set up")),
+  setup: () => recordByName("set up"),
 });
 export const setupCallsByNameRequiringKernel = Plugin.define(Caller, {
   requires: [KernelApi],
@@ -241,7 +262,10 @@ export const settledCallsWithoutCapturedContext = Plugin.define(Caller, {
               {
                 // @ts-expect-error settled: a call by name without the captured context
                 settled: (settled) =>
-                  Effect.asVoid(kernel.call("test/declared/record", { text: settled._tag })),
+                  Effect.flatMap(
+                    kernel.call("test/declared/record", { entry: settled }),
+                    warnOnFailure("test/declared/record"),
+                  ),
               },
             );
             return outcome._tag;

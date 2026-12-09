@@ -122,9 +122,10 @@ in a setup returns `None` (sketch; PR 2). Work that needs to call
 actions once every plugin is set up goes in a handler of the `pico/kernel/started` hook. That
 handler follows the rules of every hook handler, including the 10-second default timeout, so long
 work is forked into the setup's scope, where it runs until the plugin stops. Here a plugin follows
-`acme/todo/changes` to keep the latest todo, which one of its handlers reads
-([accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts),
-`forksIntoSetupScope`):
+`acme/todo/changes` to keep the latest todo, which one of its handlers reads. The snippet is a
+sketch; `forksIntoSetupScope` in
+[accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts) checks the same
+pattern on a test plugin's stream:
 
 ```ts
 setup: () =>
@@ -159,8 +160,9 @@ export const KernelApi = Plugin.api("pico/kernel", {
 });
 ```
 
-Each hook's description states the rules in [Per hook](#per-hook), so a plugin author reads them
-where the hook is defined.
+The block shortens the two descriptions; the full text is in
+[kernel.ts](../packages/kernel-api/src/kernel.ts), `KernelApi`. Each hook's description states the
+rules in [Per hook](#per-hook), so a plugin author reads them where the hook is defined.
 
 - `pico/kernel` has no `Plugin.define`. It is always on and cannot be turned off. Its id is
   reserved: `Plugin.define` rejects an API with the id `pico/kernel`, at compile time and at
@@ -211,15 +213,20 @@ export const report = Plugin.define(ReportApi, {
   requires: [TodoApi, KernelApi],
   setup: () =>
     Effect.succeed({
-      run: {
+      summary: {
         run: () =>
           Effect.gen(function* () {
-            const todos = yield* Actions.call(TodoApi.actions.list, {}); // ok: required
-            const wait = yield* Actions.find(JobApi.actions.wait); // ok: find needs no requires
-            if (Option.isSome(wait)) yield* wait.value({ seconds: 1 });
-            yield* Kernel.call("acme/job/wait", { seconds: 1 }); // ok: by name, KernelApi required
-            yield* Actions.call(JobApi.actions.wait, { seconds: 1 }); // type error: acme/job is not required
-            return { count: todos.length };
+            // ok: acme/todo is required
+            const todos = yield* Actions.call(TodoApi.actions.list, {});
+            // ok: find needs no requires, and answers None while acme/job is off
+            const pending = yield* Actions.find(JobApi.actions.pending);
+            const jobs = Option.isSome(pending) ? (yield* pending.value({})).length : 0;
+            // ok: a call by name, with KernelApi required
+            const today = yield* Kernel.call("acme/calendar/today", {});
+            const events = today._tag === "Success" ? today.output : [];
+            // type error: acme/job is not required
+            const failed = yield* Actions.call(JobApi.actions.failed, {});
+            return { todos: todos.length, jobs, events, failedJobs: failed.length };
           }),
       },
     }),
@@ -386,9 +393,10 @@ before the call, with `Effect.context`, and provides it to that call. The captur
 `Uses<"pico/kernel">` itself, so it compiles only in a plugin that requires `KernelApi`. Because
 `settled` runs on the caller's chain, that call is a sibling of the settled call
 ([accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts),
-`callsByNameFromSettled`). Here a caller hands each outcome to an action that records it; the
-`acme/call-log` plugin is a sketch and not part of the example. Without the capture, the call in
-`settled` does not compile
+`callsByNameFromSettled`). Here a caller hands each whole outcome, with a success's output or a
+failure's code and message, to an action that records it, and logs a warning when recording
+fails; the `acme/call-log` plugin is a sketch and not part of the example. Without the capture,
+the call in `settled` does not compile
 ([kernel.type-test.ts](../packages/kernel-api/test/types/kernel.type-test.ts),
 `settledCallsWithoutCapturedContext`):
 
@@ -400,9 +408,14 @@ run: ({ name, input }, call) =>
     return yield* kernel.call(name, input, {
       under: call,
       settled: (outcome) =>
-        kernel
-          .call("acme/call-log/record", { name, outcome: outcome._tag })
-          .pipe(Effect.asVoid, Effect.provideContext(usesKernel)),
+        kernel.call("acme/call-log/record", { name, outcome }).pipe(
+          Effect.flatMap((recorded) =>
+            recorded._tag === "Failure"
+              ? Effect.logWarning(`acme/call-log/record failed for ${name}: ${recorded.message}`)
+              : Effect.void,
+          ),
+          Effect.provideContext(usesKernel),
+        ),
     });
   });
 ```

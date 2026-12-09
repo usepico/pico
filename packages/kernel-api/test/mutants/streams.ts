@@ -32,11 +32,11 @@ export default [
     catcher: { typecheck: handlers, line: "// @ts-expect-error stream handler: an Effect" },
   },
   {
-    id: "kernel-api: (query, Stream) a query handler returns a Stream [a query takes a StreamHandler]",
+    id: "kernel-api: (non-stream, Stream) the handler of an action that does not stream returns a Stream [a non-stream action takes a StreamHandler]",
     file: "packages/kernel-api/src/action.ts",
     find: "  ? CallHandler<D, R>\n  :",
     replace: "  ? StreamHandler<D, R>\n  :",
-    catcher: { typecheck: handlers, line: "// @ts-expect-error query handler: a Stream" },
+    catcher: { typecheck: handlers, line: "// @ts-expect-error command handler: a Stream" },
   },
   {
     id: "kernel-api: (stream, boolean) an action that may stream takes an Effect handler [an ambiguous stream takes a CallHandler]",

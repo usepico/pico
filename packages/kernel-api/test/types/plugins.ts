@@ -1,7 +1,8 @@
 import * as Effect from "effect/Effect";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Action, Hook, Plugin } from "@pico/kernel-api";
+import { Action, Hook, Kernel, type Outcome, Plugin } from "@pico/kernel-api";
 
 const targetParts = {
   actions: {
@@ -11,8 +12,8 @@ const targetParts = {
       output: Schema.String,
     }),
     record: Action.command({
-      description: "Record a text.",
-      input: Schema.Struct({ text: Schema.String }),
+      description: "Record an entry, such as a text or a call's outcome.",
+      input: Schema.Struct({ entry: Schema.Json }),
       output: Schema.Struct({}),
     }),
     stream: Action.query({ description: "Stream texts.", stream: true, output: Schema.String }),
@@ -43,5 +44,23 @@ export const Caller = Plugin.api("test/caller", {
 
 export const answersText = { run: () => Effect.succeed("text") };
 export const streamsText = { run: () => Stream.make("text") };
-export const recordsText = { run: () => Effect.succeed({}) };
 export const callerHandlers = { command: answersText, stream: streamsText };
+
+export const recordsEntries = Effect.map(Ref.make<ReadonlyArray<Schema.Json>>([]), (entries) => ({
+  run: ({ entry }: { readonly entry: Schema.Json }) =>
+    Effect.as(
+      Ref.update(entries, (all) => [...all, entry]),
+      {},
+    ),
+}));
+
+export const warnOnFailure = (name: string) => (outcome: Outcome) =>
+  outcome._tag === "Failure"
+    ? Effect.logWarning(`${name} ended ${outcome.code}: ${outcome.message}`)
+    : Effect.void;
+
+export const recordByName = (entry: Schema.Json) =>
+  Effect.flatMap(
+    Kernel.call("test/declared/record", { entry }),
+    warnOnFailure("test/declared/record"),
+  );

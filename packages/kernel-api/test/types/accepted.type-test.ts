@@ -37,7 +37,15 @@ import {
   type Timeout,
   type Uses,
 } from "@pico/kernel-api";
-import { Caller, Declared, recordsText, streamsText, Undeclared } from "./plugins.ts";
+import {
+  Caller,
+  Declared,
+  recordByName,
+  recordsEntries,
+  streamsText,
+  Undeclared,
+  warnOnFailure,
+} from "./plugins.ts";
 
 // An action and a hook are named <plugin id>/<key>.
 export const actionAndHookNames: Types.Equals<
@@ -83,6 +91,7 @@ const Recorder = Plugin.api("test/recorder", {
     }),
   },
 });
+// record answers with {}, so a case that records has no answer to use.
 const recordOwn = (text: string) => Actions.call(Recorder.actions.record, { text });
 
 // A plugin calls its own actions without requires: from a handler, a handler of its own hook,
@@ -113,7 +122,7 @@ export const callsOwnActions = Plugin.define(Recorder, {
 });
 
 const callDeclared = Actions.call(Declared.actions.query, { text: "text" });
-const recordDeclared = (text: string) => Actions.call(Declared.actions.record, { text });
+const recordDeclared = (entry: string) => Actions.call(Declared.actions.record, { entry });
 
 // A plugin calls and follows the actions of a plugin in its requires, from the same places.
 export const callsDeclaredActions = Plugin.define(Caller, {
@@ -225,7 +234,9 @@ export const startedHandlerPassesUses: Types.Equals<
   Hooks | Uses<typeof Declared.id>
 > = true;
 
-// A hook handler that takes Kernel passes Uses of pico/kernel on to the setup.
+// A hook handler that takes Kernel passes Uses of pico/kernel on to the setup. The handler only
+// takes Kernel: a method call would add Uses<pico/kernel> itself and prove nothing about the
+// service.
 const takesKernelInStartedHandler = Hooks.on(KernelApi.hooks.started, () =>
   Effect.asVoid(Effect.service(Kernel)),
 );
@@ -279,18 +290,21 @@ export const readsSettings = Plugin.define(Caller, {
 // may give one per input.
 export const failsWithReason = Plugin.define(Declared, {
   setup: () =>
-    Effect.succeed({
-      query: {
-        run: ({ text }) =>
-          text === ""
-            ? Effect.fail(new ActionFailed({ reason: new Invalid({ message: "text is empty" }) }))
-            : text.length > 100
-              ? Effect.fail(ActionFailed.failed("at most 100 characters"))
-              : Effect.succeed(text),
-        timeout: ({ text }) => Duration.seconds(text.length),
-      },
-      record: recordsText,
-      stream: streamsText,
+    Effect.gen(function* () {
+      const record = yield* recordsEntries;
+      return {
+        query: {
+          run: ({ text }) =>
+            text === ""
+              ? Effect.fail(new ActionFailed({ reason: new Invalid({ message: "text is empty" }) }))
+              : text.length > 100
+                ? Effect.fail(ActionFailed.failed("at most 100 characters"))
+                : Effect.succeed(text),
+          timeout: ({ text }) => Duration.seconds(text.length),
+        },
+        record,
+        stream: streamsText,
+      };
     }),
 });
 
@@ -314,24 +328,21 @@ export const catchesByReason = Plugin.define(Caller, {
     }),
 });
 
+// test/declared/query answers with a text, which a call by name gets back as JSON.
+const answerText = (outcome: Outcome) =>
+  outcome._tag === "Failure"
+    ? `${outcome.code}: ${outcome.message}`
+    : typeof outcome.output === "string"
+      ? outcome.output
+      : "not a text";
+
 // A plugin that requires pico/kernel calls, follows and lists actions by name.
-const recordByName = (text: string) => Kernel.call("test/declared/record", { text });
 export const callsByName = Plugin.define(Caller, {
   requires: [KernelApi],
   setup: () =>
     Effect.gen(function* callsByName() {
       yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.flatMap(Kernel.catalog, (entries) =>
-          Effect.asVoid(recordByName(`${entries.length} actions`)),
-        ),
-      );
-      yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.gen(function* () {
-          const kernel = yield* Effect.serviceOption(Kernel);
-          if (Option.isSome(kernel)) {
-            yield* kernel.value.call("test/declared/record", { text: "started" });
-          }
-        }),
+        Effect.flatMap(Kernel.catalog, (entries) => recordByName(`${entries.length} actions`)),
       );
       yield* Hooks.on(Caller.hooks.text, (text) => Effect.as(recordByName(text), text));
       return {
@@ -339,7 +350,7 @@ export const callsByName = Plugin.define(Caller, {
           run: (_input, call) =>
             Effect.map(
               Kernel.call("test/declared/query", { text: "text" }, { under: call }),
-              (outcome) => outcome._tag,
+              answerText,
             ),
         },
         stream: {
@@ -352,8 +363,48 @@ export const callsByName = Plugin.define(Caller, {
     }),
 });
 
+// A plugin that requires pico/kernel also calls, follows and lists by name through a Kernel
+// instance, however it got the instance: yield* Kernel, or Effect.serviceOption(Kernel).
+export const callsByNameThroughInstance = Plugin.define(Caller, {
+  requires: [KernelApi],
+  setup: () =>
+    Effect.gen(function* () {
+      yield* Hooks.on(KernelApi.hooks.started, () =>
+        Effect.gen(function* () {
+          const kernel = yield* Effect.serviceOption(Kernel);
+          if (Option.isNone(kernel)) return yield* Effect.logWarning("no Kernel to record with");
+          const outcome = yield* kernel.value.call("test/declared/record", { entry: "started" });
+          yield* warnOnFailure("test/declared/record")(outcome);
+        }),
+      );
+      return {
+        command: {
+          run: () =>
+            Effect.gen(function* () {
+              const kernel = yield* Effect.serviceOption(Kernel);
+              if (Option.isNone(kernel)) return "no Kernel";
+              const entries = yield* kernel.value.catalog;
+              return `${entries.length} actions`;
+            }),
+        },
+        stream: {
+          run: (_input, call) =>
+            Stream.unwrap(
+              Effect.gen(function* () {
+                const kernel = yield* Kernel;
+                return kernel
+                  .subscribe("test/declared/stream", {}, { under: call })
+                  .pipe(Stream.filter(Schema.is(Schema.String)));
+              }),
+            ),
+        },
+      };
+    }),
+});
+
 // A call by name from settled compiles only with the Uses<pico/kernel> context the caller
-// captured before the call, since settled itself takes no services.
+// captured before the call, since settled itself takes no services. Here settled records the
+// whole outcome, and logs a warning when recording fails.
 export const callsByNameFromSettled = Plugin.define(Caller, {
   requires: [KernelApi],
   setup: () =>
@@ -372,11 +423,14 @@ export const callsByNameFromSettled = Plugin.define(Caller, {
                 timeout: Duration.minutes(1),
                 settled: (settled) =>
                   kernel
-                    .call("test/declared/record", { text: settled._tag })
-                    .pipe(Effect.asVoid, Effect.provideContext(usesKernel)),
+                    .call("test/declared/record", { entry: settled })
+                    .pipe(
+                      Effect.flatMap(warnOnFailure("test/declared/record")),
+                      Effect.provideContext(usesKernel),
+                    ),
               },
             );
-            return outcome._tag;
+            return answerText(outcome);
           }),
       },
       stream: streamsText,

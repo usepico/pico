@@ -15,7 +15,8 @@ import {
 
 const callUndeclared = Actions.call(Undeclared.actions.query, { text: "text" });
 const callsUndeclared = { run: () => callUndeclared };
-const recordUndeclared = (text: string) => Actions.call(Undeclared.actions.record, { text });
+// record answers with {}, so a case that records has no answer to use.
+const recordUndeclared = (entry: string) => Actions.call(Undeclared.actions.record, { entry });
 
 // @effect-diagnostics missingEffectContext:off
 
@@ -84,7 +85,7 @@ export const undeclaredCallInSetup = Plugin.define(Caller, {
     // @ts-expect-error undeclared call in setup
     Effect.as(recordUndeclared("set up"), callerHandlers),
 });
-const recordDeclared = (text: string) => Actions.call(Declared.actions.record, { text });
+const recordDeclared = (entry: string) => Actions.call(Declared.actions.record, { entry });
 const NoActions = Plugin.api("test/no-actions", {});
 export const declaredCallInSetup = Plugin.define(NoActions, {
   requires: [Declared],
@@ -99,7 +100,7 @@ export const declaredCallForkedInSetup = Plugin.define(NoActions, {
 export const declaredCallInSetupFinalizer = Plugin.define(NoActions, {
   requires: [Declared],
   // @ts-expect-error setup: a call in a finalizer
-  setup: () => Effect.addFinalizer(() => Effect.ignore(recordDeclared("stopped"))),
+  setup: () => Effect.addFinalizer(() => Effect.ignore(recordDeclared("stopped"), { log: "Warn" })),
 });
 
 // The Actions and Hooks services check requires as their static functions do.

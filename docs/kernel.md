@@ -122,13 +122,15 @@ Services the kernel provides:
 | action handlers and hook handlers               | `PluginData`, `Hooks`, `Actions` | [`HandlerServices`](../packages/kernel-api/src/handler-services.ts) |
 | the same, in a plugin that requires `KernelApi` | also `Kernel`                    | [`Kernel`](../packages/kernel-api/src/kernel.ts)                    |
 
-A setup cannot call an action: it has neither `Actions` nor `Kernel`. The kernel runs it with a
-context that holds neither, so `Effect.serviceOption(Actions)` or `Effect.serviceOption(Kernel)`
-in a setup returns `None` ([own-services.ts](../packages/kernel/src/own-services.ts),
-`withOwnServices`). Work that needs to call
-actions once every plugin is set up goes in a handler of the `pico/kernel/started` hook. That
-handler follows the rules of every hook handler, including the 10-second default timeout, so long
-work is forked into the setup's scope, where it runs until the plugin stops. Here a plugin follows
+A setup cannot call an action: it has neither `Actions` nor `Kernel`. The kernel runs a setup,
+its finalizers and its hook handlers with the plugin's own services plus Effect's runtime
+references, such as the clock, the loggers and the tracer, and with no other service of the
+caller, so `Effect.serviceOption(Actions)` or `Effect.serviceOption(Kernel)` in a setup returns
+`None` ([own-services.ts](../packages/kernel/src/own-services.ts), `withOwnServices`). Work that
+needs to call actions once every plugin is set up goes in a handler of the `pico/kernel/started`
+hook. That handler follows the rules of every hook handler, including the 10-second default
+timeout, so long work is forked into the setup's scope, where it runs until the plugin stops.
+Here a plugin follows
 `acme/todo/changes` to keep the latest todo, which one of its handlers reads. The snippet is a
 sketch; `forksIntoSetupScope` in
 [accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts) checks the same
@@ -369,8 +371,10 @@ conflict. The kernel then runs these steps, porting the rules of `docs/design.md
    if it ignores the interruption it keeps running in a fiber of its own, and shutdown waits for
    it. The handlers a setup returns must match the plugin's actions: one per action, each with a
    `run` function and optionally a `timeout` function, and nothing else, so a `render` hidden
-   behind a declared type is caught here. Handlers that do not match turn the plugin off with
-   `SetupFailed`; a plugin without actions may return anything
+   behind a declared type is caught here. The kernel checks every own key of the result and of
+   each handler, enumerable or not, string or symbol; it does not check inherited fields.
+   Handlers that do not match, or a result the kernel cannot read, such as a getter that throws,
+   turn the plugin off with `SetupFailed`; a plugin without actions may return anything
    ([action-table.ts](../packages/kernel/src/action-table.ts), `handlersOf`). `Hooks.on` works only
    while its plugin's setup runs; a call after the setup returned is a defect
    ([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`). Importing a
@@ -387,7 +391,9 @@ conflict. The kernel then runs these steps, porting the rules of `docs/design.md
 5. Record one status per plugin: on, or off with exactly one reason
    ([plugin-statuses.ts](../packages/kernel/src/plugin-statuses.ts), `OffReason`).
 6. Run the `pico/kernel/started` hook once, with no value
-   ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`).
+   ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`). A handler past its timeout is
+   interrupted; if it ignores the interruption it keeps running in a fiber of its own, the hook
+   goes on, and shutdown waits for it.
 
 ### The entry
 
@@ -396,7 +402,9 @@ The host boots the kernel through one scoped layer
 `@pico/kernel`.
 
 ```ts
-Kernel.layer({ plugins, onBootStep? }): Layer<PluginStatuses | ActionTable>
+import { layer } from "@pico/kernel";
+
+layer({ plugins, onBootStep? }): Layer<PluginStatuses | ActionTable>
 
 // one entry per plugin the host turned on (plugin.ts, Enabled)
 {
@@ -605,10 +613,12 @@ An action whose effect must be known records it itself inside the region, in its
   - A handler that fails or times out is skipped, and the call goes on with the value it had.
   - The handlers of the plugin that made the call are skipped, so a policy plugin's own calls do
     not run through itself.
-- **Order**: `before` and `after` take plugin names or `"*"`. Handlers run by plugin name, those
-  of one plugin in the order it registered them, `before: "*"` handlers first and `after: "*"`
-  handlers last. A constraint no order satisfies turns the plugins that yield off at boot
-  (`HookOrder`) ([hook-order.ts](../packages/kernel/src/hook-order.ts), `hookOrder`).
+- **Order**: `before` and `after` take plugin names or `"*"`. `before: "*"` handlers form the
+  first group and `after: "*"` handlers the last, and constraints order handlers within a group.
+  Where no constraint orders two handlers of one group, they run by plugin name, and those of one
+  plugin in the order it registered them, as in `docs/design.md` section 10, "排序". A constraint
+  no order satisfies turns the plugins that yield off at boot (`HookOrder`)
+  ([hook-order.ts](../packages/kernel/src/hook-order.ts), `hookOrder`).
 - **Failure**: each handler has a timeout, from its options or the default of 10 seconds. A handler
   that fails or times out is skipped and logged: `Hooks.run` passes on the value it had to the
   next handler. Running a hook never fails.
@@ -617,9 +627,10 @@ An action whose effect must be known records it itself inside the region, in its
 PR 2 built `Hooks.on`, the order check for every hook, and the runner that runs
 `pico/kernel/started` with the timeout and failure rules above
 ([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`;
-[run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`). PR 3 runs
-`pico/kernel/action-call`, and PR 4 builds `Hooks.run` for plugin-defined hooks, passing the value
-from handler to handler (sketch).
+[run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`). The runner discards what each
+handler returns. PR 3 runs `pico/kernel/action-call`, and PR 4 builds `Hooks.run` for
+plugin-defined hooks and adds to the runner the fold that passes the value from handler to
+handler (sketch).
 
 ## Shutdown
 
@@ -629,7 +640,8 @@ Step 1 is a sketch for PR 3. Closing the scope of the kernel's layer runs steps 
 1. Interrupt every call whose handler has not ended. Their outcome is `interrupted`.
 2. Close each plugin's scope in reverse setup order, so a plugin closes before the plugins it
    requires. Work a plugin forked into its scope ends with it.
-3. Wait for setups and scopes that boot gave up on, which still run in fibers of their own.
+3. Wait for the setups, scopes and `pico/kernel/started` handlers that boot gave up on, which
+   still run in fibers of their own.
 
 ## PR order
 

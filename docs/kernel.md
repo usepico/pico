@@ -163,24 +163,34 @@ The host's part is planned for the switch PR ([PR order](#pr-order)) and is not 
 - `pico.toml` tables are keyed by id: `[plugins."@acme/transcript-pg"]` holds `enabled` and the
   settings. There is no `use =` key. To swap in your own implementation of a name, turn the
   builtin off and turn yours on.
-- Two enabled implementations of the same name are a duplicate-name conflict. The directory
-  plugins in the clash are turned off, each with a reason that names the other implementation,
-  and the builtin stays. This follows the principle of today's `DuplicateId`: a user plugin never
-  stops the daemon from booting.
+- Two enabled implementations of the same name are a duplicate-name conflict. Both are turned
+  off, each with a reason that names the other implementations' ids. A builtin gets no
+  preference. The plugins that require that name are then turned off by the usual `requires`
+  cascade ([Boot](#boot), step 2), and the daemon still starts.
 - Each id has its own data directory, such as `<data>/@acme/transcript-pg/`; an `@` in a path is
   fine, as in `node_modules` scopes. `PluginData.dir` is the directory of the implementation that
   runs.
-- The host shares every found plugin's `./api` export, builtin or directory, on or off, through
-  the shared-modules `Bun.plugin`, so a directory plugin can
-  `import { TranscriptApi } from "@pico/transcript/api"`. The id is the import specifier.
+- A directory plugin ships as a built bundle. Its maintainer builds it with
+  `bun build --target=bun` and marks `effect`, its subpaths and `@pico/kernel-api` as external,
+  for example
+  `bun build src/index.ts --target=bun --external effect --external 'effect/*' --external '@pico/kernel-api'`.
+  The bundle carries its own copy of its npm dependencies and of any other plugin's `/api` it
+  imports, such as `@pico/transcript/api`, so pico never manages `node_modules`.
+- The host maps only `effect` and `@pico/kernel-api` to the daemon's copies.
+- A bundled `/api` copy is fixed when the plugin is built. When it drifts from the implementation
+  that runs, calls fail to decode against the schema and conclude `Invalid`, so the drift shows.
+- Where a directory plugin's bundle entry file lives is host work for the switch PR.
 - Builtins stay builtins: they ship with the daemon and have npm dependencies that pico never
   installs.
 
 Today the host still identifies a plugin by the `<scope>/<name>` id that `Plugin.define` gives it,
-turns off a directory plugin that shares a builtin's id with `DuplicateId` (`docs/design.md`
-section 14; [plugin-conflict.ts](../packages/host/src/plugin-conflict.ts), `idClashes`), and
-shares only `effect` and `@pico/plugin-api` with plugins
-([shared-modules.ts](../packages/host/src/shared-modules.ts), `sharedPackages`).
+imports a directory plugin's `src/index.ts`
+([plugin-dirs.ts](../packages/host/src/plugin-dirs.ts), `required`), and shares `effect` and
+`@pico/plugin-api` with plugins ([shared-modules.ts](../packages/host/src/shared-modules.ts),
+`sharedPackages`). When a directory plugin has a builtin's id, today's `DuplicateId` turns off the
+directory plugin and keeps the builtin (`docs/design.md` section 14;
+[plugin-conflict.ts](../packages/host/src/plugin-conflict.ts), `idClashes`); the duplicate-name
+conflict above turns both off instead.
 
 ## The kernel is a plugin
 
@@ -547,5 +557,6 @@ Sketch; PR 2 and PR 3 build it.
    `packages/plugin-api` and `plugins/models` are deleted. The host changes how it handles
    implementations (see [Names and implementations](#names-and-implementations)): it takes an
    implementation's id from its `package.json`, keys `pico.toml` tables by id with no `use =` key,
-   turns off duplicate names, gives each id its own data directory, and shares every found
-   plugin's `./api` export.
+   turns off both implementations of a duplicate name, gives each id its own data directory,
+   loads a directory plugin from its built bundle (where the bundle's entry file lives is decided
+   here), and maps only `effect` and `@pico/kernel-api` to the daemon's copies.

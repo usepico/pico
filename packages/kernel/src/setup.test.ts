@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -27,6 +28,7 @@ const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
 const C = Plugin.api("test/c", {});
 const D = Plugin.api("test/d", {});
+class Secret extends Context.Service<Secret, string>()("test/Secret") {}
 
 const callerServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
@@ -104,6 +106,53 @@ describe("a setup", () => {
           { started: { ...own, scope: false } },
         ]);
         expect((seen[0] as { readonly settings: unknown }).settings).toBe(settings);
+      }),
+  );
+
+  it.effect(
+    "runs, with its finalizers and started handlers, without the caller's services, but on the caller's clock and loggers",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<readonly [string, boolean]> = [];
+        const logs: Lines = [];
+        const clocks: Array<boolean> = [];
+        const clock = yield* Clock.Clock;
+        const secret = (where: string) =>
+          Effect.flatMap(Effect.serviceOption(Secret), (found) =>
+            Effect.sync(() => seen.push([where, Option.isSome(found)])),
+          );
+        const definition = Plugin.define(A, {
+          setup: () =>
+            Effect.gen(function* () {
+              yield* secret("setup");
+              clocks.push((yield* Clock.Clock) === clock);
+              yield* Effect.log("logged in setup");
+              yield* Effect.addFinalizer(() => secret("finalizer"));
+              yield* Scope.addFinalizer(yield* Scope.Scope, secret("scope finalizer"));
+              yield* Hooks.on(KernelApi.hooks.started, () =>
+                Effect.andThen(secret("started"), Effect.log("logged in started")),
+              );
+            }),
+        });
+        const statuses = yield* statusesOf([entry(definition)]).pipe(
+          Effect.provideService(Secret, "caller-secret"),
+          Effect.provide(
+            Logger.layer([
+              Logger.make<unknown, void>(({ message }) => {
+                logs.push(String(Array.isArray(message) ? message[0] : message));
+              }),
+            ]),
+          ),
+        );
+        expect(statuses).toStrictEqual([[A.name, on]]);
+        expect(seen).toStrictEqual([
+          ["setup", false],
+          ["started", false],
+          ["scope finalizer", false],
+          ["finalizer", false],
+        ]);
+        expect(clocks).toStrictEqual([true]);
+        expect(logs).toStrictEqual(["logged in setup", "logged in started"]);
       }),
   );
 
@@ -265,6 +314,26 @@ describe("the handlers a setup returns", () => {
             { add },
             { add, list, remove: add },
             "add and list",
+            { add: Object.defineProperty({ ...add }, "render", { value: () => "added" }), list },
+            { add: { ...add, [Symbol.for("render")]: () => "added" }, list },
+            Object.defineProperty({ add, list }, "remove", { value: add }),
+            { add, list, [Symbol.for("remove")]: add },
+            {
+              add: {
+                get run() {
+                  throw new Error("bad getter");
+                },
+              },
+              list,
+            },
+            new Proxy(
+              { add, list },
+              {
+                ownKeys: () => {
+                  throw new Error("no keys");
+                },
+              },
+            ),
           ],
           (handlers) =>
             Effect.scoped(
@@ -274,18 +343,14 @@ describe("the handlers a setup returns", () => {
               })),
             ),
         );
-        const failed = (message: string) => ({
-          statuses: [
-            [
-              Todo.name,
-              off({
-                _tag: "SetupFailed",
-                message: `the handlers it returned do not match its actions: ${message}`,
-              }),
-            ],
-          ],
+        const failedWith = (message: string) => ({
+          statuses: [[Todo.name, off({ _tag: "SetupFailed", message })]],
           actions: [],
         });
+        const failed = (message: string) =>
+          failedWith(`the handlers it returned do not match its actions: ${message}`);
+        const unreadable = (message: string) =>
+          failedWith(`the handlers it returned could not be read: ${message}`);
         expect(reasons).toStrictEqual([
           failed('Expected no excess property\n  at ["add"]["render"]'),
           failed('Expected a function\n  at ["list"]["run"]'),
@@ -293,8 +358,14 @@ describe("the handlers a setup returns", () => {
           failed('Missing key\n  at ["list"]'),
           failed('Expected no excess property\n  at ["remove"]'),
           failed("Expected object"),
+          failed('Expected no excess property\n  at ["add"]["render"]'),
+          failed('Expected no excess property\n  at ["add"][Symbol(render)]'),
+          failed('Expected no excess property\n  at ["remove"]'),
+          failed("Expected no excess property\n  at [Symbol(remove)]"),
+          unreadable("bad getter"),
+          unreadable("no keys"),
         ]);
-        expect(lines.filter((line) => line === "close test/todo")).toHaveLength(6);
+        expect(lines.filter((line) => line === "close test/todo")).toHaveLength(12);
         expect(
           yield* statusesOf([
             entry(

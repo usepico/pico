@@ -8,12 +8,14 @@ const defect = "ends the boot with a defect when only plugins that do not yield 
 const misuse = "is a defect when a plugin registers a handler outside its setup";
 const services = "gets the settings and the data directory the host handed over";
 const failed = "that fails turns its plugin off and closes its scope at once";
+const lingering = "goes on past a handler that ignores interruption once its timeout ends";
+const interrupted = "stops the running handler and runs no later one when the boot is interrupted";
 
 export default [
   {
     id: "kernel: the started hook never runs",
     file: "packages/kernel/src/boot.ts",
-    find: "    yield* runHook(registry.handlers(KernelApi.hooks.started.name), undefined);\n",
+    find: "    yield* runHook(lingering, registry.handlers(KernelApi.hooks.started.name), undefined);\n",
     replace: "",
     catcher: { test: startedTest, title: order },
   },
@@ -104,16 +106,37 @@ export default [
   {
     id: "kernel: a failing hook handler fails the boot",
     file: "packages/kernel/src/run-hook.ts",
-    find: "    Effect.catchCause((cause) =>",
-    replace: "    Effect.catchCauseIf(Cause.hasInterruptsOnly, (cause) =>",
-    also: [
-      {
-        find: 'import * as Duration from "effect/Duration";',
-        replace:
-          'import * as Cause from "effect/Cause";\nimport * as Duration from "effect/Duration";',
-      },
-    ],
+    find: "    if (Exit.isFailure(ended.value)) yield* skipped(registration, ended.value.cause);",
+    replace: "    if (Exit.isFailure(ended.value)) yield* Effect.failCause(ended.value.cause);",
     catcher: { test: startedTest, title: skipped },
+  },
+  {
+    id: "kernel: boot waits for a started handler past its timeout to end",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "      fiber.interruptUnsafe();\n      return yield* skipped(",
+    replace: "      yield* Fiber.interrupt(fiber);\n      return yield* skipped(",
+    catcher: { test: startedTest, title: lingering },
+  },
+  {
+    id: "kernel: a started handler past its timeout is not interrupted",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "      fiber.interruptUnsafe();\n      return yield* skipped(",
+    replace: "      return yield* skipped(",
+    catcher: { test: startedTest, title: skipped },
+  },
+  {
+    id: "kernel: shutdown does not wait for a started handler past its timeout",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "    const fiber = yield* FiberSet.run(\n      lingering,\n",
+    replace: "    const fiber = yield* Effect.forkDetach(\n",
+    catcher: { test: startedTest, title: lingering },
+  },
+  {
+    id: "kernel: an interrupted boot leaves the running started handler running",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "      Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),\n",
+    replace: "",
+    catcher: { test: startedTest, title: interrupted },
   },
   {
     id: "kernel: a hook handler runs with the kernel's services",

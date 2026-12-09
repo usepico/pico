@@ -9,6 +9,7 @@ const cycleOff = "turns off before any setup each plugin in it that yields";
 const requires = "turns off a plugin that requires one that is off or was not handed in";
 const names = "turns off every plugin that shares its name with another";
 const services = "gets the settings and the data directory the host handed over";
+const callerless = "runs, with its finalizers and started handlers, without the caller's services";
 const failed = "that fails turns its plugin off and closes its scope at once";
 const timedOut = "that runs past 1 minute turns its plugin off and closes its scope";
 const table = "go into the action table under each action's name";
@@ -36,8 +37,15 @@ export default [
   {
     id: "kernel: plugin scopes do not close at shutdown",
     file: "packages/kernel/src/boot.ts",
-    find: 'const own = yield* Scope.fork(setups, "sequential");',
-    replace: 'const own = yield* Scope.make("sequential");',
+    find: "Effect.forEach(opened.toReversed(), (each) => cleanup(each, exit), { discard: true }),",
+    replace: "Effect.void,",
+    catcher: { test: requiresTest, title: setupOrder },
+  },
+  {
+    id: "kernel: shutdown closes plugins in setup order",
+    file: "packages/kernel/src/boot.ts",
+    find: "Effect.forEach(opened.toReversed(),",
+    replace: "Effect.forEach(opened,",
     catcher: { test: requiresTest, title: setupOrder },
   },
   {
@@ -134,23 +142,37 @@ export default [
   {
     id: "kernel: a setup sees the caller's services",
     file: "packages/kernel/src/boot.ts",
-    find: "plugin.setup.pipe(Scope.provide(own), withOwnServices(services))",
-    replace: "plugin.setup.pipe(Scope.provide(own), Effect.provide(services))",
+    find: "plugin.setup.pipe(Scope.provide(scope), withOwnServices(services))",
+    replace: "plugin.setup.pipe(Scope.provide(scope), Effect.provide(services))",
     catcher: { test: setupTest, title: services },
   },
   {
-    id: "kernel: the caller's Kernel and Actions reach plugin code",
+    id: "kernel: plugin code sees every service of the caller",
     file: "packages/kernel/src/own-services.ts",
-    find: "Context.omit(Actions, Hooks, Kernel, PluginData, Scope.Scope)",
-    replace: "Context.omit(Hooks, PluginData, Scope.Scope)",
-    catcher: { test: setupTest, title: services },
+    find: "Context.merge(runtimeReferences(ambient), own)",
+    replace: "Context.merge(ambient, own)",
+    catcher: { test: setupTest, title: callerless },
   },
   {
-    id: "kernel: the kernel's Scope reaches a hook handler",
+    id: "kernel: plugin code runs on the default clock",
     file: "packages/kernel/src/own-services.ts",
-    find: "Context.omit(Actions, Hooks, Kernel, PluginData, Scope.Scope)",
-    replace: "Context.omit(Actions, Hooks, Kernel, PluginData)",
-    catcher: { test: setupTest, title: services },
+    find: "  Clock.Clock,\n",
+    replace: "",
+    catcher: { test: setupTest, title: callerless },
+  },
+  {
+    id: "kernel: plugin code logs to the default loggers",
+    file: "packages/kernel/src/own-services.ts",
+    find: "  References.CurrentLoggers,\n",
+    replace: "",
+    catcher: { test: setupTest, title: callerless },
+  },
+  {
+    id: "kernel: a plugin's scope closes with the caller's services",
+    file: "packages/kernel/src/boot.ts",
+    find: "        withOwnServices(opened.services),\n",
+    replace: "",
+    catcher: { test: setupTest, title: callerless },
   },
   {
     id: "kernel: a setup gets other settings than the host's",
@@ -162,7 +184,7 @@ export default [
   {
     id: "kernel: a failed setup's scope closes at shutdown",
     file: "packages/kernel/src/boot.ts",
-    find: '        yield* stop(plugin, own, exit, { _tag: "SetupFailed", message: messageOf(exit.cause) });',
+    find: '        yield* stop(own, exit, { _tag: "SetupFailed", message: messageOf(exit.cause) });',
     replace: '        yield* off(plugin, { _tag: "SetupFailed", message: messageOf(exit.cause) });',
     catcher: { test: setupTest, title: failed },
   },
@@ -197,8 +219,29 @@ export default [
   {
     id: "kernel: a handler may carry any field",
     file: "packages/kernel/src/action-table.ts",
-    find: '(result, { onExcessProperty: "error" })',
-    replace: "(result)",
+    find: "  const excess = excessPath(keys, result);",
+    replace: "  const excess = undefined;",
+    catcher: { test: setupTest, title: mismatch },
+  },
+  {
+    id: "kernel: a handler field that is not enumerable passes",
+    file: "packages/kernel/src/action-table.ts",
+    find: "Reflect.ownKeys(value).find(",
+    replace: "Object.keys(value).find(",
+    catcher: { test: setupTest, title: mismatch },
+  },
+  {
+    id: "kernel: a setup result the kernel cannot read fails the boot",
+    file: "packages/kernel/src/action-table.ts",
+    find: "      catch: unreadable,",
+    replace: "      catch: (error) => {\n        throw error;\n      },",
+    catcher: { test: setupTest, title: mismatch },
+  },
+  {
+    id: "kernel: a handler that throws while decoded reads as a mismatch",
+    file: "packages/kernel/src/action-table.ts",
+    find: "      Option.isSome(error)\n",
+    replace: "      true\n",
     catcher: { test: setupTest, title: mismatch },
   },
   {
@@ -239,8 +282,8 @@ export default [
   {
     id: "kernel: boot stops plugins in setup order",
     file: "packages/kernel/src/boot.ts",
-    find: "    for (const { plugin, scope } of setUp.toReversed()) {",
-    replace: "    for (const { plugin, scope } of setUp) {",
+    find: "    for (const stopping of setUp.toReversed()) {",
+    replace: "    for (const stopping of setUp) {",
     catcher: { test: startedTest, title: stopped },
   },
   {

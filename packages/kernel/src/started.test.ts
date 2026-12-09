@@ -151,6 +151,98 @@ describe("pico/kernel/started", () => {
         ]);
       }),
   );
+
+  it.effect(
+    "goes on past a handler that ignores interruption once its timeout ends, and shutdown waits for that handler",
+    () => {
+      const release = Deferred.makeUnsafe<void>();
+      return Effect.gen(function* () {
+        const lines: Lines = [];
+        const logs: Lines = [];
+        const reached = yield* Deferred.make<void>();
+        const stuck = () =>
+          Effect.andThen(
+            traced(lines, A.name)(),
+            Hooks.on(KernelApi.hooks.started, () =>
+              Effect.uninterruptible(
+                Deferred.succeed(reached, undefined).pipe(
+                  Effect.andThen(Deferred.await(release)),
+                  Effect.andThen(Effect.sync(() => lines.push("started test/a returned"))),
+                ),
+              ),
+            ),
+          );
+        const fiber = yield* Effect.forkChild(
+          Effect.scoped(
+            Effect.andThen(
+              booted([
+                entry(Plugin.define(A, { setup: stuck })),
+                entry(Plugin.define(B, { setup: started(lines, B) })),
+              ]),
+              Effect.sync(() => lines.push("booted")),
+            ),
+          ).pipe(
+            Effect.andThen(Effect.sync(() => lines.push("shut down"))),
+            Effect.provide(warnings(logs)),
+          ),
+        );
+        yield* Deferred.await(reached);
+        yield* TestClock.adjust("9999 millis");
+        yield* settle;
+        expect(lines).toStrictEqual(["setup test/a", "setup test/b"]);
+        yield* TestClock.adjust("1 milli");
+        yield* settle;
+        expect(lines).toStrictEqual([
+          "setup test/a",
+          "setup test/b",
+          "started test/b",
+          "booted",
+          "close test/b",
+          "close test/a",
+        ]);
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(fiber);
+        expect(lines.slice(-2)).toStrictEqual(["started test/a returned", "shut down"]);
+        expect(logs).toStrictEqual([
+          "the pico/kernel/started handler of test/a failed; the hook goes on without it",
+        ]);
+      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
+    },
+  );
+
+  it.effect("stops the running handler and runs no later one when the boot is interrupted", () => {
+    const release = Deferred.makeUnsafe<void>();
+    return Effect.gen(function* () {
+      const lines: Lines = [];
+      const reached = yield* Deferred.make<void>();
+      const waiting = () =>
+        Effect.andThen(
+          traced(lines, A.name)(),
+          Hooks.on(KernelApi.hooks.started, () =>
+            Deferred.succeed(reached, undefined).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.onInterrupt(() => Effect.sync(() => lines.push("started test/a interrupted"))),
+            ),
+          ),
+        );
+      const fiber = yield* Effect.forkChild(
+        statusesOf([
+          entry(Plugin.define(A, { setup: waiting })),
+          entry(Plugin.define(B, { setup: started(lines, B) })),
+        ]),
+      );
+      yield* Deferred.await(reached);
+      yield* Effect.forkChild(Fiber.interrupt(fiber));
+      yield* settle;
+      expect(lines).toStrictEqual([
+        "setup test/a",
+        "setup test/b",
+        "started test/a interrupted",
+        "close test/b",
+        "close test/a",
+      ]);
+    }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
+  });
 });
 
 describe("hook order", () => {

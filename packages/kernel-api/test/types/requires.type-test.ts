@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { Action, Actions, Hooks, KernelApi, Plugin, type PluginId } from "@pico/kernel-api";
+import { Action, Actions, Hooks, KernelApi, Plugin, type PluginName } from "@pico/kernel-api";
 import {
   answersText,
   Caller,
@@ -144,21 +144,21 @@ export const undeclaredCallThroughHooks = Plugin.define(Caller, {
     }),
 });
 
-// An action whose plugin id is any PluginId belongs to no plugin in requires.
+// An action whose plugin name is any PluginName belongs to no plugin in requires.
 declare const widenedQuery: Omit<typeof Declared.actions.query, "plugin"> & {
-  readonly plugin: PluginId;
+  readonly plugin: PluginName;
 };
 export const callToWidenedAction = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
-    // @ts-expect-error call to an action with a widened plugin id
+    // @ts-expect-error call to an action with a widened plugin name
     Effect.succeed({
       command: { run: () => Actions.call(widenedQuery, { text: "text" }) },
       stream: streamsText,
     }),
 });
 
-// requires is one tuple of plugin APIs whose ids are known at compile time.
+// requires is one tuple of plugin APIs whose names are known at compile time.
 const wideRequires: Array<typeof Declared | typeof Undeclared> = [Declared];
 export const requiresWideArray = Plugin.define(Caller, {
   // @ts-expect-error requires: an array type
@@ -182,21 +182,21 @@ export const requiresTupleUnion = Plugin.define(Caller, {
 
 const answer = Action.command({ description: "Answer.", output: Schema.String });
 
-// A plugin's own id is known at compile time, so it cannot stand for another plugin.
+// A plugin's own name is known at compile time, so it cannot stand for another plugin.
 declare const anyId: string;
 const AnyId = Plugin.api(anyId, { actions: { command: answer } });
-// @ts-expect-error own id: any string
+// @ts-expect-error own name: any string
 export const ownIdAnyString = Plugin.define(AnyId, {
   setup: () => Effect.succeed({ command: callsUndeclared }),
 });
 declare const undeclaredLikeId: `test/undecl${string}`;
 const PatternId = Plugin.api(undeclaredLikeId, { actions: { command: answer } });
-// @ts-expect-error own id: a pattern
+// @ts-expect-error own name: a pattern
 export const ownIdPattern = Plugin.define(PatternId, {
   setup: () => Effect.succeed({ command: callsUndeclared }),
 });
 export const requiresPatternId = Plugin.define(Caller, {
-  // @ts-expect-error requires: an id pattern
+  // @ts-expect-error requires: a name pattern
   requires: [PatternId],
   setup: () => Effect.succeed({ command: callsUndeclared, stream: streamsText }),
 });

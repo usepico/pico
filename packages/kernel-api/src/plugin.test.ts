@@ -9,7 +9,7 @@ import { Action, Hook, KernelApi, Plugin } from "@pico/kernel-api";
 const Empty = Schema.Struct({});
 
 describe("Plugin.api", () => {
-  it("names each action and each hook <plugin id>/<key>", () => {
+  it("names each action and each hook <plugin name>/<key>", () => {
     const Job = Plugin.api("pico/job", {
       actions: { list: Action.query({ description: "List jobs.", output: Empty }) },
     });
@@ -91,7 +91,7 @@ describe("Plugin.api", () => {
         lines: Action.query({ description: "Follow job lines.", stream: true, output: Empty }),
       },
     });
-    expect(Job.id).toBe("pico/job");
+    expect(Job.name).toBe("pico/job");
     expect(Job.actions.list).toMatchObject({
       name: "pico/job/list",
       plugin: "pico/job",
@@ -116,9 +116,9 @@ describe("Plugin.api", () => {
     });
   });
 
-  it("rejects an id or a key that the compiler could not see", () => {
-    const id: string = "Pico/Job";
-    for (const each of [id, "job", "pico/job/list"])
+  it("rejects a name or a key that the compiler could not see", () => {
+    const name: string = "Pico/Job";
+    for (const each of [name, "job", "pico/job/list"])
       expect(() => Plugin.api(each, {})).toThrow(/<scope>\/<name> in lowercase kebab/);
     const keys: ReadonlyArray<string> = [
       "log_entries",
@@ -162,7 +162,7 @@ describe("Plugin.api", () => {
     ).toBe("pico/notes/added");
   });
 
-  it("rejects a spec that names its action, which takes <plugin id>/<key>", () => {
+  it("rejects a spec that names its action, which takes <plugin name>/<key>", () => {
     const named = { description: "Add a todo.", output: Empty, name: "todo_add" };
     expect(() =>
       Plugin.api("acme/todo", {
@@ -170,7 +170,7 @@ describe("Plugin.api", () => {
         actions: { add: Action.command(named) },
       }),
     ).toThrow(
-      new Error('acme/todo/add: the spec sets "name", but an action is named <plugin id>/<key>'),
+      new Error('acme/todo/add: the spec sets "name", but an action is named <plugin name>/<key>'),
     );
   });
 
@@ -188,7 +188,7 @@ describe("Plugin.api", () => {
         actions: { add: Action.command(new Spec()) },
       }),
     ).toThrow(
-      new Error('acme/todo/add: the spec sets "name", but an action is named <plugin id>/<key>'),
+      new Error('acme/todo/add: the spec sets "name", but an action is named <plugin name>/<key>'),
     );
   });
 
@@ -247,15 +247,15 @@ describe("Plugin.api", () => {
 });
 
 describe("Plugin.define", () => {
-  it("refuses the kernel's own id, which no plugin can define", () => {
+  it("refuses the kernel's own name, which no plugin can define", () => {
     const setup = () => Effect.void;
     const kernel = Plugin.api("pico/kernel", {});
-    const error = new Error("pico/kernel is the kernel's own plugin id; no plugin can define it");
+    const error = new Error("pico/kernel is the kernel's own plugin name; no plugin can define it");
     // @ts-expect-error pico/kernel is a type error; this pins the runtime check behind it
     expect(() => Plugin.define(kernel, { setup })).toThrow(error);
     // @ts-expect-error pico/kernel is a type error; this pins the runtime check behind it
     expect(() => Plugin.define(KernelApi, { setup })).toThrow(error);
-    expect(Plugin.define(Plugin.api("pico/kernels", {}), { setup }).api.id).toBe("pico/kernels");
+    expect(Plugin.define(Plugin.api("pico/kernels", {}), { setup }).api.name).toBe("pico/kernels");
   });
 
   it("turns a plugin on by default unless it says defaultEnabled: false", () => {

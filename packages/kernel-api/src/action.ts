@@ -5,8 +5,7 @@ import type * as Stream from "effect/Stream";
 import type { ActionFailed, Call } from "./call.ts";
 import type { EmptyObject } from "./empty-object.ts";
 import type { HandlerServices } from "./handler-services.ts";
-import type { ActionName, PluginId } from "./ids.ts";
-import type { Invalid } from "./names.ts";
+import type { ActionName, Invalid, PluginName } from "./names.ts";
 
 export type ActionKind = "query" | "command";
 type JsonCodec = Schema.Codec<unknown, Schema.Json>;
@@ -60,7 +59,7 @@ export interface UnboundAction<K extends ActionKind = ActionKind, S extends AnyS
 
 export interface AnyAction {
   readonly name: ActionName;
-  readonly plugin: PluginId;
+  readonly plugin: PluginName;
   readonly kind: ActionKind;
   readonly description: string;
   readonly input: JsonCodec;
@@ -79,7 +78,7 @@ export interface ActionDef<
   S extends AnySpec,
 > extends AnyAction {
   readonly name: Name & ActionName;
-  readonly plugin: Plugin & PluginId;
+  readonly plugin: Plugin & PluginName;
   readonly kind: K;
   readonly input: Field<S, "input", typeof EmptyObject>;
   readonly output: S["output"];

@@ -1,5 +1,5 @@
-declare const UsesId: unique symbol;
+declare const UsesName: unique symbol;
 
-export interface Uses<Id extends string> {
-  readonly [UsesId]: Id;
+export interface Uses<Name extends string> {
+  readonly [UsesName]: Name;
 }

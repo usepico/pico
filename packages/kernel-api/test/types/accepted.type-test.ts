@@ -32,7 +32,7 @@ import {
   type Outcome,
   Plugin,
   PluginData,
-  PluginId,
+  PluginName,
   type SetupServices,
   type Timeout,
   type Uses,
@@ -47,7 +47,7 @@ import {
   warnOnFailure,
 } from "./plugins.ts";
 
-// An action and a hook are named <plugin id>/<key>.
+// An action and a hook are named <plugin name>/<key>.
 export const actionAndHookNames: Types.Equals<
   [typeof Caller.actions.command.name, typeof Caller.hooks.text.name],
   ["test/caller/command" & ActionName, "test/caller/text"]
@@ -176,7 +176,7 @@ export const answersWithHookValue = Plugin.define(Caller, {
 // The services a call adds to its Effect: Actions, and Uses of the called plugin.
 export const callNeeds: Types.Equals<
   Effect.Services<typeof callDeclared>,
-  Actions | Uses<typeof Declared.id>
+  Actions | Uses<typeof Declared.name>
 > = true;
 
 // Actions.find needs no requires: it adds only Actions, and finds actions of any plugin.
@@ -225,15 +225,15 @@ export const handlerServicesStayInHandler: Types.Equals<
 > = true;
 export const hookHandlerPassesUses: Types.Equals<
   Effect.Services<typeof callsInHookHandler>,
-  Hooks | Uses<typeof Declared.id>
+  Hooks | Uses<typeof Declared.name>
 > = true;
 export const actionCallHandlerPassesUses: Types.Equals<
   Effect.Services<typeof callsInActionCallHandler>,
-  Hooks | Uses<typeof Declared.id>
+  Hooks | Uses<typeof Declared.name>
 > = true;
 export const startedHandlerPassesUses: Types.Equals<
   Effect.Services<typeof callsInStartedHandler>,
-  Hooks | Uses<typeof Declared.id>
+  Hooks | Uses<typeof Declared.name>
 > = true;
 
 // A hook handler that takes Kernel passes Uses of pico/kernel on to the setup. The handler only
@@ -244,7 +244,7 @@ const takesKernelInStartedHandler = Hooks.on(KernelApi.hooks.started, () =>
 );
 export const kernelInHookHandlerPassesUses: Types.Equals<
   Effect.Services<typeof takesKernelInStartedHandler>,
-  Hooks | Uses<typeof KernelApi.id>
+  Hooks | Uses<typeof KernelApi.name>
 > = true;
 
 // A pico/kernel/action-call handler passes the call on, and may block it.
@@ -415,7 +415,7 @@ export const callsByNameFromSettled = Plugin.define(Caller, {
         run: (_input, call) =>
           Effect.gen(function* () {
             const kernel = yield* Kernel;
-            const usesKernel = yield* Effect.context<Uses<typeof KernelApi.id>>();
+            const usesKernel = yield* Effect.context<Uses<typeof KernelApi.name>>();
             const outcome = yield* kernel.call(
               "test/declared/query",
               { text: "text" },
@@ -444,15 +444,15 @@ export const callsByNameFromSettled = Plugin.define(Caller, {
 const byName = Kernel.call("test/declared/query", { text: "text" });
 export const byNameNeeds: Types.Equals<
   Effect.Services<typeof byName>,
-  Kernel | Uses<typeof KernelApi.id>
+  Kernel | Uses<typeof KernelApi.name>
 > = true;
 export const followByNameNeeds: Types.Equals<
   Stream.Services<ReturnType<typeof Kernel.subscribe>>,
-  Kernel | Uses<typeof KernelApi.id>
+  Kernel | Uses<typeof KernelApi.name>
 > = true;
 export const catalogNeeds: Types.Equals<
   Effect.Services<typeof Kernel.catalog>,
-  Kernel | Uses<typeof KernelApi.id>
+  Kernel | Uses<typeof KernelApi.name>
 > = true;
 export const byNameAnswersOutcome: Types.Equals<
   Effect.Success<ReturnType<typeof Kernel.call>>,
@@ -478,12 +478,12 @@ export const catalogEntryIsData: Types.Equals<
 const parent: Frame = {
   id: CallId.make("r7"),
   action: ActionName.make("test/caller/command"),
-  by: PluginId.make("test/caller"),
+  by: PluginName.make("test/caller"),
 };
 export const nestedCall: Call = {
   id: CallId.make("r7/1"),
   action: ActionName.make("test/declared/query"),
-  by: PluginId.make("test/caller"),
+  by: PluginName.make("test/caller"),
   chain: [parent],
 };
 export const callOptions: CallOptions = { timeout: Duration.seconds(30), under: nestedCall };

@@ -40,7 +40,7 @@ declare const specMaybeExposed: TextSpec | (TextSpec & { readonly expose: "eager
 // @ts-expect-error spec field: in one member of a union, expose
 export const unionSpecWithExpose = Action.query(specMaybeExposed);
 
-// An action spec has no name; an action is named <plugin id>/<key>.
+// An action spec has no name; an action is named <plugin name>/<key>.
 export const specWithName = Action.query({
   description: "Answer.",
   // @ts-expect-error spec field: name
@@ -104,11 +104,11 @@ export const timedStreamQuery = Action.query({
   output: Text,
 });
 
-// A plugin id is <scope>/<name> in lowercase kebab, in every member of a union.
-// @ts-expect-error plugin id: capitals
+// A plugin name is <scope>/<name> in lowercase kebab, in every member of a union.
+// @ts-expect-error plugin name: capitals
 export const capitalId = Plugin.api("Test/Caller", {});
 declare const goodOrBadId: "test/good" | "Test/bad";
-// @ts-expect-error plugin id: one bad member of a union
+// @ts-expect-error plugin name: one bad member of a union
 export const unionId = Plugin.api(goodOrBadId, {});
 
 const answer = Action.query({ description: "Answer.", output: Text });

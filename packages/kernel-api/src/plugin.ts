@@ -5,21 +5,30 @@ import type * as Scope from "effect/Scope";
 import type { ActionDef, ActionKind, AnyAction, Handler, UnboundAction } from "./action.ts";
 import type { HookDef, UnboundHook } from "./hooks.ts";
 import { EmptyObject } from "./empty-object.ts";
-import { ActionName, kernelId, type KernelId, PluginId } from "./ids.ts";
 import type { Kernel } from "./kernel.ts";
-import { type Checked, type Invalid, type IsKebab, type IsPluginId, Kebab } from "./names.ts";
+import {
+  ActionName,
+  type Checked,
+  type Invalid,
+  type IsKebab,
+  type IsPluginName,
+  Kebab,
+  kernelName,
+  type KernelName,
+  PluginName,
+} from "./names.ts";
 import type { SetupServices } from "./setup-services.ts";
 import type { Uses } from "./uses.ts";
 
 interface AnyPluginApi {
-  readonly id: PluginId;
+  readonly name: PluginName;
   readonly actions: { readonly [key: string]: AnyAction };
   readonly hooks: { readonly [key: string]: HookDef<unknown> };
 }
 
-type BindAction<U, Id extends string, K extends string> =
+type BindAction<U, Name extends string, K extends string> =
   U extends UnboundAction<infer Kind extends ActionKind, infer S>
-    ? ActionDef<`${Id}/${K}`, Id, Kind, S>
+    ? ActionDef<`${Name}/${K}`, Name, Kind, S>
     : never;
 
 type KeyCheck<R> = [IsUnion<R>] extends [true]
@@ -38,28 +47,28 @@ type SharedKeyCheck<A, H> = {
   readonly [K in keyof A & keyof H]: Invalid<"a key no action of the plugin has">;
 };
 
-type KnownId<Id extends string> = {} extends Record<Id, 1> ? string : Id;
+type KnownName<Name extends string> = {} extends Record<Name, 1> ? string : Name;
 
 interface PluginApi<
-  Id extends string,
+  Name extends string,
   Actions extends AnyPluginApi["actions"],
   Hooks extends AnyPluginApi["hooks"],
 > extends AnyPluginApi {
-  readonly id: Id & PluginId;
+  readonly name: Name & PluginName;
   readonly actions: Actions;
   readonly hooks: Hooks;
 }
 
 type ApiOf<
-  Id extends string,
+  Name extends string,
   A extends Readonly<Record<string, UnboundAction>>,
   H extends Readonly<Record<string, UnboundHook<unknown>>>,
 > = PluginApi<
-  Id,
-  { readonly [K in keyof A & string]: BindAction<A[K], Id, K> },
+  Name,
+  { readonly [K in keyof A & string]: BindAction<A[K], Name, K> },
   {
     readonly [K in keyof H & string]: H[K] extends UnboundHook<infer V>
-      ? HookDef<V, `${Id}/${K}`>
+      ? HookDef<V, `${Name}/${K}`>
       : never;
   }
 >;
@@ -73,10 +82,10 @@ const keywordsOf = (root: object): string => {
   return keywords.length === 0 ? "no keywords" : keywords.join(", ");
 };
 
-const bindAction = (plugin: PluginId, key: string, { kind, spec }: UnboundAction): AnyAction => {
+const bindAction = (plugin: PluginName, key: string, { kind, spec }: UnboundAction): AnyAction => {
   const name = ActionName.make(`${plugin}/${key}`);
   if ("name" in spec)
-    throw new Error(`${name}: the spec sets "name", but an action is named <plugin id>/<key>`);
+    throw new Error(`${name}: the spec sets "name", but an action is named <plugin name>/<key>`);
   const input = spec.input ?? EmptyObject;
   const root = Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema;
   if (root.type !== "object") {
@@ -98,7 +107,7 @@ const bindAction = (plugin: PluginId, key: string, { kind, spec }: UnboundAction
 
 type Granted<Allowed extends string> =
   | Uses<Allowed>
-  | ([Extract<Allowed, KernelId>] extends [never] ? never : Kernel);
+  | ([Extract<Allowed, KernelName>] extends [never] ? never : Kernel);
 
 type Handlers<Api extends AnyPluginApi, Allowed extends string> = {
   readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<Allowed>>;
@@ -140,28 +149,32 @@ type Requires = ReadonlyArray<AnyPluginApi>;
 type IsUnion<T, U = T> = true extends (T extends unknown ? ([U] extends [T] ? false : true) : never)
   ? true
   : false;
-type IsKnownId<Id> = PluginId extends Id ? false : [IsUnion<Id>] extends [false] ? true : false;
+type IsKnownName<Name> = PluginName extends Name
+  ? false
+  : [IsUnion<Name>] extends [false]
+    ? true
+    : false;
 
 type ApiCheck<Api extends AnyPluginApi> =
-  IsKnownId<Api["id"]> extends true
-    ? [Api["id"]] extends [KernelId]
-      ? { readonly id: Invalid<"an id other than pico/kernel, which the kernel holds"> }
+  IsKnownName<Api["name"]> extends true
+    ? [Api["name"]] extends [KernelName]
+      ? { readonly name: Invalid<"a name other than pico/kernel, which the kernel holds"> }
       : unknown
-    : { readonly id: Invalid<'one plugin id known at compile time, such as "acme/todo"'> };
+    : { readonly name: Invalid<'one plugin name known at compile time, such as "acme/todo"'> };
 
 type RequiresCheck<Req extends Requires> = number extends Req["length"]
   ? Invalid<"a tuple of plugin APIs, such as [TodoApi]">
   : [IsUnion<Req>] extends [true]
     ? Invalid<"one tuple of plugin APIs, not a choice between tuples">
     : {
-        readonly [I in keyof Req]: Req[I] extends { readonly id: infer Id }
-          ? IsKnownId<Id> extends true
+        readonly [I in keyof Req]: Req[I] extends { readonly name: infer Name }
+          ? IsKnownName<Name> extends true
             ? unknown
-            : Invalid<"a plugin API whose id is one plugin id known at compile time">
+            : Invalid<"a plugin API whose name is one plugin name known at compile time">
           : unknown;
       };
 
-type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["id"] | Req[number]["id"];
+type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["name"] | Req[number]["name"];
 
 interface DefineOptions<
   Settings extends SettingsCodec,
@@ -197,17 +210,18 @@ interface PluginDefinition<
 
 export const Plugin = {
   api: <
-    const Id extends string,
+    const Name extends string,
     const A extends Readonly<Record<string, UnboundAction>> = {},
     const H extends Readonly<Record<string, UnboundHook<unknown>>> = {},
   >(
-    id: Id & Checked<Id, IsPluginId<Id>, "a plugin id, <scope>/<name> in lowercase kebab">,
+    name: Name &
+      Checked<Name, IsPluginName<Name>, "a plugin name, <scope>/<name> in lowercase kebab">,
     parts: {
       readonly actions?: A & KeyCheck<A>;
       readonly hooks?: H & KeyCheck<H> & SharedKeyCheck<NoInfer<A>, NoInfer<H>>;
     },
-  ): ApiOf<KnownId<Id>, A, H> => {
-    const plugin = Schema.decodeSync(PluginId)(id);
+  ): ApiOf<KnownName<Name>, A, H> => {
+    const plugin = Schema.decodeSync(PluginName)(name);
     const actions: Readonly<Record<string, UnboundAction>> = parts.actions ?? {};
     const hooks: Readonly<Record<string, UnboundHook<unknown>>> = parts.hooks ?? {};
     const shared = Object.keys(hooks).find((key) => Object.hasOwn(actions, key));
@@ -216,7 +230,7 @@ export const Plugin = {
         `${plugin}/${shared}: an action and a hook have this name; give them different keys`,
       );
     const api: AnyPluginApi = {
-      id: plugin,
+      name: plugin,
       actions: Object.fromEntries(
         Object.entries(actions).map(([key, unbound]) => [
           key,
@@ -230,7 +244,7 @@ export const Plugin = {
         ]),
       ),
     };
-    return api as ApiOf<KnownId<Id>, A, H>;
+    return api as ApiOf<KnownName<Name>, A, H>;
   },
   define: <
     Api extends AnyPluginApi,
@@ -246,8 +260,8 @@ export const Plugin = {
       Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>
     >,
   ): PluginDefinition<Api, Settings, Req> => {
-    if (api.id === kernelId)
-      throw new Error(`${kernelId} is the kernel's own plugin id; no plugin can define it`);
+    if (api.name === kernelName)
+      throw new Error(`${kernelName} is the kernel's own plugin name; no plugin can define it`);
     return {
       api,
       defaultEnabled: options.defaultEnabled ?? true,

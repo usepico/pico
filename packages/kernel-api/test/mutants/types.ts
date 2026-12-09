@@ -53,30 +53,31 @@ export default [
   {
     id: "kernel-api: (names) an action is named <name>_<key> [the type keeps the old form]",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "    ? ActionDef<`${Id}/${K}`, Id, Kind, S>",
+    find: "    ? ActionDef<`${Name}/${K}`, Name, Kind, S>",
     replace:
-      "    ? ActionDef<`${Id extends `${string}/${infer Name}` ? Name : never}_${K}`, Id, Kind, S>",
+      "    ? ActionDef<`${Name extends `${string}/${infer Short}` ? Short : never}_${K}`, Name, Kind, S>",
     catcher: { typecheck: specs, line: "// @ts-expect-error action name: not <name>_<key>" },
   },
   {
-    id: "kernel-api: (names) an action is named <plugin id>_<key> [the type names it with an underscore]",
+    id: "kernel-api: (names) an action is named <plugin name>_<key> [the type names it with an underscore]",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "    ? ActionDef<`${Id}/${K}`, Id, Kind, S>",
-    replace: "    ? ActionDef<`${Id}_${K}`, Id, Kind, S>",
+    find: "    ? ActionDef<`${Name}/${K}`, Name, Kind, S>",
+    replace: "    ? ActionDef<`${Name}_${K}`, Name, Kind, S>",
     catcher: { typecheck: accepted, line: "export const actionAndHookNames: Types.Equals<" },
   },
   {
     id: "kernel-api: (names) a hook is named <name>.<key> [the type keeps the old form]",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "      ? HookDef<V, `${Id}/${K}`>",
-    replace: "      ? HookDef<V, `${Id extends `${string}/${infer Name}` ? Name : never}.${K}`>",
+    find: "      ? HookDef<V, `${Name}/${K}`>",
+    replace:
+      "      ? HookDef<V, `${Name extends `${string}/${infer Short}` ? Short : never}.${K}`>",
     catcher: { typecheck: specs, line: "// @ts-expect-error hook name: not <name>.<key>" },
   },
   {
-    id: "kernel-api: (names) a hook is named <plugin id>_<key> [the type names it with an underscore]",
+    id: "kernel-api: (names) a hook is named <plugin name>_<key> [the type names it with an underscore]",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "      ? HookDef<V, `${Id}/${K}`>",
-    replace: "      ? HookDef<V, `${Id}_${K}`>",
+    find: "      ? HookDef<V, `${Name}/${K}`>",
+    replace: "      ? HookDef<V, `${Name}_${K}`>",
     catcher: { typecheck: accepted, line: "export const actionAndHookNames: Types.Equals<" },
   },
   {
@@ -147,18 +148,21 @@ export default [
     },
   },
   {
-    id: "kernel-api: (id) invalid plugin id [no id check]",
+    id: "kernel-api: (plugin name) invalid plugin name [no name check]",
     file: "packages/kernel-api/src/plugin.ts",
-    find: '    id: Id & Checked<Id, IsPluginId<Id>, "a plugin id, <scope>/<name> in lowercase kebab">,',
-    replace: "    id: Id,",
-    catcher: { typecheck: specs, line: "// @ts-expect-error plugin id: capitals" },
+    find: '    name: Name &\n      Checked<Name, IsPluginName<Name>, "a plugin name, <scope>/<name> in lowercase kebab">,',
+    replace: "    name: Name,",
+    catcher: { typecheck: specs, line: "// @ts-expect-error plugin name: capitals" },
   },
   {
-    id: "kernel-api: (id, union) a union with an invalid member [validity checked per member]",
+    id: "kernel-api: (plugin name, union) a union with an invalid member [validity checked per member]",
     file: "packages/kernel-api/src/names.ts",
     find: "> = string extends S ? unknown : [Ok] extends [true] ? unknown : Invalid<Expected>;",
     replace: "> = string extends S ? unknown : Ok extends true ? unknown : Invalid<Expected>;",
-    catcher: { typecheck: specs, line: "// @ts-expect-error plugin id: one bad member of a union" },
+    catcher: {
+      typecheck: specs,
+      line: "// @ts-expect-error plugin name: one bad member of a union",
+    },
   },
   {
     id: "kernel-api: (key) invalid action key [no key check on actions]",
@@ -240,8 +244,8 @@ export default [
   {
     id: "kernel-api: (key, empty) an empty key passes [IsKebab takes the empty string]",
     file: "packages/kernel-api/src/names.ts",
-    find: "  : false;\n\nexport type IsPluginId",
-    replace: "  : true;\n\nexport type IsPluginId",
+    find: "  : false;\n\nexport type IsPluginName",
+    replace: "  : true;\n\nexport type IsPluginName",
     catcher: { typecheck: specs, line: "// @ts-expect-error action key: empty" },
   },
   {
@@ -370,15 +374,15 @@ export default [
   {
     id: "kernel-api: (Kernel.call) a call by name answers with its output [Outcome becomes Json]",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;",
-    replace: "  ) => Effect.Effect<Schema.Json, E, Uses<typeof kernelId & PluginId>>;",
+    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelName & PluginName>>;",
+    replace: "  ) => Effect.Effect<Schema.Json, E, Uses<typeof kernelName & PluginName>>;",
     catcher: { typecheck: accepted, line: "export const byNameAnswersOutcome: Types.Equals<" },
   },
   {
     id: "kernel-api: (Kernel.call) a settled failure is dropped [the call never fails]",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;",
-    replace: "  ) => Effect.Effect<Outcome, never, Uses<typeof kernelId & PluginId>>;",
+    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelName & PluginName>>;",
+    replace: "  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;",
     catcher: {
       typecheck: accepted,
       line: "export const settledFailureIsTheCallsFailure: Types.Equals<",

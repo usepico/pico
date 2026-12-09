@@ -1,18 +1,21 @@
 import type * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { ActionName, CallId, PluginId } from "./ids.ts";
+import { ActionName, PluginName } from "./names.ts";
+
+export const CallId = Schema.NonEmptyString.pipe(Schema.brand("CallId"));
+export type CallId = typeof CallId.Type;
 
 export interface Frame {
   readonly id: CallId;
   readonly action: ActionName;
-  readonly by: PluginId;
+  readonly by: PluginName;
 }
 
 export interface Call extends Frame {
   readonly chain: ReadonlyArray<Frame>;
 }
 
-const FrameSchema = Schema.Struct({ id: CallId, action: ActionName, by: PluginId });
+const FrameSchema = Schema.Struct({ id: CallId, action: ActionName, by: PluginName });
 export const CallSchema: Schema.Codec<Call, unknown> = Schema.Struct({
   ...FrameSchema.fields,
   chain: Schema.Array(FrameSchema),

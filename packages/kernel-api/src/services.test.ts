@@ -17,7 +17,7 @@ import {
   type Outcome,
   Plugin,
   PluginData,
-  PluginId,
+  PluginName,
   type Uses,
 } from "@pico/kernel-api";
 
@@ -40,7 +40,7 @@ const Notes = Plugin.api("pico/notes", {
 const under: Call = {
   id: CallId.make("c1"),
   action: ActionName.make("pico/chat/send"),
-  by: PluginId.make("pico/chat"),
+  by: PluginName.make("pico/chat"),
   chain: [],
 };
 

@@ -6,6 +6,23 @@ export const Kebab = Schema.String.check(
   Schema.isPattern(new RegExp(`^${kebab}$`), { expected: "a name in lowercase kebab" }),
 );
 
+export const ActionName = Schema.String.check(
+  Schema.isPattern(new RegExp(`^${kebab}/${kebab}/${kebab}$`), {
+    expected: "an action name, <scope>/<name>/<key> in lowercase kebab",
+  }),
+).pipe(Schema.brand("ActionName"));
+export type ActionName = typeof ActionName.Type;
+
+export const PluginName = Schema.String.check(
+  Schema.isPattern(new RegExp(`^${kebab}/${kebab}$`), {
+    expected: "a plugin name, <scope>/<name> in lowercase kebab",
+  }),
+).pipe(Schema.brand("PluginName"));
+export type PluginName = typeof PluginName.Type;
+
+export const kernelName = "pico/kernel";
+export type KernelName = typeof kernelName & PluginName;
+
 type Alnum =
   | "a"
   | "b"
@@ -62,7 +79,7 @@ export type IsKebab<S extends string> = S extends `${infer C}${infer Rest}`
     : false
   : false;
 
-export type IsPluginId<S extends string> = S extends `${infer Scope}/${infer Name}`
+export type IsPluginName<S extends string> = S extends `${infer Scope}/${infer Name}`
   ? [IsKebab<Scope>, IsKebab<Name>] extends [true, true]
     ? true
     : false

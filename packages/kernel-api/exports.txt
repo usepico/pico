@@ -23,7 +23,7 @@
 . Outcome const+type
 . Plugin const
 . PluginData class
-. PluginId const+type
+. PluginName const+type
 . SetupServices type
 . Timeout class
 . Uses interface

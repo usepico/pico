@@ -28,8 +28,8 @@ export default [
   {
     id: "kernel-api: (hook def) a bound hook has no description [type]",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "  readonly plugin: PluginId;\n  readonly description: string;\n",
-    replace: "  readonly plugin: PluginId;\n",
+    find: "  readonly plugin: PluginName;\n  readonly description: string;\n",
+    replace: "  readonly plugin: PluginName;\n",
     catcher: {
       typecheck: accepted,
       line: "export const hookDescription: string = Caller.hooks.text.description;",

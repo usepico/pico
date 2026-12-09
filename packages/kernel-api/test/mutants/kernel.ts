@@ -8,7 +8,7 @@ export default [
   {
     id: "kernel-api: (kernel, instance) a Kernel instance's call carries no Uses<pico/kernel>",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;",
+    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelName & PluginName>>;",
     replace: "  ) => Effect.Effect<Outcome, E>;",
     catcher: {
       typecheck: kernel,
@@ -22,7 +22,7 @@ export default [
   {
     id: "kernel-api: (kernel, instance) a Kernel instance's subscribe carries no Uses<pico/kernel>",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelId & PluginId>>;",
+    find: "  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelName & PluginName>>;",
     replace: "  ) => Stream.Stream<Schema.Json, ActionFailed>;",
     catcher: {
       typecheck: kernel,
@@ -32,28 +32,28 @@ export default [
   {
     id: "kernel-api: (kernel, instance) a Kernel instance's catalog carries no Uses<pico/kernel>",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "    never,\n    Uses<typeof kernelId & PluginId>\n  >;",
+    find: "    never,\n    Uses<typeof kernelName & PluginName>\n  >;",
     replace: "    never\n  >;",
     catcher: { typecheck: accepted, line: "export const catalogNeeds: Types.Equals<" },
   },
   {
     id: "kernel-api: (kernel, granted) a handler reaches Kernel without requiring pico/kernel",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "  | ([Extract<Allowed, KernelId>] extends [never] ? never : Kernel);",
+    find: "  | ([Extract<Allowed, KernelName>] extends [never] ? never : Kernel);",
     replace: "  | Kernel;",
     catcher: { typecheck: kernel, line: "// @ts-expect-error kernel in run: the Kernel service" },
   },
   {
     id: "kernel-api: (kernel, granted) a handler never reaches Kernel, even when it requires pico/kernel",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "  | ([Extract<Allowed, KernelId>] extends [never] ? never : Kernel);",
+    find: "  | ([Extract<Allowed, KernelName>] extends [never] ? never : Kernel);",
     replace: "  | never;",
     catcher: { typecheck: accepted, line: "    Effect.gen(function* callsByName() {" },
   },
   {
     id: "kernel-api: (kernel, lift) a hook handler's Kernel stays out of setup's R",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "  | (Kernel extends R ? Uses<typeof kernelId & PluginId> : never);",
+    find: "  | (Kernel extends R ? Uses<typeof kernelName & PluginName> : never);",
     replace: "  | never;",
     catcher: {
       typecheck: kernel,
@@ -104,24 +104,24 @@ export default [
     },
   },
   {
-    id: "kernel-api: (reserved) Plugin.define takes the kernel's id",
+    id: "kernel-api: (reserved) Plugin.define takes the kernel's name",
     file: "packages/kernel-api/src/plugin.ts",
-    find: '      ? { readonly id: Invalid<"an id other than pico/kernel, which the kernel holds"> }',
+    find: '      ? { readonly name: Invalid<"a name other than pico/kernel, which the kernel holds"> }',
     replace: "      ? unknown",
     catcher: {
       typecheck: kernel,
       line: [
-        "// @ts-expect-error reserved id: KernelApi",
-        "// @ts-expect-error reserved id: an api built with pico/kernel",
+        "// @ts-expect-error reserved name: KernelApi",
+        "// @ts-expect-error reserved name: an api built with pico/kernel",
       ],
     },
   },
   {
     id: "kernel-api: (reserved) Plugin.define builds a definition for pico/kernel",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "    if (api.id === kernelId)",
-    replace: "    if (api.id === `${kernelId}s`)",
-    catcher: { test: pluginTest, title: "refuses the kernel's own id" },
+    find: "    if (api.name === kernelName)",
+    replace: "    if (api.name === `${kernelName}s`)",
+    catcher: { test: pluginTest, title: "refuses the kernel's own name" },
   },
   {
     id: "kernel-api: (shared key) an action and a hook may share a key [type]",
@@ -145,10 +145,10 @@ export default [
     catcher: { typecheck: accepted, line: "export const startedValueIsVoid: Types.Equals<" },
   },
   {
-    id: "kernel-api: (kernel id) the kernel's hooks belong to another plugin",
-    file: "packages/kernel-api/src/ids.ts",
-    find: 'export const kernelId = "pico/kernel";',
-    replace: 'export const kernelId = "pico/core";',
+    id: "kernel-api: (kernel name) the kernel's hooks belong to another plugin",
+    file: "packages/kernel-api/src/names.ts",
+    find: 'export const kernelName = "pico/kernel";',
+    replace: 'export const kernelName = "pico/core";',
     catcher: { test: pluginTest, title: "names each action and each hook" },
   },
   {

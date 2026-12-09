@@ -3,25 +3,24 @@ import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import type { HandlerServices } from "./handler-services.ts";
-import type { kernelId, PluginId } from "./ids.ts";
 import type { Kernel } from "./kernel.ts";
-import type { Invalid } from "./names.ts";
+import type { Invalid, kernelName, PluginName } from "./names.ts";
 import type { Uses } from "./uses.ts";
 
 export interface HandlerOptions {
-  readonly before?: ReadonlyArray<PluginId> | "*";
-  readonly after?: ReadonlyArray<PluginId> | "*";
+  readonly before?: ReadonlyArray<PluginName> | "*";
+  readonly after?: ReadonlyArray<PluginName> | "*";
   readonly timeout?: Duration.Duration;
 }
 
 type HandlerNeeds = HandlerServices | Kernel | Uses<string>;
 type Registered<R> =
   | Exclude<R, HandlerServices | Kernel>
-  | (Kernel extends R ? Uses<typeof kernelId & PluginId> : never);
+  | (Kernel extends R ? Uses<typeof kernelName & PluginName> : never);
 
 export interface HookDef<A, Name extends string = string> {
   readonly name: Name;
-  readonly plugin: PluginId;
+  readonly plugin: PluginName;
   readonly description: string;
   readonly value: Schema.Codec<A, unknown>;
 }

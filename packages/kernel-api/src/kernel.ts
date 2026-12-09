@@ -6,13 +6,13 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { ActionKind } from "./action.ts";
 import { ActionCall } from "./action-call.ts";
-import type { ActionFailed, Call, Outcome } from "./call.ts";
+import type { ActionFailed, Call, CallId, Outcome } from "./call.ts";
 import { Hook } from "./hooks.ts";
-import { type ActionName, type CallId, kernelId, type PluginId } from "./ids.ts";
+import { type ActionName, kernelName, type PluginName } from "./names.ts";
 import { Plugin } from "./plugin.ts";
 import type { Uses } from "./uses.ts";
 
-export const KernelApi = Plugin.api(kernelId, {
+export const KernelApi = Plugin.api(kernelName, {
   hooks: {
     "action-call": Hook.define({
       description:
@@ -29,7 +29,7 @@ export const KernelApi = Plugin.api(kernelId, {
 
 export interface CatalogEntry {
   readonly name: ActionName;
-  readonly plugin: PluginId;
+  readonly plugin: PluginName;
   readonly kind: ActionKind;
   readonly description: string;
   readonly input: JsonSchema.JsonSchema;
@@ -52,16 +52,16 @@ interface KernelShape {
     name: string,
     input: Schema.Json,
     options?: CallByNameOptions<E>,
-  ) => Effect.Effect<Outcome, E, Uses<typeof kernelId & PluginId>>;
+  ) => Effect.Effect<Outcome, E, Uses<typeof kernelName & PluginName>>;
   readonly subscribe: (
     name: string,
     input: Schema.Json,
     options?: SubscribeByNameOptions,
-  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelId & PluginId>>;
+  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelName & PluginName>>;
   readonly catalog: Effect.Effect<
     ReadonlyArray<CatalogEntry>,
     never,
-    Uses<typeof kernelId & PluginId>
+    Uses<typeof kernelName & PluginName>
   >;
 }
 

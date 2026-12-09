@@ -279,8 +279,8 @@ export const settledCallsWithoutCapturedContext = Plugin.define(Caller, {
 // @effect-diagnostics missingEffectContext:error
 
 // pico/kernel is the kernel's own plugin, which no plugin defines.
-// @ts-expect-error reserved id: KernelApi
+// @ts-expect-error reserved name: KernelApi
 export const definesKernel = Plugin.define(KernelApi, { setup: () => Effect.void });
-const ClaimsKernelId = Plugin.api("pico/kernel", {});
-// @ts-expect-error reserved id: an api built with pico/kernel
-export const definesKernelId = Plugin.define(ClaimsKernelId, { setup: () => Effect.void });
+const ClaimsKernelName = Plugin.api("pico/kernel", {});
+// @ts-expect-error reserved name: an api built with pico/kernel
+export const definesKernelName = Plugin.define(ClaimsKernelName, { setup: () => Effect.void });

@@ -45,10 +45,12 @@ actions like any other plugin.
 
 A plugin has two entries: an `/api` entry with data only, which other plugins import, and a main
 entry with its setup. The example in [packages/kernel-api/example](../packages/kernel-api/example)
-shows a whole plugin, [todo.ts](../packages/kernel-api/example/todo.ts), with two plugins that use
-it, [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts) and
-[todo-stats.ts](../packages/kernel-api/example/todo-stats.ts). It typechecks in CI and cannot run
-until the kernel runtime lands.
+shows a whole plugin, `acme/todo`, with its `/api` entry
+[todo-api.ts](../packages/kernel-api/example/todo-api.ts) and its main entry
+[todo.ts](../packages/kernel-api/example/todo.ts). Two plugins use it and import only its `/api`
+entry: [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts) listens to its hook, and
+[todo-stats.ts](../packages/kernel-api/example/todo-stats.ts) calls its actions. The example
+typechecks in CI and cannot run until the kernel runtime lands. The `/api` entry:
 
 ```ts
 export const TodoApi = Plugin.api("acme/todo", {
@@ -178,7 +180,9 @@ The host's part is planned for the switch PR ([PR order](#pr-order)) and is not 
   imports, such as `@pico/transcript/api`, so pico never manages `node_modules`.
 - The host maps only `effect` and `@pico/kernel-api` to the daemon's copies.
 - A bundled `/api` copy is fixed when the plugin is built. When it drifts from the implementation
-  that runs, calls fail to decode against the schema and conclude `Invalid`, so the drift shows.
+  that runs in a way the running schema rejects, the call fails to decode and concludes `Invalid`,
+  so a breaking drift shows. A compatible change, such as a new optional input field, still
+  decodes.
 - Where a directory plugin's bundle entry file lives is host work for the switch PR.
 - Builtins stay builtins: they ship with the daemon and have npm dependencies that pico never
   installs.
@@ -505,7 +509,8 @@ Otherwise an interruption that lands after the effect and before the return make
   `Hook.define({ description, value })` and runs it with `Hooks.run(hook, value)`. Other plugins
   listen with `Hooks.on(hook, handler, options?)`. In the example, `acme/todo` runs
   `acme/todo/before-add` before it stores a todo, and `acme/todo-tidy` rewrites the text in a
-  handler ([todo.ts](../packages/kernel-api/example/todo.ts),
+  handler without `requires` ([todo-api.ts](../packages/kernel-api/example/todo-api.ts),
+  [todo.ts](../packages/kernel-api/example/todo.ts),
   [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts)). The
   value passes from handler to handler, each returning the next value; nothing wraps anything.
 - **`pico/kernel/started`**: the kernel runs it once, with no value, after every setup returned

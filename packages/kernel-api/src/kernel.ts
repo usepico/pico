@@ -36,11 +36,10 @@ export interface CatalogEntry {
   readonly stream: boolean;
 }
 
-interface CallByNameOptions<E> {
+interface CallByNameOptions {
   readonly id?: CallId;
   readonly under?: Call;
   readonly timeout?: Duration.Duration;
-  readonly settled?: (outcome: Outcome) => Effect.Effect<void, E>;
 }
 
 interface SubscribeByNameOptions {
@@ -48,11 +47,11 @@ interface SubscribeByNameOptions {
 }
 
 interface KernelShape {
-  readonly call: <E = never>(
+  readonly call: (
     name: string,
     input: Schema.Json,
-    options?: CallByNameOptions<E>,
-  ) => Effect.Effect<Outcome, E, Uses<typeof kernelName & PluginName>>;
+    options?: CallByNameOptions,
+  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;
   readonly subscribe: (
     name: string,
     input: Schema.Json,
@@ -69,11 +68,8 @@ interface KernelShape {
 export class Kernel extends EffectContext.Service<Kernel, KernelShape>()(
   "@pico/kernel-api/Kernel",
 ) {
-  static override readonly call = <E = never>(
-    name: string,
-    input: Schema.Json,
-    options?: CallByNameOptions<E>,
-  ) => Kernel.use((kernel) => kernel.call(name, input, options));
+  static override readonly call = (name: string, input: Schema.Json, options?: CallByNameOptions) =>
+    Kernel.use((kernel) => kernel.call(name, input, options));
   static readonly subscribe = (
     name: string,
     input: Schema.Json,

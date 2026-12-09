@@ -276,8 +276,8 @@ export default [
   {
     id: "kernel-api: Kernel.call drops its options",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Kernel.use((kernel) => kernel.call(name, input, options));",
-    replace: "  ) => Kernel.use((kernel) => kernel.call<E>(name, input));",
+    find: "    Kernel.use((kernel) => kernel.call(name, input, options));",
+    replace: "    Kernel.use((kernel) => kernel.call(name, input));",
     catcher: { test: servicesTest, title: "hand each call" },
   },
   {

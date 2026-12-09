@@ -14,7 +14,6 @@ import {
   Hook,
   Hooks,
   Kernel,
-  type Outcome,
   Plugin,
   PluginData,
   PluginName,
@@ -71,12 +70,9 @@ const kernel = Layer.mergeAll(
   }),
   Layer.succeed(Kernel, {
     call: (name, input, options) =>
-      Effect.andThen(
+      Effect.as(
         receive("call by name", name, input, options?.id, options?.under, options?.timeout),
-        Effect.as(options?.settled?.({ _tag: "Success", output: input }) ?? Effect.void, {
-          _tag: "Success" as const,
-          output: 5,
-        }),
+        { _tag: "Success" as const, output: 5 },
       ),
     subscribe: (name, input, options) =>
       Stream.fromEffect(Effect.as(receive("subscribe by name", name, input, options), 6)),
@@ -98,7 +94,6 @@ const streamWithoutUses = <A, E, R>(stream: Stream.Stream<A, E, R>) =>
 describe("services", () => {
   it("hand each call, with its options, to the implementation the kernel provides", () => {
     received.length = 0;
-    const settled: Array<Outcome> = [];
     const listener = (title: string) => Effect.succeed(`${title}!`);
     const answers = Effect.gen(function* () {
       const counted = yield* withoutUses(
@@ -117,7 +112,6 @@ describe("services", () => {
             id: CallId.make("c9"),
             under,
             timeout: Duration.seconds(5),
-            settled: (each) => Effect.sync(() => settled.push(each)),
           },
         ),
       );
@@ -141,7 +135,6 @@ describe("services", () => {
       "/data/notes",
       "Groceries",
     ]);
-    expect(settled).toStrictEqual([{ _tag: "Success", output: { tag: "c" } }]);
     expect(received).toStrictEqual([
       ["call", "pico/notes/count", { tag: "a" }, { under }],
       ["found", "pico/notes/count", { tag: "b" }, { under }],

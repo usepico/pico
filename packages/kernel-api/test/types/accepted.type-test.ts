@@ -1,4 +1,5 @@
 // Compiled by `bun run typecheck` and never run.
+import type * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -324,6 +325,9 @@ export const catchesByReason = Plugin.define(Caller, {
             Effect.catchReason("ActionFailed", "Denied", (denied: Denied) =>
               Effect.succeed(`denied: ${denied.message}`),
             ),
+            Effect.catchReason("ActionFailed", "Timeout", (timeout: Timeout) =>
+              Effect.succeed(`timed out: ${timeout.message}`),
+            ),
           ),
       },
       stream: streamsText,
@@ -404,43 +408,7 @@ export const callsByNameThroughInstance = Plugin.define(Caller, {
     }),
 });
 
-// A call by name from settled compiles only with the Uses<pico/kernel> context the caller
-// captured before the call, since settled itself takes no services. Here settled records the
-// whole outcome, and logs a warning when recording fails.
-export const callsByNameFromSettled = Plugin.define(Caller, {
-  requires: [KernelApi],
-  setup: () =>
-    Effect.succeed({
-      command: {
-        run: (_input, call) =>
-          Effect.gen(function* () {
-            const kernel = yield* Kernel;
-            const usesKernel = yield* Effect.context<Uses<typeof KernelApi.name>>();
-            const outcome = yield* kernel.call(
-              "test/declared/query",
-              { text: "text" },
-              {
-                id: CallId.make(`${call.id}/1`),
-                under: call,
-                timeout: Duration.minutes(1),
-                settled: (settled) =>
-                  kernel
-                    .call("test/declared/record", { entry: settled })
-                    .pipe(
-                      Effect.flatMap(warnOnFailure("test/declared/record")),
-                      Effect.provideContext(usesKernel),
-                    ),
-              },
-            );
-            return answerText(outcome);
-          }),
-      },
-      stream: streamsText,
-    }),
-});
-
-// Calling by name adds Kernel and Uses of pico/kernel; the call answers with an Outcome and fails
-// only with what settled fails with.
+// Calling by name adds Kernel and Uses of pico/kernel, and the call answers with an Outcome.
 const byName = Kernel.call("test/declared/query", { text: "text" });
 export const byNameNeeds: Types.Equals<
   Effect.Services<typeof byName>,
@@ -458,11 +426,15 @@ export const byNameAnswersOutcome: Types.Equals<
   Effect.Success<ReturnType<typeof Kernel.call>>,
   Outcome
 > = true;
-export const byNameFailsOnlyInSettled: Types.Equals<Effect.Error<typeof byName>, never> = true;
-export const settledFailureIsTheCallsFailure: Types.Equals<
-  Effect.Error<ReturnType<typeof Kernel.call<Timeout>>>,
-  Timeout
+
+// A call by name never fails: every result, a failure too, is an Outcome value. This holds for
+// Kernel.call and for the call of a Kernel instance.
+export const byNameNeverFails: Types.Equals<Effect.Error<typeof byName>, never> = true;
+export const instanceByNameNeverFails: Types.Equals<
+  Effect.Error<ReturnType<Context.Service.Shape<typeof Kernel>["call"]>>,
+  never
 > = true;
+
 export const catalogListsEntries: Types.Equals<
   Effect.Success<typeof Kernel.catalog>,
   ReadonlyArray<CatalogEntry>

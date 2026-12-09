@@ -8,14 +8,13 @@ export default [
   {
     id: "kernel-api: (kernel, instance) a Kernel instance's call carries no Uses<pico/kernel>",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelName & PluginName>>;",
-    replace: "  ) => Effect.Effect<Outcome, E>;",
+    find: "  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;",
+    replace: "  ) => Effect.Effect<Outcome, never>;",
     catcher: {
       typecheck: kernel,
       line: [
         "// @ts-expect-error kernel in run: serviceOption, then call",
         "// @ts-expect-error kernel in a hook handler: serviceOption, then call",
-        "// @ts-expect-error settled: a call by name without the captured context",
       ],
     },
   },

@@ -14,7 +14,6 @@ import {
   recordByName,
   recordOrFail,
   streamsText,
-  warnOnFailure,
 } from "./plugins.ts";
 
 // record answers with {}, so a case that records has no answer to use.
@@ -245,35 +244,6 @@ export const setupCallsByNameRequiringKernel = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error setup: requiring pico/kernel, a call by name
     Effect.as(recordByName("set up"), callerHandlers),
-});
-
-// A call by name from settled needs the Uses<pico/kernel> context the caller captured before the
-// call, since settled itself takes no services.
-export const settledCallsWithoutCapturedContext = Plugin.define(Caller, {
-  requires: [KernelApi],
-  setup: () =>
-    Effect.succeed({
-      command: {
-        run: () =>
-          Effect.gen(function* () {
-            const kernel = yield* Kernel;
-            const outcome = yield* kernel.call(
-              "test/declared/query",
-              { text: "text" },
-              {
-                // @ts-expect-error settled: a call by name without the captured context
-                settled: (settled) =>
-                  Effect.flatMap(
-                    kernel.call("test/declared/record", { entry: settled }),
-                    warnOnFailure("test/declared/record"),
-                  ),
-              },
-            );
-            return outcome._tag;
-          }),
-      },
-      stream: streamsText,
-    }),
 });
 
 // @effect-diagnostics missingEffectContext:error

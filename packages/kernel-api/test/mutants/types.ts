@@ -374,19 +374,9 @@ export default [
   {
     id: "kernel-api: (Kernel.call) a call by name answers with its output [Outcome becomes Json]",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelName & PluginName>>;",
-    replace: "  ) => Effect.Effect<Schema.Json, E, Uses<typeof kernelName & PluginName>>;",
+    find: "  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;",
+    replace: "  ) => Effect.Effect<Schema.Json, never, Uses<typeof kernelName & PluginName>>;",
     catcher: { typecheck: accepted, line: "export const byNameAnswersOutcome: Types.Equals<" },
-  },
-  {
-    id: "kernel-api: (Kernel.call) a settled failure is dropped [the call never fails]",
-    file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Effect.Effect<Outcome, E, Uses<typeof kernelName & PluginName>>;",
-    replace: "  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;",
-    catcher: {
-      typecheck: accepted,
-      line: "export const settledFailureIsTheCallsFailure: Types.Equals<",
-    },
   },
   {
     id: "kernel-api: (Kernel.catalog) the catalog lists names only",
@@ -396,10 +386,16 @@ export default [
     catcher: { typecheck: accepted, line: "export const catalogListsEntries: Types.Equals<" },
   },
   {
-    id: "kernel-api: (Kernel.call) a call by name with no settled may fail with anything",
+    id: "kernel-api: (Kernel.call) a call by name may fail [a failure is an ActionFailed, not an Outcome]",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  static override readonly call = <E = never>(",
-    replace: "  static override readonly call = <E = unknown>(",
-    catcher: { typecheck: accepted, line: "export const byNameFailsOnlyInSettled: Types.Equals<" },
+    find: "  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;",
+    replace: "  ) => Effect.Effect<Outcome, ActionFailed, Uses<typeof kernelName & PluginName>>;",
+    catcher: {
+      typecheck: accepted,
+      line: [
+        "export const byNameNeverFails: Types.Equals<Effect.Error<typeof byName>, never> = true;",
+        "export const instanceByNameNeverFails: Types.Equals<",
+      ],
+    },
   },
 ];

@@ -1,11 +1,14 @@
+// Compiled by `bun run typecheck` and never run.
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import type * as Types from "effect/Types";
 import {
+  Action,
   ActionFailed,
   ActionName,
   Actions,
@@ -19,6 +22,7 @@ import {
   type Frame,
   type HandlerOptions,
   type HandlerServices,
+  Hook,
   type HookDef,
   Hooks,
   Invalid,
@@ -33,7 +37,7 @@ import {
   type Timeout,
   type Uses,
 } from "@pico/kernel-api";
-import { Caller, callerHandlers, Declared, streamsText, Undeclared } from "./plugins.ts";
+import { Caller, Declared, recordsText, streamsText, Undeclared } from "./plugins.ts";
 
 // An action and a hook are named <plugin id>/<key>.
 export const actionAndHookNames: Types.Equals<
@@ -59,32 +63,73 @@ export const hookDef: HookDef<string> = Caller.hooks.text;
 export const handlerServices: Types.Equals<HandlerServices, PluginData | Hooks | Actions> = true;
 export const setupServices: Types.Equals<SetupServices, PluginData | Hooks> = true;
 
-const callOwn = Actions.call(Caller.actions.command, {});
+const Recorder = Plugin.api("test/recorder", {
+  actions: {
+    record: Action.command({
+      description: "Record a text.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Struct({}),
+    }),
+    texts: Action.query({
+      description: "List the recorded texts.",
+      output: Schema.Array(Schema.String),
+    }),
+    count: Action.query({ description: "Count the recorded texts.", output: Schema.Int }),
+  },
+  hooks: {
+    text: Hook.define({
+      description: "Runs with a text; a handler may rewrite it.",
+      value: Schema.String,
+    }),
+  },
+});
+const recordOwn = (text: string) => Actions.call(Recorder.actions.record, { text });
 
 // A plugin calls its own actions without requires: from a handler, a handler of its own hook,
 // a pico/kernel/action-call handler, and a pico/kernel/started handler.
-export const callsOwnActions = Plugin.define(Caller, {
+export const callsOwnActions = Plugin.define(Recorder, {
   setup: () =>
     Effect.gen(function* callsOwnActions() {
-      yield* Hooks.on(Caller.hooks.text, (text) => Effect.as(callOwn, text));
-      yield* Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(callOwn, value));
-      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(callOwn));
-      return { command: { run: () => Effect.as(callOwn, "text") }, stream: streamsText };
+      const texts = yield* Ref.make<ReadonlyArray<string>>([]);
+      yield* Hooks.on(Recorder.hooks.text, (text) => Effect.as(recordOwn(text), text));
+      yield* Hooks.on(KernelApi.hooks["action-call"], (value) =>
+        Effect.as(recordOwn(value.call.action), value),
+      );
+      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(recordOwn("started")));
+      return {
+        record: {
+          run: ({ text }) =>
+            Effect.as(
+              Ref.update(texts, (all) => [...all, text]),
+              {},
+            ),
+        },
+        texts: { run: () => Ref.get(texts) },
+        count: {
+          run: () => Effect.map(Actions.call(Recorder.actions.texts, {}), (all) => all.length),
+        },
+      };
     }),
 });
 
 const callDeclared = Actions.call(Declared.actions.query, { text: "text" });
+const recordDeclared = (text: string) => Actions.call(Declared.actions.record, { text });
 
 // A plugin calls and follows the actions of a plugin in its requires, from the same places.
 export const callsDeclaredActions = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
     Effect.gen(function* callsDeclaredActions() {
-      yield* Hooks.on(Declared.hooks.text, (text) => Effect.as(callDeclared, text));
-      yield* Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(callDeclared, value));
-      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(callDeclared));
+      yield* Hooks.on(Declared.hooks.text, (text) => Effect.as(recordDeclared(text), text));
+      yield* Hooks.on(KernelApi.hooks["action-call"], (value) =>
+        Effect.as(recordDeclared(value.call.action), value),
+      );
+      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(recordDeclared("started")));
       return {
-        command: { run: () => callDeclared },
+        command: {
+          run: (_input, call) =>
+            Actions.call(Declared.actions.query, { text: "text" }, { under: call }),
+        },
         stream: { run: () => Actions.subscribe(Declared.actions.stream, {}) },
       };
     }),
@@ -92,6 +137,29 @@ export const callsDeclaredActions = Plugin.define(Caller, {
 export const callsDeclaredFromHandler = Plugin.define(Caller, {
   requires: [Declared],
   setup: () => Effect.succeed({ command: { run: () => callDeclared }, stream: streamsText }),
+});
+
+// A handler calls a plugin in its requires through the Actions service as well.
+export const callsDeclaredThroughActionsService = Plugin.define(Caller, {
+  requires: [Declared],
+  setup: () =>
+    Effect.succeed({
+      command: {
+        run: () =>
+          Effect.gen(function* () {
+            const actions = yield* Actions;
+            return yield* actions.call(Declared.actions.query, { text: "text" });
+          }),
+      },
+      stream: streamsText,
+    }),
+});
+
+// A handler runs its plugin's hook and gets the value the last hook handler returned.
+const runTextHook = Hooks.run(Caller.hooks.text, "text");
+export const hookRunAnswersValue: Types.Equals<Effect.Success<typeof runTextHook>, string> = true;
+export const answersWithHookValue = Plugin.define(Caller, {
+  setup: () => Effect.succeed({ command: { run: () => runTextHook }, stream: streamsText }),
 });
 
 // The services a call adds to its Effect: Actions, and Uses of the called plugin.
@@ -122,13 +190,22 @@ export const findsUndeclaredAction = Plugin.define(Caller, {
 
 // Hooks.on passes a handler's Uses on to the setup, and drops the handler services.
 const keepsText = Hooks.on(Declared.hooks.text, Effect.succeed);
-const callsInHookHandler = Hooks.on(Declared.hooks.text, (text) => Effect.as(callDeclared, text));
-const callsInActionCallHandler = Hooks.on(KernelApi.hooks["action-call"], (value) =>
-  Effect.as(callDeclared, value),
+const callsInHookHandler = Hooks.on(Declared.hooks.text, (text) =>
+  Effect.as(recordDeclared(text), text),
 );
-const callsInStartedHandler = Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(callDeclared));
+const callsInActionCallHandler = Hooks.on(KernelApi.hooks["action-call"], (value) =>
+  Effect.as(recordDeclared(value.call.action), value),
+);
+const callsInStartedHandler = Hooks.on(KernelApi.hooks.started, () =>
+  Effect.asVoid(recordDeclared("started")),
+);
+const keepsDecision = Hooks.on(KernelApi.hooks["action-call"], Effect.succeed);
 export const hookHandlerAddsOnlyHooks: Types.Equals<
   Effect.Services<typeof keepsText>,
+  Hooks
+> = true;
+export const actionCallHandlerAddsOnlyHooks: Types.Equals<
+  Effect.Services<typeof keepsDecision>,
   Hooks
 > = true;
 export const handlerServicesStayInHandler: Types.Equals<
@@ -169,18 +246,22 @@ export const blocksCalls = Hooks.on(
   blocksDeepCalls,
 );
 
-// A pico/kernel/started handler forks long work into the setup's scope.
+// A pico/kernel/started handler forks long work into the setup's scope: here, following a stream
+// to keep the latest text, which a handler reads.
 export const forksIntoSetupScope = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.asVoid(
-          Effect.forkIn(Stream.runDrain(Actions.subscribe(Declared.actions.stream, {})), scope),
-        ),
+      const latestText = yield* Ref.make("");
+      const keepLatestText = Stream.runForEach(
+        Actions.subscribe(Declared.actions.stream, {}),
+        (text) => Ref.set(latestText, text),
       );
-      return callerHandlers;
+      yield* Hooks.on(KernelApi.hooks.started, () =>
+        Effect.asVoid(Effect.forkIn(keepLatestText, scope)),
+      );
+      return { command: { run: () => Ref.get(latestText) }, stream: streamsText };
     }),
 });
 
@@ -203,9 +284,12 @@ export const failsWithReason = Plugin.define(Declared, {
         run: ({ text }) =>
           text === ""
             ? Effect.fail(new ActionFailed({ reason: new Invalid({ message: "text is empty" }) }))
-            : Effect.succeed(text),
+            : text.length > 100
+              ? Effect.fail(ActionFailed.failed("at most 100 characters"))
+              : Effect.succeed(text),
         timeout: ({ text }) => Duration.seconds(text.length),
       },
+      record: recordsText,
       stream: streamsText,
     }),
 });
@@ -231,47 +315,32 @@ export const catchesByReason = Plugin.define(Caller, {
 });
 
 // A plugin that requires pico/kernel calls, follows and lists actions by name.
-const recordOutcome = (outcome: Outcome): Effect.Effect<void> => Effect.logInfo(outcome._tag);
+const recordByName = (text: string) => Kernel.call("test/declared/record", { text });
 export const callsByName = Plugin.define(Caller, {
   requires: [KernelApi],
   setup: () =>
     Effect.gen(function* callsByName() {
       yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.flatMap(Kernel.catalog, (entries) => Effect.logInfo(`${entries.length} actions`)),
+        Effect.flatMap(Kernel.catalog, (entries) =>
+          Effect.asVoid(recordByName(`${entries.length} actions`)),
+        ),
       );
       yield* Hooks.on(KernelApi.hooks.started, () =>
         Effect.gen(function* () {
           const kernel = yield* Effect.serviceOption(Kernel);
-          if (Option.isSome(kernel)) yield* kernel.value.call("test/declared/query", { text: "" });
+          if (Option.isSome(kernel)) {
+            yield* kernel.value.call("test/declared/record", { text: "started" });
+          }
         }),
       );
-      yield* Hooks.on(Caller.hooks.text, (text) =>
-        Effect.as(Kernel.call("test/declared/query", { text }), text),
-      );
+      yield* Hooks.on(Caller.hooks.text, (text) => Effect.as(recordByName(text), text));
       return {
         command: {
           run: (_input, call) =>
-            Effect.gen(function* () {
-              const kernel = yield* Kernel;
-              // settled takes no services, so a call inside it brings the Uses it needs.
-              const usesKernel = yield* Effect.context<Uses<typeof KernelApi.id>>();
-              const outcome = yield* kernel.call(
-                "test/declared/query",
-                { text: "text" },
-                {
-                  id: CallId.make(`${call.id}/1`),
-                  under: call,
-                  timeout: Duration.minutes(1),
-                  settled: (settled) =>
-                    settled._tag === "Failure" && settled.code === "timeout"
-                      ? kernel
-                          .call("test/declared/query", { text: "text" })
-                          .pipe(Effect.asVoid, Effect.provideContext(usesKernel))
-                      : recordOutcome(settled),
-                },
-              );
-              return outcome._tag;
-            }),
+            Effect.map(
+              Kernel.call("test/declared/query", { text: "text" }, { under: call }),
+              (outcome) => outcome._tag,
+            ),
         },
         stream: {
           run: (_input, call) =>
@@ -280,6 +349,37 @@ export const callsByName = Plugin.define(Caller, {
             ),
         },
       };
+    }),
+});
+
+// A call by name from settled compiles only with the Uses<pico/kernel> context the caller
+// captured before the call, since settled itself takes no services.
+export const callsByNameFromSettled = Plugin.define(Caller, {
+  requires: [KernelApi],
+  setup: () =>
+    Effect.succeed({
+      command: {
+        run: (_input, call) =>
+          Effect.gen(function* () {
+            const kernel = yield* Kernel;
+            const usesKernel = yield* Effect.context<Uses<typeof KernelApi.id>>();
+            const outcome = yield* kernel.call(
+              "test/declared/query",
+              { text: "text" },
+              {
+                id: CallId.make(`${call.id}/1`),
+                under: call,
+                timeout: Duration.minutes(1),
+                settled: (settled) =>
+                  kernel
+                    .call("test/declared/record", { text: settled._tag })
+                    .pipe(Effect.asVoid, Effect.provideContext(usesKernel)),
+              },
+            );
+            return outcome._tag;
+          }),
+      },
+      stream: streamsText,
     }),
 });
 

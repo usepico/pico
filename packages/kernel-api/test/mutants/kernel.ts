@@ -15,6 +15,7 @@ export default [
       line: [
         "// @ts-expect-error kernel in run: serviceOption, then call",
         "// @ts-expect-error kernel in a hook handler: serviceOption, then call",
+        "// @ts-expect-error settled: a call by name without the captured context",
       ],
     },
   },

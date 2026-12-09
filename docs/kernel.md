@@ -121,7 +121,8 @@ context that holds neither, so `Effect.serviceOption(Actions)` or `Effect.servic
 in a setup returns `None` (sketch; PR 2). Work that needs to call
 actions once every plugin is set up goes in a handler of the `pico/kernel/started` hook. That
 handler follows the rules of every hook handler, including the 10-second default timeout, so long
-work is forked into the setup's scope, where it runs until the plugin stops
+work is forked into the setup's scope, where it runs until the plugin stops. Here a plugin follows
+`acme/todo/changes` to keep the latest todo, which one of its handlers reads
 ([accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts),
 `forksIntoSetupScope`):
 
@@ -129,12 +130,12 @@ work is forked into the setup's scope, where it runs until the plugin stops
 setup: () =>
   Effect.gen(function* () {
     const scope = yield* Scope.Scope;
-    yield* Hooks.on(KernelApi.hooks.started, () =>
-      Effect.asVoid(
-        Effect.forkIn(Stream.runDrain(Actions.subscribe(TodoApi.actions.changes, {})), scope),
-      ),
+    const latest = yield* Ref.make<Option.Option<Todo>>(Option.none());
+    const keepLatest = Stream.runForEach(Actions.subscribe(TodoApi.actions.changes, {}), (todo) =>
+      Ref.set(latest, Option.some(todo)),
     );
-    // ...
+    yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(keepLatest, scope)));
+    return { latest: { run: () => Ref.get(latest) } };
   });
 ```
 
@@ -215,6 +216,7 @@ export const report = Plugin.define(ReportApi, {
           Effect.gen(function* () {
             const todos = yield* Actions.call(TodoApi.actions.list, {}); // ok: required
             const wait = yield* Actions.find(JobApi.actions.wait); // ok: find needs no requires
+            if (Option.isSome(wait)) yield* wait.value({ seconds: 1 });
             yield* Kernel.call("acme/job/wait", { seconds: 1 }); // ok: by name, KernelApi required
             yield* Actions.call(JobApi.actions.wait, { seconds: 1 }); // type error: acme/job is not required
             return { count: todos.length };
@@ -229,6 +231,9 @@ export const report = Plugin.define(ReportApi, {
   [requires.type-test.ts](../packages/kernel-api/test/types/requires.type-test.ts) and
   [kernel.type-test.ts](../packages/kernel-api/test/types/kernel.type-test.ts) pin each rule
   below.
+- `requires` lets handlers and hook handlers call a plugin; it never lets the setup call one. The
+  setup gets no `Actions` service, so an `Actions.call` written directly in a setup, in work it
+  forks or in its finalizers fails to compile whether or not its target is in `requires`.
 - The `Uses` of a hook handler flow into the setup's requirements through `Hooks.on`, where the
   same check covers them. That holds for the kernel's hooks too, and for work a
   `pico/kernel/started` handler forks. A hook handler that uses `Kernel` adds
@@ -376,11 +381,16 @@ interrupted, its parent ends, or the kernel shuts down. Its outcome is then `int
 
 `settled` has the type `(outcome: Outcome) => Effect<void, E>`: it needs no service, so it cannot
 use the caller's services through its requirements. A call by name carries
-`Uses<"pico/kernel">`, so a caller that calls again from `settled` captures its own context before
-the call, with `Effect.context`, and provides it to that call. The capture carries
+`Uses<"pico/kernel">`, so a caller that calls by name from `settled` captures its own context
+before the call, with `Effect.context`, and provides it to that call. The capture carries
 `Uses<"pico/kernel">` itself, so it compiles only in a plugin that requires `KernelApi`. Because
 `settled` runs on the caller's chain, that call is a sibling of the settled call
-([accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts), `callsByName`):
+([accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts),
+`callsByNameFromSettled`). Here a caller hands each outcome to an action that records it; the
+`acme/call-log` plugin is a sketch and not part of the example. Without the capture, the call in
+`settled` does not compile
+([kernel.type-test.ts](../packages/kernel-api/test/types/kernel.type-test.ts),
+`settledCallsWithoutCapturedContext`):
 
 ```ts
 run: ({ name, input }, call) =>
@@ -390,9 +400,9 @@ run: ({ name, input }, call) =>
     return yield* kernel.call(name, input, {
       under: call,
       settled: (outcome) =>
-        outcome._tag === "Failure" && outcome.code === "timeout"
-          ? kernel.call(name, input).pipe(Effect.asVoid, Effect.provideContext(usesKernel))
-          : Effect.void,
+        kernel
+          .call("acme/call-log/record", { name, outcome: outcome._tag })
+          .pipe(Effect.asVoid, Effect.provideContext(usesKernel)),
     });
   });
 ```

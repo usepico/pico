@@ -10,6 +10,11 @@ const targetParts = {
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.String,
     }),
+    record: Action.command({
+      description: "Record a text.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Struct({}),
+    }),
     stream: Action.query({ description: "Stream texts.", stream: true, output: Schema.String }),
   },
   hooks: {
@@ -38,4 +43,5 @@ export const Caller = Plugin.api("test/caller", {
 
 export const answersText = { run: () => Effect.succeed("text") };
 export const streamsText = { run: () => Stream.make("text") };
+export const recordsText = { run: () => Effect.succeed({}) };
 export const callerHandlers = { command: answersText, stream: streamsText };

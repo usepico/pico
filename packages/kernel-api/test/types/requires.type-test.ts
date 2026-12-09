@@ -1,3 +1,4 @@
+// Compiled by `bun run typecheck` and never run.
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
@@ -14,6 +15,7 @@ import {
 
 const callUndeclared = Actions.call(Undeclared.actions.query, { text: "text" });
 const callsUndeclared = { run: () => callUndeclared };
+const recordUndeclared = (text: string) => Actions.call(Undeclared.actions.record, { text });
 
 // @effect-diagnostics missingEffectContext:off
 
@@ -42,7 +44,7 @@ export const undeclaredCallInHookHandler = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error undeclared call in a hook handler
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(callUndeclared, text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordUndeclared(text), text)),
       callerHandlers,
     ),
 });
@@ -53,7 +55,9 @@ export const undeclaredCallInActionCallHandler = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error undeclared call in an action-call handler
     Effect.as(
-      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(callUndeclared, value)),
+      Hooks.on(KernelApi.hooks["action-call"], (value) =>
+        Effect.as(recordUndeclared(value.call.action), value),
+      ),
       callerHandlers,
     ),
 });
@@ -66,7 +70,7 @@ export const undeclaredCallInStartedWork = Plugin.define(Caller, {
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.asVoid(Effect.forkIn(callUndeclared, scope)),
+        Effect.asVoid(Effect.forkIn(recordUndeclared("started"), scope)),
       );
       return callerHandlers;
     }),
@@ -78,24 +82,24 @@ export const undeclaredCallInSetup = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>
     // @ts-expect-error undeclared call in setup
-    Effect.as(callUndeclared, callerHandlers),
+    Effect.as(recordUndeclared("set up"), callerHandlers),
 });
-const callDeclared = Actions.call(Declared.actions.query, { text: "text" });
+const recordDeclared = (text: string) => Actions.call(Declared.actions.record, { text });
 const NoActions = Plugin.api("test/no-actions", {});
 export const declaredCallInSetup = Plugin.define(NoActions, {
   requires: [Declared],
   // @ts-expect-error setup: a call to a declared plugin
-  setup: () => Effect.asVoid(callDeclared),
+  setup: () => Effect.asVoid(recordDeclared("set up")),
 });
 export const declaredCallForkedInSetup = Plugin.define(NoActions, {
   requires: [Declared],
   // @ts-expect-error setup: a call in forked work
-  setup: () => Effect.asVoid(Effect.forkScoped(callDeclared)),
+  setup: () => Effect.asVoid(Effect.forkScoped(recordDeclared("set up"))),
 });
 export const declaredCallInSetupFinalizer = Plugin.define(NoActions, {
   requires: [Declared],
   // @ts-expect-error setup: a call in a finalizer
-  setup: () => Effect.addFinalizer(() => Effect.ignore(callDeclared)),
+  setup: () => Effect.addFinalizer(() => Effect.ignore(recordDeclared("stopped"))),
 });
 
 // The Actions and Hooks services check requires as their static functions do.
@@ -134,7 +138,7 @@ export const undeclaredCallThroughHooks = Plugin.define(Caller, {
     // @ts-expect-error undeclared call in a handler registered through the Hooks service
     Effect.gen(function* () {
       const hooks = yield* Hooks;
-      yield* hooks.on(Declared.hooks.text, (text) => Effect.as(callUndeclared, text));
+      yield* hooks.on(Declared.hooks.text, (text) => Effect.as(recordUndeclared(text), text));
       return callerHandlers;
     }),
 });

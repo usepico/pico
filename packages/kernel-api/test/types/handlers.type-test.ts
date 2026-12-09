@@ -1,9 +1,10 @@
+// Compiled by `bun run typecheck` and never run.
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Action, Actions, type AnyAction, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
-import { answersText, Caller, Declared, streamsText } from "./plugins.ts";
+import { answersText, Caller, Declared, recordsText, streamsText } from "./plugins.ts";
 
 // A setup returns one handler for each action, keyed by the action's key.
 export const missingHandler = Plugin.define(Caller, {
@@ -69,6 +70,7 @@ export const wrongOutput = Plugin.define(Declared, {
     // @ts-expect-error handler output: a number for a string
     Effect.succeed({
       query: { run: ({ text }) => Effect.succeed(text.length) },
+      record: recordsText,
       stream: streamsText,
     }),
 });
@@ -213,7 +215,7 @@ export const actionCallHandlerReturnsOutcome = Hooks.on(
 export const hookHandlerNeedsScope = Hooks.on(Declared.hooks.text, (text) =>
   // @ts-expect-error hook handler: the setup's Scope
   Effect.as(
-    Effect.addFinalizer(() => Effect.void),
+    Effect.addFinalizer(() => Effect.logInfo("the text hook handler ended")),
     text,
   ),
 );

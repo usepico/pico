@@ -106,10 +106,10 @@ export const timedStreamQuery = Action.query({
 
 // A plugin name is <scope>/<name> in lowercase kebab, in every member of a union.
 // @ts-expect-error plugin name: capitals
-export const capitalId = Plugin.api("Test/Caller", {});
-declare const goodOrBadId: "test/good" | "Test/bad";
+export const capitalName = Plugin.api("Test/Caller", {});
+declare const goodOrBadName: "test/good" | "Test/bad";
 // @ts-expect-error plugin name: one bad member of a union
-export const unionId = Plugin.api(goodOrBadId, {});
+export const unionName = Plugin.api(goodOrBadName, {});
 
 const answer = Action.query({ description: "Answer.", output: Text });
 const textHook = Hook.define({ description: "Runs with a text.", value: Schema.String });

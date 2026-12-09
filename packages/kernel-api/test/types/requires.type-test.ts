@@ -183,21 +183,21 @@ export const requiresTupleUnion = Plugin.define(Caller, {
 const answer = Action.command({ description: "Answer.", output: Schema.String });
 
 // A plugin's own name is known at compile time, so it cannot stand for another plugin.
-declare const anyId: string;
-const AnyId = Plugin.api(anyId, { actions: { command: answer } });
+declare const anyName: string;
+const AnyName = Plugin.api(anyName, { actions: { command: answer } });
 // @ts-expect-error own name: any string
-export const ownIdAnyString = Plugin.define(AnyId, {
+export const ownNameAnyString = Plugin.define(AnyName, {
   setup: () => Effect.succeed({ command: callsUndeclared }),
 });
-declare const undeclaredLikeId: `test/undecl${string}`;
-const PatternId = Plugin.api(undeclaredLikeId, { actions: { command: answer } });
+declare const undeclaredLikeName: `test/undecl${string}`;
+const PatternName = Plugin.api(undeclaredLikeName, { actions: { command: answer } });
 // @ts-expect-error own name: a pattern
-export const ownIdPattern = Plugin.define(PatternId, {
+export const ownNamePattern = Plugin.define(PatternName, {
   setup: () => Effect.succeed({ command: callsUndeclared }),
 });
-export const requiresPatternId = Plugin.define(Caller, {
+export const requiresPatternName = Plugin.define(Caller, {
   // @ts-expect-error requires: a name pattern
-  requires: [PatternId],
+  requires: [PatternName],
   setup: () => Effect.succeed({ command: callsUndeclared, stream: streamsText }),
 });
 

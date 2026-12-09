@@ -59,13 +59,24 @@ describe("Plugin.api", () => {
     });
   });
 
-  it("describes the kernel's hooks with the rules their handlers follow", () => {
-    expect(KernelApi.hooks.started.description).toMatch(/once, after every plugin's setup/);
-    expect(KernelApi.hooks.started.description).toMatch(/fork long work into the setup's scope/);
-    expect(KernelApi.hooks["action-call"].description).toMatch(/Once a handler returns Block/);
-    expect(KernelApi.hooks["action-call"].description).toMatch(/Changes a handler makes/);
-    expect(KernelApi.hooks["action-call"].description).toMatch(/fails or times out is skipped/);
-    expect(KernelApi.hooks["action-call"].description).toMatch(/plugin that makes the call/);
+  it("describes pico/kernel/started with the rules its handlers follow", () => {
+    const description = KernelApi.hooks.started.description;
+    expect(description).toContain("Runs once, after every plugin's setup has returned.");
+    expect(description).toContain(
+      "A handler has the usual hook timeout of 10 seconds, so fork long work into the setup's scope instead of running it in the handler.",
+    );
+  });
+
+  it("describes pico/kernel/action-call with the rules its handlers follow", () => {
+    const description = KernelApi.hooks["action-call"].description;
+    expect(description).toContain("Once a handler returns Block, no later handler runs.");
+    expect(description).toContain("Changes a handler makes to the call are ignored.");
+    expect(description).toContain(
+      "A handler that fails or times out is skipped, and the call goes on.",
+    );
+    expect(description).toContain(
+      "The handlers of the plugin that makes the call do not run for it.",
+    );
   });
 
   it("binds each action to its plugin and kind, not streaming and with no timeout unless the spec says so", () => {

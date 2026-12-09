@@ -192,14 +192,13 @@ describe("a setup", () => {
 
   it.effect(
     "that runs past 1 minute turns its plugin off and closes its scope, then boot goes on, and shutdown waits for the setup to end",
-    () =>
-      Effect.gen(function* () {
+    () => {
+      const release = Deferred.makeUnsafe<void>();
+      return Effect.gen(function* () {
         const lines: Lines = [];
         const logs: Lines = [];
         const statuses: Array<ReturnType<typeof statusesIn>> = [];
         const reached = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const done = yield* Deferred.make<void>();
         const stuck = Plugin.define(A, {
           setup: traced(lines, A.name, {
             setup: Effect.uninterruptible(
@@ -220,13 +219,10 @@ describe("a setup", () => {
                 entry(Plugin.define(C, { setup: traced(lines, C.name) })),
               ]),
               (context) =>
-                Effect.andThen(
-                  Effect.sync(() => {
-                    statuses.push(statusesIn(context));
-                    lines.push("booted");
-                  }),
-                  Deferred.succeed(done, undefined),
-                ),
+                Effect.sync(() => {
+                  statuses.push(statusesIn(context));
+                  lines.push("booted");
+                }),
             ),
           ).pipe(
             Effect.andThen(Effect.sync(() => lines.push("shut down"))),
@@ -235,9 +231,9 @@ describe("a setup", () => {
         );
         yield* Deferred.await(reached);
         yield* TestClock.adjust("59 seconds");
+        yield* settle;
         expect(lines).toStrictEqual(["setup test/a"]);
         yield* TestClock.adjust("1 second");
-        yield* Deferred.await(done);
         yield* settle;
         expect(lines).toStrictEqual([
           "setup test/a",
@@ -253,6 +249,7 @@ describe("a setup", () => {
             [C.name, on],
           ],
         ]);
+        expect(fiber.pollUnsafe()).toBeUndefined();
         yield* Deferred.succeed(release, undefined);
         yield* Fiber.join(fiber);
         expect(lines.slice(-2)).toStrictEqual(["setup test/a returned", "shut down"]);
@@ -261,7 +258,8 @@ describe("a setup", () => {
           "test/b is off: it requires test/a, which is not on",
           "the setup of test/a failed after its deadline",
         ]);
-      }),
+      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
+    },
   );
 });
 
@@ -388,6 +386,18 @@ describe("the handlers a setup returns", () => {
               },
               list,
             },
+            {
+              add: new Proxy(add, {
+                has: () => {
+                  throw Object.defineProperty(new Error(), "message", {
+                    get: () => {
+                      throw new Error("no message");
+                    },
+                  });
+                },
+              }),
+              list,
+            },
           ],
           (handlers) =>
             Effect.scoped(
@@ -419,8 +429,9 @@ describe("the handlers a setup returns", () => {
           unreadable("bad getter"),
           unreadable("no keys"),
           unreadable("<unprintable value>"),
+          unreadable("<unprintable value>"),
         ]);
-        expect(lines.filter((line) => line === "close test/todo")).toHaveLength(13);
+        expect(lines.filter((line) => line === "close test/todo")).toHaveLength(14);
         expect(
           yield* statusesOf([
             entry(

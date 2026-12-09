@@ -370,16 +370,17 @@ conflict. The kernel then runs these steps (sketch; PR 2 builds them, porting th
 ## Per call
 
 ```ts
-Kernel.call(name, input, { id?, under?, timeout?, settled? }): Effect<Outcome, E, Kernel | Uses<"pico/kernel">>
+Kernel.call(name, input, { id?, under?, timeout? }): Effect<Outcome, never, Kernel | Uses<"pico/kernel">>
 Actions.call(def, input, { timeout?, under? }): Effect<Output, ActionFailed, Actions | Uses<def.plugin>>
 ```
 
 `Kernel.call` is the one dispatch ([kernel.ts](../packages/kernel-api/src/kernel.ts), `Kernel`).
 The typed `Actions.call` wraps it: it checks `requires`, encodes the input, and turns a `Failure`
 outcome into an `ActionFailed` with the matching reason (`Failed`, `Invalid`, `Denied`,
-`Timeout`), while `interrupted` interrupts the caller
-([call.ts](../packages/kernel-api/src/call.ts), `ActionFailed`, `Outcome`). One call runs these
-steps (sketch; PR 3):
+`Timeout`). It turns an `interrupted` outcome into the caller's own interruption once the kernel
+has concluded ([call.ts](../packages/kernel-api/src/call.ts), `ActionFailed`, `Outcome`; see
+[One outcome per call](#one-outcome-per-call)). A call by name never fails: every result, a
+failure too, comes back as an `Outcome` value. One call runs these steps (sketch; PR 3):
 
 1. Find the action by name. An unknown name, a stream query called with `call`, or a query that is
    not a stream passed to `subscribe` is `invalid`.
@@ -394,7 +395,7 @@ steps (sketch; PR 3):
    the outcome is `timeout`.
 6. Encode the output with the action's schema. The handler's `ActionFailed`, a defect, or an output
    that does not encode is `failed`.
-7. Decide the one outcome and run `settled` (see [`settled`](#settled-the-conclusion-contract)).
+7. Decide the one outcome and return it (see [One outcome per call](#one-outcome-per-call)).
 
 `Actions.subscribe` and `Kernel.subscribe` run steps 1 to 4 for a stream query, then stream the
 handler's items, each encoded with the output schema. `Kernel.catalog` lists every action of every
@@ -436,59 +437,48 @@ Example: the model asks the repl to run code, and the code calls bash.
 { id: "r7/1", action: "pico/shell/bash", by: "pico/repl", chain: [{ id: "r7", action: "pico/repl/run", by: "pico/loop" }] }
 ```
 
-### `settled`: the conclusion contract
+### One outcome per call
 
-1. Each call gets exactly one `Outcome`, decided at one point: either the call ended, or the
-   kernel stopped it because its caller, its parent or shutdown ended it.
-2. When the call ended, `settled(outcome)` runs once at that moment, inside an uninterruptible
-   region, on the caller's chain: a call `settled` makes is a sibling of the settled call, not its
-   child.
-3. A failure of `settled` returns to the caller as the error of `Kernel.call`. It is never dropped.
+Sketch; PR 3 builds it.
 
-A call ends with every outcome the kernel decides while the caller still waits for it: the
-handler's own outcome (`success` or `failed`), `timeout`, and the outcomes decided before any
-handler starts, which are `invalid` (an unknown name, a chain deeper than 16, an input that does
-not decode) and `denied`. `settled` runs for each of them. A call is stopped when its caller is
-interrupted, its parent ends, or the kernel shuts down. Its outcome is then `interrupted`, and
-`settled` does not run, because nobody waits for the result.
+1. A call has exactly one `Outcome`, and the kernel decides it at one point. It is the handler's
+   own outcome (`success` or `failed`), `timeout`, or an outcome decided before any handler starts:
+   `invalid` (an unknown name, a chain deeper than 16, an input that does not decode) or `denied`.
+   A call whose caller is interrupted, whose parent ends, or that shutdown stops ends as
+   `interrupted`.
+2. `Kernel.call` and `Actions.call` can be interrupted only while they wait for the handler. The
+   kernel waits with `Effect.interruptible`, so this holds even when the caller runs the call inside
+   `Effect.uninterruptible`. An interruption there stops the handler. Once the handler's result is
+   in, the kernel concludes without interruption and returns that result. `Kernel.call` returns
+   `interrupted` as an `Outcome` value; the interruption does not reach the caller from inside the
+   call. The typed `Actions.call` turns an `interrupted` outcome into the caller's own interruption
+   once the kernel has concluded. So a caller that must record every outcome calls by name with
+   `Kernel.call`, as the loop does, or reads `Actions.call` with `Effect.exit` inside its
+   uninterruptible region.
+3. Such a caller wraps the call and the record in its own `Effect.uninterruptible`. The record is
+   an ordinary call on the caller's own chain. When an interruption came in meanwhile, the caller
+   ends interrupted after the record finishes.
+4. Shutdown has no step that waits for recording: closing a scope already waits for the
+   uninterruptible regions in it.
 
-`settled` has the type `(outcome: Outcome) => Effect<void, E>`: it needs no service, so it cannot
-use the caller's services through its requirements. A call by name carries
-`Uses<"pico/kernel">`, so a caller that calls by name from `settled` captures its own context
-before the call, with `Effect.context`, and provides it to that call. The capture carries
-`Uses<"pico/kernel">` itself, so it compiles only in a plugin that requires `KernelApi`. Because
-`settled` runs on the caller's chain, that call is a sibling of the settled call
-([accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts),
-`callsByNameFromSettled`). Here a caller hands each whole outcome, with a success's output or a
-failure's code and message, to an action that records it, and logs a warning when recording
-fails; the `acme/call-log` plugin is a sketch and not part of the example. Without the capture,
-the call in `settled` does not compile
-([kernel.type-test.ts](../packages/kernel-api/test/types/kernel.type-test.ts),
-`settledCallsWithoutCapturedContext`):
+A caller that records the outcome of each call it makes by name (`acme/call-log` is a sketch and
+not part of the example):
 
 ```ts
-run: ({ name, input }, call) =>
-  Effect.gen(function* () {
-    const kernel = yield* Kernel;
-    const usesKernel = yield* Effect.context<Uses<typeof KernelApi.name>>();
-    return yield* kernel.call(name, input, {
-      under: call,
-      settled: (outcome) =>
-        kernel.call("acme/call-log/record", { name, outcome }).pipe(
-          Effect.flatMap((recorded) =>
-            recorded._tag === "Failure"
-              ? Effect.logWarning(`acme/call-log/record failed for ${name}: ${recorded.message}`)
-              : Effect.void,
-          ),
-          Effect.provideContext(usesKernel),
-        ),
-    });
-  });
+run: ({ name, input }) =>
+  Effect.uninterruptible(
+    Effect.gen(function* () {
+      const outcome = yield* Kernel.call(name, input);
+      const recorded = yield* Kernel.call("acme/call-log/record", { name, outcome });
+      if (recorded._tag === "Failure") return yield* ActionFailed.failed(recorded.message);
+      return outcome;
+    }),
+  );
 ```
 
 The kernel has no transactions. A plugin that must record an outcome, such as the transcript
-writing an action result, does it in `settled`. Writes that must land together use that plugin's
-own storage transaction.
+writing an action result, does it as points 2 and 3 say. Writes that must land together use that
+plugin's own storage transaction.
 
 ### Irreversible side effects
 
@@ -540,10 +530,10 @@ PR 4 builds this; PR 2 runs `pico/kernel/started` and PR 3 runs `pico/kernel/act
 Sketch; PR 2 and PR 3 build it.
 
 1. Interrupt every call whose handler has not ended. Their outcome is `interrupted`.
-2. Wait for every `settled` that already started, in whatever fiber its call ran.
-3. Close each plugin's scope in reverse setup order, so a plugin closes before the plugins it
-   requires. Work a plugin forked into its scope ends with it.
-4. Wait for setups and scopes that boot gave up on, which still run in fibers of their own.
+2. Close each plugin's scope in reverse setup order, so a plugin closes before the plugins it
+   requires. Work a plugin forked into its scope ends with it. Closing a scope waits for the
+   uninterruptible regions in it, such as a caller recording an outcome, to finish.
+3. Wait for setups and scopes that boot gave up on, which still run in fibers of their own.
 
 ## PR order
 
@@ -553,7 +543,8 @@ Sketch; PR 2 and PR 3 build it.
    name, and running the `pico/kernel/started` hook.
 3. `packages/kernel`, action execution: `Actions.call`, `find` and `subscribe`, `Kernel.call`,
    `subscribe` and `catalog`, the `Frame[]` chain with `under`, timeouts, the
-   `pico/kernel/action-call` hook, and `settled` on the caller's chain.
+   `pico/kernel/action-call` hook, the interruptible wait for the handler, and the uninterruptible
+   conclusion.
 4. `packages/kernel`, plugin-defined hooks: `Hooks.run` and `Hooks.on`, `before`/`after` order,
    handlers that fail are skipped.
 5. New plugins on `kernel-api`: transcript, sessions, loop, and models rewritten. This may take two

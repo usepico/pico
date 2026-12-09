@@ -223,7 +223,9 @@ export const report = Plugin.define(ReportApi, {
             const jobs = Option.isSome(pending) ? (yield* pending.value({})).length : 0;
             // ok: a call by name, with KernelApi required
             const today = yield* Kernel.call("acme/calendar/today", {});
-            const events = today._tag === "Success" ? today.output : [];
+            if (today._tag === "Failure")
+              return yield* Effect.fail(ActionFailed.failed(today.message));
+            const events = today.output;
             // type error: acme/job is not required
             const failed = yield* Actions.call(JobApi.actions.failed, {});
             return { todos: todos.length, jobs, events, failedJobs: failed.length };
@@ -234,10 +236,16 @@ export const report = Plugin.define(ReportApi, {
 ```
 
 - [todo-stats.ts](../packages/kernel-api/example/todo-stats.ts) calls `acme/todo/list` with
-  `requires: [TodoApi]`. The type tests in
-  [requires.type-test.ts](../packages/kernel-api/test/types/requires.type-test.ts) and
-  [kernel.type-test.ts](../packages/kernel-api/test/types/kernel.type-test.ts) pin each rule
-  below.
+  `requires: [TodoApi]`. Type tests pin the compile-time rules below:
+  [requires.type-test.ts](../packages/kernel-api/test/types/requires.type-test.ts) the calls,
+  the setup and the shape of `requires`,
+  [kernel.type-test.ts](../packages/kernel-api/test/types/kernel.type-test.ts) the calls by name,
+  [handlers.type-test.ts](../packages/kernel-api/test/types/handlers.type-test.ts) the services a
+  hook handler may use, and
+  [specs.type-test.ts](../packages/kernel-api/test/types/specs.type-test.ts) the union and
+  open-keyed maps. Three bullets are not compile-time rules and no test pins them: that the kernel
+  removes `Uses`, the cases that escape the check, and the runtime check. The kernel's part of
+  them is a sketch for PR 3.
 - `requires` lets handlers and hook handlers call a plugin; it never lets the setup call one. The
   setup gets no `Actions` service, so an `Actions.call` written directly in a setup, in work it
   forks or in its finalizers fails to compile whether or not its target is in `requires`.

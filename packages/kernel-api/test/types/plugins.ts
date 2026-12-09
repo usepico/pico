@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Action, Hook, Kernel, type Outcome, Plugin } from "@pico/kernel-api";
+import { Action, ActionFailed, Hook, Kernel, type Outcome, Plugin } from "@pico/kernel-api";
 
 const targetParts = {
   actions: {
@@ -16,7 +16,11 @@ const targetParts = {
       input: Schema.Struct({ entry: Schema.Json }),
       output: Schema.Struct({}),
     }),
-    stream: Action.query({ description: "Stream texts.", stream: true, output: Schema.String }),
+    stream: Action.query({
+      description: "Stream a fixed set of texts, then end.",
+      stream: true,
+      output: Schema.String,
+    }),
   },
   hooks: {
     text: Hook.define({
@@ -58,6 +62,17 @@ export const warnOnFailure = (name: string) => (outcome: Outcome) =>
   outcome._tag === "Failure"
     ? Effect.logWarning(`${name} ended ${outcome.code}: ${outcome.message}`)
     : Effect.void;
+
+export const failOnFailure = (name: string) => (outcome: Outcome) =>
+  outcome._tag === "Failure"
+    ? Effect.fail(ActionFailed.failed(`${name} ended ${outcome.code}: ${outcome.message}`))
+    : Effect.void;
+
+export const recordOrFail = (entry: Schema.Json) =>
+  Effect.flatMap(
+    Kernel.call("test/declared/record", { entry }),
+    failOnFailure("test/declared/record"),
+  );
 
 export const recordByName = (entry: Schema.Json) =>
   Effect.flatMap(

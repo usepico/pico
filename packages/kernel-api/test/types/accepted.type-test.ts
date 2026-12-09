@@ -124,7 +124,9 @@ export const callsOwnActions = Plugin.define(Recorder, {
 const callDeclared = Actions.call(Declared.actions.query, { text: "text" });
 const recordDeclared = (entry: string) => Actions.call(Declared.actions.record, { entry });
 
-// A plugin calls and follows the actions of a plugin in its requires, from the same places.
+// A plugin calls the actions of a plugin in its requires from a handler of that plugin's text
+// hook, a pico/kernel/action-call handler, a pico/kernel/started handler and a command handler,
+// and follows its stream from a stream handler.
 export const callsDeclaredActions = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>

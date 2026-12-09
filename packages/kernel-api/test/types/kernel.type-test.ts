@@ -4,13 +4,15 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { Actions, Hooks, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
+import { ActionFailed, Actions, Hooks, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
 import {
   answersText,
   Caller,
   callerHandlers,
   Declared,
+  failOnFailure,
   recordByName,
+  recordOrFail,
   streamsText,
   warnOnFailure,
 } from "./plugins.ts";
@@ -21,7 +23,6 @@ const followTexts = Kernel.subscribe("test/declared/stream", {}).pipe(
   Stream.filter(Schema.is(Schema.String)),
 );
 const recordFollowedTexts = Stream.runForEach(followTexts, recordDeclared);
-const recordFirstFollowedText = Stream.runForEach(Stream.take(followTexts, 1), recordDeclared);
 const recordCatalogSize = Effect.flatMap(Kernel.catalog, (entries) =>
   recordDeclared(`${entries.length} actions`),
 );
@@ -31,9 +32,10 @@ const takeKernel = Effect.asVoid(Effect.service(Kernel));
 const recordThroughServiceOption = (text: string) =>
   Effect.gen(function* () {
     const kernel = yield* Effect.serviceOption(Kernel);
-    if (Option.isNone(kernel)) return yield* Effect.logWarning("no Kernel to record with");
+    if (Option.isNone(kernel))
+      return yield* Effect.fail(ActionFailed.failed("no Kernel to record with"));
     const outcome = yield* kernel.value.call("test/declared/record", { entry: text });
-    yield* warnOnFailure("test/declared/record")(outcome);
+    yield* failOnFailure("test/declared/record")(outcome);
   });
 const followThroughServiceOption = Stream.unwrap(
   Effect.map(Effect.serviceOption(Kernel), (kernel) =>
@@ -51,7 +53,7 @@ export const runCallsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in run: Kernel.call
     Effect.succeed({
-      command: { run: () => Effect.as(recordByName("text"), "recorded") },
+      command: { run: () => Effect.as(recordOrFail("text"), "recorded") },
       stream: streamsText,
     }),
 });
@@ -123,7 +125,7 @@ export const hookHandlerFollowsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a hook handler: Kernel.subscribe
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordFirstFollowedText, text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordFollowedTexts, text)),
       callerHandlers,
     ),
 });
@@ -164,9 +166,7 @@ export const actionCallHandlerFollowsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in an action-call handler: Kernel.subscribe
     Effect.as(
-      Hooks.on(KernelApi.hooks["action-call"], (value) =>
-        Effect.as(recordFirstFollowedText, value),
-      ),
+      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(recordFollowedTexts, value)),
       callerHandlers,
     ),
 });
@@ -200,7 +200,8 @@ export const startedHandlerCallsByName = Plugin.define(Caller, {
       callerHandlers,
     ),
 });
-// Following a stream is long work, so the started handler forks it into the setup's scope.
+// A started handler forks the follow into the setup's scope, as the docs tell authors to do with
+// long work.
 export const startedHandlerFollowsByName = Plugin.define(Caller, {
   requires: [Declared],
   setup: () =>

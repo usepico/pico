@@ -12,6 +12,7 @@ const services = "gets the settings and the data directory the host handed over"
 const callerless = "runs, with its finalizers and started handlers, without the caller's services";
 const failed = "that fails turns its plugin off and closes its scope at once";
 const timedOut = "that runs past 1 minute turns its plugin off and closes its scope";
+const interrupted = "that runs past 1 minute is interrupted";
 const table = "go into the action table under each action's name";
 const mismatch = "turn the plugin off when they do not match its actions";
 const readOnce = "are each read once, with their fields, and the table holds what was read";
@@ -196,6 +197,13 @@ export default [
     find: "const setupTimeout = Duration.minutes(1);",
     replace: "const setupTimeout = Duration.minutes(2);",
     catcher: { test: setupTest, title: timedOut },
+  },
+  {
+    id: "kernel: a setup past its deadline is not interrupted",
+    file: "packages/kernel/src/boot.ts",
+    find: "            Effect.sync(() => fiber.interruptUnsafe()),",
+    replace: "            Effect.void,",
+    catcher: { test: setupTest, title: interrupted },
   },
   {
     id: "kernel: a setup that fails after its deadline is not logged",

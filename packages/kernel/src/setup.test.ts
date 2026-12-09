@@ -191,6 +191,26 @@ describe("a setup", () => {
       }),
   );
 
+  it.effect("that runs past 1 minute is interrupted", () => {
+    const release = Deferred.makeUnsafe<void>();
+    return Effect.gen(function* () {
+      const lines: Lines = [];
+      const waiting = Plugin.define(A, {
+        setup: traced(lines, A.name, {
+          setup: Deferred.await(release).pipe(
+            Effect.onInterrupt(() => Effect.sync(() => lines.push("setup test/a interrupted"))),
+          ),
+        }),
+      });
+      const fiber = yield* Effect.forkChild(statusesOf([entry(waiting)]));
+      yield* settle;
+      yield* TestClock.adjust("1 minute");
+      yield* settle;
+      expect(lines).toStrictEqual(["setup test/a", "setup test/a interrupted", "close test/a"]);
+      expect(fiber.pollUnsafe()?._tag).toBe("Success");
+    }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
+  });
+
   it.effect(
     "that runs past 1 minute turns its plugin off and closes its scope, then boot goes on, and shutdown waits for the setup to end",
     () => {

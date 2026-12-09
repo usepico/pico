@@ -489,13 +489,14 @@ run: ({ name, input }, call) =>
 Open for PR 3 (each needs a user decision):
 
 1. A record call already running when shutdown starts is interrupted by shutdown step 1, so the
-   record is not written (an Effect 4.2 probe left it unwritten).
+   record may not be written: whether it is depends on when the interruption lands (Effect 4.2
+   probes: written when it lands after the write, not written when it lands before).
 2. A caller at depth 16 cannot record by a call: the record call would be at depth 17 and
    conclude `invalid`.
 3. Which scope a handler's fiber runs in, and so whether closing plugin scopes at shutdown waits
    for a caller's uninterruptible region.
-4. `Actions.call` has no `Interrupted` reason on `ActionFailed`, so a caller that must record
-   every outcome has to call by name.
+4. `Actions.call` has no `Interrupted` reason on `ActionFailed`, so a typed call cannot hand its
+   caller an `interrupted` outcome as a value; the recording pattern above calls by name.
 5. No handler option makes the kernel wait for a handler without interruption, so a caller that
    sees `interrupted` cannot tell whether an irreversible effect took place.
 

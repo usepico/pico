@@ -51,8 +51,8 @@ describe("pico/kernel/action-call", () => {
 
   it("takes a plugin name as the caller, not an implementation id", () => {
     const by = "acme/transcript";
-    const continued = { call: { ...call, by }, decision: Decision.block("no") };
-    expect(decode(continued)).toEqual(continued);
+    const blocked = { call: { ...call, by }, decision: Decision.block("no") };
+    expect(decode(blocked)).toEqual(blocked);
     const chained = {
       call: { ...call, chain: [{ id: "r7", action: "pico/repl/run", by }] },
       decision: Decision.block("no"),

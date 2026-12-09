@@ -181,8 +181,8 @@ The host's part is planned for the switch PR ([PR order](#pr-order)) and is not 
 - The host maps only `effect` and `@pico/kernel-api` to the daemon's copies.
 - A bundled `/api` copy is fixed when the plugin is built. When it drifts from the implementation
   that runs in a way the running schema rejects, the call fails to decode and concludes `Invalid`,
-  so a breaking drift shows. A compatible change, such as a new optional input field, still
-  decodes.
+  so a breaking drift shows. A compatible change still decodes, such as a running implementation
+  that added an optional input field, called by a plugin whose bundled copy predates it.
 - Where a directory plugin's bundle entry file lives is host work for the switch PR.
 - Builtins stay builtins: they ship with the daemon and have npm dependencies that pico never
   installs.

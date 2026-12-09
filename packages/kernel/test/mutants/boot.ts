@@ -62,6 +62,13 @@ export default [
     catcher: { test: requiresTest, title: cycleDefect },
   },
   {
+    id: "kernel: a requires cycle includes the plugins that lead into it",
+    file: "packages/kernel/src/topo-sort.ts",
+    find: "  return node === undefined ? path : path.slice(path.indexOf(node));",
+    replace: "  return path;",
+    catcher: { test: requiresTest, title: cycleDefect },
+  },
+  {
     id: "kernel: RequiresCycle names the whole cycle",
     file: "packages/kernel/src/setup-order.ts",
     find: "plugins: [...cycle.slice(at + 1), ...cycle.slice(0, at)]",

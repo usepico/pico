@@ -68,6 +68,13 @@
         "@effect/platform-bun": "catalog:",
       },
     },
+    "packages/kernel": {
+      "name": "@pico/kernel",
+      "dependencies": {
+        "@pico/kernel-api": "workspace:*",
+        "effect": "catalog:",
+      },
+    },
     "packages/kernel-api": {
       "name": "@pico/kernel-api",
       "dependencies": {
@@ -289,6 +296,8 @@
     "@pico/daemon": ["@pico/daemon@workspace:apps/daemon"],
 
     "@pico/host": ["@pico/host@workspace:packages/host"],
+
+    "@pico/kernel": ["@pico/kernel@workspace:packages/kernel"],
 
     "@pico/kernel-api": ["@pico/kernel-api@workspace:packages/kernel-api"],
 

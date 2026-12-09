@@ -1,0 +1,9 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. ActionTable class
+. BootStep type
+. Enabled interface
+. OffReason type
+. PluginStatus type
+. PluginStatuses class
+. layer const
+. offMessage const

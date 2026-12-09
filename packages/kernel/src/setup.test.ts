@@ -1,0 +1,296 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
+import * as Kernel from "@pico/kernel";
+import {
+  Action,
+  Actions,
+  Hooks,
+  Kernel as KernelService,
+  KernelApi,
+  Plugin,
+  PluginData,
+  PluginName,
+} from "@pico/kernel-api";
+import { booted, off, on, settle, statusesIn, statusesOf } from "../test/boot.ts";
+import { entry, type Lines, requiring, traced } from "../test/plugins.ts";
+
+const A = Plugin.api("test/a", {});
+const B = Plugin.api("test/b", {});
+const C = Plugin.api("test/c", {});
+
+const callerServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(
+    Effect.provideService(PluginData, PluginData.of({ dir: "/caller" })),
+    Effect.provideService(
+      Hooks,
+      Hooks.of({ run: () => Effect.die("the caller's Hooks"), on: () => Effect.void }),
+    ),
+    Effect.provideService(
+      Actions,
+      Actions.of({
+        call: () => Effect.die("the caller's Actions"),
+        find: () => Effect.succeedNone,
+        subscribe: () => Effect.die("the caller's Actions") as never,
+      }),
+    ),
+    Effect.provideService(
+      KernelService,
+      KernelService.of({
+        call: () => Effect.die("the caller's Kernel"),
+        subscribe: () => Effect.die("the caller's Kernel") as never,
+        catalog: Effect.succeed([]),
+      }),
+    ),
+  );
+
+const services = Effect.gen(function* () {
+  const has = <I, S>(tag: Context.Key<I, S>) =>
+    Effect.map(Effect.serviceOption(tag), Option.isSome);
+  return {
+    dir: yield* PluginData.dir,
+    hooks: yield* has(Hooks),
+    actions: yield* has(Actions),
+    kernel: yield* has(KernelService),
+  };
+});
+
+const warnings = (logs: Lines) =>
+  Logger.layer([
+    Logger.make<unknown, void>(({ logLevel, message }) => {
+      if (logLevel === "Warn") logs.push(String(Array.isArray(message) ? message[0] : message));
+    }),
+  ]);
+
+describe("a setup", () => {
+  it.effect(
+    "gets the settings and the data directory the host handed over, PluginData and Hooks, and no Kernel or Actions, even when the caller provides them",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<unknown> = [];
+        const Seen = Plugin.api("test/seen", {});
+        const settings = { greeting: "hello", nested: { count: 2 } };
+        const definition = Plugin.define(Seen, {
+          requires: [KernelApi],
+          settings: Schema.Struct({
+            greeting: Schema.String,
+            nested: Schema.Struct({ count: Schema.Finite }),
+          }),
+          setup: (given) =>
+            Effect.gen(function* () {
+              seen.push({ setup: yield* services, settings: given });
+              yield* Hooks.on(KernelApi.hooks.started, () =>
+                Effect.flatMap(services, (started) => Effect.sync(() => seen.push({ started }))),
+              );
+            }),
+        });
+        const statuses = yield* callerServices(
+          statusesOf([entry(definition, { settings, dataDir: "/home/data/@acme/seen" })]),
+        );
+        expect(statuses).toStrictEqual([[Seen.name, on]]);
+        const own = { dir: "/home/data/@acme/seen", hooks: true, actions: false, kernel: false };
+        expect(seen).toStrictEqual([{ setup: own, settings }, { started: own }]);
+        expect((seen[0] as { readonly settings: unknown }).settings).toBe(settings);
+      }),
+  );
+
+  it.effect(
+    "that fails turns its plugin off and closes its scope at once, then the plugins that require it are off and the rest set up",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const failing = Plugin.define(B, {
+          setup: traced(lines, B.name, {
+            setup: Effect.fail("the config server is unreachable"),
+          }),
+        });
+        const statuses = yield* statusesOf([
+          entry(Plugin.define(A, { setup: traced(lines, A.name) })),
+          entry(failing),
+          entry(requiring(Plugin.define(C, { setup: traced(lines, C.name) }), failing)),
+        ]);
+        expect(statuses).toStrictEqual([
+          [A.name, on],
+          [B.name, off({ _tag: "SetupFailed", message: "the config server is unreachable" })],
+          [C.name, off({ _tag: "Requires", plugins: [PluginName.make("test/b")] })],
+        ]);
+        expect(lines).toStrictEqual([
+          "setup test/a",
+          "setup test/b",
+          "close test/b",
+          "close test/a",
+        ]);
+      }),
+  );
+
+  it.effect(
+    "that runs past 1 minute turns its plugin off and closes its scope, then boot goes on, and shutdown waits for the setup to end",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const logs: Lines = [];
+        const statuses: Array<ReturnType<typeof statusesIn>> = [];
+        const reached = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const done = yield* Deferred.make<void>();
+        const stuck = Plugin.define(A, {
+          setup: traced(lines, A.name, {
+            setup: Effect.uninterruptible(
+              Deferred.succeed(reached, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.andThen(Effect.sync(() => lines.push("setup test/a returned"))),
+                Effect.andThen(Effect.fail("too late")),
+              ),
+            ),
+          }),
+        });
+        const fiber = yield* Effect.forkChild(
+          Effect.scoped(
+            Effect.flatMap(
+              booted([
+                entry(stuck),
+                entry(requiring(Plugin.define(B, { setup: traced(lines, B.name) }), stuck)),
+                entry(Plugin.define(C, { setup: traced(lines, C.name) })),
+              ]),
+              (context) =>
+                Effect.andThen(
+                  Effect.sync(() => {
+                    statuses.push(statusesIn(context));
+                    lines.push("booted");
+                  }),
+                  Deferred.succeed(done, undefined),
+                ),
+            ),
+          ).pipe(
+            Effect.andThen(Effect.sync(() => lines.push("shut down"))),
+            Effect.provide(warnings(logs)),
+          ),
+        );
+        yield* Deferred.await(reached);
+        yield* TestClock.adjust("59 seconds");
+        expect(lines).toStrictEqual(["setup test/a"]);
+        yield* TestClock.adjust("1 second");
+        yield* Deferred.await(done);
+        yield* settle;
+        expect(lines).toStrictEqual([
+          "setup test/a",
+          "close test/a",
+          "setup test/c",
+          "booted",
+          "close test/c",
+        ]);
+        expect(statuses).toStrictEqual([
+          [
+            [A.name, off({ _tag: "SetupTimedOut", after: Duration.minutes(1) })],
+            [B.name, off({ _tag: "Requires", plugins: [A.name] })],
+            [C.name, on],
+          ],
+        ]);
+        yield* Deferred.succeed(release, undefined);
+        yield* Fiber.join(fiber);
+        expect(lines.slice(-2)).toStrictEqual(["setup test/a returned", "shut down"]);
+        expect(logs).toStrictEqual([
+          "test/a is off: its setup ran longer than 1m",
+          "test/b is off: it requires test/a, which is not on",
+          "the setup of test/a failed after its deadline",
+        ]);
+      }),
+  );
+});
+
+describe("the handlers a setup returns", () => {
+  const Todo = Plugin.api("test/todo", {
+    actions: {
+      add: Action.command({
+        description: "Add a todo.",
+        input: Schema.Struct({ text: Schema.String }),
+        output: Schema.Struct({}),
+      }),
+      list: Action.query({ description: "List the todos.", output: Schema.Array(Schema.String) }),
+    },
+  });
+  const add = { run: () => Effect.succeed({}) };
+  const list = { run: () => Effect.succeed([]), timeout: () => Duration.seconds(1) };
+
+  it.effect("go into the action table under each action's name", () =>
+    Effect.gen(function* () {
+      const table = yield* Effect.scoped(
+        Effect.map(
+          booted([entry(Plugin.define(Todo, { setup: () => Effect.succeed({ add, list }) }))]),
+          (context) => Context.get(context, Kernel.ActionTable),
+        ),
+      );
+      expect([...table.keys()]).toStrictEqual(["test/todo/add", "test/todo/list"]);
+      expect(table.get(Todo.actions.add.name)?.action).toBe(Todo.actions.add);
+      expect(table.get(Todo.actions.add.name)?.handler.run).toBe(add.run);
+      expect(table.get(Todo.actions.list.name)?.handler.timeout).toBe(list.timeout);
+    }),
+  );
+
+  it.effect(
+    "turn the plugin off when they do not match its actions, such as a field other than run and timeout hidden behind a declared type",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const withRender = { run: () => Effect.succeed({}), render: () => "added" };
+        const hidden: { readonly run: () => Effect.Effect<{}> } = withRender;
+        const returning = (handlers: unknown) =>
+          Plugin.define(Todo, {
+            setup: () =>
+              Effect.andThen(traced(lines, Todo.name)(), Effect.succeed(handlers as never)),
+          });
+        const reasons = yield* Effect.forEach(
+          [
+            { add: hidden, list },
+            { add, list: { run: "list" } },
+            { add, list: { ...list, timeout: 5 } },
+            { add },
+            { add, list, remove: add },
+            "add and list",
+          ],
+          (handlers) =>
+            Effect.scoped(
+              Effect.map(booted([entry(returning(handlers))]), (context) => ({
+                statuses: statusesIn(context),
+                actions: [...Context.get(context, Kernel.ActionTable).keys()],
+              })),
+            ),
+        );
+        const failed = (message: string) => ({
+          statuses: [
+            [
+              Todo.name,
+              off({
+                _tag: "SetupFailed",
+                message: `the handlers it returned do not match its actions: ${message}`,
+              }),
+            ],
+          ],
+          actions: [],
+        });
+        expect(reasons).toStrictEqual([
+          failed('Expected no excess property\n  at ["add"]["render"]'),
+          failed('Expected a function\n  at ["list"]["run"]'),
+          failed('Expected a function\n  at ["list"]["timeout"]'),
+          failed('Missing key\n  at ["list"]'),
+          failed('Expected no excess property\n  at ["remove"]'),
+          failed("Expected object"),
+        ]);
+        expect(lines.filter((line) => line === "close test/todo")).toHaveLength(6);
+        expect(
+          yield* statusesOf([
+            entry(
+              Plugin.define(A, { setup: () => Effect.succeed({ add: "not an action" } as never) }),
+            ),
+          ]),
+        ).toStrictEqual([[A.name, on]]);
+      }),
+  );
+});

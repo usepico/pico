@@ -27,8 +27,9 @@ Otherwise, propose the wording in your reply.
 
 - **Plugin first.** Build a feature as a plugin on `@pico/plugin-api`. It reaches other plugins
   through their actions.
-- **Small core.** The core runs the loop, actions, hooks, and the transcript, and nothing else.
-  Change it only when no action or hook can do the job, and ask the user first.
+- **Small kernel.** The kernel runs plugins, actions, the call chain, and hooks, and nothing
+  else. The loop, the transcript, and sessions are plugins. Change the kernel only when no
+  action or hook can do the job, and ask the user first.
 - **One owner.** Every table, entry kind, setting, and term belongs to one package. Others reach it
   through the owner's actions.
 - **Deletion test.** A layer stays only when deleting it would push complexity onto its callers.
@@ -40,11 +41,16 @@ Otherwise, propose the wording in your reply.
 
 ## Boundaries
 
+- `packages/kernel-api`: the contract between the kernel and plugins. Each export is a promise to
+  plugin authors. It imports no other pico package.
+- `packages/kernel`: the kernel runtime. Imports `kernel-api`. It lands in a later PR; see
+  `docs/kernel.md` for the PR order.
 - `packages/plugin-api`: the contract between the core and plugins. Each export is a promise to
   plugin authors. It imports no other pico package and holds only what touches the core: sessions,
   Context, actions, hooks, and helpers over them. Storage and migrations stay
-  out of it.
+  out of it. `kernel-api` replaces it, and the switch PR deletes it (`docs/kernel.md`).
 - `packages/core`: the loop, actions, hooks, and the transcript in `pico.db`. Imports `plugin-api`.
+  `kernel` replaces it, and the switch PR deletes it (`docs/kernel.md`).
 - `packages/host`: assembles plugins, config, and models. No feature logic.
 - `packages/protocol`: the wire between the daemon and the apps.
 - `packages/sqlite`: an optional helper for plugins that keep their data in SQLite. Imports
@@ -122,7 +128,9 @@ profile live in each plugin's `AGENTS.md`.
   and plugins build it from the entries, one at a time.
 - **CachedSession**: a session the core caches in memory with its Context. It loads on use and is
   evicted after 5 idle minutes. Eviction never interrupts a run and loses no data.
-- **Core**: the loop, actions, hooks, and the transcript.
+- **Core**: the loop, actions, hooks, and the transcript. The kernel replaces it.
+- **Kernel**: runs plugins, actions, the call chain, and hooks. It knows no session, model, or
+  transcript.
 - **Host**: assembles plugins, config, and models into a running pico.
 - **Plugin**: a package of actions, hook handlers, settings, and UI.
 

@@ -1,0 +1,79 @@
+import * as EffectContext from "effect/Context";
+import type * as Duration from "effect/Duration";
+import type * as Effect from "effect/Effect";
+import type * as JsonSchema from "effect/JsonSchema";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import type { ActionKind } from "./action.ts";
+import { ActionCall } from "./action-call.ts";
+import type { ActionFailed, Call, CallId, Outcome } from "./call.ts";
+import { Hook } from "./hooks.ts";
+import { type ActionName, kernelName, type PluginName } from "./names.ts";
+import { Plugin } from "./plugin.ts";
+import type { Uses } from "./uses.ts";
+
+export const KernelApi = Plugin.api(kernelName, {
+  hooks: {
+    "action-call": Hook.define({
+      description:
+        "Runs before each action call, before the kernel decodes its input. The value is the call and a decision, which starts as Continue with the call's input. A handler returns Continue, with the same or a changed input, or Block with a message, which ends the call as denied. Once a handler returns Block, no later handler runs. Changes a handler makes to the call are ignored. A handler that fails or times out is skipped, and the call goes on. The handlers of the plugin that makes the call do not run for it.",
+      value: ActionCall,
+    }),
+    started: Hook.define({
+      description:
+        "Runs once, after every plugin's setup has returned. The value is nothing. A handler has the usual hook timeout of 10 seconds, so fork long work into the setup's scope instead of running it in the handler.",
+      value: Schema.Void,
+    }),
+  },
+});
+
+export interface CatalogEntry {
+  readonly name: ActionName;
+  readonly plugin: PluginName;
+  readonly kind: ActionKind;
+  readonly description: string;
+  readonly input: JsonSchema.JsonSchema;
+  readonly stream: boolean;
+}
+
+interface CallByNameOptions {
+  readonly id?: CallId;
+  readonly under?: Call;
+  readonly timeout?: Duration.Duration;
+}
+
+interface SubscribeByNameOptions {
+  readonly under?: Call;
+}
+
+interface KernelShape {
+  readonly call: (
+    name: string,
+    input: Schema.Json,
+    options?: CallByNameOptions,
+  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;
+  readonly subscribe: (
+    name: string,
+    input: Schema.Json,
+    options?: SubscribeByNameOptions,
+  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelName & PluginName>>;
+  readonly catalog: Effect.Effect<
+    ReadonlyArray<CatalogEntry>,
+    never,
+    Uses<typeof kernelName & PluginName>
+  >;
+}
+
+// @effect-diagnostics-next-line leakingRequirements:off
+export class Kernel extends EffectContext.Service<Kernel, KernelShape>()(
+  "@pico/kernel-api/Kernel",
+) {
+  static override readonly call = (name: string, input: Schema.Json, options?: CallByNameOptions) =>
+    Kernel.use((kernel) => kernel.call(name, input, options));
+  static readonly subscribe = (
+    name: string,
+    input: Schema.Json,
+    options?: SubscribeByNameOptions,
+  ) => Stream.unwrap(Kernel.useSync((kernel) => kernel.subscribe(name, input, options)));
+  static readonly catalog = Kernel.use((kernel) => kernel.catalog);
+}

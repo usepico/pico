@@ -1,5 +1,16 @@
 export default [
   {
+    id: "layer table: kernel-api imports plugin-api",
+    file: "scripts/check-deps.ts",
+    find: '"kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: [] }',
+    replace:
+      '"kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: ["plugin-api"] }',
+    catcher: {
+      test: "scripts/check-deps.test.ts",
+      title: "fails kernel-api importing any other pico package",
+    },
+  },
+  {
     id: "layer table",
     file: "scripts/check-deps.ts",
     find: '"plugin-api": { dir: "packages/plugin-api", name: "@pico/plugin-api", imports: [] }',

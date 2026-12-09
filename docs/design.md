@@ -24,6 +24,8 @@ pico 是一个跑在你自己机器上的、可扩展的 agent harness。pico �
 
 ## 3. 分层
 
+> pico 正在迁移到微内核：新的 `packages/kernel-api` 和 `packages/kernel` 建在旧代码旁边，切换的 PR 再删掉 `core`、`plugin-api` 和 `plugins/models`。kernel 的目标设计见 [kernel.md](kernel.md)，这份文档里讲 core 的部分在切换前仍然描述正在运行的代码。
+
 ```tree
 - packages
   - plugin-api: plugin 和 core 之间的契约

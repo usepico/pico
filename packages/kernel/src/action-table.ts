@@ -3,6 +3,7 @@ import type * as Duration from "effect/Duration";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { ActionName, AnyAction, Call, Hooks, PluginData } from "@pico/kernel-api";
+import { describe } from "./printable.ts";
 
 export interface Handler {
   readonly run: (input: unknown, call: Call) => unknown;
@@ -74,16 +75,6 @@ const snapshot = (keys: ReadonlyArray<string>, result: unknown): Result.Result<u
       ]),
     ),
   );
-};
-
-const unprintable = "<unprintable value>";
-
-const describe = (thrown: unknown): string => {
-  try {
-    return String(thrown instanceof Error ? thrown.message : thrown);
-  } catch {
-    return unprintable;
-  }
 };
 
 const unreadable = (thrown: unknown) =>

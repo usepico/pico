@@ -8,11 +8,12 @@ import * as Option from "effect/Option";
 import type { Registration } from "./hook-registry.ts";
 import { hookTimeout } from "./hook-timeout.ts";
 import { withOwnServices } from "./own-services.ts";
+import { printable } from "./printable.ts";
 
 const skipped = (registration: Registration, cause: Cause.Cause<unknown>) =>
   Effect.logWarning(
     `the ${registration.hook} handler of ${registration.owner} failed; the hook goes on without it`,
-    cause,
+    printable(cause),
   ).pipe(Effect.annotateLogs({ plugin: registration.owner }));
 
 const runHandler = (

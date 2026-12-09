@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -260,6 +261,73 @@ describe("a setup", () => {
         ]);
       }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
     },
+  );
+
+  it.effect(
+    "that fails, or whose started handler or finalizer fails, with an error that cannot be printed is handled like any other failure",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const logs: Lines = [];
+        const unprintable = () =>
+          Object.defineProperty(new Error(), "message", {
+            get: () => {
+              throw new Error("no message");
+            },
+          });
+        const formatting = Logger.layer([
+          Logger.make<unknown, void>(({ logLevel, message, cause }) => {
+            if (logLevel !== "Warn") return;
+            const errors = Cause.prettyErrors(cause).map((error) => error.message);
+            logs.push(
+              [String(Array.isArray(message) ? message[0] : message), ...errors].join(": "),
+            );
+          }),
+        ]);
+        const statuses = yield* Effect.scoped(
+          Effect.map(
+            booted([
+              entry(Plugin.define(A, { setup: () => Effect.die(unprintable()) })),
+              entry(
+                Plugin.define(B, {
+                  setup: () =>
+                    Effect.andThen(
+                      traced(lines, B.name)(),
+                      Hooks.on(KernelApi.hooks.started, () => Effect.die(unprintable())),
+                    ),
+                }),
+              ),
+              entry(
+                Plugin.define(C, {
+                  setup: () =>
+                    Effect.andThen(
+                      traced(lines, C.name, { started: {} })(),
+                      Effect.addFinalizer(() => Effect.die(unprintable())),
+                    ),
+                }),
+              ),
+            ]),
+            statusesIn,
+          ),
+        ).pipe(Effect.provide(formatting));
+        expect(statuses).toStrictEqual([
+          [A.name, off({ _tag: "SetupFailed", message: "<unprintable value>" })],
+          [B.name, on],
+          [C.name, on],
+        ]);
+        expect(lines).toStrictEqual([
+          "setup test/b",
+          "setup test/c",
+          "started test/c",
+          "close test/c",
+          "close test/b",
+        ]);
+        expect(logs).toStrictEqual([
+          "test/a is off: its setup failed: <unprintable value>",
+          "the pico/kernel/started handler of test/b failed; the hook goes on without it: <unprintable value>",
+          "the cleanup of test/c failed: <unprintable value>",
+        ]);
+      }),
   );
 });
 

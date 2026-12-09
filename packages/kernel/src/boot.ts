@@ -24,16 +24,17 @@ import { withOwnServices } from "./own-services.ts";
 import { pluginData } from "./plugin-data.ts";
 import { type Enabled, enter, type Plugin } from "./plugin.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
+import { printable } from "./printable.ts";
 import { runHook } from "./run-hook.ts";
 import { setupOrder } from "./setup-order.ts";
 
 const setupTimeout = Duration.minutes(1);
 
 const warn = (plugin: PluginName, message: string, cause: Cause.Cause<unknown>) =>
-  Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));
+  Effect.logWarning(message, printable(cause)).pipe(Effect.annotateLogs({ plugin }));
 
 const messageOf = (cause: Cause.Cause<unknown>) =>
-  Cause.prettyErrors(cause)
+  Cause.prettyErrors(printable(cause))
     .map((error) => error.message)
     .join("; ");
 

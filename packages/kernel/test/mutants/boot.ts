@@ -18,6 +18,7 @@ const readOnce = "are each read once, with their fields, and the table holds wha
 const stopped = "turns off after every setup the plugins that yield in a conflict on any hook";
 const slowStop =
   "gives a plugin it stops 1 minute to close, then goes on, and shutdown waits for it";
+const unprintableFailure = "with an error that cannot be printed is handled like any other failure";
 const messages = "says why a plugin is off, naming the plugins and the hook involved";
 
 export default [
@@ -240,10 +241,45 @@ export default [
   },
   {
     id: "kernel: a thrown value that cannot be printed fails the boot",
-    file: "packages/kernel/src/action-table.ts",
+    file: "packages/kernel/src/printable.ts",
     find: "  try {\n    return String(thrown instanceof Error ? thrown.message : thrown);\n  } catch {\n    return unprintable;\n  }\n",
     replace: "  return String(thrown instanceof Error ? thrown.message : thrown);\n",
     catcher: { test: setupTest, title: mismatch },
+  },
+  {
+    id: "kernel: a failure that cannot be printed is formatted as it is",
+    file: "packages/kernel/src/printable.ts",
+    find: "  Cause.fromReasons(cause.reasons.map(printableReason));",
+    replace: "  cause;",
+    catcher: { test: setupTest, title: unprintableFailure },
+  },
+  {
+    id: "kernel: a setup failure that cannot be printed fails the boot",
+    file: "packages/kernel/src/boot.ts",
+    find: "  Cause.prettyErrors(printable(cause))",
+    replace: "  Cause.prettyErrors(cause)",
+    catcher: { test: setupTest, title: unprintableFailure },
+  },
+  {
+    id: "kernel: a cleanup failure that cannot be printed stops the shutdown",
+    file: "packages/kernel/src/boot.ts",
+    find: "  Effect.logWarning(message, printable(cause))",
+    replace: "  Effect.logWarning(message, cause)",
+    catcher: { test: setupTest, title: unprintableFailure },
+  },
+  {
+    id: "kernel: a started handler failure that cannot be printed fails the boot",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "    printable(cause),",
+    replace: "    cause,",
+    catcher: { test: setupTest, title: unprintableFailure },
+  },
+  {
+    id: "kernel: a printable failure is replaced",
+    file: "packages/kernel/src/printable.ts",
+    find: "    Cause.pretty(Cause.fromReasons([reason]));\n    return reason;",
+    replace: "    return Cause.makeDieReason(unprintable);",
+    catcher: { test: setupTest, title: failed },
   },
   {
     id: "kernel: the table holds a handler read a second time",

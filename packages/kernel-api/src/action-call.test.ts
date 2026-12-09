@@ -49,6 +49,27 @@ describe("pico/kernel/action-call", () => {
     }
   });
 
+  it("takes a plugin name as the caller, not an implementation id", () => {
+    const by = "acme/transcript";
+    const continued = { call: { ...call, by }, decision: Decision.block("no") };
+    expect(decode(continued)).toEqual(continued);
+    const chained = {
+      call: { ...call, chain: [{ id: "r7", action: "pico/repl/run", by }] },
+      decision: Decision.block("no"),
+    };
+    expect(decode(chained)).toEqual(chained);
+    const id = "@acme/transcript-pg";
+    expect(() => decode({ call: { ...call, by: id }, decision: Decision.block("no") })).toThrow(
+      /a plugin name, <scope>\/<name> in lowercase kebab/,
+    );
+    expect(() =>
+      decode({
+        call: { ...call, chain: [{ id: "r7", action: "pico/repl/run", by: id }] },
+        decision: Decision.block("no"),
+      }),
+    ).toThrow(/a plugin name, <scope>\/<name> in lowercase kebab/);
+  });
+
   it("rejects a decision that neither continues nor blocks, and a call with no chain", () => {
     expect(() => decode({ call, decision: { _tag: "Allow" } })).toThrow();
     expect(() =>

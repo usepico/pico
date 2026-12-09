@@ -159,6 +159,14 @@ export default [
     catcher: { test: actionCallTest, title: "carries the call and a decision" },
   },
   {
+    id: "kernel-api: (action-call) a frame's caller may be any string",
+    file: "packages/kernel-api/src/call.ts",
+    find: "const FrameSchema = Schema.Struct({ id: CallId, action: ActionName, by: PluginName });",
+    replace:
+      'const FrameSchema = Schema.Struct({ id: CallId, action: ActionName, by: Schema.String.pipe(Schema.brand("PluginName")) });',
+    catcher: { test: actionCallTest, title: "takes a plugin name as the caller" },
+  },
+  {
     id: "kernel-api: (action-call) a call may come without its chain",
     file: "packages/kernel-api/src/call.ts",
     find: "  chain: Schema.Array(FrameSchema),",

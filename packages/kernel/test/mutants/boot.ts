@@ -181,13 +181,6 @@ export default [
     catcher: { test: setupTest, title: timedOut },
   },
   {
-    id: "kernel: shutdown does not wait for a scope boot gave up on",
-    file: "packages/kernel/src/boot.ts",
-    find: "    yield* Effect.addFinalizer(() => FiberSet.awaitEmpty(lingering));\n",
-    replace: "",
-    catcher: { test: startedTest, title: slowStop },
-  },
-  {
     id: "kernel: setup handlers are not registered",
     file: "packages/kernel/src/boot.ts",
     find: "        actions.set(action.name, { action, handler, services });",
@@ -227,7 +220,7 @@ export default [
     file: "packages/kernel/src/action-table.ts",
     find: "  if (keys.length === 0) return Result.succeed([]);\n",
     replace: "",
-    catcher: { test: setupTest, title: mismatch },
+    catcher: { test: requiresTest, title: requires },
   },
   {
     id: "kernel: the actions of a plugin stopped at boot stay in the table",

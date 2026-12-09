@@ -26,6 +26,7 @@ import { entry, type Lines, requiring, traced } from "../test/plugins.ts";
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
 const C = Plugin.api("test/c", {});
+const D = Plugin.api("test/d", {});
 
 const callerServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
@@ -121,16 +122,20 @@ describe("a setup", () => {
           entry(Plugin.define(A, { setup: traced(lines, A.name) })),
           entry(failing),
           entry(requiring(Plugin.define(C, { setup: traced(lines, C.name) }), failing)),
+          entry(Plugin.define(D, { setup: traced(lines, D.name) })),
         ]);
         expect(statuses).toStrictEqual([
           [A.name, on],
           [B.name, off({ _tag: "SetupFailed", message: "the config server is unreachable" })],
           [C.name, off({ _tag: "Requires", plugins: [PluginName.make("test/b")] })],
+          [D.name, on],
         ]);
         expect(lines).toStrictEqual([
           "setup test/a",
           "setup test/b",
           "close test/b",
+          "setup test/d",
+          "close test/d",
           "close test/a",
         ]);
       }),

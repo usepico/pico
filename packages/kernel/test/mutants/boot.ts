@@ -18,7 +18,7 @@ const interrupted = "that runs past 1 minute is interrupted";
 const table = "go into the action table under each action's name";
 const stopped =
   "turns off after every setup every plugin whose handlers order each other in a cycle on any hook";
-const wildcard = "turns off every plugin in an order that before";
+const wildcard = "turns off the plugins whose own constraint before";
 const slowStop =
   "gives a plugin it stops 1 minute to close, then goes on, and shutdown waits for it";
 const messages = "says why a plugin is off, naming the plugins and the hook involved";

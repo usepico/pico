@@ -123,10 +123,68 @@ describe("hook order", () => {
   );
 
   it.effect(
-    'turns off every plugin in an order that before: "*" or after: "*" contradicts, and the plugins that require them, keeping for each plugin the first conflict it is in',
+    "turns off only the plugins whose own constraints form a cycle, so a plugin only named in it stays on and its handlers run",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
+        const X = Plugin.api("test/x", {});
+        const Y = Plugin.api("test/y", {});
+        const y = Plugin.define(Y, {
+          setup: () =>
+            Effect.andThen(
+              started(lines, Y)(),
+              Hooks.on(KernelApi.hooks.started, () =>
+                Effect.sync(() => lines.push("started test/y again")),
+              ),
+            ),
+        });
+        const statuses = yield* statusesOf(
+          [
+            entry(
+              Plugin.define(X, {
+                setup: started(lines, X, { before: [Y.name], after: [Y.name] }),
+              }),
+            ),
+            entry(y),
+          ],
+          lines,
+        );
+        expect(statuses).toStrictEqual([
+          [
+            X.name,
+            off({
+              _tag: "HookOrder",
+              hook: "pico/kernel/started",
+              conflict: "cycle",
+              plugins: at("test/y"),
+            }),
+          ],
+          [Y.name, on],
+        ]);
+        expect(lines.filter((line) => !line.startsWith("setup"))).toStrictEqual([
+          "step SetUp test/x",
+          "step SetUp test/y",
+          "step Stop test/x",
+          "close test/x",
+          "step Started",
+          "started test/y",
+          "started test/y again",
+          "close test/y",
+        ]);
+      }),
+  );
+
+  it.effect(
+    'turns off the plugins whose own constraint before: "*" or after: "*" contradicts, and the plugins that require them, keeping for each plugin the first conflict it is in, while a plugin only named stays on',
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const G = Plugin.api("test/g", {});
+        const H = Plugin.api("test/h", {});
+        const J = Plugin.api("test/j", {});
+        const L = Plugin.api("test/l", {});
+        const M = Plugin.api("test/m", {});
+        const N = Plugin.api("test/n", {});
         const P = Plugin.api("test/p", {});
         const Q = Plugin.api("test/q", {});
         const R = Plugin.api("test/r", {});
@@ -134,46 +192,98 @@ describe("hook order", () => {
         const T = Plugin.api("test/t", {});
         const U = Plugin.api("test/u", {});
         const V = Plugin.api("test/v", {});
+        const W = Plugin.api("test/w", {});
         const t = Plugin.define(T, {
           setup: () =>
             Effect.andThen(
               started(lines, T, { before: "*", after: "*" })(),
-              Hooks.on(KernelApi.hooks.started, Effect.succeed, { before: at("test/u") }),
+              Hooks.on(KernelApi.hooks.started, Effect.succeed, {
+                before: at("test/u"),
+              }),
             ),
         });
         const statuses = yield* statusesOf(
           [
             entry(
+              Plugin.define(G, {
+                setup: started(lines, G, { after: "*", before: [H.name] }),
+              }),
+            ),
+            entry(
+              Plugin.define(H, {
+                setup: started(lines, H, { after: [G.name] }),
+              }),
+            ),
+            entry(Plugin.define(J, { setup: started(lines, J, { after: "*" }) })),
+            entry(Plugin.define(L, { setup: started(lines, L, { after: [J.name] }) })),
+            entry(
+              Plugin.define(M, { setup: started(lines, M, { after: [J.name], before: [N.name] }) }),
+            ),
+            entry(Plugin.define(N, { setup: started(lines, N, { before: [M.name] }) })),
+            entry(
               Plugin.define(P, {
-                setup: started(lines, P, { after: "*", before: [Q.name, S.name] }),
+                setup: started(lines, P, {
+                  after: "*",
+                  before: [Q.name, S.name],
+                }),
               }),
             ),
             entry(Plugin.define(Q, { setup: started(lines, Q) })),
-            entry(requiring(Plugin.define(R, { setup: started(lines, R) }), Q)),
+            entry(requiring(Plugin.define(R, { setup: started(lines, R) }), P)),
             entry(Plugin.define(S, { setup: started(lines, S) })),
             entry(t),
-            entry(Plugin.define(U, { setup: started(lines, U, { before: at("test/t") }) })),
+            entry(
+              Plugin.define(U, {
+                setup: started(lines, U, { before: at("test/t") }),
+              }),
+            ),
             entry(Plugin.define(V, { setup: started(lines, V) })),
+            entry(
+              Plugin.define(W, {
+                setup: started(lines, W, { before: "*", after: [V.name] }),
+              }),
+            ),
           ],
           lines,
         );
-        const conflict = (kind: "cycle" | "wildcard", ...plugins: ReadonlyArray<string>) =>
+        const wildcard = (...plugins: ReadonlyArray<string>) =>
           off({
             _tag: "HookOrder",
             hook: "pico/kernel/started",
-            conflict: kind,
+            conflict: "wildcard",
             plugins: plugins.map((plugin) => PluginName.make(plugin)),
           });
         expect(statuses).toStrictEqual([
-          [P.name, conflict("wildcard", "test/q")],
-          [Q.name, conflict("wildcard", "test/p")],
-          [R.name, off({ _tag: "Requires", plugins: at("test/q") })],
-          [S.name, conflict("wildcard", "test/p")],
-          [T.name, conflict("wildcard")],
-          [U.name, conflict("wildcard", "test/t")],
+          [G.name, wildcard("test/h")],
+          [H.name, wildcard("test/g")],
+          [J.name, on],
+          [L.name, wildcard("test/j")],
+          [M.name, wildcard("test/j")],
+          [
+            N.name,
+            off({
+              _tag: "HookOrder",
+              hook: "pico/kernel/started",
+              conflict: "cycle",
+              plugins: at("test/m"),
+            }),
+          ],
+          [P.name, wildcard("test/q")],
+          [Q.name, on],
+          [R.name, off({ _tag: "Requires", plugins: at("test/p") })],
+          [S.name, on],
+          [T.name, wildcard()],
+          [U.name, wildcard("test/t")],
           [V.name, on],
+          [W.name, wildcard("test/v")],
         ]);
         expect(lines.filter((line) => !line.startsWith("setup"))).toStrictEqual([
+          "step SetUp test/g",
+          "step SetUp test/h",
+          "step SetUp test/j",
+          "step SetUp test/l",
+          "step SetUp test/m",
+          "step SetUp test/n",
           "step SetUp test/p",
           "step SetUp test/q",
           "step SetUp test/r",
@@ -181,21 +291,36 @@ describe("hook order", () => {
           "step SetUp test/t",
           "step SetUp test/u",
           "step SetUp test/v",
+          "step SetUp test/w",
+          "step Stop test/w",
+          "close test/w",
           "step Stop test/u",
           "close test/u",
           "step Stop test/t",
           "close test/t",
-          "step Stop test/s",
-          "close test/s",
           "step Stop test/r",
           "close test/r",
-          "step Stop test/q",
-          "close test/q",
           "step Stop test/p",
           "close test/p",
+          "step Stop test/n",
+          "close test/n",
+          "step Stop test/m",
+          "close test/m",
+          "step Stop test/l",
+          "close test/l",
+          "step Stop test/h",
+          "close test/h",
+          "step Stop test/g",
+          "close test/g",
           "step Started",
+          "started test/q",
+          "started test/s",
           "started test/v",
+          "started test/j",
           "close test/v",
+          "close test/s",
+          "close test/q",
+          "close test/j",
         ]);
       }),
   );

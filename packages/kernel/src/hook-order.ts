@@ -45,14 +45,22 @@ export const hookOrder = <H extends Placed>(
             : 1
           : a.index - b.index,
     );
-  const named = (first: Node<H>, then: Node<H>): boolean =>
-    first !== then &&
-    (listed(first.handler.options.before, then.owner) ||
-      listed(then.handler.options.after, first.owner));
+  const declarers = (first: Node<H>, then: Node<H>): ReadonlyArray<PluginName> =>
+    first === then
+      ? []
+      : [
+          ...(listed(first.handler.options.before, then.owner) ? [first.owner] : []),
+          ...(listed(then.handler.options.after, first.owner) ? [then.owner] : []),
+        ];
+  const named = (first: Node<H>, then: Node<H>): boolean => declarers(first, then).length > 0;
   const conflicts: Array<readonly [PluginName, HookOrder]> = [];
-  const conflict = (kind: HookOrder["conflict"], owners: ReadonlyArray<PluginName>) => {
+  const conflict = (
+    kind: HookOrder["conflict"],
+    owners: ReadonlyArray<PluginName>,
+    against: ReadonlyArray<PluginName>,
+  ) => {
     const plugins = [...new Set(owners)];
-    for (const plugin of plugins)
+    for (const plugin of new Set(against))
       conflicts.push([
         plugin,
         {
@@ -65,10 +73,10 @@ export const hookOrder = <H extends Placed>(
   };
   for (const node of nodes) {
     if (node.handler.options.before === "*" && node.handler.options.after === "*")
-      conflict("wildcard", [node.owner]);
+      conflict("wildcard", [node.owner], [node.owner]);
     for (const then of nodes)
       if (named(node, then) && node.group > then.group)
-        conflict("wildcard", [node.owner, then.owner]);
+        conflict("wildcard", [node.owner, then.owner], declarers(node, then));
   }
   const prerequisites = new Map(
     nodes.map((then) => [
@@ -85,6 +93,7 @@ export const hookOrder = <H extends Placed>(
     conflict(
       "cycle",
       cycle.map((node) => node.owner),
+      cycle.flatMap((first) => cycle.flatMap((then) => declarers(first, then))),
     );
   return conflicts.length === 0
     ? Result.succeed(order.map((node) => node.handler))

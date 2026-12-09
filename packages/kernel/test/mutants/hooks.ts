@@ -6,7 +6,8 @@ const order = "runs once after every setup returned, its handlers by plugin name
 const skipped = "skips a handler that fails, throws, or runs past its timeout";
 const stopped =
   "turns off after every setup every plugin whose handlers order each other in a cycle on any hook";
-const wildcard = "turns off every plugin in an order that before";
+const wildcard = "turns off the plugins whose own constraint before";
+const named = "turns off only the plugins whose own constraints form a cycle";
 const misuse = "is a defect when a plugin registers a handler outside its setup";
 const services = "gets the settings and the data directory the host handed over";
 const failed = "that fails turns its plugin off and closes its scope at once";
@@ -46,15 +47,15 @@ export default [
   {
     id: "kernel: a handler's before is ignored",
     file: "packages/kernel/src/hook-order.ts",
-    find: "    (listed(first.handler.options.before, then.owner) ||\n",
-    replace: "    (false ||\n",
+    find: "          ...(listed(first.handler.options.before, then.owner) ? [first.owner] : []),\n",
+    replace: "",
     catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: a handler's after is ignored",
     file: "packages/kernel/src/hook-order.ts",
-    find: "      listed(then.handler.options.after, first.owner));",
-    replace: "      false);",
+    find: "          ...(listed(then.handler.options.after, first.owner) ? [then.owner] : []),\n",
+    replace: "",
     catcher: { test: startedTest, title: order },
   },
   {
@@ -81,8 +82,8 @@ export default [
   {
     id: "kernel: only one plugin of a hook-order conflict is turned off",
     file: "packages/kernel/src/hook-order.ts",
-    find: "    for (const plugin of plugins)\n",
-    replace: "    for (const plugin of plugins.slice(0, 1))\n",
+    find: "    for (const plugin of new Set(against))\n",
+    replace: "    for (const plugin of [...new Set(against)].slice(0, 1))\n",
     catcher: { test: hookOrderTest, title: stopped },
   },
   {
@@ -95,9 +96,39 @@ export default [
   {
     id: "kernel: a handler reports only its first order that a group contradicts",
     file: "packages/kernel/src/hook-order.ts",
-    find: '    for (const then of nodes)\n      if (named(node, then) && node.group > then.group)\n        conflict("wildcard", [node.owner, then.owner]);',
+    find: '    for (const then of nodes)\n      if (named(node, then) && node.group > then.group)\n        conflict("wildcard", [node.owner, then.owner], declarers(node, then));',
     replace:
-      '    const against = nodes.find((then) => named(node, then) && node.group > then.group);\n    if (against !== undefined) conflict("wildcard", [node.owner, against.owner]);',
+      '    const against = nodes.find((then) => named(node, then) && node.group > then.group);\n    if (against !== undefined)\n      conflict("wildcard", [node.owner, against.owner], declarers(node, against));',
+    catcher: { test: hookOrderTest, title: wildcard },
+  },
+  {
+    id: "kernel: registration order counts against its plugin in a hook-order cycle",
+    file: "packages/kernel/src/hook-order.ts",
+    find: "      cycle.flatMap((first) => cycle.flatMap((then) => declarers(first, then))),",
+    replace:
+      "      cycle.flatMap((first) =>\n        cycle.flatMap((then) =>\n          first.owner === then.owner && first.index < then.index ? [first.owner] : declarers(first, then),\n        ),\n      ),",
+    catcher: { test: hookOrderTest, title: named },
+  },
+  {
+    id: "kernel: a plugin only named in a hook-order cycle is turned off",
+    file: "packages/kernel/src/hook-order.ts",
+    find: "      cycle.flatMap((first) => cycle.flatMap((then) => declarers(first, then))),",
+    replace: "      cycle.map((node) => node.owner),",
+    catcher: { test: hookOrderTest, title: named },
+  },
+  {
+    id: "kernel: a plugin only named in an order a group contradicts is turned off",
+    file: "packages/kernel/src/hook-order.ts",
+    find: '        conflict("wildcard", [node.owner, then.owner], declarers(node, then));',
+    replace: '        conflict("wildcard", [node.owner, then.owner], [node.owner, then.owner]);',
+    catcher: { test: hookOrderTest, title: wildcard },
+  },
+  {
+    id: "kernel: a constraint both handlers set counts against only one of them",
+    file: "packages/kernel/src/hook-order.ts",
+    find: "          ...(listed(then.handler.options.after, first.owner) ? [then.owner] : []),\n",
+    replace:
+      "          ...(listed(then.handler.options.after, first.owner) &&\n          !listed(first.handler.options.before, then.owner)\n            ? [then.owner]\n            : []),\n",
     catcher: { test: hookOrderTest, title: wildcard },
   },
   {

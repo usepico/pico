@@ -381,17 +381,20 @@ rules of `docs/design.md` sections 13 and 14 minus providers
    ([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`). Importing a
    plugin directory has the same 1-minute limit, in the host.
 4. After every setup returned, check the hook order of every hook, the kernel's and those plugins
-   define: `before`/`after` constraints no order satisfies (`HookOrder`). Every plugin in such a
-   conflict is turned off: each plugin with a handler on a cycle of constraints, each plugin with
-   a handler that asks for both `before: "*"` and `after: "*"`, and each plugin whose constraint a
-   group (`"*"`) contradicts, with the plugin that constraint names. A plugin in several
-   conflicts keeps the first, by hook name, with group conflicts before cycles
-   ([hook-order.ts](../packages/kernel/src/hook-order.ts), `hookOrder`). Every plugin that
-   requires one of them, directly or not, is turned off with `Requires`, and the check runs again
-   until no conflict is left. These plugins already ran their setup: the kernel removes their actions and hook handlers, then stops them in reverse setup
-   order, so a plugin stops before the plugins it requires. Each scope gets 1 minute to close; a
-   scope still closing after that keeps closing in a fiber of its own, and shutdown waits for it.
-   Their `pico/kernel/started` handlers never run.
+   define: `before`/`after` constraints no order satisfies (`HookOrder`). A conflict turns off
+   the plugins whose own `before`/`after` constraints form it; a plugin only named in a
+   constraint stays on. In a cycle of constraints, that is each plugin whose handler's `before`
+   or `after` makes one of the cycle's links; the order a plugin registered its handlers in
+   counts against nobody. A handler that asks for both `before: "*"` and `after: "*"` turns its
+   own plugin off, and a constraint that a group (`"*"`) contradicts turns off the plugin that
+   set it. A plugin in several conflicts keeps the first, by hook name, with group conflicts
+   before cycles ([hook-order.ts](../packages/kernel/src/hook-order.ts), `hookOrder`). Every
+   plugin that requires one of them, directly or not, is turned off with `Requires`, and the
+   check runs again until no conflict is left. These plugins already ran their setup: the kernel
+   removes their actions and hook handlers, then stops them in reverse setup order, so a plugin
+   stops before the plugins it requires. Each scope gets 1 minute to close; a scope still closing
+   after that keeps closing in a fiber of its own, and shutdown waits for it. Their
+   `pico/kernel/started` handlers never run.
 5. Record one status per plugin: on, or off with exactly one reason
    ([plugin-statuses.ts](../packages/kernel/src/plugin-statuses.ts), `OffReason`).
 6. Run the `pico/kernel/started` hook once, with no value
@@ -620,8 +623,9 @@ An action whose effect must be known records it itself inside the region, in its
 - **Order**: `before` and `after` take plugin names or `"*"`. `before: "*"` handlers form the
   first group and `after: "*"` handlers the last, and constraints order handlers within a group.
   Where no constraint orders two handlers of one group, they run by plugin name, and those of one
-  plugin in the order it registered them, as in `docs/design.md` section 10, "排序". A constraint
-  no order satisfies turns every plugin in it off at boot (`HookOrder`)
+  plugin in the order it registered them, as in `docs/design.md` section 10, "排序". When no
+  order satisfies the constraints, the plugins whose own constraints form the conflict are off at
+  boot (`HookOrder`), and a plugin only named in a constraint stays on
   ([hook-order.ts](../packages/kernel/src/hook-order.ts), `hookOrder`).
 - **Failure**: each handler has a timeout, from its options or the default of 10 seconds. A handler
   that fails or times out is skipped and logged: `Hooks.run` passes on the value it had to the

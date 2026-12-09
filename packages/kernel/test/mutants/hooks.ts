@@ -7,6 +7,7 @@ const stopped = "turns off after every setup the plugins that yield in a conflic
 const defect = "ends the boot with a defect when only plugins that do not yield are in a conflict";
 const misuse = "is a defect when a plugin registers a handler outside its setup";
 const services = "gets the settings and the data directory the host handed over";
+const failed = "that fails turns its plugin off and closes its scope at once";
 
 export default [
   {
@@ -77,7 +78,7 @@ export default [
     file: "packages/kernel/src/hook-registry.ts",
     find: "        const kept = registered.filter(({ owner }) => on(owner));",
     replace: "        const kept = registered;",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: setupTest, title: failed },
   },
   {
     id: "kernel: a handler's options are dropped",

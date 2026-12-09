@@ -107,12 +107,13 @@ describe("a setup", () => {
   );
 
   it.effect(
-    "that fails turns its plugin off and closes its scope at once, then the plugins that require it are off and the rest set up",
+    "that fails turns its plugin off and closes its scope at once, drops its hook handlers, then the plugins that require it are off and the rest set up",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
         const failing = Plugin.define(B, {
           setup: traced(lines, B.name, {
+            started: {},
             setup: Effect.fail("the config server is unreachable"),
           }),
         });

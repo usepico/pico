@@ -371,10 +371,13 @@ conflict. The kernel then runs these steps, porting the rules of `docs/design.md
    if it ignores the interruption it keeps running in a fiber of its own, and shutdown waits for
    it. The handlers a setup returns must match the plugin's actions: one per action, each with a
    `run` function and optionally a `timeout` function, and nothing else, so a `render` hidden
-   behind a declared type is caught here. The kernel checks every own key of the result and of
-   each handler, enumerable or not, string or symbol; it does not check inherited fields.
-   Handlers that do not match, or a result the kernel cannot read, such as a getter that throws,
-   turn the plugin off with `SetupFailed`; a plugin without actions may return anything
+   behind a declared type is caught here. The kernel reads the result once: each action's handler
+   once, then that handler's `run` and `timeout` once, and it registers exactly the values it
+   read. It checks every own key of the result and of each handler, enumerable or not, string or
+   symbol. It does not check inherited keys, and it reads and uses an inherited handler or field
+   like an own one. Handlers that do not match, or a result the kernel cannot read, such as a
+   getter that throws, turn the plugin off with `SetupFailed`; a plugin without actions may return
+   anything
    ([action-table.ts](../packages/kernel/src/action-table.ts), `handlersOf`). `Hooks.on` works only
    while its plugin's setup runs; a call after the setup returned is a defect
    ([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`). Importing a
@@ -393,7 +396,8 @@ conflict. The kernel then runs these steps, porting the rules of `docs/design.md
 6. Run the `pico/kernel/started` hook once, with no value
    ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`). A handler past its timeout is
    interrupted; if it ignores the interruption it keeps running in a fiber of its own, the hook
-   goes on, and shutdown waits for it.
+   goes on, and shutdown waits for it. When the boot is interrupted, the handler that runs is
+   interrupted too, even when the interruption comes as the handler starts.
 
 ### The entry
 

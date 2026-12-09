@@ -79,17 +79,18 @@ export const TodoApi = Plugin.api("acme/todo", {
 // TodoApi.actions.add.name === "acme/todo/add"; TodoApi.hooks["before-add"].name === "acme/todo/before-add"
 ```
 
-- Every name is lowercase kebab segments joined by `/`. A plugin id is `<scope>/<name>`, two
-  segments. An action or a hook is `<plugin id>/<key>`, three segments, where the key is one kebab
-  segment. `Plugin.api` binds these names and rejects, at compile time and at runtime, an id or a
-  key that breaks these rules (such as `log_entries`, `logEntries`, `log.entries`, `log/entries`
-  or an empty key), an action and a hook with the same key, and an input whose JSON Schema root is
-  not an object ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.api`). The
-  `ActionName` schema, which decodes the action names in a `Call` and its chain, accepts only the
-  three-segment form ([ids.ts](../packages/kernel-api/src/ids.ts), `ActionName`).
-- So a name alone identifies one thing: plugin ids are unique, a plugin id has two segments and
+- Every name is lowercase kebab segments joined by `/`. A plugin name is `<scope>/<name>`, two
+  segments. An action or a hook is `<plugin name>/<key>`, three segments, where the key is one kebab
+  segment. `Plugin.api` binds these names and rejects, at compile time and at runtime, a name or a
+  key that breaks these rules (such as `log_entries`, `logEntries`, `log.entries`, `log/entries` or
+  an empty key), an action and a hook with the same key, and an input whose JSON Schema root is not
+  an object ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.api`). The `ActionName`
+  schema, which decodes the action names in a `Call` and its chain, accepts only the three-segment
+  form ([names.ts](../packages/kernel-api/src/names.ts), `ActionName`).
+- So a name alone identifies one thing: the plugins the kernel gets have distinct names (see
+  [Names and implementations](#names-and-implementations)), a plugin name has two segments and
   every other name three, and one plugin gives an action and a hook different keys. Two plugins
-  cannot define the same action name; the only name conflict left is a duplicate plugin id.
+  cannot define the same action name; the only name conflict left is a duplicate plugin name.
 - An action spec has `description`, `timeout`, `input`, `output` and, for a query, `stream`. Any
   other field is a type error: `name`, since a spec cannot rename its action, and the old agent
   fields `expose`, `session`, `replaySafe` and `delegates`
@@ -140,9 +141,50 @@ setup: () =>
   });
 ```
 
+## Names and implementations
+
+A plugin name is a contract. An id names one implementation of it. `kernel-api` and the kernel
+know only names; the host owns ids.
+
+| By name (contract)                                                | By id (implementation)                                           |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `Plugin.api("pico/transcript")`                                   | where the code comes from: a builtin package or a user directory |
+| action and hook names, such as `pico/transcript/append`           | its `pico.toml` table, with `enabled` and settings               |
+| `requires`, `Actions.call`, `Uses<…>`                             | its data directory                                               |
+| `Frame.by`, hook `before` and `after`, the reserved `pico/kernel` | its row in the status table                                      |
+| the kernel knows only this column                                 | the host owns this column                                        |
+
+The host's part is planned for the switch PR ([PR order](#pr-order)) and is not built yet
+(sketch):
+
+- An implementation's id is the package name in its `package.json`, such as `@pico/transcript` or
+  `@acme/transcript-pg`. Plugin directories already require a `package.json`
+  ([plugin-dirs.ts](../packages/host/src/plugin-dirs.ts), `required`).
+- `pico.toml` tables are keyed by id: `[plugins."@acme/transcript-pg"]` holds `enabled` and the
+  settings. There is no `use =` key. To swap in your own implementation of a name, turn the
+  builtin off and turn yours on.
+- Two enabled implementations of the same name are a duplicate-name conflict. The directory
+  plugins in the clash are turned off, each with a reason that names the other implementation,
+  and the builtin stays. This follows the principle of today's `DuplicateId`: a user plugin never
+  stops the daemon from booting.
+- Each id has its own data directory, such as `<data>/@acme/transcript-pg/`; an `@` in a path is
+  fine, as in `node_modules` scopes. `PluginData.dir` is the directory of the implementation that
+  runs.
+- The host shares every found plugin's `./api` export, builtin or directory, on or off, through
+  the shared-modules `Bun.plugin`, so a directory plugin can
+  `import { TranscriptApi } from "@pico/transcript/api"`. The id is the import specifier.
+- Builtins stay builtins: they ship with the daemon and have npm dependencies that pico never
+  installs.
+
+Today the host still identifies a plugin by the `<scope>/<name>` id that `Plugin.define` gives it,
+turns off a directory plugin that shares a builtin's id with `DuplicateId` (`docs/design.md`
+section 14; [plugin-conflict.ts](../packages/host/src/plugin-conflict.ts), `idClashes`), and
+shares only `effect` and `@pico/plugin-api` with plugins
+([shared-modules.ts](../packages/host/src/shared-modules.ts), `sharedPackages`).
+
 ## The kernel is a plugin
 
-The kernel has a plugin API of its own, with the id `pico/kernel` and two hooks
+The kernel has a plugin API of its own, with the name `pico/kernel` and two hooks
 ([kernel.ts](../packages/kernel-api/src/kernel.ts), `KernelApi`):
 
 ```ts
@@ -164,10 +206,10 @@ The block shortens the two descriptions; the full text is in
 [kernel.ts](../packages/kernel-api/src/kernel.ts), `KernelApi`. Each hook's description states the
 rules in [Per hook](#per-hook), so a plugin author reads them where the hook is defined.
 
-- `pico/kernel` has no `Plugin.define`. It is always on and cannot be turned off. Its id is
-  reserved: `Plugin.define` rejects an API with the id `pico/kernel`, at compile time and at
-  runtime ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.define`). The host and the
-  kernel treat any plugin that claims `pico/kernel` like a duplicate plugin id (sketch; PR 2).
+- `pico/kernel` has no `Plugin.define`. It is always on and cannot be turned off. Its name is
+  reserved: `Plugin.define` rejects an API with the name `pico/kernel`, at compile time and at
+  runtime ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.define`). A plugin that
+  claims `pico/kernel` is a duplicate name, and the host and the kernel turn it off (sketch; PR 2).
 - Calling by name needs `requires: [KernelApi]`
   ([dispatch.ts](../packages/kernel-api/example/dispatch.ts) is a plugin that calls by name). `Kernel.call`, `Kernel.subscribe` and
   `Kernel.catalog` carry `Uses<"pico/kernel">`, and so do the methods of a `Kernel` instance,
@@ -256,24 +298,24 @@ export const report = Plugin.define(ReportApi, {
   cannot call by name. `Hooks.on` also rejects a handler that needs a service other than the
   handler services and `Kernel` ([hooks.ts](../packages/kernel-api/src/hooks.ts), `Hooks`).
 - TypeScript reports the error where the effect meets its expected type: on the setup's body,
-  for a handler or a hook handler inside it. The message names the plugin id that is missing, for
-  example ``This Effect requires a service that is missing from the expected Effect context:
-  `Uses<"acme/job" & Brand<"PluginId">>` ``.
-- An action whose plugin id is only known as `PluginId` matches no plugin's `requires`, so calling
-  it through `Actions.call` does not compile.
+  for a handler or a hook handler inside it. The message names the plugin missing from `requires`,
+  for example ``This Effect requires a service that is missing from the expected Effect context:
+  `Uses<"acme/job" & Brand<"PluginName">>` ``.
+- An action whose plugin name is only known as `PluginName` matches no plugin's `requires`, so
+  calling it through `Actions.call` does not compile.
 - `Uses` is compile-time only. Nothing provides it; the kernel removes it from the requirements
   of the plugin code it runs.
 - The same check covers the service instances: `const actions = yield* Actions` then
   `actions.call(…)`, the `on` of a `Hooks` instance, and the methods of a `Kernel` instance carry
   the same requirements as the static functions, however the plugin got the instance.
-- `Plugin.define` accepts only what it can check: a plugin id known at compile time, and
-  `requires` written as a tuple whose every element has one such id. A wide array such as
+- `Plugin.define` accepts only what it can check: a plugin name known at compile time, and
+  `requires` written as a tuple whose every element has one such name. A wide array such as
   `Array<typeof TodoApi | typeof JobApi>`, a union of tuples such as
   `readonly [] | readonly [typeof JobApi]`, an element whose type is a union of plugin APIs, and
-  an API whose id is only a `string` or a pattern such as `` `acme/to${string}` `` are type errors.
-  `Plugin.api` also rejects an action or hook map whose type is a union of maps, or whose keys are
-  not known at compile time such as `Record<string, …>`, since `Plugin.define` would then ask for
-  no handler for the keys it cannot see.
+  an API whose name is only a `string` or a pattern such as `` `acme/to${string}` `` are type
+  errors. `Plugin.api` also rejects an action or hook map whose type is a union of maps, or whose
+  keys are not known at compile time such as `Record<string, …>`, since `Plugin.define` would then
+  ask for no handler for the keys it cannot see.
 - The check trusts the declared type of `requires`. Two cases escape it: an options object held in
   a variable whose type makes `requires` optional, and a tuple changed after its type was fixed,
   such as `const requires: [typeof JobApi] = [JobApi]; requires.pop()`. The runtime check below
@@ -290,15 +332,17 @@ conflict. The kernel then runs these steps (sketch; PR 2 builds them, porting th
 
 1. Check the one conflict that needs no setup: a cycle in `requires` (`RequiresCycle`). A plugin
    that yields is turned off; a conflict among plugins that do not yield is a defect and boot
-   fails. Action names cannot conflict, since each starts with its plugin's id; a duplicate plugin
-   id, `pico/kernel` among them, is the host's `DuplicateId` (`docs/design.md` section 14) and
-   never reaches the kernel.
+   fails. Action names cannot conflict, since each starts with its plugin's name. The plugins the
+   kernel gets have distinct names, because the host turns off duplicate names before it hands
+   them over (planned for the switch PR; see
+   [Names and implementations](#names-and-implementations)).
 2. Turn off every plugin whose required plugin is off (`Requires`), repeating until nothing
    changes.
 3. Run each setup in `requires` order, each in its own `Scope`, with `PluginData` pointing at the
-   plugin's data directory. A setup that fails (`SetupFailed`) or runs past 1 minute
-   (`SetupTimedOut`) turns its plugin off, and step 2 runs again for the plugins that require it.
-   Importing a plugin directory has the same 1-minute limit, in the host.
+   data directory of the implementation that runs, which the host chooses by its id. A setup that
+   fails (`SetupFailed`) or runs past 1 minute (`SetupTimedOut`) turns its plugin off, and step 2
+   runs again for the plugins that require it. Importing a plugin directory has the same 1-minute
+   limit, in the host.
 4. After every setup returned, check the hook order: `before`/`after` constraints no order
    satisfies (`HookOrder`). The plugins that yield in such a conflict are turned off, and every
    plugin that requires one of them, directly or not, is turned off with `Requires`, until no
@@ -349,7 +393,7 @@ whether it streams ([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogE
 interface Frame {
   id: CallId;
   action: ActionName;
-  by: PluginId;
+  by: PluginName;
 }
 interface Call extends Frame {
   chain: ReadonlyArray<Frame>;
@@ -412,7 +456,7 @@ the call in `settled` does not compile
 run: ({ name, input }, call) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel;
-    const usesKernel = yield* Effect.context<Uses<typeof KernelApi.id>>();
+    const usesKernel = yield* Effect.context<Uses<typeof KernelApi.name>>();
     return yield* kernel.call(name, input, {
       under: call,
       settled: (outcome) =>
@@ -447,7 +491,7 @@ Otherwise an interruption that lands after the effect and before the return make
 
 ## Per hook
 
-- **Plugin-defined hooks**: a plugin declares a hook in `Plugin.api(id, { hooks })` with
+- **Plugin-defined hooks**: a plugin declares a hook in `Plugin.api(name, { hooks })` with
   `Hook.define({ description, value })` and runs it with `Hooks.run(hook, value)`. Other plugins
   listen with `Hooks.on(hook, handler, options?)`. In the example, `acme/todo` runs
   `acme/todo/before-add` before it stores a todo, and `acme/todo-tidy` rewrites the text in a
@@ -468,7 +512,7 @@ Otherwise an interruption that lands after the effect and before the return make
   - A handler that fails or times out is skipped, and the call goes on with the value it had.
   - The handlers of the plugin that made the call are skipped, so a policy plugin's own calls do
     not run through itself.
-- **Order**: `before` and `after` take plugin ids or `"*"`. A constraint no order satisfies turns
+- **Order**: `before` and `after` take plugin names or `"*"`. A constraint no order satisfies turns
   the plugins that yield off at boot (`HookOrder`).
 - **Failure**: each handler has a timeout, from its options or the default of 10 seconds. A handler
   that fails or times out is skipped: `Hooks.run` passes on the value it had to the next handler.
@@ -491,7 +535,7 @@ Sketch; PR 2 and PR 3 build it.
 1. `packages/kernel-api` and this document: types and the contract, no runtime.
 2. `packages/kernel`, plugin assembly: `requires` order, cascade-off, `yields` conflicts, the
    status table, the 1-minute import and setup limits, `PluginData`, the reserved `pico/kernel`
-   id, and running the `pico/kernel/started` hook.
+   name, and running the `pico/kernel/started` hook.
 3. `packages/kernel`, action execution: `Actions.call`, `find` and `subscribe`, `Kernel.call`,
    `subscribe` and `catalog`, the `Frame[]` chain with `under`, timeouts, the
    `pico/kernel/action-call` hook, and `settled` on the caller's chain.
@@ -500,4 +544,8 @@ Sketch; PR 2 and PR 3 build it.
 5. New plugins on `kernel-api`: transcript, sessions, loop, and models rewritten. This may take two
    or three PRs.
 6. The switch: host, protocol and the daemon move onto the kernel; `packages/core`,
-   `packages/plugin-api` and `plugins/models` are deleted.
+   `packages/plugin-api` and `plugins/models` are deleted. The host changes how it handles
+   implementations (see [Names and implementations](#names-and-implementations)): it takes an
+   implementation's id from its `package.json`, keys `pico.toml` tables by id with no `use =` key,
+   turns off duplicate names, gives each id its own data directory, and shares every found
+   plugin's `./api` export.

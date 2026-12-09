@@ -12,7 +12,6 @@ export const entry = (
 ): Kernel.Enabled => ({
   definition,
   settings: {},
-  yields: false,
   dataDir: `/data/${definition.api.name}`,
   ...options,
 });

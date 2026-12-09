@@ -1,8 +1,8 @@
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import type { HandlerOptions, Hooks, PluginData, PluginName } from "@pico/kernel-api";
-import type { Conflict } from "./conflict.ts";
-import { hookOrder } from "./hook-order.ts";
+import { type HookConflicts, hookOrder } from "./hook-order.ts";
 
 export interface Registration {
   readonly owner: PluginName;
@@ -16,7 +16,7 @@ export interface HookRegistry {
   readonly open: (owner: PluginName) => Effect.Effect<void>;
   readonly close: (owner: PluginName) => Effect.Effect<void>;
   readonly register: (registration: Registration) => Effect.Effect<void>;
-  readonly order: (on: (plugin: PluginName) => boolean) => Effect.Effect<void, Conflict>;
+  readonly order: (on: (plugin: PluginName) => boolean) => Effect.Effect<HookConflicts>;
   readonly handlers: (hook: string) => ReadonlyArray<Registration>;
 }
 
@@ -39,19 +39,21 @@ export const hookRegistry = (): HookRegistry => {
         return Effect.void;
       }),
     order: (on) =>
-      Effect.gen(function* () {
+      Effect.sync(() => {
         const kept = registered.filter(({ owner }) => on(owner));
         const hooks = [...new Set(kept.map(({ hook }) => hook))].toSorted();
         const next = new Map<string, ReadonlyArray<Registration>>();
-        for (const hook of hooks)
-          next.set(
+        const conflicts: Array<HookConflicts[number]> = [];
+        for (const hook of hooks) {
+          const result = hookOrder(
             hook,
-            yield* hookOrder(
-              hook,
-              kept.filter((registration) => registration.hook === hook),
-            ),
+            kept.filter((registration) => registration.hook === hook),
           );
-        ordered = next;
+          if (Result.isSuccess(result)) next.set(hook, result.success);
+          else conflicts.push(...result.failure);
+        }
+        if (conflicts.length === 0) ordered = next;
+        return conflicts;
       }),
     handlers: (hook) => ordered.get(hook) ?? [],
   };

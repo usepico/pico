@@ -1,13 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { KernelApi, Plugin, PluginName } from "@pico/kernel-api";
-import { bootDefect, booted, off, on, statusesIn, statusesOf } from "../test/boot.ts";
+import { booted, off, on, statusesIn, statusesOf } from "../test/boot.ts";
 import { entry, type Lines, requiring, traced } from "../test/plugins.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
 const C = Plugin.api("test/c", {});
 const D = Plugin.api("test/d", {});
+const E = Plugin.api("test/e", {});
+const F = Plugin.api("test/f", {});
+const G = Plugin.api("test/g", {});
+const H = Plugin.api("test/h", {});
 
 const plugins = (lines: Lines) => ({
   a: Plugin.define(A, { setup: traced(lines, A.name) }),
@@ -55,48 +59,105 @@ describe("setup order", () => {
 });
 
 describe("a cycle in requires", () => {
-  it.effect("ends the boot with a defect before any setup when no plugin in it yields", () =>
+  it.effect(
+    "turns off before any setup every plugin on it, then the plugins that require them, and boots the rest",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const { a, b, c, d } = plugins(lines);
+        const e = Plugin.define(E, { setup: traced(lines, E.name, { started: {} }) });
+        expect(
+          yield* statusesOf([
+            entry(requiring(a, b)),
+            entry(requiring(b, a)),
+            entry(requiring(c, a)),
+            entry(requiring(d, d)),
+            entry(e),
+          ]),
+        ).toStrictEqual([
+          [A.name, off({ _tag: "RequiresCycle", plugins: names("test/b") })],
+          [B.name, off({ _tag: "RequiresCycle", plugins: names("test/a") })],
+          [C.name, off({ _tag: "Requires", plugins: names("test/a") })],
+          [D.name, off({ _tag: "RequiresCycle", plugins: [] })],
+          [E.name, on],
+        ]);
+        expect(lines).toStrictEqual(["setup test/e", "started test/e", "close test/e"]);
+      }),
+  );
+
+  it.effect(
+    "turns off every plugin of cycles that share a plugin, each naming a cycle through it, whatever order they were handed in",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const { a, b, c, d } = plugins(lines);
+        const handed = [
+          entry(requiring(a, b)),
+          entry(requiring(b, a, c)),
+          entry(requiring(c, b)),
+          entry(d),
+        ];
+        const expected = [
+          [A.name, off({ _tag: "RequiresCycle", plugins: names("test/b") })],
+          [B.name, off({ _tag: "RequiresCycle", plugins: names("test/a") })],
+          [C.name, off({ _tag: "RequiresCycle", plugins: names("test/b") })],
+          [D.name, on],
+        ];
+        expect(yield* statusesOf(handed)).toStrictEqual(expected);
+        expect(yield* statusesOf(handed.toReversed())).toStrictEqual(expected.toReversed());
+        expect(lines).toStrictEqual([
+          "setup test/d",
+          "close test/d",
+          "setup test/d",
+          "close test/d",
+        ]);
+      }),
+  );
+
+  it.effect("turns off a plugin that leads into a cycle with Requires, not RequiresCycle", () =>
     Effect.gen(function* () {
       const lines: Lines = [];
       const { a, b, c } = plugins(lines);
       expect(
-        yield* Effect.all([
-          bootDefect([entry(requiring(a, b)), entry(requiring(b, a))]),
-          bootDefect([
-            entry(requiring(a, b)),
-            entry(requiring(b, c)),
-            entry(requiring(c, b), { yields: false }),
-          ]),
-          bootDefect([entry(requiring(a, a))]),
-        ]),
+        yield* statusesOf([entry(requiring(a, b)), entry(requiring(b, c)), entry(requiring(c, b))]),
       ).toStrictEqual([
-        "died: requires form a cycle: test/a requires test/b requires test/a",
-        "died: requires form a cycle: test/b requires test/c requires test/b",
-        "died: requires form a cycle: test/a requires test/a",
+        [A.name, off({ _tag: "Requires", plugins: names("test/b") })],
+        [B.name, off({ _tag: "RequiresCycle", plugins: names("test/c") })],
+        [C.name, off({ _tag: "RequiresCycle", plugins: names("test/b") })],
       ]);
       expect(lines).toStrictEqual([]);
     }),
   );
 
   it.effect(
-    "turns off before any setup each plugin in it that yields, naming the plugins it requires around the cycle, and keeps on the others until a plugin they require is off",
+    "names the shortest cycle through each plugin, the first by plugin name among the shortest, whatever order requires lists them in",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
         const { a, b, c, d } = plugins(lines);
-        expect(
-          yield* statusesOf([
-            entry(requiring(a, b), { yields: true }),
-            entry(requiring(b, c)),
-            entry(requiring(c, a), { yields: true }),
-            entry(requiring(d, d), { yields: true }),
-          ]),
-        ).toStrictEqual([
-          [A.name, off({ _tag: "RequiresCycle", plugins: names("test/b", "test/c") })],
-          [B.name, off({ _tag: "Requires", plugins: names("test/c") })],
-          [C.name, off({ _tag: "RequiresCycle", plugins: names("test/a", "test/b") })],
-          [D.name, off({ _tag: "RequiresCycle", plugins: [] })],
-        ]);
+        const f = Plugin.define(F, { setup: traced(lines, F.name) });
+        const g = Plugin.define(G, { setup: traced(lines, G.name) });
+        const h = Plugin.define(H, { setup: traced(lines, H.name) });
+        const handed = [
+          entry(requiring(a, c, b)),
+          entry(requiring(b, a)),
+          entry(requiring(c, d, a)),
+          entry(requiring(d, c)),
+          entry(requiring(f, g, h)),
+          entry(requiring(g, h)),
+          entry(requiring(h, f)),
+        ];
+        const expected = [
+          [A.name, off({ _tag: "RequiresCycle", plugins: names("test/b") })],
+          [B.name, off({ _tag: "RequiresCycle", plugins: names("test/a") })],
+          [C.name, off({ _tag: "RequiresCycle", plugins: names("test/a") })],
+          [D.name, off({ _tag: "RequiresCycle", plugins: names("test/c") })],
+          [F.name, off({ _tag: "RequiresCycle", plugins: names("test/h") })],
+          [G.name, off({ _tag: "RequiresCycle", plugins: names("test/h", "test/f") })],
+          [H.name, off({ _tag: "RequiresCycle", plugins: names("test/f") })],
+        ];
+        expect(yield* statusesOf(handed)).toStrictEqual(expected);
+        expect(yield* statusesOf(handed.toReversed())).toStrictEqual(expected.toReversed());
         expect(lines).toStrictEqual([]);
       }),
   );
@@ -135,7 +196,7 @@ describe("requires", () => {
 
 describe("plugin names", () => {
   it.effect(
-    "turns off every plugin that shares its name with another, whether or not it yields, and a plugin named pico/kernel, then the plugins that require them",
+    "turns off every plugin that shares its name with another, and a plugin named pico/kernel, then the plugins that require them",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
@@ -144,10 +205,10 @@ describe("plugin names", () => {
         const statuses = yield* Effect.scoped(
           Effect.map(
             booted([
-              entry(a, { yields: true }),
+              entry(a),
               entry(requiring(b, a)),
               entry(a),
-              entry(impostor, { yields: true }),
+              entry(impostor),
               entry(requiring(c, KernelApi)),
               entry(d),
             ]),

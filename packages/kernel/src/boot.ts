@@ -17,7 +17,6 @@ import {
 } from "@pico/kernel-api";
 import { handlersOf, type Registered } from "./action-table.ts";
 import type { OnBootStep } from "./boot-step.ts";
-import { turnedOff } from "./conflict.ts";
 import { hookRegistry } from "./hook-registry.ts";
 import { hooksFor } from "./hooks.ts";
 import { withOwnServices } from "./own-services.ts";
@@ -47,13 +46,12 @@ interface Opened {
 export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
   Effect.gen(function* () {
     const plugins = enabled.map(enter);
-    const { order, off: early } = yield* setupOrder(plugins);
+    const { order, off: early } = setupOrder(plugins);
     const byName = new Map(order.map((plugin) => [plugin.name, plugin] as const));
     const statuses = new Map<Plugin, PluginStatus>();
     const isOn = (plugin: Plugin | undefined) =>
       plugin !== undefined && statuses.get(plugin)?._tag === "On";
     const on = (name: PluginName) => name === KernelApi.name || isOn(byName.get(name));
-    const yields = (name: PluginName) => byName.get(name)?.yields === true;
     const registry = hookRegistry();
     const actions = new Map<ActionName, Registered>();
     const off = (plugin: Plugin, reason: OffReason) =>
@@ -148,15 +146,15 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       for (const [action, handler] of handlers.success)
         actions.set(action.name, { action, handler, services });
     }
-    while (true) {
-      const ordered = yield* Effect.result(registry.order(on));
-      if (Result.isSuccess(ordered)) break;
-      const turned = new Map(yield* turnedOff(ordered.failure, yields));
+    for (let conflicts = yield* registry.order(on); conflicts.length > 0;) {
+      const turned = new Map<PluginName, OffReason>();
+      for (const [plugin, reason] of conflicts) if (!turned.has(plugin)) turned.set(plugin, reason);
       for (const plugin of order) {
         const reason = turned.get(plugin.name);
         if (reason !== undefined) yield* off(plugin, reason);
       }
       for (const plugin of order) if (isOn(plugin)) yield* offForRequires(plugin);
+      conflicts = yield* registry.order(on);
     }
     for (const [name, { action }] of actions) if (!on(action.plugin)) actions.delete(name);
     for (const stopping of setUp.toReversed()) {

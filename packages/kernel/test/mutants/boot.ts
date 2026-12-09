@@ -4,8 +4,10 @@ const startedTest = "packages/kernel/src/started.test.ts";
 const statusesTest = "packages/kernel/src/plugin-statuses.test.ts";
 
 const setupOrder = "sets plugins up one at a time, each after the plugins it requires";
-const cycleDefect = "ends the boot with a defect before any setup when no plugin in it yields";
-const cycleOff = "turns off before any setup each plugin in it that yields";
+const cycleOff =
+  "turns off before any setup every plugin on it, then the plugins that require them";
+const cycleInto = "turns off a plugin that leads into a cycle with Requires, not RequiresCycle";
+const cycleShortest = "names the shortest cycle through each plugin, the first by plugin name";
 const requires = "turns off a plugin that requires one that is off or was not handed in";
 const names = "turns off every plugin that shares its name with another";
 const services = "gets the settings and the data directory the host handed over";
@@ -16,7 +18,9 @@ const interrupted = "that runs past 1 minute is interrupted";
 const table = "go into the action table under each action's name";
 const mismatch = "turn the plugin off when they do not match its actions";
 const readOnce = "are each read once, with their fields, and the table holds what was read";
-const stopped = "turns off after every setup the plugins that yield in a conflict on any hook";
+const stopped =
+  "turns off after every setup every plugin whose handlers order each other in a cycle on any hook";
+const wildcard = "turns off every plugin in an order that before";
 const slowStop =
   "gives a plugin it stops 1 minute to close, then goes on, and shutdown waits for it";
 const unprintableFailure = "with an error that cannot be printed is handled like any other failure";
@@ -26,15 +30,15 @@ export default [
   {
     id: "kernel: setups run in the order the plugins were handed in",
     file: "packages/kernel/src/setup-order.ts",
-    find: "          .toSorted(byName)\n",
-    replace: "",
+    find: "  const left = plugins.filter((plugin) => !off.has(plugin)).toSorted(byName);",
+    replace: "  const left = plugins.filter((plugin) => !off.has(plugin));",
     catcher: { test: requiresTest, title: setupOrder },
   },
   {
     id: "kernel: a setup runs before the setups of the plugins it requires",
     file: "packages/kernel/src/setup-order.ts",
-    find: "        sorted.filter((other) => plugin.requires.includes(other.name)),",
-    replace: "        [],",
+    find: "  return { order: topoSort(left, required).order, off };",
+    replace: "  return { order: topoSort(left, () => []).order, off };",
     catcher: { test: requiresTest, title: setupOrder },
   },
   {
@@ -52,39 +56,55 @@ export default [
     catcher: { test: requiresTest, title: setupOrder },
   },
   {
-    id: "kernel: a conflict among plugins that do not yield names no plugin",
-    file: "packages/kernel/src/conflict.ts",
-    find: "    ? Effect.die(new Error(conflict.defect))",
-    replace: '    ? Effect.die(new Error("a conflict"))',
-    catcher: { test: requiresTest, title: cycleDefect },
-  },
-  {
-    id: "kernel: plugins that do not yield are turned off in a conflict",
-    file: "packages/kernel/src/conflict.ts",
-    find: "const yielding = [...new Set(conflict.plugins.filter(yields))];",
-    replace: "const yielding = [...new Set(conflict.plugins)];",
+    id: "kernel: only one plugin on a requires cycle is turned off",
+    file: "packages/kernel/src/setup-order.ts",
+    find: "    if (cycle !== undefined)\n",
+    replace:
+      '    if (cycle !== undefined && ![...off.values()].some(({ _tag }) => _tag === "RequiresCycle"))\n',
     catcher: { test: requiresTest, title: cycleOff },
   },
   {
-    id: "kernel: every plugin in a requires cycle yields",
-    file: "packages/kernel/src/setup-order.ts",
-    find: "(name) => left.get(name)?.yields === true",
-    replace: "() => true",
-    catcher: { test: requiresTest, title: cycleDefect },
-  },
-  {
-    id: "kernel: a requires cycle includes the plugins that lead into it",
+    id: "kernel: a plugin that requires itself is not on a cycle",
     file: "packages/kernel/src/topo-sort.ts",
-    find: "  return node === undefined ? path : path.slice(path.indexOf(node));",
-    replace: "  return path;",
-    catcher: { test: requiresTest, title: cycleDefect },
+    find: "        if (node === start) return path;",
+    replace: "        if (node === start && path.length > 0) return path;",
+    catcher: { test: requiresTest, title: cycleOff },
   },
   {
-    id: "kernel: RequiresCycle names the whole cycle",
-    file: "packages/kernel/src/setup-order.ts",
-    find: "plugins: [...cycle.slice(at + 1), ...cycle.slice(0, at)]",
-    replace: "plugins: cycle",
+    id: "kernel: a requires cycle is a defect",
+    file: "packages/kernel/src/boot.ts",
+    find: "    for (const [plugin, reason] of early) yield* off(plugin, reason);",
+    replace:
+      '    for (const [plugin, reason] of early)\n      yield* reason._tag === "RequiresCycle" ? Effect.die("a requires cycle") : off(plugin, reason);',
     catcher: { test: requiresTest, title: cycleOff },
+  },
+  {
+    id: "kernel: a plugin that requires one on a requires cycle still sets up",
+    file: "packages/kernel/src/boot.ts",
+    find: "      if (yield* offForRequires(plugin)) continue;\n",
+    replace: "      yield* offForRequires(plugin);\n",
+    catcher: { test: requiresTest, title: cycleOff },
+  },
+  {
+    id: "kernel: a plugin that leads into a cycle is on it",
+    file: "packages/kernel/src/topo-sort.ts",
+    find: "nodes.filter((other) => reaches(node, other) && reaches(other, node))",
+    replace: "nodes.filter((other) => reaches(other, node))",
+    catcher: { test: requiresTest, title: cycleInto },
+  },
+  {
+    id: "kernel: a cycle reason follows the order requires lists the plugins in",
+    file: "packages/kernel/src/setup-order.ts",
+    find: "left.filter((other) => plugin.requires.includes(other.name));",
+    replace: "plugin.requires.flatMap((name) => left.filter((other) => other.name === name));",
+    catcher: { test: requiresTest, title: cycleShortest },
+  },
+  {
+    id: "kernel: a cycle reason names the first cycle a deep search meets",
+    file: "packages/kernel/src/topo-sort.ts",
+    find: "          next.push([...path, node]);",
+    replace: "          next.unshift([...path, node]);",
+    catcher: { test: requiresTest, title: cycleShortest },
   },
   {
     id: "kernel: a plugin that requires one that is off still sets up",
@@ -332,6 +352,20 @@ export default [
     catcher: { test: requiresTest, title: requires },
   },
   {
+    id: "kernel: a hook-order conflict is a defect",
+    file: "packages/kernel/src/boot.ts",
+    find: "        if (reason !== undefined) yield* off(plugin, reason);",
+    replace: '        if (reason !== undefined) return yield* Effect.die("a hook-order conflict");',
+    catcher: { test: startedTest, title: stopped },
+  },
+  {
+    id: "kernel: a plugin keeps the last hook-order conflict it is in",
+    file: "packages/kernel/src/boot.ts",
+    find: "if (!turned.has(plugin)) turned.set(plugin, reason);",
+    replace: "turned.set(plugin, reason);",
+    catcher: { test: startedTest, title: wildcard },
+  },
+  {
     id: "kernel: the actions of a plugin stopped at boot stay in the table",
     file: "packages/kernel/src/boot.ts",
     find: "    for (const [name, { action }] of actions) if (!on(action.plugin)) actions.delete(name);\n",
@@ -348,8 +382,8 @@ export default [
   {
     id: "kernel: a plugin that requires one stopped at boot stays on",
     file: "packages/kernel/src/boot.ts",
-    find: "      for (const plugin of order) if (isOn(plugin)) yield* offForRequires(plugin);\n",
-    replace: "",
+    find: "      for (const plugin of order) if (isOn(plugin)) yield* offForRequires(plugin);\n      conflicts",
+    replace: "      conflicts",
     catcher: { test: startedTest, title: stopped },
   },
   {

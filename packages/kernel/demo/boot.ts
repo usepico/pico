@@ -54,6 +54,9 @@ const BrokenStart = Plugin.api("acme/broken-start", {});
 const SlowStart = Plugin.api("acme/slow-start", {});
 const Twin = Plugin.api("acme/twin", {});
 const Impostor = Plugin.api("acme/impostor", {});
+const RingA = Plugin.api("acme/ring-a", {});
+const RingB = Plugin.api("acme/ring-b", {});
+const RingC = Plugin.api("acme/ring-c", {});
 const Render = Plugin.api("acme/render", {
   actions: {
     show: Action.query({ description: "Show the latest note.", output: Schema.String }),
@@ -67,55 +70,43 @@ const eager = Plugin.define(Eager, {
   setup: traced("acme/eager", { started: { before: [First.name] } }),
 });
 
-const plugins: ReadonlyArray<readonly [Kernel.Enabled["definition"], yields: boolean]> = [
-  [todo, false],
-  [todoTidy, false],
-  [todoStats, false],
-  [dispatch, false],
-  [Plugin.define(CycleA, { requires: [CycleB], setup: traced("acme/cycle-a") }), true],
-  [Plugin.define(CycleB, { requires: [CycleA], setup: traced("acme/cycle-b") }), true],
-  [Plugin.define(CycleReport, { requires: [CycleA], setup: traced("acme/cycle-report") }), false],
-  [
-    Plugin.define(Flaky, {
-      setup: traced("acme/flaky", { setup: Effect.fail("the config server is unreachable") }),
+const plugins: ReadonlyArray<Kernel.Enabled["definition"]> = [
+  todo,
+  todoTidy,
+  todoStats,
+  dispatch,
+  Plugin.define(CycleA, { requires: [CycleB], setup: traced("acme/cycle-a") }),
+  Plugin.define(CycleB, { requires: [CycleA], setup: traced("acme/cycle-b") }),
+  Plugin.define(CycleReport, { requires: [CycleA], setup: traced("acme/cycle-report") }),
+  Plugin.define(RingA, { requires: [RingB], setup: traced("acme/ring-a") }),
+  Plugin.define(RingB, { requires: [RingA, RingC], setup: traced("acme/ring-b") }),
+  Plugin.define(RingC, { requires: [RingB], setup: traced("acme/ring-c") }),
+  Plugin.define(Flaky, {
+    setup: traced("acme/flaky", { setup: Effect.fail("the config server is unreachable") }),
+  }),
+  Plugin.define(FlakyReport, { requires: [Flaky], setup: traced("acme/flaky-report") }),
+  Plugin.define(Slow, { setup: traced("acme/slow", { setup: Effect.never }) }),
+  Plugin.define(First, { setup: traced("acme/first", { started: { before: [Eager.name] } }) }),
+  eager,
+  Plugin.define(EagerPanel, { requires: [Eager], setup: traced("acme/eager-panel") }),
+  Plugin.define(BrokenStart, {
+    setup: traced("acme/broken-start", {
+      started: {},
+      onStarted: Effect.fail("the cache is cold"),
     }),
-    false,
-  ],
-  [Plugin.define(FlakyReport, { requires: [Flaky], setup: traced("acme/flaky-report") }), false],
-  [Plugin.define(Slow, { setup: traced("acme/slow", { setup: Effect.never }) }), true],
-  [
-    Plugin.define(First, { setup: traced("acme/first", { started: { before: [Eager.name] } }) }),
-    false,
-  ],
-  [eager, true],
-  [Plugin.define(EagerPanel, { requires: [Eager], setup: traced("acme/eager-panel") }), true],
-  [
-    Plugin.define(BrokenStart, {
-      setup: traced("acme/broken-start", {
-        started: {},
-        onStarted: Effect.fail("the cache is cold"),
-      }),
+  }),
+  Plugin.define(SlowStart, {
+    setup: traced("acme/slow-start", {
+      started: { timeout: Duration.seconds(1) },
+      onStarted: Effect.sleep("5 seconds"),
     }),
-    false,
-  ],
-  [
-    Plugin.define(SlowStart, {
-      setup: traced("acme/slow-start", {
-        started: { timeout: Duration.seconds(1) },
-        onStarted: Effect.sleep("5 seconds"),
-      }),
-    }),
-    false,
-  ],
-  [Plugin.define(Twin, { setup: traced("acme/twin (1)") }), false],
-  [Plugin.define(Twin, { setup: traced("acme/twin (2)") }), true],
-  [{ ...impostor, api: { ...impostor.api, name: KernelApi.name } }, true],
-  [
-    Plugin.define(Render, {
-      setup: () => Effect.andThen(traced("acme/render")(), Effect.succeed({ show: hidden })),
-    }),
-    false,
-  ],
+  }),
+  Plugin.define(Twin, { setup: traced("acme/twin (1)") }),
+  Plugin.define(Twin, { setup: traced("acme/twin (2)") }),
+  { ...impostor, api: { ...impostor.api, name: KernelApi.name } },
+  Plugin.define(Render, {
+    setup: () => Effect.andThen(traced("acme/render")(), Effect.succeed({ show: hidden })),
+  }),
 ];
 
 const stepLine = (step: Kernel.BootStep) => {
@@ -145,10 +136,9 @@ const main = Effect.gen(function* () {
     Effect.gen(function* () {
       const context = yield* Layer.build(
         Kernel.layer({
-          plugins: plugins.map(([definition, yields]) => ({
+          plugins: plugins.map((definition) => ({
             definition,
             settings: {},
-            yields,
             dataDir: `/home/me/.pico/data/${definition.api.name}`,
           })),
           onBootStep: (step) => note(stepLine(step)),
@@ -166,7 +156,7 @@ const main = Effect.gen(function* () {
   const width = Math.max(...statuses.map(({ plugin }) => plugin.definition.api.name.length));
   for (const { plugin, status } of statuses)
     yield* Console.log(
-      `  ${plugin.definition.api.name.padEnd(width)}  ${plugin.yields ? "yields " : "       "}  ${
+      `  ${plugin.definition.api.name.padEnd(width)}  ${
         status._tag === "On"
           ? "on"
           : `off (${status.reason._tag}): ${Kernel.offMessage(status.reason)}`

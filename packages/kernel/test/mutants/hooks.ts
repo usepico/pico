@@ -1,4 +1,5 @@
 const startedTest = "packages/kernel/src/started.test.ts";
+const hookOrderTest = "packages/kernel/src/hook-order.test.ts";
 const setupTest = "packages/kernel/src/setup.test.ts";
 
 const order = "runs once after every setup returned, its handlers by plugin name";
@@ -47,7 +48,7 @@ export default [
     file: "packages/kernel/src/hook-order.ts",
     find: "    (listed(first.handler.options.before, then.owner) ||\n",
     replace: "    (false ||\n",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: a handler's after is ignored",
@@ -61,35 +62,35 @@ export default [
     file: "packages/kernel/src/hook-order.ts",
     find: "(named(first, then) || (first.owner === then.owner && first.index < then.index))",
     replace: "named(first, then)",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: 'kernel: before: "*" with after: "*" is no conflict',
     file: "packages/kernel/src/hook-order.ts",
     find: '    if (node.handler.options.before === "*" && node.handler.options.after === "*")',
     replace: "    if (false)",
-    catcher: { test: startedTest, title: wildcard },
+    catcher: { test: hookOrderTest, title: wildcard },
   },
   {
     id: "kernel: a named order against a group is no conflict",
     file: "packages/kernel/src/hook-order.ts",
     find: "named(node, then) && node.group > then.group",
     replace: "named(node, then) && false",
-    catcher: { test: startedTest, title: wildcard },
+    catcher: { test: hookOrderTest, title: wildcard },
   },
   {
     id: "kernel: only one plugin of a hook-order conflict is turned off",
     file: "packages/kernel/src/hook-order.ts",
     find: "    for (const plugin of plugins)\n",
     replace: "    for (const plugin of plugins.slice(0, 1))\n",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: hook-order cycles are turned off one at a time",
     file: "packages/kernel/src/hook-order.ts",
     find: "  for (const cycle of cycles)\n",
     replace: "  for (const cycle of cycles.slice(0, 1))\n",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: a handler reports only its first order that a group contradicts",
@@ -97,7 +98,7 @@ export default [
     find: '    for (const then of nodes)\n      if (named(node, then) && node.group > then.group)\n        conflict("wildcard", [node.owner, then.owner]);',
     replace:
       '    const against = nodes.find((then) => named(node, then) && node.group > then.group);\n    if (against !== undefined) conflict("wildcard", [node.owner, against.owner]);',
-    catcher: { test: startedTest, title: wildcard },
+    catcher: { test: hookOrderTest, title: wildcard },
   },
   {
     id: "kernel: the handlers of a plugin that is off take part in the order",

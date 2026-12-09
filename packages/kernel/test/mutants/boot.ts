@@ -1,6 +1,6 @@
 const requiresTest = "packages/kernel/src/requires.test.ts";
 const setupTest = "packages/kernel/src/setup.test.ts";
-const startedTest = "packages/kernel/src/started.test.ts";
+const hookOrderTest = "packages/kernel/src/hook-order.test.ts";
 const statusesTest = "packages/kernel/src/plugin-statuses.test.ts";
 
 const setupOrder = "sets plugins up one at a time, each after the plugins it requires";
@@ -248,14 +248,14 @@ export default [
     file: "packages/kernel/src/boot.ts",
     find: "        if (reason !== undefined) yield* off(plugin, reason);",
     replace: '        if (reason !== undefined) return yield* Effect.die("a hook-order conflict");',
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: a plugin keeps the last hook-order conflict it is in",
     file: "packages/kernel/src/boot.ts",
     find: "if (!turned.has(plugin)) turned.set(plugin, reason);",
     replace: "turned.set(plugin, reason);",
-    catcher: { test: startedTest, title: wildcard },
+    catcher: { test: hookOrderTest, title: wildcard },
   },
   {
     id: "kernel: a handler's timeout is not registered",
@@ -269,28 +269,28 @@ export default [
     file: "packages/kernel/src/boot.ts",
     find: "    for (const [name, { action }] of actions) if (!on(action.plugin)) actions.delete(name);\n",
     replace: "",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: boot stops plugins in setup order",
     file: "packages/kernel/src/boot.ts",
     find: "    for (const stopping of setUp.toReversed()) {",
     replace: "    for (const stopping of setUp) {",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: a plugin that requires one stopped at boot stays on",
     file: "packages/kernel/src/boot.ts",
     find: "      for (const plugin of order) if (isOn(plugin)) yield* offForRequires(plugin);\n      conflicts",
     replace: "      conflicts",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: boot waits for a plugin it stops to close",
     file: "packages/kernel/src/boot.ts",
     find: "      if (Option.isNone(yield* Effect.timeoutOption(Fiber.await(closing), setupTimeout)))",
     replace: "      if (Option.isNone(yield* Effect.asSome(Fiber.await(closing))))",
-    catcher: { test: startedTest, title: slowStop },
+    catcher: { test: hookOrderTest, title: slowStop },
   },
   {
     id: "kernel: no boot step for a setup",
@@ -304,7 +304,7 @@ export default [
     file: "packages/kernel/src/boot.ts",
     find: '      yield* onBootStep({ _tag: "Stop", plugin: plugin.name });\n',
     replace: "",
-    catcher: { test: startedTest, title: stopped },
+    catcher: { test: hookOrderTest, title: stopped },
   },
   {
     id: "kernel: no boot step for the started hook",

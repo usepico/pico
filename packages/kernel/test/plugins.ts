@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 import type * as Kernel from "@pico/kernel";
-import { type HandlerOptions, Hooks, KernelApi } from "@pico/kernel-api";
+import { type HandlerOptions, Hooks, KernelApi, PluginName } from "@pico/kernel-api";
 
 export type Definition = Kernel.Enabled["definition"];
 export type Lines = Array<string>;
@@ -45,3 +45,11 @@ export const traced =
         );
       yield* options.setup ?? Effect.void;
     });
+
+export const at = (name: string): readonly [PluginName] => [PluginName.make(name)];
+
+export const started = (
+  lines: Lines,
+  api: { readonly name: string },
+  options: HandlerOptions = {},
+) => traced(lines, api.name, { started: options });

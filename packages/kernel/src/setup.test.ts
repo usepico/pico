@@ -23,6 +23,7 @@ import {
 } from "@pico/kernel-api";
 import { booted, off, on, settle, statusesIn, statusesOf } from "../test/boot.ts";
 import { entry, type Lines, requiring, traced } from "../test/plugins.ts";
+import { warnings } from "../test/warnings.ts";
 
 const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
@@ -66,13 +67,6 @@ const services = Effect.gen(function* () {
     scope: yield* has(Scope.Scope),
   };
 });
-
-const warnings = (logs: Lines) =>
-  Logger.layer([
-    Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Warn") logs.push(String(Array.isArray(message) ? message[0] : message));
-    }),
-  ]);
 
 describe("a setup", () => {
   it.effect(

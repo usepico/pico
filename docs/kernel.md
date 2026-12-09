@@ -99,9 +99,8 @@ export const TodoApi = Plugin.api("acme/todo", {
 - An action spec has `description`, `timeout`, `input`, `output` and, for a query, `stream`. Any
   other field is a type error: `name`, since a spec cannot rename its action, and the old agent
   fields `expose`, `session`, `replaySafe` and `delegates`
-  ([action.ts](../packages/kernel-api/src/action.ts), `Action`). `Plugin.api` also rejects `name`
-  at runtime. What the model sees is the loop's decision; recovery reruns queries and never
-  commands.
+  ([action.ts](../packages/kernel-api/src/action.ts), `Action`). What the model sees is the loop's
+  decision; recovery reruns queries and never commands.
 - A hook spec has a `description` and a `value` schema, the type the hook runs with and each
   handler returns. Both are required and any other field is a type error
   ([hooks.ts](../packages/kernel-api/src/hooks.ts), `Hook`). The description says when the hook
@@ -375,15 +374,8 @@ rules of `docs/design.md` sections 13 and 14 minus providers
    or runs past 1 minute (`SetupTimedOut`) turns its plugin off, its scope closes at once, and step
    2 runs again for the plugins that require it. A setup that runs past 1 minute is interrupted;
    if it ignores the interruption it keeps running in a fiber of its own, and shutdown waits for
-   it. The handlers a setup returns must match the plugin's actions: one per action, each with a
-   `run` function and optionally a `timeout` function, and nothing else, so a `render` hidden
-   behind a declared type is caught here. The kernel reads the result once: each action's handler
-   once, then that handler's `run` and `timeout` once, and it registers exactly the values it
-   read. It checks every own key of the result and of each handler, enumerable or not, string or
-   symbol. It does not check inherited keys, and it reads and uses an inherited handler or field
-   like an own one. Handlers that do not match, or a result the kernel cannot read, such as a
-   getter that throws, turn the plugin off with `SetupFailed`; a plugin without actions may return
-   anything
+   it. The kernel registers the handler a setup returns for each of its plugin's action keys; the
+   types enforce the handler's shape
    ([action-table.ts](../packages/kernel/src/action-table.ts), `handlersOf`). `Hooks.on` works only
    while its plugin's setup runs; a call after the setup returned is a defect
    ([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`). Importing a

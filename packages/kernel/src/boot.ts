@@ -6,7 +6,6 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
-import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
 import {
   type ActionName,
@@ -23,17 +22,16 @@ import { withOwnServices } from "./own-services.ts";
 import { pluginData } from "./plugin-data.ts";
 import { type Enabled, enter, type Plugin } from "./plugin.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
-import { printable } from "./printable.ts";
 import { runHook } from "./run-hook.ts";
 import { setupOrder } from "./setup-order.ts";
 
 const setupTimeout = Duration.minutes(1);
 
 const warn = (plugin: PluginName, message: string, cause: Cause.Cause<unknown>) =>
-  Effect.logWarning(message, printable(cause)).pipe(Effect.annotateLogs({ plugin }));
+  Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));
 
 const messageOf = (cause: Cause.Cause<unknown>) =>
-  Cause.prettyErrors(printable(cause))
+  Cause.prettyErrors(cause)
     .map((error) => error.message)
     .join("; ");
 
@@ -133,17 +131,9 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
         yield* stop(own, exit, { _tag: "SetupFailed", message: messageOf(exit.cause) });
         continue;
       }
-      const handlers = handlersOf(plugin.entry.definition.api.actions, exit.value);
-      if (Result.isFailure(handlers)) {
-        yield* stop(own, Exit.fail(handlers.failure), {
-          _tag: "SetupFailed",
-          message: handlers.failure,
-        });
-        continue;
-      }
       statuses.set(plugin, { _tag: "On" });
       setUp.push(own);
-      for (const [action, handler] of handlers.success)
+      for (const [action, handler] of handlersOf(plugin.entry.definition.api.actions, exit.value))
         actions.set(action.name, { action, handler, services });
     }
     for (let conflicts = yield* registry.order(on); conflicts.length > 0;) {

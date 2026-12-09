@@ -84,8 +84,6 @@ const keywordsOf = (root: object): string => {
 
 const bindAction = (plugin: PluginName, key: string, { kind, spec }: UnboundAction): AnyAction => {
   const name = ActionName.make(`${plugin}/${key}`);
-  if ("name" in spec)
-    throw new Error(`${name}: the spec sets "name", but an action is named <plugin name>/<key>`);
   const input = spec.input ?? EmptyObject;
   const root = Schema.toJsonSchemaDocument(input, { onExcessProperty: "error" }).schema;
   if (root.type !== "object") {

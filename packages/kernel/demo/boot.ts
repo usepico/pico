@@ -5,9 +5,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
-import * as Schema from "effect/Schema";
 import * as Kernel from "@pico/kernel";
-import { Action, type HandlerOptions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
+import { type HandlerOptions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
 import { dispatch } from "../../kernel-api/example/dispatch.ts";
 import { todo } from "../../kernel-api/example/todo.ts";
 import { todoStats } from "../../kernel-api/example/todo-stats.ts";
@@ -57,14 +56,7 @@ const Impostor = Plugin.api("acme/impostor", {});
 const RingA = Plugin.api("acme/ring-a", {});
 const RingB = Plugin.api("acme/ring-b", {});
 const RingC = Plugin.api("acme/ring-c", {});
-const Render = Plugin.api("acme/render", {
-  actions: {
-    show: Action.query({ description: "Show the latest note.", output: Schema.String }),
-  },
-});
 
-const withRender = { run: () => Effect.succeed("a note"), render: (note: string) => `> ${note}` };
-const hidden: { readonly run: () => Effect.Effect<string> } = withRender;
 const impostor = Plugin.define(Impostor, { setup: traced("acme/impostor") });
 const eager = Plugin.define(Eager, {
   setup: traced("acme/eager", { started: { before: [First.name] } }),
@@ -104,9 +96,6 @@ const plugins: ReadonlyArray<Kernel.Enabled["definition"]> = [
   Plugin.define(Twin, { setup: traced("acme/twin (1)") }),
   Plugin.define(Twin, { setup: traced("acme/twin (2)") }),
   { ...impostor, api: { ...impostor.api, name: KernelApi.name } },
-  Plugin.define(Render, {
-    setup: () => Effect.andThen(traced("acme/render")(), Effect.succeed({ show: hidden })),
-  }),
 ];
 
 const stepLine = (step: Kernel.BootStep) => {

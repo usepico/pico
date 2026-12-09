@@ -16,14 +16,11 @@ const failed = "that fails turns its plugin off and closes its scope at once";
 const timedOut = "that runs past 1 minute turns its plugin off and closes its scope";
 const interrupted = "that runs past 1 minute is interrupted";
 const table = "go into the action table under each action's name";
-const mismatch = "turn the plugin off when they do not match its actions";
-const readOnce = "are each read once, with their fields, and the table holds what was read";
 const stopped =
   "turns off after every setup every plugin whose handlers order each other in a cycle on any hook";
 const wildcard = "turns off every plugin in an order that before";
 const slowStop =
   "gives a plugin it stops 1 minute to close, then goes on, and shutdown waits for it";
-const unprintableFailure = "with an error that cannot be printed is handled like any other failure";
 const messages = "says why a plugin is off, naming the plugins and the hook involved";
 
 export default [
@@ -245,111 +242,6 @@ export default [
     find: "        actions.set(action.name, { action, handler, services });",
     replace: "        void action;",
     catcher: { test: setupTest, title: table },
-  },
-  {
-    id: "kernel: a handler may carry any field",
-    file: "packages/kernel/src/action-table.ts",
-    find: "    if (field !== undefined) return excess([key, field]);\n",
-    replace: "",
-    catcher: { test: setupTest, title: mismatch },
-  },
-  {
-    id: "kernel: a handler field that is not enumerable passes",
-    file: "packages/kernel/src/action-table.ts",
-    find: "Reflect.ownKeys(handler).find(",
-    replace: "Object.keys(handler).find(",
-    catcher: { test: setupTest, title: mismatch },
-  },
-  {
-    id: "kernel: a setup result the kernel cannot read fails the boot",
-    file: "packages/kernel/src/action-table.ts",
-    find: "      catch: unreadable,",
-    replace: "      catch: (error) => {\n        throw error;\n      },",
-    catcher: { test: setupTest, title: mismatch },
-  },
-  {
-    id: "kernel: a thrown value that cannot be printed fails the boot",
-    file: "packages/kernel/src/printable.ts",
-    find: "  try {\n    return String(thrown instanceof Error ? thrown.message : thrown);\n  } catch {\n    return unprintable;\n  }\n",
-    replace: "  return String(thrown instanceof Error ? thrown.message : thrown);\n",
-    catcher: { test: setupTest, title: mismatch },
-  },
-  {
-    id: "kernel: a failure that cannot be printed is formatted as it is",
-    file: "packages/kernel/src/printable.ts",
-    find: "  Cause.fromReasons(cause.reasons.map(printableReason));",
-    replace: "  cause;",
-    catcher: { test: setupTest, title: unprintableFailure },
-  },
-  {
-    id: "kernel: a setup failure that cannot be printed fails the boot",
-    file: "packages/kernel/src/boot.ts",
-    find: "  Cause.prettyErrors(printable(cause))",
-    replace: "  Cause.prettyErrors(cause)",
-    catcher: { test: setupTest, title: unprintableFailure },
-  },
-  {
-    id: "kernel: a cleanup failure that cannot be printed stops the shutdown",
-    file: "packages/kernel/src/boot.ts",
-    find: "  Effect.logWarning(message, printable(cause))",
-    replace: "  Effect.logWarning(message, cause)",
-    catcher: { test: setupTest, title: unprintableFailure },
-  },
-  {
-    id: "kernel: a started handler failure that cannot be printed fails the boot",
-    file: "packages/kernel/src/run-hook.ts",
-    find: "    printable(cause),",
-    replace: "    cause,",
-    catcher: { test: setupTest, title: unprintableFailure },
-  },
-  {
-    id: "kernel: a printable failure is replaced",
-    file: "packages/kernel/src/printable.ts",
-    find: "    Cause.pretty(Cause.fromReasons([reason]));\n    return reason;",
-    replace: "    return Cause.makeDieReason(unprintable);",
-    catcher: { test: setupTest, title: failed },
-  },
-  {
-    id: "kernel: the table holds a handler read a second time",
-    file: "packages/kernel/src/action-table.ts",
-    find: "isObject(handler) ? fieldsOf(handler, handlerFields) : handler",
-    replace: "isObject(handler) ? fieldsOf(Reflect.get(result, key), handlerFields) : handler",
-    catcher: { test: setupTest, title: readOnce },
-  },
-  {
-    id: "kernel: inherited handlers and fields are ignored",
-    file: "packages/kernel/src/action-table.ts",
-    find: "keys.filter((key) => Reflect.has(value, key))",
-    replace: "keys.filter((key) => Object.hasOwn(value, key))",
-    catcher: { test: setupTest, title: readOnce },
-  },
-  {
-    id: "kernel: a handler's run is not checked",
-    file: "packages/kernel/src/action-table.ts",
-    find: '(run): run is Handler["run"] => typeof run === "function"',
-    replace: '(run): run is Handler["run"] => run !== undefined',
-    catcher: { test: setupTest, title: mismatch },
-  },
-  {
-    id: "kernel: a handler's timeout is not checked",
-    file: "packages/kernel/src/action-table.ts",
-    find: '(timeout): timeout is NonNullable<Handler["timeout"]> => typeof timeout === "function"',
-    replace: '(timeout): timeout is NonNullable<Handler["timeout"]> => timeout !== undefined',
-    catcher: { test: setupTest, title: mismatch },
-  },
-  {
-    id: "kernel: handlers that do not match keep the plugin on",
-    file: "packages/kernel/src/boot.ts",
-    find: "      if (Result.isFailure(handlers)) {",
-    replace: "      if (Result.isFailure(handlers) && false) {",
-    catcher: { test: setupTest, title: mismatch },
-  },
-  {
-    id: "kernel: a plugin without actions must return handlers",
-    file: "packages/kernel/src/action-table.ts",
-    find: "  if (keys.length === 0) return Result.succeed([]);\n",
-    replace: "",
-    catcher: { test: requiresTest, title: requires },
   },
   {
     id: "kernel: a hook-order conflict is a defect",

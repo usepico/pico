@@ -5,20 +5,6 @@ const servicesTest = "packages/kernel-api/src/services.test.ts";
 
 export default [
   {
-    id: "kernel-api: Plugin.api ignores a name the spec sets",
-    file: "packages/kernel-api/src/plugin.ts",
-    find: '  if ("name" in spec)\n    throw new Error(`${name}: the spec sets "name", but an action is named <plugin name>/<key>`);\n',
-    replace: "",
-    catcher: { test: pluginTest, title: "rejects a spec that names its action" },
-  },
-  {
-    id: "kernel-api: Plugin.api checks only a name the spec owns",
-    file: "packages/kernel-api/src/plugin.ts",
-    find: '  if ("name" in spec)\n',
-    replace: '  if (Object.hasOwn(spec, "name"))\n',
-    catcher: { test: pluginTest, title: "rejects a spec that inherits a name" },
-  },
-  {
     id: "kernel-api: ActionName takes any non-empty string",
     file: "packages/kernel-api/src/names.ts",
     find: "  Schema.isPattern(new RegExp(`^${kebab}/${kebab}/${kebab}$`), {",

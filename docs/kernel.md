@@ -23,8 +23,11 @@ the PR that builds it replaces the sketch with a link.
   other pico package
   (`scripts/check-deps.ts`, layer `kernel-api`). Its public entry is
   [packages/kernel-api/src/index.ts](../packages/kernel-api/src/index.ts).
-- `packages/kernel` (`@pico/kernel`): the runtime. It imports only `kernel-api`. It does not exist
-  yet; PRs 2 to 4 build it.
+- `packages/kernel` (`@pico/kernel`): the runtime. It imports only `kernel-api`
+  (`scripts/check-deps.ts`, layer `kernel`). Its public entry is
+  [packages/kernel/src/index.ts](../packages/kernel/src/index.ts), described in
+  [The entry](#the-entry). PR 2 built plugin assembly; PRs 3 and 4 add action execution and
+  plugin-defined hooks.
 
 ## What the kernel knows
 
@@ -121,7 +124,8 @@ Services the kernel provides:
 
 A setup cannot call an action: it has neither `Actions` nor `Kernel`. The kernel runs it with a
 context that holds neither, so `Effect.serviceOption(Actions)` or `Effect.serviceOption(Kernel)`
-in a setup returns `None` (sketch; PR 2). Work that needs to call
+in a setup returns `None` ([own-services.ts](../packages/kernel/src/own-services.ts),
+`withOwnServices`). Work that needs to call
 actions once every plugin is set up goes in a handler of the `pico/kernel/started` hook. That
 handler follows the rules of every hook handler, including the 10-second default timeout, so long
 work is forked into the setup's scope, where it runs until the plugin stops. Here a plugin follows
@@ -223,7 +227,9 @@ rules in [Per hook](#per-hook), so a plugin author reads them where the hook is 
 - `pico/kernel` has no `Plugin.define`. It is always on and cannot be turned off. Its name is
   reserved: `Plugin.define` rejects an API with the name `pico/kernel`, at compile time and at
   runtime ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.define`). A plugin that
-  claims `pico/kernel` is a duplicate name, and the host and the kernel turn it off (sketch; PR 2).
+  claims `pico/kernel` is a duplicate name, and the kernel turns it off
+  ([setup-order.ts](../packages/kernel/src/setup-order.ts), `setupOrder`); the host will too
+  (sketch; the switch PR).
 - Calling by name needs `requires: [KernelApi]`
   ([dispatch.ts](../packages/kernel-api/example/dispatch.ts) is a plugin that calls by name). `Kernel.call`, `Kernel.subscribe` and
   `Kernel.catalog` carry `Uses<"pico/kernel">`, and so do the methods of a `Kernel` instance,
@@ -233,7 +239,8 @@ rules in [Per hook](#per-hook), so a plugin author reads them where the hook is 
   plugin off.
 - `Actions`, `Hooks` and `PluginData` need no `requires`.
 - Only the kernel runs its two hooks. A plugin that calls `Hooks.run` on a `pico/kernel/*` hook is
-  a defect (sketch; PR 4). Plugins listen to them with `Hooks.on`, like any other hook.
+  a defect ([hooks.ts](../packages/kernel/src/hooks.ts), `hooksFor`). Plugins listen to them with
+  `Hooks.on`, like any other hook.
 
 ## Only actions cross plugin boundaries
 
@@ -341,31 +348,83 @@ export const report = Plugin.define(ReportApi, {
 ## Boot
 
 The host hands the kernel the plugins it found and turned on, each with whether it yields in a
-conflict. The kernel then runs these steps (sketch; PR 2 builds them, porting the rules of
-`docs/design.md` sections 13 and 14 minus providers):
+conflict. The kernel then runs these steps, porting the rules of `docs/design.md` sections 13 and
+14 minus providers ([boot.ts](../packages/kernel/src/boot.ts), `boot`):
 
-1. Check the one conflict that needs no setup: a cycle in `requires` (`RequiresCycle`). A plugin
-   that yields is turned off; a conflict among plugins that do not yield is a defect and boot
-   fails. Action names cannot conflict, since each starts with its plugin's name. The plugins the
-   kernel gets have distinct names, because the host turns off duplicate names before it hands
-   them over (planned for the switch PR; see
-   [Names and implementations](#names-and-implementations)).
+1. Check the conflicts that need no setup. A plugin whose name another plugin handed in also has,
+   and a plugin that claims `pico/kernel`, is turned off with `DuplicateName`, whether or not it
+   yields; no plugin is preferred. The host turns off duplicate names before it hands the plugins
+   over (planned for the switch PR; see [Names and implementations](#names-and-implementations)),
+   so this catches what reaches the kernel anyway. Then a cycle in `requires` (`RequiresCycle`): a
+   plugin that yields is turned off; a conflict among plugins that do not yield is a defect and
+   boot fails ([setup-order.ts](../packages/kernel/src/setup-order.ts), `setupOrder`). Action
+   names cannot conflict, since each starts with its plugin's name.
 2. Turn off every plugin whose required plugin is off (`Requires`), repeating until nothing
-   changes.
-3. Run each setup in `requires` order, each in its own `Scope`, with `PluginData` pointing at the
-   data directory of the implementation that runs, which the host chooses by its id. A setup that
-   fails (`SetupFailed`) or runs past 1 minute (`SetupTimedOut`) turns its plugin off, and step 2
-   runs again for the plugins that require it. Importing a plugin directory has the same 1-minute
-   limit, in the host.
-4. After every setup returned, check the hook order: `before`/`after` constraints no order
-   satisfies (`HookOrder`). The plugins that yield in such a conflict are turned off, and every
-   plugin that requires one of them, directly or not, is turned off with `Requires`, until no
-   conflict is left. These plugins already ran their setup: the kernel removes their actions and
-   hook handlers, then stops them in reverse setup order, so a plugin stops before the plugins it
-   requires. Each scope gets 1 minute to close; a scope still closing after that keeps closing in a
-   fiber of its own, and shutdown waits for it. Their `pico/kernel/started` handlers never run.
-5. Record one status per plugin: on, or off with exactly one reason.
-6. Run the `pico/kernel/started` hook once, with no value.
+   changes. `pico/kernel` is always on, so `requires: [KernelApi]` never turns a plugin off.
+3. Run each setup in `requires` order, and by plugin name where `requires` leaves the order open,
+   each in its own `Scope`, with `PluginData` pointing at the data directory of the
+   implementation that runs, which the host chooses by its id. A setup that fails (`SetupFailed`)
+   or runs past 1 minute (`SetupTimedOut`) turns its plugin off, its scope closes at once, and step
+   2 runs again for the plugins that require it. A setup that runs past 1 minute is interrupted;
+   if it ignores the interruption it keeps running in a fiber of its own, and shutdown waits for
+   it. The handlers a setup returns must match the plugin's actions: one per action, each with a
+   `run` function and optionally a `timeout` function, and nothing else, so a `render` hidden
+   behind a declared type is caught here. Handlers that do not match turn the plugin off with
+   `SetupFailed`; a plugin without actions may return anything
+   ([action-table.ts](../packages/kernel/src/action-table.ts), `handlersOf`). `Hooks.on` works only
+   while its plugin's setup runs; a call after the setup returned is a defect
+   ([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`). Importing a
+   plugin directory has the same 1-minute limit, in the host.
+4. After every setup returned, check the hook order of every hook, the kernel's and those plugins
+   define: `before`/`after` constraints no order satisfies (`HookOrder`). The plugins that yield
+   in such a conflict are turned off, and every plugin that requires one of them, directly or
+   not, is turned off with `Requires`, until no conflict is left. These plugins already ran their
+   setup: the kernel removes their actions and hook handlers, then stops them in reverse setup
+   order, so a plugin stops before the plugins it requires. Each scope gets 1 minute to close; a
+   scope still closing after that keeps closing in a fiber of its own, and shutdown waits for it.
+   Their `pico/kernel/started` handlers never run. A conflict among plugins that do not yield is
+   a defect and boot fails.
+5. Record one status per plugin: on, or off with exactly one reason
+   ([plugin-statuses.ts](../packages/kernel/src/plugin-statuses.ts), `OffReason`).
+6. Run the `pico/kernel/started` hook once, with no value
+   ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`).
+
+### The entry
+
+The host boots the kernel through one scoped layer
+([layer.ts](../packages/kernel/src/layer.ts), `layer`). It is host-facing: no plugin imports
+`@pico/kernel`.
+
+```ts
+Kernel.layer({ plugins, onBootStep? }): Layer<PluginStatuses | ActionTable>
+
+// one entry per plugin the host turned on (plugin.ts, Enabled)
+{
+  definition: todo,                    // a Plugin.define value
+  settings: {},                        // decoded by the host; setup gets this value unchanged
+  yields: false,                       // true for a plugin directory, false for a builtin
+  dataDir: "/home/me/.pico/data/@acme/todo", // PluginData.dir, used as given
+}
+```
+
+- `dataDir` is used as given. The kernel never touches the filesystem; the host creates the
+  directory.
+- `PluginStatuses` holds one row per plugin handed in, in the order they were handed in:
+  `{ plugin, status }`, where `plugin` is the entry itself and `status` is `{ _tag: "On" }` or
+  `{ _tag: "Off", reason }`. Two entries with one name get two rows.
+  `offMessage(reason)` words a reason, such as `it requires acme/todo, which is not on`
+  ([plugin-statuses.ts](../packages/kernel/src/plugin-statuses.ts), `PluginStatuses`,
+  `offMessage`).
+- `ActionTable` maps each action name of a plugin that is on to its handler. PR 3 executes it
+  ([action-table.ts](../packages/kernel/src/action-table.ts), `ActionTable`).
+- `onBootStep` hears `SetUp` before each setup, `Stop` before each plugin step 4 stops, and
+  `Started` before the `pico/kernel/started` hook runs, so the daemon can print boot progress
+  ([boot-step.ts](../packages/kernel/src/boot-step.ts), `BootStep`).
+- Building the layer runs Boot. Closing its scope runs Shutdown steps 2 and 3.
+
+[packages/kernel/demo/boot.ts](../packages/kernel/demo/boot.ts) boots the example plugins and
+fixtures for each conflict through this entry and prints what happened:
+`bun packages/kernel/demo/boot.ts`.
 
 ## Per call
 
@@ -533,7 +592,7 @@ An action whose effect must be known records it itself inside the region, in its
   [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts)). The
   value passes from handler to handler, each returning the next value; nothing wraps anything.
 - **`pico/kernel/started`**: the kernel runs it once, with no value, after every setup returned
-  (see [Boot](#boot)).
+  (see [Boot](#boot); [run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`).
 - **`pico/kernel/action-call`**: the kernel runs it for every call, before it decodes the input.
   The value is `{ call, decision }`: the `Call` and `Decision.continue(input)` with the call's
   input. A handler returns the value with `Decision.continue(input)`, possibly with a changed
@@ -546,17 +605,26 @@ An action whose effect must be known records it itself inside the region, in its
   - A handler that fails or times out is skipped, and the call goes on with the value it had.
   - The handlers of the plugin that made the call are skipped, so a policy plugin's own calls do
     not run through itself.
-- **Order**: `before` and `after` take plugin names or `"*"`. A constraint no order satisfies turns
-  the plugins that yield off at boot (`HookOrder`).
+- **Order**: `before` and `after` take plugin names or `"*"`. Handlers run by plugin name, those
+  of one plugin in the order it registered them, `before: "*"` handlers first and `after: "*"`
+  handlers last. A constraint no order satisfies turns the plugins that yield off at boot
+  (`HookOrder`) ([hook-order.ts](../packages/kernel/src/hook-order.ts), `hookOrder`).
 - **Failure**: each handler has a timeout, from its options or the default of 10 seconds. A handler
-  that fails or times out is skipped: `Hooks.run` passes on the value it had to the next handler.
-  Running a hook never fails.
+  that fails or times out is skipped and logged: `Hooks.run` passes on the value it had to the
+  next handler. Running a hook never fails.
+- **Registration**: `Hooks.on` works only while its plugin's setup runs; a later call is a defect.
 
-PR 4 builds this; PR 2 runs `pico/kernel/started` and PR 3 runs `pico/kernel/action-call`.
+PR 2 built `Hooks.on`, the order check for every hook, and the runner that runs
+`pico/kernel/started` with the timeout and failure rules above
+([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`;
+[run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`). PR 3 runs
+`pico/kernel/action-call`, and PR 4 builds `Hooks.run` for plugin-defined hooks, passing the value
+from handler to handler (sketch).
 
 ## Shutdown
 
-Sketch; PR 2 and PR 3 build it.
+Step 1 is a sketch for PR 3. Closing the scope of the kernel's layer runs steps 2 and 3
+([boot.ts](../packages/kernel/src/boot.ts), `boot`).
 
 1. Interrupt every call whose handler has not ended. Their outcome is `interrupted`.
 2. Close each plugin's scope in reverse setup order, so a plugin closes before the plugins it
@@ -567,14 +635,15 @@ Sketch; PR 2 and PR 3 build it.
 
 1. `packages/kernel-api` and this document: types and the contract, no runtime.
 2. `packages/kernel`, plugin assembly: `requires` order, cascade-off, `yields` conflicts, the
-   status table, the 1-minute import and setup limits, `PluginData`, the reserved `pico/kernel`
-   name, and running the `pico/kernel/started` hook.
+   status table, the 1-minute setup limit, `PluginData`, the reserved `pico/kernel` name,
+   `Hooks.on` with the order check, and running the `pico/kernel/started` hook. The 1-minute
+   import limit is host work and moves to the switch PR.
 3. `packages/kernel`, action execution: `Actions.call`, `find` and `subscribe`, `Kernel.call`,
    `subscribe` and `catalog`, the `Frame[]` chain with `under`, timeouts, the
    `pico/kernel/action-call` hook, the interruptible wait for the handler, and the uninterruptible
    conclusion.
-4. `packages/kernel`, plugin-defined hooks: `Hooks.run` and `Hooks.on`, `before`/`after` order,
-   handlers that fail are skipped.
+4. `packages/kernel`, plugin-defined hooks: `Hooks.run`, on the registration, order and runner
+   PR 2 built.
 5. New plugins on `kernel-api`: transcript, sessions, loop, and models rewritten. This may take two
    or three PRs.
 6. The switch: host, protocol and the daemon move onto the kernel; `packages/core`,

@@ -111,45 +111,37 @@ describe("pico/kernel/started", () => {
                 ),
               options,
             );
-        const slow = yield* Deferred.make<void>();
-        const slower = yield* Deferred.make<void>();
         const fiber = yield* Effect.forkChild(
           statusesOf([
             entry(Plugin.define(A, { setup: handler(A.name, Effect.fail("the disk is full")) })),
-            entry(
-              Plugin.define(B, {
-                setup: handler(
-                  B.name,
-                  Effect.andThen(Deferred.succeed(slow, undefined), Effect.sleep("11 seconds")),
-                ),
-              }),
-            ),
+            entry(Plugin.define(B, { setup: handler(B.name, Effect.sleep("11 seconds")) })),
             entry(
               Plugin.define(C, {
-                setup: handler(
-                  C.name,
-                  Effect.andThen(Deferred.succeed(slower, undefined), Effect.sleep("2 seconds")),
-                  { timeout: Duration.seconds(1) },
-                ),
+                setup: handler(C.name, Effect.sleep("2 seconds"), {
+                  timeout: Duration.seconds(1),
+                }),
               }),
             ),
             entry(Plugin.define(D, { setup: traced(lines, D.name, { started: {} }) })),
           ]).pipe(Effect.provide(warnings(logs))),
         );
-        yield* Deferred.await(slow);
-        yield* TestClock.adjust("9999 millis");
-        expect(lines).toStrictEqual(["setup test/d"]);
-        yield* TestClock.adjust("1 milli");
-        yield* Deferred.await(slower);
-        yield* TestClock.adjust("1 second");
-        yield* Fiber.join(fiber);
+        const skip = (plugin: string) =>
+          `the pico/kernel/started handler of ${plugin} failed; the hook goes on without it`;
+        const after = (duration: Duration.Input) =>
+          Effect.andThen(TestClock.adjust(duration), settle);
+        yield* settle;
+        expect(logs).toStrictEqual([skip(A.name)]);
+        yield* after("9999 millis");
+        expect(logs).toStrictEqual([skip(A.name)]);
+        yield* after("1 milli");
+        expect(logs).toStrictEqual([skip(A.name), skip(B.name)]);
+        yield* after("999 millis");
+        expect(logs).toStrictEqual([skip(A.name), skip(B.name)]);
+        yield* after("1 milli");
+        expect(logs).toStrictEqual([skip(A.name), skip(B.name), skip(C.name)]);
         expect(lines).toStrictEqual(["setup test/d", "started test/d", "close test/d"]);
-        expect(logs).toStrictEqual([
-          "the pico/kernel/started handler of test/a failed; the hook goes on without it",
-          "the pico/kernel/started handler of test/b failed; the hook goes on without it",
-          "the pico/kernel/started handler of test/c failed; the hook goes on without it",
-        ]);
-      }),
+        expect(fiber.pollUnsafe()?._tag).toBe("Success");
+      }).pipe(Effect.ensuring(TestClock.adjust("1 minute"))),
   );
 
   it.effect(
@@ -241,6 +233,39 @@ describe("pico/kernel/started", () => {
         "close test/b",
         "close test/a",
       ]);
+    }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
+  });
+  it.effect("stops a handler that interrupts the boot as the handler starts", () => {
+    const release = Deferred.makeUnsafe<void>();
+    return Effect.gen(function* () {
+      const lines: Lines = [];
+      const boot: Array<Fiber.Fiber<unknown, unknown>> = [];
+      const interrupting = () =>
+        Effect.andThen(
+          traced(lines, A.name)(),
+          Hooks.on(KernelApi.hooks.started, () =>
+            Effect.sync(() => boot.forEach((fiber) => fiber.interruptUnsafe())).pipe(
+              Effect.andThen(Deferred.await(release)),
+              Effect.onInterrupt(() => Effect.sync(() => lines.push("started test/a interrupted"))),
+            ),
+          ),
+        );
+      const fiber = yield* Effect.forkChild(
+        statusesOf([
+          entry(Plugin.define(A, { setup: interrupting })),
+          entry(Plugin.define(B, { setup: started(lines, B) })),
+        ]),
+      );
+      boot.push(fiber);
+      yield* settle;
+      expect(lines).toStrictEqual([
+        "setup test/a",
+        "setup test/b",
+        "started test/a interrupted",
+        "close test/b",
+        "close test/a",
+      ]);
+      expect(fiber.pollUnsafe()?._tag).toBe("Failure");
     }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
   });
 });

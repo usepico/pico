@@ -295,6 +295,52 @@ describe("the handlers a setup returns", () => {
   );
 
   it.effect(
+    "are each read once, with their fields, and the table holds what was read, inherited handlers and fields included",
+    () =>
+      Effect.gen(function* () {
+        const reads: Lines = [];
+        const first = () => Effect.succeed({});
+        const second = () => Effect.succeed({});
+        const changing = <A>(name: string, values: ReadonlyArray<A>) => {
+          let index = 0;
+          return () => {
+            reads.push(name);
+            return values[Math.min(index++, values.length - 1)];
+          };
+        };
+        const addRun = changing("add.run", [first, second]);
+        const addHandler = changing("add", [
+          {
+            get run() {
+              return addRun();
+            },
+          },
+          { run: second, render: () => "added" },
+        ]);
+        const result = Object.create(
+          {
+            list: Object.create({ run: list.run, timeout: list.timeout }),
+          },
+          { add: { get: addHandler, enumerable: true } },
+        );
+        const table = yield* Effect.scoped(
+          Effect.map(
+            booted([entry(Plugin.define(Todo, { setup: () => Effect.succeed(result) }))]),
+            (context) => ({
+              statuses: statusesIn(context),
+              table: Context.get(context, Kernel.ActionTable),
+            }),
+          ),
+        );
+        expect(table.statuses).toStrictEqual([[Todo.name, on]]);
+        expect(reads).toStrictEqual(["add", "add.run"]);
+        expect(table.table.get(Todo.actions.add.name)?.handler.run).toBe(first);
+        expect(table.table.get(Todo.actions.list.name)?.handler.run).toBe(list.run);
+        expect(table.table.get(Todo.actions.list.name)?.handler.timeout).toBe(list.timeout);
+      }),
+  );
+
+  it.effect(
     "turn the plugin off when they do not match its actions, such as a field other than run and timeout hidden behind a declared type",
     () =>
       Effect.gen(function* () {
@@ -334,6 +380,14 @@ describe("the handlers a setup returns", () => {
                 },
               },
             ),
+            {
+              add: {
+                get run() {
+                  throw Object.create(null);
+                },
+              },
+              list,
+            },
           ],
           (handlers) =>
             Effect.scoped(
@@ -364,8 +418,9 @@ describe("the handlers a setup returns", () => {
           failed("Expected no excess property\n  at [Symbol(remove)]"),
           unreadable("bad getter"),
           unreadable("no keys"),
+          unreadable("<unprintable value>"),
         ]);
-        expect(lines.filter((line) => line === "close test/todo")).toHaveLength(12);
+        expect(lines.filter((line) => line === "close test/todo")).toHaveLength(13);
         expect(
           yield* statusesOf([
             entry(

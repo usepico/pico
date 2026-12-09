@@ -20,26 +20,28 @@ const runHandler = (
   registration: Registration,
   value: unknown,
 ): Effect.Effect<void> =>
-  Effect.gen(function* () {
-    const timeout = registration.options.timeout ?? hookTimeout;
-    const fiber = yield* FiberSet.run(
-      lingering,
-      Effect.suspend(() => registration.handler(value)).pipe(
-        withOwnServices(registration.services),
-      ),
-    );
-    const ended = yield* Effect.timeoutOption(Fiber.await(fiber), timeout).pipe(
-      Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),
-    );
-    if (Option.isNone(ended)) {
-      fiber.interruptUnsafe();
-      return yield* skipped(
-        registration,
-        Cause.fail(`it ran longer than ${Duration.format(timeout)}`),
+  Effect.uninterruptibleMask((restore) =>
+    Effect.gen(function* () {
+      const timeout = registration.options.timeout ?? hookTimeout;
+      const fiber = yield* FiberSet.run(
+        lingering,
+        Effect.suspend(() => registration.handler(value)).pipe(
+          withOwnServices(registration.services),
+        ),
       );
-    }
-    if (Exit.isFailure(ended.value)) yield* skipped(registration, ended.value.cause);
-  });
+      const ended = yield* restore(Effect.timeoutOption(Fiber.await(fiber), timeout)).pipe(
+        Effect.onInterrupt(() => Effect.sync(() => fiber.interruptUnsafe())),
+      );
+      if (Option.isNone(ended)) {
+        fiber.interruptUnsafe();
+        return yield* skipped(
+          registration,
+          Cause.fail(`it ran longer than ${Duration.format(timeout)}`),
+        );
+      }
+      if (Exit.isFailure(ended.value)) yield* skipped(registration, ended.value.cause);
+    }),
+  );
 
 export const runHook = (
   lingering: FiberSet.FiberSet<unknown, unknown>,

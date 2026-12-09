@@ -1,8 +1,5 @@
-import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
-import * as Exit from "effect/Exit";
-import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import type { ActionName, AnyAction, Call, Hooks, PluginData } from "@pico/kernel-api";
@@ -43,56 +40,75 @@ const handlerFields: ReadonlyArray<PropertyKey> = ["run", "timeout"];
 const pathOf = (path: ReadonlyArray<PropertyKey>) =>
   path.map((key) => `[${typeof key === "string" ? JSON.stringify(key) : String(key)}]`).join("");
 
-const excessKey = (value: unknown, allowed: ReadonlyArray<PropertyKey>) =>
-  typeof value === "object" && value !== null
-    ? Reflect.ownKeys(value).find((key) => !allowed.includes(key))
-    : undefined;
+const mismatch = (detail: string) => `the handlers it returned do not match its actions: ${detail}`;
 
-const excessPath = (
-  keys: ReadonlyArray<string>,
-  result: unknown,
-): ReadonlyArray<PropertyKey> | undefined => {
-  const extra = excessKey(result, keys);
-  if (extra !== undefined) return [extra];
-  if (typeof result !== "object" || result === null) return undefined;
-  for (const key of keys) {
-    const field = excessKey(Reflect.get(result, key), handlerFields);
-    if (field !== undefined) return [key, field];
+const excess = (path: ReadonlyArray<PropertyKey>) =>
+  Result.fail(mismatch(`Expected no excess property\n  at ${pathOf(path)}`));
+
+const isObject = (value: unknown): value is object =>
+  (typeof value === "object" && value !== null) || typeof value === "function";
+
+const fieldsOf = (value: object, keys: ReadonlyArray<PropertyKey>) =>
+  Object.fromEntries(
+    keys.filter((key) => Reflect.has(value, key)).map((key) => [key, Reflect.get(value, key)]),
+  );
+
+const snapshot = (keys: ReadonlyArray<string>, result: unknown): Result.Result<unknown, string> => {
+  if (!isObject(result)) return Result.succeed(result);
+  const extra = Reflect.ownKeys(result).find(
+    (key) => typeof key !== "string" || !keys.includes(key),
+  );
+  if (extra !== undefined) return excess([extra]);
+  const handlers = Object.entries(fieldsOf(result, keys));
+  for (const [key, handler] of handlers) {
+    const field = isObject(handler)
+      ? Reflect.ownKeys(handler).find((each) => !handlerFields.includes(each))
+      : undefined;
+    if (field !== undefined) return excess([key, field]);
   }
-  return undefined;
+  return Result.succeed(
+    Object.fromEntries(
+      handlers.map(([key, handler]) => [
+        key,
+        isObject(handler) ? fieldsOf(handler, handlerFields) : handler,
+      ]),
+    ),
+  );
 };
 
-const unreadable = (error: unknown) =>
-  `the handlers it returned could not be read: ${error instanceof Error ? error.message : String(error)}`;
+const unprintable = "<unprintable value>";
+
+const describe = (thrown: unknown): string => {
+  try {
+    return String(thrown instanceof Error ? thrown.message : thrown);
+  } catch {
+    return unprintable;
+  }
+};
+
+const unreadable = (thrown: unknown) =>
+  `the handlers it returned could not be read: ${describe(thrown)}`;
 
 const read = (
   actions: { readonly [key: string]: AnyAction },
   keys: ReadonlyArray<string>,
   result: unknown,
-): Result.Result<ReadonlyArray<readonly [AnyAction, Handler]>, string> => {
-  const excess = excessPath(keys, result);
-  if (excess !== undefined)
-    return Result.fail(
-      `the handlers it returned do not match its actions: Expected no excess property\n  at ${pathOf(excess)}`,
-    );
-  const handlers = Schema.decodeUnknownExit(
-    Schema.Struct(Object.fromEntries(keys.map((key) => [key, HandlerSchema]))),
-  )(result);
-  if (Exit.isFailure(handlers)) {
-    const error = Cause.findErrorOption(handlers.cause);
-    return Result.fail(
-      Option.isSome(error)
-        ? `the handlers it returned do not match its actions: ${error.value.message}`
-        : unreadable(Cause.squash(handlers.cause)),
-    );
-  }
-  return Result.succeed(
-    Object.entries(actions).flatMap(([key, action]) => {
-      const handler = handlers.value[key];
-      return handler === undefined ? [] : [[action, handler] as const];
-    }),
+): Result.Result<ReadonlyArray<readonly [AnyAction, Handler]>, string> =>
+  Result.flatMap(snapshot(keys, result), (snapshotted) =>
+    Result.mapBoth(
+      Schema.decodeUnknownResult(
+        Schema.Struct(Object.fromEntries(keys.map((key) => [key, HandlerSchema]))),
+      )(snapshotted),
+      {
+        onFailure: (error) => mismatch(error.message),
+        onSuccess: (handlers) =>
+          Object.entries(actions).flatMap(([key, action]) => {
+            const handler = handlers[key];
+            return handler === undefined ? [] : [[action, handler] as const];
+          }),
+      },
+    ),
   );
-};
 
 export const handlersOf = (
   actions: { readonly [key: string]: AnyAction },

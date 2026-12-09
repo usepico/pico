@@ -14,6 +14,7 @@ const failed = "that fails turns its plugin off and closes its scope at once";
 const timedOut = "that runs past 1 minute turns its plugin off and closes its scope";
 const table = "go into the action table under each action's name";
 const mismatch = "turn the plugin off when they do not match its actions";
+const readOnce = "are each read once, with their fields, and the table holds what was read";
 const stopped = "turns off after every setup the plugins that yield in a conflict on any hook";
 const slowStop =
   "gives a plugin it stops 1 minute to close, then goes on, and shutdown waits for it";
@@ -219,15 +220,15 @@ export default [
   {
     id: "kernel: a handler may carry any field",
     file: "packages/kernel/src/action-table.ts",
-    find: "  const excess = excessPath(keys, result);",
-    replace: "  const excess = undefined;",
+    find: "    if (field !== undefined) return excess([key, field]);\n",
+    replace: "",
     catcher: { test: setupTest, title: mismatch },
   },
   {
     id: "kernel: a handler field that is not enumerable passes",
     file: "packages/kernel/src/action-table.ts",
-    find: "Reflect.ownKeys(value).find(",
-    replace: "Object.keys(value).find(",
+    find: "Reflect.ownKeys(handler).find(",
+    replace: "Object.keys(handler).find(",
     catcher: { test: setupTest, title: mismatch },
   },
   {
@@ -238,11 +239,25 @@ export default [
     catcher: { test: setupTest, title: mismatch },
   },
   {
-    id: "kernel: a handler that throws while decoded reads as a mismatch",
+    id: "kernel: a thrown value that cannot be printed fails the boot",
     file: "packages/kernel/src/action-table.ts",
-    find: "      Option.isSome(error)\n",
-    replace: "      true\n",
+    find: "  try {\n    return String(thrown instanceof Error ? thrown.message : thrown);\n  } catch {\n    return unprintable;\n  }\n",
+    replace: "  return String(thrown instanceof Error ? thrown.message : thrown);\n",
     catcher: { test: setupTest, title: mismatch },
+  },
+  {
+    id: "kernel: the table holds a handler read a second time",
+    file: "packages/kernel/src/action-table.ts",
+    find: "isObject(handler) ? fieldsOf(handler, handlerFields) : handler",
+    replace: "isObject(handler) ? fieldsOf(Reflect.get(result, key), handlerFields) : handler",
+    catcher: { test: setupTest, title: readOnce },
+  },
+  {
+    id: "kernel: inherited handlers and fields are ignored",
+    file: "packages/kernel/src/action-table.ts",
+    find: "keys.filter((key) => Reflect.has(value, key))",
+    replace: "keys.filter((key) => Object.hasOwn(value, key))",
+    catcher: { test: setupTest, title: readOnce },
   },
   {
     id: "kernel: a handler's run is not checked",

@@ -415,13 +415,12 @@ describe("hook order", () => {
 
   it.effect(
     "gives a plugin it stops 1 minute to close, then goes on, and shutdown waits for it",
-    () =>
-      Effect.gen(function* () {
+    () => {
+      const release = Deferred.makeUnsafe<void>();
+      return Effect.gen(function* () {
         const lines: Lines = [];
         const logs: Lines = [];
         const closing = yield* Deferred.make<void>();
-        const release = yield* Deferred.make<void>();
-        const done = yield* Deferred.make<void>();
         const slow = Plugin.define(B, {
           setup: () =>
             Effect.andThen(
@@ -441,10 +440,7 @@ describe("hook order", () => {
                 entry(Plugin.define(A, { setup: started(lines, A, { before: at("test/b") }) })),
                 entry(slow, { yields: true }),
               ]),
-              Effect.andThen(
-                Effect.sync(() => lines.push("booted")),
-                Deferred.succeed(done, undefined),
-              ),
+              Effect.sync(() => lines.push("booted")),
             ),
           ).pipe(
             Effect.andThen(Effect.sync(() => lines.push("shut down"))),
@@ -455,7 +451,6 @@ describe("hook order", () => {
         yield* TestClock.adjust("59 seconds");
         expect(lines).toStrictEqual(["setup test/a", "setup test/b"]);
         yield* TestClock.adjust("1 second");
-        yield* Deferred.await(done);
         yield* settle;
         expect(lines).toStrictEqual([
           "setup test/a",
@@ -470,7 +465,8 @@ describe("hook order", () => {
         expect(logs).toContain(
           "the cleanup of test/b still runs after 1m; the boot goes on without waiting for it",
         );
-      }),
+      }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
+    },
   );
 });
 

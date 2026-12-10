@@ -1,5 +1,6 @@
 // Compiled by `bun run typecheck` and never run.
 import type * as Context from "effect/Context";
+import type * as Brand from "effect/Brand";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -26,7 +27,6 @@ import {
   Hook,
   type HookDef,
   HookFailed,
-  HookName,
   Hooks,
   Invalid,
   type Json,
@@ -200,7 +200,7 @@ export const mapsHookFailed = Plugin.define(Caller, {
 });
 export const hookFailedFields: Types.Equals<
   [HookFailed["hook"], HookFailed["plugin"], HookFailed["message"]],
-  [HookName, PluginName, string]
+  [string & Brand.Brand<"HookName">, PluginName, string]
 > = true;
 
 // The services a call adds to its Effect: Actions, and Uses of the called plugin.

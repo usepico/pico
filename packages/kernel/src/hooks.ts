@@ -8,7 +8,6 @@ import {
   type HandlerServices,
   type HookDef,
   HookFailed,
-  HookName,
   Hooks,
   KernelApi,
   type OnFailure,
@@ -55,7 +54,7 @@ const failedBy = (hook: HookDef<unknown>, { registration, ran }: Broken) =>
       causeOf(ran),
     ).pipe(Effect.annotateLogs({ plugin: registration.owner })),
     new HookFailed({
-      hook: HookName.make(hook.name),
+      hook: HookFailed.fields.hook.make(hook.name),
       plugin: registration.owner,
       message: `the hook ${hook.name} failed, because the handler of ${registration.owner} ${why(ran)}`,
     }),

@@ -16,7 +16,6 @@
 . Hook const
 . HookDef interface
 . HookFailed class
-. HookName const+type
 . Hooks class
 . Invalid class
 . Json from effect/Schema

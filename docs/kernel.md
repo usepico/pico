@@ -509,9 +509,11 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
 [run-call.ts](../packages/kernel/src/run-call.ts), `runCall`, steps 5 to 7):
 
 1. Find the action by name. An unknown name, a stream query called with `call`, or a query that is
-   not a stream passed to `subscribe` is `invalid`. So is an input that JSON cannot represent, such
-   as one that holds `NaN`, which a typed caller's input schema may encode; the hook in step 3
-   never sees it. A call made after shutdown began is `interrupted` and does not run.
+   not a stream passed to `subscribe` is `invalid`. The kernel drops each object key whose value is
+   `undefined` from the input, as `JSON.stringify` does, so `{ text: "x", note: undefined }` goes
+   on as `{ text: "x" }`. An input that JSON cannot represent even then, such as one that holds
+   `NaN`, which a typed caller's input schema may encode, is `invalid`; the hook in step 3 never
+   sees it. A call made after shutdown began is `interrupted` and does not run.
 2. Build the call's frame and chain (see [The call chain](#the-call-chain)). A chain deeper than
    16, an `under` the kernel rejects, and a call whose id a call that has not ended holds are
    `invalid`.
@@ -522,13 +524,14 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
    too, with a message that names the handler's plugin and says the call did not run. Otherwise the
    input of the last `Continue` goes on to step 4.
 4. Decode the input with the action's schema. Excess fields and values outside the schema are
-   `invalid`. When the call's parent ends or shutdown starts while the hook of step 3 runs or the
-   input decodes, the call concludes `interrupted` at once, says that it did not run, and frees its
-   id; the kernel interrupts the hook's handler or the decoding and does not wait for it. A
-   caller's own interruption takes effect only once steps 3 and 4 are done (see
-   [One outcome per call](#one-outcome-per-call)), except for a subscriber, whose subscription
-   ends at once. A decoding that interrupts itself makes the call `interrupted` without running
-   it, and ends a subscription without an error.
+   `invalid`. When the caller is interrupted, the call's parent ends, or shutdown starts while the
+   hook of step 3 runs or the input decodes, the call concludes `interrupted` at once, says that it
+   did not run, and frees its id; the kernel interrupts the hook's handler or the decoding and does
+   not wait for it. For the caller's interruption the message is
+   `<name> did not run, because its caller was interrupted`, and a subscriber's subscription ends.
+   So a hook handler that times out while it waits in step 3 of a call it made stops that call's
+   own hook handlers too. A decoding that interrupts itself makes the call `interrupted` without
+   running it, and ends a subscription without an error.
 5. Run the handler once, under a timeout chosen in this order: the caller's `timeout`, the
    handler's `timeout(input)` or the spec's `timeout`, the kernel's default of 5 seconds. The
    default fails fast, so an action that legitimately runs longer, such as a model call, a shell
@@ -546,15 +549,15 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
 7. Decide the one outcome and return it (see [One outcome per call](#one-outcome-per-call)).
 
 `Actions.subscribe` and `Kernel.subscribe` run steps 1 to 4 for a stream query, then stream the
-handler's items, each encoded with the output schema; `Actions.subscribe` decodes each item with
-the caller's copy of the schema ([subscription.ts](../packages/kernel/src/subscription.ts),
+handler's items, each encoded with the output schema; `Actions.subscribe` decodes each item with the
+caller's copy of the schema ([subscription.ts](../packages/kernel/src/subscription.ts),
 `subscription`). A subscription is a call with a frame of its own, and has no timeout. A step that
 rejects it fails the stream with `Invalid`, or with `Denied` when step 3 denies it; a `Continue`
-with a changed input reaches the handler as it does for a call. The handler's `ActionFailed`, a defect in the handler or
-while the input decodes, or an item that does not encode or that JSON cannot represent fails the
-stream with `Failed`. When its parent call ends or shutdown interrupts it, the stream ends without
-an error, also when the handler waits for the subscriber to take an item, and a subscription made
-after shutdown began is empty.
+with a changed input reaches the handler as it does for a call. The handler's `ActionFailed`, a
+defect in the handler or while the input decodes, or an item that does not encode or that JSON
+cannot represent fails the stream with `Failed`. When its parent call ends or shutdown interrupts
+it, the stream ends without an error, also when the handler waits for the subscriber to take an
+item, and a subscription made after shutdown began is empty.
 `Kernel.catalog` lists every action of every plugin that is on, sorted by name, as plain data: its
 name, plugin, kind, description, JSON Schema input, and whether it streams
 ([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogEntry`;
@@ -584,14 +587,17 @@ interface Call extends Frame {
   is `call.chain.length + 1`, at most 16.
 - `by` is the plugin that made the call. A websocket client reaches pico through a future
   `pico/server` plugin, so every caller is a plugin.
+- The kernel freezes each `Call` it hands out, with its `chain` and the chain's frames, when it
+  admits the call ([call-registry.ts](../packages/kernel/src/call-registry.ts), `callRegistry`).
+  An action handler or a hook handler that writes to one throws, and the kernel's own copy, which
+  it uses to free the id and to skip the caller's action-call handlers, stays as it was.
 - A call made in the fiber of a handler joins that handler's call as a child without any option,
   and so does a call made in a fiber that the handler's fiber forked. A call made in another
   fiber, such as a repl's IPC listener or a plugin's background work, joins with `under: call`.
-  The kernel checks that a `under` the caller passes is a call of the caller's own action that has
-  not ended;
-  otherwise the call is `invalid`. It matches `under` against the `Call` value it handed the
-  handler, not against the id alone, so a later call that takes an ended call's id does not make
-  the ended call a parent again. A copy of that value, even one equal field for field, is
+  The kernel checks that an `under` the caller passes is a call of the caller's own action that
+  has not ended; otherwise the call is `invalid`. It matches `under` against the `Call` value it
+  handed the handler, not against the id alone, so a later call that takes an ended call's id does
+  not make the ended call a parent again. A copy of that value, even one equal field for field, is
   `invalid` too, with a message that asks for the value the kernel handed out. The same holds for
   a call that joins its handler's call without `under`, such as work the handler forked into its
   setup's scope that runs on after the handler ended. A call with neither is a root.
@@ -601,7 +607,7 @@ interface Call extends Frame {
   the handler's calls sit at that call's depth; when the checked call is a root, they are roots
   too. `pico/kernel/started` handlers run under no call, so their calls are roots. The kernel binds
   a hook handler's `Actions`, `Kernel` and `Hooks` to that call for each run, so the call may be one
-  of another plugin's actions; the check above holds only for a `under` the caller passes. Such a
+  of another plugin's actions; the check above holds only for an `under` the caller passes. Such a
   call gets a child id and the chain, counts toward the depth of 16, and ends as `interrupted` when
   that call ends. A call an action-call handler makes runs through action-call too, without the
   handlers of the handler's own plugin, so a policy plugin's calls do not run through itself
@@ -610,8 +616,8 @@ interface Call extends Frame {
 - A call takes the caller's `id`. Without one, a root takes the kernel's next one, `c1`, `c2` and
   on, and a child takes `<parent id>/<n>`, where `n` counts the children of that parent the kernel
   named, from 1. A call whose `id` a call that has not ended holds is `invalid`, so `under` finds
-  one call. The kernel holds the id from step 2 on, while the input decodes, and frees it when the
-  call concludes before its handler starts.
+  one call. The kernel holds the id from step 2 on, while the action-call hook runs and the input
+  decodes, and frees it when the call concludes before its handler starts.
 - A parent's end ends its children: when a call returns, fails, times out or is interrupted, every
   child that has not ended ends as `interrupted`, in whatever fiber it runs, and a child whose
   action-call hook still runs or whose input still decodes ends at once without running (steps 3
@@ -639,34 +645,34 @@ Example: the model asks the repl to run code, and the code calls bash.
 [run-call.test.ts](../packages/kernel/src/run-call.test.ts) and
 [actions.test.ts](../packages/kernel/src/actions.test.ts) run them.
 
-1. A call has exactly one `Outcome`, and the kernel decides it at one point. It is the handler's
-   own outcome (`success` or `failed`), `timeout`, or an outcome decided before any handler starts:
+1. A call has exactly one `Outcome`, and the kernel decides it at one point. It is the handler's own
+   outcome (`success` or `failed`), `timeout`, or an outcome decided before any handler starts:
    `invalid` (an unknown name, a chain deeper than 16, an input that does not decode) or `denied`
    (step 3 of [Per call](#per-call)). A call ends as `interrupted` when its caller is interrupted,
-   its parent ends, or shutdown stops it while the kernel waits for the handler, and when its
-   parent ends or shutdown starts while its action-call hook runs or its input decodes (steps 3
-   and 4 of [Per call](#per-call)). Once the handler's result is in, that
-   result is the outcome, even when the caller, the parent or shutdown ends the call during the
-   conclusion, because the kernel concludes without interruption (point 2).
-2. `Kernel.call` and `Actions.call` can be interrupted only while they wait for the handler. The
-   kernel waits with `Effect.interruptible`, so this holds even when the caller runs the call inside
-   `Effect.uninterruptible`. `Actions.call` encodes the input and decodes the output without
-   interruption too, so an interruption that comes while it does either takes effect once it is
-   done. The kernel's output encoding and these two run each in a fiber of their own that the
-   caller's interruption does not reach, so a schema transform that opens an interruptible region
-   cannot let it in ([isolated.ts](../packages/kernel/src/isolated.ts), `isolated`). An
-   interruption during the wait stops the handler, and the kernel waits for the handler to end,
-   however long it ignores the interruption; a result the handler ends with instead of the
-   interruption is the outcome, as it is past a timeout (step 5 of [Per call](#per-call)). Once
-   the handler's result is in, the kernel concludes without interruption and returns that result.
-   `Kernel.call` returns
-   `interrupted` as an `Outcome` value. When the caller itself is interrupted, it sees that value
-   only inside its own `Effect.uninterruptible`; otherwise it is interrupted as soon as the call
-   returns. A call that ends `interrupted` for another reason, such as a handler that interrupts
-   itself, a parent that ends, or shutdown, returns the value to any caller. The typed
-   `Actions.call` turns an `interrupted` outcome into the caller's own interruption once the
-   kernel has concluded. So a caller that must record every outcome calls by name with
-   `Kernel.call`, as the loop does.
+   its parent ends, or shutdown stops it while its action-call hook runs, its input decodes, or the
+   kernel waits for the handler (steps 3 to 5 of [Per call](#per-call)). Once the handler's result
+   is in, that result is the outcome, even when the caller, the parent or shutdown ends the call
+   during the conclusion, because the kernel concludes without interruption (point 2).
+2. `Kernel.call` and `Actions.call` can be interrupted only while the action-call hook runs, the
+   input decodes, or they wait for the handler. The kernel waits for each with
+   `Effect.interruptible`, so this holds even when the caller runs the call inside
+   `Effect.uninterruptible`. An interruption during the hook or the decoding concludes the call
+   `interrupted` at once, without running it (step 4 of [Per call](#per-call)). `Actions.call`
+   encodes the input and decodes the output without interruption, so an interruption that comes
+   while it does either takes effect once it is done. The kernel's output encoding and these two run
+   each in a fiber of their own that the caller's interruption does not reach, so a schema transform
+   that opens an interruptible region cannot let it in
+   ([isolated.ts](../packages/kernel/src/isolated.ts), `isolated`). An interruption during the wait
+   stops the handler, and the kernel waits for the handler to end, however long it ignores the
+   interruption; a result the handler ends with instead of the interruption is the outcome, as it is
+   past a timeout (step 5 of [Per call](#per-call)). Once the handler's result is in, the kernel
+   concludes without interruption and returns that result. `Kernel.call` returns `interrupted` as an
+   `Outcome` value. When the caller itself is interrupted, it sees that value only inside its own
+   `Effect.uninterruptible`; otherwise it is interrupted as soon as the call returns. A call that
+   ends `interrupted` for another reason, such as a handler that interrupts itself, a parent that
+   ends, or shutdown, returns the value to any caller. The typed `Actions.call` turns an
+   `interrupted` outcome into the caller's own interruption once the kernel has concluded. So a
+   caller that must record every outcome calls by name with `Kernel.call`, as the loop does.
 3. Such a caller wraps the call and the record in its own `Effect.uninterruptible`. The record is
    an ordinary call by name on the caller's chain, made with `under: call` from a fiber of its own
    that the caller forks and joins inside the region (`Effect.forkChild`, then `Fiber.join`). A
@@ -747,13 +753,20 @@ An action whose effect must be known records it itself inside the region, in its
   [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts)). The value passes from handler to
   handler: each handler gets the value the previous one returned, and `Hooks.run` returns the value
   the last one returned, or the value it was given when no handler ran
-  ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`). Nothing wraps anything.
+  ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`). Nothing wraps anything. The
+  kernel passes the value by reference and copies nothing, so a handler returns a new value rather
+  than change the one it got: a handler that changes its value in place and then fails leaves
+  that change in the value the next handler gets.
 - **Who runs a hook**: only the plugin whose API defines it. `Hooks.run` looks the hook up by name
   in the API the running plugin was defined with, and a hook it does not find there is a defect: a
   hook of another plugin, a `pico/kernel/*` hook, or a hook of a drifted copy of the plugin's own
-  API ([hooks.ts](../packages/kernel/src/hooks.ts), `hooksFor`).
+  API ([hooks.ts](../packages/kernel/src/hooks.ts), `hooksFor`). `Hooks.run` before the kernel
+  ordered the hook handlers, once every setup returned (step 4 of [Boot](#boot)), is a defect too,
+  because not every handler is registered yet: a setup that runs its own hook fails, and its
+  plugin is off (`SetupFailed`). As a setup cannot call an action, a plugin runs its hooks from a
+  handler, or from work a `pico/kernel/started` handler starts.
 - **`pico/kernel/started`**: the kernel runs it once, with no value, after every setup returned
-  (see [Boot](#boot)). The kernel discards what its handlers return.
+  (see [Boot](#boot)). The kernel discards what its handlers return and does not check it.
 - **`pico/kernel/action-call`**: the kernel runs it for every call and subscription, before it
   decodes the input (step 3 of [Per call](#per-call);
   [action-call.ts](../packages/kernel/src/action-call.ts), `checkCall`). The value is
@@ -765,8 +778,9 @@ An action whose effect must be known records it itself inside the region, in its
   - Once a handler returns `Block`, the kernel runs no later handler, and the outcome is `denied`
     with the `Block`'s message, such as `Decision.block("rm -rf is not allowed")` giving
     `{ code: "denied", message: "rm -rf is not allowed" }`.
-  - Each handler gets the call the kernel admitted and the input of the last `Continue`; changes a
-    handler makes to `call` are ignored.
+  - Each handler gets the call the kernel admitted, frozen (see [The call chain](#the-call-chain)),
+    and the input of the last `Continue`, in a new `{ call, decision }` value. A `call` the handler
+    returns is ignored, and a handler that writes to the call it got throws, so it fails.
   - A handler that fails, runs past its timeout, or returns a value the hook's schema rejects
     denies the call, and no later handler runs. The outcome is `denied`, with a message that names
     the handler's plugin and says the call did not run, such as `acme/todo/add did not run, because
@@ -785,15 +799,19 @@ An action whose effect must be known records it itself inside the region, in its
 - **Returned values**: the kernel checks each value a handler returns with the hook's value
   schema from the API of the plugin that defines the hook, `KernelApi` for
   `pico/kernel/action-call`, and not with the listener's `/api` copy, which may have drifted. It
-  checks the schema's type side and applies no transformation. A value the schema rejects counts as
-  the handler failing ([hooks.ts](../packages/kernel/src/hooks.ts), `checkedBy`).
+  checks the schema's type side, and passes on the value the handler returned, not a decoded copy,
+  so a key the schema does not define stays. A value the schema rejects counts as the handler
+  failing ([hooks.ts](../packages/kernel/src/hooks.ts), `checkedBy`). The kernel does not check
+  what `pico/kernel/started` handlers return.
 - **Failure**: each handler has a timeout, from its options or the default of 10 seconds. Past it,
   the kernel interrupts the handler and does not wait for it; a handler that ignores the
-  interruption runs on in a fiber of its own, and shutdown waits for it. For a plugin-defined hook
-  and `pico/kernel/started`, a handler that fails or times out, or whose value the schema rejects,
-  is skipped and logged: the next handler gets the value the hook had. Running a plugin-defined
+  interruption runs on in a fiber of its own, and shutdown waits for it. For a plugin-defined hook,
+  a handler that fails or times out, or whose value the schema rejects, is skipped and logged: the
+  next handler gets the value the hook had. A `pico/kernel/started` handler that fails or times
+  out is skipped and logged. Running a plugin-defined
   hook never fails. For `pico/kernel/action-call`, such a handler denies the call (see above).
 - **Registration**: `Hooks.on` works only while its plugin's setup runs; a later call is a defect.
+  `Hooks.run` works only once boot ordered the handlers (see Who runs a hook above).
 
 `Hooks.on`, the order check and the registry are in
 [hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`; the runner, its
@@ -807,9 +825,10 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
 `boot`).
 
 1. Interrupt every call whose handler has not ended; their outcome is `interrupted`. A call whose
-   action-call hook still runs or whose input still decodes concludes `interrupted` at once and
-   does not run (steps 3 and 4 of [Per call](#per-call)). A call or a subscription made from then on does not run: the call
-   concludes `interrupted`, and the subscription's stream is empty. Wait up to 1 second for the
+   action-call hook still runs or whose input still decodes concludes `interrupted` at once and does
+   not run (steps 3 and 4 of [Per call](#per-call)); the kernel interrupts the hook's handler or the
+   decoding and does not wait for it. A call or a subscription made from then on does not run: the
+   call concludes `interrupted`, and the subscription's stream is empty. Wait up to 1 second for the
    interrupted handlers to end, then go on; a handler that still runs, such as one inside an
    uninterruptible region, is left to step 3, as boot leaves the setups it gave up on
    ([call-registry.ts](../packages/kernel/src/call-registry.ts), `callRegistry`).

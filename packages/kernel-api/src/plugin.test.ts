@@ -70,9 +70,9 @@ describe("Plugin.api", () => {
   it("describes pico/kernel/action-call with the rules its handlers follow", () => {
     const description = KernelApi.hooks["action-call"].description;
     expect(description).toContain("Once a handler returns Block, no later handler runs.");
-    expect(description).toContain("Changes a handler makes to the call are ignored.");
+    expect(description).toContain("The call is frozen, and a call a handler returns is ignored.");
     expect(description).toContain(
-      "A handler that fails, runs past its timeout of 10 seconds unless it sets one, or returns a value this schema rejects denies the call too.",
+      "A handler that fails, writes to the call, runs past its timeout of 10 seconds unless it sets one, or returns a value this schema rejects denies the call too.",
     );
     expect(description).toContain(
       "The handlers of the plugin that makes the call do not run for it.",

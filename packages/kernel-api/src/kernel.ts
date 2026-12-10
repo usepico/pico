@@ -16,7 +16,7 @@ export const KernelApi = Plugin.api(kernelName, {
   hooks: {
     "action-call": Hook.define({
       description:
-        "Runs before each action call and subscription, before the kernel decodes its input. The value is the call and a decision, which starts as Continue with the call's input. A handler returns Continue, with the same or a changed input, or Block with a message, which denies the call with that message. Once a handler returns Block, no later handler runs. Changes a handler makes to the call are ignored. A handler that fails, runs past its timeout of 10 seconds unless it sets one, or returns a value this schema rejects denies the call too. The handlers of the plugin that makes the call do not run for it. A call a handler makes runs under the parent of the call it checks, or as a root when that call has no parent.",
+        "Runs before each action call and subscription, before the kernel decodes its input. The value is the call and a decision, which starts as Continue with the call's input. A handler returns Continue, with the same or a changed input, or Block with a message, which denies the call with that message. Once a handler returns Block, no later handler runs. The call is frozen, and a call a handler returns is ignored. A handler that fails, writes to the call, runs past its timeout of 10 seconds unless it sets one, or returns a value this schema rejects denies the call too. The handlers of the plugin that makes the call do not run for it. A call a handler makes runs under the parent of the call it checks, or as a root when that call has no parent.",
       value: ActionCall,
     }),
     started: Hook.define({

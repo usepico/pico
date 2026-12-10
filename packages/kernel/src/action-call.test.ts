@@ -5,10 +5,10 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
+import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import type { Enabled } from "@pico/kernel";
 import {
   type ActionFailed,
   Actions,
@@ -18,16 +18,17 @@ import {
   KernelApi,
   type Outcome,
   Plugin,
-  type Uses,
 } from "@pico/kernel-api";
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, probe as chainProbe } from "../test/chain.ts";
-import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";
+import { DriverApi, forkOnStart, outcomeOf } from "../test/drive.ts";
 import {
   type Checked,
+  driven,
   GuardA,
   GuardB,
   onActionCall,
+  onNote,
   probe,
   ProbeApi,
   type Spawned,
@@ -36,36 +37,11 @@ import {
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
 
-type Script<A> = Effect.Effect<
-  A,
-  never,
-  Kernel | Actions | Uses<typeof KernelApi.name> | Uses<typeof ProbeApi.name>
->;
-
-const driven = <A>(plugins: ReadonlyArray<Enabled>, script: Script<A>) =>
-  Effect.gen(function* () {
-    const done = yield* Deferred.make<A>();
-    const driver = Plugin.define(DriverApi, {
-      requires: [KernelApi, ProbeApi],
-      setup: forkOnStart(Effect.flatMap(script, (result) => Deferred.succeed(done, result))),
-    });
-    return yield* drive([...plugins, entry(driver)], done);
-  });
-
 const note = ProbeApi.actions.note.name;
 const success = (output: unknown) => ({ _tag: "Success", output });
 const denied = (message: string) => ({ _tag: "Failure", code: "denied", message });
 const notRun = (plugin: string, why: string) =>
   denied(`${note} did not run, because the pico/kernel/action-call handler of ${plugin} ${why}`);
-
-const onNote =
-  <R>(handle: (value: Checked, text: string) => Effect.Effect<Checked, unknown, R>) =>
-  (value: Checked): Effect.Effect<Checked, unknown, R> => {
-    const text = textOf(value);
-    return value.call.action === note && text !== undefined
-      ? handle(value, text)
-      : Effect.succeed(value);
-  };
 
 const reasonOf = (exit: Exit.Exit<unknown, ActionFailed>) =>
   Exit.isSuccess(exit)
@@ -127,7 +103,7 @@ describe("pico/kernel/action-call", () => {
   );
 
   it.effect(
-    "denies the call with the message of a Block, and runs neither a later handler nor the action",
+    "denies the call with the message of a Block, runs neither a later handler nor the action, and frees the call's id",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
@@ -150,7 +126,10 @@ describe("pico/kernel/action-call", () => {
             entry(Plugin.define(GuardA, { setup: onActionCall(blocking) })),
             entry(Plugin.define(GuardB, { setup: onActionCall(later) })),
           ],
-          Effect.all([Kernel.call(note, { text: "rm -rf /" }), Kernel.call(note, { text: "ls" })]),
+          Effect.all([
+            Kernel.call(note, { text: "rm -rf /" }, { id: CallId.make("mine") }),
+            Kernel.call(note, { text: "ls" }, { id: CallId.make("mine") }),
+          ]),
         );
         expect(outcomes).toStrictEqual([denied("rm -rf is not allowed"), success("ls")]);
         expect(lines).toStrictEqual(["b saw ls", "noted ls"]);
@@ -196,7 +175,7 @@ describe("pico/kernel/action-call", () => {
   );
 
   it.effect(
-    "denies the call when a handler fails, throws, runs past its timeout, or returns a value that does not match the hook's schema, and never runs the action",
+    "denies the call when a handler fails, throws, runs past its timeout, or returns a value that does not match the hook's schema, never runs the action, and frees the call's id",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
@@ -211,9 +190,18 @@ describe("pico/kernel/action-call", () => {
         const fiber = yield* Effect.forkChild(
           driven(
             [entry(probe(lines)), entry(Plugin.define(GuardA, { setup: onActionCall(faulty) }))],
-            Effect.all(
-              ["fail", "throw", "nan", "slow"].map((text) => Kernel.call(note, { text })),
-              { concurrency: "unbounded" },
+            Effect.flatMap(
+              Effect.all(
+                ["fail", "throw", "nan", "slow"].map((text) =>
+                  Kernel.call(note, { text }, { id: CallId.make(text) }),
+                ),
+                { concurrency: "unbounded" },
+              ),
+              (outcomes) =>
+                Effect.map(
+                  Kernel.call(note, { text: "ok" }, { id: CallId.make("throw") }),
+                  (again) => [...outcomes, again],
+                ),
             ),
           ),
         );
@@ -231,8 +219,9 @@ describe("pico/kernel/action-call", () => {
             `returned a value that does not match the hook's value schema: Expected JSON value at ["decision"]["input"]`,
           ),
           notRun("test/guard-a", "ran longer than 10s"),
+          success("ok"),
         ]);
-        expect(lines).toStrictEqual([]);
+        expect(lines).toStrictEqual(["noted ok"]);
       }),
   );
 
@@ -332,13 +321,14 @@ describe("pico/kernel/action-call", () => {
   );
 
   it.effect(
-    "runs for a subscription: a Block fails the stream with Denied, and a changed input reaches the handler",
+    "runs for a subscription: a Block or a failing handler fails the stream with Denied, and a changed input reaches the handler",
     () =>
       Effect.gen(function* () {
         const shouting = (value: Checked) => {
           const text = textOf(value);
           if (value.call.action !== ProbeApi.actions.repeat.name || text === undefined)
             return Effect.succeed(value);
+          if (text === "boom") throw new Error("the rule file is unreadable");
           return Effect.succeed({
             call: value.call,
             decision:
@@ -356,12 +346,16 @@ describe("pico/kernel/action-call", () => {
             collected(Kernel.subscribe(repeat.name, { text: "hi" })),
             collected(Kernel.subscribe(repeat.name, { text: "no" })),
             collected(Actions.subscribe(repeat, { text: "no" })),
+            collected(Kernel.subscribe(repeat.name, { text: "boom" })),
           ]),
         );
         expect(results).toStrictEqual([
           ["HI", "HI"],
           { Denied: "no repeats" },
           { Denied: "no repeats" },
+          {
+            Denied: `${repeat.name} did not run, because the pico/kernel/action-call handler of ${GuardA.name} failed; the details are in pico's log`,
+          },
         ]);
       }),
   );
@@ -410,6 +404,70 @@ describe("pico/kernel/action-call", () => {
         });
         yield* Fiber.join(closing);
         expect(lines).toStrictEqual(["guard interrupted"]);
+      }),
+  );
+
+  it.effect(
+    "denies the call when a handler writes to the call, which stays intact for the later handlers and the registry",
+    () =>
+      Effect.gen(function* () {
+        const writing = onNote((value, text) =>
+          Effect.sync(() => {
+            const [frame] = value.call.chain;
+            if (text === "by") {
+              (value.call as { by: string }).by = GuardB.name;
+              (value.call as { id: string }).id = "forged";
+            }
+            if (text === "chain" && frame !== undefined)
+              (value.call.chain as Array<typeof frame>).push(frame);
+            if (text === "frame" && frame !== undefined) (frame as { id: string }).id = "forged";
+            return value;
+          }),
+        );
+        const onlyLs = onNote((value, text) =>
+          Effect.succeed(
+            text === "ls" ? value : { call: value.call, decision: Decision.block("only ls") },
+          ),
+        );
+        const mine = { id: CallId.make("mine") };
+        const relay = ProbeApi.actions.relay.name;
+        const outcomes = yield* driven(
+          [
+            entry(probe([])),
+            entry(Plugin.define(GuardA, { setup: onActionCall(writing) })),
+            entry(Plugin.define(GuardB, { setup: onActionCall(onlyLs) })),
+          ],
+          Effect.all([
+            Kernel.call(note, { text: "by" }, mine),
+            Kernel.call(note, { text: "ls" }, mine),
+            Kernel.call(relay, { text: "chain" }),
+            Kernel.call(relay, { text: "frame" }),
+          ]),
+        );
+        const failed = notRun(GuardA.name, "failed; the details are in pico's log");
+        expect(outcomes).toStrictEqual([failed, success("ls"), success(failed), success(failed)]);
+      }),
+  );
+
+  it.effect(
+    "drops the keys whose value is undefined from the input, as JSON does, before any handler sees it",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<unknown> = [];
+        const watching = (value: Checked) =>
+          Effect.sync(() => {
+            if (value.call.action === ProbeApi.actions.memo.name) seen.push(value.decision);
+            return value;
+          });
+        const input: unknown = { text: "x", note: undefined };
+        const memo = Kernel.call(ProbeApi.actions.memo.name, input as Schema.Json);
+        const bare = yield* driven([entry(probe([]))], memo);
+        const guarded = yield* driven(
+          [entry(probe([])), entry(Plugin.define(GuardA, { setup: onActionCall(watching) }))],
+          memo,
+        );
+        expect([bare, guarded]).toStrictEqual([success(["text"]), success(["text"])]);
+        expect(seen).toStrictEqual([Decision.continue({ text: "x" })]);
       }),
   );
 

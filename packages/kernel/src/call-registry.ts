@@ -101,13 +101,18 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
     isOpen: () => open,
     admit: (request) =>
       Result.flatMap(parentOf(request), (parent): Result.Result<Admitted, string> => {
-        const chain =
+        const chain = Object.freeze(
           parent === undefined
             ? []
             : [
                 ...parent.call.chain,
-                { id: parent.call.id, action: parent.call.action, by: parent.call.by },
-              ];
+                Object.freeze({
+                  id: parent.call.id,
+                  action: parent.call.action,
+                  by: parent.call.by,
+                }),
+              ],
+        );
         if (chain.length + 1 > depthLimit)
           return Result.fail(
             `${request.action} would be call ${chain.length + 1} in a chain of nested calls, past the maximum depth of ${depthLimit}`,
@@ -122,7 +127,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
             ? freeId(() => `c${++roots}`)
             : freeId(() => `${parent.call.id}/${++parent.born}`));
         const entry: Live = {
-          call: { id, action: request.action, by: request.by, chain },
+          call: Object.freeze({ id, action: request.action, by: request.by, chain }),
           plugin: request.plugin,
           parent,
           children: new Set(),

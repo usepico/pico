@@ -32,6 +32,22 @@ export interface Request {
 const isActionName = Schema.is(ActionName);
 const isJson = Schema.is(Schema.Json);
 
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" &&
+  value !== null &&
+  [Object.prototype, null].includes(Object.getPrototypeOf(value));
+
+const withoutUndefined = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(withoutUndefined)
+    : isRecord(value)
+      ? Object.fromEntries(
+          Object.entries(value).flatMap(([key, field]) =>
+            field === undefined ? [] : [[key, withoutUndefined(field)]],
+          ),
+        )
+      : value;
+
 const wrongMode = (name: string, mode: Request["mode"]) =>
   mode === "call"
     ? `${name} streams its output, so it cannot be called; subscribe to it instead`
@@ -50,7 +66,7 @@ export const admit = (
   registry: CallRegistry,
   checkCall: CheckCall,
   caller: Caller,
-  { name, input, under, id, mode }: Request,
+  { name, input: given, under, id, mode }: Request,
 ): Effect.Effect<Admission, Failure> =>
   Effect.gen(function* () {
     if (!registry.isOpen())
@@ -65,6 +81,7 @@ export const admit = (
     const { action } = registered;
     if (action.stream !== (mode === "subscribe"))
       return yield* Effect.fail(failure("invalid", wrongMode(name, mode)));
+    const input = withoutUndefined(given);
     if (!isJson(input))
       return yield* Effect.fail(
         failure(
@@ -105,12 +122,16 @@ export const admit = (
     const joined = Effect.flatMap(Fiber.await(checking), (exit) =>
       Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) ? balked : exit,
     );
-    const wait = Effect.raceFirst(joined, stopped);
-    const decoded = yield* (mode === "subscribe" ? Effect.interruptible(wait) : wait).pipe(
+    const decoded = yield* Effect.interruptible(Effect.raceFirst(joined, stopped)).pipe(
       Effect.onError(() =>
         Effect.andThen(
           Effect.sync(() => checking.interruptUnsafe()),
           registry.abandon(admitted.success),
+        ),
+      ),
+      Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>
+        Effect.fail(
+          failure("interrupted", `${name} did not run, because its caller was interrupted`),
         ),
       ),
     );

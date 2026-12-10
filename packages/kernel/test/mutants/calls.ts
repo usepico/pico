@@ -38,7 +38,8 @@ const parentEndsDecode =
   "ends as interrupted a child whose input still decodes when its parent ends";
 const shutdownEndsDecode = "ends as interrupted a call whose input still decodes";
 const dropDecode = "ends when the subscriber drops it while its input decodes";
-const callerDecode = "ends interrupted only once the input is decoded";
+const callerDecode =
+  "concludes interrupted at once, without running the action or waiting for the decoding";
 const selfInterrupts =
   "concludes interrupted, as a value, when the input's decoding or the output's";
 const ownResult =
@@ -161,8 +162,8 @@ export default [
   {
     id: "kernel: a call waits for its input to decode after its parent ended",
     file: "packages/kernel/src/admission.ts",
-    find: "    const wait = Effect.raceFirst(joined, stopped);",
-    replace: "    const wait = joined;",
+    find: "Effect.interruptible(Effect.raceFirst(joined, stopped))",
+    replace: "Effect.interruptible(joined)",
     catcher: { test: chainTest, title: parentEndsDecode },
   },
   {
@@ -182,15 +183,15 @@ export default [
   {
     id: "kernel: a subscriber cannot drop a subscription while its input decodes",
     file: "packages/kernel/src/admission.ts",
-    find: '(mode === "subscribe" ? Effect.interruptible(wait) : wait)',
-    replace: "wait",
+    find: "Effect.interruptible(Effect.raceFirst(joined, stopped))",
+    replace: "Effect.raceFirst(joined, stopped)",
     catcher: { test: subscriptionTest, title: dropDecode },
   },
   {
-    id: "kernel: a caller can interrupt a call while its input decodes",
+    id: "kernel: a caller's interruption waits for the decoding",
     file: "packages/kernel/src/admission.ts",
-    find: '(mode === "subscribe" ? Effect.interruptible(wait) : wait)',
-    replace: "Effect.interruptible(wait)",
+    find: "Effect.interruptible(Effect.raceFirst(joined, stopped))",
+    replace: "Effect.raceFirst(joined, stopped)",
     catcher: { test: runCallTest, title: callerDecode },
   },
   {

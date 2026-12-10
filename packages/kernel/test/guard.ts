@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import {
   Action,
+  type Actions,
   type HandlerOptions,
   type HandlerServices,
   Hooks,
@@ -13,7 +14,9 @@ import {
   Plugin,
   type Uses,
 } from "@pico/kernel-api";
-import type { Lines } from "./plugins.ts";
+import type { Enabled } from "@pico/kernel";
+import { DriverApi, drive, forkOnStart } from "./drive.ts";
+import { entry, type Lines } from "./plugins.ts";
 
 export type Checked = (typeof KernelApi.hooks)["action-call"]["value"]["Type"];
 
@@ -44,6 +47,11 @@ export const ProbeApi = Plugin.api("test/probe", {
       description:
         "Call note with the text wait from another fiber under this call, and return once entered is done.",
       output: Schema.String,
+    }),
+    memo: Action.command({
+      description: "Return the keys of the input.",
+      input: Schema.Struct({ text: Schema.String, note: Schema.optionalKey(Schema.String) }),
+      output: Schema.Array(Schema.String),
     }),
     repeat: Action.query({
       description: "Stream the text twice.",
@@ -92,7 +100,16 @@ export const probe = (
               return "spawned";
             }),
         },
-        repeat: { run: ({ text }) => Stream.make(text, text) },
+        memo: { run: (input) => Effect.succeed(Object.keys(input)) },
+        repeat: {
+          run: ({ text }) =>
+            Stream.unwrap(
+              Effect.as(
+                Effect.sync(() => lines.push(`repeated ${text}`)),
+                Stream.make(text, text),
+              ),
+            ),
+        },
       }),
   });
 
@@ -104,3 +121,28 @@ export const textOf = ({ decision }: Checked): string | undefined =>
   typeof decision.input.text === "string"
     ? decision.input.text
     : undefined;
+
+type Script<A> = Effect.Effect<
+  A,
+  never,
+  Kernel | Actions | Uses<typeof KernelApi.name> | Uses<typeof ProbeApi.name>
+>;
+
+export const driven = <A>(plugins: ReadonlyArray<Enabled>, script: Script<A>) =>
+  Effect.gen(function* () {
+    const done = yield* Deferred.make<A>();
+    const driver = Plugin.define(DriverApi, {
+      requires: [KernelApi, ProbeApi],
+      setup: forkOnStart(Effect.flatMap(script, (result) => Deferred.succeed(done, result))),
+    });
+    return yield* drive([...plugins, entry(driver)], done);
+  });
+
+export const onNote =
+  <R>(handle: (value: Checked, text: string) => Effect.Effect<Checked, unknown, R>) =>
+  (value: Checked): Effect.Effect<Checked, unknown, R> => {
+    const text = textOf(value);
+    return value.call.action === ProbeApi.actions.note.name && text !== undefined
+      ? handle(value, text)
+      : Effect.succeed(value);
+  };

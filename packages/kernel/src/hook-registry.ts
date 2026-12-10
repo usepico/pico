@@ -17,13 +17,14 @@ export interface HookRegistry {
   readonly close: (owner: PluginName) => Effect.Effect<void>;
   readonly register: (registration: Registration) => Effect.Effect<void>;
   readonly order: (on: (plugin: PluginName) => boolean) => Effect.Effect<HookConflicts>;
+  readonly isOrdered: () => boolean;
   readonly handlers: (hook: string) => ReadonlyArray<Registration>;
 }
 
 export const hookRegistry = (): HookRegistry => {
   const open = new Set<PluginName>();
   const registered: Array<Registration> = [];
-  let ordered = new Map<string, ReadonlyArray<Registration>>();
+  let ordered: ReadonlyMap<string, ReadonlyArray<Registration>> | undefined;
   return {
     open: (owner) => Effect.sync(() => open.add(owner)),
     close: (owner) => Effect.sync(() => open.delete(owner)),
@@ -55,6 +56,7 @@ export const hookRegistry = (): HookRegistry => {
         if (conflicts.length === 0) ordered = next;
         return conflicts;
       }),
-    handlers: (hook) => ordered.get(hook) ?? [],
+    isOrdered: () => ordered !== undefined,
+    handlers: (hook) => ordered?.get(hook) ?? [],
   };
 };

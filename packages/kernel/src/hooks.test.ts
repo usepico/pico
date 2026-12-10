@@ -36,11 +36,20 @@ const HostApi = Plugin.api("test/host", {
       input: Schema.Struct({ left: Schema.Int }),
       output: Schema.String,
     }),
+    sign: Action.command({
+      description: "Run the stamp hook with the text, and return what it returns.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Json,
+    }),
   },
   hooks: {
     shape: Hook.define({
       description: "Runs with a text; a handler returns the text it wants passed on.",
       value: Schema.String,
+    }),
+    stamp: Hook.define({
+      description: "Runs with a record that holds a text.",
+      value: Schema.Struct({ text: Schema.String }),
     }),
   },
 });
@@ -56,6 +65,7 @@ const host = Plugin.define(HostApi, {
             ? Hooks.run(HostApi.hooks.shape, "who")
             : Effect.as(Kernel.call(HostApi.actions.nest.name, { left: left - 1 }), "nested"),
       },
+      sign: { run: (record) => Hooks.run(HostApi.hooks.stamp, record) },
     }),
 });
 
@@ -122,6 +132,40 @@ describe("a plugin-defined hook", () => {
         );
         expect(outcome).toStrictEqual({ _tag: "Success", output: "x a b" });
         expect(lines).toStrictEqual(["a saw x", "b saw x a"]);
+      }),
+  );
+
+  it.effect(
+    "passes on the value a handler returned, with keys the hook's schema does not define",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<unknown> = [];
+        const outcome = yield* driven(
+          [
+            entry(
+              Plugin.define(A, {
+                setup: () =>
+                  Hooks.on(HostApi.hooks.stamp, ({ text }) =>
+                    Effect.succeed({ text: `${text} a`, by: "a" }),
+                  ),
+              }),
+            ),
+            entry(
+              Plugin.define(B, {
+                setup: () =>
+                  Hooks.on(HostApi.hooks.stamp, (record) =>
+                    Effect.sync(() => {
+                      seen.push(record);
+                      return record;
+                    }),
+                  ),
+              }),
+            ),
+          ],
+          Kernel.call(HostApi.actions.sign.name, { text: "x" }),
+        );
+        expect(seen).toStrictEqual([{ text: "x a", by: "a" }]);
+        expect(outcome).toStrictEqual({ _tag: "Success", output: { text: "x a", by: "a" } });
       }),
   );
 

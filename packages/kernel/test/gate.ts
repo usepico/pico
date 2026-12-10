@@ -12,27 +12,40 @@ export interface Gate {
   readonly entered: Deferred.Deferred<void>;
   readonly opened: Deferred.Deferred<void>;
   readonly child: Deferred.Deferred<Outcome>;
+  readonly stubborn: boolean;
 }
 
-export const gated = Effect.all({
-  lines: Effect.sync((): Lines => []),
-  entered: Deferred.make<void>(),
-  opened: Deferred.make<void>(),
-  child: Deferred.make<Outcome>(),
-});
+const gatedBy = (stubborn: boolean) =>
+  Effect.all({
+    lines: Effect.sync((): Lines => []),
+    entered: Deferred.make<void>(),
+    opened: Deferred.make<void>(),
+    child: Deferred.make<Outcome>(),
+    stubborn: Effect.succeed(stubborn),
+  });
 
-const slow = ({ lines, entered, opened }: Gate) =>
+export const gated = gatedBy(false);
+
+export const stubbornlyGated = gatedBy(true);
+
+const waitFor = ({ lines, entered, opened, stubborn }: Gate) => {
+  const wait = Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(opened));
+  return stubborn
+    ? Effect.uninterruptible(
+        Effect.andThen(
+          wait,
+          Effect.sync(() => lines.push("decode ended")),
+        ),
+      )
+    : wait.pipe(Effect.onInterrupt(() => Effect.sync(() => lines.push("decode interrupted"))));
+};
+
+const slow = (gate: Gate) =>
   Schema.String.pipe(
     Schema.decodeTo(
       Schema.String,
       SchemaTransformation.transformEffect({
-        decode: (text) =>
-          text === "wait"
-            ? Effect.as(
-                Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(opened)),
-                text,
-              ).pipe(Effect.onInterrupt(() => Effect.sync(() => lines.push("decode interrupted"))))
-            : Effect.succeed(text),
+        decode: (text) => (text === "wait" ? Effect.as(waitFor(gate), text) : Effect.succeed(text)),
         encode: (text) => Effect.succeed(text),
       }),
     ),
@@ -42,7 +55,8 @@ const gateApi = (gate: Gate) =>
   Plugin.api("test/gate", {
     actions: {
       take: Action.command({
-        description: "Return the text; decoding the text wait waits until the gate opens.",
+        description:
+          "Return the text; decoding the text wait waits until the gate opens, without interruption when the gate is stubborn.",
         input: Schema.Struct({ text: slow(gate) }),
         output: Schema.String,
       }),

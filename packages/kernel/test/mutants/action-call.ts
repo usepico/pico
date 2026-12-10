@@ -15,6 +15,14 @@ const failClosed = "denies the call when a handler fails, throws, runs past its 
 const parentOf = "runs the calls of a handler as children of the checked call's parent";
 const subscribed = "runs for a subscription";
 const json = "concludes invalid, before any handler runs, a call whose input JSON cannot represent";
+const extraKeys =
+  "passes on the value a handler returned, with keys the hook's schema does not define";
+const frozen = "denies the call when a handler writes to the call";
+const undefinedKeys = "drops the keys whose value is undefined from the input";
+const beforeHandlerTest = "packages/kernel/src/before-handler.test.ts";
+const callerGuard =
+  "concludes interrupted at once, without running the action or waiting for the handler, and frees its id";
+const guardLoop = "stops a loop of handlers that call the checked action of each other";
 
 const loop = `    let checked = input;
     for (const registration of handlers) {
@@ -49,8 +57,8 @@ export default [
   {
     id: "kernel: a hook handler's value is not checked against the hook's schema",
     file: "packages/kernel/src/hooks.ts",
-    find: "    Effect.mapError(Schema.decodeUnknownEffect(Schema.toType(schema))(value), issueOf);",
-    replace: "    Effect.succeed(value as A);",
+    find: "    matches(value)",
+    replace: "    true",
     catcher: { test: hooksTest, title: skips },
   },
   {
@@ -77,7 +85,7 @@ export default [
   {
     id: "kernel: no hook has handlers once boot ordered them",
     file: "packages/kernel/src/hook-registry.ts",
-    find: "    handlers: (hook) => ordered.get(hook) ?? [],",
+    find: "    handlers: (hook) => ordered?.get(hook) ?? [],",
     replace: "    handlers: () => [],",
     catcher: { test: hooksTest, title: fold },
   },
@@ -202,6 +210,62 @@ export default [
     find: "      checked = decision.input;",
     replace: "      void decision;",
     catcher: { test: actionCallTest, title: passes },
+  },
+  {
+    id: "kernel: a hook handler's value loses the keys the hook's schema does not define",
+    file: "packages/kernel/src/hooks.ts",
+    find: "      ? Effect.succeed(value)",
+    replace: "      ? Effect.succeed(Result.getOrThrow(decoded(value)))",
+    catcher: { test: hooksTest, title: extraKeys },
+  },
+  {
+    id: "kernel: a plugin may run its hook before every plugin was set up",
+    file: "packages/kernel/src/hooks.ts",
+    find: "          if (!registry.isOrdered()) return Effect.die(tooEarly(owner.name, hook));\n",
+    replace: "",
+    catcher: { test: startedTest, title: misuse },
+  },
+  {
+    id: "kernel: a handler may write to the call the kernel hands it",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "          call: Object.freeze({ id, action: request.action, by: request.by, chain }),",
+    replace: "          call: { id, action: request.action, by: request.by, chain },",
+    catcher: { test: actionCallTest, title: frozen },
+  },
+  {
+    id: "kernel: a handler may write to the chain of the call the kernel hands it",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "        const chain = Object.freeze(",
+    replace: "        const chain = Array.from(",
+    catcher: { test: actionCallTest, title: frozen },
+  },
+  {
+    id: "kernel: a handler may write to a frame of the chain the kernel hands it",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "                Object.freeze({",
+    replace: "                ({",
+    catcher: { test: actionCallTest, title: frozen },
+  },
+  {
+    id: "kernel: an input key whose value is undefined makes the call invalid",
+    file: "packages/kernel/src/admission.ts",
+    find: "    const input = withoutUndefined(given);",
+    replace: "    const input = given;",
+    catcher: { test: actionCallTest, title: undefinedKeys },
+  },
+  {
+    id: "kernel: a caller's interruption waits for the action-call hook",
+    file: "packages/kernel/src/admission.ts",
+    find: "Effect.interruptible(Effect.raceFirst(joined, stopped))",
+    replace: "Effect.raceFirst(joined, stopped)",
+    catcher: { test: beforeHandlerTest, title: guardLoop },
+  },
+  {
+    id: "kernel: a caller interrupted before the handler runs gets no outcome",
+    file: "packages/kernel/src/admission.ts",
+    find: "      Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>",
+    replace: "      Effect.catchCauseIf(() => false, () =>",
+    catcher: { test: beforeHandlerTest, title: callerGuard },
   },
   {
     id: "kernel: the action-call handlers of the plugin that made the call run",

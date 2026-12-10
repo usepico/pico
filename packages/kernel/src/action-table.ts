@@ -1,16 +1,23 @@
 import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
-import type { ActionName, AnyAction, Call, Hooks, PluginData } from "@pico/kernel-api";
+import type * as Effect from "effect/Effect";
+import type * as Stream from "effect/Stream";
+import type { ActionName, AnyAction, Call, HandlerServices } from "@pico/kernel-api";
 
 export interface Handler {
-  readonly run: (input: unknown, call: Call) => unknown;
+  readonly run: (
+    input: unknown,
+    call: Call,
+  ) =>
+    | Effect.Effect<unknown, unknown, HandlerServices>
+    | Stream.Stream<unknown, unknown, HandlerServices>;
   readonly timeout?: (input: unknown) => Duration.Duration;
 }
 
 export interface Registered {
   readonly action: AnyAction;
   readonly handler: Handler;
-  readonly services: Context.Context<PluginData | Hooks>;
+  readonly services: (call: Call) => Context.Context<HandlerServices>;
 }
 
 export class ActionTable extends Context.Service<

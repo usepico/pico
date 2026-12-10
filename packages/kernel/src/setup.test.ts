@@ -79,7 +79,7 @@ const services = Effect.gen(function* () {
 
 describe("a setup", () => {
   it.effect(
-    "gets the settings and the data directory the host handed over, PluginData, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, and so does a started handler, without a Scope",
+    "gets the settings and the data directory the host handed over, PluginData, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, while a started handler gets Actions and, with KernelApi required, Kernel, without a Scope",
     () =>
       Effect.gen(function* () {
         const seen: Array<unknown> = [];
@@ -111,7 +111,7 @@ describe("a setup", () => {
         };
         expect(seen).toStrictEqual([
           { setup: { ...own, scope: true }, settings },
-          { started: { ...own, scope: false } },
+          { started: { ...own, actions: true, kernel: true, scope: false } },
         ]);
         expect((seen[0] as { readonly settings: unknown }).settings).toBe(settings);
       }),

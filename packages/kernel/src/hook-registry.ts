@@ -1,15 +1,15 @@
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import type { HandlerOptions, Hooks, PluginData, PluginName } from "@pico/kernel-api";
+import type { HandlerOptions, HandlerServices, PluginName } from "@pico/kernel-api";
 import { type HookConflicts, hookOrder } from "./hook-order.ts";
 
 export interface Registration {
   readonly owner: PluginName;
   readonly hook: string;
-  readonly handler: (value: unknown) => Effect.Effect<unknown, unknown, PluginData | Hooks>;
+  readonly handler: (value: unknown) => Effect.Effect<unknown, unknown, HandlerServices>;
   readonly options: HandlerOptions;
-  readonly services: Context.Context<PluginData | Hooks>;
+  readonly services: Context.Context<HandlerServices>;
 }
 
 export interface HookRegistry {

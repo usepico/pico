@@ -1,12 +1,12 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { Hooks, KernelApi, type PluginData, type PluginName } from "@pico/kernel-api";
+import { type HandlerServices, Hooks, KernelApi, type PluginName } from "@pico/kernel-api";
 import type { HookRegistry, Registration } from "./hook-registry.ts";
 
 export const hooksFor = (
   owner: PluginName,
   registry: HookRegistry,
-  services: () => Context.Context<PluginData | Hooks>,
+  services: () => Context.Context<HandlerServices>,
 ): Context.Context<Hooks> =>
   Context.make(
     Hooks,
@@ -15,8 +15,7 @@ export const hooksFor = (
         registry.register({
           owner,
           hook: hook.name,
-          // TODO(action execution, PR 3): give hook handlers Actions and Kernel. Until then a
-          // handler that uses them fails, and the hook skips it.
+          // Uses is compile-time only, and Hooks.on admits Kernel only where the services carry it.
           handler: handler as Registration["handler"],
           options: options ?? {},
           services: services(),

@@ -1,4 +1,3 @@
-// This example typechecks in CI, but it cannot run until the kernel runtime lands.
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@pico/kernel-api";
 

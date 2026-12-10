@@ -574,9 +574,9 @@ interface Call extends Frame {
   otherwise the call is `invalid`. It matches `under` against the `Call` value it handed the
   handler, not against the id alone, so a later call that takes an ended call's id does not make
   the ended call a parent again. A copy of that value, even one equal field for field, is
-  `invalid` too, with a message that asks for the value the kernel handed out. The same holds for a call that joins its handler's call without
-  `under`, such as work the handler forked into its setup's scope that runs on after the handler
-  ended. A call with neither is a root.
+  `invalid` too, with a message that asks for the value the kernel handed out. The same holds for
+  a call that joins its handler's call without `under`, such as work the handler forked into its
+  setup's scope that runs on after the handler ended. A call with neither is a root.
 - A call takes the caller's `id`. Without one, a root takes the kernel's next one, `c1`, `c2` and
   on, and a child takes `<parent id>/<n>`, where `n` counts the children of that parent the kernel
   named, from 1. A call whose `id` a call that has not ended holds is `invalid`, so `under` finds
@@ -586,10 +586,10 @@ interface Call extends Frame {
   child that has not ended ends as `interrupted`, in whatever fiber it runs, and a child whose input
   still decodes ends at once without running (step 4 of [Per call](#per-call)).
 - The kernel keeps a registry of the calls it admitted whose handler has not ended, each with its
-  handler's fiber once it starts, and its children ([call-registry.ts](../packages/kernel/src/call-registry.ts),
-  `callRegistry`). A handler's fiber runs there, not in its plugin's scope and not in the caller's
-  fiber. The registry checks `under`, ends a parent's children, and lets shutdown interrupt every
-  call.
+  handler's fiber once it starts, and its children
+  ([call-registry.ts](../packages/kernel/src/call-registry.ts), `callRegistry`). A handler's fiber
+  runs there, not in its plugin's scope and not in the caller's fiber. The registry checks `under`,
+  ends a parent's children, and lets shutdown interrupt every call.
 
 Example: the model asks the repl to run code, and the code calls bash.
 

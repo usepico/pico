@@ -10,7 +10,8 @@ const misuse = "is a defect when a plugin registers a handler outside its setup"
 const passes = "passes the input of each Continue to the next handler and to the action";
 const failHook = "fails Hooks.run with HookFailed when a handler fails or throws";
 const failTimeout = "fails Hooks.run with HookFailed when a handler runs past its timeout";
-const ownPolicy = "takes its failure policy from the API its plugin was defined with";
+const otherPolicy =
+  "is a defect when the hook Hooks.run gets declares an onFailure other than the API its plugin was defined with";
 const mapped = "lets an action handler turn HookFailed into its outcome";
 const blocks = "denies the call with the message of a Block";
 const denied = "makes Actions.call fail with the reason Denied";
@@ -306,11 +307,11 @@ export default [
     catcher: { test: hooksTest, title: failHook },
   },
   {
-    id: "kernel: Hooks.run takes the failure policy from the hook it gets",
+    id: "kernel: Hooks.run runs a copy of its hook that declares another onFailure",
     file: "packages/kernel/src/hooks.ts",
-    find: "check: checkedBy(schema), onFailure: own.onFailure },",
-    replace: "check: checkedBy(schema), onFailure: hook.onFailure },",
-    catcher: { test: hooksTest, title: ownPolicy },
+    find: "          if (own.onFailure !== hook.onFailure)\n            return Effect.die(otherPolicy(owner.name, hook, own));\n",
+    replace: "",
+    catcher: { test: hooksTest, title: otherPolicy },
   },
   {
     id: "kernel: HookFailed names the plugin that runs the hook, not the one whose handler broke",

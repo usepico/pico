@@ -774,11 +774,14 @@ An action whose effect must be known records it itself inside the region, in its
 - **Who runs a hook**: only the plugin whose API defines it. `Hooks.run` looks the hook up by name
   in the API the running plugin was defined with, and a hook it does not find there is a defect: a
   hook of another plugin, a `pico/kernel/*` hook, or a hook of a drifted copy of the plugin's own
-  API ([hooks.ts](../packages/kernel/src/hooks.ts), `hooksFor`). `Hooks.run` before the kernel
-  ordered the hook handlers, once every setup returned (step 4 of [Boot](#boot)), is a defect too,
-  because not every handler is registered yet: a setup that runs its own hook fails, and its
-  plugin is off (`SetupFailed`). As a setup cannot call an action, a plugin runs its hooks from a
-  handler, or from work a `pico/kernel/started` handler starts.
+  API ([hooks.ts](../packages/kernel/src/hooks.ts), `hooksFor`). It is a defect as well when the
+  hook it finds there declares another `onFailure` than the hook `Hooks.run` gets, because the
+  caller's type promised a policy the hook does not run by: a `"skip"` copy of a `"fail"` hook
+  would let `HookFailed` reach a caller whose type says `Hooks.run` cannot fail. `Hooks.run` before
+  the kernel ordered the hook handlers, once every setup returned (step 4 of [Boot](#boot)), is a
+  defect too, because not every handler is registered yet: a setup that runs its own hook fails,
+  and its plugin is off (`SetupFailed`). As a setup cannot call an action, a plugin runs its hooks
+  from a handler, or from work a `pico/kernel/started` handler starts.
 - **`pico/kernel/started`**: the kernel runs it once, with no value, after every setup returned
   (see [Boot](#boot)). The kernel discards what its handlers return and does not check it. It
   declares `onFailure: "skip"`.
@@ -818,8 +821,9 @@ An action whose effect must be known records it itself inside the region, in its
   interruption runs on in a fiber of its own, and shutdown waits for it. A handler that fails, runs
   past its timeout, or returns a value the schema rejects is broken, and the hook's `onFailure`
   decides what follows. The kernel reads `onFailure` from the API of the plugin that defines the
-  hook, `KernelApi` for the kernel's own, as it reads the value schema, and not from the hook
-  `Hooks.run` gets ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`):
+  hook, `KernelApi` for the kernel's own, as it reads the value schema, and a hook `Hooks.run`
+  gets with another `onFailure` is a defect (see Who runs a hook above)
+  ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`):
 
   | A handler breaks | `"skip"`                                          | `"fail"`                                         |
   | ---------------- | ------------------------------------------------- | ------------------------------------------------ |

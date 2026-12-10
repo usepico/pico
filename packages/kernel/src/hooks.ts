@@ -1,5 +1,6 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import type * as FiberSet from "effect/FiberSet";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -40,6 +41,11 @@ const notOwn = (owner: PluginName, hook: HookDef<unknown>) =>
       : hook.plugin === owner
         ? `${owner} ran the hook ${hook.name}, but the API ${owner} runs with defines no such hook`
         : `${owner} ran the hook ${hook.name}; only ${hook.plugin} runs the hooks of ${hook.plugin}`,
+  );
+
+const otherPolicy = (owner: PluginName, hook: HookDef<unknown>, own: HookDef<unknown>) =>
+  new Error(
+    `${owner} ran the hook ${hook.name} with onFailure: ${Formatter.format(hook.onFailure)}, but the API ${owner} runs with declares onFailure: ${Formatter.format(own.onFailure)}`,
   );
 
 const tooEarly = (owner: PluginName, hook: HookDef<unknown>) =>
@@ -83,6 +89,8 @@ export const hooksFor = (
         Effect.suspend(() => {
           const own = Object.values(owner.hooks).find(({ name }) => name === hook.name);
           if (own === undefined) return Effect.die(notOwn(owner.name, hook));
+          if (own.onFailure !== hook.onFailure)
+            return Effect.die(otherPolicy(owner.name, hook, own));
           if (!registry.isOrdered()) return Effect.die(tooEarly(owner.name, hook));
           // Plugin.api typed this schema as the hook's value; HookDef<unknown> only erases that.
           const schema = own.value as Schema.Codec<A, unknown>;

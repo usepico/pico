@@ -3,6 +3,7 @@ import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
@@ -44,9 +45,9 @@ const HostApi = Plugin.api("test/host", {
     }),
     loose: Action.command({
       description:
-        'Run the shape hook with the text through a copy that says onFailure: "fail", and return what it returns, or failed.',
+        'Run the vet hook through a copy that says onFailure: "skip" and the shape hook through a copy that says onFailure: "fail", each with the text, and return how each run ended.',
       input: Schema.Struct({ text: Schema.String }),
-      output: Schema.String,
+      output: Schema.Json,
     }),
     check: Action.command({
       description: "Run the vet hook with the text, and return what it returns or how it failed.",
@@ -78,6 +79,15 @@ const HostApi = Plugin.api("test/host", {
   },
 });
 
+const ended = <E, R>(run: Effect.Effect<string, E, R>) =>
+  Effect.map(Effect.exit(run), (exit): Schema.Json =>
+    Exit.isSuccess(exit)
+      ? { value: exit.value }
+      : Cause.hasDies(exit.cause)
+        ? { defect: String((Cause.squash(exit.cause) as Error).message) }
+        : { failure: String(Cause.squash(exit.cause)) },
+  );
+
 const host = Plugin.define(HostApi, {
   requires: [KernelApi],
   setup: () =>
@@ -92,9 +102,10 @@ const host = Plugin.define(HostApi, {
       sign: { run: (record) => Hooks.run(HostApi.hooks.stamp, record) },
       loose: {
         run: ({ text }) =>
-          Hooks.run({ ...HostApi.hooks.shape, onFailure: "fail" }, text).pipe(
-            Effect.catchTag("HookFailed", () => Effect.succeed("failed")),
-          ),
+          Effect.all([
+            ended(Hooks.run({ ...HostApi.hooks.vet, onFailure: "skip" }, text)),
+            ended(Hooks.run({ ...HostApi.hooks.shape, onFailure: "fail" }, text)),
+          ]),
       },
       check: {
         run: ({ text }) =>
@@ -278,18 +289,43 @@ describe("a plugin-defined hook", () => {
   );
 
   it.effect(
-    "takes its failure policy from the API its plugin was defined with, not from the hook Hooks.run gets",
+    "is a defect when the hook Hooks.run gets declares an onFailure other than the API its plugin was defined with, and runs no handler",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
+        const throwing = <A>(): Effect.Effect<A> => {
+          throw new Error("the handler throws before it returns an effect");
+        };
         const outcome = yield* driven(
           [
-            entry(Plugin.define(A, { setup: shaping(() => Effect.fail("the disk is full")) })),
-            entry(Plugin.define(B, { setup: appending(lines, "b") })),
+            entry(
+              Plugin.define(A, {
+                setup: () =>
+                  Effect.gen(function* () {
+                    yield* Hooks.on(HostApi.hooks.vet, throwing);
+                    yield* Hooks.on(HostApi.hooks.shape, throwing);
+                  }),
+              }),
+            ),
+            entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
+            entry(Plugin.define(C, { setup: appending(lines, "c") })),
           ],
           Kernel.call(HostApi.actions.loose.name, { text: "x" }),
         );
-        expect(outcome).toStrictEqual({ _tag: "Success", output: "x b" });
+        expect(outcome).toStrictEqual({
+          _tag: "Success",
+          output: [
+            {
+              defect:
+                'test/host ran the hook test/host/vet with onFailure: "skip", but the API test/host runs with declares onFailure: "fail"',
+            },
+            {
+              defect:
+                'test/host ran the hook test/host/shape with onFailure: "fail", but the API test/host runs with declares onFailure: "skip"',
+            },
+          ],
+        });
+        expect(lines).toStrictEqual([]);
       }),
   );
 
@@ -517,32 +553,32 @@ describe('a plugin-defined hook with onFailure: "fail"', () => {
   );
 
   it.effect(
-    "lets an action handler turn HookFailed into its outcome, and succeed when every handler returns",
+    "lets an action handler turn HookFailed into its outcome when a handler throws or fails, and succeed when every handler returns",
     () =>
       Effect.gen(function* () {
         const outcomes = yield* driven(
           [
             entry(
               Plugin.define(A, {
-                setup: checking((text) =>
-                  text === "bad" ? Effect.fail("bad text") : Effect.succeed(text),
-                ),
+                setup: checking((text) => {
+                  if (text === "throw") throw new Error("the handler throws");
+                  return text === "bad" ? Effect.fail("bad text") : Effect.succeed(text);
+                }),
               }),
             ),
           ],
           Effect.all([
+            Kernel.call(HostApi.actions.guard.name, { text: "throw" }),
             Kernel.call(HostApi.actions.guard.name, { text: "bad" }),
             Kernel.call(HostApi.actions.guard.name, { text: "good" }),
           ]),
         );
-        expect(outcomes).toStrictEqual([
-          {
-            _tag: "Failure",
-            code: "failed",
-            message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${A.name} failed; the details are in pico's log`,
-          },
-          { _tag: "Success", output: "good" },
-        ]);
+        const failed = {
+          _tag: "Failure",
+          code: "failed",
+          message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${A.name} failed; the details are in pico's log`,
+        };
+        expect(outcomes).toStrictEqual([failed, failed, { _tag: "Success", output: "good" }]);
       }),
   );
 });

@@ -14,8 +14,15 @@ export {
 } from "./call.ts";
 export { Decision } from "./action-call.ts";
 export type { HandlerServices } from "./handler-services.ts";
-export { type HandlerOptions, Hook, type HookDef, Hooks } from "./hooks.ts";
-export { ActionName, PluginName } from "./names.ts";
+export {
+  type HandlerOptions,
+  Hook,
+  type HookDef,
+  HookFailed,
+  Hooks,
+  type OnFailure,
+} from "./hooks.ts";
+export { ActionName, HookName, PluginName } from "./names.ts";
 export { type CatalogEntry, Kernel, KernelApi } from "./kernel.ts";
 export { PluginData } from "./plugin-data.ts";
 export { Plugin } from "./plugin.ts";

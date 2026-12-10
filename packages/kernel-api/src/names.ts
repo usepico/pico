@@ -13,6 +13,13 @@ export const ActionName = Schema.String.check(
 ).pipe(Schema.brand("ActionName"));
 export type ActionName = typeof ActionName.Type;
 
+export const HookName = Schema.String.check(
+  Schema.isPattern(new RegExp(`^${kebab}/${kebab}/${kebab}$`), {
+    expected: "a hook name, <scope>/<name>/<key> in lowercase kebab",
+  }),
+).pipe(Schema.brand("HookName"));
+export type HookName = typeof HookName.Type;
+
 export const PluginName = Schema.String.check(
   Schema.isPattern(new RegExp(`^${kebab}/${kebab}$`), {
     expected: "a plugin name, <scope>/<name> in lowercase kebab",

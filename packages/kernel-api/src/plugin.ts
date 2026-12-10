@@ -67,8 +67,8 @@ type ApiOf<
   Name,
   { readonly [K in keyof A & string]: BindAction<A[K], Name, K> },
   {
-    readonly [K in keyof H & string]: H[K] extends UnboundHook<infer V>
-      ? HookDef<V, `${Name}/${K}`>
+    readonly [K in keyof H & string]: H[K] extends UnboundHook<infer V, infer F>
+      ? HookDef<V, `${Name}/${K}`, F>
       : never;
   }
 >;
@@ -236,9 +236,15 @@ export const Plugin = {
         ]),
       ),
       hooks: Object.fromEntries(
-        Object.entries(hooks).map(([key, { description, value }]) => [
+        Object.entries(hooks).map(([key, { description, value, onFailure }]) => [
           key,
-          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, description, value },
+          {
+            name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`,
+            plugin,
+            description,
+            value,
+            onFailure,
+          },
         ]),
       ),
     };

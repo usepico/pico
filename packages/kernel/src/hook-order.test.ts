@@ -25,6 +25,7 @@ describe("hook order", () => {
       "before-add": Hook.define({
         description: "Runs before a todo is added.",
         value: Schema.String,
+        onFailure: "skip",
       }),
     },
   });

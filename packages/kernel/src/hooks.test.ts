@@ -46,10 +46,12 @@ const HostApi = Plugin.api("test/host", {
     shape: Hook.define({
       description: "Runs with a text; a handler returns the text it wants passed on.",
       value: Schema.String,
+      onFailure: "skip",
     }),
     stamp: Hook.define({
       description: "Runs with a record that holds a text.",
       value: Schema.Struct({ text: Schema.String }),
+      onFailure: "skip",
     }),
   },
 });
@@ -176,7 +178,13 @@ describe("a plugin-defined hook", () => {
         const lines: Lines = [];
         const logs: Lines = [];
         const Drifted = Plugin.api("test/host", {
-          hooks: { shape: Hook.define({ description: "Runs with a count.", value: Schema.Int }) },
+          hooks: {
+            shape: Hook.define({
+              description: "Runs with a count.",
+              value: Schema.Int,
+              onFailure: "skip",
+            }),
+          },
         });
         const fiber = yield* Effect.forkChild(
           driven(

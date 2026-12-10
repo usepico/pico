@@ -26,6 +26,7 @@ export const TodoApi = Plugin.api("acme/todo", {
       description:
         "Runs with a new todo's text before the todo is stored. A handler may rewrite the text; the todo is stored with the text the last handler returns.",
       value: Schema.String,
+      onFailure: "skip",
     }),
   },
 });

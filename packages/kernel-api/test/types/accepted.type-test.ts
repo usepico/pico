@@ -25,6 +25,8 @@ import {
   type HandlerServices,
   Hook,
   type HookDef,
+  HookFailed,
+  HookName,
   Hooks,
   Invalid,
   type Json,
@@ -89,6 +91,7 @@ const Recorder = Plugin.api("test/recorder", {
     text: Hook.define({
       description: "Runs with a text; a handler may rewrite it.",
       value: Schema.String,
+      onFailure: "skip",
     }),
   },
 });
@@ -173,6 +176,32 @@ export const hookRunAnswersValue: Types.Equals<Effect.Success<typeof runTextHook
 export const answersWithHookValue = Plugin.define(Caller, {
   setup: () => Effect.succeed({ command: { run: () => runTextHook }, stream: streamsText }),
 });
+
+// A hook's failure policy is in its type: Hooks.run on a "skip" hook cannot fail, and on a "fail"
+// hook it fails with HookFailed, which a handler maps to ActionFailed.
+export const hookPolicies: Types.Equals<
+  [typeof Caller.hooks.text.onFailure, typeof Caller.hooks.checked.onFailure],
+  ["skip", "fail"]
+> = true;
+const runCheckedHook = Hooks.run(Caller.hooks.checked, "text");
+export const skipHookRunCannotFail: Types.Equals<Effect.Error<typeof runTextHook>, never> = true;
+export const failHookRunFailsWithHookFailed: Types.Equals<
+  Effect.Error<typeof runCheckedHook>,
+  HookFailed
+> = true;
+export const mapsHookFailed = Plugin.define(Caller, {
+  setup: () =>
+    Effect.succeed({
+      command: {
+        run: () => Effect.mapError(runCheckedHook, (error) => ActionFailed.failed(error.message)),
+      },
+      stream: streamsText,
+    }),
+});
+export const hookFailedFields: Types.Equals<
+  [HookFailed["hook"], HookFailed["plugin"], HookFailed["message"]],
+  [HookName, PluginName, string]
+> = true;
 
 // The services a call adds to its Effect: Actions, and Uses of the called plugin.
 export const callNeeds: Types.Equals<

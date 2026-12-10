@@ -25,7 +25,8 @@ import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses
 import { runHook } from "./run-hook.ts";
 import { setupOrder } from "./setup-order.ts";
 
-const setupTimeout = Duration.minutes(1);
+const setupTimeout = Duration.seconds(1);
+const closeTimeout = Duration.seconds(1);
 
 const warn = (plugin: PluginName, message: string, cause: Cause.Cause<unknown>) =>
   Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));
@@ -152,9 +153,9 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       if (isOn(plugin)) continue;
       yield* onBootStep({ _tag: "Stop", plugin: plugin.name });
       const closing = yield* FiberSet.run(lingering, cleanup(stopping, Exit.interrupt()));
-      if (Option.isNone(yield* Effect.timeoutOption(Fiber.await(closing), setupTimeout)))
+      if (Option.isNone(yield* Effect.timeoutOption(Fiber.await(closing), closeTimeout)))
         yield* Effect.logWarning(
-          `the cleanup of ${plugin.name} still runs after ${Duration.format(setupTimeout)}; the boot goes on without waiting for it`,
+          `the cleanup of ${plugin.name} still runs after ${Duration.format(closeTimeout)}; the boot goes on without waiting for it`,
         ).pipe(Effect.annotateLogs({ plugin: plugin.name }));
     }
     const recorded = [...statuses]

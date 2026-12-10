@@ -13,14 +13,15 @@ const names = "turns off every plugin that shares its name with another";
 const services = "gets the settings and the data directory the host handed over";
 const callerless = "runs, with its finalizers and started handlers, without the caller's services";
 const failed = "that fails turns its plugin off and closes its scope at once";
-const timedOut = "that runs past 1 minute turns its plugin off and closes its scope";
-const interrupted = "that runs past 1 minute is interrupted";
+const slowSetup = "that takes 1.5 seconds turns its plugin off and the plugins that require it";
+const timedOut = "that runs past 1 second turns its plugin off and closes its scope";
+const interrupted = "that runs past 1 second is interrupted";
 const table = "go into the action table under each action's name";
 const stopped =
   "turns off after every setup every plugin whose handlers order each other in a cycle on any hook";
 const wildcard = "turns off the plugins whose own constraint before";
 const slowStop =
-  "gives a plugin it stops 1 minute to close, then goes on, and shutdown waits for it";
+  "gives a plugin it stops 1 second to close, then goes on, and shutdown waits for it";
 const messages = "says why a plugin is off, naming the plugins and the hook involved";
 
 export default [
@@ -209,11 +210,18 @@ export default [
     catcher: { test: setupTest, title: failed },
   },
   {
-    id: "kernel: a setup has 2 minutes",
+    id: "kernel: a setup has 2 seconds",
     file: "packages/kernel/src/boot.ts",
-    find: "const setupTimeout = Duration.minutes(1);",
-    replace: "const setupTimeout = Duration.minutes(2);",
-    catcher: { test: setupTest, title: timedOut },
+    find: "const setupTimeout = Duration.seconds(1);",
+    replace: "const setupTimeout = Duration.seconds(2);",
+    catcher: { test: setupTest, title: slowSetup },
+  },
+  {
+    id: "kernel: a plugin stopped at boot has 2 seconds to close",
+    file: "packages/kernel/src/boot.ts",
+    find: "const closeTimeout = Duration.seconds(1);",
+    replace: "const closeTimeout = Duration.seconds(2);",
+    catcher: { test: hookOrderTest, title: slowStop },
   },
   {
     id: "kernel: a setup past its deadline is not interrupted",
@@ -288,7 +296,7 @@ export default [
   {
     id: "kernel: boot waits for a plugin it stops to close",
     file: "packages/kernel/src/boot.ts",
-    find: "      if (Option.isNone(yield* Effect.timeoutOption(Fiber.await(closing), setupTimeout)))",
+    find: "      if (Option.isNone(yield* Effect.timeoutOption(Fiber.await(closing), closeTimeout)))",
     replace: "      if (Option.isNone(yield* Effect.asSome(Fiber.await(closing))))",
     catcher: { test: hookOrderTest, title: slowStop },
   },

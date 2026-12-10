@@ -17,7 +17,7 @@ describe("offMessage", () => {
           { _tag: "Requires", plugins: [name("acme/todo")] },
           { _tag: "Requires", plugins: [name("acme/todo"), name("acme/job")] },
           { _tag: "SetupFailed", message: "the config server is unreachable" },
-          { _tag: "SetupTimedOut", after: Duration.minutes(1) },
+          { _tag: "SetupTimedOut", after: Duration.seconds(1) },
           { _tag: "HookOrder", hook: "acme/todo/before-add", conflict: "cycle", plugins: [] },
           {
             _tag: "HookOrder",
@@ -35,7 +35,7 @@ describe("offMessage", () => {
       "it requires acme/todo, which is not on",
       "it requires acme/todo and acme/job, which are not on",
       "its setup failed: the config server is unreachable",
-      "its setup ran longer than 1m",
+      "its setup ran longer than 1s",
       "its acme/todo/before-add handlers order each other in a cycle",
       'its pico/kernel/started handlers and those of acme/b and acme/c ask for an order that before: "*" or after: "*" contradicts',
     ]);

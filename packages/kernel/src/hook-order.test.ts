@@ -326,7 +326,7 @@ describe("hook order", () => {
   );
 
   it.effect(
-    "gives a plugin it stops 1 minute to close, then goes on, and shutdown waits for it",
+    "gives a plugin it stops 1 second to close, then goes on, and shutdown waits for it",
     () => {
       const release = Deferred.makeUnsafe<void>();
       return Effect.gen(function* () {
@@ -357,9 +357,9 @@ describe("hook order", () => {
           ),
         );
         yield* Deferred.await(closing);
-        yield* TestClock.adjust("59 seconds");
+        yield* TestClock.adjust("999 millis");
         expect(lines).toStrictEqual(["setup test/a", "setup test/b"]);
-        yield* TestClock.adjust("1 second");
+        yield* TestClock.adjust("1 milli");
         yield* settle;
         expect(lines).toStrictEqual([
           "setup test/a",
@@ -372,7 +372,7 @@ describe("hook order", () => {
         yield* Fiber.join(fiber);
         expect(lines.slice(-3)).toStrictEqual(["closed test/b", "close test/b", "shut down"]);
         expect(logs).toContain(
-          "the cleanup of test/b still runs after 1m; the boot goes on without waiting for it",
+          "the cleanup of test/b still runs after 1s; the boot goes on without waiting for it",
         );
       }).pipe(Effect.ensuring(Deferred.succeed(release, undefined)));
     },

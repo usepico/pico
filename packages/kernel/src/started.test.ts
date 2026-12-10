@@ -127,7 +127,7 @@ describe("pico/kernel/started", () => {
         expect(logs).toStrictEqual([skip(A.name), skip(B.name), skip(C.name), skip(E.name)]);
         expect(lines).toStrictEqual(["setup test/d", "started test/d", "close test/d"]);
         expect(fiber.pollUnsafe()?._tag).toBe("Success");
-      }).pipe(Effect.ensuring(TestClock.adjust("1 minute"))),
+      }).pipe(Effect.ensuring(TestClock.adjust("20 seconds"))),
   );
 
   it.effect(

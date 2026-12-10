@@ -1,9 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
@@ -13,7 +15,10 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Kernel from "@pico/kernel";
 import {
   Action,
+  ActionFailed,
   Actions,
+  type Call,
+  CallId,
   Hooks,
   Kernel as KernelService,
   KernelApi,
@@ -22,6 +27,7 @@ import {
   PluginName,
 } from "@pico/kernel-api";
 import { booted, off, on, settle, statusesIn, statusesOf } from "../test/boot.ts";
+import { notes, NotesApi } from "../test/notes.ts";
 import { entry, type Lines, requiring, traced } from "../test/plugins.ts";
 import { warnings } from "../test/warnings.ts";
 
@@ -36,7 +42,10 @@ const callerServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provideService(PluginData, PluginData.of({ dir: "/caller" })),
     Effect.provideService(
       Hooks,
-      Hooks.of({ run: () => Effect.die("the caller's Hooks"), on: () => Effect.void }),
+      Hooks.of({
+        run: () => Effect.die("the caller's Hooks"),
+        on: () => Effect.void,
+      }),
     ),
     Effect.provideService(
       Actions,
@@ -94,7 +103,12 @@ describe("a setup", () => {
           statusesOf([entry(definition, { settings, dataDir: "/home/data/@acme/seen" })]),
         );
         expect(statuses).toStrictEqual([[Seen.name, on]]);
-        const own = { dir: "/home/data/@acme/seen", hooks: true, actions: false, kernel: false };
+        const own = {
+          dir: "/home/data/@acme/seen",
+          hooks: true,
+          actions: false,
+          kernel: false,
+        };
         expect(seen).toStrictEqual([
           { setup: { ...own, scope: true }, settings },
           { started: { ...own, scope: false } },
@@ -169,7 +183,13 @@ describe("a setup", () => {
         ]);
         expect(statuses).toStrictEqual([
           [A.name, on],
-          [B.name, off({ _tag: "SetupFailed", message: "the config server is unreachable" })],
+          [
+            B.name,
+            off({
+              _tag: "SetupFailed",
+              message: "the config server is unreachable",
+            }),
+          ],
           [C.name, off({ _tag: "Requires", plugins: [PluginName.make("test/b")] })],
           [D.name, on],
         ]);
@@ -184,7 +204,43 @@ describe("a setup", () => {
       }),
   );
 
-  it.effect("that runs past 1 minute is interrupted", () => {
+  it.effect(
+    "that takes 1.5 seconds turns its plugin off and the plugins that require it, directly or not, while a setup of 0.5 seconds stays on",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const taking = (name: string, duration: Duration.Input) =>
+          traced(lines, name, { setup: Effect.sleep(duration) });
+        const fiber = yield* Effect.forkChild(
+          statusesOf([
+            entry(Plugin.define(A, { setup: taking(A.name, "1500 millis") })),
+            entry(requiring(Plugin.define(B, { setup: traced(lines, B.name) }), A)),
+            entry(Plugin.define(C, { setup: taking(C.name, "500 millis") })),
+            entry(requiring(Plugin.define(D, { setup: traced(lines, D.name) }), B)),
+          ]),
+        );
+        yield* settle;
+        yield* TestClock.adjust("1 second");
+        yield* settle;
+        yield* TestClock.adjust("500 millis");
+        yield* settle;
+        expect(fiber.pollUnsafe()?._tag).toBe("Success");
+        expect(yield* Fiber.join(fiber)).toStrictEqual([
+          [A.name, off({ _tag: "SetupTimedOut", after: Duration.seconds(1) })],
+          [B.name, off({ _tag: "Requires", plugins: [A.name] })],
+          [C.name, on],
+          [D.name, off({ _tag: "Requires", plugins: [B.name] })],
+        ]);
+        expect(lines).toStrictEqual([
+          "setup test/a",
+          "close test/a",
+          "setup test/c",
+          "close test/c",
+        ]);
+      }),
+  );
+
+  it.effect("that runs past 1 second is interrupted", () => {
     const release = Deferred.makeUnsafe<void>();
     return Effect.gen(function* () {
       const lines: Lines = [];
@@ -197,7 +253,7 @@ describe("a setup", () => {
       });
       const fiber = yield* Effect.forkChild(statusesOf([entry(waiting)]));
       yield* settle;
-      yield* TestClock.adjust("1 minute");
+      yield* TestClock.adjust("1 second");
       yield* settle;
       expect(lines).toStrictEqual(["setup test/a", "setup test/a interrupted", "close test/a"]);
       expect(fiber.pollUnsafe()?._tag).toBe("Success");
@@ -205,7 +261,7 @@ describe("a setup", () => {
   });
 
   it.effect(
-    "that runs past 1 minute turns its plugin off and closes its scope, then boot goes on, and shutdown waits for the setup to end",
+    "that runs past 1 second turns its plugin off and closes its scope, then boot goes on, and shutdown waits for the setup to end",
     () => {
       const release = Deferred.makeUnsafe<void>();
       return Effect.gen(function* () {
@@ -244,10 +300,10 @@ describe("a setup", () => {
           ),
         );
         yield* Deferred.await(reached);
-        yield* TestClock.adjust("59 seconds");
+        yield* TestClock.adjust("999 millis");
         yield* settle;
         expect(lines).toStrictEqual(["setup test/a"]);
-        yield* TestClock.adjust("1 second");
+        yield* TestClock.adjust("1 milli");
         yield* settle;
         expect(lines).toStrictEqual([
           "setup test/a",
@@ -258,7 +314,7 @@ describe("a setup", () => {
         ]);
         expect(statuses).toStrictEqual([
           [
-            [A.name, off({ _tag: "SetupTimedOut", after: Duration.minutes(1) })],
+            [A.name, off({ _tag: "SetupTimedOut", after: Duration.seconds(1) })],
             [B.name, off({ _tag: "Requires", plugins: [A.name] })],
             [C.name, on],
           ],
@@ -268,7 +324,7 @@ describe("a setup", () => {
         yield* Fiber.join(fiber);
         expect(lines.slice(-2)).toStrictEqual(["setup test/a returned", "shut down"]);
         expect(logs).toStrictEqual([
-          "test/a is off: its setup ran longer than 1m",
+          "test/a is off: its setup ran longer than 1s",
           "test/b is off: it requires test/a, which is not on",
           "the setup of test/a failed after its deadline",
         ]);
@@ -285,17 +341,29 @@ describe("the handlers a setup returns", () => {
         input: Schema.Struct({ text: Schema.String }),
         output: Schema.Struct({}),
       }),
-      list: Action.query({ description: "List the todos.", output: Schema.Array(Schema.String) }),
+      list: Action.query({
+        description: "List the todos.",
+        output: Schema.Array(Schema.String),
+      }),
     },
   });
   const add = { run: () => Effect.succeed({}) };
-  const list = { run: () => Effect.succeed([]), timeout: () => Duration.seconds(1) };
+  const list = {
+    run: () => Effect.succeed([]),
+    timeout: () => Duration.seconds(1),
+  };
 
   it.effect("go into the action table under each action's name", () =>
     Effect.gen(function* () {
       const table = yield* Effect.scoped(
         Effect.map(
-          booted([entry(Plugin.define(Todo, { setup: () => Effect.succeed({ add, list }) }))]),
+          booted([
+            entry(
+              Plugin.define(Todo, {
+                setup: () => Effect.succeed({ add, list }),
+              }),
+            ),
+          ]),
           (context) => Context.get(context, Kernel.ActionTable),
         ),
       );
@@ -304,5 +372,54 @@ describe("the handlers a setup returns", () => {
       expect(table.get(Todo.actions.add.name)?.handler.run).toBe(add.run);
       expect(table.get(Todo.actions.list.name)?.handler.timeout).toBe(list.timeout);
     }),
+  );
+});
+
+describe("a setup that forks its slow work into its scope", () => {
+  const call: Call = {
+    id: CallId.make("c1"),
+    action: NotesApi.actions.list.name,
+    by: PluginName.make("test/caller"),
+    chain: [],
+  };
+  const list = (context: Context.Context<Kernel.ActionTable>) => {
+    const registered = Context.get(context, Kernel.ActionTable).get(NotesApi.actions.list.name);
+    return registered === undefined
+      ? Effect.die("acme/notes/list is not in the action table")
+      : (registered.handler.run({}, call) as Effect.Effect<unknown, unknown>);
+  };
+  const listing = (
+    migrate: Effect.Effect<{ readonly notes: ReadonlyArray<string> }, ActionFailed>,
+  ) =>
+    Effect.gen(function* () {
+      const context = yield* booted([entry(notes(migrate))]);
+      expect(statusesIn(context)).toStrictEqual([[NotesApi.name, on]]);
+      const fiber = yield* Effect.forkChild(Effect.exit(list(context)));
+      yield* TestClock.adjust("4999 millis");
+      yield* settle;
+      expect(fiber.pollUnsafe()).toBeUndefined();
+      yield* TestClock.adjust("1 milli");
+      return yield* Fiber.join(fiber);
+    });
+
+  it.effect("keeps its plugin on, and a handler called before the work ends waits for it", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const exit = yield* listing(Effect.as(Effect.sleep("5 seconds"), { notes: ["buy milk"] }));
+        expect(exit).toStrictEqual(Exit.succeed(["buy milk"]));
+      }),
+    ),
+  );
+
+  it.effect("keeps its plugin on when the work fails, and the handler fails with it", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const failure = ActionFailed.failed("the old notes are unreadable");
+        const exit = yield* listing(
+          Effect.andThen(Effect.sleep("5 seconds"), Effect.fail(failure)),
+        );
+        expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toBe(failure);
+      }),
+    ),
   );
 });

@@ -1,4 +1,3 @@
-// This example typechecks in CI, but it cannot run until the kernel runtime lands.
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@pico/kernel-api";
 import { TodoApi } from "./todo-api.ts";

@@ -26,8 +26,8 @@ the PR that builds it replaces the sketch with a link.
 - `packages/kernel` (`@pico/kernel`): the runtime. It imports only `kernel-api`
   (`scripts/check-deps.ts`, layer `kernel`). Its public entry is
   [packages/kernel/src/index.ts](../packages/kernel/src/index.ts), described in
-  [The entry](#the-entry). PR 2 built plugin assembly; PRs 3 and 4 add action execution and
-  plugin-defined hooks.
+  [The entry](#the-entry). PR 2 built plugin assembly and PR 3 action execution; PR 4 adds
+  plugin-defined hooks and the `pico/kernel/action-call` hook.
 
 ## What the kernel knows
 
@@ -53,7 +53,9 @@ shows a whole plugin, `acme/todo`, with its `/api` entry
 [todo.ts](../packages/kernel-api/example/todo.ts). Two plugins use it and import only its `/api`
 entry: [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts) listens to its hook, and
 [todo-stats.ts](../packages/kernel-api/example/todo-stats.ts) calls its actions. The example
-typechecks in CI and cannot run until the kernel runtime lands. The `/api` entry:
+typechecks in CI, and [call.ts](../packages/kernel/demo/call.ts) runs it. Until PR 4 builds
+`Hooks.run`, `acme/todo/add` concludes `failed` and `acme/todo/changes` emits nothing. The `/api`
+entry:
 
 ```ts
 export const TodoApi = Plugin.api("acme/todo", {
@@ -122,18 +124,22 @@ Services the kernel provides:
 | the same, in a plugin that requires `KernelApi` | also `Kernel`                    | [`Kernel`](../packages/kernel-api/src/kernel.ts)                    |
 
 A setup cannot call an action: it has neither `Actions` nor `Kernel`. The kernel runs a setup,
-its finalizers and its hook handlers with the plugin's own services plus Effect's runtime
-references, such as the clock, the loggers and the tracer, and with no other service of the
-caller, so `Effect.serviceOption(Actions)` or `Effect.serviceOption(Kernel)` in a setup returns
-`None` ([own-services.ts](../packages/kernel/src/own-services.ts), `withOwnServices`). Work that
-needs to call actions once every plugin is set up goes in a handler of the `pico/kernel/started`
-hook. That handler follows the rules of every hook handler, including the 10-second default
-timeout, so long work is forked into the setup's scope, where it runs until the plugin stops.
-Here a plugin follows
+its finalizers, its hook handlers and its action handlers with the plugin's own services plus
+Effect's runtime references, such as the clock, the loggers and the tracer, and with no other
+service of the caller, so `Effect.serviceOption(Actions)` or `Effect.serviceOption(Kernel)` in a
+setup returns `None` ([own-services.ts](../packages/kernel/src/own-services.ts),
+`withOwnServices`). An action handler and a hook handler get `Actions`, and `Kernel` when their
+plugin requires `KernelApi`, both bound to that plugin as the caller
+([caller.ts](../packages/kernel/src/caller.ts), `callerServices`). Work that needs to call
+actions once every plugin is set up goes in a handler of the `pico/kernel/started` hook. That
+handler follows the rules of every hook handler, including the 10-second default timeout, so long
+work is forked into the setup's scope, where it runs until the plugin stops. Here a plugin follows
 `acme/todo/changes` to keep the latest todo, which one of its handlers reads. The snippet is a
 sketch; `forksIntoSetupScope` in
 [accepted.type-test.ts](../packages/kernel-api/test/types/accepted.type-test.ts) checks the same
-pattern on a test plugin's stream:
+pattern on a test plugin's stream, and `following` in
+[chain.ts](../packages/kernel/test/chain.ts) runs it in
+[subscription.test.ts](../packages/kernel/src/subscription.test.ts):
 
 ```ts
 setup: () =>
@@ -246,8 +252,8 @@ rules in [Per hook](#per-hook), so a plugin author reads them where the hook is 
 ## Only actions cross plugin boundaries
 
 A plugin offers actions and hooks. It offers no services. Every call one plugin makes into another
-goes through the kernel as an action call, so the `pico/kernel/action-call` hook sees every call,
-and no second channel exists that a policy plugin cannot see.
+goes through the kernel as an action call, so the `pico/kernel/action-call` hook, which PR 4
+builds, sees every call, and no second channel exists that a policy plugin cannot see.
 
 Listening to another plugin's hook needs only an import of its `/api` entry, and no `requires`.
 
@@ -307,9 +313,10 @@ export const report = Plugin.define(ReportApi, {
   [handlers.type-test.ts](../packages/kernel-api/test/types/handlers.type-test.ts) the services a
   hook handler may use, and
   [specs.type-test.ts](../packages/kernel-api/test/types/specs.type-test.ts) the union and
-  open-keyed maps. Three bullets are not compile-time rules and no test pins them: that the kernel
-  removes `Uses`, the cases that escape the check, and the runtime check. The kernel's part of
-  them is a sketch for PR 3.
+  open-keyed maps. Three bullets are not compile-time rules: that the kernel removes `Uses`, the
+  cases that escape the check, and the runtime check.
+  [actions.test.ts](../packages/kernel/src/actions.test.ts) pins the runtime check on a tuple
+  changed after its type was fixed.
 - `requires` lets handlers and hook handlers call a plugin; it never lets the setup call one. The
   setup gets no `Actions` service, so an `Actions.call` written directly in a setup, in work it
   forks or in its finalizers fails to compile whether or not its target is in `requires`.
@@ -326,7 +333,8 @@ export const report = Plugin.define(ReportApi, {
 - An action whose plugin name is only known as `PluginName` matches no plugin's `requires`, so
   calling it through `Actions.call` does not compile.
 - `Uses` is compile-time only. Nothing provides it; the kernel removes it from the requirements
-  of the plugin code it runs.
+  of the plugin code it runs ([plugin.ts](../packages/kernel/src/plugin.ts), `enter`;
+  [action-table.ts](../packages/kernel/src/action-table.ts), `handlersOf`).
 - The same check covers the service instances: `const actions = yield* Actions` then
   `actions.call(…)`, the `on` of a `Hooks` instance, and the methods of a `Kernel` instance carry
   the same requirements as the static functions, however the plugin got the instance.
@@ -342,9 +350,12 @@ export const report = Plugin.define(ReportApi, {
   a variable whose type makes `requires` optional, and a tuple changed after its type was fixed,
   such as `const requires: [typeof JobApi] = [JobApi]; requires.pop()`. The runtime check below
   catches both.
-- The runtime check stays (sketch; PR 3 builds it). Bun strips types without checking them, so the
-  kernel still fails an `Actions.call` or `Actions.subscribe` to a plugin outside `requires`, and a
-  use of `Kernel` by a plugin that does not require `KernelApi`, as a defect.
+- The runtime check stays. Bun strips types without checking them, so the kernel still fails an
+  `Actions.call` or `Actions.subscribe` to a plugin outside `requires` as a defect
+  ([actions.ts](../packages/kernel/src/actions.ts), `actionsFor`). It offers `Kernel` only to a
+  plugin whose `requires` holds `KernelApi`, so a use of `Kernel` by any other plugin is a defect
+  too: Effect's own for a missing service ([caller.ts](../packages/kernel/src/caller.ts),
+  `callerServices`). In a handler, either defect makes the call conclude `failed`.
 
 ## Boot
 
@@ -462,12 +473,14 @@ layer({ plugins, onBootStep? }): Layer<PluginStatuses | ActionTable>
   `offMessage(reason)` words a reason, such as `it requires acme/todo, which is not on`
   ([plugin-statuses.ts](../packages/kernel/src/plugin-statuses.ts), `PluginStatuses`,
   `offMessage`).
-- `ActionTable` maps each action name of a plugin that is on to its handler. PR 3 executes it
-  ([action-table.ts](../packages/kernel/src/action-table.ts), `ActionTable`).
+- `ActionTable` maps each action name of a plugin that is on to its handler, which calls run
+  ([action-table.ts](../packages/kernel/src/action-table.ts), `ActionTable`; see
+  [Per call](#per-call)). The layer offers no way to call an action: every caller is a plugin, and
+  the switch PR decides how the server calls.
 - `onBootStep` hears `SetUp` before each setup, `Stop` before each plugin step 4 stops, and
   `Started` before the `pico/kernel/started` hook runs, so the daemon can print boot progress
   ([boot-step.ts](../packages/kernel/src/boot-step.ts), `BootStep`).
-- Building the layer runs Boot. Closing its scope runs Shutdown steps 2 and 3.
+- Building the layer runs Boot. Closing its scope runs Shutdown.
 
 [packages/kernel/demo/boot.ts](../packages/kernel/demo/boot.ts) boots the example plugins and
 fixtures for each conflict through this entry and prints what happened:
@@ -480,33 +493,55 @@ Kernel.call(name, input, { id?, under?, timeout? }): Effect<Outcome, never, Kern
 Actions.call(def, input, { timeout?, under? }): Effect<Output, ActionFailed, Actions | Uses<def.plugin>>
 ```
 
-`Kernel.call` is the one dispatch ([kernel.ts](../packages/kernel-api/src/kernel.ts), `Kernel`).
-The typed `Actions.call` wraps it: it checks `requires`, encodes the input, and turns a `Failure`
-outcome into an `ActionFailed` with the matching reason (`Failed`, `Invalid`, `Denied`,
-`Timeout`). It turns an `interrupted` outcome into the caller's own interruption once the kernel
-has concluded ([call.ts](../packages/kernel-api/src/call.ts), `ActionFailed`, `Outcome`; see
-[One outcome per call](#one-outcome-per-call)). A call by name never fails: every result, a
-failure too, comes back as an `Outcome` value. One call runs these steps (sketch; PR 3):
+`Kernel.call` is the one dispatch ([kernel.ts](../packages/kernel-api/src/kernel.ts), `Kernel`;
+[dispatch.ts](../packages/kernel/src/dispatch.ts), `dispatcher`). The typed `Actions.call` wraps
+it: it checks `requires`, encodes the input, and turns a `Failure` outcome into an `ActionFailed`
+with the matching reason (`Failed`, `Invalid`, `Denied`, `Timeout`). It turns an `interrupted`
+outcome into the caller's own interruption once the kernel has concluded, and decodes a `Success`
+output with the caller's copy of the output schema; an output that does not decode is `Invalid`
+([call.ts](../packages/kernel-api/src/call.ts), `ActionFailed`, `Outcome`;
+[actions.ts](../packages/kernel/src/actions.ts), `actionsFor`; see
+[One outcome per call](#one-outcome-per-call)). `ActionFailed` has no `Interrupted` reason: a
+caller that needs the `interrupted` outcome as a value calls by name with `Kernel.call`. A call by
+name never fails: every result, a failure too, comes back as an `Outcome` value. One call runs
+these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps 1, 2 and 4;
+[run-call.ts](../packages/kernel/src/run-call.ts), `runCall`, steps 5 to 7):
 
 1. Find the action by name. An unknown name, a stream query called with `call`, or a query that is
-   not a stream passed to `subscribe` is `invalid`.
+   not a stream passed to `subscribe` is `invalid`. A call made after shutdown began is
+   `interrupted` and does not run.
 2. Build the call's frame and chain (see [The call chain](#the-call-chain)). A chain deeper than
-   16 is `invalid`.
+   16, an `under` the kernel rejects, and a root whose id a call that has not ended holds are
+   `invalid`.
 3. Run the `pico/kernel/action-call` hook (see [Per hook](#per-hook)). A `Block` makes the
-   outcome `denied`; otherwise the input of the last `Continue` goes on.
+   outcome `denied`; otherwise the input of the last `Continue` goes on. PR 4 builds this step
+   (sketch). Until then no call passes through a policy hook, and no outcome is `denied`.
 4. Decode the input with the action's schema. Excess fields and values outside the schema are
    `invalid`.
 5. Run the handler once, under a timeout chosen in this order: the caller's `timeout`, the
    handler's `timeout(input)` or the spec's `timeout`, the kernel's default of 10 minutes. Past it
-   the outcome is `timeout`.
+   the kernel interrupts the handler, waits for it to end, and the outcome is `timeout`.
 6. Encode the output with the action's schema. The handler's `ActionFailed`, a defect, or an output
-   that does not encode is `failed`.
+   that does not encode is `failed`. A defect's outcome says only that the action failed with an
+   unexpected error; the kernel logs the defect with its cause.
 7. Decide the one outcome and return it (see [One outcome per call](#one-outcome-per-call)).
 
-`Actions.subscribe` and `Kernel.subscribe` run steps 1 to 4 for a stream query, then stream the
-handler's items, each encoded with the output schema. `Kernel.catalog` lists every action of every
-plugin that is on, as plain data: its name, plugin, kind, description, JSON Schema input, and
-whether it streams ([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogEntry`).
+`Actions.subscribe` and `Kernel.subscribe` run steps 1, 2 and 4 for a stream query, then stream
+the handler's items, each encoded with the output schema; `Actions.subscribe` decodes each item
+with the caller's copy of the schema ([subscription.ts](../packages/kernel/src/subscription.ts),
+`subscription`). A subscription is a call with a frame of its own, and has no timeout. A step that
+rejects it fails the stream with `Invalid`. The handler's `ActionFailed`, a defect, or an item that
+does not encode fails the stream with `Failed`. When its parent call ends or shutdown interrupts
+it, the stream ends without an error, and a subscription made after shutdown began is empty.
+`Kernel.catalog` lists every action of every plugin that is on, sorted by name, as plain data: its
+name, plugin, kind, description, JSON Schema input, and whether it streams
+([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogEntry`;
+[catalog.ts](../packages/kernel/src/catalog.ts), `catalogOf`). The order does not depend on the
+order the host handed the plugins in, so the list the loop sends a model stays the same.
+
+`Actions.find(def)` returns `None` exactly when `def.plugin` is off. A key that the running plugin
+does not define, such as one from a drifted `/api` copy, still gives `Some`, and calling it
+concludes `Invalid` as an unknown name.
 
 ### The call chain
 
@@ -527,12 +562,23 @@ interface Call extends Frame {
   is `call.chain.length + 1`, at most 16.
 - `by` is the plugin that made the call. A websocket client reaches pico through a future
   `pico/server` plugin, so every caller is a plugin.
-- A call made in the fiber of a handler joins that handler's call as a child without any option.
-  A call made in another fiber, such as a repl's IPC listener or a plugin's background work, joins
-  with `under: call`. The kernel checks that `under` is a call of the caller's own action that has
-  not ended; otherwise the call is `invalid`. A call with neither is a root.
+- A call made in the fiber of a handler joins that handler's call as a child without any option,
+  and so does a call made in a fiber that the handler's fiber forked. A call made in another
+  fiber, such as a repl's IPC listener or a plugin's background work, joins with `under: call`.
+  The kernel checks that `under` is a call of the caller's own action that has not ended;
+  otherwise the call is `invalid`. The same holds for a call that joins its handler's call without
+  `under`, such as work the handler forked into its setup's scope that runs on after the handler
+  ended. A call with neither is a root.
+- A root takes the caller's `id`, or the kernel's next one, `c1`, `c2` and on. A child's id is
+  `<parent id>/<n>`, where `n` counts that parent's children from 1; a child ignores the caller's
+  `id`. A root whose `id` a call that has not ended holds is `invalid`, so `under` finds one call.
 - A parent's end ends its children: when a call returns, fails, times out or is interrupted, every
   child that has not ended ends as `interrupted`, in whatever fiber it runs.
+- The kernel keeps a registry of the calls whose handler has not ended, each with its handler's
+  fiber and its children ([call-registry.ts](../packages/kernel/src/call-registry.ts),
+  `callRegistry`). A handler's fiber runs there, not in its plugin's scope and not in the caller's
+  fiber. The registry checks `under`, ends a parent's children, and lets shutdown interrupt every
+  call.
 
 Example: the model asks the repl to run code, and the code calls bash.
 
@@ -545,7 +591,9 @@ Example: the model asks the repl to run code, and the code calls bash.
 
 ### One outcome per call
 
-Sketch; PR 3 builds it.
+[run-call.ts](../packages/kernel/src/run-call.ts), `runCall`, and
+[dispatch.ts](../packages/kernel/src/dispatch.ts), `dispatcher`, build these points;
+[run-call.test.ts](../packages/kernel/src/run-call.test.ts) runs them.
 
 1. A call has exactly one `Outcome`, and the kernel decides it at one point. It is the handler's
    own outcome (`success` or `failed`), `timeout`, or an outcome decided before any handler starts:
@@ -556,7 +604,8 @@ Sketch; PR 3 builds it.
    because the kernel concludes without interruption (point 2).
 2. `Kernel.call` and `Actions.call` can be interrupted only while they wait for the handler. The
    kernel waits with `Effect.interruptible`, so this holds even when the caller runs the call inside
-   `Effect.uninterruptible`. An interruption there stops the handler. Once the handler's result is
+   `Effect.uninterruptible`. An interruption there stops the handler, and the kernel waits for the
+   handler to end, however long it ignores the interruption. Once the handler's result is
    in, the kernel concludes without interruption and returns that result. `Kernel.call` returns
    `interrupted` as an `Outcome` value. When the caller itself is interrupted, it sees that value
    only inside its own `Effect.uninterruptible`; otherwise it is interrupted as soon as the call
@@ -573,11 +622,12 @@ Sketch; PR 3 builds it.
    which has not ended while its handler is in the region, so the parent's end does not cut the
    record short. When an interruption came in meanwhile, the caller ends interrupted after the
    record finishes.
-4. Shutdown has no step that waits for recording. What shutdown does to a record that is already
-   running is open (item 1 of the list after the sketch).
+4. Shutdown has no step that waits for recording: a record call that runs when shutdown starts
+   may be interrupted, and its record lost (rule 1 below).
 
 A caller that records the outcome of each call it makes by name. It requires `KernelApi`, and
-`acme/call-log` is a sketch and not part of the example:
+`acme/call-log` is a sketch and not part of the example; the `test/log` plugin in
+[run-call.test.ts](../packages/kernel/src/run-call.test.ts) runs the same pattern:
 
 ```ts
 run: ({ name, input }, call) =>
@@ -592,19 +642,24 @@ run: ({ name, input }, call) =>
   );
 ```
 
-Open for PR 3 (each needs a user decision):
+Rules decided for PR 3:
 
-1. A record call already running when shutdown starts is interrupted by shutdown step 1, so the
-   record may not be written: whether it is depends on when the interruption lands (Effect 4.2
-   probes: written when it lands after the write, not written when it lands before).
-2. A caller at depth 16 cannot record by a call: the record call would be at depth 17 and
-   conclude `invalid`.
-3. Which scope a handler's fiber runs in, and so whether closing plugin scopes at shutdown waits
-   for a caller's uninterruptible region.
-4. `Actions.call` has no `Interrupted` reason on `ActionFailed`, so a typed call cannot hand its
-   caller an `interrupted` outcome as a value; the recording pattern above calls by name.
-5. No handler option makes the kernel wait for a handler without interruption, so a caller that
-   sees `interrupted` cannot tell whether an irreversible effect took place.
+1. Shutdown has no grace step for recording. A record call in flight when shutdown starts may be
+   interrupted and its record lost. A crash or `kill -9` loses it too, so recovering a call that
+   has no recorded result belongs to the transcript and loop plugins (PR 5), not to shutdown.
+2. A record call runs `under` the same parent as the call it records, so it sits at the same
+   depth. Only a call that is itself too deep, and so already `invalid`, cannot be recorded by a
+   call.
+3. A handler's fiber runs in the kernel's call registry (see [The call chain](#the-call-chain)),
+   not in its plugin's scope and not in the caller's fiber. Shutdown step 1 interrupts every call
+   in the registry, and step 3 waits for those that ignore the interruption (see
+   [Shutdown](#shutdown)).
+4. `ActionFailed` has no `Interrupted` reason; a caller that needs the `interrupted` outcome as a
+   value uses `Kernel.call`.
+5. No handler option opts out of interruption for now, so a caller that sees `interrupted` cannot
+   tell whether an irreversible effect took place (see
+   [Irreversible side effects](#irreversible-side-effects)). PR 5 decides this when it ports the
+   first irreversible action, such as shell or file delete.
 
 The kernel has no transactions. A plugin that must record an outcome, such as the transcript
 writing an action result, does it as points 2 and 3 say. Writes that must land together use that
@@ -640,13 +695,13 @@ An action whose effect must be known records it itself inside the region, in its
   value passes from handler to handler, each returning the next value; nothing wraps anything.
 - **`pico/kernel/started`**: the kernel runs it once, with no value, after every setup returned
   (see [Boot](#boot); [run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`).
-- **`pico/kernel/action-call`**: the kernel runs it for every call, before it decodes the input.
-  The value is `{ call, decision }`: the `Call` and `Decision.continue(input)` with the call's
-  input. A handler returns the value with `Decision.continue(input)`, possibly with a changed
-  input, or `Decision.block(message)` ([action-call.ts](../packages/kernel-api/src/action-call.ts),
-  `Decision`). It has no rule language; a policy plugin, such as a future guard, decides inside
-  its handler, and pico may run with no handler at all. Rules that hold only for this hook (sketch;
-  PR 3):
+- **`pico/kernel/action-call`** (sketch; PR 4): the kernel runs it for every call, before it
+  decodes the input. The value is `{ call, decision }`: the `Call` and `Decision.continue(input)`
+  with the call's input. A handler returns the value with `Decision.continue(input)`, possibly
+  with a changed input, or `Decision.block(message)`
+  ([action-call.ts](../packages/kernel-api/src/action-call.ts), `Decision`). It has no rule
+  language; a policy plugin, such as a future guard, decides inside its handler, and pico may run
+  with no handler at all. Rules that hold only for this hook (sketch; PR 4):
   - Once a handler returns `Block`, the kernel runs no later handler, and the outcome is `denied`.
   - Changes a handler makes to `call` are ignored.
   - A handler that fails or times out is skipped, and the call goes on with the value it had.
@@ -668,20 +723,27 @@ PR 2 built `Hooks.on`, the order check for every hook, and the runner that runs
 `pico/kernel/started` with the timeout and failure rules above
 ([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`;
 [run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`). The runner discards what each
-handler returns. PR 3 runs `pico/kernel/action-call`, and PR 4 builds `Hooks.run` for
-plugin-defined hooks and adds to the runner the fold that passes the value from handler to
-handler (sketch).
+handler returns. PR 3 gave hook handlers `Actions` and `Kernel` (see
+[The plugin API](#the-plugin-api)). PR 4 builds `Hooks.run` for plugin-defined hooks, adds to the
+runner the fold that passes the value from handler to handler, and runs
+`pico/kernel/action-call` with it (sketch).
 
 ## Shutdown
 
-Step 1 is a sketch for PR 3. Closing the scope of the kernel's layer runs steps 2 and 3
-([boot.ts](../packages/kernel/src/boot.ts), `boot`).
+Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/kernel/src/boot.ts),
+`boot`).
 
-1. Interrupt every call whose handler has not ended. Their outcome is `interrupted`.
+1. Interrupt every call whose handler has not ended; their outcome is `interrupted`. A call or a
+   subscription made from then on does not run: the call concludes `interrupted`, and the
+   subscription's stream is empty. Wait up to 1 second for the interrupted handlers to end, then
+   go on; a handler that still runs, such as one inside an uninterruptible region, is left to
+   step 3, as boot leaves the setups it gave up on
+   ([call-registry.ts](../packages/kernel/src/call-registry.ts), `callRegistry`).
 2. Close each plugin's scope in reverse setup order, so a plugin closes before the plugins it
-   requires. Work a plugin forked into its scope ends with it.
-3. Wait for the setups, scopes and `pico/kernel/started` handlers that boot gave up on, which
-   still run in fibers of their own.
+   requires. Work a plugin forked into its scope ends with it. A scope whose work waits for such a
+   handler, as a caller does after its interruption, closes once the handler ends.
+3. Wait for the setups, scopes, `pico/kernel/started` handlers and action handlers that boot or
+   step 1 gave up on, which still run in fibers of their own.
 
 ## PR order
 
@@ -691,11 +753,12 @@ Step 1 is a sketch for PR 3. Closing the scope of the kernel's layer runs steps 
    `Hooks.on` with the order check, and running the `pico/kernel/started` hook. The 1-minute
    import limit is host work and moves to the switch PR.
 3. `packages/kernel`, action execution: `Actions.call`, `find` and `subscribe`, `Kernel.call`,
-   `subscribe` and `catalog`, the `Frame[]` chain with `under`, timeouts, the
-   `pico/kernel/action-call` hook, the interruptible wait for the handler, and the uninterruptible
-   conclusion.
+   `subscribe` and `catalog`, the `Frame[]` chain with `under`, timeouts, the interruptible wait
+   for the handler, the uninterruptible conclusion, shutdown step 1, the runtime `requires` check,
+   and `Actions` and `Kernel` in hook handlers.
 4. `packages/kernel`, plugin-defined hooks: `Hooks.run`, on the registration, order and runner
-   PR 2 built.
+   PR 2 built, and the `pico/kernel/action-call` hook, which needs the fold `Hooks.run` adds to
+   the runner.
 5. New plugins on `kernel-api`: transcript, sessions, loop, and models rewritten. This may take two
    or three PRs.
 6. The switch: host, protocol and the daemon move onto the kernel; `packages/core`,

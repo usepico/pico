@@ -27,7 +27,6 @@ export interface Admitted {
 }
 
 export interface Running<A, E> {
-  readonly call: Call;
   readonly fiber: Fiber.Fiber<A, E>;
   readonly stopped: () => Stop | undefined;
   readonly stop: (reason: Stop) => Effect.Effect<Exit.Exit<A, E>>;
@@ -134,7 +133,6 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
         else if (parent !== undefined && live.get(parent.call.id) !== parent)
           stopUnsafe(entry, "parent");
         return {
-          call: entry.call,
           fiber,
           stopped: () => entry.stopped,
           stop: (reason) =>

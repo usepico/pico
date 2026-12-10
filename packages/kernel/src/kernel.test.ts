@@ -44,6 +44,7 @@ describe("Kernel.call", () => {
                 Kernel.call("test/work/fail", {}),
                 Kernel.call("test/work/crash", {}),
                 Kernel.call("test/work/odd", {}),
+                Kernel.call("test/work/fussy", {}),
               ]),
               (outcomes) => Deferred.succeed(done, outcomes),
             ),
@@ -67,8 +68,12 @@ describe("Kernel.call", () => {
           failed(
             "test/work/odd returned an output that does not match its output schema: Expected an integer",
           ),
+          failed("test/work/fussy failed with an unexpected error; the details are in pico's log"),
         ]);
-        expect(logs).toStrictEqual(["test/work/crash failed with a defect: the handler crashed"]);
+        expect(logs).toStrictEqual([
+          "test/work/crash failed with a defect: the handler crashed",
+          "test/work/fussy failed with a defect: the timeout is unreadable",
+        ]);
       }),
   );
 

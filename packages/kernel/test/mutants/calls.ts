@@ -28,8 +28,9 @@ const recording = "gets the interrupted outcome inside its own uninterruptible r
 const waits = "ends only once the handler has ended";
 const items = "streams the handler's items encoded with the output schema";
 const streamFailures = "fails with Invalid for an action that does not stream";
-const parentEndsStream = "ends when the call it was made under ends";
-const shutdownEndsStream = "ends at shutdown before plugin scopes close";
+const shutdownEndsStream = "ends its handler's stream at shutdown before plugin scopes close";
+const parentEndsFirst =
+  "ends when the call it was made under ends before the stream's handler starts";
 const services = "gets the settings and the data directory the host handed over";
 const order = "runs once after every setup returned, its handlers by plugin name";
 
@@ -46,7 +47,7 @@ export default [
     file: "packages/kernel/src/dispatch.ts",
     find: "        Effect.catchDefect((defect) => unexpected(name, Cause.die(defect))),\n",
     replace: "",
-    catcher: { test: actionsTest, title: requires },
+    catcher: { test: kernelTest, title: outcomes },
   },
   {
     id: "kernel: a subscription rejected at admission ends empty",
@@ -327,7 +328,7 @@ export default [
     file: "packages/kernel/src/subscription.ts",
     find: "    running.fiber.addObserver(() => Queue.endUnsafe(queue));\n",
     replace: "",
-    catcher: { test: subscriptionTest, title: parentEndsStream },
+    catcher: { test: subscriptionTest, title: parentEndsFirst },
   },
   {
     id: "kernel: shutdown leaves subscriptions running",

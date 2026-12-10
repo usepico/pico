@@ -27,6 +27,10 @@ export const WorkApi = Plugin.api("test/work", {
       input: Schema.Struct({ seconds: Schema.Int }),
       output: Schema.String,
     }),
+    fussy: Action.command({
+      description: "Throw while it picks its timeout.",
+      output: Schema.String,
+    }),
     stubborn: Action.command({
       description: "Run 5 seconds without interruption.",
       output: Schema.String,
@@ -64,6 +68,12 @@ export const work = (lines: Lines) => {
           quit: { run: () => Effect.interrupt },
           slow: { run: () => held("slow") },
           paced: { run: () => held("paced"), timeout: ({ seconds }) => Duration.seconds(seconds) },
+          fussy: {
+            run: () => Effect.succeed("never runs"),
+            timeout: () => {
+              throw new Error("the timeout is unreadable");
+            },
+          },
           stubborn: {
             run: () =>
               Effect.uninterruptible(

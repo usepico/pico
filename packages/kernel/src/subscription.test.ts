@@ -111,22 +111,36 @@ describe("a subscription", () => {
     }),
   );
 
-  it.effect("ends at shutdown before plugin scopes close", () =>
+  it.effect("ends when the call it was made under ends before the stream's handler starts", () =>
     Effect.gen(function* () {
       const seen = yield* probe;
       const driver = Plugin.define(DriverApi, {
         requires: [KernelApi],
+        setup: forkOnStart(Effect.asVoid(Kernel.call(ChainApi.actions.glance.name, {}))),
+      });
+      yield* drive([entry(chain(seen)), entry(driver)], seen.ended);
+      expect(seen.lines).toStrictEqual(["the subscriber's stream ended", "close test/chain"]);
+    }),
+  );
+
+  it.effect("ends its handler's stream at shutdown before plugin scopes close", () =>
+    Effect.gen(function* () {
+      const seen = yield* probe;
+      const Reader = Plugin.api("test/a-reader", {});
+      const reader = Plugin.define(Reader, {
+        requires: [KernelApi],
         setup: forkOnStart(following(seen.lines, seen.fed, seen.ended)),
       });
       yield* Effect.scoped(
-        Effect.andThen(booted([entry(chain(seen)), entry(driver)]), Deferred.await(seen.fed)),
+        Effect.andThen(booted([entry(chain(seen)), entry(reader)]), Deferred.await(seen.fed)),
       );
-      expect(seen.lines).toStrictEqual([
+      yield* Deferred.await(seen.ended);
+      expect(seen.lines.slice(0, 3)).toStrictEqual([
         'got "first"',
         "feed ended",
-        "the subscriber's stream ended",
         "close test/chain",
       ]);
+      expect(seen.lines).toContain("the subscriber's stream ended");
     }),
   );
 });

@@ -37,6 +37,10 @@ export const ChainApi = Plugin.api("test/chain", {
       description: "Follow feed from another fiber, and return once the first item came.",
       output: Schema.String,
     }),
+    glance: Action.command({
+      description: "Start following feed from another fiber, and return at once.",
+      output: Schema.String,
+    }),
   },
 });
 
@@ -149,6 +153,13 @@ export const chain = ({ lines, lent, ended, late, child, started, fed }: Probe) 
               Effect.andThen(
                 Effect.forkDetach(following(lines, fed, ended)),
                 Effect.as(Deferred.await(fed), "returned"),
+              ),
+          },
+          glance: {
+            run: () =>
+              Effect.as(
+                Effect.forkDetach(following(lines, fed, ended), { startImmediately: true }),
+                "returned",
               ),
           },
         },

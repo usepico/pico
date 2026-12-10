@@ -17,6 +17,7 @@ interface Live {
   readonly plugin: PluginName;
   readonly parent: Live | undefined;
   readonly children: Set<Live>;
+  readonly signal: Deferred.Deferred<Stop>;
   fiber: Fiber.Fiber<unknown, unknown> | undefined;
   stopped: Stop | undefined;
   born: number;
@@ -45,17 +46,13 @@ export interface CallRegistry {
   readonly isOpen: () => boolean;
   readonly admit: (request: Request) => Result.Result<Admitted, string>;
   readonly abandon: (admitted: Admitted) => Effect.Effect<void>;
+  readonly whenStopped: (admitted: Admitted) => Effect.Effect<Stop>;
   readonly start: <A, E>(
     admitted: Admitted,
     run: Effect.Effect<A, E>,
   ) => Effect.Effect<Running<A, E>>;
   readonly shutdown: Effect.Effect<void>;
 }
-
-const stopUnsafe = (live: Live, reason: Stop) => {
-  live.stopped ??= reason;
-  live.fiber?.interruptUnsafe();
-};
 
 export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallRegistry => {
   const live = new Map<CallId, Live>();
@@ -87,6 +84,11 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
     for (const child of entry.children) stopUnsafe(child, "parent");
     if (!open && live.size === 0) Deferred.doneUnsafe(drained, Effect.void);
   };
+  const stopUnsafe = (entry: Live, reason: Stop) => {
+    entry.stopped ??= reason;
+    Deferred.doneUnsafe(entry.signal, Effect.succeed(entry.stopped));
+    entry.fiber?.interruptUnsafe();
+  };
   return {
     isOpen: () => open,
     admit: (request) =>
@@ -116,6 +118,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
           plugin: request.plugin,
           parent,
           children: new Set(),
+          signal: Deferred.makeUnsafe<Stop>(),
           fiber: undefined,
           stopped: undefined,
           born: 0,
@@ -128,6 +131,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
       Effect.sync(() => {
         if (entry.fiber === undefined) ended(entry);
       }),
+    whenStopped: ({ live: entry }) => Deferred.await(entry.signal),
     start: ({ live: entry }, run) =>
       Effect.map(FiberSet.run(fibers, run, { startImmediately: false }), (fiber) => {
         entry.fiber = fiber;

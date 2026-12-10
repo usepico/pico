@@ -18,6 +18,7 @@ import {
 import { settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
+import { gate, gated } from "../test/gate.ts";
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
 
@@ -221,5 +222,34 @@ describe("a caller interrupted while it waits for the handler", () => {
         expect(Exit.hasInterrupts(yield* Fiber.join(fiber))).toBe(true);
         expect(lines.slice(0, 2)).toStrictEqual(["stubborn ended", "caller ended"]);
       }),
+  );
+});
+
+describe("a caller interrupted while the kernel decodes the input", () => {
+  it.effect("ends interrupted only once the input is decoded, and lets the decoding finish", () =>
+    Effect.gen(function* () {
+      const seen = yield* gated;
+      const { GateApi, definition } = gate(seen);
+      const done = yield* Deferred.make<ReadonlyArray<unknown>>();
+      const driver = Plugin.define(DriverApi, {
+        requires: [KernelApi],
+        setup: forkOnStart(
+          Effect.gen(function* () {
+            const running = yield* Effect.forkChild(
+              Kernel.call(GateApi.actions.take.name, { text: "wait" }),
+            );
+            yield* Deferred.await(seen.entered);
+            const dropping = yield* Effect.forkChild(Fiber.interrupt(running));
+            yield* settle;
+            const early = dropping.pollUnsafe() !== undefined;
+            yield* Deferred.succeed(seen.opened, undefined);
+            const exit = yield* Fiber.await(running);
+            yield* Deferred.succeed(done, [early, Exit.hasInterrupts(exit)]);
+          }),
+        ),
+      });
+      expect(yield* drive([entry(definition), entry(driver)], done)).toStrictEqual([false, true]);
+      expect(seen.lines).toStrictEqual([]);
+    }),
   );
 });

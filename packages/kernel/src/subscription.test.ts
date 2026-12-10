@@ -3,13 +3,15 @@ import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Action, ActionFailed, Actions, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
-import { booted } from "../test/boot.ts";
+import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, following, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
+import { gate, gated } from "../test/gate.ts";
 import { entry } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
 
@@ -184,5 +186,33 @@ describe("a subscription", () => {
       ]);
       expect(seen.lines).toContain("the subscriber's stream ended");
     }),
+  );
+
+  it.effect(
+    "ends when the subscriber drops it while its input decodes, and stops the decoding",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* gated;
+        const { GateApi, definition } = gate(seen);
+        const done = yield* Deferred.make<boolean>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              const reading = yield* Effect.forkChild(
+                Stream.runDrain(Kernel.subscribe(GateApi.actions.watch.name, { text: "wait" })),
+              );
+              yield* Deferred.await(seen.entered);
+              const dropping = yield* Effect.forkChild(Fiber.interrupt(reading));
+              yield* settle;
+              const dropped = dropping.pollUnsafe() !== undefined;
+              yield* Deferred.succeed(seen.opened, undefined);
+              yield* Deferred.succeed(done, dropped);
+            }),
+          ),
+        });
+        expect(yield* drive([entry(definition), entry(driver)], done)).toBe(true);
+        expect(seen.lines).toStrictEqual(["decode interrupted"]);
+      }),
   );
 });

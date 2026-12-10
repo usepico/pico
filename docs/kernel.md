@@ -511,13 +511,17 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
    not a stream passed to `subscribe` is `invalid`. A call made after shutdown began is
    `interrupted` and does not run.
 2. Build the call's frame and chain (see [The call chain](#the-call-chain)). A chain deeper than
-   16, an `under` the kernel rejects, and a root whose id a call that has not ended holds are
+   16, an `under` the kernel rejects, and a call whose id a call that has not ended holds are
    `invalid`.
 3. Run the `pico/kernel/action-call` hook (see [Per hook](#per-hook)). A `Block` makes the
    outcome `denied`; otherwise the input of the last `Continue` goes on. PR 4 builds this step
    (sketch). Until then no call passes through a policy hook, and no outcome is `denied`.
 4. Decode the input with the action's schema. Excess fields and values outside the schema are
-   `invalid`.
+   `invalid`. When the call's parent ends or shutdown starts while the input decodes, the call
+   concludes `interrupted` at once, says that it did not run, and frees its id; the kernel
+   interrupts the decoding and does not wait for it. A caller's own interruption takes effect only
+   once the input is decoded (see [One outcome per call](#one-outcome-per-call)), except for a
+   subscriber, whose subscription ends at once.
 5. Run the handler once, under a timeout chosen in this order: the caller's `timeout`, the
    handler's `timeout(input)` or the spec's `timeout`, the kernel's default of 10 minutes. Past it
    the kernel interrupts the handler, waits for it to end, and the outcome is `timeout`.
@@ -578,7 +582,8 @@ interface Call extends Frame {
   one call. The kernel holds the id from step 2 on, while the input decodes, and frees it when the
   call concludes before its handler starts.
 - A parent's end ends its children: when a call returns, fails, times out or is interrupted, every
-  child that has not ended ends as `interrupted`, in whatever fiber it runs.
+  child that has not ended ends as `interrupted`, in whatever fiber it runs, and a child whose input
+  still decodes ends at once without running (step 4 of [Per call](#per-call)).
 - The kernel keeps a registry of the calls it admitted whose handler has not ended, each with its
   handler's fiber once it starts, and its children ([call-registry.ts](../packages/kernel/src/call-registry.ts),
   `callRegistry`). A handler's fiber runs there, not in its plugin's scope and not in the caller's
@@ -606,9 +611,10 @@ Example: the model asks the repl to run code, and the code calls bash.
    own outcome (`success` or `failed`), `timeout`, or an outcome decided before any handler starts:
    `invalid` (an unknown name, a chain deeper than 16, an input that does not decode) or `denied`.
    A call ends as `interrupted` when its caller is interrupted, its parent ends, or shutdown stops
-   it while the kernel waits for the handler. Once the handler's result is in, that result is the
-   outcome, even when the caller, the parent or shutdown ends the call during the conclusion,
-   because the kernel concludes without interruption (point 2).
+   it while the kernel waits for the handler, and when its parent ends or shutdown starts while
+   its input decodes (step 4 of [Per call](#per-call)). Once the handler's result is in, that
+   result is the outcome, even when the caller, the parent or shutdown ends the call during the
+   conclusion, because the kernel concludes without interruption (point 2).
 2. `Kernel.call` and `Actions.call` can be interrupted only while they wait for the handler. The
    kernel waits with `Effect.interruptible`, so this holds even when the caller runs the call inside
    `Effect.uninterruptible`. `Actions.call` encodes the input and decodes the output without
@@ -742,11 +748,12 @@ runner the fold that passes the value from handler to handler, and runs
 Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/kernel/src/boot.ts),
 `boot`).
 
-1. Interrupt every call whose handler has not ended; their outcome is `interrupted`. A call or a
-   subscription made from then on does not run: the call concludes `interrupted`, and the
-   subscription's stream is empty. Wait up to 1 second for the interrupted handlers to end, then
-   go on; a handler that still runs, such as one inside an uninterruptible region, is left to
-   step 3, as boot leaves the setups it gave up on
+1. Interrupt every call whose handler has not ended; their outcome is `interrupted`. A call whose
+   input still decodes concludes `interrupted` at once and does not run (step 4 of
+   [Per call](#per-call)). A call or a subscription made from then on does not run: the call
+   concludes `interrupted`, and the subscription's stream is empty. Wait up to 1 second for the
+   interrupted handlers to end, then go on; a handler that still runs, such as one inside an
+   uninterruptible region, is left to step 3, as boot leaves the setups it gave up on
    ([call-registry.ts](../packages/kernel/src/call-registry.ts), `callRegistry`).
 2. Close each plugin's scope in reverse setup order, so a plugin closes before the plugins it
    requires. Work a plugin forked into its scope ends with it. A scope whose work waits for such a

@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import {
   Action,
+  CallId,
   type CatalogEntry,
   Hooks,
   Kernel,
@@ -44,7 +45,8 @@ describe("Kernel.call", () => {
                 Kernel.call("test/work/fail", {}),
                 Kernel.call("test/work/crash", {}),
                 Kernel.call("test/work/odd", {}),
-                Kernel.call("test/work/fussy", {}),
+                Kernel.call("test/work/fussy", {}, { id: CallId.make("f1") }),
+                Kernel.call("test/work/fussy", {}, { id: CallId.make("f1") }),
               ]),
               (outcomes) => Deferred.succeed(done, outcomes),
             ),
@@ -69,9 +71,11 @@ describe("Kernel.call", () => {
             "test/work/odd returned an output that does not match its output schema: Expected an integer",
           ),
           failed("test/work/fussy failed with an unexpected error; the details are in pico's log"),
+          failed("test/work/fussy failed with an unexpected error; the details are in pico's log"),
         ]);
         expect(logs).toStrictEqual([
           "test/work/crash failed with a defect: the handler crashed",
+          "test/work/fussy failed with a defect: the timeout is unreadable",
           "test/work/fussy failed with a defect: the timeout is unreadable",
         ]);
       }),

@@ -11,6 +11,7 @@ import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@pico/k
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
+import { gate, gated } from "../test/gate.ts";
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
 
@@ -18,6 +19,10 @@ const success = (output: unknown) => ({ _tag: "Success", output });
 const invalid = (message: string) => ({ _tag: "Failure", code: "invalid", message });
 const interrupted = (message: string) => ({ _tag: "Failure", code: "interrupted", message });
 const by = (action: string, plugin: string) => ({ action: `test/chain/${action}`, by: plugin });
+const outcomeOf = (done: Deferred.Deferred<Outcome>) =>
+  Effect.flatMap(Deferred.isDone(done), (isDone): Effect.Effect<Outcome | "pending"> =>
+    isDone ? Deferred.await(done) : Effect.succeed("pending"),
+  );
 
 describe("the call chain", () => {
   it.effect(
@@ -112,7 +117,7 @@ describe("the call chain", () => {
   );
 
   it.effect(
-    "concludes invalid a call under another plugin's call, and a root whose id a call that has not ended holds",
+    "concludes invalid a call under another plugin's call, and a root or a child whose id a call that has not ended holds",
     () =>
       Effect.gen(function* () {
         const seen = yield* probe;
@@ -131,11 +136,13 @@ describe("the call chain", () => {
                   Kernel.call(ChainApi.actions.whoami.name, {}, { under: lent }),
                   Kernel.call(ChainApi.actions.whoami.name, {}, { id: CallId.make("r1") }),
                   Kernel.call(ChainApi.actions.whoami.name, {}, { id: CallId.make("r2") }),
+                  Kernel.call(ChainApi.actions.relay.name, {}, { id: CallId.make("mine") }),
                 ]),
               );
             }),
           ),
         });
+        const mine = { id: "mine", ...by("relay", "test/driver") };
         expect(yield* drive([entry(chain(seen)), entry(driver)], done)).toStrictEqual([
           invalid(
             "test/chain/whoami cannot run under the call r1, because that call is of test/chain/lend, an action of test/chain, and test/driver can only call under a call of its own actions",
@@ -144,6 +151,13 @@ describe("the call chain", () => {
             "the call id r1 is taken by a call that has not ended; give the call another id or leave the id out",
           ),
           success({ id: "r2", ...by("whoami", "test/driver"), chain: [] }),
+          success([
+            success({ id: "mine/1", ...by("whoami", "test/chain"), chain: [mine] }),
+            invalid(
+              "the call id mine is taken by a call that has not ended; give the call another id or leave the id out",
+            ),
+            success({ id: "mine/2", ...by("whoami", "test/chain"), chain: [mine] }),
+          ]),
         ]);
       }),
   );
@@ -266,6 +280,39 @@ describe("the call chain", () => {
         expect(seen.lines).toStrictEqual(["hold interrupted", "close test/chain"]);
       }),
   );
+
+  it.effect(
+    "ends as interrupted a child whose input still decodes when its parent ends, frees its id at once, and stops the decoding",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* gated;
+        const { GateApi, definition } = gate(seen);
+        const done = yield* Deferred.make<ReadonlyArray<unknown>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              const spawned = yield* Kernel.call(GateApi.actions.spawn.name, {});
+              yield* settle;
+              const child = yield* outcomeOf(seen.child);
+              const again = yield* Kernel.call(
+                GateApi.actions.take.name,
+                { text: "again" },
+                { id: CallId.make("kid") },
+              );
+              yield* Deferred.succeed(seen.opened, undefined);
+              yield* Deferred.succeed(done, [spawned, child, again]);
+            }),
+          ),
+        });
+        expect(yield* drive([entry(definition), entry(driver)], done)).toStrictEqual([
+          success("spawned"),
+          interrupted("test/gate/take did not run, because the call c1 it was made under ended"),
+          success("again"),
+        ]);
+        expect(seen.lines).toStrictEqual(["decode interrupted"]);
+      }),
+  );
 });
 
 describe("shutdown", () => {
@@ -294,6 +341,36 @@ describe("shutdown", () => {
           ),
         );
         expect(seen.lines).toStrictEqual(["hold interrupted", "close test/chain"]);
+      }),
+  );
+
+  it.effect(
+    "ends as interrupted a call whose input still decodes, without waiting for the decoding",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* gated;
+        const { GateApi, definition } = gate(seen);
+        const done = yield* Deferred.make<Outcome>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.uninterruptible(
+              Effect.flatMap(Kernel.call(GateApi.actions.take.name, { text: "wait" }), (outcome) =>
+                Deferred.succeed(done, outcome),
+              ),
+            ),
+          ),
+        });
+        const scope = yield* Scope.make();
+        yield* Scope.provide(booted([entry(definition), entry(driver)]), scope);
+        yield* Deferred.await(seen.entered);
+        const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
+        yield* settle;
+        expect(yield* outcomeOf(done)).toStrictEqual(
+          interrupted("test/gate/take did not run, because pico is shutting down"),
+        );
+        yield* Fiber.join(closing);
+        expect(seen.lines).toStrictEqual(["decode interrupted"]);
       }),
   );
 

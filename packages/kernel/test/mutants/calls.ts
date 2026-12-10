@@ -35,10 +35,14 @@ const waits = "ends only once the handler has ended";
 const items = "streams the handler's items encoded with the output schema";
 const streamFailures = "fails with Invalid for an action that does not stream";
 const shutdownEndsStream = "ends its handler's stream at shutdown before plugin scopes close";
-const parentEndsFirst =
-  "ends when the call it was made under ends before the stream's handler starts";
+const parentEnds = "ends when the call it was made under ends";
 const services = "gets the settings and the data directory the host handed over";
 const order = "runs once after every setup returned, its handlers by plugin name";
+const parentEndsDecode =
+  "ends as interrupted a child whose input still decodes when its parent ends";
+const shutdownEndsDecode = "ends as interrupted a call whose input still decodes";
+const dropDecode = "ends when the subscriber drops it while its input decodes";
+const callerDecode = "ends interrupted only once the input is decoded";
 
 export default [
   {
@@ -222,8 +226,8 @@ export default [
   {
     id: "kernel: an input that does not decode keeps its call's id",
     file: "packages/kernel/src/admission.ts",
-    find: "      Effect.onError(() => registry.abandon(admitted.success)),\n",
-    replace: "",
+    find: "          registry.abandon(admitted.success),\n",
+    replace: "          Effect.void,\n",
     catcher: { test: chainTest, title: reserved },
   },
   {
@@ -239,6 +243,56 @@ export default [
     find: "    if (parent?.call !== under)",
     replace: "    if (parent === undefined || parent.call.action !== under.action)",
     catcher: { test: chainTest, title: reused },
+  },
+  {
+    id: "kernel: a child may take an id a running call holds",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "        if (request.id !== undefined && live.has(request.id))",
+    replace:
+      "        if (request.id !== undefined && parent === undefined && live.has(request.id))",
+    catcher: { test: chainTest, title: otherPlugin },
+  },
+  {
+    id: "kernel: a call in admission is never told it was stopped",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "    Deferred.doneUnsafe(entry.signal, Effect.succeed(entry.stopped));\n",
+    replace: "",
+    catcher: { test: chainTest, title: parentEndsDecode },
+  },
+  {
+    id: "kernel: a call waits for its input to decode after its parent ended",
+    file: "packages/kernel/src/admission.ts",
+    find: "    const wait = Effect.raceFirst(Fiber.join(decoding), stopped);",
+    replace: "    const wait = Fiber.join(decoding);",
+    catcher: { test: chainTest, title: parentEndsDecode },
+  },
+  {
+    id: "kernel: a call shutdown stops while its input decodes blames its parent",
+    file: "packages/kernel/src/admission.ts",
+    find: '    stop === "parent"',
+    replace: "    true",
+    catcher: { test: chainTest, title: shutdownEndsDecode },
+  },
+  {
+    id: "kernel: the decoding of a call that ended runs on",
+    file: "packages/kernel/src/admission.ts",
+    find: "          Effect.sync(() => decoding.interruptUnsafe()),\n",
+    replace: "          Effect.void,\n",
+    catcher: { test: subscriptionTest, title: dropDecode },
+  },
+  {
+    id: "kernel: a subscriber cannot drop a subscription while its input decodes",
+    file: "packages/kernel/src/admission.ts",
+    find: '(mode === "subscribe" ? Effect.interruptible(wait) : wait)',
+    replace: "wait",
+    catcher: { test: subscriptionTest, title: dropDecode },
+  },
+  {
+    id: "kernel: a caller can interrupt a call while its input decodes",
+    file: "packages/kernel/src/admission.ts",
+    find: '(mode === "subscribe" ? Effect.interruptible(wait) : wait)',
+    replace: "Effect.interruptible(wait)",
+    catcher: { test: runCallTest, title: callerDecode },
   },
   {
     id: "kernel: a call may run under another plugin's call",
@@ -306,8 +360,8 @@ export default [
   {
     id: "kernel: an input with excess fields decodes",
     file: "packages/kernel/src/admission.ts",
-    find: '      onExcessProperty: "error",',
-    replace: '      onExcessProperty: "ignore",',
+    find: '{ onExcessProperty: "error" }',
+    replace: '{ onExcessProperty: "ignore" }',
     catcher: { test: kernelTest, title: outcomes },
   },
   {
@@ -406,7 +460,7 @@ export default [
     file: "packages/kernel/src/subscription.ts",
     find: "    running.fiber.addObserver(() => Queue.endUnsafe(queue));\n",
     replace: "",
-    catcher: { test: subscriptionTest, title: parentEndsFirst },
+    catcher: { test: subscriptionTest, title: parentEnds },
   },
   {
     id: "kernel: shutdown leaves subscriptions running",

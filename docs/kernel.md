@@ -525,19 +525,22 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
 5. Run the handler once, under a timeout chosen in this order: the caller's `timeout`, the
    handler's `timeout(input)` or the spec's `timeout`, the kernel's default of 10 minutes. Past it
    the kernel interrupts the handler, waits for it to end, and the outcome is `timeout`.
-6. Encode the output with the action's schema. The handler's `ActionFailed`, a defect, or an output
-   that does not encode is `failed`. A defect's outcome says only that the action failed with an
-   unexpected error; the kernel logs the defect with its cause.
+6. Encode the output with the action's schema
+   ([output-encoding.ts](../packages/kernel/src/output-encoding.ts), `encodeOutput`). The handler's
+   `ActionFailed`, a defect, an output that does not encode, or one that encodes to a value JSON
+   cannot represent, such as `NaN` or `Infinity`, is `failed`. A defect's outcome says only that
+   the action failed with an unexpected error; the kernel logs the defect with its cause.
 7. Decide the one outcome and return it (see [One outcome per call](#one-outcome-per-call)).
 
 `Actions.subscribe` and `Kernel.subscribe` run steps 1, 2 and 4 for a stream query, then stream
 the handler's items, each encoded with the output schema; `Actions.subscribe` decodes each item
 with the caller's copy of the schema ([subscription.ts](../packages/kernel/src/subscription.ts),
 `subscription`). A subscription is a call with a frame of its own, and has no timeout. A step that
-rejects it fails the stream with `Invalid`. The handler's `ActionFailed`, a defect, or an item that
-does not encode fails the stream with `Failed`. When its parent call ends or shutdown interrupts
-it, the stream ends without an error, also when the handler waits for the subscriber to take an
-item, and a subscription made after shutdown began is empty.
+rejects it fails the stream with `Invalid`. The handler's `ActionFailed`, a defect in the handler or
+while the input decodes, or an item that does not encode or that JSON cannot represent fails the
+stream with `Failed`. When its parent call ends or shutdown interrupts it, the stream ends without
+an error, also when the handler waits for the subscriber to take an item, and a subscription made
+after shutdown began is empty.
 `Kernel.catalog` lists every action of every plugin that is on, sorted by name, as plain data: its
 name, plugin, kind, description, JSON Schema input, and whether it streams
 ([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogEntry`;
@@ -620,9 +623,12 @@ Example: the model asks the repl to run code, and the code calls bash.
    kernel waits with `Effect.interruptible`, so this holds even when the caller runs the call inside
    `Effect.uninterruptible`. `Actions.call` encodes the input and decodes the output without
    interruption too, so an interruption that comes while it does either takes effect once it is
-   done. An interruption during the wait stops the handler, and the kernel waits for the handler
-   to end, however long it ignores the interruption. Once the handler's result is in, the kernel
-   concludes without interruption and returns that result. `Kernel.call` returns
+   done. The kernel's output encoding and these two run each in a fiber of their own that the
+   caller's interruption does not reach, so a schema transform that opens an interruptible region
+   cannot let it in ([isolated.ts](../packages/kernel/src/isolated.ts), `isolated`). An
+   interruption during the wait stops the handler, and the kernel waits for the handler to end,
+   however long it ignores the interruption. Once the handler's result is in, the kernel concludes
+   without interruption and returns that result. `Kernel.call` returns
    `interrupted` as an `Outcome` value. When the caller itself is interrupted, it sees that value
    only inside its own `Effect.uninterruptible`; otherwise it is interrupted as soon as the call
    returns. A call that ends `interrupted` for another reason, such as a handler that interrupts

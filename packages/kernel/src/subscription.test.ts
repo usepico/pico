@@ -6,14 +6,26 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Stream from "effect/Stream";
 import { Action, ActionFailed, Actions, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, following, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
 import { gate, gated } from "../test/gate.ts";
-import { entry } from "../test/plugins.ts";
+import { errors } from "../test/errors.ts";
+import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
+
+const Crashing = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String,
+    SchemaTransformation.transformEffect({
+      decode: (text) => Effect.as(Effect.die(new Error("the decoder crashed")), text),
+      encode: (text) => Effect.succeed(text),
+    }),
+  ),
+);
 
 const collected = <A, R>(stream: Stream.Stream<A, ActionFailed, R>) =>
   Effect.map(Effect.exit(Stream.runCollect(stream)), (exit) =>
@@ -51,7 +63,7 @@ describe("a subscription", () => {
   );
 
   it.effect(
-    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails, dies or streams an item that does not encode",
+    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails, dies or streams an item that does not encode or that JSON cannot represent, and when the input's decoding dies",
     () =>
       Effect.gen(function* () {
         const Broken = Plugin.api("test/broken", {
@@ -63,6 +75,13 @@ describe("a subscription", () => {
               output: Schema.Int,
             }),
             crash: Action.query({ description: "Die.", stream: true, output: Schema.String }),
+            nan: Action.query({ description: "Stream NaN.", stream: true, output: Schema.Number }),
+            strict: Action.query({
+              description: "Stream the text; decoding the text dies.",
+              stream: true,
+              input: Schema.Struct({ text: Crashing }),
+              output: Schema.String,
+            }),
           },
         });
         const broken = Plugin.define(Broken, {
@@ -77,6 +96,8 @@ describe("a subscription", () => {
               },
               odd: { run: () => Stream.make(1.5) },
               crash: { run: () => Stream.die(new Error("the feed crashed")) },
+              nan: { run: () => Stream.make(Number.NaN) },
+              strict: { run: ({ text }) => Stream.make(text) },
             }),
         });
         const done = yield* Deferred.make<ReadonlyArray<unknown>>();
@@ -90,12 +111,18 @@ describe("a subscription", () => {
                 collected(Kernel.subscribe(Broken.actions.items.name, {})),
                 collected(Kernel.subscribe(Broken.actions.odd.name, {})),
                 collected(Kernel.subscribe(Broken.actions.crash.name, {})),
+                collected(Kernel.subscribe(Broken.actions.nan.name, {})),
+                collected(Kernel.subscribe(Broken.actions.strict.name, { text: "hi" })),
               ]),
               (all) => Deferred.succeed(done, all),
             ),
           ),
         });
-        expect(yield* drive([entry(work([])), entry(broken), entry(driver)], done)).toStrictEqual([
+        const logs: Lines = [];
+        const all = yield* drive([entry(work([])), entry(broken), entry(driver)], done).pipe(
+          Effect.provide(errors(logs)),
+        );
+        expect(all).toStrictEqual([
           {
             Invalid:
               "test/work/echo does not stream its output, so it cannot be subscribed to; call it instead",
@@ -110,6 +137,18 @@ describe("a subscription", () => {
             Failed:
               "test/broken/crash failed with an unexpected error; the details are in pico's log",
           },
+          {
+            Failed:
+              "test/broken/nan streamed an item that JSON cannot represent, such as NaN or Infinity",
+          },
+          {
+            Failed:
+              "test/broken/strict failed with an unexpected error; the details are in pico's log",
+          },
+        ]);
+        expect(logs).toStrictEqual([
+          "test/broken/crash failed with a defect: the feed crashed",
+          "test/broken/strict failed with a defect: the decoder crashed",
         ]);
       }),
   );

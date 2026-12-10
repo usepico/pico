@@ -25,7 +25,7 @@ const failed = (message: string) => ({ _tag: "Failure", code: "failed", message 
 
 describe("Kernel.call", () => {
   it.effect(
-    "returns every outcome as a value: success, invalid for an unknown name, a stream query or an input that does not decode, failed for a handler's failure, defect or an output that does not encode",
+    "returns every outcome as a value: success, invalid for an unknown name, a stream query or an input that does not decode, failed for a handler's failure, defect, an output that does not encode, or one that JSON cannot represent",
     () =>
       Effect.gen(function* () {
         const logs: Lines = [];
@@ -45,6 +45,7 @@ describe("Kernel.call", () => {
                 Kernel.call("test/work/fail", {}),
                 Kernel.call("test/work/crash", {}),
                 Kernel.call("test/work/odd", {}),
+                Kernel.call("test/work/huge", {}),
                 Kernel.call("test/work/fussy", {}, { id: CallId.make("f1") }),
                 Kernel.call("test/work/fussy", {}, { id: CallId.make("f1") }),
               ]),
@@ -69,6 +70,9 @@ describe("Kernel.call", () => {
           failed("test/work/crash failed with an unexpected error; the details are in pico's log"),
           failed(
             "test/work/odd returned an output that does not match its output schema: Expected an integer",
+          ),
+          failed(
+            "test/work/huge returned an output that JSON cannot represent, such as NaN or Infinity",
           ),
           failed("test/work/fussy failed with an unexpected error; the details are in pico's log"),
           failed("test/work/fussy failed with an unexpected error; the details are in pico's log"),

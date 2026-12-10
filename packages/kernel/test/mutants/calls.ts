@@ -44,6 +44,7 @@ const parentEndsDecode =
 const shutdownEndsDecode = "ends as interrupted a call whose input still decodes";
 const dropDecode = "ends when the subscriber drops it while its input decodes";
 const callerDecode = "ends interrupted only once the input is decoded";
+const encodeOpens = "gets the handler's outcome inside its own uninterruptible region, even when";
 
 export default [
   {
@@ -141,7 +142,7 @@ export default [
   {
     id: "kernel: an output is returned without encoding",
     file: "packages/kernel/src/run-call.ts",
-    find: "    return Schema.encodeUnknownEffect(action.output)(exit.value).pipe(",
+    find: "    return encodeOutput(action, exit.value).pipe(",
     replace: "    return Effect.succeed(exit.value).pipe(",
     catcher: { test: kernelTest, title: outcomes },
   },
@@ -410,15 +411,15 @@ export default [
   {
     id: "kernel: Actions.call can be interrupted while it encodes the input",
     file: "packages/kernel/src/actions.ts",
-    find: "yield* encoded(action, input)",
-    replace: "yield* Effect.interruptible(encoded(action, input))",
+    find: "yield* isolated(encoded(action, input))",
+    replace: "yield* encoded(action, input)",
     catcher: { test: actionsTest, title: encodeWait },
   },
   {
     id: "kernel: Actions.call can be interrupted while it decodes the output",
     file: "packages/kernel/src/actions.ts",
-    find: "return yield* decoded(action, outcome.output);",
-    replace: "return yield* Effect.interruptible(decoded(action, outcome.output));",
+    find: "return yield* isolated(decoded(action, outcome.output));",
+    replace: "return yield* decoded(action, outcome.output);",
     catcher: { test: actionsTest, title: decodeWait },
   },
   {
@@ -480,8 +481,8 @@ export default [
   {
     id: "kernel: a subscription streams items unencoded",
     file: "packages/kernel/src/subscription.ts",
-    find: "        Schema.encodeUnknownEffect(action.output)(item).pipe(",
-    replace: "        Effect.succeed(item).pipe(",
+    find: "        Effect.mapError(encodeOutput(action, item), (problem) =>",
+    replace: "        Effect.mapError(Effect.succeed(item), (problem) =>",
     catcher: { test: subscriptionTest, title: items },
   },
   {
@@ -501,9 +502,8 @@ export default [
   {
     id: "kernel: an item that does not encode is a defect",
     file: "packages/kernel/src/subscription.ts",
-    find: "        Schema.encodeUnknownEffect(action.output)(item).pipe(\n",
-    replace:
-      "        Schema.encodeUnknownEffect(action.output)(item).pipe(\n          Effect.orDie,\n",
+    find: "        Effect.mapError(encodeOutput(action, item), (problem) =>",
+    replace: "        Effect.mapError(Effect.orDie(encodeOutput(action, item)), (problem) =>",
     catcher: { test: subscriptionTest, title: streamFailures },
   },
   {
@@ -555,5 +555,33 @@ export default [
     find: "  return Object.entries(actions).map(",
     replace: "  return Object.entries(actions).slice(1).map(",
     catcher: { test: kernelTest, title: outcomes },
+  },
+  {
+    id: "kernel: an output JSON cannot represent is a success",
+    file: "packages/kernel/src/output-encoding.ts",
+    find: "    Effect.filterOrFail(isJson, ",
+    replace: "    Effect.filterOrFail(() => true, ",
+    catcher: { test: kernelTest, title: outcomes },
+  },
+  {
+    id: "kernel: an output encoding that opens an interruptible region lets the caller's interruption into the conclusion",
+    file: "packages/kernel/src/run-call.ts",
+    find: "    return yield* isolated(conclude(admission, running, exit, limit));",
+    replace: "    return yield* conclude(admission, running, exit, limit);",
+    catcher: { test: runCallTest, title: encodeOpens },
+  },
+  {
+    id: "kernel: code run apart from the caller runs in the caller's fiber",
+    file: "packages/kernel/src/isolated.ts",
+    find: "  Effect.flatMap(Effect.forkDetach(effect), Fiber.join);",
+    replace: "  Effect.flatMap(Effect.void, () => effect);",
+    catcher: { test: runCallTest, title: encodeOpens },
+  },
+  {
+    id: "kernel: a subscription whose input decoding dies dies",
+    file: "packages/kernel/src/dispatch.ts",
+    find: "          Effect.catchDefect((defect) =>\n            Effect.map(unexpected(name, Cause.die(defect)), ({ message }) =>\n              Stream.fail(ActionFailed.failed(message)),\n            ),\n          ),\n",
+    replace: "",
+    catcher: { test: subscriptionTest, title: streamFailures },
   },
 ];

@@ -16,6 +16,7 @@ import {
 import type { Caller } from "./caller.ts";
 import type { Dispatch } from "./dispatch.ts";
 import { issueOf } from "./failure.ts";
+import { isolated } from "./isolated.ts";
 
 const invalid = (message: string) => new ActionFailed({ reason: new Invalid({ message }) });
 
@@ -53,11 +54,13 @@ export const actionsFor = (
   const call = (action: AnyAction, input: unknown, options: CallOptions = {}) =>
     Effect.uninterruptible(
       Effect.gen(function* () {
-        const outcome = yield* dispatch.call(caller, action.name, yield* encoded(action, input), {
-          under: options.under,
-          timeout: options.timeout,
-        });
-        if (outcome._tag === "Success") return yield* decoded(action, outcome.output);
+        const outcome = yield* dispatch.call(
+          caller,
+          action.name,
+          yield* isolated(encoded(action, input)),
+          { under: options.under, timeout: options.timeout },
+        );
+        if (outcome._tag === "Success") return yield* isolated(decoded(action, outcome.output));
         if (outcome.code === "interrupted") return yield* Effect.interrupt;
         return yield* failedFor[outcome.code](outcome.message);
       }),

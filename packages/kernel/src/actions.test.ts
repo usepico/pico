@@ -63,12 +63,14 @@ interface Gate {
 const gate = Effect.all({ entered: Deferred.make<void>(), opened: Deferred.make<void>() });
 
 const passing = (lines: Lines, step: string, { entered, opened }: Gate) =>
-  Effect.gen(function* () {
-    lines.push(`${step} started`);
-    yield* Deferred.succeed(entered, undefined);
-    yield* Deferred.await(opened);
-    lines.push(`${step} done`);
-  });
+  Effect.interruptible(
+    Effect.gen(function* () {
+      lines.push(`${step} started`);
+      yield* Deferred.succeed(entered, undefined);
+      yield* Deferred.await(opened);
+      lines.push(`${step} done`);
+    }),
+  );
 
 const interruptedWhile = (step: "encode" | "decode") =>
   Effect.gen(function* () {
@@ -136,7 +138,7 @@ const interruptedWhile = (step: "encode" | "decode") =>
 
 describe("Actions.call", () => {
   it.effect(
-    "lets an interruption that comes while it encodes the input take effect only once the input is encoded",
+    "lets an interruption that comes while it encodes the input take effect only once the input is encoded, even when the encoding opens an interruptible region",
     () =>
       Effect.gen(function* () {
         expect(yield* interruptedWhile("encode")).toStrictEqual([
@@ -149,7 +151,7 @@ describe("Actions.call", () => {
   );
 
   it.effect(
-    "lets an interruption that comes while it decodes the handler's output take effect only once the output is decoded",
+    "lets an interruption that comes while it decodes the handler's output take effect only once the output is decoded, even when the decoding opens an interruptible region",
     () =>
       Effect.gen(function* () {
         expect(yield* interruptedWhile("decode")).toStrictEqual([

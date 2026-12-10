@@ -85,6 +85,11 @@ export const dispatcher = (
                 : Stream.fail(new ActionFailed({ reason: new Invalid({ message }) })),
             ),
           ),
+          Effect.catchDefect((defect) =>
+            Effect.map(unexpected(name, Cause.die(defect)), ({ message }) =>
+              Stream.fail(ActionFailed.failed(message)),
+            ),
+          ),
         ),
       ),
     ),

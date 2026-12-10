@@ -15,6 +15,7 @@ export const WorkApi = Plugin.api("test/work", {
     fail: Action.command({ description: "Fail.", output: Schema.String }),
     crash: Action.command({ description: "Die.", output: Schema.String }),
     odd: Action.query({ description: "Return a fraction as an integer.", output: Schema.Int }),
+    huge: Action.query({ description: "Return Infinity.", output: Schema.Number }),
     hold: Action.command({ description: "Run until interrupted.", output: Schema.String }),
     quit: Action.command({ description: "Interrupt itself.", output: Schema.String }),
     slow: Action.command({
@@ -64,6 +65,7 @@ export const work = (lines: Lines) => {
           fail: { run: () => Effect.fail(ActionFailed.failed("the disk is full")) },
           crash: { run: () => Effect.die(new Error("the handler crashed")) },
           odd: { run: () => Effect.succeed(1.5) },
+          huge: { run: () => Effect.succeed(Number.POSITIVE_INFINITY) },
           hold: { run: () => held("hold") },
           quit: { run: () => Effect.interrupt },
           slow: { run: () => held("slow") },

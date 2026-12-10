@@ -8,7 +8,7 @@ import * as Stream from "effect/Stream";
 import { ActionFailed } from "@pico/kernel-api";
 import type { Admission } from "./admission.ts";
 import type { CallRegistry } from "./call-registry.ts";
-import { issueOf } from "./failure.ts";
+import { encodeOutput } from "./output-encoding.ts";
 import { withOwnServices } from "./own-services.ts";
 import { unexpected } from "./run-call.ts";
 
@@ -44,12 +44,8 @@ export const subscription = (
       }),
     ).pipe(
       Stream.mapEffect((item) =>
-        Schema.encodeUnknownEffect(action.output)(item).pipe(
-          Effect.mapError((error) =>
-            ActionFailed.failed(
-              `${action.name} streamed an item that does not match its output schema: ${issueOf(error)}`,
-            ),
-          ),
+        Effect.mapError(encodeOutput(action, item), (problem) =>
+          ActionFailed.failed(`${action.name} streamed an item that ${problem}`),
         ),
       ),
       Stream.catchCause((cause) => failedWith(action.name, cause)),

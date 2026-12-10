@@ -4,12 +4,13 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ActionFailed, type Outcome } from "@pico/kernel-api";
 import type { Admission } from "./admission.ts";
 import type { CallRegistry, Running, Stop } from "./call-registry.ts";
-import { failure, issueOf } from "./failure.ts";
+import { failure } from "./failure.ts";
+import { isolated } from "./isolated.ts";
+import { encodeOutput } from "./output-encoding.ts";
 import { withOwnServices } from "./own-services.ts";
 
 export const defaultTimeout = Duration.minutes(10);
@@ -37,15 +38,10 @@ const conclude = (
   timeout: Duration.Duration,
 ): Effect.Effect<Outcome> => {
   if (Exit.isSuccess(exit))
-    return Schema.encodeUnknownEffect(action.output)(exit.value).pipe(
+    return encodeOutput(action, exit.value).pipe(
       Effect.map((output): Outcome => ({ _tag: "Success", output })),
-      Effect.catch((error) =>
-        Effect.succeed(
-          failure(
-            "failed",
-            `${action.name} returned an output that does not match its output schema: ${issueOf(error)}`,
-          ),
-        ),
+      Effect.catch((problem) =>
+        Effect.succeed(failure("failed", `${action.name} returned an output that ${problem}`)),
       ),
     );
   const error = Cause.findErrorOption(exit.cause);
@@ -83,5 +79,5 @@ export const runCall = (
       Exit.isSuccess(waited) && Option.isSome(waited.value)
         ? waited.value.value
         : yield* running.stop(Exit.isSuccess(waited) ? "timeout" : "caller");
-    return yield* conclude(admission, running, exit, limit);
+    return yield* isolated(conclude(admission, running, exit, limit));
   });

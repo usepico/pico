@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as TestClock from "effect/testing/TestClock";
 import {
   Action,
@@ -254,5 +255,66 @@ describe("a caller interrupted while the kernel decodes the input", () => {
       expect(yield* drive([entry(definition), entry(driver)], done)).toStrictEqual([false, true]);
       expect(seen.lines).toStrictEqual([]);
     }),
+  );
+});
+
+describe("a caller interrupted while the kernel encodes the output", () => {
+  it.effect(
+    "gets the handler's outcome inside its own uninterruptible region, even when the encoding opens an interruptible region",
+    () =>
+      Effect.gen(function* () {
+        const entered = yield* Deferred.make<void>();
+        const opened = yield* Deferred.make<void>();
+        const Slow = Schema.String.pipe(
+          Schema.decodeTo(
+            Schema.String,
+            SchemaTransformation.transformEffect({
+              decode: (text) => Effect.succeed(text),
+              encode: (text) =>
+                Effect.interruptible(
+                  Effect.as(
+                    Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(opened)),
+                    text,
+                  ),
+                ),
+            }),
+          ),
+        );
+        const SlowApi = Plugin.api("test/slow", {
+          actions: {
+            echo: Action.query({ description: "Return hi; encoding it waits.", output: Slow }),
+          },
+        });
+        const slow = Plugin.define(SlowApi, {
+          setup: () => Effect.succeed({ echo: { run: () => Effect.succeed("hi") } }),
+        });
+        const got = yield* Deferred.make<Outcome>();
+        const done = yield* Deferred.make<ReadonlyArray<unknown>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              const running = yield* Effect.forkChild(
+                Effect.uninterruptible(
+                  Effect.flatMap(Kernel.call(SlowApi.actions.echo.name, {}), (outcome) =>
+                    Deferred.succeed(got, outcome),
+                  ),
+                ),
+              );
+              yield* Deferred.await(entered);
+              const interrupting = yield* Effect.forkChild(Fiber.interrupt(running));
+              yield* settle;
+              yield* Deferred.succeed(opened, undefined);
+              const exit = yield* Fiber.await(running);
+              yield* Fiber.join(interrupting);
+              yield* Deferred.succeed(done, [yield* outcomeOf(got), Exit.hasInterrupts(exit)]);
+            }),
+          ),
+        });
+        expect(yield* drive([entry(slow), entry(driver)], done)).toStrictEqual([
+          { _tag: "Success", output: "hi" },
+          true,
+        ]);
+      }),
   );
 });

@@ -20,7 +20,7 @@ import { issueOf } from "./failure.ts";
 const invalid = (message: string) => new ActionFailed({ reason: new Invalid({ message }) });
 
 const failedFor = {
-  failed: ActionFailed.failed,
+  failed: (message: string) => ActionFailed.failed(message),
   invalid,
   denied: (message: string) => new ActionFailed({ reason: new Denied({ message }) }),
   timeout: (message: string) => new ActionFailed({ reason: new Timeout({ message }) }),

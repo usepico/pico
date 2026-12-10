@@ -83,7 +83,7 @@ export const work = (lines: Lines) => {
                   lines.push(`call ${depth + 1}: ${inner.code}: ${inner.message}`);
                   return yield* ActionFailed.failed(inner.message);
                 }
-                return String(inner.output);
+                return typeof inner.output === "string" ? inner.output : "not a string";
               }),
           },
           ticks: { run: () => Stream.make(1, 2, 3) },

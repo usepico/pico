@@ -103,7 +103,7 @@ describe("a subscription", () => {
       });
       yield* drive([entry(chain(seen)), entry(driver)], seen.ended);
       expect(seen.lines).toStrictEqual([
-        "got first",
+        'got "first"',
         "feed ended",
         "the subscriber's stream ended",
         "close test/chain",
@@ -122,7 +122,7 @@ describe("a subscription", () => {
         Effect.andThen(booted([entry(chain(seen)), entry(driver)]), Deferred.await(seen.fed)),
       );
       expect(seen.lines).toStrictEqual([
-        "got first",
+        'got "first"',
         "feed ended",
         "the subscriber's stream ended",
         "close test/chain",

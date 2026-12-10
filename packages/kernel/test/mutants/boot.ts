@@ -247,7 +247,7 @@ export default [
   {
     id: "kernel: setup handlers are not registered",
     file: "packages/kernel/src/boot.ts",
-    find: "        actions.set(action.name, { action, handler, services });",
+    find: "        actions.set(action.name, { action, handler, services: servicesAt });",
     replace: "        void action;",
     catcher: { test: setupTest, title: table },
   },

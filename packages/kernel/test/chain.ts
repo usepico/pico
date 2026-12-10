@@ -62,6 +62,8 @@ export const probe = Effect.all({
 
 const whoami = ChainApi.actions.whoami.name;
 
+const shown = (value: unknown) => JSON.stringify(value);
+
 export const following = (
   lines: Lines,
   fed: Deferred.Deferred<void>,
@@ -69,7 +71,7 @@ export const following = (
 ) =>
   Stream.runForEach(Kernel.subscribe(ChainApi.actions.feed.name, {}), (item) =>
     Effect.andThen(
-      Effect.sync(() => lines.push(`got ${String(item)}`)),
+      Effect.sync(() => lines.push(`got ${shown(item)}`)),
       Deferred.succeed(fed, undefined),
     ),
   ).pipe(

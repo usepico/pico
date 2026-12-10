@@ -22,6 +22,7 @@ const backpressure = "ends when the call it was made under ends while the subscr
 const depth = "runs a chain 16 calls deep, and concludes the 17th call invalid";
 const under = "joins a call made with under from another fiber";
 const otherPlugin = "concludes invalid a call under another plugin's call";
+const copied = "concludes invalid a call under a copy of a running call's Call";
 const children = "ends as interrupted every child of a call that returns";
 const shutdown = "interrupts every call whose handler has not ended before it closes plugin scopes";
 const stubborn = "gives a handler that ignores the interruption 1 second";
@@ -293,6 +294,13 @@ export default [
     find: '(mode === "subscribe" ? Effect.interruptible(wait) : wait)',
     replace: "Effect.interruptible(wait)",
     catcher: { test: runCallTest, title: callerDecode },
+  },
+  {
+    id: "kernel: a call under a copy of a running call's Call is told that call has ended",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "    if (!handed.has(under))",
+    replace: "    if (false)",
+    catcher: { test: chainTest, title: copied },
   },
   {
     id: "kernel: a call may run under another plugin's call",

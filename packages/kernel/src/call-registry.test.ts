@@ -10,7 +10,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@pico/kernel-api";
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
-import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
+import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";
 import { gate, gated } from "../test/gate.ts";
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
@@ -19,10 +19,6 @@ const success = (output: unknown) => ({ _tag: "Success", output });
 const invalid = (message: string) => ({ _tag: "Failure", code: "invalid", message });
 const interrupted = (message: string) => ({ _tag: "Failure", code: "interrupted", message });
 const by = (action: string, plugin: string) => ({ action: `test/chain/${action}`, by: plugin });
-const outcomeOf = (done: Deferred.Deferred<Outcome>) =>
-  Effect.flatMap(Deferred.isDone(done), (isDone): Effect.Effect<Outcome | "pending"> =>
-    isDone ? Deferred.await(done) : Effect.succeed("pending"),
-  );
 
 describe("the call chain", () => {
   it.effect(
@@ -112,6 +108,34 @@ describe("the call chain", () => {
               chain: [{ id: "c1", ...by("spawn", "test/driver") }],
             }),
           ),
+        );
+      }),
+  );
+
+  it.effect(
+    "concludes invalid a call under a copy of a running call's Call, equal field for field, and joins a call under the Call itself",
+    () =>
+      Effect.gen(function* () {
+        const done = yield* Deferred.make<Outcome>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.flatMap(Kernel.call(ChainApi.actions.mimic.name, {}), (outcome) =>
+              Deferred.succeed(done, outcome),
+            ),
+          ),
+        });
+        expect(yield* drive([entry(chain(yield* probe)), entry(driver)], done)).toStrictEqual(
+          success([
+            invalid(
+              "test/chain/whoami cannot run under the call c1: under must be the Call value the kernel handed to that call's handler, not a copy of it",
+            ),
+            success({
+              id: "c1/1",
+              ...by("whoami", "test/chain"),
+              chain: [{ id: "c1", ...by("mimic", "test/driver") }],
+            }),
+          ]),
         );
       }),
   );

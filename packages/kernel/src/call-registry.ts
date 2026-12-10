@@ -56,6 +56,7 @@ export interface CallRegistry {
 
 export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallRegistry => {
   const live = new Map<CallId, Live>();
+  const handed = new WeakSet<Call>();
   const drained = Deferred.makeUnsafe<void>();
   let open = true;
   let roots = 0;
@@ -67,6 +68,10 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
   };
   const parentOf = ({ by, action, under }: Request): Result.Result<Live | undefined, string> => {
     if (under === undefined) return Result.succeed(undefined);
+    if (!handed.has(under))
+      return Result.fail(
+        `${action} cannot run under the call ${under.id}: under must be the Call value the kernel handed to that call's handler, not a copy of it`,
+      );
     const parent = live.get(under.id);
     if (parent?.call !== under)
       return Result.fail(
@@ -124,6 +129,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
           born: 0,
         };
         live.set(id, entry);
+        handed.add(entry.call);
         parent?.children.add(entry);
         return Result.succeed({ call: entry.call, live: entry });
       }),

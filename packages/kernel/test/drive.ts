@@ -7,6 +7,7 @@ import {
   Hooks,
   type Kernel,
   KernelApi,
+  type Outcome,
   Plugin,
   type Uses,
 } from "@pico/kernel-api";
@@ -26,3 +27,8 @@ export const drive = <A>(
   plugins: ReadonlyArray<Enabled>,
   done: Deferred.Deferred<A>,
 ): Effect.Effect<A> => Effect.scoped(Effect.andThen(booted(plugins), Deferred.await(done)));
+
+export const outcomeOf = (done: Deferred.Deferred<Outcome>) =>
+  Effect.flatMap(Deferred.isDone(done), (isDone): Effect.Effect<Outcome | "pending"> =>
+    isDone ? Deferred.await(done) : Effect.succeed("pending"),
+  );

@@ -573,7 +573,8 @@ interface Call extends Frame {
   The kernel checks that `under` is a call of the caller's own action that has not ended;
   otherwise the call is `invalid`. It matches `under` against the `Call` value it handed the
   handler, not against the id alone, so a later call that takes an ended call's id does not make
-  the ended call a parent again. The same holds for a call that joins its handler's call without
+  the ended call a parent again. A copy of that value, even one equal field for field, is
+  `invalid` too, with a message that asks for the value the kernel handed out. The same holds for a call that joins its handler's call without
   `under`, such as work the handler forked into its setup's scope that runs on after the handler
   ended. A call with neither is a root.
 - A call takes the caller's `id`. Without one, a root takes the kernel's next one, `c1`, `c2` and

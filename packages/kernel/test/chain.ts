@@ -21,6 +21,11 @@ export const ChainApi = Plugin.api("test/chain", {
       description: "Call whoami with under from another fiber, and again once the handler ended.",
       output: Outcome,
     }),
+    mimic: Action.command({
+      description:
+        "Call whoami with under set to a copy of the call, equal field for field, then with the call itself.",
+      output: Schema.Array(Outcome),
+    }),
     lend: Action.command({
       description: "Hand out the call, and run until interrupted.",
       output: Schema.String,
@@ -169,6 +174,13 @@ export const chain = (seen: Probe) => {
                 );
                 return yield* Deferred.await(joined);
               }),
+          },
+          mimic: {
+            run: (_input, call) =>
+              Effect.all([
+                Kernel.call(whoami, {}, { under: { ...call, chain: [...call.chain] } }),
+                Kernel.call(whoami, {}, { under: call }),
+              ]),
           },
           lend: {
             run: (_input, call) => Effect.andThen(Deferred.succeed(lent, call), Effect.never),

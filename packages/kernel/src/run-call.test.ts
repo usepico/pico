@@ -17,7 +17,7 @@ import {
 } from "@pico/kernel-api";
 import { settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
-import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
+import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";
 import { gate, gated } from "../test/gate.ts";
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
@@ -37,9 +37,12 @@ const timesOut = (
     yield* settle;
     yield* TestClock.adjust(Duration.subtract(after, Duration.millis(1)));
     yield* settle;
-    expect(yield* Deferred.isDone(done)).toBe(false);
+    expect(yield* outcomeOf(done)).toBe("pending");
     yield* TestClock.adjust("1 milli");
-    expect(yield* Fiber.join(fiber)).toStrictEqual({ _tag: "Failure", code: "timeout", message });
+    yield* settle;
+    const timedOut = { _tag: "Failure", code: "timeout", message };
+    expect(yield* outcomeOf(done)).toStrictEqual(timedOut);
+    expect(yield* Fiber.join(fiber)).toStrictEqual(timedOut);
   });
 
 describe("a call's timeout", () => {

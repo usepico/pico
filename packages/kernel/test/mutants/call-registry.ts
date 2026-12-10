@@ -130,7 +130,7 @@ export default [
   {
     id: "kernel: a call may run under another plugin's call",
     file: "packages/kernel/src/call-registry.ts",
-    find: "    if (parent.plugin !== by)",
+    find: "    if (request.under !== undefined && parent.plugin !== by)",
     replace: "    if (false)",
     catcher: { test: chainTest, title: otherPlugin },
   },

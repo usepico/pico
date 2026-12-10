@@ -19,7 +19,7 @@ export default [
   {
     id: "kernel: the started hook never runs",
     file: "packages/kernel/src/boot.ts",
-    find: "    yield* runHook(lingering, registry.handlers(KernelApi.hooks.started.name), undefined);\n",
+    find: "    yield* runHook(\n      { lingering, under: undefined, check: () => Effect.void },\n      registry.handlers(KernelApi.hooks.started.name),\n      undefined,\n    );\n",
     replace: "",
     catcher: { test: startedTest, title: order },
   },
@@ -162,22 +162,22 @@ export default [
   {
     id: "kernel: a failing hook handler fails the boot",
     file: "packages/kernel/src/run-hook.ts",
-    find: "      if (Exit.isFailure(ended.value)) yield* skipped(registration, ended.value.cause);",
-    replace: "      if (Exit.isFailure(ended.value)) yield* Effect.failCause(ended.value.cause);",
+    find: '      if (Exit.isFailure(exit)) return { _tag: "Failed", cause: exit.cause } as const;',
+    replace: "      if (Exit.isFailure(exit)) return yield* Effect.failCause(exit.cause);",
     catcher: { test: startedTest, title: skipped },
   },
   {
     id: "kernel: boot waits for a started handler past its timeout to end",
     file: "packages/kernel/src/run-hook.ts",
-    find: "        fiber.interruptUnsafe();\n        return yield* skipped(",
-    replace: "        yield* Fiber.interrupt(fiber);\n        return yield* skipped(",
+    find: '        fiber.interruptUnsafe();\n        return { _tag: "TimedOut"',
+    replace: '        yield* Fiber.interrupt(fiber);\n        return { _tag: "TimedOut"',
     catcher: { test: startedTest, title: lingering },
   },
   {
     id: "kernel: a started handler past its timeout is not interrupted",
     file: "packages/kernel/src/run-hook.ts",
-    find: "        fiber.interruptUnsafe();\n        return yield* skipped(",
-    replace: "        return yield* skipped(",
+    find: '        fiber.interruptUnsafe();\n        return { _tag: "TimedOut"',
+    replace: '        return { _tag: "TimedOut"',
     catcher: { test: startedTest, title: skipped },
   },
   {
@@ -204,8 +204,8 @@ export default [
   {
     id: "kernel: a hook handler runs with the kernel's services",
     file: "packages/kernel/src/run-hook.ts",
-    find: "    withOwnServices(registration.services),\n",
-    replace: "    Effect.provide(registration.services),\n",
+    find: "          withOwnServices(registration.services(under)),\n",
+    replace: "          Effect.provide(registration.services(under)),\n",
     catcher: { test: setupTest, title: services },
   },
   {
@@ -230,10 +230,10 @@ export default [
     catcher: { test: startedTest, title: misuse },
   },
   {
-    id: "kernel: Hooks.run on a pico/kernel hook reads as not built yet",
+    id: "kernel: Hooks.run on a pico/kernel hook reads as another plugin's hook",
     file: "packages/kernel/src/hooks.ts",
-    find: "            hook.plugin === KernelApi.name",
-    replace: "            false",
+    find: "    hook.plugin === KernelApi.name\n",
+    replace: "    false\n",
     catcher: { test: startedTest, title: misuse },
   },
 ];

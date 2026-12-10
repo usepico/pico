@@ -72,10 +72,13 @@ describe("Plugin.api", () => {
     expect(description).toContain("Once a handler returns Block, no later handler runs.");
     expect(description).toContain("Changes a handler makes to the call are ignored.");
     expect(description).toContain(
-      "A handler that fails or times out is skipped, and the call goes on.",
+      "A handler that fails, runs past its timeout of 10 seconds unless it sets one, or returns a value this schema rejects denies the call too.",
     );
     expect(description).toContain(
       "The handlers of the plugin that makes the call do not run for it.",
+    );
+    expect(description).toContain(
+      "A call a handler makes runs under the parent of the call it checks, or as a root when that call has no parent.",
     );
   });
 

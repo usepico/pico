@@ -257,7 +257,7 @@ describe("pico/kernel/started", () => {
 });
 describe("Hooks", () => {
   it.effect(
-    "is a defect when a plugin registers a handler outside its setup, or runs a hook of pico/kernel or, until it is built, of a plugin",
+    "is a defect when a plugin registers a handler outside its setup, or runs a hook of pico/kernel, of another plugin, or that the API it runs with lacks",
     () =>
       Effect.gen(function* () {
         const defects: Lines = [];
@@ -274,10 +274,18 @@ describe("Hooks", () => {
         const Hooked = Plugin.api("test/hooked", {
           hooks: { ping: Hook.define({ description: "Pings.", value: Schema.String }) },
         });
+        const Other = Plugin.api("test/other", {
+          hooks: { ping: Hook.define({ description: "Pings.", value: Schema.String }) },
+        });
+        const Drifted = Plugin.api("test/hooked", {
+          hooks: { pong: Hook.define({ description: "Pongs.", value: Schema.String }) },
+        });
         const plugin = Plugin.define(Hooked, {
           setup: () =>
             Effect.gen(function* () {
               yield* defect(Hooks.run(KernelApi.hooks.started, undefined));
+              yield* defect(Hooks.run(Other.hooks.ping, "hi"));
+              yield* defect(Hooks.run(Drifted.hooks.pong, "hi"));
               yield* defect(Hooks.run(Hooked.hooks.ping, "hi"));
               yield* Hooks.on(KernelApi.hooks.started, () =>
                 defect(Hooks.on(Hooked.hooks.ping, Effect.succeed)),
@@ -287,7 +295,9 @@ describe("Hooks", () => {
         expect(yield* statusesOf([entry(plugin)])).toStrictEqual([[Hooked.name, on]]);
         expect(defects).toStrictEqual([
           "test/hooked ran the hook pico/kernel/started; only the kernel runs the hooks of pico/kernel",
-          "test/hooked ran the hook test/hooked/ping, but running a plugin-defined hook is not built yet",
+          "test/hooked ran the hook test/other/ping; only test/other runs the hooks of test/other",
+          "test/hooked ran the hook test/hooked/pong, but the API test/hooked runs with defines no such hook",
+          "no defect",
           "test/hooked registered a test/hooked/ping handler outside its setup; register hook handlers in setup",
         ]);
       }),

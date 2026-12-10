@@ -149,8 +149,8 @@ export default [
   {
     id: "kernel: the host's data directory is ignored",
     file: "packages/kernel/src/boot.ts",
-    find: "        pluginData(plugin.entry.dataDir),",
-    replace: "        pluginData(`/data/${plugin.name}`),",
+    find: "      const data = pluginData(plugin.entry.dataDir);",
+    replace: "      const data = pluginData(`/data/${plugin.name}`);",
     catcher: { test: setupTest, title: services },
   },
   {
@@ -247,7 +247,7 @@ export default [
   {
     id: "kernel: setup handlers are not registered",
     file: "packages/kernel/src/boot.ts",
-    find: "        actions.set(action.name, { action, handler, services: servicesAt });",
+    find: "        actions.set(action.name, { action, handler, services: owner.services });",
     replace: "        void action;",
     catcher: { test: setupTest, title: table },
   },

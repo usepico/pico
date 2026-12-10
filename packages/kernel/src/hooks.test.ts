@@ -10,6 +10,7 @@ import * as TestClock from "effect/testing/TestClock";
 import type { Enabled } from "@pico/kernel";
 import {
   Action,
+  ActionFailed,
   type HandlerServices,
   Hook,
   Hooks,
@@ -41,6 +42,16 @@ const HostApi = Plugin.api("test/host", {
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Json,
     }),
+    check: Action.command({
+      description: "Run the vet hook with the text, and return what it returns or how it failed.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Json,
+    }),
+    guard: Action.command({
+      description: "Run the vet hook with the text, and fail with its message when it fails.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.String,
+    }),
   },
   hooks: {
     shape: Hook.define({
@@ -52,6 +63,11 @@ const HostApi = Plugin.api("test/host", {
       description: "Runs with a record that holds a text.",
       value: Schema.Struct({ text: Schema.String }),
       onFailure: "skip",
+    }),
+    vet: Hook.define({
+      description: "Runs with a text; a handler that fails stops it.",
+      value: Schema.String,
+      onFailure: "fail",
     }),
   },
 });
@@ -68,6 +84,21 @@ const host = Plugin.define(HostApi, {
             : Effect.as(Kernel.call(HostApi.actions.nest.name, { left: left - 1 }), "nested"),
       },
       sign: { run: (record) => Hooks.run(HostApi.hooks.stamp, record) },
+      check: {
+        run: ({ text }) =>
+          Hooks.run(HostApi.hooks.vet, text).pipe(
+            Effect.map((value): Schema.Json => ({ value })),
+            Effect.catchTag("HookFailed", ({ _tag, hook, plugin, message }) =>
+              Effect.succeed({ _tag, hook, plugin, message }),
+            ),
+          ),
+      },
+      guard: {
+        run: ({ text }) =>
+          Effect.mapError(Hooks.run(HostApi.hooks.vet, text), (error) =>
+            ActionFailed.failed(error.message),
+          ),
+      },
     }),
 });
 
@@ -312,5 +343,178 @@ describe("a plugin-defined hook", () => {
           "test/chain/hold was interrupted before it finished, because the call c1 it ran under ended",
       });
     }),
+  );
+});
+
+const checking =
+  <R extends HandlerServices | Kernel | Uses<string>>(
+    handler: (text: string) => Effect.Effect<string, unknown, R>,
+    timeout?: Duration.Duration,
+  ) =>
+  () =>
+    Hooks.on(HostApi.hooks.vet, handler, timeout === undefined ? {} : { timeout });
+
+const checkingAppends = (lines: Lines, name: string) =>
+  checking((text) =>
+    Effect.sync(() => {
+      lines.push(`${name} saw ${text}`);
+      return `${text} ${name}`;
+    }),
+  );
+
+const hookFailed = (plugin: string, why: string) => ({
+  _tag: "HookFailed",
+  hook: HostApi.hooks.vet.name,
+  plugin,
+  message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${plugin} ${why}`,
+});
+
+const stopped = (plugin: string, why: string) =>
+  `the ${HostApi.hooks.vet.name} handler of ${plugin} failed; the hook stops and fails: ${why}`;
+
+describe('a plugin-defined hook with onFailure: "fail"', () => {
+  it.effect(
+    "passes each handler the value the previous one returned when every handler returns",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const outcome = yield* driven(
+          [
+            entry(Plugin.define(A, { setup: checkingAppends(lines, "a") })),
+            entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
+          ],
+          Kernel.call(HostApi.actions.check.name, { text: "x" }),
+        );
+        expect(outcome).toStrictEqual({ _tag: "Success", output: { value: "x a b" } });
+        expect(lines).toStrictEqual(["a saw x", "b saw x a"]);
+      }),
+  );
+
+  it.effect(
+    "fails Hooks.run with HookFailed when a handler fails or throws, logs it, and runs no later handler",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const logs: Lines = [];
+        const outcomes = yield* driven(
+          [
+            entry(
+              Plugin.define(A, {
+                setup: checking((text) =>
+                  text === "throw"
+                    ? Effect.sync((): string => {
+                        throw new Error("the handler throws");
+                      })
+                    : Effect.fail("the disk is full"),
+                ),
+              }),
+            ),
+            entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
+          ],
+          Effect.all([
+            Kernel.call(HostApi.actions.check.name, { text: "fail" }),
+            Kernel.call(HostApi.actions.check.name, { text: "throw" }),
+          ]),
+        ).pipe(Effect.provide(warned(logs)));
+        const failed = hookFailed(A.name, "failed; the details are in pico's log");
+        expect(outcomes).toStrictEqual([
+          { _tag: "Success", output: failed },
+          { _tag: "Success", output: failed },
+        ]);
+        expect(lines).toStrictEqual([]);
+        expect(logs).toStrictEqual([
+          stopped(A.name, "the disk is full"),
+          stopped(A.name, "the handler throws"),
+        ]);
+      }),
+  );
+
+  it.effect(
+    "fails Hooks.run with HookFailed when a handler runs past its timeout, and runs no later handler",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const logs: Lines = [];
+        const fiber = yield* Effect.forkChild(
+          driven(
+            [
+              entry(Plugin.define(A, { setup: checking(() => Effect.never, Duration.seconds(2)) })),
+              entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
+            ],
+            Kernel.call(HostApi.actions.check.name, { text: "x" }),
+          ).pipe(Effect.provide(warned(logs))),
+        );
+        yield* settle;
+        yield* TestClock.adjust("2 seconds");
+        expect(yield* Fiber.join(fiber)).toStrictEqual({
+          _tag: "Success",
+          output: hookFailed(A.name, "ran longer than 2s"),
+        });
+        expect(lines).toStrictEqual([]);
+        expect(logs).toStrictEqual([stopped(A.name, "it ran longer than 2s")]);
+      }),
+  );
+
+  it.effect(
+    "fails Hooks.run with HookFailed when a handler returns a value the hook's schema rejects, and runs no later handler",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const logs: Lines = [];
+        const Drifted = Plugin.api("test/host", {
+          hooks: {
+            vet: Hook.define({
+              description: "Runs with a count.",
+              value: Schema.Int,
+              onFailure: "fail",
+            }),
+          },
+        });
+        const outcome = yield* driven(
+          [
+            entry(
+              Plugin.define(A, {
+                setup: () => Hooks.on(Drifted.hooks.vet, (count) => Effect.succeed(count * 2)),
+              }),
+            ),
+            entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),
+          ],
+          Kernel.call(HostApi.actions.check.name, { text: "x" }),
+        ).pipe(Effect.provide(warned(logs)));
+        const why = "returned a value that does not match the hook's value schema: Expected string";
+        expect(outcome).toStrictEqual({ _tag: "Success", output: hookFailed(A.name, why) });
+        expect(lines).toStrictEqual([]);
+        expect(logs).toStrictEqual([stopped(A.name, `it ${why}`)]);
+      }),
+  );
+
+  it.effect(
+    "lets an action handler turn HookFailed into its outcome, and succeed when every handler returns",
+    () =>
+      Effect.gen(function* () {
+        const outcomes = yield* driven(
+          [
+            entry(
+              Plugin.define(A, {
+                setup: checking((text) =>
+                  text === "bad" ? Effect.fail("bad text") : Effect.succeed(text),
+                ),
+              }),
+            ),
+          ],
+          Effect.all([
+            Kernel.call(HostApi.actions.guard.name, { text: "bad" }),
+            Kernel.call(HostApi.actions.guard.name, { text: "good" }),
+          ]),
+        );
+        expect(outcomes).toStrictEqual([
+          {
+            _tag: "Failure",
+            code: "failed",
+            message: `the hook ${HostApi.hooks.vet.name} failed, because the handler of ${A.name} failed; the details are in pico's log`,
+          },
+          { _tag: "Success", output: "good" },
+        ]);
+      }),
   );
 });

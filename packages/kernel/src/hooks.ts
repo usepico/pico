@@ -7,13 +7,16 @@ import {
   type Call,
   type HandlerServices,
   type HookDef,
+  HookFailed,
+  HookName,
   Hooks,
   KernelApi,
+  type OnFailure,
   type PluginName,
 } from "@pico/kernel-api";
 import { issueOf } from "./failure.ts";
 import type { HookRegistry, Registration } from "./hook-registry.ts";
-import { runHook } from "./run-hook.ts";
+import { type Broken, causeOf, runHook, why } from "./run-hook.ts";
 
 export interface HookOwner {
   readonly name: PluginName;
@@ -45,6 +48,19 @@ const tooEarly = (owner: PluginName, hook: HookDef<unknown>) =>
     `${owner} ran the hook ${hook.name} before every plugin was set up, while its handlers are not known yet; run hooks from a handler, or from work a ${KernelApi.hooks.started.name} handler starts`,
   );
 
+const failedBy = (hook: HookDef<unknown>, { registration, ran }: Broken) =>
+  Effect.as(
+    Effect.logWarning(
+      `the ${hook.name} handler of ${registration.owner} failed; the hook stops and fails`,
+      causeOf(ran),
+    ).pipe(Effect.annotateLogs({ plugin: registration.owner })),
+    new HookFailed({
+      hook: HookName.make(hook.name),
+      plugin: registration.owner,
+      message: `the hook ${hook.name} failed, because the handler of ${registration.owner} ${why(ran)}`,
+    }),
+  );
+
 export const hooksFor = (
   owner: HookOwner,
   registry: HookRegistry,
@@ -63,7 +79,8 @@ export const hooksFor = (
           options: options ?? {},
           services: owner.services,
         }),
-      run: <A>(hook: HookDef<A>, value: A) =>
+      run: <A, F extends OnFailure>(hook: HookDef<A, string, F>, value: A) =>
+        // own declares the policy F names; comparing own.onFailure narrows the value, not F.
         Effect.suspend(() => {
           const own = Object.values(owner.hooks).find(({ name }) => name === hook.name);
           if (own === undefined) return Effect.die(notOwn(owner.name, hook));
@@ -71,10 +88,10 @@ export const hooksFor = (
           // Plugin.api typed this schema as the hook's value; HookDef<unknown> only erases that.
           const schema = own.value as Schema.Codec<A, unknown>;
           return runHook(
-            { lingering, under: current, check: checkedBy(schema) },
+            { lingering, under: current, check: checkedBy(schema), onFailure: own.onFailure },
             registry.handlers(hook.name),
             value,
-          );
-        }),
+          ).pipe(Effect.catch((broken) => Effect.flip(failedBy(own, broken))));
+        }) as Effect.Effect<A, F extends "fail" ? HookFailed : never>,
     }),
   );

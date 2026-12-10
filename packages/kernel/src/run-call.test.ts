@@ -23,6 +23,19 @@ import { gate, gated } from "../test/gate.ts";
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
 
+const interrupting = (step: "decode" | "encode") =>
+  Schema.String.pipe(
+    Schema.decodeTo(
+      Schema.String,
+      SchemaTransformation.transformEffect({
+        decode: (text) =>
+          step === "decode" ? Effect.as(Effect.interrupt, text) : Effect.succeed(text),
+        encode: (text) =>
+          step === "encode" ? Effect.as(Effect.interrupt, text) : Effect.succeed(text),
+      }),
+    ),
+  );
+
 const timesOut = (
   call: Effect.Effect<Outcome, never, Kernel | Uses<typeof KernelApi.name>>,
   after: Duration.Duration,
@@ -315,6 +328,134 @@ describe("a caller interrupted while the kernel encodes the output", () => {
           { _tag: "Success", output: "hi" },
           true,
         ]);
+      }),
+  );
+});
+
+describe("a handler that ends with its own result after the kernel stopped it", () => {
+  it.effect(
+    "gives that result as the outcome, past its timeout and once its caller is interrupted",
+    () =>
+      Effect.gen(function* () {
+        const Obstinate = Plugin.api("test/obstinate", {
+          actions: {
+            refuse: Action.command({
+              description: "Fail after 5 seconds without interruption.",
+              output: Schema.String,
+            }),
+          },
+        });
+        const obstinate = Plugin.define(Obstinate, {
+          setup: () =>
+            Effect.succeed({
+              refuse: {
+                run: () =>
+                  Effect.uninterruptible(
+                    Effect.andThen(
+                      Effect.sleep("5 seconds"),
+                      Effect.fail(ActionFailed.failed("the disk is full")),
+                    ),
+                  ),
+              },
+            }),
+        });
+        const refuse = Obstinate.actions.refuse.name;
+        const timedOut = yield* Deferred.make<Outcome>();
+        const dropped = yield* Deferred.make<Outcome>();
+        const done = yield* Deferred.make<void>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              const late = yield* Effect.forkChild(
+                Effect.flatMap(Kernel.call(refuse, {}, { timeout: Duration.seconds(1) }), (o) =>
+                  Deferred.succeed(timedOut, o),
+                ),
+              );
+              const running = yield* Effect.forkChild(
+                Effect.uninterruptible(
+                  Effect.flatMap(Kernel.call(refuse, {}), (o) => Deferred.succeed(dropped, o)),
+                ),
+              );
+              yield* settle;
+              yield* Fiber.interrupt(running);
+              yield* Fiber.join(late);
+              yield* Deferred.succeed(done, undefined);
+            }),
+          ),
+        });
+        const fiber = yield* Effect.forkChild(drive([entry(obstinate), entry(driver)], done));
+        yield* settle;
+        yield* TestClock.adjust("5 seconds");
+        yield* Fiber.join(fiber);
+        const own = { _tag: "Failure", code: "failed", message: "the disk is full" };
+        expect([yield* outcomeOf(timedOut), yield* outcomeOf(dropped)]).toStrictEqual([own, own]);
+      }),
+  );
+});
+
+describe("a call whose schema interrupts itself", () => {
+  it.effect(
+    "concludes interrupted, as a value, when the input's decoding or the output's encoding interrupts itself",
+    () =>
+      Effect.gen(function* () {
+        const Balky = Plugin.api("test/balky", {
+          actions: {
+            take: Action.command({
+              description: "Return the text; decoding the text interrupts itself.",
+              input: Schema.Struct({ text: interrupting("decode") }),
+              output: Schema.String,
+            }),
+            give: Action.query({
+              description: "Return hi; encoding it interrupts itself.",
+              output: interrupting("encode"),
+            }),
+          },
+        });
+        const lines: Lines = [];
+        const balky = Plugin.define(Balky, {
+          setup: () =>
+            Effect.succeed({
+              take: {
+                run: ({ text }) =>
+                  Effect.andThen(
+                    Effect.sync(() => lines.push("take ran")),
+                    Effect.succeed(text),
+                  ),
+              },
+              give: { run: () => Effect.succeed("hi") },
+            }),
+        });
+        const done = yield* Deferred.make<ReadonlyArray<unknown>>();
+        const ended = (exit: Exit.Exit<Outcome>) =>
+          Exit.isSuccess(exit) ? exit.value : "the call ended with an interruption";
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.flatMap(
+              Effect.all([
+                Effect.exit(Kernel.call(Balky.actions.take.name, { text: "hi" })),
+                Effect.exit(Kernel.call(Balky.actions.give.name, {})),
+              ]),
+              (exits) => Deferred.succeed(done, exits.map(ended)),
+            ),
+          ),
+        });
+        expect(yield* drive([entry(balky), entry(driver)], done)).toStrictEqual([
+          {
+            _tag: "Failure",
+            code: "interrupted",
+            message:
+              "test/balky/take did not run, because the decoding of its input was interrupted",
+          },
+          {
+            _tag: "Failure",
+            code: "interrupted",
+            message:
+              "test/balky/give ran, but the encoding of its output was interrupted, so its output is lost",
+          },
+        ]);
+        expect(lines).toStrictEqual([]);
       }),
   );
 });

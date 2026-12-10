@@ -1,4 +1,6 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -74,7 +76,16 @@ export const admit = (
     const stopped = Effect.flatMap(registry.whenStopped(admitted.success), (stop) =>
       Effect.fail(notRun(name, stop, call.chain.at(-1)?.id)),
     );
-    const wait = Effect.raceFirst(Fiber.join(decoding), stopped);
+    const balked = Effect.fail(
+      failure(
+        "interrupted",
+        `${name} did not run, because the decoding of its input was interrupted`,
+      ),
+    );
+    const joined = Effect.flatMap(Fiber.await(decoding), (exit) =>
+      Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) ? balked : exit,
+    );
+    const wait = Effect.raceFirst(joined, stopped);
     const decoded = yield* (mode === "subscribe" ? Effect.interruptible(wait) : wait).pipe(
       Effect.onError(() =>
         Effect.andThen(

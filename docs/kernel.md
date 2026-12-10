@@ -521,15 +521,20 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
    concludes `interrupted` at once, says that it did not run, and frees its id; the kernel
    interrupts the decoding and does not wait for it. A caller's own interruption takes effect only
    once the input is decoded (see [One outcome per call](#one-outcome-per-call)), except for a
-   subscriber, whose subscription ends at once.
+   subscriber, whose subscription ends at once. A decoding that interrupts itself makes the call
+   `interrupted` without running it, and ends a subscription without an error.
 5. Run the handler once, under a timeout chosen in this order: the caller's `timeout`, the
    handler's `timeout(input)` or the spec's `timeout`, the kernel's default of 10 minutes. Past it
-   the kernel interrupts the handler, waits for it to end, and the outcome is `timeout`.
+   the kernel interrupts the handler, waits for it to end, and the outcome is `timeout`, unless the
+   handler ends with a result of its own instead of the interruption, such as a failure it reaches
+   inside `Effect.uninterruptible`: that result is the outcome.
 6. Encode the output with the action's schema
    ([output-encoding.ts](../packages/kernel/src/output-encoding.ts), `encodeOutput`). The handler's
    `ActionFailed`, a defect, an output that does not encode, or one that encodes to a value JSON
    cannot represent, such as `NaN` or `Infinity`, is `failed`. A defect's outcome says only that
-   the action failed with an unexpected error; the kernel logs the defect with its cause.
+   the action failed with an unexpected error; the kernel logs the defect with its cause. An
+   encoding that interrupts itself makes the outcome `interrupted`, with a message that says the
+   action ran and its output is lost.
 7. Decide the one outcome and return it (see [One outcome per call](#one-outcome-per-call)).
 
 `Actions.subscribe` and `Kernel.subscribe` run steps 1, 2 and 4 for a stream query, then stream
@@ -627,8 +632,10 @@ Example: the model asks the repl to run code, and the code calls bash.
    caller's interruption does not reach, so a schema transform that opens an interruptible region
    cannot let it in ([isolated.ts](../packages/kernel/src/isolated.ts), `isolated`). An
    interruption during the wait stops the handler, and the kernel waits for the handler to end,
-   however long it ignores the interruption. Once the handler's result is in, the kernel concludes
-   without interruption and returns that result. `Kernel.call` returns
+   however long it ignores the interruption; a result the handler ends with instead of the
+   interruption is the outcome, as it is past a timeout (step 5 of [Per call](#per-call)). Once
+   the handler's result is in, the kernel concludes without interruption and returns that result.
+   `Kernel.call` returns
    `interrupted` as an `Outcome` value. When the caller itself is interrupted, it sees that value
    only inside its own `Effect.uninterruptible`; otherwise it is interrupted as soon as the call
    returns. A call that ends `interrupted` for another reason, such as a handler that interrupts

@@ -27,6 +27,16 @@ const Crashing = Schema.String.pipe(
   ),
 );
 
+const Balking = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.String,
+    SchemaTransformation.transformEffect({
+      decode: (text) => Effect.as(Effect.interrupt, text),
+      encode: (text) => Effect.succeed(text),
+    }),
+  ),
+);
+
 const collected = <A, R>(stream: Stream.Stream<A, ActionFailed, R>) =>
   Effect.map(Effect.exit(Stream.runCollect(stream)), (exit) =>
     Exit.isSuccess(exit)
@@ -63,7 +73,7 @@ describe("a subscription", () => {
   );
 
   it.effect(
-    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails, dies or streams an item that does not encode or that JSON cannot represent, and when the input's decoding dies",
+    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails, dies or streams an item that does not encode or that JSON cannot represent, and when the input's decoding dies, and ends empty when the input's decoding interrupts itself",
     () =>
       Effect.gen(function* () {
         const Broken = Plugin.api("test/broken", {
@@ -76,6 +86,12 @@ describe("a subscription", () => {
             }),
             crash: Action.query({ description: "Die.", stream: true, output: Schema.String }),
             nan: Action.query({ description: "Stream NaN.", stream: true, output: Schema.Number }),
+            balk: Action.query({
+              description: "Stream the text; decoding the text interrupts itself.",
+              stream: true,
+              input: Schema.Struct({ text: Balking }),
+              output: Schema.String,
+            }),
             strict: Action.query({
               description: "Stream the text; decoding the text dies.",
               stream: true,
@@ -97,6 +113,7 @@ describe("a subscription", () => {
               odd: { run: () => Stream.make(1.5) },
               crash: { run: () => Stream.die(new Error("the feed crashed")) },
               nan: { run: () => Stream.make(Number.NaN) },
+              balk: { run: ({ text }) => Stream.make(text) },
               strict: { run: ({ text }) => Stream.make(text) },
             }),
         });
@@ -113,6 +130,7 @@ describe("a subscription", () => {
                 collected(Kernel.subscribe(Broken.actions.crash.name, {})),
                 collected(Kernel.subscribe(Broken.actions.nan.name, {})),
                 collected(Kernel.subscribe(Broken.actions.strict.name, { text: "hi" })),
+                collected(Kernel.subscribe(Broken.actions.balk.name, { text: "hi" })),
               ]),
               (all) => Deferred.succeed(done, all),
             ),
@@ -145,6 +163,7 @@ describe("a subscription", () => {
             Failed:
               "test/broken/strict failed with an unexpected error; the details are in pico's log",
           },
+          [],
         ]);
         expect(logs).toStrictEqual([
           "test/broken/crash failed with a defect: the feed crashed",

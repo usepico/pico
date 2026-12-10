@@ -44,6 +44,10 @@ const parentEndsDecode =
 const shutdownEndsDecode = "ends as interrupted a call whose input still decodes";
 const dropDecode = "ends when the subscriber drops it while its input decodes";
 const callerDecode = "ends interrupted only once the input is decoded";
+const selfInterrupts =
+  "concludes interrupted, as a value, when the input's decoding or the output's";
+const ownResult =
+  "gives that result as the outcome, past its timeout and once its caller is interrupted";
 const encodeOpens = "gets the handler's outcome inside its own uninterruptible region, even when";
 
 export default [
@@ -264,8 +268,8 @@ export default [
   {
     id: "kernel: a call waits for its input to decode after its parent ended",
     file: "packages/kernel/src/admission.ts",
-    find: "    const wait = Effect.raceFirst(Fiber.join(decoding), stopped);",
-    replace: "    const wait = Fiber.join(decoding);",
+    find: "    const wait = Effect.raceFirst(joined, stopped);",
+    replace: "    const wait = joined;",
     catcher: { test: chainTest, title: parentEndsDecode },
   },
   {
@@ -583,5 +587,27 @@ export default [
     find: "          Effect.catchDefect((defect) =>\n            Effect.map(unexpected(name, Cause.die(defect)), ({ message }) =>\n              Stream.fail(ActionFailed.failed(message)),\n            ),\n          ),\n",
     replace: "",
     catcher: { test: subscriptionTest, title: streamFailures },
+  },
+  {
+    id: "kernel: an input decoding that interrupts itself interrupts the caller",
+    file: "packages/kernel/src/admission.ts",
+    find: "Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) ? balked : exit,",
+    replace: "exit,",
+    catcher: { test: runCallTest, title: selfInterrupts },
+  },
+  {
+    id: "kernel: an output encoding that interrupts itself interrupts the caller",
+    file: "packages/kernel/src/run-call.ts",
+    find: "      Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>",
+    replace: "      Effect.catchCauseIf(() => false, () =>",
+    catcher: { test: runCallTest, title: selfInterrupts },
+  },
+  {
+    id: "kernel: a handler's own result after the kernel stopped it is dropped",
+    file: "packages/kernel/src/run-call.ts",
+    find: '        : yield* running.stop(Exit.isSuccess(waited) ? "timeout" : "caller");',
+    replace:
+      '        : yield* Effect.as(running.stop(Exit.isSuccess(waited) ? "timeout" : "caller"), Exit.interrupt());',
+    catcher: { test: runCallTest, title: ownResult },
   },
 ];

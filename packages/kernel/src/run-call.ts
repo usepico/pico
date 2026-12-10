@@ -43,6 +43,14 @@ const conclude = (
       Effect.catch((problem) =>
         Effect.succeed(failure("failed", `${action.name} returned an output that ${problem}`)),
       ),
+      Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>
+        Effect.succeed(
+          failure(
+            "interrupted",
+            `${action.name} ran, but the encoding of its output was interrupted, so its output is lost`,
+          ),
+        ),
+      ),
     );
   const error = Cause.findErrorOption(exit.cause);
   if (Option.isSome(error) && error.value instanceof ActionFailed)

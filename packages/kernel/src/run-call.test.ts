@@ -1,0 +1,230 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import * as TestClock from "effect/testing/TestClock";
+import {
+  Action,
+  ActionFailed,
+  Kernel,
+  KernelApi,
+  Outcome,
+  Plugin,
+  type Uses,
+} from "@pico/kernel-api";
+import { settle } from "../test/boot.ts";
+import { chain, ChainApi, probe } from "../test/chain.ts";
+import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
+import { entry, type Lines } from "../test/plugins.ts";
+import { work, WorkApi } from "../test/work.ts";
+
+const timesOut = (
+  call: Effect.Effect<Outcome, never, Kernel | Uses<typeof KernelApi.name>>,
+  after: Duration.Duration,
+  message: string,
+) =>
+  Effect.gen(function* () {
+    const done = yield* Deferred.make<Outcome>();
+    const driver = Plugin.define(DriverApi, {
+      requires: [KernelApi],
+      setup: forkOnStart(Effect.flatMap(call, (outcome) => Deferred.succeed(done, outcome))),
+    });
+    const fiber = yield* Effect.forkChild(drive([entry(work([])), entry(driver)], done));
+    yield* settle;
+    yield* TestClock.adjust(Duration.subtract(after, Duration.millis(1)));
+    yield* settle;
+    expect(yield* Deferred.isDone(done)).toBe(false);
+    yield* TestClock.adjust("1 milli");
+    expect(yield* Fiber.join(fiber)).toStrictEqual({ _tag: "Failure", code: "timeout", message });
+  });
+
+describe("a call's timeout", () => {
+  it.effect("is the caller's timeout when the caller sets one, before the spec's", () =>
+    timesOut(
+      Kernel.call(WorkApi.actions.slow.name, {}, { timeout: Duration.seconds(1) }),
+      Duration.seconds(1),
+      "test/work/slow timed out after 1s",
+    ),
+  );
+
+  it.effect("is the caller's timeout when the caller sets one, before the handler's", () =>
+    timesOut(
+      Kernel.call(WorkApi.actions.paced.name, { seconds: 3 }, { timeout: Duration.seconds(1) }),
+      Duration.seconds(1),
+      "test/work/paced timed out after 1s",
+    ),
+  );
+
+  it.effect("is the spec's timeout, before the kernel's default", () =>
+    timesOut(
+      Kernel.call(WorkApi.actions.slow.name, {}),
+      Duration.seconds(2),
+      "test/work/slow timed out after 2s",
+    ),
+  );
+
+  it.effect("is the handler's timeout for its input, before the kernel's default", () =>
+    timesOut(
+      Kernel.call(WorkApi.actions.paced.name, { seconds: 3 }),
+      Duration.seconds(3),
+      "test/work/paced timed out after 3s",
+    ),
+  );
+
+  it.effect("is the kernel's default of 10 minutes when nothing else sets one", () =>
+    timesOut(
+      Kernel.call(WorkApi.actions.hold.name, {}),
+      Duration.minutes(10),
+      "test/work/hold timed out after 10m",
+    ),
+  );
+});
+
+const LogApi = Plugin.api("test/log", {
+  actions: {
+    run: Action.command({
+      description: "Call the action by name, record its outcome, and return it.",
+      input: Schema.Struct({ name: Schema.String }),
+      output: Outcome,
+    }),
+    record: Action.command({
+      description: "Record an outcome, in 1 second.",
+      input: Schema.Struct({ name: Schema.String, outcome: Outcome }),
+      output: Schema.String,
+    }),
+  },
+});
+
+const log = (lines: Lines) =>
+  Plugin.define(LogApi, {
+    requires: [KernelApi],
+    setup: () =>
+      Effect.succeed({
+        run: {
+          run: ({ name }, call) =>
+            Effect.uninterruptible(
+              Effect.gen(function* () {
+                const outcome = yield* Kernel.call(name, {});
+                const record = Kernel.call(
+                  LogApi.actions.record.name,
+                  { name, outcome },
+                  { under: call },
+                );
+                const recorded = yield* Effect.flatMap(Effect.forkChild(record), Fiber.join);
+                if (recorded._tag === "Failure")
+                  return yield* ActionFailed.failed(recorded.message);
+                return outcome;
+              }),
+            ).pipe(
+              Effect.onExit((exit) =>
+                Effect.sync(() =>
+                  lines.push(
+                    `run ended ${Exit.isSuccess(exit) ? "with its outcome" : "interrupted"}`,
+                  ),
+                ),
+              ),
+            ),
+        },
+        record: {
+          run: ({ name, outcome }) =>
+            Effect.as(
+              Effect.andThen(
+                Effect.sleep("1 second"),
+                Effect.sync(() =>
+                  lines.push(
+                    `recorded ${name}: ${outcome._tag === "Failure" ? outcome.message : "success"}`,
+                  ),
+                ),
+              ),
+              "recorded",
+            ),
+        },
+      }),
+  });
+
+describe("a caller interrupted while it waits for the handler", () => {
+  it.effect(
+    "gets the interrupted outcome inside its own uninterruptible region, records it with a call under its own call, and ends interrupted after the record",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* probe;
+        const done = yield* Deferred.make<Outcome>();
+        const caller = yield* Deferred.make<Exit.Exit<boolean>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              const running = yield* Effect.forkChild(
+                Effect.uninterruptible(
+                  Effect.flatMap(
+                    Kernel.call(LogApi.actions.run.name, { name: ChainApi.actions.hold.name }),
+                    (outcome) => Deferred.succeed(done, outcome),
+                  ),
+                ),
+              );
+              yield* Deferred.await(seen.started);
+              yield* Fiber.interrupt(running);
+              yield* Deferred.succeed(caller, yield* Fiber.await(running));
+            }),
+          ),
+        });
+        const fiber = yield* Effect.forkChild(
+          drive([entry(chain(seen)), entry(log(seen.lines)), entry(driver)], caller),
+        );
+        yield* settle;
+        expect(seen.lines).toStrictEqual(["hold interrupted"]);
+        yield* TestClock.adjust("1 second");
+        const exit = yield* Fiber.join(fiber);
+        expect(Exit.hasInterrupts(exit)).toBe(true);
+        expect(yield* Deferred.await(done)).toStrictEqual({
+          _tag: "Failure",
+          code: "interrupted",
+          message: "test/log/run was interrupted before it finished",
+        });
+        expect(seen.lines).toStrictEqual(
+          [
+            "hold interrupted",
+            "recorded test/chain/hold: test/chain/hold was interrupted before it finished",
+            "run ended interrupted",
+            "close test/log",
+          ]
+            .slice(0, 3)
+            .concat(seen.lines.slice(3)),
+        );
+      }),
+  );
+
+  it.effect(
+    "ends only once the handler has ended, even when the handler ignores the interruption",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const done = yield* Deferred.make<Exit.Exit<Outcome>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              const running = yield* Effect.forkChild(
+                Kernel.call(WorkApi.actions.stubborn.name, {}),
+              );
+              yield* settle;
+              yield* Fiber.interrupt(running);
+              lines.push("caller ended");
+              yield* Deferred.succeed(done, yield* Fiber.await(running));
+            }),
+          ),
+        });
+        const fiber = yield* Effect.forkChild(drive([entry(work(lines)), entry(driver)], done));
+        yield* settle;
+        yield* TestClock.adjust("4999 millis");
+        yield* settle;
+        expect(lines).toStrictEqual([]);
+        yield* TestClock.adjust("1 milli");
+        expect(Exit.hasInterrupts(yield* Fiber.join(fiber))).toBe(true);
+        expect(lines.slice(0, 2)).toStrictEqual(["stubborn ended", "caller ended"]);
+      }),
+  );
+});

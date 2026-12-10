@@ -1,0 +1,132 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import { Action, ActionFailed, Actions, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
+import { booted } from "../test/boot.ts";
+import { chain, ChainApi, following, probe } from "../test/chain.ts";
+import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
+import { entry } from "../test/plugins.ts";
+import { work, WorkApi } from "../test/work.ts";
+
+const collected = <A, R>(stream: Stream.Stream<A, ActionFailed, R>) =>
+  Effect.map(Effect.exit(Stream.runCollect(stream)), (exit) =>
+    Exit.isSuccess(exit)
+      ? exit.value
+      : Option.match(Cause.findErrorOption(exit.cause), {
+          onNone: () => "a defect",
+          onSome: ({ reason }) => ({ [reason._tag]: reason.message }),
+        }),
+  );
+
+describe("a subscription", () => {
+  it.effect(
+    "streams the handler's items encoded with the output schema, which Actions.subscribe decodes",
+    () =>
+      Effect.gen(function* () {
+        const done = yield* Deferred.make<ReadonlyArray<unknown>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi, WorkApi],
+          setup: forkOnStart(
+            Effect.flatMap(
+              Effect.all([
+                collected(Kernel.subscribe(WorkApi.actions.ticks.name, {})),
+                collected(Actions.subscribe(WorkApi.actions.ticks, {})),
+              ]),
+              (all) => Deferred.succeed(done, all),
+            ),
+          ),
+        });
+        expect(yield* drive([entry(work([])), entry(driver)], done)).toStrictEqual([
+          ["1", "2", "3"],
+          [1, 2, 3],
+        ]);
+      }),
+  );
+
+  it.effect(
+    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails",
+    () =>
+      Effect.gen(function* () {
+        const Broken = Plugin.api("test/broken", {
+          actions: {
+            items: Action.query({ description: "Fail.", stream: true, output: Schema.String }),
+          },
+        });
+        const broken = Plugin.define(Broken, {
+          setup: () =>
+            Effect.succeed({
+              items: {
+                run: () =>
+                  Stream.concat(
+                    Stream.make("one"),
+                    Stream.fail(ActionFailed.failed("the feed broke")),
+                  ),
+              },
+            }),
+        });
+        const done = yield* Deferred.make<ReadonlyArray<unknown>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.flatMap(
+              Effect.all([
+                collected(Kernel.subscribe(WorkApi.actions.echo.name, { text: "hi" })),
+                collected(Kernel.subscribe("test/work/nope", {})),
+                collected(Kernel.subscribe(Broken.actions.items.name, {})),
+              ]),
+              (all) => Deferred.succeed(done, all),
+            ),
+          ),
+        });
+        expect(yield* drive([entry(work([])), entry(broken), entry(driver)], done)).toStrictEqual([
+          {
+            Invalid:
+              "test/work/echo does not stream its output, so it cannot be subscribed to; call it instead",
+          },
+          { Invalid: "action test/work/nope not found: no plugin that is on defines it" },
+          { Failed: "the feed broke" },
+        ]);
+      }),
+  );
+
+  it.effect("ends when the call it was made under ends", () =>
+    Effect.gen(function* () {
+      const seen = yield* probe;
+      const driver = Plugin.define(DriverApi, {
+        requires: [KernelApi],
+        setup: forkOnStart(Effect.asVoid(Kernel.call(ChainApi.actions.follow.name, {}))),
+      });
+      yield* drive([entry(chain(seen)), entry(driver)], seen.ended);
+      expect(seen.lines).toStrictEqual([
+        "got first",
+        "feed ended",
+        "the subscriber's stream ended",
+        "close test/chain",
+      ]);
+    }),
+  );
+
+  it.effect("ends at shutdown before plugin scopes close", () =>
+    Effect.gen(function* () {
+      const seen = yield* probe;
+      const driver = Plugin.define(DriverApi, {
+        requires: [KernelApi],
+        setup: forkOnStart(following(seen.lines, seen.fed, seen.ended)),
+      });
+      yield* Effect.scoped(
+        Effect.andThen(booted([entry(chain(seen)), entry(driver)]), Deferred.await(seen.fed)),
+      );
+      expect(seen.lines).toStrictEqual([
+        "got first",
+        "feed ended",
+        "the subscriber's stream ended",
+        "close test/chain",
+      ]);
+    }),
+  );
+});

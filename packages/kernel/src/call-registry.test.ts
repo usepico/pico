@@ -1,0 +1,244 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
+import * as Scope from "effect/Scope";
+import * as TestClock from "effect/testing/TestClock";
+import { CallId, Kernel, KernelApi, type Outcome, Plugin } from "@pico/kernel-api";
+import { booted, settle } from "../test/boot.ts";
+import { chain, ChainApi, probe } from "../test/chain.ts";
+import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
+import { entry, type Lines } from "../test/plugins.ts";
+import { work, WorkApi } from "../test/work.ts";
+
+const success = (output: unknown) => ({ _tag: "Success", output });
+const invalid = (message: string) => ({ _tag: "Failure", code: "invalid", message });
+const interrupted = (message: string) => ({ _tag: "Failure", code: "interrupted", message });
+const by = (action: string, plugin: string) => ({ action: `test/chain/${action}`, by: plugin });
+
+describe("the call chain", () => {
+  it.effect(
+    "gives a root the caller's id or the kernel's next one, and a call made in a handler's fiber the id <parent id>/<n> and the chain outermost first",
+    () =>
+      Effect.gen(function* () {
+        const done = yield* Deferred.make<ReadonlyArray<Outcome>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.flatMap(
+              Effect.all([
+                Kernel.call(ChainApi.actions.whoami.name, {}),
+                Kernel.call(ChainApi.actions.whoami.name, {}, { id: CallId.make("r7") }),
+                Kernel.call(ChainApi.actions.relay.name, {}, { id: CallId.make("r8") }),
+              ]),
+              (outcomes) => Deferred.succeed(done, outcomes),
+            ),
+          ),
+        });
+        const relay = { id: "r8", ...by("relay", "test/driver") };
+        expect(yield* drive([entry(chain(yield* probe)), entry(driver)], done)).toStrictEqual([
+          success({ id: "c1", ...by("whoami", "test/driver"), chain: [] }),
+          success({ id: "r7", ...by("whoami", "test/driver"), chain: [] }),
+          success([
+            success({ id: "r8/1", ...by("whoami", "test/chain"), chain: [relay] }),
+            success({ id: "r8/2", ...by("whoami", "test/chain"), chain: [relay] }),
+          ]),
+        ]);
+      }),
+  );
+
+  it.effect("runs a chain 16 calls deep, and concludes the 17th call invalid", () =>
+    Effect.gen(function* () {
+      const lines: Lines = [];
+      const done = yield* Deferred.make<ReadonlyArray<Outcome>>();
+      const nest = WorkApi.actions.nest.name;
+      const driver = Plugin.define(DriverApi, {
+        requires: [KernelApi],
+        setup: forkOnStart(
+          Effect.flatMap(
+            Effect.all([Kernel.call(nest, { left: 15 }), Kernel.call(nest, { left: 16 })]),
+            (outcomes) => Deferred.succeed(done, outcomes),
+          ),
+        ),
+      });
+      const tooDeep =
+        "test/work/nest would be call 17 in a chain of nested calls, past the maximum depth of 16";
+      expect(yield* drive([entry(work(lines)), entry(driver)], done)).toStrictEqual([
+        success("reached 16"),
+        { _tag: "Failure", code: "failed", message: tooDeep },
+      ]);
+      expect(lines[0]).toBe(`call 17: invalid: ${tooDeep}`);
+    }),
+  );
+
+  it.effect(
+    "joins a call made with under from another fiber, and concludes invalid a call under a call that has ended, given with under or inherited from the handler's fiber",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* probe;
+        const spawned = yield* Deferred.make<Outcome>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.flatMap(Kernel.call(ChainApi.actions.spawn.name, {}), (outcome) =>
+              Effect.andThen(
+                Deferred.succeed(spawned, outcome),
+                Deferred.succeed(seen.ended, undefined),
+              ),
+            ),
+          ),
+        });
+        const ended = invalid(
+          "test/chain/whoami cannot run under the call c1, because that call has ended",
+        );
+        expect(yield* drive([entry(chain(seen)), entry(driver)], seen.late)).toStrictEqual([
+          ended,
+          ended,
+        ]);
+        expect(yield* Deferred.await(spawned)).toStrictEqual(
+          success(
+            success({
+              id: "c1/1",
+              ...by("whoami", "test/chain"),
+              chain: [{ id: "c1", ...by("spawn", "test/driver") }],
+            }),
+          ),
+        );
+      }),
+  );
+
+  it.effect(
+    "concludes invalid a call under another plugin's call, and a root whose id a call that has not ended holds",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* probe;
+        const done = yield* Deferred.make<ReadonlyArray<Outcome>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              yield* Effect.forkChild(
+                Kernel.call(ChainApi.actions.lend.name, {}, { id: CallId.make("r1") }),
+              );
+              const lent = yield* Deferred.await(seen.lent);
+              yield* Deferred.succeed(
+                done,
+                yield* Effect.all([
+                  Kernel.call(ChainApi.actions.whoami.name, {}, { under: lent }),
+                  Kernel.call(ChainApi.actions.whoami.name, {}, { id: CallId.make("r1") }),
+                  Kernel.call(ChainApi.actions.whoami.name, {}, { id: CallId.make("r2") }),
+                ]),
+              );
+            }),
+          ),
+        });
+        expect(yield* drive([entry(chain(seen)), entry(driver)], done)).toStrictEqual([
+          invalid(
+            "test/chain/whoami cannot run under the call r1, because that call is of test/chain/lend, an action of test/chain, and test/driver can only call under a call of its own actions",
+          ),
+          invalid(
+            "the call id r1 is taken by a call that has not ended; give the call another id or leave the id out",
+          ),
+          success({ id: "r2", ...by("whoami", "test/driver"), chain: [] }),
+        ]);
+      }),
+  );
+
+  it.effect(
+    "ends as interrupted every child of a call that returns, in whatever fiber the child runs",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* probe;
+        const done = yield* Deferred.make<Outcome>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.flatMap(Kernel.call(ChainApi.actions.parent.name, {}), (outcome) =>
+              Deferred.succeed(done, outcome),
+            ),
+          ),
+        });
+        expect(yield* drive([entry(chain(seen)), entry(driver)], done)).toStrictEqual(
+          success("returned"),
+        );
+        expect(yield* Deferred.await(seen.child)).toStrictEqual(
+          interrupted(
+            "test/chain/hold was interrupted before it finished, because the call c1 it ran under ended",
+          ),
+        );
+        expect(seen.lines).toStrictEqual(["hold interrupted", "close test/chain"]);
+      }),
+  );
+});
+
+describe("shutdown", () => {
+  it.effect(
+    "interrupts every call whose handler has not ended before it closes plugin scopes",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* probe;
+        const done = yield* Deferred.make<Outcome>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.uninterruptible(
+              Effect.flatMap(Kernel.call(ChainApi.actions.hold.name, {}), (outcome) =>
+                Deferred.succeed(done, outcome),
+              ),
+            ),
+          ),
+        });
+        yield* Effect.scoped(
+          Effect.andThen(booted([entry(chain(seen)), entry(driver)]), Deferred.await(seen.started)),
+        );
+        expect(yield* Deferred.await(done)).toStrictEqual(
+          interrupted(
+            "test/chain/hold was interrupted before it finished, because pico is shutting down",
+          ),
+        );
+        expect(seen.lines).toStrictEqual(["hold interrupted", "close test/chain"]);
+      }),
+  );
+
+  it.effect(
+    "gives a handler that ignores the interruption 1 second, then closes plugin scopes and waits for the handler at the end, and runs no call made meanwhile",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.asVoid(
+              Effect.forkDetach(
+                Effect.gen(function* () {
+                  const first = yield* Kernel.call(WorkApi.actions.stubborn.name, {});
+                  const second = yield* Kernel.call(WorkApi.actions.echo.name, { text: "hi" });
+                  for (const outcome of [first, second])
+                    lines.push(outcome._tag === "Failure" ? outcome.message : "success");
+                }),
+              ),
+            ),
+          ),
+        });
+        const scope = yield* Scope.make();
+        yield* Scope.provide(booted([entry(work(lines)), entry(driver)]), scope);
+        yield* settle;
+        const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void));
+        yield* settle;
+        yield* TestClock.adjust("999 millis");
+        expect(lines).toStrictEqual([]);
+        yield* TestClock.adjust("1 milli");
+        expect(lines).toStrictEqual(["close test/work"]);
+        yield* TestClock.adjust("4 seconds");
+        yield* Fiber.join(closing);
+        yield* settle;
+        expect(lines).toStrictEqual([
+          "close test/work",
+          "stubborn ended",
+          "test/work/stubborn was interrupted before it finished, because pico is shutting down",
+          "test/work/echo did not run, because pico is shutting down",
+        ]);
+      }),
+  );
+});

@@ -98,7 +98,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
               ];
         if (chain.length + 1 > depthLimit)
           return Result.fail(
-            `${request.action} would be call ${chain.length + 1} in a chain of nested calls, and a chain holds at most ${depthLimit}`,
+            `${request.action} would be call ${chain.length + 1} in a chain of nested calls, past the maximum depth of ${depthLimit}`,
           );
         if (parent === undefined && request.id !== undefined && live.has(request.id))
           return Result.fail(

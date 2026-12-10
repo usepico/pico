@@ -53,38 +53,41 @@ export const work = (lines: Lines) => {
   return Plugin.define(WorkApi, {
     requires: [KernelApi],
     setup: () =>
-      Effect.succeed({
-        echo: { run: ({ text }) => Effect.succeed({ text }) },
-        fail: { run: () => Effect.fail(ActionFailed.failed("the disk is full")) },
-        crash: { run: () => Effect.die(new Error("the handler crashed")) },
-        odd: { run: () => Effect.succeed(1.5) },
-        hold: { run: () => held("hold") },
-        quit: { run: () => Effect.interrupt },
-        slow: { run: () => held("slow") },
-        paced: { run: () => held("paced"), timeout: ({ seconds }) => Duration.seconds(seconds) },
-        stubborn: {
-          run: () =>
-            Effect.uninterruptible(
-              Effect.sleep("5 seconds").pipe(
-                Effect.andThen(Effect.sync(() => lines.push("stubborn ended"))),
-                Effect.as("done"),
+      Effect.as(
+        Effect.addFinalizer(() => Effect.sync(() => lines.push("close test/work"))),
+        {
+          echo: { run: ({ text }) => Effect.succeed({ text }) },
+          fail: { run: () => Effect.fail(ActionFailed.failed("the disk is full")) },
+          crash: { run: () => Effect.die(new Error("the handler crashed")) },
+          odd: { run: () => Effect.succeed(1.5) },
+          hold: { run: () => held("hold") },
+          quit: { run: () => Effect.interrupt },
+          slow: { run: () => held("slow") },
+          paced: { run: () => held("paced"), timeout: ({ seconds }) => Duration.seconds(seconds) },
+          stubborn: {
+            run: () =>
+              Effect.uninterruptible(
+                Effect.sleep("5 seconds").pipe(
+                  Effect.andThen(Effect.sync(() => lines.push("stubborn ended"))),
+                  Effect.as("done"),
+                ),
               ),
-            ),
+          },
+          nest: {
+            run: ({ left }, call) =>
+              Effect.gen(function* () {
+                const depth = call.chain.length + 1;
+                if (left === 0) return `reached ${depth}`;
+                const inner = yield* Kernel.call(WorkApi.actions.nest.name, { left: left - 1 });
+                if (inner._tag === "Failure") {
+                  lines.push(`call ${depth + 1}: ${inner.code}: ${inner.message}`);
+                  return yield* ActionFailed.failed(inner.message);
+                }
+                return String(inner.output);
+              }),
+          },
+          ticks: { run: () => Stream.make(1, 2, 3) },
         },
-        nest: {
-          run: ({ left }, call) =>
-            Effect.gen(function* () {
-              const depth = call.chain.length + 1;
-              if (left === 0) return `reached ${depth}`;
-              const inner = yield* Kernel.call(WorkApi.actions.nest.name, { left: left - 1 });
-              if (inner._tag === "Failure") {
-                lines.push(`call ${depth + 1}: ${inner.code}: ${inner.message}`);
-                return yield* ActionFailed.failed(inner.message);
-              }
-              return String(inner.output);
-            }),
-        },
-        ticks: { run: () => Stream.make(1, 2, 3) },
-      }),
+      ),
   });
 };

@@ -9,6 +9,7 @@ import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import {
   type ActionName,
+  type Call,
   type Hooks,
   KernelApi,
   type PluginData,
@@ -16,6 +17,9 @@ import {
 } from "@pico/kernel-api";
 import { handlersOf, type Registered } from "./action-table.ts";
 import type { OnBootStep } from "./boot-step.ts";
+import { callRegistry } from "./call-registry.ts";
+import { callerServices } from "./caller.ts";
+import { dispatcher } from "./dispatch.ts";
 import { hookRegistry } from "./hook-registry.ts";
 import { hooksFor } from "./hooks.ts";
 import { withOwnServices } from "./own-services.ts";
@@ -75,6 +79,9 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
     yield* Effect.addFinalizer((exit) =>
       Effect.forEach(opened.toReversed(), (each) => cleanup(each, exit), { discard: true }),
     );
+    const calls = callRegistry(lingering);
+    yield* Effect.addFinalizer(() => calls.shutdown);
+    const dispatch = dispatcher(actions, calls, on);
     const offForRequires = (plugin: Plugin) =>
       Effect.suspend(() => {
         const [first, ...rest] = plugin.requires.filter((name) => !on(name));
@@ -90,8 +97,10 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       const scope = yield* Scope.make("sequential");
       const services: Context.Context<PluginData | Hooks> = Context.merge(
         pluginData(plugin.entry.dataDir),
-        hooksFor(plugin.name, registry, () => services),
+        hooksFor(plugin.name, registry, () => servicesAt(undefined)),
       );
+      const servicesAt = (call: Call | undefined) =>
+        Context.merge(services, callerServices(plugin, dispatch, call));
       const own: Opened = { plugin, scope, services };
       opened.push(own);
       yield* registry.open(plugin.name);
@@ -135,7 +144,7 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       statuses.set(plugin, { _tag: "On" });
       setUp.push(own);
       for (const [action, handler] of handlersOf(plugin.entry.definition.api.actions, exit.value))
-        actions.set(action.name, { action, handler, services });
+        actions.set(action.name, { action, handler, services: servicesAt });
     }
     for (let conflicts = yield* registry.order(on); conflicts.length > 0;) {
       const turned = new Map<PluginName, OffReason>();

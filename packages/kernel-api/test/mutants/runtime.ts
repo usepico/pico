@@ -7,8 +7,8 @@ export default [
   {
     id: "kernel-api: ActionName takes any non-empty string",
     file: "packages/kernel-api/src/names.ts",
-    find: "  Schema.isPattern(new RegExp(`^${kebab}/${kebab}/${kebab}$`), {",
-    replace: "  Schema.isPattern(/./, {",
+    find: "export const ActionName = Schema.String.check(\n  Schema.isPattern(new RegExp(`^${kebab}/${kebab}/${kebab}$`), {",
+    replace: "export const ActionName = Schema.String.check(\n  Schema.isPattern(/./, {",
     catcher: { test: actionCallTest, title: "rejects an action name that is not" },
   },
   {
@@ -21,17 +21,15 @@ export default [
   {
     id: "kernel-api: hooks are named <plugin name>.<key>",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, description, value },",
-    replace:
-      "          { name: `${plugin}.${Schema.decodeSync(Kebab)(key)}`, plugin, description, value },",
+    find: "            name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`,",
+    replace: "            name: `${plugin}.${Schema.decodeSync(Kebab)(key)}`,",
     catcher: { test: pluginTest, title: "names each action and each hook" },
   },
   {
     id: "kernel-api: a hook does not know its plugin",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, description, value },",
-    replace:
-      "          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin: kernelName, description, value },",
+    find: "            plugin,\n            description,\n",
+    replace: "            plugin: kernelName,\n            description,\n",
     catcher: { test: pluginTest, title: "names each action and each hook" },
   },
   {
@@ -51,8 +49,8 @@ export default [
   {
     id: "kernel-api: hook keys are not checked",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "          { name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`, plugin, description, value },",
-    replace: "          { name: `${plugin}/${key}`, plugin, description, value },",
+    find: "            name: `${plugin}/${Schema.decodeSync(Kebab)(key)}`,",
+    replace: "            name: `${plugin}/${key}`,",
     catcher: { test: pluginTest, title: "rejects a name or a key" },
   },
   {

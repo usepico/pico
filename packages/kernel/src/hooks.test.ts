@@ -42,6 +42,12 @@ const HostApi = Plugin.api("test/host", {
       input: Schema.Struct({ text: Schema.String }),
       output: Schema.Json,
     }),
+    loose: Action.command({
+      description:
+        'Run the shape hook with the text through a copy that says onFailure: "fail", and return what it returns, or failed.',
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.String,
+    }),
     check: Action.command({
       description: "Run the vet hook with the text, and return what it returns or how it failed.",
       input: Schema.Struct({ text: Schema.String }),
@@ -84,6 +90,12 @@ const host = Plugin.define(HostApi, {
             : Effect.as(Kernel.call(HostApi.actions.nest.name, { left: left - 1 }), "nested"),
       },
       sign: { run: (record) => Hooks.run(HostApi.hooks.stamp, record) },
+      loose: {
+        run: ({ text }) =>
+          Hooks.run({ ...HostApi.hooks.shape, onFailure: "fail" }, text).pipe(
+            Effect.catchTag("HookFailed", () => Effect.succeed("failed")),
+          ),
+      },
       check: {
         run: ({ text }) =>
           Hooks.run(HostApi.hooks.vet, text).pipe(
@@ -262,6 +274,22 @@ describe("a plugin-defined hook", () => {
           skipped(E.name, "the handler throws before it returns an effect"),
           skipped(G.name, "it ran longer than 10s"),
         ]);
+      }),
+  );
+
+  it.effect(
+    "takes its failure policy from the API its plugin was defined with, not from the hook Hooks.run gets",
+    () =>
+      Effect.gen(function* () {
+        const lines: Lines = [];
+        const outcome = yield* driven(
+          [
+            entry(Plugin.define(A, { setup: shaping(() => Effect.fail("the disk is full")) })),
+            entry(Plugin.define(B, { setup: appending(lines, "b") })),
+          ],
+          Kernel.call(HostApi.actions.loose.name, { text: "x" }),
+        );
+        expect(outcome).toStrictEqual({ _tag: "Success", output: "x b" });
       }),
   );
 

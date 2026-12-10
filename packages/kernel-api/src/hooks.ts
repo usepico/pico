@@ -42,16 +42,19 @@ type FieldCheck<S> = {
   readonly [K in Exclude<MemberKeys<S>, keyof HookSpec>]?: Invalid<"not a field of a hook spec">;
 };
 
-const policies: ReadonlyArray<unknown> = ["skip", "fail"] satisfies ReadonlyArray<OnFailure>;
+const policies: ReadonlyArray<OnFailure> = ["skip", "fail"];
 
 export const Hook = {
   define: <const S extends HookSpec>(
     spec: S & FieldCheck<S>,
   ): UnboundHook<S["value"]["Type"], S["onFailure"]> => {
-    if (!policies.includes(spec.onFailure))
-      throw new Error(
-        `a hook spec must have onFailure: "skip" or "fail", but this one has ${spec.onFailure === undefined ? "no onFailure" : `onFailure: ${Formatter.format(spec.onFailure)}`}`,
-      );
+    if (!policies.includes(spec.onFailure)) {
+      const has =
+        spec.onFailure === undefined
+          ? "no onFailure"
+          : `onFailure: ${Formatter.format(spec.onFailure)}`;
+      throw new Error(`a hook spec must have onFailure: "skip" or "fail", but this one has ${has}`);
+    }
     return { description: spec.description, value: spec.value, onFailure: spec.onFailure };
   },
 };

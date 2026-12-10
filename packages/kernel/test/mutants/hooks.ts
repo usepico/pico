@@ -19,7 +19,7 @@ export default [
   {
     id: "kernel: the started hook never runs",
     file: "packages/kernel/src/boot.ts",
-    find: "    yield* runHook(\n      { lingering, under: undefined, check: () => Effect.void },\n      registry.handlers(KernelApi.hooks.started.name),\n      undefined,\n    );\n",
+    find: "    yield* runHook(\n      {\n        lingering,\n        under: undefined,\n        check: () => Effect.void,\n        onFailure: KernelApi.hooks.started.onFailure,\n      },\n      registry.handlers(KernelApi.hooks.started.name),\n      undefined,\n    );\n",
     replace: "",
     catcher: { test: startedTest, title: order },
   },
@@ -235,5 +235,12 @@ export default [
     find: "    hook.plugin === KernelApi.name\n",
     replace: "    false\n",
     catcher: { test: startedTest, title: misuse },
+  },
+  {
+    id: "kernel: a failing pico/kernel/started handler fails the boot [the kernel API says fail]",
+    file: "packages/kernel-api/src/kernel.ts",
+    find: '      value: Schema.Void,\n      onFailure: "skip",',
+    replace: '      value: Schema.Void,\n      onFailure: "fail",',
+    catcher: { test: startedTest, title: skipped },
   },
 ];

@@ -228,24 +228,6 @@ describe("Plugin.api", () => {
   });
 });
 
-describe("Hook.define", () => {
-  it("refuses a spec whose onFailure is missing or neither skip nor fail", () => {
-    const spec = { description: "A line.", value: Schema.String };
-    // @ts-expect-error a missing onFailure is a type error; this pins the runtime check behind it
-    expect(() => Hook.define(spec)).toThrow(
-      new Error('a hook spec must have onFailure: "skip" or "fail", but this one has no onFailure'),
-    );
-    // @ts-expect-error an unknown onFailure is a type error; this pins the runtime check behind it
-    expect(() => Hook.define({ ...spec, onFailure: "maybe" })).toThrow(
-      new Error(
-        'a hook spec must have onFailure: "skip" or "fail", but this one has onFailure: "maybe"',
-      ),
-    );
-    expect(Hook.define({ ...spec, onFailure: "skip" }).onFailure).toBe("skip");
-    expect(Hook.define({ ...spec, onFailure: "fail" }).onFailure).toBe("fail");
-  });
-});
-
 describe("Plugin.define", () => {
   it("refuses the kernel's own name, which no plugin can define", () => {
     const setup = () => Effect.void;

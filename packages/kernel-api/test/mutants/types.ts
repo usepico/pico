@@ -68,16 +68,16 @@ export default [
   {
     id: "kernel-api: (names) a hook is named <name>.<key> [the type keeps the old form]",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "      ? HookDef<V, `${Name}/${K}`>",
+    find: "      ? HookDef<V, `${Name}/${K}`, F>",
     replace:
-      "      ? HookDef<V, `${Name extends `${string}/${infer Short}` ? Short : never}.${K}`>",
+      "      ? HookDef<V, `${Name extends `${string}/${infer Short}` ? Short : never}.${K}`, F>",
     catcher: { typecheck: specs, line: "// @ts-expect-error hook name: not <name>.<key>" },
   },
   {
     id: "kernel-api: (names) a hook is named <plugin name>_<key> [the type names it with an underscore]",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "      ? HookDef<V, `${Name}/${K}`>",
-    replace: "      ? HookDef<V, `${Name}_${K}`>",
+    find: "      ? HookDef<V, `${Name}/${K}`, F>",
+    replace: "      ? HookDef<V, `${Name}_${K}`, F>",
     catcher: { typecheck: accepted, line: "export const actionAndHookNames: Types.Equals<" },
   },
   {
@@ -111,9 +111,9 @@ export default [
   {
     id: "kernel-api: (run) Hooks.run takes options",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "  static readonly run = <A>(hook: HookDef<A>, value: A) =>",
+    find: "  static readonly run = <A, F extends OnFailure>(hook: HookDef<A, string, F>, value: A) =>",
     replace:
-      "  static readonly run = <A>(hook: HookDef<A>, value: A, _options?: HandlerOptions) =>",
+      "  static readonly run = <A, F extends OnFailure>(\n    hook: HookDef<A, string, F>,\n    value: A,\n    _options?: HandlerOptions,\n  ) =>",
     catcher: { typecheck: handlers, line: "// @ts-expect-error Hooks.run: options" },
   },
   {

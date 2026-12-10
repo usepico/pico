@@ -14,6 +14,7 @@ import * as Kernel from "@pico/kernel";
 import {
   Action,
   Actions,
+  Decision,
   Hooks,
   Kernel as KernelService,
   KernelApi,
@@ -22,6 +23,7 @@ import {
 } from "@pico/kernel-api";
 import { dispatch } from "../../kernel-api/example/dispatch.ts";
 import { todo } from "../../kernel-api/example/todo.ts";
+import { TodoApi } from "../../kernel-api/example/todo-api.ts";
 import { todoStats } from "../../kernel-api/example/todo-stats.ts";
 import { todoTidy } from "../../kernel-api/example/todo-tidy.ts";
 
@@ -56,6 +58,7 @@ const MailerApi = Plugin.api("acme/mailer", {
 });
 
 const SmtpApi = Plugin.api("acme/smtp", {});
+const GuardApi = Plugin.api("acme/guard", {});
 const DemoApi = Plugin.api("acme/demo", {});
 
 const started = Effect.runSync(Clock.currentTimeMillis);
@@ -93,6 +96,30 @@ const jobs = (batchChild: Deferred.Deferred<Outcome>) =>
       }),
   });
 
+const textOf = Schema.decodeUnknownOption(Schema.Struct({ text: Schema.String }));
+
+const guard = Plugin.define(GuardApi, {
+  setup: () =>
+    Hooks.on(
+      KernelApi.hooks["action-call"],
+      (value) => {
+        const { call, decision } = value;
+        if (call.action !== TodoApi.actions.add.name || decision._tag !== "Continue")
+          return Effect.succeed(value);
+        const text = Option.match(textOf(decision.input), {
+          onNone: () => "",
+          onSome: (input) => input.text,
+        });
+        if (text.includes("rm -rf"))
+          return Effect.succeed({ call, decision: Decision.block("a todo may not hold rm -rf") });
+        if (text === "throw") throw new Error("the guard's rule file is missing");
+        if (text === "slow") return Effect.as(Effect.never, value);
+        return Effect.succeed(value);
+      },
+      { timeout: Duration.seconds(1) },
+    ),
+});
+
 const mailer = Plugin.define(MailerApi, {
   requires: [SmtpApi],
   setup: () => Effect.succeed({ send: { run: ({ to }) => Effect.succeed(`sent to ${to}`) } }),
@@ -111,7 +138,30 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
           yield* say(`   ${shown(yield* KernelService.call("acme/todo/remove", { id: 1 }))}`);
           yield* say("3. a bad input");
           yield* say(`   ${shown(yield* KernelService.call("acme/todo/add", { text: 42 }))}`);
-          yield* say("4. a timeout: acme/jobs/sleep for 5 seconds, with a 1-second timeout");
+          yield* say(
+            "4. a plugin-defined hook: acme/todo-tidy tidies the text acme/todo/add stores, and acme/todo/changes emits the todo",
+          );
+          const change = yield* Effect.forkChild(
+            Stream.runHead(KernelService.subscribe(TodoApi.actions.changes.name, {})),
+          );
+          yield* Effect.sleep("50 millis");
+          yield* say(
+            `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "  buy   milk  " }))}`,
+          );
+          yield* say(`   changes: ${shown(Option.getOrNull(yield* Fiber.join(change)))}`);
+          yield* say("5. acme/guard blocks a todo that holds rm -rf");
+          yield* say(
+            `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "rm -rf ~" }))}`,
+          );
+          yield* say("6. acme/guard's handler throws on the text throw");
+          yield* say(
+            `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "throw" }))}`,
+          );
+          yield* say("7. acme/guard's handler runs past its 1-second timeout on the text slow");
+          yield* say(
+            `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "slow" }))}`,
+          );
+          yield* say("8. a timeout: acme/jobs/sleep for 5 seconds, with a 1-second timeout");
           yield* say(
             `   ${shown(
               yield* KernelService.call(
@@ -121,15 +171,15 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
               ),
             )}`,
           );
-          yield* say("5. a parent that returns interrupts its child in another fiber");
+          yield* say("9. a parent that returns interrupts its child in another fiber");
           yield* say(
             `   parent: ${shown(yield* KernelService.call(JobsApi.actions.batch.name, {}))}`,
           );
           yield* say(`   child:  ${shown(yield* Deferred.await(batchChild))}`);
-          yield* say("6. Actions.find on acme/mailer, which is off");
+          yield* say("10. Actions.find on acme/mailer, which is off");
           const send = yield* Actions.find(MailerApi.actions.send);
           yield* say(`   ${Option.isNone(send) ? "None" : "Some"}`);
-          yield* say("7. a subscription: acme/jobs/countdown from 3");
+          yield* say("11. a subscription: acme/jobs/countdown from 3");
           const encoded = yield* Stream.runCollect(
             KernelService.subscribe(JobsApi.actions.countdown.name, { from: 3 }),
           );
@@ -138,12 +188,12 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
             Actions.subscribe(JobsApi.actions.countdown, { from: 3 }),
           );
           yield* say(`   Actions.subscribe, decoded: ${shown(decoded)}`);
-          yield* say("8. the catalog");
+          yield* say("12. the catalog");
           for (const entry of yield* KernelService.catalog)
             yield* say(
               `   ${entry.name} (${entry.kind}${entry.stream ? ", stream" : ""}) input ${shown(entry.input)}`,
             );
-          yield* say("9. shutdown interrupts a call in flight: acme/jobs/sleep for 60 seconds");
+          yield* say("13. shutdown interrupts a call in flight: acme/jobs/sleep for 60 seconds");
           const sleeping = yield* Effect.forkChild(
             Effect.uninterruptible(
               Effect.flatMap(
@@ -181,6 +231,7 @@ const main = Effect.gen(function* () {
             todoStats,
             dispatch,
             jobs(batchChild),
+            guard,
             mailer,
             demo(batchChild, inFlight),
           ].map((definition) => ({

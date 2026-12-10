@@ -1,7 +1,7 @@
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import type { HandlerOptions, HandlerServices, PluginName } from "@pico/kernel-api";
+import type { Call, HandlerOptions, HandlerServices, PluginName } from "@pico/kernel-api";
 import { type HookConflicts, hookOrder } from "./hook-order.ts";
 
 export interface Registration {
@@ -9,7 +9,7 @@ export interface Registration {
   readonly hook: string;
   readonly handler: (value: unknown) => Effect.Effect<unknown, unknown, HandlerServices>;
   readonly options: HandlerOptions;
-  readonly services: Context.Context<HandlerServices>;
+  readonly services: (current: Call | undefined) => Context.Context<HandlerServices>;
 }
 
 export interface HookRegistry {
@@ -17,13 +17,14 @@ export interface HookRegistry {
   readonly close: (owner: PluginName) => Effect.Effect<void>;
   readonly register: (registration: Registration) => Effect.Effect<void>;
   readonly order: (on: (plugin: PluginName) => boolean) => Effect.Effect<HookConflicts>;
+  readonly isOrdered: () => boolean;
   readonly handlers: (hook: string) => ReadonlyArray<Registration>;
 }
 
 export const hookRegistry = (): HookRegistry => {
   const open = new Set<PluginName>();
   const registered: Array<Registration> = [];
-  let ordered = new Map<string, ReadonlyArray<Registration>>();
+  let ordered: ReadonlyMap<string, ReadonlyArray<Registration>> | undefined;
   return {
     open: (owner) => Effect.sync(() => open.add(owner)),
     close: (owner) => Effect.sync(() => open.delete(owner)),
@@ -55,6 +56,7 @@ export const hookRegistry = (): HookRegistry => {
         if (conflicts.length === 0) ordered = next;
         return conflicts;
       }),
-    handlers: (hook) => ordered.get(hook) ?? [],
+    isOrdered: () => ordered !== undefined,
+    handlers: (hook) => ordered?.get(hook) ?? [],
   };
 };

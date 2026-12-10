@@ -8,13 +8,14 @@ import {
   type Call,
   type CallId,
   type CatalogEntry,
+  Denied,
   Invalid,
   type Outcome,
   type PluginName,
 } from "@pico/kernel-api";
 import type * as Duration from "effect/Duration";
 import type { Registered } from "./action-table.ts";
-import { admit } from "./admission.ts";
+import { admit, type CheckCall } from "./admission.ts";
 import type { CallRegistry } from "./call-registry.ts";
 import type { Caller } from "./caller.ts";
 import { catalogOf } from "./catalog.ts";
@@ -47,11 +48,12 @@ export interface Dispatch {
 export const dispatcher = (
   actions: ReadonlyMap<ActionName, Registered>,
   registry: CallRegistry,
+  checkCall: CheckCall,
   isOn: (plugin: PluginName) => boolean,
 ): Dispatch => ({
   call: (caller, name, input, options = {}) =>
     Effect.uninterruptible(
-      admit(actions, registry, caller, {
+      admit(actions, registry, checkCall, caller, {
         name,
         input,
         under: options.under,
@@ -70,7 +72,7 @@ export const dispatcher = (
   subscribe: (caller, name, input, options = {}) =>
     Stream.unwrap(
       Effect.uninterruptible(
-        admit(actions, registry, caller, {
+        admit(actions, registry, checkCall, caller, {
           name,
           input,
           under: options.under,
@@ -82,7 +84,12 @@ export const dispatcher = (
             Effect.succeed(
               code === "interrupted"
                 ? Stream.empty
-                : Stream.fail(new ActionFailed({ reason: new Invalid({ message }) })),
+                : Stream.fail(
+                    new ActionFailed({
+                      reason:
+                        code === "denied" ? new Denied({ message }) : new Invalid({ message }),
+                    }),
+                  ),
             ),
           ),
           Effect.catchDefect((defect) =>

@@ -1,5 +1,3 @@
-// TODO(plugin-defined hooks, PR 4 in docs/kernel.md): Hooks.run is a defect until then, so
-// acme/todo/add concludes failed and acme/todo/changes emits nothing.
 import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";

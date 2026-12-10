@@ -9,6 +9,13 @@ import type { Registered } from "./action-table.ts";
 import type { Admitted, CallRegistry, Stop } from "./call-registry.ts";
 import type { Caller } from "./caller.ts";
 import { type Failure, failure, issueOf } from "./failure.ts";
+import { jsonForm } from "./json-form.ts";
+
+export type CheckCall = (
+  call: Call,
+  parent: Call | undefined,
+  input: Schema.Json,
+) => Effect.Effect<Schema.Json, Failure>;
 
 export interface Admission extends Admitted {
   readonly registered: Registered;
@@ -41,8 +48,9 @@ const notRun = (name: string, stop: Stop, parent: CallId | undefined) =>
 export const admit = (
   actions: ReadonlyMap<ActionName, Registered>,
   registry: CallRegistry,
+  checkCall: CheckCall,
   caller: Caller,
-  { name, input, under, id, mode }: Request,
+  { name, input: given, under, id, mode }: Request,
 ): Effect.Effect<Admission, Failure> =>
   Effect.gen(function* () {
     if (!registry.isOpen())
@@ -57,19 +65,28 @@ export const admit = (
     const { action } = registered;
     if (action.stream !== (mode === "subscribe"))
       return yield* Effect.fail(failure("invalid", wrongMode(name, mode)));
+    const json = jsonForm(given);
+    if (Result.isFailure(json))
+      return yield* Effect.fail(failure("invalid", `invalid input for ${name}: ${json.failure}`));
+    const input = json.success;
     const admitted = registry.admit({
       by: caller.plugin,
       action: action.name,
       plugin: action.plugin,
-      under: under ?? caller.current,
+      under,
+      current: caller.current,
       id,
     });
     if (Result.isFailure(admitted)) return yield* Effect.fail(failure("invalid", admitted.failure));
-    const { call } = admitted.success;
-    const decoding = yield* Effect.forkDetach(
-      Schema.decodeUnknownEffect(action.input)(input, { onExcessProperty: "error" }).pipe(
-        Effect.mapError((error) =>
-          failure("invalid", `invalid input for ${name}: ${issueOf(error)}`),
+    const { call, live } = admitted.success;
+    const checking = yield* Effect.forkDetach(
+      checkCall(call, live.parent?.call, input).pipe(
+        Effect.flatMap((checked) =>
+          Schema.decodeUnknownEffect(action.input)(checked, { onExcessProperty: "error" }).pipe(
+            Effect.mapError((error) =>
+              failure("invalid", `invalid input for ${name}: ${issueOf(error)}`),
+            ),
+          ),
         ),
       ),
     );
@@ -82,15 +99,19 @@ export const admit = (
         `${name} did not run, because the decoding of its input was interrupted`,
       ),
     );
-    const joined = Effect.flatMap(Fiber.await(decoding), (exit) =>
+    const joined = Effect.flatMap(Fiber.await(checking), (exit) =>
       Exit.isFailure(exit) && Cause.hasInterruptsOnly(exit.cause) ? balked : exit,
     );
-    const wait = Effect.raceFirst(joined, stopped);
-    const decoded = yield* (mode === "subscribe" ? Effect.interruptible(wait) : wait).pipe(
+    const decoded = yield* Effect.interruptible(Effect.raceFirst(joined, stopped)).pipe(
       Effect.onError(() =>
         Effect.andThen(
-          Effect.sync(() => decoding.interruptUnsafe()),
+          Effect.sync(() => checking.interruptUnsafe()),
           registry.abandon(admitted.success),
+        ),
+      ),
+      Effect.catchCauseIf(Cause.hasInterruptsOnly, () =>
+        Effect.fail(
+          failure("interrupted", `${name} did not run, because its caller was interrupted`),
         ),
       ),
     );

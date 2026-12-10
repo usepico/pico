@@ -9,7 +9,6 @@ import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import {
   type ActionName,
-  type Call,
   type Hooks,
   KernelApi,
   type PluginData,
@@ -17,11 +16,12 @@ import {
 } from "@pico/kernel-api";
 import { handlersOf, type Registered } from "./action-table.ts";
 import type { OnBootStep } from "./boot-step.ts";
+import { checkCall } from "./action-call.ts";
 import { callRegistry } from "./call-registry.ts";
 import { callerServices } from "./caller.ts";
 import { dispatcher } from "./dispatch.ts";
 import { hookRegistry } from "./hook-registry.ts";
-import { hooksFor } from "./hooks.ts";
+import { type HookOwner, hooksFor } from "./hooks.ts";
 import { withOwnServices } from "./own-services.ts";
 import { pluginData } from "./plugin-data.ts";
 import { type Enabled, enter, type Plugin } from "./plugin.ts";
@@ -81,7 +81,19 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
     );
     const calls = callRegistry(lingering);
     yield* Effect.addFinalizer(() => calls.shutdown);
-    const dispatch = dispatcher(actions, calls, on);
+    const dispatch = dispatcher(
+      actions,
+      calls,
+      (call, parent, input) =>
+        checkCall(
+          lingering,
+          registry.handlers(KernelApi.hooks["action-call"].name),
+          call,
+          parent,
+          input,
+        ),
+      on,
+    );
     const offForRequires = (plugin: Plugin) =>
       Effect.suspend(() => {
         const [first, ...rest] = plugin.requires.filter((name) => !on(name));
@@ -95,12 +107,21 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       if (yield* offForRequires(plugin)) continue;
       yield* onBootStep({ _tag: "SetUp", plugin: plugin.name });
       const scope = yield* Scope.make("sequential");
+      const data = pluginData(plugin.entry.dataDir);
+      const owner: HookOwner = {
+        name: plugin.name,
+        hooks: plugin.hooks,
+        services: (current) =>
+          Context.mergeAll(
+            data,
+            hooksFor(owner, registry, lingering, current),
+            callerServices(plugin, dispatch, current),
+          ),
+      };
       const services: Context.Context<PluginData | Hooks> = Context.merge(
-        pluginData(plugin.entry.dataDir),
-        hooksFor(plugin.name, registry, () => servicesAt(undefined)),
+        data,
+        hooksFor(owner, registry, lingering, undefined),
       );
-      const servicesAt = (call: Call | undefined) =>
-        Context.merge(services, callerServices(plugin, dispatch, call));
       const own: Opened = { plugin, scope, services };
       opened.push(own);
       yield* registry.open(plugin.name);
@@ -144,7 +165,7 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       statuses.set(plugin, { _tag: "On" });
       setUp.push(own);
       for (const [action, handler] of handlersOf(plugin.entry.definition.api.actions, exit.value))
-        actions.set(action.name, { action, handler, services: servicesAt });
+        actions.set(action.name, { action, handler, services: owner.services });
     }
     for (let conflicts = yield* registry.order(on); conflicts.length > 0;) {
       const turned = new Map<PluginName, OffReason>();
@@ -171,6 +192,10 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       .toSorted(([a], [b]) => a.index - b.index)
       .map(([plugin, status]) => ({ plugin: plugin.entry, status }));
     yield* onBootStep({ _tag: "Started" });
-    yield* runHook(lingering, registry.handlers(KernelApi.hooks.started.name), undefined);
+    yield* runHook(
+      { lingering, under: undefined, check: () => Effect.void },
+      registry.handlers(KernelApi.hooks.started.name),
+      undefined,
+    );
     return { statuses: recorded, actions };
   });

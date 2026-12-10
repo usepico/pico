@@ -10,6 +10,7 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   Action,
   ActionFailed,
+  CallId,
   Kernel,
   KernelApi,
   Outcome,
@@ -243,31 +244,50 @@ describe("a caller interrupted while it waits for the handler", () => {
 });
 
 describe("a caller interrupted while the kernel decodes the input", () => {
-  it.effect("ends interrupted only once the input is decoded, and lets the decoding finish", () =>
-    Effect.gen(function* () {
-      const seen = yield* gated;
-      const { GateApi, definition } = gate(seen);
-      const done = yield* Deferred.make<ReadonlyArray<unknown>>();
-      const driver = Plugin.define(DriverApi, {
-        requires: [KernelApi],
-        setup: forkOnStart(
-          Effect.gen(function* () {
-            const running = yield* Effect.forkChild(
-              Kernel.call(GateApi.actions.take.name, { text: "wait" }),
-            );
-            yield* Deferred.await(seen.entered);
-            const dropping = yield* Effect.forkChild(Fiber.interrupt(running));
-            yield* settle;
-            const early = dropping.pollUnsafe() !== undefined;
-            yield* Deferred.succeed(seen.opened, undefined);
-            const exit = yield* Fiber.await(running);
-            yield* Deferred.succeed(done, [early, Exit.hasInterrupts(exit)]);
-          }),
-        ),
-      });
-      expect(yield* drive([entry(definition), entry(driver)], done)).toStrictEqual([false, true]);
-      expect(seen.lines).toStrictEqual([]);
-    }),
+  it.effect(
+    "concludes interrupted at once, without running the action or waiting for the decoding, stops the decoding, and frees the call's id",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* gated;
+        const { GateApi, definition } = gate(seen);
+        const take = GateApi.actions.take.name;
+        const mine = { id: CallId.make("mine") };
+        const done = yield* Deferred.make<ReadonlyArray<unknown>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              const got = yield* Deferred.make<Outcome>();
+              const running = yield* Effect.forkChild(
+                Effect.uninterruptible(
+                  Effect.flatMap(Kernel.call(take, { text: "wait" }, mine), (outcome) =>
+                    Deferred.succeed(got, outcome),
+                  ),
+                ),
+              );
+              yield* Deferred.await(seen.entered);
+              const dropping = yield* Effect.forkChild(Fiber.interrupt(running));
+              yield* settle;
+              const early = dropping.pollUnsafe() !== undefined;
+              const outcome = yield* outcomeOf(got);
+              const again = yield* Kernel.call(take, { text: "again" }, mine);
+              yield* Deferred.succeed(seen.opened, undefined);
+              yield* Fiber.join(dropping);
+              yield* Deferred.succeed(done, [early, outcome, again]);
+            }),
+          ),
+        });
+        expect(yield* drive([entry(definition), entry(driver)], done)).toStrictEqual([
+          true,
+          {
+            _tag: "Failure",
+            code: "interrupted",
+            message: "test/gate/take did not run, because its caller was interrupted",
+          },
+          { _tag: "Success", output: "again" },
+        ]);
+        expect(seen.lines).toStrictEqual(["decode interrupted"]);
+      }),
   );
 });
 

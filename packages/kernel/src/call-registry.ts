@@ -39,6 +39,7 @@ export interface Request {
   readonly action: ActionName;
   readonly plugin: PluginName;
   readonly under: Call | undefined;
+  readonly current: Call | undefined;
   readonly id: CallId | undefined;
 }
 
@@ -66,7 +67,9 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
       if (!live.has(id)) return id;
     }
   };
-  const parentOf = ({ by, action, under }: Request): Result.Result<Live | undefined, string> => {
+  const parentOf = (request: Request): Result.Result<Live | undefined, string> => {
+    const { by, action } = request;
+    const under = request.under ?? request.current;
     if (under === undefined) return Result.succeed(undefined);
     if (!handed.has(under))
       return Result.fail(
@@ -77,7 +80,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
       return Result.fail(
         `${action} cannot run under the call ${under.id}, because that call has ended`,
       );
-    if (parent.plugin !== by)
+    if (request.under !== undefined && parent.plugin !== by)
       return Result.fail(
         `${action} cannot run under the call ${under.id}, because that call is of ${parent.call.action}, an action of ${parent.plugin}, and ${by} can only call under a call of its own actions`,
       );
@@ -98,13 +101,18 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
     isOpen: () => open,
     admit: (request) =>
       Result.flatMap(parentOf(request), (parent): Result.Result<Admitted, string> => {
-        const chain =
+        const chain = Object.freeze(
           parent === undefined
             ? []
             : [
                 ...parent.call.chain,
-                { id: parent.call.id, action: parent.call.action, by: parent.call.by },
-              ];
+                Object.freeze({
+                  id: parent.call.id,
+                  action: parent.call.action,
+                  by: parent.call.by,
+                }),
+              ],
+        );
         if (chain.length + 1 > depthLimit)
           return Result.fail(
             `${request.action} would be call ${chain.length + 1} in a chain of nested calls, past the maximum depth of ${depthLimit}`,
@@ -119,7 +127,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
             ? freeId(() => `c${++roots}`)
             : freeId(() => `${parent.call.id}/${++parent.born}`));
         const entry: Live = {
-          call: { id, action: request.action, by: request.by, chain },
+          call: Object.freeze({ id, action: request.action, by: request.by, chain }),
           plugin: request.plugin,
           parent,
           children: new Set(),

@@ -73,15 +73,22 @@ export default [
   {
     id: "kernel-api: (kernel hooks) pico/kernel/action-call uses a handler's changes to the call",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "Changes a handler makes to the call are ignored.",
+    find: "The call is frozen, and a call a handler returns is ignored.",
     replace: "Changes a handler makes to the call are used.",
     catcher: { test: pluginTest, title: "describes pico/kernel/action-call with the rules" },
   },
   {
-    id: "kernel-api: (kernel hooks) pico/kernel/action-call ends the call when a handler fails",
+    id: "kernel-api: (kernel hooks) pico/kernel/action-call skips a handler that fails",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "A handler that fails or times out is skipped, and the call goes on.",
-    replace: "A handler that fails or times out ends the call.",
+    find: "or returns a value this schema rejects denies the call too.",
+    replace: "or returns a value this schema rejects is skipped, and the call goes on.",
+    catcher: { test: pluginTest, title: "describes pico/kernel/action-call with the rules" },
+  },
+  {
+    id: "kernel-api: (kernel hooks) pico/kernel/action-call runs a handler's calls as roots",
+    file: "packages/kernel-api/src/kernel.ts",
+    find: "A call a handler makes runs under the parent of the call it checks, or as a root when that call has no parent.",
+    replace: "A call a handler makes runs as a root.",
     catcher: { test: pluginTest, title: "describes pico/kernel/action-call with the rules" },
   },
   {

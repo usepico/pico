@@ -371,15 +371,17 @@ providers ([boot.ts](../packages/kernel/src/boot.ts), `boot`):
 3. Run each setup in `requires` order, and by plugin name where `requires` leaves the order open,
    each in its own `Scope`, with `PluginData` pointing at the data directory of the
    implementation that runs, which the host chooses by its id. A setup that fails (`SetupFailed`)
-   or runs past 1 minute (`SetupTimedOut`) turns its plugin off, its scope closes at once, and step
-   2 runs again for the plugins that require it. A setup that runs past 1 minute is interrupted;
+   or runs past 1 second (`SetupTimedOut`) turns its plugin off, its scope closes at once, and step
+   2 runs again for the plugins that require it. A setup that runs past 1 second is interrupted;
    if it ignores the interruption it keeps running in a fiber of its own, and shutdown waits for
-   it. The kernel registers the handler a setup returns for each of its plugin's action keys; the
-   types enforce the handler's shape
+   it. A setup only opens what it needs and registers its handlers and hook handlers; slow work,
+   such as migrating old data, is the plugin's own to move into the background (see
+   [Slow setup work](#slow-setup-work)). The kernel registers the handler a setup returns for each
+   of its plugin's action keys; the types enforce the handler's shape
    ([action-table.ts](../packages/kernel/src/action-table.ts), `handlersOf`). `Hooks.on` works only
    while its plugin's setup runs; a call after the setup returned is a defect
    ([hook-registry.ts](../packages/kernel/src/hook-registry.ts), `hookRegistry`). Importing a
-   plugin directory has the same 1-minute limit, in the host.
+   plugin directory has a 1-minute limit, in the host.
 4. After every setup returned, check the hook order of every hook, the kernel's and those plugins
    define: `before`/`after` constraints no order satisfies (`HookOrder`). A conflict turns off
    the plugins whose own `before`/`after` constraints form it; a plugin only named in a
@@ -392,7 +394,7 @@ providers ([boot.ts](../packages/kernel/src/boot.ts), `boot`):
    plugin that requires one of them, directly or not, is turned off with `Requires`, and the
    check runs again until no conflict is left. These plugins already ran their setup: the kernel
    removes their actions and hook handlers, then stops them in reverse setup order, so a plugin
-   stops before the plugins it requires. Each scope gets 1 minute to close; a scope still closing
+   stops before the plugins it requires. Each scope gets 1 second to close; a scope still closing
    after that keeps closing in a fiber of its own, and shutdown waits for it. Their
    `pico/kernel/started` handlers never run.
 5. Record one status per plugin: on, or off with exactly one reason
@@ -402,6 +404,36 @@ providers ([boot.ts](../packages/kernel/src/boot.ts), `boot`):
    interrupted; if it ignores the interruption it keeps running in a fiber of its own, the hook
    goes on, and shutdown waits for it. When the boot is interrupted, the handler that runs is
    interrupted too, even when the interruption comes as the handler starts.
+
+### Slow setup work
+
+A setup that needs slow work before its handlers can answer forks that work into its scope and
+returns at once. It completes a `Deferred` when the work ends, and each handler waits for it
+([notes.ts](../packages/kernel/test/notes.ts), `notes`):
+
+```ts
+export const notes = (migrate: Effect.Effect<Db, ActionFailed>) =>
+  Plugin.define(NotesApi, {
+    setup: () =>
+      Effect.gen(function* () {
+        const ready = yield* Deferred.make<Db, ActionFailed>();
+        yield* Effect.forkScoped(Deferred.into(migrate, ready));
+        return {
+          list: {
+            run: () =>
+              Effect.gen(function* () {
+                const db = yield* Deferred.await(ready);
+                return db.notes;
+              }),
+          },
+        };
+      }),
+  });
+```
+
+A call that arrives before the work ends waits for it. When the work fails, the calls that wait
+for it fail with its error, and the plugin stays on. The work ends with the plugin's scope. The
+kernel offers nothing for this on purpose: the pattern is a few lines of plain Effect.
 
 ### The entry
 
@@ -655,7 +687,7 @@ Step 1 is a sketch for PR 3. Closing the scope of the kernel's layer runs steps 
 
 1. `packages/kernel-api` and this document: types and the contract, no runtime.
 2. `packages/kernel`, plugin assembly: `requires` order, cascade-off, conflicts that turn plugins
-   off, the status table, the 1-minute setup limit, `PluginData`, the reserved `pico/kernel` name,
+   off, the status table, the 1-second setup limit, `PluginData`, the reserved `pico/kernel` name,
    `Hooks.on` with the order check, and running the `pico/kernel/started` hook. The 1-minute
    import limit is host work and moves to the switch PR.
 3. `packages/kernel`, action execution: `Actions.call`, `find` and `subscribe`, `Kernel.call`,

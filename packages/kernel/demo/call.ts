@@ -13,8 +13,10 @@ import * as Stream from "effect/Stream";
 import * as Kernel from "@pico/kernel";
 import {
   Action,
+  ActionFailed,
   Actions,
   Decision,
+  Hook,
   Hooks,
   Kernel as KernelService,
   KernelApi,
@@ -56,6 +58,26 @@ const MailerApi = Plugin.api("acme/mailer", {
     }),
   },
 });
+
+const NotesApi = Plugin.api("acme/notes", {
+  actions: {
+    save: Action.command({
+      description: "Save a note with the given text, and return the text it saved.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.String,
+    }),
+  },
+  hooks: {
+    "before-save": Hook.define({
+      description:
+        "Runs with a note's text before the note is saved. A handler may rewrite the text; a handler that fails stops the save.",
+      value: Schema.String,
+      onFailure: "fail",
+    }),
+  },
+});
+
+const RedactApi = Plugin.api("acme/redact", {});
 
 const SmtpApi = Plugin.api("acme/smtp", {});
 const GuardApi = Plugin.api("acme/guard", {});
@@ -120,6 +142,27 @@ const guard = Plugin.define(GuardApi, {
     ),
 });
 
+const notes = Plugin.define(NotesApi, {
+  setup: () =>
+    Effect.succeed({
+      save: {
+        run: ({ text }) =>
+          Effect.mapError(Hooks.run(NotesApi.hooks["before-save"], text), (error) =>
+            ActionFailed.failed(error.message),
+          ),
+      },
+    }),
+});
+
+const redact = Plugin.define(RedactApi, {
+  setup: () =>
+    Hooks.on(NotesApi.hooks["before-save"], (text) =>
+      text.includes("password")
+        ? Effect.fail("the redaction rules are missing")
+        : Effect.succeed(text.replaceAll(/\d{4}-\d{4}/gu, "****-****")),
+    ),
+});
+
 const mailer = Plugin.define(MailerApi, {
   requires: [SmtpApi],
   setup: () => Effect.succeed({ send: { run: ({ to }) => Effect.succeed(`sent to ${to}`) } }),
@@ -149,19 +192,28 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
             `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "  buy   milk  " }))}`,
           );
           yield* say(`   changes: ${shown(Option.getOrNull(yield* Fiber.join(change)))}`);
-          yield* say("5. acme/guard blocks a todo that holds rm -rf");
+          yield* say(
+            '5. a plugin-defined hook with onFailure: "fail": acme/redact rewrites the text acme/notes/save saves, and its failure fails the save',
+          );
+          yield* say(
+            `   ${shown(yield* KernelService.call(NotesApi.actions.save.name, { text: "card 1234-5678" }))}`,
+          );
+          yield* say(
+            `   ${shown(yield* KernelService.call(NotesApi.actions.save.name, { text: "my password" }))}`,
+          );
+          yield* say("6. acme/guard blocks a todo that holds rm -rf");
           yield* say(
             `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "rm -rf ~" }))}`,
           );
-          yield* say("6. acme/guard's handler throws on the text throw");
+          yield* say("7. acme/guard's handler throws on the text throw");
           yield* say(
             `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "throw" }))}`,
           );
-          yield* say("7. acme/guard's handler runs past its 1-second timeout on the text slow");
+          yield* say("8. acme/guard's handler runs past its 1-second timeout on the text slow");
           yield* say(
             `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "slow" }))}`,
           );
-          yield* say("8. a timeout: acme/jobs/sleep for 5 seconds, with a 1-second timeout");
+          yield* say("9. a timeout: acme/jobs/sleep for 5 seconds, with a 1-second timeout");
           yield* say(
             `   ${shown(
               yield* KernelService.call(
@@ -171,15 +223,15 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
               ),
             )}`,
           );
-          yield* say("9. a parent that returns interrupts its child in another fiber");
+          yield* say("10. a parent that returns interrupts its child in another fiber");
           yield* say(
             `   parent: ${shown(yield* KernelService.call(JobsApi.actions.batch.name, {}))}`,
           );
           yield* say(`   child:  ${shown(yield* Deferred.await(batchChild))}`);
-          yield* say("10. Actions.find on acme/mailer, which is off");
+          yield* say("11. Actions.find on acme/mailer, which is off");
           const send = yield* Actions.find(MailerApi.actions.send);
           yield* say(`   ${Option.isNone(send) ? "None" : "Some"}`);
-          yield* say("11. a subscription: acme/jobs/countdown from 3");
+          yield* say("12. a subscription: acme/jobs/countdown from 3");
           const encoded = yield* Stream.runCollect(
             KernelService.subscribe(JobsApi.actions.countdown.name, { from: 3 }),
           );
@@ -188,12 +240,12 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
             Actions.subscribe(JobsApi.actions.countdown, { from: 3 }),
           );
           yield* say(`   Actions.subscribe, decoded: ${shown(decoded)}`);
-          yield* say("12. the catalog");
+          yield* say("13. the catalog");
           for (const entry of yield* KernelService.catalog)
             yield* say(
               `   ${entry.name} (${entry.kind}${entry.stream ? ", stream" : ""}) input ${shown(entry.input)}`,
             );
-          yield* say("13. shutdown interrupts a call in flight: acme/jobs/sleep for 60 seconds");
+          yield* say("14. shutdown interrupts a call in flight: acme/jobs/sleep for 60 seconds");
           const sleeping = yield* Effect.forkChild(
             Effect.uninterruptible(
               Effect.flatMap(
@@ -232,6 +284,8 @@ const main = Effect.gen(function* () {
             dispatch,
             jobs(batchChild),
             guard,
+            notes,
+            redact,
             mailer,
             demo(batchChild, inFlight),
           ].map((definition) => ({

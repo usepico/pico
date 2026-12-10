@@ -75,7 +75,7 @@ export const runCall = (
         ? Effect.die(new Error(`the handler of ${action.name} returned a stream`))
         : result;
     }).pipe(withOwnServices(registered.services(call)));
-    const running = yield* registry.start(admission, action.plugin, run);
+    const running = yield* registry.start(admission, run);
     const waited = yield* Effect.exit(
       Effect.interruptible(Effect.timeoutOption(Fiber.await(running.fiber), limit)),
     );

@@ -51,15 +51,17 @@ export const actionsFor = (
       Effect.mapError((error) => invalid(`invalid output from ${action.name}: ${issueOf(error)}`)),
     );
   const call = (action: AnyAction, input: unknown, options: CallOptions = {}) =>
-    Effect.gen(function* () {
-      const outcome = yield* dispatch.call(caller, action.name, yield* encoded(action, input), {
-        under: options.under,
-        timeout: options.timeout,
-      });
-      if (outcome._tag === "Success") return yield* decoded(action, outcome.output);
-      if (outcome.code === "interrupted") return yield* Effect.interrupt;
-      return yield* failedFor[outcome.code](outcome.message);
-    });
+    Effect.uninterruptible(
+      Effect.gen(function* () {
+        const outcome = yield* dispatch.call(caller, action.name, yield* encoded(action, input), {
+          under: options.under,
+          timeout: options.timeout,
+        });
+        if (outcome._tag === "Success") return yield* decoded(action, outcome.output);
+        if (outcome.code === "interrupted") return yield* Effect.interrupt;
+        return yield* failedFor[outcome.code](outcome.message);
+      }),
+    );
   return Context.make(
     Actions,
     Actions.of({

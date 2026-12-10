@@ -15,15 +15,16 @@ export type Stop = "caller" | "timeout" | "parent" | "shutdown";
 interface Live {
   readonly call: Call;
   readonly plugin: PluginName;
-  readonly fiber: Fiber.Fiber<unknown, unknown>;
+  readonly parent: Live | undefined;
   readonly children: Set<Live>;
+  fiber: Fiber.Fiber<unknown, unknown> | undefined;
   stopped: Stop | undefined;
   born: number;
 }
 
 export interface Admitted {
   readonly call: Call;
-  readonly parent: Live | undefined;
+  readonly live: Live;
 }
 
 export interface Running<A, E> {
@@ -35,6 +36,7 @@ export interface Running<A, E> {
 export interface Request {
   readonly by: PluginName;
   readonly action: ActionName;
+  readonly plugin: PluginName;
   readonly under: Call | undefined;
   readonly id: CallId | undefined;
 }
@@ -42,9 +44,9 @@ export interface Request {
 export interface CallRegistry {
   readonly isOpen: () => boolean;
   readonly admit: (request: Request) => Result.Result<Admitted, string>;
+  readonly abandon: (admitted: Admitted) => Effect.Effect<void>;
   readonly start: <A, E>(
     admitted: Admitted,
-    plugin: PluginName,
     run: Effect.Effect<A, E>,
   ) => Effect.Effect<Running<A, E>>;
   readonly shutdown: Effect.Effect<void>;
@@ -52,7 +54,7 @@ export interface CallRegistry {
 
 const stopUnsafe = (live: Live, reason: Stop) => {
   live.stopped ??= reason;
-  live.fiber.interruptUnsafe();
+  live.fiber?.interruptUnsafe();
 };
 
 export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallRegistry => {
@@ -69,7 +71,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
   const parentOf = ({ by, action, under }: Request): Result.Result<Live | undefined, string> => {
     if (under === undefined) return Result.succeed(undefined);
     const parent = live.get(under.id);
-    if (parent === undefined || parent.call.action !== under.action)
+    if (parent?.call !== under)
       return Result.fail(
         `${action} cannot run under the call ${under.id}, because that call has ended`,
       );
@@ -81,6 +83,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
   };
   const ended = (entry: Live) => {
     if (live.get(entry.call.id) === entry) live.delete(entry.call.id);
+    entry.parent?.children.delete(entry);
     for (const child of entry.children) stopUnsafe(child, "parent");
     if (!open && live.size === 0) Deferred.doneUnsafe(drained, Effect.void);
   };
@@ -99,39 +102,37 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
           return Result.fail(
             `${request.action} would be call ${chain.length + 1} in a chain of nested calls, past the maximum depth of ${depthLimit}`,
           );
-        if (parent === undefined && request.id !== undefined && live.has(request.id))
+        if (request.id !== undefined && live.has(request.id))
           return Result.fail(
             `the call id ${request.id} is taken by a call that has not ended; give the call another id or leave the id out`,
           );
         const id =
-          parent === undefined
-            ? (request.id ?? freeId(() => `c${++roots}`))
-            : freeId(() => `${parent.call.id}/${++parent.born}`);
-        return Result.succeed({
-          call: { id, action: request.action, by: request.by, chain },
-          parent,
-        });
-      }),
-    start: (admitted, plugin, run) =>
-      Effect.map(FiberSet.run(fibers, run, { startImmediately: false }), (fiber) => {
+          request.id ??
+          (parent === undefined
+            ? freeId(() => `c${++roots}`)
+            : freeId(() => `${parent.call.id}/${++parent.born}`));
         const entry: Live = {
-          call: admitted.call,
-          plugin,
-          fiber,
+          call: { id, action: request.action, by: request.by, chain },
+          plugin: request.plugin,
+          parent,
           children: new Set(),
+          fiber: undefined,
           stopped: undefined,
           born: 0,
         };
-        const { parent } = admitted;
-        live.set(entry.call.id, entry);
+        live.set(id, entry);
         parent?.children.add(entry);
-        fiber.addObserver(() => {
-          parent?.children.delete(entry);
-          ended(entry);
-        });
-        if (!open) stopUnsafe(entry, "shutdown");
-        else if (parent !== undefined && live.get(parent.call.id) !== parent)
-          stopUnsafe(entry, "parent");
+        return Result.succeed({ call: entry.call, live: entry });
+      }),
+    abandon: ({ live: entry }) =>
+      Effect.sync(() => {
+        if (entry.fiber === undefined) ended(entry);
+      }),
+    start: ({ live: entry }, run) =>
+      Effect.map(FiberSet.run(fibers, run, { startImmediately: false }), (fiber) => {
+        entry.fiber = fiber;
+        fiber.addObserver(() => ended(entry));
+        if (entry.stopped !== undefined) fiber.interruptUnsafe();
         return {
           fiber,
           stopped: () => entry.stopped,

@@ -532,7 +532,8 @@ with the caller's copy of the schema ([subscription.ts](../packages/kernel/src/s
 `subscription`). A subscription is a call with a frame of its own, and has no timeout. A step that
 rejects it fails the stream with `Invalid`. The handler's `ActionFailed`, a defect, or an item that
 does not encode fails the stream with `Failed`. When its parent call ends or shutdown interrupts
-it, the stream ends without an error, and a subscription made after shutdown began is empty.
+it, the stream ends without an error, also when the handler waits for the subscriber to take an
+item, and a subscription made after shutdown began is empty.
 `Kernel.catalog` lists every action of every plugin that is on, sorted by name, as plain data: its
 name, plugin, kind, description, JSON Schema input, and whether it streams
 ([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogEntry`;
@@ -566,16 +567,20 @@ interface Call extends Frame {
   and so does a call made in a fiber that the handler's fiber forked. A call made in another
   fiber, such as a repl's IPC listener or a plugin's background work, joins with `under: call`.
   The kernel checks that `under` is a call of the caller's own action that has not ended;
-  otherwise the call is `invalid`. The same holds for a call that joins its handler's call without
+  otherwise the call is `invalid`. It matches `under` against the `Call` value it handed the
+  handler, not against the id alone, so a later call that takes an ended call's id does not make
+  the ended call a parent again. The same holds for a call that joins its handler's call without
   `under`, such as work the handler forked into its setup's scope that runs on after the handler
   ended. A call with neither is a root.
-- A root takes the caller's `id`, or the kernel's next one, `c1`, `c2` and on. A child's id is
-  `<parent id>/<n>`, where `n` counts that parent's children from 1; a child ignores the caller's
-  `id`. A root whose `id` a call that has not ended holds is `invalid`, so `under` finds one call.
+- A call takes the caller's `id`. Without one, a root takes the kernel's next one, `c1`, `c2` and
+  on, and a child takes `<parent id>/<n>`, where `n` counts the children of that parent the kernel
+  named, from 1. A call whose `id` a call that has not ended holds is `invalid`, so `under` finds
+  one call. The kernel holds the id from step 2 on, while the input decodes, and frees it when the
+  call concludes before its handler starts.
 - A parent's end ends its children: when a call returns, fails, times out or is interrupted, every
   child that has not ended ends as `interrupted`, in whatever fiber it runs.
-- The kernel keeps a registry of the calls whose handler has not ended, each with its handler's
-  fiber and its children ([call-registry.ts](../packages/kernel/src/call-registry.ts),
+- The kernel keeps a registry of the calls it admitted whose handler has not ended, each with its
+  handler's fiber once it starts, and its children ([call-registry.ts](../packages/kernel/src/call-registry.ts),
   `callRegistry`). A handler's fiber runs there, not in its plugin's scope and not in the caller's
   fiber. The registry checks `under`, ends a parent's children, and lets shutdown interrupt every
   call.
@@ -592,8 +597,10 @@ Example: the model asks the repl to run code, and the code calls bash.
 ### One outcome per call
 
 [run-call.ts](../packages/kernel/src/run-call.ts), `runCall`, and
-[dispatch.ts](../packages/kernel/src/dispatch.ts), `dispatcher`, build these points;
-[run-call.test.ts](../packages/kernel/src/run-call.test.ts) runs them.
+[dispatch.ts](../packages/kernel/src/dispatch.ts), `dispatcher`, and
+[actions.ts](../packages/kernel/src/actions.ts), `actionsFor`, build these points;
+[run-call.test.ts](../packages/kernel/src/run-call.test.ts) and
+[actions.test.ts](../packages/kernel/src/actions.test.ts) run them.
 
 1. A call has exactly one `Outcome`, and the kernel decides it at one point. It is the handler's
    own outcome (`success` or `failed`), `timeout`, or an outcome decided before any handler starts:
@@ -604,9 +611,11 @@ Example: the model asks the repl to run code, and the code calls bash.
    because the kernel concludes without interruption (point 2).
 2. `Kernel.call` and `Actions.call` can be interrupted only while they wait for the handler. The
    kernel waits with `Effect.interruptible`, so this holds even when the caller runs the call inside
-   `Effect.uninterruptible`. An interruption there stops the handler, and the kernel waits for the
-   handler to end, however long it ignores the interruption. Once the handler's result is
-   in, the kernel concludes without interruption and returns that result. `Kernel.call` returns
+   `Effect.uninterruptible`. `Actions.call` encodes the input and decodes the output without
+   interruption too, so an interruption that comes while it does either takes effect once it is
+   done. An interruption during the wait stops the handler, and the kernel waits for the handler
+   to end, however long it ignores the interruption. Once the handler's result is in, the kernel
+   concludes without interruption and returns that result. `Kernel.call` returns
    `interrupted` as an `Outcome` value. When the caller itself is interrupted, it sees that value
    only inside its own `Effect.uninterruptible`; otherwise it is interrupted as soon as the call
    returns. A call that ends `interrupted` for another reason, such as a handler that interrupts

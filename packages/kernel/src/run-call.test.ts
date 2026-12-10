@@ -184,16 +184,11 @@ describe("a caller interrupted while it waits for the handler", () => {
           code: "interrupted",
           message: "test/log/run was interrupted before it finished",
         });
-        expect(seen.lines).toStrictEqual(
-          [
-            "hold interrupted",
-            "recorded test/chain/hold: test/chain/hold was interrupted before it finished",
-            "run ended interrupted",
-            "close test/log",
-          ]
-            .slice(0, 3)
-            .concat(seen.lines.slice(3)),
-        );
+        expect(seen.lines.slice(0, 3)).toStrictEqual([
+          "hold interrupted",
+          "recorded test/chain/hold: test/chain/hold was interrupted before it finished",
+          "run ended interrupted",
+        ]);
       }),
   );
 

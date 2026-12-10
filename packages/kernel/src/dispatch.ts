@@ -58,26 +58,32 @@ export const dispatcher = (
         id: options.id,
         mode: "call",
       }).pipe(
-        Effect.flatMap((admission) => runCall(registry, admission, options.timeout)),
+        Effect.flatMap((admission) =>
+          Effect.onError(runCall(registry, admission, options.timeout), () =>
+            registry.abandon(admission),
+          ),
+        ),
         Effect.catch(Effect.succeed),
         Effect.catchDefect((defect) => unexpected(name, Cause.die(defect))),
       ),
     ),
   subscribe: (caller, name, input, options = {}) =>
     Stream.unwrap(
-      admit(actions, registry, caller, {
-        name,
-        input,
-        under: options.under,
-        id: undefined,
-        mode: "subscribe",
-      }).pipe(
-        Effect.flatMap((admission) => subscription(registry, admission)),
-        Effect.catch(({ code, message }) =>
-          Effect.succeed(
-            code === "interrupted"
-              ? Stream.empty
-              : Stream.fail(new ActionFailed({ reason: new Invalid({ message }) })),
+      Effect.uninterruptible(
+        admit(actions, registry, caller, {
+          name,
+          input,
+          under: options.under,
+          id: undefined,
+          mode: "subscribe",
+        }).pipe(
+          Effect.flatMap((admission) => subscription(registry, admission)),
+          Effect.catch(({ code, message }) =>
+            Effect.succeed(
+              code === "interrupted"
+                ? Stream.empty
+                : Stream.fail(new ActionFailed({ reason: new Invalid({ message }) })),
+            ),
           ),
         ),
       ),

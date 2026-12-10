@@ -1,8 +1,10 @@
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Action, type Call, Kernel, KernelApi, Outcome, Plugin } from "@pico/kernel-api";
+import { Action, type Call, CallId, Kernel, KernelApi, Outcome, Plugin } from "@pico/kernel-api";
 import type { Lines } from "./plugins.ts";
 
 const Frame = Schema.Struct({ id: Schema.String, action: Schema.String, by: Schema.String });
@@ -12,7 +14,7 @@ export const ChainApi = Plugin.api("test/chain", {
   actions: {
     whoami: Action.query({ description: "Return the call.", output: CallShape }),
     relay: Action.command({
-      description: "Call whoami twice from the handler's fiber.",
+      description: "Call whoami three times from the handler's fiber, the second time with an id.",
       output: Schema.Array(Outcome),
     }),
     spawn: Action.command({
@@ -41,6 +43,22 @@ export const ChainApi = Plugin.api("test/chain", {
       description: "Start following feed from another fiber, and return at once.",
       output: Schema.String,
     }),
+    linger: Action.command({
+      description:
+        "Hold until interrupted, or call whoami from another fiber once ended is done, with under and without.",
+      input: Schema.Struct({ hold: Schema.Boolean }),
+      output: Schema.String,
+    }),
+    burst: Action.query({
+      description: "Stream a, b and c at once.",
+      stream: true,
+      output: Schema.String,
+    }),
+    skim: Action.command({
+      description:
+        "Follow burst from another fiber, taking each item only once resume is done, and return once the first item came.",
+      output: Schema.String,
+    }),
   },
 });
 
@@ -52,6 +70,7 @@ export interface Probe {
   readonly child: Deferred.Deferred<Outcome>;
   readonly started: Deferred.Deferred<void>;
   readonly fed: Deferred.Deferred<void>;
+  readonly resume: Deferred.Deferred<void>;
 }
 
 export const probe = Effect.all({
@@ -62,6 +81,7 @@ export const probe = Effect.all({
   child: Deferred.make<Outcome>(),
   started: Deferred.make<void>(),
   fed: Deferred.make<void>(),
+  resume: Deferred.make<void>(),
 });
 
 const whoami = ChainApi.actions.whoami.name;
@@ -88,15 +108,45 @@ export const following = (
     ),
   );
 
-export const chain = ({ lines, lent, ended, late, child, started, fed }: Probe) =>
-  Plugin.define(ChainApi, {
+const skimming = ({ lines, fed, resume, ended }: Probe) =>
+  Stream.runForEach(Kernel.subscribe(ChainApi.actions.burst.name, {}), (item) =>
+    Effect.andThen(
+      Effect.sync(() => lines.push(`got ${shown(item)}`)),
+      Effect.andThen(Deferred.succeed(fed, undefined), Deferred.await(resume)),
+    ),
+  ).pipe(
+    Effect.exit,
+    Effect.flatMap((exit) =>
+      Effect.andThen(
+        Effect.sync(() =>
+          lines.push(
+            Exit.isSuccess(exit)
+              ? "the subscriber's stream ended"
+              : `the subscriber's stream ended with ${Cause.hasInterruptsOnly(exit.cause) ? "an interruption" : "an error"}`,
+          ),
+        ),
+        Deferred.succeed(ended, undefined),
+      ),
+    ),
+  );
+
+export const chain = (seen: Probe) => {
+  const { lines, lent, ended, late, child, started, fed } = seen;
+  return Plugin.define(ChainApi, {
     requires: [KernelApi],
     setup: () =>
       Effect.as(
         Effect.addFinalizer(() => Effect.sync(() => lines.push("close test/chain"))),
         {
           whoami: { run: (_input, call) => Effect.succeed(call) },
-          relay: { run: () => Effect.all([Kernel.call(whoami, {}), Kernel.call(whoami, {})]) },
+          relay: {
+            run: () =>
+              Effect.all([
+                Kernel.call(whoami, {}),
+                Kernel.call(whoami, {}, { id: CallId.make("mine") }),
+                Kernel.call(whoami, {}),
+              ]),
+          },
           spawn: {
             run: (_input, call) =>
               Effect.gen(function* () {
@@ -162,6 +212,35 @@ export const chain = ({ lines, lent, ended, late, child, started, fed }: Probe) 
                 "returned",
               ),
           },
+          linger: {
+            run: ({ hold }, call) =>
+              hold
+                ? Effect.andThen(Deferred.succeed(started, undefined), Effect.never)
+                : Effect.as(
+                    Effect.forkDetach(
+                      Effect.andThen(
+                        Deferred.await(ended),
+                        Effect.flatMap(
+                          Effect.all([
+                            Kernel.call(whoami, {}, { under: call }),
+                            Kernel.call(whoami, {}),
+                          ]),
+                          (outcomes) => Deferred.succeed(late, outcomes),
+                        ),
+                      ),
+                    ),
+                    "returned",
+                  ),
+          },
+          burst: { run: () => Stream.make("a", "b", "c") },
+          skim: {
+            run: () =>
+              Effect.andThen(
+                Effect.forkDetach(skimming(seen)),
+                Effect.as(Deferred.await(fed), "returned"),
+              ),
+          },
         },
       ),
   });
+};

@@ -49,6 +49,7 @@ export const admit = (
     const admitted = registry.admit({
       by: caller.plugin,
       action: action.name,
+      plugin: action.plugin,
       under: under ?? caller.current,
       id,
     });
@@ -59,6 +60,7 @@ export const admit = (
       Effect.mapError((error) =>
         failure("invalid", `invalid input for ${name}: ${issueOf(error)}`),
       ),
+      Effect.onError(() => registry.abandon(admitted.success)),
     );
     return { ...admitted.success, registered, input: decoded };
   });

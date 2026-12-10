@@ -49,12 +49,18 @@ describe("a subscription", () => {
   );
 
   it.effect(
-    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails",
+    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails, dies or streams an item that does not encode",
     () =>
       Effect.gen(function* () {
         const Broken = Plugin.api("test/broken", {
           actions: {
             items: Action.query({ description: "Fail.", stream: true, output: Schema.String }),
+            odd: Action.query({
+              description: "Stream a fraction as an integer.",
+              stream: true,
+              output: Schema.Int,
+            }),
+            crash: Action.query({ description: "Die.", stream: true, output: Schema.String }),
           },
         });
         const broken = Plugin.define(Broken, {
@@ -67,6 +73,8 @@ describe("a subscription", () => {
                     Stream.fail(ActionFailed.failed("the feed broke")),
                   ),
               },
+              odd: { run: () => Stream.make(1.5) },
+              crash: { run: () => Stream.die(new Error("the feed crashed")) },
             }),
         });
         const done = yield* Deferred.make<ReadonlyArray<unknown>>();
@@ -78,6 +86,8 @@ describe("a subscription", () => {
                 collected(Kernel.subscribe(WorkApi.actions.echo.name, { text: "hi" })),
                 collected(Kernel.subscribe("test/work/nope", {})),
                 collected(Kernel.subscribe(Broken.actions.items.name, {})),
+                collected(Kernel.subscribe(Broken.actions.odd.name, {})),
+                collected(Kernel.subscribe(Broken.actions.crash.name, {})),
               ]),
               (all) => Deferred.succeed(done, all),
             ),
@@ -90,6 +100,14 @@ describe("a subscription", () => {
           },
           { Invalid: "action test/work/nope not found: no plugin that is on defines it" },
           { Failed: "the feed broke" },
+          {
+            Failed:
+              "test/broken/odd streamed an item that does not match its output schema: Expected an integer",
+          },
+          {
+            Failed:
+              "test/broken/crash failed with an unexpected error; the details are in pico's log",
+          },
         ]);
       }),
   );
@@ -109,6 +127,30 @@ describe("a subscription", () => {
         "close test/chain",
       ]);
     }),
+  );
+
+  it.effect(
+    "ends when the call it was made under ends while the subscriber has not taken the items the handler streamed",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* probe;
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.andThen(
+              Kernel.call(ChainApi.actions.skim.name, {}),
+              Deferred.succeed(seen.resume, undefined),
+            ),
+          ),
+        });
+        yield* drive([entry(chain(seen)), entry(driver)], seen.ended);
+        expect(seen.lines).toStrictEqual([
+          'got "a"',
+          'got "b"',
+          "the subscriber's stream ended",
+          "close test/chain",
+        ]);
+      }),
   );
 
   it.effect("ends when the call it was made under ends before the stream's handler starts", () =>

@@ -12,7 +12,13 @@ const catalog = "lists every action of every plugin that is on, by name";
 const reasons = "returns the decoded output, fails with the reason of a failure outcome";
 const requires = "fails as a defect when the caller's requires";
 const find = "returns None while the plugin is off";
-const ids = "gives a root the caller's id or the kernel's next one";
+const ids = "gives a call the caller's id, or else a root the kernel's next one";
+const reserved = "holds a caller's id from the moment it admits the call";
+const reused = "concludes invalid a call under an ended call whose id a later call took";
+const encodeWait = "lets an interruption that comes while it encodes the input take effect";
+const decodeWait =
+  "lets an interruption that comes while it decodes the handler's output take effect";
+const backpressure = "ends when the call it was made under ends while the subscriber has not taken";
 const depth = "runs a chain 16 calls deep, and concludes the 17th call invalid";
 const under = "joins a call made with under from another fiber";
 const otherPlugin = "concludes invalid a call under another plugin's call";
@@ -179,16 +185,60 @@ export default [
   {
     id: "kernel: a root ignores the caller's id",
     file: "packages/kernel/src/call-registry.ts",
-    find: "            ? (request.id ?? freeId(() => `c${++roots}`))",
-    replace: "            ? freeId(() => `c${++roots}`)",
+    find: "          request.id ??\n          (parent === undefined\n",
+    replace:
+      "          (parent !== undefined && request.id !== undefined\n            ? request.id\n            : parent === undefined\n",
     catcher: { test: chainTest, title: ids },
   },
   {
-    id: "kernel: a root may take an id a running call holds",
+    id: "kernel: a child ignores the caller's id",
     file: "packages/kernel/src/call-registry.ts",
-    find: "        if (parent === undefined && request.id !== undefined && live.has(request.id))",
+    find: "          request.id ??\n          (parent === undefined\n",
+    replace:
+      "          (parent === undefined && request.id !== undefined\n            ? request.id\n            : parent === undefined\n",
+    catcher: { test: chainTest, title: ids },
+  },
+  {
+    id: "kernel: a call may take an id a running call holds",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "        if (request.id !== undefined && live.has(request.id))",
     replace: "        if (false)",
     catcher: { test: chainTest, title: otherPlugin },
+  },
+  {
+    id: "kernel: a caller's id is free until the handler starts",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "        live.set(id, entry);\n",
+    replace: "",
+    also: [
+      {
+        file: "packages/kernel/src/call-registry.ts",
+        find: "        entry.fiber = fiber;\n",
+        replace: "        entry.fiber = fiber;\n        live.set(entry.call.id, entry);\n",
+      },
+    ],
+    catcher: { test: chainTest, title: reserved },
+  },
+  {
+    id: "kernel: an input that does not decode keeps its call's id",
+    file: "packages/kernel/src/admission.ts",
+    find: "      Effect.onError(() => registry.abandon(admitted.success)),\n",
+    replace: "",
+    catcher: { test: chainTest, title: reserved },
+  },
+  {
+    id: "kernel: a call that fails before its handler starts keeps its call's id",
+    file: "packages/kernel/src/dispatch.ts",
+    find: "          Effect.onError(runCall(registry, admission, options.timeout), () =>\n            registry.abandon(admission),\n          ),\n",
+    replace: "          runCall(registry, admission, options.timeout),\n",
+    catcher: { test: kernelTest, title: outcomes },
+  },
+  {
+    id: "kernel: a call under an ended call whose id a later call took joins the later call",
+    file: "packages/kernel/src/call-registry.ts",
+    find: "    if (parent?.call !== under)",
+    replace: "    if (parent === undefined || parent.call.action !== under.action)",
+    catcher: { test: chainTest, title: reused },
   },
   {
     id: "kernel: a call may run under another plugin's call",
@@ -289,6 +339,34 @@ export default [
     catcher: { test: actionsTest, title: reasons },
   },
   {
+    id: "kernel: Actions.call can be interrupted while it encodes or decodes",
+    file: "packages/kernel/src/actions.ts",
+    find: "    Effect.uninterruptible(\n      Effect.gen(function* () {",
+    replace: "    Effect.interruptible(\n      Effect.gen(function* () {",
+    catcher: { test: actionsTest, title: encodeWait },
+  },
+  {
+    id: "kernel: Actions.call can be interrupted while it encodes the input",
+    file: "packages/kernel/src/actions.ts",
+    find: "yield* encoded(action, input)",
+    replace: "yield* Effect.interruptible(encoded(action, input))",
+    catcher: { test: actionsTest, title: encodeWait },
+  },
+  {
+    id: "kernel: Actions.call can be interrupted while it decodes the output",
+    file: "packages/kernel/src/actions.ts",
+    find: "return yield* decoded(action, outcome.output);",
+    replace: "return yield* Effect.interruptible(decoded(action, outcome.output));",
+    catcher: { test: actionsTest, title: decodeWait },
+  },
+  {
+    id: "kernel: Actions.call fails with Failed for an output it cannot decode",
+    file: "packages/kernel/src/actions.ts",
+    find: "invalid(`invalid output from ${action.name}: ${issueOf(error)}`)",
+    replace: "ActionFailed.failed(`invalid output from ${action.name}: ${issueOf(error)}`)",
+    catcher: { test: actionsTest, title: reasons },
+  },
+  {
     id: "kernel: Actions.find finds a plugin that is off",
     file: "packages/kernel/src/actions.ts",
     find: "          dispatch.isOn(action.plugin)",
@@ -343,6 +421,36 @@ export default [
     find: "        Schema.encodeUnknownEffect(action.output)(item).pipe(",
     replace: "        Effect.succeed(item).pipe(",
     catcher: { test: subscriptionTest, title: items },
+  },
+  {
+    id: "kernel: a subscriber interrupted by a parent's end while the stream waits on it",
+    file: "packages/kernel/src/subscription.ts",
+    find: "        Stream.runForEach(items, (item) => Queue.offer(queue, item)).pipe(\n          Effect.catch((error) => Queue.fail(queue, error)),\n",
+    replace: "        Stream.runIntoQueue(items, queue).pipe(\n",
+    catcher: { test: subscriptionTest, title: backpressure },
+  },
+  {
+    id: "kernel: a failed stream ends without an error",
+    file: "packages/kernel/src/subscription.ts",
+    find: "          Effect.catch((error) => Queue.fail(queue, error)),\n",
+    replace: "          Effect.ignore,\n",
+    catcher: { test: subscriptionTest, title: streamFailures },
+  },
+  {
+    id: "kernel: an item that does not encode is a defect",
+    file: "packages/kernel/src/subscription.ts",
+    find: "        Schema.encodeUnknownEffect(action.output)(item).pipe(\n",
+    replace:
+      "        Schema.encodeUnknownEffect(action.output)(item).pipe(\n          Effect.orDie,\n",
+    catcher: { test: subscriptionTest, title: streamFailures },
+  },
+  {
+    id: "kernel: a stream that dies ends without an error",
+    file: "packages/kernel/src/subscription.ts",
+    find: "  return Stream.fromEffect(\n    Effect.flatMap(unexpected(name, cause),",
+    replace:
+      "  return Stream.empty;\n  void Stream.fromEffect(\n    Effect.flatMap(unexpected(name, cause),",
+    catcher: { test: subscriptionTest, title: streamFailures },
   },
   {
     id: "kernel: a failed stream loses its message",

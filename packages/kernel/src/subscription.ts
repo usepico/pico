@@ -57,8 +57,10 @@ export const subscription = (
     const running = yield* Effect.acquireRelease(
       registry.start(
         admission,
-        action.plugin,
-        Stream.runIntoQueue(items, queue).pipe(withOwnServices(registered.services(call))),
+        Stream.runForEach(items, (item) => Queue.offer(queue, item)).pipe(
+          Effect.catch((error) => Queue.fail(queue, error)),
+          withOwnServices(registered.services(call)),
+        ),
       ),
       (running) => running.stop("caller"),
     );

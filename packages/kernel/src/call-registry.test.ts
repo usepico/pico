@@ -3,9 +3,11 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import { CallId, Kernel, KernelApi, type Outcome, Plugin } from "@pico/kernel-api";
+import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@pico/kernel-api";
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
@@ -19,7 +21,7 @@ const by = (action: string, plugin: string) => ({ action: `test/chain/${action}`
 
 describe("the call chain", () => {
   it.effect(
-    "gives a root the caller's id or the kernel's next one, and a call made in a handler's fiber the id <parent id>/<n> and the chain outermost first",
+    "gives a call the caller's id, or else a root the kernel's next one and a call made in a handler's fiber <parent id>/<n>, and a child the chain outermost first",
     () =>
       Effect.gen(function* () {
         const done = yield* Deferred.make<ReadonlyArray<Outcome>>();
@@ -42,6 +44,7 @@ describe("the call chain", () => {
           success({ id: "r7", ...by("whoami", "test/driver"), chain: [] }),
           success([
             success({ id: "r8/1", ...by("whoami", "test/chain"), chain: [relay] }),
+            success({ id: "mine", ...by("whoami", "test/chain"), chain: [relay] }),
             success({ id: "r8/2", ...by("whoami", "test/chain"), chain: [relay] }),
           ]),
         ]);
@@ -141,6 +144,99 @@ describe("the call chain", () => {
             "the call id r1 is taken by a call that has not ended; give the call another id or leave the id out",
           ),
           success({ id: "r2", ...by("whoami", "test/driver"), chain: [] }),
+        ]);
+      }),
+  );
+
+  it.effect(
+    "holds a caller's id from the moment it admits the call, while the input decodes, and frees it when the input does not decode",
+    () =>
+      Effect.gen(function* () {
+        const entered = yield* Deferred.make<void>();
+        const opened = yield* Deferred.make<void>();
+        const Slow = Schema.String.pipe(
+          Schema.decodeTo(
+            Schema.String,
+            SchemaTransformation.transformEffect({
+              decode: (text) =>
+                Effect.as(
+                  Effect.andThen(Deferred.succeed(entered, undefined), Deferred.await(opened)),
+                  text,
+                ),
+              encode: (text) => Effect.succeed(text),
+            }),
+          ),
+        );
+        const GateApi = Plugin.api("test/gate", {
+          actions: {
+            take: Action.command({
+              description: "Return the text, once its decoding is let through.",
+              input: Schema.Struct({ text: Slow }),
+              output: Schema.String,
+            }),
+          },
+        });
+        const gate = Plugin.define(GateApi, {
+          setup: () => Effect.succeed({ take: { run: ({ text }) => Effect.succeed(text) } }),
+        });
+        const take = GateApi.actions.take.name;
+        const done = yield* Deferred.make<ReadonlyArray<Outcome>>();
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              const first = yield* Effect.forkChild(
+                Kernel.call(take, { text: "one" }, { id: CallId.make("r1") }),
+              );
+              yield* Deferred.await(entered);
+              const second = yield* Effect.forkChild(
+                Kernel.call(take, { text: "two" }, { id: CallId.make("r1") }),
+              );
+              yield* settle;
+              yield* Deferred.succeed(opened, undefined);
+              const both = yield* Fiber.joinAll([first, second]);
+              const bad = yield* Kernel.call(take, { text: 3 }, { id: CallId.make("r2") });
+              const again = yield* Kernel.call(take, { text: "four" }, { id: CallId.make("r2") });
+              yield* Deferred.succeed(done, [...both, bad, again]);
+            }),
+          ),
+        });
+        expect(yield* drive([entry(gate), entry(driver)], done)).toStrictEqual([
+          success("one"),
+          invalid(
+            "the call id r1 is taken by a call that has not ended; give the call another id or leave the id out",
+          ),
+          invalid('invalid input for test/gate/take: Expected string at ["text"]'),
+          success("four"),
+        ]);
+      }),
+  );
+
+  it.effect(
+    "concludes invalid a call under an ended call whose id a later call took, given with under or inherited from the handler's fiber",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* probe;
+        const linger = ChainApi.actions.linger.name;
+        const driver = Plugin.define(DriverApi, {
+          requires: [KernelApi],
+          setup: forkOnStart(
+            Effect.gen(function* () {
+              yield* Kernel.call(linger, { hold: false }, { id: CallId.make("r1") });
+              yield* Effect.forkChild(
+                Kernel.call(linger, { hold: true }, { id: CallId.make("r1") }),
+              );
+              yield* Deferred.await(seen.started);
+              yield* Deferred.succeed(seen.ended, undefined);
+            }),
+          ),
+        });
+        const ended = invalid(
+          "test/chain/whoami cannot run under the call r1, because that call has ended",
+        );
+        expect(yield* drive([entry(chain(seen)), entry(driver)], seen.late)).toStrictEqual([
+          ended,
+          ended,
         ]);
       }),
   );

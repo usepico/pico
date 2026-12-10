@@ -6,6 +6,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import {
@@ -44,9 +45,126 @@ const Drifted = Plugin.api("test/work", {
   },
 });
 
+const Reshaped = Plugin.api("test/work", {
+  actions: {
+    echo: Action.query({
+      description: "Return the words.",
+      input: Schema.Struct({ text: Schema.String }),
+      output: Schema.Struct({ words: Schema.String }),
+    }),
+  },
+});
+
+interface Gate {
+  readonly entered: Deferred.Deferred<void>;
+  readonly opened: Deferred.Deferred<void>;
+}
+
+const gate = Effect.all({ entered: Deferred.make<void>(), opened: Deferred.make<void>() });
+
+const passing = (lines: Lines, step: string, { entered, opened }: Gate) =>
+  Effect.gen(function* () {
+    lines.push(`${step} started`);
+    yield* Deferred.succeed(entered, undefined);
+    yield* Deferred.await(opened);
+    lines.push(`${step} done`);
+  });
+
+const interruptedWhile = (step: "encode" | "decode") =>
+  Effect.gen(function* () {
+    const lines: Lines = [];
+    const encoding = yield* gate;
+    const decoding = yield* gate;
+    const waiting = step === "encode" ? encoding : decoding;
+    if (step === "decode") yield* Deferred.succeed(encoding.opened, undefined);
+    const Text = Schema.String.pipe(
+      Schema.decodeTo(
+        Schema.String,
+        SchemaTransformation.transformEffect({
+          decode: (text) => Effect.as(passing(lines, "decode", decoding), text),
+          encode: (text) => Effect.as(passing(lines, "encode", encoding), text),
+        }),
+      ),
+    );
+    const SlowApi = Plugin.api("test/slow", {
+      actions: {
+        echo: Action.query({
+          description: "Return the text; encoding the input and decoding the output wait.",
+          input: Schema.Struct({ text: Schema.String }),
+          output: Text,
+        }),
+      },
+    });
+    const InputApi = Plugin.api("test/slow", {
+      actions: {
+        echo: Action.query({
+          description: "Return the text; encoding the input waits.",
+          input: Schema.Struct({ text: Text }),
+          output: Schema.String,
+        }),
+      },
+    });
+    const slow = Plugin.define(SlowApi, {
+      setup: () => Effect.succeed({ echo: { run: ({ text }) => Effect.succeed(text) } }),
+    });
+    const done = yield* Deferred.make<void>();
+    const call =
+      step === "encode"
+        ? Actions.call(InputApi.actions.echo, { text: "hi" })
+        : Actions.call(SlowApi.actions.echo, { text: "hi" });
+    const driver = Plugin.define(DriverApi, {
+      requires: [SlowApi],
+      setup: forkOnStart(
+        Effect.gen(function* () {
+          const running = yield* Effect.forkChild(call);
+          yield* Deferred.await(waiting.entered);
+          const interrupting = yield* Effect.forkChild(Fiber.interrupt(running));
+          yield* settle;
+          lines.push(running.pollUnsafe() === undefined ? "the caller waits" : "the caller ended");
+          yield* Deferred.succeed(waiting.opened, undefined);
+          yield* Fiber.join(interrupting);
+          lines.push(
+            `the caller ended ${Exit.hasInterrupts(yield* Fiber.await(running)) ? "interrupted" : "otherwise"}`,
+          );
+          yield* Deferred.succeed(done, undefined);
+        }),
+      ),
+    });
+    yield* drive([entry(slow), entry(driver)], done);
+    return lines;
+  });
+
 describe("Actions.call", () => {
   it.effect(
-    "returns the decoded output, fails with the reason of a failure outcome, and turns an interrupted outcome into the caller's own interruption",
+    "lets an interruption that comes while it encodes the input take effect only once the input is encoded",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* interruptedWhile("encode")).toStrictEqual([
+          "encode started",
+          "the caller waits",
+          "encode done",
+          "the caller ended interrupted",
+        ]);
+      }),
+  );
+
+  it.effect(
+    "lets an interruption that comes while it decodes the handler's output take effect only once the output is decoded",
+    () =>
+      Effect.gen(function* () {
+        expect(yield* interruptedWhile("decode")).toStrictEqual([
+          "encode started",
+          "encode done",
+          "decode started",
+          "the caller waits",
+          "decode done",
+          "the caller ended interrupted",
+        ]);
+      }),
+  );
+
+  it.effect(
+    "returns the decoded output, fails with the reason of a failure outcome or Invalid for an output its own schema does not decode, and turns an interrupted outcome into the caller's own interruption",
     () =>
       Effect.gen(function* () {
         const done = yield* Deferred.make<ReadonlyArray<unknown>>();
@@ -65,6 +183,7 @@ describe("Actions.call", () => {
                   settled(Actions.call(WorkApi.actions.fail, {})),
                   settled(Actions.call(WorkApi.actions.odd, {})),
                   settled(Actions.call(Drifted.actions.echo, { words: "hi" })),
+                  settled(Actions.call(Reshaped.actions.echo, { text: "hi" })),
                   settled(Actions.call(WorkApi.actions.slow, {})),
                   settled(Actions.call(WorkApi.actions.quit, {})),
                 ]),
@@ -83,6 +202,7 @@ describe("Actions.call", () => {
               "test/work/odd returned an output that does not match its output schema: Expected an integer",
           },
           { Invalid: 'invalid input for test/work/echo: Expected no excess property at ["words"]' },
+          { Invalid: 'invalid output from test/work/echo: Missing key at ["words"]' },
           { Timeout: "test/work/slow timed out after 2s" },
           "the caller is interrupted",
         ]);

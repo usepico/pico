@@ -25,6 +25,7 @@ const callerGuard =
 const guardLoop = "stops a loop of handlers that call the checked action of each other";
 const circular =
   "concludes invalid a call or a subscription whose input holds a circular reference";
+const deep = "takes an input 50,000 levels deep";
 const everyDepth = "drops the keys whose value is undefined at every depth";
 const shutdownWaits = "and ends the shutdown only once it ends";
 
@@ -286,6 +287,13 @@ export default [
     find: "      path.delete(step.value);\n",
     replace: "",
     catcher: { test: actionCallTest, title: circular },
+  },
+  {
+    id: "kernel: an input nested past 10,000 levels reads as a circular reference",
+    file: "packages/kernel/src/json-form.ts",
+    find: "    if (path.has(visited)) return Result.fail(circular);",
+    replace: "    if (path.has(visited) || path.size >= 10_000) return Result.fail(circular);",
+    catcher: { test: actionCallTest, title: deep },
   },
   {
     id: "kernel: shutdown does not wait for an action-call handler that ignores its interruption",

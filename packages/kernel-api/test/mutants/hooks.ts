@@ -73,7 +73,7 @@ export default [
   {
     id: "kernel-api: (kernel hooks) pico/kernel/action-call uses a handler's changes to the call",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "Changes a handler makes to the call are ignored.",
+    find: "The call is frozen, and a call a handler returns is ignored.",
     replace: "Changes a handler makes to the call are used.",
     catcher: { test: pluginTest, title: "describes pico/kernel/action-call with the rules" },
   },

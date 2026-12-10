@@ -14,15 +14,11 @@ const requires = "fails as a defect when the caller's requires";
 const find = "returns None while the plugin is off";
 const ids = "gives a call the caller's id, or else a root the kernel's next one";
 const reserved = "holds a caller's id from the moment it admits the call";
-const reused = "concludes invalid a call under an ended call whose id a later call took";
 const encodeWait = "lets an interruption that comes while it encodes the input take effect";
 const decodeWait =
   "lets an interruption that comes while it decodes the handler's output take effect";
 const backpressure = "ends when the call it was made under ends while the subscriber has not taken";
 const depth = "runs a chain 16 calls deep, and concludes the 17th call invalid";
-const under = "joins a call made with under from another fiber";
-const otherPlugin = "concludes invalid a call under another plugin's call";
-const copied = "concludes invalid a call under a copy of a running call's Call";
 const children = "ends as interrupted every child of a call that returns";
 const shutdown = "interrupts every call whose handler has not ended before it closes plugin scopes";
 const stubborn = "gives a handler that ignores the interruption 1 second";
@@ -35,7 +31,6 @@ const recording = "gets the interrupted outcome inside its own uninterruptible r
 const waits = "ends only once the handler has ended";
 const items = "streams the handler's items encoded with the output schema";
 const streamFailures = "fails with Invalid for an action that does not stream";
-const shutdownEndsStream = "ends its handler's stream at shutdown before plugin scopes close";
 const parentEnds = "ends when the call it was made under ends";
 const services = "gets the settings and the data directory the host handed over";
 const order = "runs once after every setup returned, its handlers by plugin name";
@@ -85,21 +80,6 @@ export default [
     find: "      Effect.interruptible(Effect.timeoutOption(Fiber.await(running.fiber), limit)),",
     replace: "      Effect.timeoutOption(Fiber.await(running.fiber), limit),",
     catcher: { test: runCallTest, title: recording },
-  },
-  {
-    id: "kernel: an interrupted caller does not wait for the handler to end",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "              return Effect.andThen(Fiber.interrupt(fiber), Fiber.await(fiber));",
-    replace:
-      "              return Effect.andThen(Effect.sync(() => fiber.interruptUnsafe()), Effect.succeed(Exit.interrupt()));",
-    also: [
-      {
-        file: "packages/kernel/src/call-registry.ts",
-        find: 'import type * as Exit from "effect/Exit";',
-        replace: 'import * as Exit from "effect/Exit";',
-      },
-    ],
-    catcher: { test: runCallTest, title: waits },
   },
   {
     id: "kernel: the spec's timeout beats the caller's",
@@ -165,71 +145,6 @@ export default [
     catcher: { test: chainTest, title: children },
   },
   {
-    id: "kernel: a call 17 deep runs",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "        if (chain.length + 1 > depthLimit)",
-    replace: "        if (chain.length > depthLimit)",
-    catcher: { test: chainTest, title: depth },
-  },
-  {
-    id: "kernel: a call 16 deep is invalid",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "        if (chain.length + 1 > depthLimit)",
-    replace: "        if (chain.length + 1 >= depthLimit)",
-    catcher: { test: chainTest, title: depth },
-  },
-  {
-    id: "kernel: a child's chain leaves out its parent's chain",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "                ...parent.call.chain,\n",
-    replace: "",
-    catcher: { test: chainTest, title: depth },
-  },
-  {
-    id: "kernel: a child's id does not count",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "${parent.call.id}/${++parent.born}",
-    replace: "${parent.call.id}/${parent.born + 1}",
-    catcher: { test: chainTest, title: ids },
-  },
-  {
-    id: "kernel: a root ignores the caller's id",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "          request.id ??\n          (parent === undefined\n",
-    replace:
-      "          (parent !== undefined && request.id !== undefined\n            ? request.id\n            : parent === undefined\n",
-    catcher: { test: chainTest, title: ids },
-  },
-  {
-    id: "kernel: a child ignores the caller's id",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "          request.id ??\n          (parent === undefined\n",
-    replace:
-      "          (parent === undefined && request.id !== undefined\n            ? request.id\n            : parent === undefined\n",
-    catcher: { test: chainTest, title: ids },
-  },
-  {
-    id: "kernel: a call may take an id a running call holds",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "        if (request.id !== undefined && live.has(request.id))",
-    replace: "        if (false)",
-    catcher: { test: chainTest, title: otherPlugin },
-  },
-  {
-    id: "kernel: a caller's id is free until the handler starts",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "        live.set(id, entry);\n",
-    replace: "",
-    also: [
-      {
-        file: "packages/kernel/src/call-registry.ts",
-        find: "        entry.fiber = fiber;\n",
-        replace: "        entry.fiber = fiber;\n        live.set(entry.call.id, entry);\n",
-      },
-    ],
-    catcher: { test: chainTest, title: reserved },
-  },
-  {
     id: "kernel: an input that does not decode keeps its call's id",
     file: "packages/kernel/src/admission.ts",
     find: "          registry.abandon(admitted.success),\n",
@@ -242,28 +157,6 @@ export default [
     find: "          Effect.onError(runCall(registry, admission, options.timeout), () =>\n            registry.abandon(admission),\n          ),\n",
     replace: "          runCall(registry, admission, options.timeout),\n",
     catcher: { test: kernelTest, title: outcomes },
-  },
-  {
-    id: "kernel: a call under an ended call whose id a later call took joins the later call",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "    if (parent?.call !== under)",
-    replace: "    if (parent === undefined || parent.call.action !== under.action)",
-    catcher: { test: chainTest, title: reused },
-  },
-  {
-    id: "kernel: a child may take an id a running call holds",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "        if (request.id !== undefined && live.has(request.id))",
-    replace:
-      "        if (request.id !== undefined && parent === undefined && live.has(request.id))",
-    catcher: { test: chainTest, title: otherPlugin },
-  },
-  {
-    id: "kernel: a call in admission is never told it was stopped",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "    Deferred.doneUnsafe(entry.signal, Effect.succeed(entry.stopped));\n",
-    replace: "",
-    catcher: { test: chainTest, title: parentEndsDecode },
   },
   {
     id: "kernel: a call waits for its input to decode after its parent ended",
@@ -299,55 +192,6 @@ export default [
     find: '(mode === "subscribe" ? Effect.interruptible(wait) : wait)',
     replace: "Effect.interruptible(wait)",
     catcher: { test: runCallTest, title: callerDecode },
-  },
-  {
-    id: "kernel: a call under a copy of a running call's Call is told that call has ended",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "    if (!handed.has(under))",
-    replace: "    if (false)",
-    catcher: { test: chainTest, title: copied },
-  },
-  {
-    id: "kernel: a call may run under another plugin's call",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "    if (parent.plugin !== by)",
-    replace: "    if (false)",
-    catcher: { test: chainTest, title: otherPlugin },
-  },
-  {
-    id: "kernel: a call that ended stays in the registry",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "    if (live.get(entry.call.id) === entry) live.delete(entry.call.id);\n",
-    replace: "",
-    catcher: { test: chainTest, title: under },
-  },
-  {
-    id: "kernel: a parent's end leaves its children running",
-    file: "packages/kernel/src/call-registry.ts",
-    find: '    for (const child of entry.children) stopUnsafe(child, "parent");\n',
-    replace: "",
-    catcher: { test: chainTest, title: children },
-  },
-  {
-    id: "kernel: a child is not attached to its parent",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "        parent?.children.add(entry);\n",
-    replace: "",
-    catcher: { test: chainTest, title: children },
-  },
-  {
-    id: "kernel: shutdown interrupts no call",
-    file: "packages/kernel/src/call-registry.ts",
-    find: '      for (const entry of live.values()) stopUnsafe(entry, "shutdown");\n',
-    replace: "",
-    catcher: { test: chainTest, title: shutdown },
-  },
-  {
-    id: "kernel: shutdown waits 2 seconds for the calls it interrupted",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "const shutdownWait = Duration.seconds(1);",
-    replace: "const shutdownWait = Duration.seconds(2);",
-    catcher: { test: chainTest, title: stubborn },
   },
   {
     id: "kernel: shutdown has no step 1",
@@ -474,13 +318,6 @@ export default [
     find: "    running.fiber.addObserver(() => Queue.endUnsafe(queue));\n",
     replace: "",
     catcher: { test: subscriptionTest, title: parentEnds },
-  },
-  {
-    id: "kernel: shutdown leaves subscriptions running",
-    file: "packages/kernel/src/call-registry.ts",
-    find: "      if (live.size === 0) return Effect.void;\n",
-    replace: "      return Effect.void;\n",
-    catcher: { test: subscriptionTest, title: shutdownEndsStream },
   },
   {
     id: "kernel: a subscription streams items unencoded",

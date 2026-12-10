@@ -92,11 +92,11 @@ describe("a call's timeout", () => {
     ),
   );
 
-  it.effect("is the kernel's default of 10 minutes when nothing else sets one", () =>
+  it.effect("is the kernel's default of 5 seconds when nothing else sets one", () =>
     timesOut(
       Kernel.call(WorkApi.actions.hold.name, {}),
-      Duration.minutes(10),
-      "test/work/hold timed out after 10m",
+      Duration.seconds(5),
+      "test/work/hold timed out after 5s",
     ),
   );
 });

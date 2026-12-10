@@ -524,8 +524,10 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
    subscriber, whose subscription ends at once. A decoding that interrupts itself makes the call
    `interrupted` without running it, and ends a subscription without an error.
 5. Run the handler once, under a timeout chosen in this order: the caller's `timeout`, the
-   handler's `timeout(input)` or the spec's `timeout`, the kernel's default of 10 minutes. Past it
-   the kernel interrupts the handler, waits for it to end, and the outcome is `timeout`, unless the
+   handler's `timeout(input)` or the spec's `timeout`, the kernel's default of 5 seconds. The
+   default fails fast, so an action that legitimately runs longer, such as a model call, a shell
+   command or a long job, declares its own `timeout` on its spec or handler. Past the timeout the
+   kernel interrupts the handler, waits for it to end, and the outcome is `timeout`, unless the
    handler ends with a result of its own instead of the interruption, such as a failure it reaches
    inside `Effect.uninterruptible`: that result is the outcome.
 6. Encode the output with the action's schema

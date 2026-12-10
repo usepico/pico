@@ -13,7 +13,7 @@ import { isolated } from "./isolated.ts";
 import { encodeOutput } from "./output-encoding.ts";
 import { withOwnServices } from "./own-services.ts";
 
-export const defaultTimeout = Duration.minutes(10);
+export const defaultTimeout = Duration.seconds(5);
 
 const interrupted = (name: string, stopped: Stop | undefined, parent: string | undefined) => {
   const reason =

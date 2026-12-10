@@ -26,7 +26,7 @@ const callerTimeout = "is the caller's timeout when the caller sets one, before 
 const callerOverHandler = "is the caller's timeout when the caller sets one, before the handler's";
 const specTimeout = "is the spec's timeout, before the kernel's default";
 const handlerTimeout = "is the handler's timeout for its input, before the kernel's default";
-const defaultTimeout = "is the kernel's default of 10 minutes";
+const defaultTimeout = "is the kernel's default of 5 seconds";
 const recording = "gets the interrupted outcome inside its own uninterruptible region";
 const waits = "ends only once the handler has ended";
 const items = "streams the handler's items encoded with the output schema";
@@ -110,10 +110,10 @@ export default [
     catcher: { test: runCallTest, title: specTimeout },
   },
   {
-    id: "kernel: the default timeout is 5 minutes",
+    id: "kernel: the default timeout is 10 minutes",
     file: "packages/kernel/src/run-call.ts",
-    find: "export const defaultTimeout = Duration.minutes(10);",
-    replace: "export const defaultTimeout = Duration.minutes(5);",
+    find: "export const defaultTimeout = Duration.seconds(5);",
+    replace: "export const defaultTimeout = Duration.minutes(10);",
     catcher: { test: runCallTest, title: defaultTimeout },
   },
   {

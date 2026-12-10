@@ -9,6 +9,7 @@ import type { Registered } from "./action-table.ts";
 import type { Admitted, CallRegistry, Stop } from "./call-registry.ts";
 import type { Caller } from "./caller.ts";
 import { type Failure, failure, issueOf } from "./failure.ts";
+import { jsonForm } from "./json-form.ts";
 
 export type CheckCall = (
   call: Call,
@@ -30,23 +31,6 @@ export interface Request {
 }
 
 const isActionName = Schema.is(ActionName);
-const isJson = Schema.is(Schema.Json);
-
-const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
-  typeof value === "object" &&
-  value !== null &&
-  [Object.prototype, null].includes(Object.getPrototypeOf(value));
-
-const withoutUndefined = (value: unknown): unknown =>
-  Array.isArray(value)
-    ? value.map(withoutUndefined)
-    : isRecord(value)
-      ? Object.fromEntries(
-          Object.entries(value).flatMap(([key, field]) =>
-            field === undefined ? [] : [[key, withoutUndefined(field)]],
-          ),
-        )
-      : value;
 
 const wrongMode = (name: string, mode: Request["mode"]) =>
   mode === "call"
@@ -81,14 +65,10 @@ export const admit = (
     const { action } = registered;
     if (action.stream !== (mode === "subscribe"))
       return yield* Effect.fail(failure("invalid", wrongMode(name, mode)));
-    const input = withoutUndefined(given);
-    if (!isJson(input))
-      return yield* Effect.fail(
-        failure(
-          "invalid",
-          `invalid input for ${name}: it holds a value JSON cannot represent, such as NaN or Infinity`,
-        ),
-      );
+    const json = jsonForm(given);
+    if (Result.isFailure(json))
+      return yield* Effect.fail(failure("invalid", `invalid input for ${name}: ${json.failure}`));
+    const input = json.success;
     const admitted = registry.admit({
       by: caller.plugin,
       action: action.name,

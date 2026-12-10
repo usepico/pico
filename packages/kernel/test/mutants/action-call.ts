@@ -23,6 +23,10 @@ const beforeHandlerTest = "packages/kernel/src/before-handler.test.ts";
 const callerGuard =
   "concludes interrupted at once, without running the action or waiting for the handler, and frees its id";
 const guardLoop = "stops a loop of handlers that call the checked action of each other";
+const circular =
+  "concludes invalid a call or a subscription whose input holds a circular reference";
+const everyDepth = "drops the keys whose value is undefined at every depth";
+const shutdownWaits = "and ends the shutdown only once it ends";
 
 const loop = `    let checked = input;
     for (const registration of handlers) {
@@ -119,9 +123,9 @@ export default [
   },
   {
     id: "kernel: an input JSON cannot represent reaches the action-call hook",
-    file: "packages/kernel/src/admission.ts",
-    find: "    if (!isJson(input))",
-    replace: "    if (false)",
+    file: "packages/kernel/src/json-form.ts",
+    find: "      if (!Number.isFinite(visited)) return Result.fail(unrepresentable);\n",
+    replace: "",
     catcher: { test: actionCallTest, title: json },
   },
   {
@@ -248,10 +252,47 @@ export default [
   },
   {
     id: "kernel: an input key whose value is undefined makes the call invalid",
-    file: "packages/kernel/src/admission.ts",
-    find: "    const input = withoutUndefined(given);",
-    replace: "    const input = given;",
+    file: "packages/kernel/src/json-form.ts",
+    find: "      : Object.entries(visited).filter(([, item]) => item !== undefined);",
+    replace: "      : Object.entries(visited);",
     catcher: { test: actionCallTest, title: undefinedKeys },
+  },
+  {
+    id: "kernel: an input key whose value is undefined is dropped only at the top",
+    file: "packages/kernel/src/json-form.ts",
+    find: "      : Object.entries(visited).filter(([, item]) => item !== undefined);",
+    replace:
+      "      : Object.entries(visited).filter(([, item]) => item !== undefined || path.size > 1);",
+    catcher: { test: actionCallTest, title: everyDepth },
+  },
+  {
+    id: "kernel: an input may hold an object that is not a plain object",
+    file: "packages/kernel/src/json-form.ts",
+    find: "    if (!Array.isArray(visited) && !isRecord(visited)) return Result.fail(unrepresentable);",
+    replace:
+      '    if (!Array.isArray(visited) && typeof visited !== "object") return Result.fail(unrepresentable);',
+    catcher: { test: actionCallTest, title: everyDepth },
+  },
+  {
+    id: "kernel: an input with a circular reference reads as a value JSON cannot represent",
+    file: "packages/kernel/src/json-form.ts",
+    find: "    if (path.has(visited)) return Result.fail(circular);",
+    replace: "    if (path.has(visited)) return Result.fail(unrepresentable);",
+    catcher: { test: actionCallTest, title: circular },
+  },
+  {
+    id: "kernel: an input value two branches share reads as a circular reference",
+    file: "packages/kernel/src/json-form.ts",
+    find: "      path.delete(step.value);\n",
+    replace: "",
+    catcher: { test: actionCallTest, title: circular },
+  },
+  {
+    id: "kernel: shutdown does not wait for an action-call handler that ignores its interruption",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "      const fiber = yield* FiberSet.run(\n        lingering,\n        Effect.suspend(",
+    replace: "      const fiber = yield* Effect.forkDetach(\n        Effect.suspend(",
+    catcher: { test: beforeHandlerTest, title: shutdownWaits },
   },
   {
     id: "kernel: a caller's interruption waits for the action-call hook",

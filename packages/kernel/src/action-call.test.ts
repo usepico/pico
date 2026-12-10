@@ -199,8 +199,10 @@ describe("pico/kernel/action-call", () => {
               ),
               (outcomes) =>
                 Effect.map(
-                  Kernel.call(note, { text: "ok" }, { id: CallId.make("throw") }),
-                  (again) => [...outcomes, again],
+                  Effect.forEach(["fail", "throw", "nan", "slow"], (id) =>
+                    Kernel.call(note, { text: "ok" }, { id: CallId.make(id) }),
+                  ),
+                  (again) => [...outcomes, ...again],
                 ),
             ),
           ),
@@ -219,9 +221,9 @@ describe("pico/kernel/action-call", () => {
             `returned a value that does not match the hook's value schema: Expected JSON value at ["decision"]["input"]`,
           ),
           notRun("test/guard-a", "ran longer than 10s"),
-          success("ok"),
+          ...Array.from({ length: 4 }, () => success("ok")),
         ]);
-        expect(lines).toStrictEqual(["noted ok"]);
+        expect(lines).toStrictEqual(Array.from({ length: 4 }, () => "noted ok"));
       }),
   );
 
@@ -491,6 +493,77 @@ describe("pico/kernel/action-call", () => {
           message: `invalid input for ${note}: it holds a value JSON cannot represent, such as NaN or Infinity`,
         });
         expect(lines).toStrictEqual([]);
+      }),
+  );
+
+  it.effect(
+    "concludes invalid a call or a subscription whose input holds a circular reference, and takes a value two branches share",
+    () =>
+      Effect.gen(function* () {
+        const { echo, repeat } = ProbeApi.actions;
+        const circular: { [key: string]: Schema.Json } = { text: "x" };
+        circular.self = circular;
+        const shared = { text: "x" };
+        const results = yield* driven(
+          [entry(probe([]))],
+          Effect.all([
+            Kernel.call(echo.name, { data: circular }),
+            Effect.map(
+              Effect.exit(Stream.runCollect(Kernel.subscribe(repeat.name, circular))),
+              reasonOf,
+            ),
+            Kernel.call(echo.name, { data: [shared, shared] }),
+          ]),
+        );
+        const why = "it holds a circular reference, which JSON cannot represent";
+        expect(results).toStrictEqual([
+          { _tag: "Failure", code: "invalid", message: `invalid input for ${echo.name}: ${why}` },
+          { Invalid: `invalid input for ${repeat.name}: ${why}` },
+          success([shared, shared]),
+        ]);
+      }),
+  );
+
+  it.effect("takes an input 50,000 levels deep", () =>
+    Effect.gen(function* () {
+      let data: Schema.Json = "bottom";
+      for (let level = 0; level < 50_000; level += 1) data = [data];
+      const outcome = yield* driven(
+        [entry(probe([]))],
+        Kernel.call(ProbeApi.actions.depth.name, { data }),
+      );
+      expect(outcome).toStrictEqual(success(50_000));
+    }),
+  );
+
+  it.effect(
+    "drops the keys whose value is undefined at every depth without changing the caller's input, and concludes invalid an input with undefined in an array or a value that is not plain JSON",
+    () =>
+      Effect.gen(function* () {
+        const echo = ProbeApi.actions.echo.name;
+        const data: unknown = {
+          kept: { gone: undefined, nested: { gone: undefined, n: 1 } },
+          list: [{ gone: undefined, n: 2 }, [{ gone: undefined }]],
+        };
+        const outcomes = yield* driven(
+          [entry(probe([]))],
+          Effect.all([
+            Kernel.call(echo, { data } as { data: Schema.Json }),
+            Kernel.call(echo, { data: [1, undefined] } as unknown as Schema.Json),
+            Kernel.call(echo, { data: { at: new Map() } } as unknown as Schema.Json),
+          ]),
+        );
+        const unrepresentable = {
+          _tag: "Failure",
+          code: "invalid",
+          message: `invalid input for ${echo}: it holds a value JSON cannot represent, such as NaN or Infinity`,
+        };
+        expect(outcomes).toStrictEqual([
+          success({ kept: { nested: { n: 1 } }, list: [{ n: 2 }, [{}]] }),
+          unrepresentable,
+          unrepresentable,
+        ]);
+        expect(data).toHaveProperty(["kept", "gone"]);
       }),
   );
 });

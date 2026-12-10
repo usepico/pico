@@ -53,6 +53,16 @@ export const ProbeApi = Plugin.api("test/probe", {
       input: Schema.Struct({ text: Schema.String, note: Schema.optionalKey(Schema.String) }),
       output: Schema.Array(Schema.String),
     }),
+    echo: Action.command({
+      description: "Return the data.",
+      input: Schema.Struct({ data: Schema.Json }),
+      output: Schema.Json,
+    }),
+    depth: Action.command({
+      description: "Return how many arrays deep the data nests, following each first item.",
+      input: Schema.Struct({ data: Schema.Json }),
+      output: Schema.Finite,
+    }),
     repeat: Action.query({
       description: "Stream the text twice.",
       stream: true,
@@ -101,6 +111,15 @@ export const probe = (
             }),
         },
         memo: { run: (input) => Effect.succeed(Object.keys(input)) },
+        echo: { run: ({ data }) => Effect.succeed(data) },
+        depth: {
+          run: ({ data }) =>
+            Effect.sync(() => {
+              let depth = 0;
+              for (let at: unknown = data; Array.isArray(at); at = at[0]) depth += 1;
+              return depth;
+            }),
+        },
         repeat: {
           run: ({ text }) =>
             Stream.unwrap(

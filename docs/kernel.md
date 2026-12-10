@@ -509,11 +509,16 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
 [run-call.ts](../packages/kernel/src/run-call.ts), `runCall`, steps 5 to 7):
 
 1. Find the action by name. An unknown name, a stream query called with `call`, or a query that is
-   not a stream passed to `subscribe` is `invalid`. The kernel drops each object key whose value is
-   `undefined` from the input, as `JSON.stringify` does, so `{ text: "x", note: undefined }` goes
-   on as `{ text: "x" }`. An input that JSON cannot represent even then, such as one that holds
-   `NaN`, which a typed caller's input schema may encode, is `invalid`; the hook in step 3 never
-   sees it. A call made after shutdown began is `interrupted` and does not run.
+   not a stream passed to `subscribe` is `invalid`. The kernel copies the input into its JSON form
+   and drops each object key whose value is `undefined`, at any depth, as `JSON.stringify` does, so
+   `{ text: "x", note: undefined }` goes on as `{ text: "x" }`; the caller's value stays as it was.
+   An input that JSON cannot represent even then is `invalid`, and the hook in step 3 never sees
+   it: one that holds `NaN`, which a typed caller's input schema may encode, `undefined` in an
+   array, a value that is not a plain object, array, string, finite number, boolean or null, or a
+   circular reference, a value that contains itself. A value two branches share is not circular.
+   The copy walks the input without recursion, so its depth has no limit of its own
+   ([json-form.ts](../packages/kernel/src/json-form.ts), `jsonForm`). A call made after shutdown
+   began is `interrupted` and does not run.
 2. Build the call's frame and chain (see [The call chain](#the-call-chain)). A chain deeper than
    16, an `under` the kernel rejects, and a call whose id a call that has not ended holds are
    `invalid`.

@@ -182,7 +182,7 @@ describe("a call whose parent ends or that shutdown stops before its handler run
   );
 
   it.effect(
-    "concludes interrupted at once when shutdown starts while an action-call handler that ignores the interruption runs, and closes plugin scopes without waiting for it",
+    "concludes interrupted at once when shutdown starts while an action-call handler that ignores the interruption runs, closes plugin scopes without waiting for it, and ends the shutdown only once it ends",
     () =>
       Effect.gen(function* () {
         const { lines, entered, release, plugins } = yield* stubborn;
@@ -207,6 +207,7 @@ describe("a call whose parent ends or that shutdown stops before its handler run
           interrupted(`${note} did not run, because pico is shutting down`),
         );
         expect(seen.lines).toStrictEqual(["close test/chain"]);
+        expect(closing.pollUnsafe()).toBeUndefined();
         yield* Deferred.succeed(release, undefined);
         yield* Fiber.join(closing);
         expect(lines).toStrictEqual(["guard released"]);

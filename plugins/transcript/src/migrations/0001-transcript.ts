@@ -16,4 +16,6 @@ export default Effect.gen(function* () {
   created_at INTEGER NOT NULL
 ) STRICT`;
   yield* sql`CREATE INDEX entries_session_seq ON entries (session_id, seq)`;
+  yield* sql`CREATE UNIQUE INDEX entries_input_id
+  ON entries (session_id, json_extract(data, '$.id')) WHERE kind = 'input'`;
 });

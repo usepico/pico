@@ -33,8 +33,7 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       output: Schema.NullOr(Session),
     }),
     list: Action.query({
-      description:
-        "List every session's id and working directory, in id order, which is the order they were created in.",
+      description: "List every session's id and working directory, ordered by id.",
       output: Schema.Array(Session),
     }),
     delete: Action.command({

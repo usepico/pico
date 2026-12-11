@@ -26,12 +26,20 @@ const allOrNone =
 const invalidWrite =
   "rejects as invalid, writing nothing, entries that share a key, an empty kind or key, and an empty list";
 const otherSession = "answers Written for a key that only another session holds";
+const many =
+  "writes more entries in one call than SQLite binds parameters in one statement, and checks all their keys";
+const concurrent =
+  "lets one of two concurrent writes with the same expect.last through, and answers the other Conflict with the winner's seq";
+const uniqueKey = "holds one entry per key in a session, even for a row inserted without write";
 const json = "stores any JSON value as data and read returns it equal";
 const bounds =
   "takes after and before as exclusive bounds, and with order desc and a limit answers the newest first";
 const page = "answers the oldest 100 entries, oldest first, when given no bounds";
 const where =
   "with where In keeps the entries whose kind is listed, together with after, before, order and limit, and last stays the session's newest seq";
+const manyKinds = "with where In takes more kinds than SQLite binds parameters in one statement";
+const snapshot =
+  "answers entries and last as of one moment, even while a write lands during the read";
 const rejects =
   "rejects a limit below 1, a session id that is not a ULID, and a where with no values or another field as invalid";
 const first =
@@ -128,39 +136,61 @@ export default [
   {
     id: "transcript: Duplicate is checked after Conflict",
     file: "plugins/transcript/src/entries.ts",
-    find: '          for (const key of keys) {\n            const found = held.find((row) => row.key === key);\n            if (found !== undefined) return { _tag: "Duplicate", ...found } as const;\n          }\n          const last = yield* lastOf(session);\n          if (expect !== undefined && expect.last !== last)\n            return { _tag: "Conflict", last } as const;\n',
+    find: '            if (held !== undefined) return { _tag: "Duplicate", ...held } as const;\n            const last = yield* lastOf(session);\n            if (expect !== undefined && expect.last !== last)\n              return { _tag: "Conflict", last } as const;\n',
     replace:
-      '          const last = yield* lastOf(session);\n          if (expect !== undefined && expect.last !== last)\n            return { _tag: "Conflict", last } as const;\n          for (const key of keys) {\n            const found = held.find((row) => row.key === key);\n            if (found !== undefined) return { _tag: "Duplicate", ...found } as const;\n          }\n',
+      '            const last = yield* lastOf(session);\n            if (expect !== undefined && expect.last !== last)\n              return { _tag: "Conflict", last } as const;\n            if (held !== undefined) return { _tag: "Duplicate", ...held } as const;\n',
     catcher: { test: write, title: duplicate },
   },
   {
     id: "transcript: a held key is written again",
     file: "plugins/transcript/src/entries.ts",
-    find: '            if (found !== undefined) return { _tag: "Duplicate", ...found } as const;\n',
+    find: '            if (held !== undefined) return { _tag: "Duplicate", ...held } as const;\n',
     replace: "",
     catcher: { test: write, title: duplicate },
   },
   {
     id: "transcript: a write skips its entries with held keys and writes the rest",
     file: "plugins/transcript/src/entries.ts",
-    find: 'if (found !== undefined) return { _tag: "Duplicate", ...found } as const;',
+    find: 'if (held !== undefined) return { _tag: "Duplicate", ...held } as const;',
     replace:
-      "if (found !== undefined) entries = entries.filter((entry) => entry.key !== key) as typeof entries;",
+      "if (held !== undefined) return yield* Effect.as(sql`INSERT OR IGNORE INTO entries (session_id, kind, key, data, created_at) SELECT ${session}, j.value ->> 'kind', j.value ->> 'key', j.value ->> 'data', 0 FROM json_each(${json}) AS j`, { _tag: \"Duplicate\", ...held } as const);",
     catcher: { test: write, title: allOrNone },
   },
   {
     id: "transcript: Duplicate names the oldest held key, not the first in the write",
     file: "plugins/transcript/src/entries.ts",
-    find: "const found = held.find((row) => row.key === key);",
-    replace: "const found = held.toSorted((a, b) => a.seq - b.seq)[0];",
+    find: "ORDER BY j.key LIMIT 1",
+    replace: "ORDER BY e.seq LIMIT 1",
     catcher: { test: write, title: allOrNone },
   },
   {
     id: "transcript: a key is unique across sessions",
     file: "plugins/transcript/src/entries.ts",
-    find: 'SELECT key, seq FROM entries WHERE session_id = ${session} AND ${sql.in("key", keys)}',
-    replace: 'SELECT key, seq FROM entries WHERE ${sql.in("key", keys)}',
+    find: "CROSS JOIN entries AS e ON e.session_id = ${session} AND e.key",
+    replace: "CROSS JOIN entries AS e ON e.key",
     catcher: { test: write, title: otherSession },
+  },
+  {
+    id: "transcript: two entries of a session may share a key",
+    file: "plugins/transcript/src/migrations/0001-transcript.ts",
+    find: "CREATE UNIQUE INDEX entries_session_key",
+    replace: "CREATE INDEX entries_session_key",
+    catcher: { test: database, title: uniqueKey },
+  },
+  {
+    id: "transcript: write binds a parameter per column of each entry",
+    file: "plugins/transcript/src/entries.ts",
+    find: "              INSERT INTO entries (session_id, kind, key, data, created_at)\n              SELECT ${session}, j.value ->> 'kind', j.value ->> 'key', j.value ->> 'data', ${at}\n              FROM json_each(${json}) AS j ORDER BY j.key\n",
+    replace:
+      "              INSERT INTO entries ${sql.insert(rows.map((row) => ({ session_id: session, ...row, created_at: at })))}\n",
+    catcher: { test: write, title: many },
+  },
+  {
+    id: "transcript: write checks and inserts outside a transaction",
+    file: "plugins/transcript/src/entries.ts",
+    find: "        return yield* sql.withTransaction(\n          Effect.gen(function* () {\n",
+    replace: "        return yield* ((effect) => effect)(\n          Effect.gen(function* () {\n",
+    catcher: { test: write, title: concurrent },
   },
   {
     id: "transcript: a session holds one keyed entry",
@@ -228,23 +258,37 @@ export default [
   {
     id: "transcript: read ignores where",
     file: "plugins/transcript/src/entries.ts",
-    find: "sql`AND ${sql.in(where.field, where.values)}`",
+    find: "sql`AND ${sql(where.field)} IN (SELECT value FROM json_each(${values}))`",
     replace: 'sql.literal("")',
     catcher: { test: read, title: where },
   },
   {
+    id: "transcript: read binds a parameter per kind of where",
+    file: "plugins/transcript/src/entries.ts",
+    find: "IN (SELECT value FROM json_each(${values}))",
+    replace: "IN ${sql.in(where.values)}",
+    catcher: { test: read, title: manyKinds },
+  },
+  {
+    id: "transcript: read selects entries and last in two transactions",
+    file: "plugins/transcript/src/entries.ts",
+    find: "        return yield* sql.withTransaction(\n          Effect.all({\n",
+    replace: "        return yield* ((effect) => effect)(\n          Effect.all({\n",
+    catcher: { test: read, title: snapshot },
+  },
+  {
     id: "transcript: read's last applies where",
     file: "plugins/transcript/src/entries.ts",
-    find: "          last: lastOf(session),\n",
+    find: "            last: lastOf(session),\n",
     replace:
-      '          last: Effect.map(sql<{ readonly last: Seq | null }>`SELECT MAX(seq) AS last FROM entries WHERE session_id = ${session} ${where === undefined ? sql.literal("") : sql`AND ${sql.in(where.field, where.values)}`}`, ([row]) => row?.last ?? null),\n',
+      '            last: Effect.map(sql<{ readonly last: Seq | null }>`SELECT MAX(seq) AS last FROM entries WHERE session_id = ${session} ${where === undefined ? sql.literal("") : sql`AND kind IN (SELECT value FROM json_each(${values}))`}`, ([row]) => row?.last ?? null),\n',
     catcher: { test: read, title: where },
   },
   {
     id: "transcript: read answers last null",
     file: "plugins/transcript/src/entries.ts",
-    find: "          last: lastOf(session),\n",
-    replace: "          last: Effect.succeed(null),\n",
+    find: "            last: lastOf(session),\n",
+    replace: "            last: Effect.succeed(null),\n",
     catcher: { test: write, title: ordered },
   },
   {

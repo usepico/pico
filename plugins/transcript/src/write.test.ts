@@ -4,6 +4,7 @@ import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
 import { Actions, type ActionFailed, Kernel } from "@pico/kernel-api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
@@ -342,7 +343,7 @@ describe("write", () => {
                 Deferred.succeed(gate, undefined),
               ],
               { concurrency: "unbounded" },
-            );
+            ).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
             return { answers, after: yield* Actions.call(read, { session: S1 }) };
           }),
         );
@@ -351,6 +352,47 @@ describe("write", () => {
         expect(answers.map(({ _tag }) => _tag).toSorted()).toStrictEqual(["Conflict", "Written"]);
         expect(answers).toContainEqual({ _tag: "Written", seqs: [winner] });
         expect(answers).toContainEqual({ _tag: "Conflict", last: winner });
+      }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "writes more entries in one call than SQLite binds parameters in one statement, and checks all their keys",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const many = Arr.makeBy(100_001, (i) => ({ kind: "x", key: `K${i}`, data: i }));
+        const { answers, newest } = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            yield* both;
+            const answers = yield* Effect.all([
+              Actions.call(write, { session: S1, entries: many }),
+              Actions.call(write, {
+                session: S1,
+                entries: [{ kind: "x", key: "new", data: null }, ...many.toReversed()],
+              }),
+            ]);
+            const newest = yield* Actions.call(read, { session: S1, order: "desc", limit: 1 });
+            return { answers, newest };
+          }),
+        );
+        const [writtenMany, resent] = answers;
+        const seqs = writtenMany._tag === "Written" ? writtenMany.seqs : [];
+        expect(seqs).toHaveLength(100_001);
+        expect(seqs.every((seq, i) => i === 0 || seq === (seqs[i - 1] ?? 0) + 1)).toBe(true);
+        expect(resent).toStrictEqual({ _tag: "Duplicate", key: "K100000", seq: seqs.at(-1) });
+        expect(newest).toStrictEqual({
+          entries: [
+            {
+              seq: seqs.at(-1),
+              session: S1,
+              at: expect.any(Number),
+              kind: "x",
+              key: "K100000",
+              data: 100_000,
+            },
+          ],
+          last: seqs.at(-1),
+        });
       }).pipe(Effect.scoped),
   );
 });

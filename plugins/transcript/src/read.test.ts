@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Scheduler from "effect/Scheduler";
 import { Actions } from "@pico/kernel-api";
 import { type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 import { asChat, dataDir, S1, written } from "../test/chat.ts";
@@ -136,6 +137,50 @@ describe("read", () => {
           ),
         );
         expect(reasons).toStrictEqual(["Invalid", "Invalid", "Invalid", "Invalid", "Invalid"]);
+      }).pipe(Effect.scoped),
+  );
+  it.effect("with where In takes more kinds than SQLite binds parameters in one statement", () =>
+    Effect.gen(function* () {
+      const dir = yield* dataDir;
+      const { seqs, answer } = yield* asChat(
+        dir,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
+          const seqs = yield* written(S1, [
+            { kind: "input", data: 1 },
+            { kind: "run-start", data: {} },
+            { kind: "kind-500000", data: 2 },
+          ]);
+          const kinds = Array.from({ length: 500_001 }, (_, i) => `kind-${i}`);
+          const answer = yield* Actions.call(read, {
+            session: S1,
+            where: { _tag: "In", field: "kind", values: ["input", ...kinds] },
+          });
+          return { seqs, answer };
+        }),
+      );
+      const [s1, , s3] = seqs;
+      expect([seqsOf(answer.entries), answer.last]).toStrictEqual([[s1, s3], s3]);
+    }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "answers entries and last as of one moment, even while a write lands during the read",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const answers = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
+            yield* written(S1, [{ kind: "input", data: 1 }]);
+            const [answer] = yield* Effect.all(
+              [Actions.call(read, { session: S1 }), written(S1, [{ kind: "input", data: 2 }])],
+              { concurrency: "unbounded" },
+            ).pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, 1));
+            return answer;
+          }),
+        );
+        expect(answers.last).toBe(answers.entries.at(-1)?.seq);
       }).pipe(Effect.scoped),
   );
 });

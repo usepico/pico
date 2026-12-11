@@ -59,6 +59,13 @@ export default [
     catcher: { test: sessions, title: listed },
   },
   {
+    id: "transcript: list answers no session",
+    file: "plugins/transcript/src/index.ts",
+    find: "list: { run: () => Effect.orDie(stored.list) },",
+    replace: "list: { run: () => Effect.succeed([]) },",
+    catcher: { test: sessions, title: listed },
+  },
+  {
     id: "transcript: delete removes every session",
     file: "plugins/transcript/src/sessions.ts",
     find: "DELETE FROM sessions WHERE id = ${id} RETURNING id",

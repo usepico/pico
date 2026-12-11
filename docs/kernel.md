@@ -600,7 +600,10 @@ the handler as it does for a call. The setup's `ActionFailed` and a defect in th
 the input decodes fail `subscribe` with `Failed`; a defect's message says only that the action
 failed with an unexpected error, and the kernel logs the defect. The setup runs under the kernel's
 default timeout of 5 seconds, which neither the spec nor the caller can change; past it the kernel
-interrupts the setup, waits for it to end, and `subscribe` fails with `Timeout`. A caller
+interrupts the setup, waits for it to end, and `subscribe` fails with `Timeout`, unless the setup
+ends with a failure of its own instead of the interruption, such as one it reaches inside
+`Effect.uninterruptible`: `subscribe` fails with that failure, as step 5 does for a call. A setup
+that returns its stream past the timeout still makes `subscribe` fail with `Timeout`. A caller
 interrupted while the setup runs stops the subscription, and the setup's `Scope` closes.
 
 Once `subscribe` has returned, the items have no timeout. The handler's `ActionFailed` in the

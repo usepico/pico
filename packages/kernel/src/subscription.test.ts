@@ -334,7 +334,9 @@ const subscribed = (subscribing: Subscribing) =>
         }),
   );
 
-const subscribedItems = (subscribing: Subscribing) =>
+const subscribedItems = <R>(
+  subscribing: Effect.Effect<Stream.Stream<unknown, ActionFailed>, ActionFailed, R>,
+) =>
   Effect.exit(Effect.scoped(Effect.flatMap(subscribing, Stream.runCollect))).pipe(
     Effect.map((exit) => (Exit.isSuccess(exit) ? exit.value : "a failure")),
   );
@@ -444,6 +446,26 @@ describe("subscribe", () => {
   );
 
   it.effect(
+    "fails with the setup's own failure when the setup ends with one past the timeout instead of the interruption",
+    () =>
+      Effect.gen(function* () {
+        const seen = yield* feedProbe;
+        const running = yield* Effect.forkChild(
+          fedBy(seen, subscribed(Kernel.subscribe(FeedApi.actions.late.name, {}))),
+        );
+        yield* Deferred.await(seen.entered);
+        yield* settle;
+        yield* TestClock.adjust("5 seconds");
+        yield* settle;
+        expect(running.pollUnsafe()).toBeUndefined();
+        yield* Deferred.succeed(seen.gate, undefined);
+        expect(yield* Fiber.join(running)).toStrictEqual({
+          Failed: "the bus came back too late",
+        });
+      }),
+  );
+
+  it.effect(
     "fails with Invalid for an input that does not decode, and with Denied for a call the action-call hook blocks, without running the setup",
     () =>
       Effect.gen(function* () {
@@ -537,6 +559,29 @@ describe("subscribe", () => {
           { _tag: "Success", output: { text: "again" } },
         ]);
       }),
+  );
+
+  it.effect("returns an empty stream when shutdown starts while its input decodes", () =>
+    Effect.gen(function* () {
+      const seen = yield* gated;
+      const { GateApi, definition } = gate(seen);
+      const done = yield* Deferred.make<unknown>();
+      const driver = Plugin.define(DriverApi, {
+        requires: [KernelApi],
+        setup: forkOnStart(
+          Effect.uninterruptible(
+            Effect.flatMap(
+              subscribedItems(Kernel.subscribe(GateApi.actions.watch.name, { text: "wait" })),
+              (items) => Deferred.succeed(done, items),
+            ),
+          ),
+        ),
+      });
+      yield* Effect.scoped(
+        Effect.andThen(booted([entry(definition), entry(driver)]), Deferred.await(seen.entered)),
+      );
+      expect(yield* Deferred.await(done)).toStrictEqual([]);
+    }),
   );
 
   it.effect("returns an empty stream when shutdown stops the setup", () =>

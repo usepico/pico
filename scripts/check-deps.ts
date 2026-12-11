@@ -120,7 +120,7 @@ const describeImports = (layer: LayerName): string => {
     : `layer ${layer} imports only ${allowed.join(", ")}`;
 };
 
-const layerRule = `the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries"`;
+const layerRule = `the layer table in scripts/check-deps.ts`;
 
 export const workspacePackages = (root: string): Packages<Package> => {
   const publishedBy = publishedIn(root);
@@ -212,7 +212,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
           : {
               kind: "noLayer",
               file,
-              message: `${file}: no layer owns ${dir}; add ${dir} to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")`,
+              message: `${file}: no layer owns ${dir}; add ${dir} to the layer table in scripts/check-deps.ts`,
             },
       );
     }

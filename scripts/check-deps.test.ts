@@ -52,7 +52,7 @@ describe("layer table", () => {
         line: 1,
         specifier: "@pico/core",
         message:
-          'packages/plugin-api/src/leak.ts:1 imports @pico/core: it is layer core, and layer plugin-api imports no other pico package (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+          "packages/plugin-api/src/leak.ts:1 imports @pico/core: it is layer core, and layer plugin-api imports no other pico package (the layer table in scripts/check-deps.ts)",
       },
     ]);
   });
@@ -67,9 +67,9 @@ describe("layer table", () => {
       'import * as Effect from "effect/Effect";\nimport "./action.ts";\nimport "@pico/plugin-api";\nimport "@pico/core";\nimport "../../plugin-api/src/index.ts";\n',
     );
     expect(checkDeps(root, [file]).map(({ message }) => message)).toEqual([
-      'packages/kernel-api/src/index.ts:3 imports @pico/plugin-api: it is layer plugin-api, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
-      'packages/kernel-api/src/index.ts:4 imports @pico/core: it is layer core, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
-      'packages/kernel-api/src/index.ts:5 imports ../../plugin-api/src/index.ts: it is layer plugin-api, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+      "packages/kernel-api/src/index.ts:3 imports @pico/plugin-api: it is layer plugin-api, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
+      "packages/kernel-api/src/index.ts:4 imports @pico/core: it is layer core, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
+      "packages/kernel-api/src/index.ts:5 imports ../../plugin-api/src/index.ts: it is layer plugin-api, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
     ]);
   });
 
@@ -83,9 +83,9 @@ describe("layer table", () => {
       'import * as Effect from "effect/Effect";\nimport "@pico/kernel-api";\nimport "./plugin.ts";\nimport "@pico/plugin-api";\nimport "@pico/core";\nimport "../../host/src/index.ts";\n',
     );
     expect(checkDeps(root, [file]).map(({ message }) => message)).toEqual([
-      'packages/kernel/src/boot.ts:4 imports @pico/plugin-api: it is layer plugin-api, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
-      'packages/kernel/src/boot.ts:5 imports @pico/core: it is layer core, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
-      'packages/kernel/src/boot.ts:6 imports ../../host/src/index.ts: it is layer host, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+      "packages/kernel/src/boot.ts:4 imports @pico/plugin-api: it is layer plugin-api, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/kernel/src/boot.ts:5 imports @pico/core: it is layer core, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/kernel/src/boot.ts:6 imports ../../host/src/index.ts: it is layer host, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
     ]);
   });
 
@@ -176,8 +176,8 @@ describe("layer table", () => {
       'import "@pico/plugin-title/api";\nimport "../../../plugins/title/src/index.ts";\n',
     );
     expect(checkDeps(root, ["apps/daemon/src/builtins.ts"]).map(({ message }) => message)).toEqual([
-      'apps/daemon/src/builtins.ts:1 imports @pico/plugin-title/api: the daemon reaches a builtin plugin only through its main entry, @pico/plugin-title (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
-      'apps/daemon/src/builtins.ts:2 imports ../../../plugins/title/src/index.ts: the daemon reaches a builtin plugin only through its main entry, @pico/plugin-title (the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries")',
+      "apps/daemon/src/builtins.ts:1 imports @pico/plugin-title/api: the daemon reaches a builtin plugin only through its main entry, @pico/plugin-title (the layer table in scripts/check-deps.ts)",
+      "apps/daemon/src/builtins.ts:2 imports ../../../plugins/title/src/index.ts: the daemon reaches a builtin plugin only through its main entry, @pico/plugin-title (the layer table in scripts/check-deps.ts)",
     ]);
   });
 
@@ -243,13 +243,13 @@ describe("layer table", () => {
         kind: "noLayer",
         file: "packages/foo/src/a.ts",
         message:
-          'packages/foo/src/a.ts: no layer owns packages/foo; add packages/foo to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")',
+          "packages/foo/src/a.ts: no layer owns packages/foo; add packages/foo to the layer table in scripts/check-deps.ts",
       },
       {
         kind: "noLayer",
         file: "packages/foo/src/b.ts",
         message:
-          'packages/foo/src/b.ts: no layer owns packages/foo; add packages/foo to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")',
+          "packages/foo/src/b.ts: no layer owns packages/foo; add packages/foo to the layer table in scripts/check-deps.ts",
       },
     ]);
   });

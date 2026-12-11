@@ -39,33 +39,6 @@ Otherwise, propose the wording in your reply.
   exports, and design sketches written ahead for planned work stay until that work lands; do not
   delete them as unused.
 
-## Boundaries
-
-- `packages/kernel-api`: the contract between the kernel and plugins. Each export is a promise to
-  plugin authors. It imports no other pico package.
-- `packages/kernel`: the kernel runtime. Imports `kernel-api`. It lands in a later PR; see
-  `docs/kernel.md` for the PR order.
-- `packages/plugin-api`: the contract between the core and plugins. Each export is a promise to
-  plugin authors. It imports no other pico package and holds only what touches the core: sessions,
-  Context, actions, hooks, and helpers over them. Storage and migrations stay
-  out of it. `kernel-api` replaces it, and the switch PR deletes it (`docs/kernel.md`).
-- `packages/core`: the loop, actions, hooks, and the transcript in `pico.db`. Imports `plugin-api`.
-  `kernel` replaces it, and the switch PR deletes it (`docs/kernel.md`).
-- `packages/host`: assembles plugins, config, and models. No feature logic.
-- `packages/protocol`: the wire between the daemon and the apps.
-- `packages/sqlite`: an optional helper for plugins that keep their data in SQLite. Imports
-  `plugin-api`.
-- `plugins/*`: every feature. Among pico packages, a plugin imports `@pico/plugin-api`, helpers
-  that import only `plugin-api` (such as `@pico/sqlite`), and other plugins' `/api` entries. It
-  lists each plugin whose actions it calls in `requires`.
-- `apps/*`: processes and screens. Apps reach features through actions and import `host` and
-  `protocol`. `apps/daemon` also imports `@pico/plugin-api` and the main entries of builtin
-  plugins, because it defines `pico/pico` and `pico/daemon` and hands host the builtin list.
-- `crates/supervisor`: a standalone Rust program that starts, stops, and restarts the daemon. It
-  imports no pico package.
-
-A plugin's own terms and rules live in its `AGENTS.md`. Read it before you change that plugin.
-
 ## Code layout
 
 Each file holds one concept and is named for it; a definition lives with the concept it describes.

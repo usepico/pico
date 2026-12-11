@@ -5,15 +5,12 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
-import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as PubSub from "effect/PubSub";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import type { Enabled } from "@pico/kernel";
 import {
-  Action,
   ActionFailed,
   Actions,
   Decision,
@@ -26,31 +23,12 @@ import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, following, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
 import { gate, gated } from "../test/gate.ts";
+import { Broken, broken } from "../test/broken.ts";
 import { errors } from "../test/errors.ts";
 import { type Feed, feed, FeedApi, feedProbe } from "../test/feed.ts";
 import { GuardA, onActionCall, textOf } from "../test/guard.ts";
 import { entry, type Lines } from "../test/plugins.ts";
 import { work, WorkApi } from "../test/work.ts";
-
-const Crashing = Schema.String.pipe(
-  Schema.decodeTo(
-    Schema.String,
-    SchemaTransformation.transformEffect({
-      decode: (text) => Effect.as(Effect.die(new Error("the decoder crashed")), text),
-      encode: (text) => Effect.succeed(text),
-    }),
-  ),
-);
-
-const Balking = Schema.String.pipe(
-  Schema.decodeTo(
-    Schema.String,
-    SchemaTransformation.transformEffect({
-      decode: (text) => Effect.as(Effect.interrupt, text),
-      encode: (text) => Effect.succeed(text),
-    }),
-  ),
-);
 
 const collected = <A, R>(stream: Stream.Stream<A, ActionFailed, R>) =>
   Effect.map(Effect.exit(Stream.runCollect(stream)), (exit) =>
@@ -91,49 +69,6 @@ describe("a subscription", () => {
     "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails, dies or streams an item that does not encode or that JSON cannot represent, and when the input's decoding dies, and ends empty when the input's decoding interrupts itself",
     () =>
       Effect.gen(function* () {
-        const Broken = Plugin.api("test/broken", {
-          actions: {
-            items: Action.query({ description: "Fail.", stream: true, output: Schema.String }),
-            odd: Action.query({
-              description: "Stream a fraction as an integer.",
-              stream: true,
-              output: Schema.Int,
-            }),
-            crash: Action.query({ description: "Die.", stream: true, output: Schema.String }),
-            nan: Action.query({ description: "Stream NaN.", stream: true, output: Schema.Number }),
-            balk: Action.query({
-              description: "Stream the text; decoding the text interrupts itself.",
-              stream: true,
-              input: Schema.Struct({ text: Balking }),
-              output: Schema.String,
-            }),
-            strict: Action.query({
-              description: "Stream the text; decoding the text dies.",
-              stream: true,
-              input: Schema.Struct({ text: Crashing }),
-              output: Schema.String,
-            }),
-          },
-        });
-        const broken = Plugin.define(Broken, {
-          setup: () =>
-            Effect.succeed({
-              items: {
-                run: () =>
-                  Effect.succeed(
-                    Stream.concat(
-                      Stream.make("one"),
-                      Stream.fail(ActionFailed.failed("the feed broke")),
-                    ),
-                  ),
-              },
-              odd: { run: () => Effect.succeed(Stream.make(1.5)) },
-              crash: { run: () => Effect.succeed(Stream.die(new Error("the feed crashed"))) },
-              nan: { run: () => Effect.succeed(Stream.make(Number.NaN)) },
-              balk: { run: ({ text }) => Effect.succeed(Stream.make(text)) },
-              strict: { run: ({ text }) => Effect.succeed(Stream.make(text)) },
-            }),
-        });
         const done = yield* Deferred.make<ReadonlyArray<unknown>>();
         const driver = Plugin.define(DriverApi, {
           requires: [KernelApi],

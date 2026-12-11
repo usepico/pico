@@ -1,0 +1,23 @@
+catalogs = ["{apps,packages,plugins}/*/test/mutants/*.toml", "scripts/mutants/*.toml"]
+
+[harness.vitest]
+tests = ["**/*.test.ts", "**/*.test.tsx"]
+command = ["catchwire-command", "vitest", "--", "bun", "--bun", "run", "vitest", "run"]
+
+[harness.typecheck]
+tests = ["{apps,packages,plugins}/*"]
+command = ["catchwire-command", "tsc", "--", "bun", "run", "typecheck"]
+
+[copy]
+open = ["ovnfs", "new", "--name", "{name}"]
+close = ["ovnfs", "rm", "{name}"]
+
+[changed]
+source = ["{apps,packages,plugins}/*/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"]
+exclude = ["**/test/**"]
+ignore = [
+  '^\s*//',
+  '^\s*/\*[\s\S]*?\*/',
+  '''^\s*import[\s{][^;'"=(]*?['"][^'"\n]*['"]''',
+  '''^\s*export\s+(type\s+)?(\*(\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*['"][^'"\n]*['"]''',
+]

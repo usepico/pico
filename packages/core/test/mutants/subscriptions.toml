@@ -1,0 +1,420 @@
+[[mutant]]
+id = "a subscription's items skip the output schema"
+file = 'packages/core/src/subscription.ts'
+find = 'const encoded = yield* Schema.encodeUnknownEffect(entry.action.output)(item);'
+replace = 'const encoded = item as Schema.Json;'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = "streams a stream query's items in order" }
+
+[[mutant]]
+id = 'an item its output schema rejects ends the subscription without a log'
+file = 'packages/core/src/subscription.ts'
+find = '      logged(call, entry, error, `${call.action} streamed an item its schema rejects`),'
+replace = '      Effect.succeed(failure("failed", `${call.action} streamed an item its schema rejects`)),'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'ends with Failed and logs it when an item does not fit' }
+
+[[mutant]]
+id = 'an item that is not JSON reaches the client'
+file = 'packages/core/src/subscription.ts'
+find = '''
+    if (!isJson(encoded))
+'''
+replace = '''
+    if (false)
+'''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'ends with Failed and logs it when an item does not fit' }
+
+[[mutant]]
+id = "a stream handler's defect reaches the client as a defect"
+file = 'packages/core/src/subscription.ts'
+find = '''
+    Stream.catchCauseIf(Cause.hasDies, (cause) =>
+      Stream.fromEffect(Effect.flatMap(died(call, entry, cause), raised)),
+    ),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'ends with Failed and logs it when an item does not fit' }
+
+[[mutant]]
+id = "an input decoder's defect reaches the client as a defect"
+file = 'packages/core/src/subscription.ts'
+find = '''
+    Stream.catchCauseIf(Cause.hasDies, (cause) =>
+      Stream.fromEffect(Effect.flatMap(died(call, entry, cause), raised)),
+    ),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'ends with Failed and logs it when the input decoder dies' }
+
+[[mutant]]
+id = 'a defect while a subscription opens ends it without a log'
+file = 'packages/core/src/subscription.ts'
+find = 'Effect.flatMap(died(call, entry, cause), raised)'
+replace = 'raised(failure("failed", (Cause.squash(cause) as Error).message))'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'ends with Failed and logs it when the input decoder dies' }
+
+[[mutant]]
+id = "a stream handler's ActionFailed keeps its reason"
+file = 'packages/core/src/subscription.ts'
+find = '''
+        Stream.catch((error) => Stream.fromEffect(raised(handlerFailure(error)))),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = "ends with Failed and the handler's message" }
+
+[[mutant]]
+id = 'a subscription skips the action.call rules'
+file = 'packages/core/src/client.ts'
+find = 'subscription(entry, actionCall, { call, input })'
+replace = 'subscription(entry, [], { call, input })'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'runs the action.call rules once before the handler starts' }
+
+[[mutant]]
+id = 'a stream handler gets the input from before the action.call rules'
+file = 'packages/core/src/subscription.ts'
+find = 'Schema.decodeEffect(action.input)(decision.input,'
+replace = 'Schema.decodeEffect(action.input)(input,'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'runs the action.call rules once before the handler starts' }
+
+[[mutant]]
+id = 'a Block ends a subscription with Failed'
+file = 'packages/core/src/subscription.ts'
+find = 'return refused("denied", decision.message);'
+replace = 'return refused("failed", decision.message);'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'runs the action.call rules once before the handler starts' }
+
+[[mutant]]
+id = 'a subscription to an unknown name ends as if the stream were done'
+file = 'packages/core/src/client.ts'
+find = 'if (entry === undefined) return Stream.fromEffect(raised(unknown(action)));'
+replace = 'if (entry === undefined) return Stream.empty;'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'refuses with Invalid a name no plugin registered' }
+
+[[mutant]]
+id = 'a client subscribes to an action that does not stream'
+file = 'packages/core/src/subscription.ts'
+find = '''
+      if (!entry.stream)
+'''
+replace = '''
+      if (entry.action.name === undefined)
+'''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'refuses with Invalid an action that does not stream' }
+
+[[mutant]]
+id = 'a subscription to a session action runs without a session'
+file = 'packages/core/src/subscription.ts'
+find = 'if (action.session && call.session === undefined)'
+replace = 'if (false)'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'refuses with Invalid an action that needs a session' }
+
+[[mutant]]
+id = 'a subscription drops extra input fields'
+file = 'packages/core/src/subscription.ts'
+find = '{ onExcessProperty: "error" }'
+replace = '{ onExcessProperty: "ignore" }'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'refusing extra fields with Invalid' }
+
+[[mutant]]
+id = "a stream handler's calls are not its children"
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+    Effect.provideService(CallChain, link),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'stops the handler when the client interrupts' }
+
+[[mutant]]
+id = 'a subscription never ends for the calls its handler made'
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+    Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'stops the handler when the client interrupts' }
+
+[[mutant]]
+id = "a subscription stops being a call before its handler's resources are released"
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+    Effect.scoped,
+    Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+'''
+replace = '''
+    Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+    Effect.scoped,
+'''
+catcher = { test = 'packages/core/src/subscription-release.test.ts', title = "keeps a subscription a call until its handler's resources are released" }
+
+[[mutant]]
+id = 'a call from a stream finalizer that runs when the subscription closes starts a chain of its own'
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+    Effect.scoped,
+    Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+    Effect.provideService(CallChain, link),
+'''
+replace = '''
+    Effect.provideService(CallChain, link),
+    Effect.scoped,
+    Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+'''
+catcher = { test = 'packages/core/src/subscription-release.test.ts', title = "keeps a subscription a call until its handler's resources are released" }
+
+[[mutant]]
+id = "the action.call rules see a call from a handler's release as rooted at the plugin"
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+    Effect.scoped,
+    Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+    Effect.provideService(CallChain, link),
+'''
+replace = '''
+    Effect.provideService(CallChain, link),
+    Effect.scoped,
+    Effect.ensuring(Deferred.succeed(link.returned, undefined)),
+'''
+catcher = { test = 'packages/core/src/subscription-release.test.ts', title = "runs a call from a handler's release through the action.call rules" }
+
+[[mutant]]
+id = 'a subscription writes to pico.db'
+file = 'packages/core/src/subscription.ts'
+find = '''
+    Stream.catchCauseIf(Cause.hasDies, (cause) =>
+      Stream.fromEffect(Effect.flatMap(died(call, entry, cause), raised)),
+    ),
+'''
+replace = '''
+    Stream.catchCauseIf(Cause.hasDies, (cause) =>
+      Stream.fromEffect(Effect.flatMap(died(call, entry, cause), raised)),
+    ),
+    Stream.onStart(call.session === undefined ? Effect.void : Effect.ignore(Effect.provideContext(Sessions.send(call.session, { id: InputId.make("01KDVDNAZT5A3CSKN9TJ5H6DKD"), text: "subscribed" }), entry.services))),
+'''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'writes nothing to pico.db' }
+
+[[mutant.also]]
+find = 'import type { ActionFailed, Call, HandlerServices, Outcome } from "@pico/plugin-api";'
+replace = 'import { type ActionFailed, type Call, type HandlerServices, InputId, type Outcome, Sessions } from "@pico/plugin-api";'
+
+[[mutant]]
+id = 'shutdown leaves open a subscription whose consumer is not pulling'
+file = 'packages/core/src/subscriptions.ts'
+find = 'const owner = yield* FiberSet.run(owners, served(stream, services, link, demands)).pipe('
+replace = 'const owner = yield* Effect.forkDetach(served(stream, services, link, demands), { startImmediately: true }).pipe('
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'stops at shutdown a subscription whose consumer is not pulling' }
+
+[[mutant]]
+id = 'a subscription that arrives after shutdown starts its handler'
+file = 'packages/core/src/subscriptions.ts'
+find = 'const owner = yield* FiberSet.run(owners, served(stream, services, link, demands)).pipe('
+replace = 'const owner = yield* Effect.forkDetach(served(stream, services, link, demands), { startImmediately: true }).pipe('
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'never starts the handler of a subscription that arrives once the core has shut down' }
+
+[[mutant]]
+id = "shutdown does not wait for a subscription's handler to stop"
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+  }).pipe(
+    Effect.scoped,
+'''
+replace = '''
+  }).pipe(
+    (body) => Effect.flatMap(Scope.make(), (scope) => body.pipe(Scope.provide(scope), Effect.onExit((exit) => Effect.asVoid(Effect.forkDetach(Scope.close(scope, exit)))))),
+'''
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'stops at shutdown a subscription whose consumer is not pulling' }
+
+[[mutant]]
+id = "a consumer's next pull after shutdown ends the subscription as if the stream were done"
+file = 'packages/core/src/subscriptions.ts'
+find = 'ended = Exit.isSuccess(exit) ? exit.value : Exit.failCause(exit.cause);'
+replace = 'ended = Exit.isSuccess(exit) ? exit.value : Exit.fail(Cause.Done());'
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'stops at shutdown a subscription whose consumer is not pulling' }
+
+[[mutant.also]]
+find = 'import type * as Cause from "effect/Cause";'
+replace = 'import * as Cause from "effect/Cause";'
+
+[[mutant]]
+id = 'shutdown ends the subscription a consumer waits on as if the stream were done'
+file = 'packages/core/src/subscriptions.ts'
+find = 'ended = Exit.isSuccess(exit) ? exit.value : Exit.failCause(exit.cause);'
+replace = 'ended = Exit.isSuccess(exit) ? exit.value : Exit.fail(Cause.Done());'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'ends an open subscription with an interrupt, not a clean end' }
+
+[[mutant.also]]
+find = 'import type * as Cause from "effect/Cause";'
+replace = 'import * as Cause from "effect/Cause";'
+
+[[mutant]]
+id = 'shutdown leaves a consumer waiting in a pull waiting'
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+              if (unread !== undefined) Deferred.doneUnsafe(unread, ended);
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'ends an open subscription with an interrupt, not a clean end' }
+
+[[mutant]]
+id = 'a subscription pulls its handler ahead of its consumer'
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+      const reply = yield* Queue.take(demands);
+      const pulled = yield* Effect.exit(pull);
+'''
+replace = '''
+      const pulled = yield* Effect.exit(pull);
+      const reply = yield* Queue.take(demands);
+'''
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'pulls the handler only when the consumer pulls' }
+
+[[mutant]]
+id = 'a subscription pulls its handler ahead of its consumer some scheduler turns later'
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+        ),
+      ),
+  }),
+);'''
+replace = '''
+        ),
+      ).pipe(Stream.interruptWhen(Effect.never)),
+  }),
+);'''
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'pulls the handler only when the consumer pulls' }
+
+[[mutant]]
+id = 'a pull after an interrupted pull asks the handler for the next item'
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+              if (unread === undefined) {
+'''
+replace = '''
+              if (true) {
+'''
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'gives the pull after an interrupted pull the item the interrupted pull was waiting for' }
+
+[[mutant]]
+id = 'a pull reads again the item the pull before it read'
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+                unread = undefined;
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'pulls the handler only when the consumer pulls' }
+
+[[mutant]]
+id = "a consumer that stops leaves its subscription's handler running"
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+              Effect.tap((fiber) => Scope.addFinalizer(scope, Fiber.interrupt(fiber))),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'stops the handler when the client interrupts' }
+
+[[mutant]]
+id = 'a consumer interrupted while its subscription opens leaves the subscription running'
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+              Effect.uninterruptible,
+'''
+replace = ''
+catcher = { test = 'packages/core/src/subscription-lifetime.test.ts', title = 'stops a subscription whose consumer is interrupted while it opens' }
+
+[[mutant]]
+id = 'a client calls a stream query'
+file = 'packages/core/src/invoke.ts'
+find = '''
+      if (entry.stream)
+        return failure('''
+replace = '''
+      if (entry.action.name === undefined)
+        return failure('''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'gets invalid from Client.call' }
+
+[[mutant]]
+id = 'a plugin calls a stream query'
+file = 'packages/core/src/invoke.ts'
+find = '''
+      if (entry.stream)
+        return failure('''
+replace = '''
+      if (entry.action.name === undefined)
+        return failure('''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = "gets Invalid from a plugin's Actions.call" }
+
+[[mutant]]
+id = 'a model and a Delegate.call call a stream query a hook offered'
+file = 'packages/core/src/invoke.ts'
+find = '''
+      if (entry.stream)
+        return failure('''
+replace = '''
+      if (entry.action.name === undefined)
+        return failure('''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = "gets invalid from a model's call and from a Delegate.call" }
+
+[[mutant]]
+id = 'a stream query is offered to the model'
+file = 'packages/plugin-api/src/plugin.ts'
+find = 'expose: stream ? "never" : (spec.expose ?? "deferred"),'
+replace = 'expose: spec.expose ?? "deferred",'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'is never offered to the model' }
+
+[[mutant]]
+id = "a stream handler sees its caller's services"
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+    withOwnServices(services),
+  );
+'''
+replace = '''
+  ) as never;
+'''
+catcher = { test = 'packages/core/src/own-services.test.ts', title = 'sees only its own plugin services' }
+
+[[mutant]]
+id = "a stream handler's finalizers see the services of the fiber that closes its scope"
+file = 'packages/core/src/subscriptions.ts'
+find = '''
+  }).pipe(
+    Effect.scoped,
+'''
+replace = '''
+  }).pipe(
+    withOwnServices(services),
+    Effect.scoped,
+'''
+catcher = { test = 'packages/core/src/own-services.test.ts', title = 'sees only its own plugin services' }
+
+[[mutant.also]]
+find = '''
+    withOwnServices(services),
+  );
+'''
+replace = '''
+  );
+'''
+
+[[mutant]]
+id = 'a stream query is bound as an action that does not stream'
+file = 'packages/core/src/plugin.ts'
+find = '''
+          if (action.stream)
+'''
+replace = '''
+          if (action.name === undefined)
+'''
+catcher = { test = 'packages/core/src/subscription.test.ts', title = "streams a stream query's items in order" }
+
+[[mutant]]
+id = 'a subscription to a plain action says why before what it refuses'
+file = 'packages/core/src/subscription.ts'
+find = '`${call.action} cannot be subscribed to: it is not a stream query; call it instead`'
+replace = '`${call.action} is not a stream query, so it cannot be subscribed to; call it instead`'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'refuses with Invalid an action that does not stream' }
+
+[[mutant]]
+id = 'a call to a stream query says why before what it refuses'
+file = 'packages/core/src/invoke.ts'
+find = '`${call.action} cannot be called: it is a stream query, which a client subscribes to`'
+replace = '`${call.action} is a stream query, which a client subscribes to; nothing can call it`'
+catcher = { test = 'packages/core/src/subscription.test.ts', title = 'gets invalid from Client.call' }

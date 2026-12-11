@@ -1,0 +1,13 @@
+[[mutant]]
+id = 'ActionFailed.failed gives the Invalid reason'
+file = 'packages/plugin-api/src/call.ts'
+find = '    return new ActionFailed({ reason: new Failed({ message }) });'
+replace = '    return new ActionFailed({ reason: new Invalid({ message }) });'
+catcher = { test = 'packages/core/src/outcomes.test.ts', title = 'reaches a typed caller as an ActionFailed whose reason' }
+
+[[mutant]]
+id = "ActionFailed's message is not its reason's"
+file = 'packages/plugin-api/src/call.ts'
+find = '    return this.reason.message;'
+replace = '    return "";'
+catcher = { test = 'packages/core/src/outcomes.test.ts', title = 'reaches a typed caller as an ActionFailed whose reason' }

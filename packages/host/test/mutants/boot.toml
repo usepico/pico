@@ -1,0 +1,70 @@
+[[mutant]]
+id = 'the state directory is not made before core opens pico.db'
+file = 'packages/host/src/layer.ts'
+find = '''
+      yield* fs.makeDirectory(home.state, { recursive: true });
+'''
+replace = ''
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'boots a home without pico.toml or state' }
+
+[[mutant]]
+id = 'a home without user/plugins fails the boot'
+file = 'packages/host/src/layer.ts'
+find = 'Effect.catchIf(isNotFound, () => Effect.succeed([]))'
+replace = 'Effect.tap(() => Effect.void)'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'never sets up a plugin whose table in pico.toml says enabled = false' }
+
+[[mutant]]
+id = 'a duplicate id never turns a directory plugin off'
+file = 'packages/host/src/layer.ts'
+find = 'planOf(plugin, toml.plugins, duplicates)'
+replace = 'planOf(plugin, toml.plugins, new Map())'
+catcher = { test = 'packages/host/src/plugin-conflict.test.ts', title = "boots with a directory plugin that has a builtin's id turned off" }
+
+[[mutant]]
+id = 'a shared name never turns a directory plugin off'
+file = 'packages/host/src/layer.ts'
+find = 'settled.map((plan) => unshared(plan, sharedNames))'
+replace = 'settled'
+catcher = { test = 'packages/host/src/plugin-conflict.test.ts', title = 'turns off with Requires a plugin that requires a directory plugin a shared name' }
+
+[[mutant]]
+id = 'the host hands core its plugins without what they require'
+file = 'packages/host/src/layer.ts'
+find = '''
+                definition,
+                settings,
+                yields:'''
+replace = '''
+                definition: { ...definition, requires: [] },
+                settings,
+                yields:'''
+catcher = { test = 'packages/host/src/plugin-conflict.test.ts', title = 'turns off with Requires a plugin that requires a directory plugin a shared name' }
+
+[[mutant]]
+id = 'a plugin turned off shares its name too'
+file = 'packages/host/src/layer.ts'
+find = 'nameClashes([...atHost, ...startedAt(settled)])'
+replace = 'nameClashes([...atHost, ...located(found)])'
+catcher = { test = 'packages/host/src/plugin-conflict.test.ts', title = 'boots with a directory plugin that would start with the name of a builtin' }
+
+[[mutant]]
+id = 'a broken builtin leaves its id to a directory plugin'
+file = 'packages/host/src/layer.ts'
+find = 'located(found.filter(({ _tag }) => _tag !== "Misnamed"))'
+replace = 'located(found.filter(({ _tag }) => _tag === "Loaded"))'
+catcher = { test = 'packages/host/src/plugin-conflict.test.ts', title = 'turns off a directory plugin that loads and has the id of a broken builtin' }
+
+[[mutant]]
+id = 'a directory not named for its id counts for duplicate ids'
+file = 'packages/host/src/layer.ts'
+find = 'located(found.filter(({ _tag }) => _tag !== "Misnamed"))'
+replace = 'located(found)'
+catcher = { test = 'packages/host/src/plugin-dirs.test.ts', title = 'turns off a plugin whose directory is not named for its id' }
+
+[[mutant]]
+id = 'a plugin in user/plugins is on whatever its default'
+file = 'packages/host/src/layer.ts'
+find = 'pluginsIn(home.plugins, { onBootStep, deadline: options.importDeadline })'
+replace = 'pluginsIn(home.plugins, { onBootStep, deadline: options.importDeadline }).pipe(Effect.map((all) => all.map((found) => found._tag === "Loaded" ? { ...found, definition: { ...found.definition, defaultEnabled: true } } : found)))'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'applies the default of a plugin in <home>/user/plugins' }

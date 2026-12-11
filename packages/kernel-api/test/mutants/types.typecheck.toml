@@ -1,0 +1,428 @@
+[[mutant]]
+id = 'kernel-api: (a) missing handler [handlers become optional]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<Allowed>>;'
+replace = '  readonly [K in keyof Api["actions"]]?: Handler<Api["actions"][K], Granted<Allowed>>;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error handlers: one missing',
+] }
+
+[[mutant]]
+id = 'kernel-api: (b) handler key [handlers become optional and extra keys pass]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '  readonly [K in keyof Api["actions"]]: Handler<Api["actions"][K], Granted<Allowed>>;'
+replace = '  readonly [K in keyof Api["actions"]]?: Handler<Api["actions"][K], Granted<Allowed>>;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error handlers: keyed by name',
+] }
+
+[[mutant.also]]
+find = '      Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>'
+replace = '      Result & HandlerCheck<Api, Result>'
+
+[[mutant]]
+id = 'kernel-api: (extra) handler for an undeclared action [extra keys pass]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '      Result & ExtraCheck<Api, Result> & HandlerCheck<Api, Result>'
+replace = '      Result & HandlerCheck<Api, Result>'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error handlers: an extra key',
+  '  // @ts-expect-error handlers: in one member of a union, an extra key',
+  '    // @ts-expect-error handlers: on one return path, an extra key',
+] }
+
+[[mutant]]
+id = 'kernel-api: (extra, union) a handler only one member of the result carries [extra keys read from keyof Result]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '        K in Exclude<MemberKeys<Result>, keyof Api["actions"]>'
+replace = '        K in Exclude<keyof Result, keyof Api["actions"]>'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error handlers: in one member of a union, an extra key',
+] }
+
+[[mutant]]
+id = 'kernel-api: (names) an action is named <name>_<key> [the type keeps the old form]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '    ? ActionDef<`${Name}/${K}`, Name, Kind, S>'
+replace = '    ? ActionDef<`${Name extends `${string}/${infer Short}` ? Short : never}_${K}`, Name, Kind, S>'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error action name: not <name>_<key>',
+] }
+
+[[mutant]]
+id = 'kernel-api: (names) an action is named <plugin name>_<key> [the type names it with an underscore]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '    ? ActionDef<`${Name}/${K}`, Name, Kind, S>'
+replace = '    ? ActionDef<`${Name}_${K}`, Name, Kind, S>'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const actionAndHookNames: Types.Equals<',
+] }
+
+[[mutant]]
+id = 'kernel-api: (names) a hook is named <name>.<key> [the type keeps the old form]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '      ? HookDef<V, `${Name}/${K}`, F>'
+replace = '      ? HookDef<V, `${Name extends `${string}/${infer Short}` ? Short : never}.${K}`, F>'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error hook name: not <name>.<key>',
+] }
+
+[[mutant]]
+id = 'kernel-api: (names) a hook is named <plugin name>_<key> [the type names it with an underscore]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '      ? HookDef<V, `${Name}/${K}`, F>'
+replace = '      ? HookDef<V, `${Name}_${K}`, F>'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const actionAndHookNames: Types.Equals<',
+] }
+
+[[mutant]]
+id = "kernel-api: (F3) wrong input to a found action [the found function takes any action's input]"
+file = 'packages/kernel-api/src/actions.ts'
+find = '  ) => Effect.Effect<Option.Option<CallAction<D>>>;'
+replace = '  ) => Effect.Effect<Option.Option<CallAction<CallableAction>>>;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '      // @ts-expect-error found action: wrong input',
+] }
+
+[[mutant]]
+id = 'kernel-api: (e) timeout as a number [timeout also takes a number]'
+file = 'packages/kernel-api/src/action.ts'
+find = '  readonly timeout?: Duration.Duration;'
+replace = '  readonly timeout?: Duration.Duration | number;'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error spec timeout: a number',
+] }
+
+[[mutant]]
+id = 'kernel-api: (e) CallOptions.timeout as a number [timeout also takes a number]'
+file = 'packages/kernel-api/src/call.ts'
+find = '  readonly timeout?: Duration.Duration;'
+replace = '  readonly timeout?: Duration.Duration | number;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error call options timeout: a number',
+] }
+
+[[mutant]]
+id = 'kernel-api: (e) HandlerOptions.timeout as a number [timeout also takes a number]'
+file = 'packages/kernel-api/src/hooks.ts'
+find = '  readonly timeout?: Duration.Duration;'
+replace = '  readonly timeout?: Duration.Duration | number;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error handler options timeout: a number',
+] }
+
+[[mutant]]
+id = 'kernel-api: (run) Hooks.run takes options'
+file = 'packages/kernel-api/src/hooks.ts'
+find = '  static readonly run = <A, F extends OnFailure>(hook: HookDef<A, string, F>, value: A) =>'
+replace = '''
+  static readonly run = <A, F extends OnFailure>(
+    hook: HookDef<A, string, F>,
+    value: A,
+    _options?: HandlerOptions,
+  ) =>'''
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error Hooks.run: options',
+] }
+
+[[mutant]]
+id = 'kernel-api: (h) run result off the output schema [run may succeed with anything]'
+file = 'packages/kernel-api/src/action.ts'
+find = '  ) => Effect.Effect<OutputOf<D>, ActionFailed, HandlerServices | R>;'
+replace = '  ) => Effect.Effect<unknown, ActionFailed, HandlerServices | R>;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error handler output: a number for a string',
+] }
+
+[[mutant]]
+id = 'kernel-api: (S3) Hooks.on listener returns another type [listener may succeed with anything]'
+file = 'packages/kernel-api/src/hooks.ts'
+find = '''
+  readonly on: <A, R extends HandlerNeeds>(
+    hook: HookDef<A>,
+    handler: (value: A) => Effect.Effect<A, unknown, R>,'''
+replace = '''
+  readonly on: <A, R extends HandlerNeeds>(
+    hook: HookDef<A>,
+    handler: (value: A) => Effect.Effect<unknown, unknown, R>,'''
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error hook handler: another type',
+  '    // @ts-expect-error action-call handler: an outcome',
+] }
+
+[[mutant.also]]
+find = '''
+  static readonly on = <A, R extends HandlerNeeds>(
+    hook: HookDef<A>,
+    handler: (value: A) => Effect.Effect<A, unknown, R>,'''
+replace = '''
+  static readonly on = <A, R extends HandlerNeeds>(
+    hook: HookDef<A>,
+    handler: (value: A) => Effect.Effect<unknown, unknown, R>,'''
+
+[[mutant]]
+id = 'kernel-api: (plugin name) invalid plugin name [no name check]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '''
+    name: Name &
+      Checked<Name, IsPluginName<Name>, "a plugin name, <scope>/<name> in lowercase kebab">,'''
+replace = '    name: Name,'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error plugin name: capitals',
+] }
+
+[[mutant]]
+id = 'kernel-api: (plugin name, union) a union with an invalid member [validity checked per member]'
+file = 'packages/kernel-api/src/names.ts'
+find = '> = string extends S ? unknown : [Ok] extends [true] ? unknown : Invalid<Expected>;'
+replace = '> = string extends S ? unknown : Ok extends true ? unknown : Invalid<Expected>;'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error plugin name: one bad member of a union',
+] }
+
+[[mutant]]
+id = 'kernel-api: (key) invalid action key [no key check on actions]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '      readonly actions?: A & KeyCheck<A>;'
+replace = '      readonly actions?: A;'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error action key: underscore',
+  '  // @ts-expect-error action key: capitals',
+  '  // @ts-expect-error action key: dot',
+  '  // @ts-expect-error action key: slash',
+  '  // @ts-expect-error action key: empty',
+  '  // @ts-expect-error action map: a union',
+] }
+
+[[mutant]]
+id = 'kernel-api: (hook-key) invalid hook key [no key check on hooks]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '      readonly hooks?: H & KeyCheck<H> & SharedKeyCheck<NoInfer<A>, NoInfer<H>>;'
+replace = '      readonly hooks?: H & SharedKeyCheck<NoInfer<A>, NoInfer<H>>;'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error hook key: capitals',
+  '  // @ts-expect-error hook key: slash',
+  '  // @ts-expect-error hook map: a union',
+] }
+
+[[mutant]]
+id = 'kernel-api: (key, union) a choice between maps counts as one map [actions and hooks a member lacks vanish]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = 'type KeyCheck<R> = [IsUnion<R>] extends [true]'
+replace = 'type KeyCheck<R> = [false] extends [true]'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error action map: a union',
+  '  // @ts-expect-error hook map: a union',
+  '  // @ts-expect-error action map: an overlapping union',
+] }
+
+[[mutant]]
+id = 'kernel-api: (key, overlapping union) a union whose members share keys counts as one map [IsUnion answers boolean]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '''
+type IsUnion<T, U = T> = true extends (T extends unknown ? ([U] extends [T] ? false : true) : never)
+  ? true
+  : false;'''
+replace = 'type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never;'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error action map: an overlapping union',
+] }
+
+[[mutant]]
+id = 'kernel-api: (key, index) a map with a string index passes [Handlers asks for no handler]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '      ? Invalid<"a map whose keys are known at compile time">'
+replace = '      ? unknown'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error action map: any string key',
+] }
+
+[[mutant]]
+id = 'kernel-api: (name) a spec takes a name [SpecFields keeps name]'
+file = 'packages/kernel-api/src/action.ts'
+find = '''
+interface SpecFields {
+  readonly description: string;'''
+replace = '''
+interface SpecFields {
+  readonly description: string;
+  readonly name?: string;'''
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error spec field: name',
+] }
+
+[[mutant]]
+id = 'kernel-api: (key, slash) a key may hold a slash [IsKebab takes /]'
+file = 'packages/kernel-api/src/names.ts'
+find = '''
+  ? C extends Alnum
+    ? KebabRest<Rest>
+    : C extends "-"'''
+replace = '''
+  ? C extends Alnum | "/"
+    ? KebabRest<Rest>
+    : C extends "-"'''
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error action key: slash',
+  '  // @ts-expect-error hook key: slash',
+] }
+
+[[mutant]]
+id = 'kernel-api: (key, empty) an empty key passes [IsKebab takes the empty string]'
+file = 'packages/kernel-api/src/names.ts'
+find = '''
+  : false;
+
+export type IsPluginName'''
+replace = '''
+  : true;
+
+export type IsPluginName'''
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error action key: empty',
+] }
+
+[[mutant]]
+id = "kernel-api: (S7, union) a field only one union member declares [Field reads the union's common keys]"
+file = 'packages/kernel-api/src/action.ts'
+find = 'type Field<S, K extends PropertyKey, Default> = S extends unknown'
+replace = 'type Field<S, K extends PropertyKey, Default> = [S] extends [unknown]'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  "    // @ts-expect-error handler timeout: next to a union's fixed one",
+] }
+
+[[mutant]]
+id = 'kernel-api: (S7) handler timeout next to a fixed one [handler timeout always allowed]'
+file = 'packages/kernel-api/src/action.ts'
+find = '''
+    ? (input: InputOf<D>) => Duration.Duration
+    : never;'''
+replace = '''
+    ? (input: InputOf<D>) => Duration.Duration
+    : (input: InputOf<D>) => Duration.Duration;'''
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error handler timeout: next to a maybe fixed one',
+  '    // @ts-expect-error handler timeout: next to a fixed one',
+] }
+
+[[mutant]]
+id = 'kernel-api: (S7, widened) handler timeout next to an optional fixed one [allowed when the fixed one may be absent]'
+file = 'packages/kernel-api/src/action.ts'
+find = '  readonly timeout?: [D["timeout"]] extends [undefined]'
+replace = '  readonly timeout?: undefined extends D["timeout"]'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error handler timeout: next to a maybe fixed one',
+] }
+
+[[mutant]]
+id = 'kernel-api: (input) an empty Struct input [the check lets it through]'
+file = 'packages/kernel-api/src/action.ts'
+find = '    ? { readonly input: Invalid<"an empty Struct accepts any value; leave input out"> }'
+replace = '    ? unknown'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error input: an empty Struct',
+  '  // @ts-expect-error input: a named empty Struct',
+] }
+
+[[mutant]]
+id = 'kernel-api: (agent field) a spec takes any field [no field check]'
+file = 'packages/kernel-api/src/action.ts'
+find = '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;'
+replace = '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: unknown;'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error spec field: expose',
+  '  // @ts-expect-error spec field: session',
+  '  // @ts-expect-error spec field: replaySafe',
+  '  // @ts-expect-error spec field: delegates',
+  '// @ts-expect-error spec field: in one member of a union, expose',
+  '  // @ts-expect-error spec field: name',
+] }
+
+[[mutant]]
+id = 'kernel-api: (agent field, union) a field only one member of the spec carries [fields read from keyof S]'
+file = 'packages/kernel-api/src/action.ts'
+find = '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field of an action spec">;'
+replace = '  readonly [K in Exclude<keyof S, SpecKey>]?: Invalid<"not a field of an action spec">;'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error spec field: in one member of a union, expose',
+] }
+
+[[mutant]]
+id = 'kernel-api: (reason) interruption is a reason of ActionFailed [an Interrupted reason]'
+file = 'packages/kernel-api/src/call.ts'
+find = '  reason: Schema.Union([Failed, Invalid, Denied, Timeout]),'
+replace = '  reason: Schema.Union([Failed, Invalid, Denied, Timeout, Schema.TaggedStruct("Interrupted", { message: Schema.String })]),'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error ActionFailed reason: Interrupted',
+] }
+
+[[mutant]]
+id = 'kernel-api: (setup) a setup reaches every handler service [SetupServices widens to HandlerServices]'
+file = 'packages/kernel-api/src/setup-services.ts'
+find = 'export type SetupServices = PluginData | Hooks;'
+replace = 'export type SetupServices = import("./handler-services.ts").HandlerServices;'
+catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error setup: a call to a declared plugin',
+  '  // @ts-expect-error setup: a call in forked work',
+  '  // @ts-expect-error setup: a call in a finalizer',
+] }
+
+[[mutant]]
+id = "kernel-api: (setup) setup's services are the handler services [define ignores SetupServices]"
+file = 'packages/kernel-api/src/plugin.ts'
+find = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;'
+replace = '  ) => Effect.Effect<Result, unknown, import("./handler-services.ts").HandlerServices | Scope.Scope | Uses<Allowed>>;'
+catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error setup: a call to a declared plugin',
+] }
+
+[[mutant]]
+id = "kernel-api: (services) handlers reach the setup's Scope [HandlerServices widens]"
+file = 'packages/kernel-api/src/handler-services.ts'
+find = 'export type HandlerServices = PluginData | Hooks | Actions;'
+replace = 'export type HandlerServices = PluginData | Hooks | Actions | import("effect/Scope").Scope;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  "  // @ts-expect-error hook handler: the setup's Scope",
+] }
+
+[[mutant]]
+id = 'kernel-api: (services) handlers lose Actions [HandlerServices narrows]'
+file = 'packages/kernel-api/src/handler-services.ts'
+find = 'export type HandlerServices = PluginData | Hooks | Actions;'
+replace = 'export type HandlerServices = PluginData | Hooks;'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const handlerServices: Types.Equals<HandlerServices, PluginData | Hooks | Actions> = true;',
+] }
+
+[[mutant]]
+id = 'kernel-api: (Kernel.call) a call by name answers with its output [Outcome becomes Json]'
+file = 'packages/kernel-api/src/kernel.ts'
+find = '  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;'
+replace = '  ) => Effect.Effect<Schema.Json, never, Uses<typeof kernelName & PluginName>>;'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const byNameAnswersOutcome: Types.Equals<',
+] }
+
+[[mutant]]
+id = 'kernel-api: (Kernel.catalog) the catalog lists names only'
+file = 'packages/kernel-api/src/kernel.ts'
+find = '''
+    ReadonlyArray<CatalogEntry>,
+    never,'''
+replace = '''
+    ReadonlyArray<ActionName>,
+    never,'''
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const catalogListsEntries: Types.Equals<',
+] }
+
+[[mutant]]
+id = 'kernel-api: (Kernel.call) a call by name may fail [a failure is an ActionFailed, not an Outcome]'
+file = 'packages/kernel-api/src/kernel.ts'
+find = '  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;'
+replace = '  ) => Effect.Effect<Outcome, ActionFailed, Uses<typeof kernelName & PluginName>>;'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const byNameNeverFails: Types.Equals<Effect.Error<typeof byName>, never> = true;',
+  'export const instanceByNameNeverFails: Types.Equals<',
+] }

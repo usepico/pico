@@ -1,0 +1,27 @@
+[[mutant]]
+id = 'pico.toml is read from the home itself'
+file = 'packages/host/src/home.ts'
+find = 'path.join(root, "user", "pico.toml")'
+replace = 'path.join(root, "pico.toml")'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'never sets up a plugin whose table in pico.toml says enabled = false' }
+
+[[mutant]]
+id = 'user plugins are read from <home>/plugins'
+file = 'packages/host/src/home.ts'
+find = 'path.join(root, "user", "plugins")'
+replace = 'path.join(root, "plugins")'
+catcher = { test = 'packages/host/src/plugin-dirs.test.ts', title = 'reads each directory in <home>/user/plugins after the builtins' }
+
+[[mutant]]
+id = 'pico.db sits in the home itself'
+file = 'packages/host/src/home.ts'
+find = 'database: path.join(root, "state", "pico.db")'
+replace = 'database: path.join(root, "pico.db")'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'boots a home without pico.toml or state' }
+
+[[mutant]]
+id = 'plugin data goes under <home>/state'
+file = 'packages/host/src/home.ts'
+find = 'data: path.join(root, "data")'
+replace = 'data: path.join(root, "state")'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'boots a home without pico.toml or state' }

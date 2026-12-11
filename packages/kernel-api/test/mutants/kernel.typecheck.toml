@@ -1,0 +1,131 @@
+[[mutant]]
+id = "kernel-api: (kernel, instance) a Kernel instance's call carries no Uses<pico/kernel>"
+file = 'packages/kernel-api/src/kernel.ts'
+find = '  ) => Effect.Effect<Outcome, never, Uses<typeof kernelName & PluginName>>;'
+replace = '  ) => Effect.Effect<Outcome, never>;'
+catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error kernel in run: serviceOption, then call',
+  '    // @ts-expect-error kernel in a hook handler: serviceOption, then call',
+] }
+
+[[mutant]]
+id = "kernel-api: (kernel, instance) a Kernel instance's subscribe carries no Uses<pico/kernel>"
+file = 'packages/kernel-api/src/kernel.ts'
+find = '''
+    ActionFailed,
+    Uses<typeof kernelName & PluginName> | Scope.Scope
+  >;'''
+replace = '''
+    ActionFailed,
+    Scope.Scope
+  >;'''
+catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error kernel in a stream handler: serviceOption, then subscribe',
+] }
+
+[[mutant]]
+id = "kernel-api: (kernel, instance) a Kernel instance's catalog carries no Uses<pico/kernel>"
+file = 'packages/kernel-api/src/kernel.ts'
+find = '''
+    never,
+    Uses<typeof kernelName & PluginName>
+  >;'''
+replace = '''
+    never
+  >;'''
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const catalogNeeds: Types.Equals<',
+] }
+
+[[mutant]]
+id = 'kernel-api: (kernel, granted) a handler reaches Kernel without requiring pico/kernel'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '  | ([Extract<Allowed, KernelName>] extends [never] ? never : Kernel);'
+replace = '  | Kernel;'
+catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error kernel in run: the Kernel service',
+] }
+
+[[mutant]]
+id = 'kernel-api: (kernel, granted) a handler never reaches Kernel, even when it requires pico/kernel'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '  | ([Extract<Allowed, KernelName>] extends [never] ? never : Kernel);'
+replace = '  | never;'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  '    Effect.gen(function* callsByName() {',
+] }
+
+[[mutant]]
+id = "kernel-api: (kernel, lift) a hook handler's Kernel stays out of setup's R"
+file = 'packages/kernel-api/src/hooks.ts'
+find = '  | (Kernel extends R ? Uses<typeof kernelName & PluginName> : never);'
+replace = '  | never;'
+catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error kernel in a hook handler: the Kernel service',
+  '    // @ts-expect-error kernel in an action-call handler: the Kernel service',
+  '    // @ts-expect-error kernel in a started handler: the Kernel service',
+] }
+
+[[mutant]]
+id = "kernel-api: (kernel, lift) a hook handler's Kernel reaches setup's R as the service"
+file = 'packages/kernel-api/src/hooks.ts'
+find = '  | Exclude<R, HandlerServices | Kernel>'
+replace = '  | Exclude<R, HandlerServices>'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const kernelInHookHandlerPassesUses: Types.Equals<',
+] }
+
+[[mutant]]
+id = 'kernel-api: (kernel, hook needs) a hook handler cannot use Kernel'
+file = 'packages/kernel-api/src/hooks.ts'
+find = 'type HandlerNeeds = HandlerServices | Kernel | Uses<string>;'
+replace = 'type HandlerNeeds = HandlerServices | Uses<string>;'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const kernelInHookHandlerPassesUses: Types.Equals<',
+] }
+
+[[mutant]]
+id = 'kernel-api: (services) handlers reach Kernel without requiring pico/kernel [HandlerServices takes Kernel]'
+file = 'packages/kernel-api/src/handler-services.ts'
+find = 'export type HandlerServices = PluginData | Hooks | Actions;'
+replace = 'export type HandlerServices = PluginData | Hooks | Actions | import("./kernel.ts").Kernel;'
+catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error kernel in run: the Kernel service',
+] }
+
+[[mutant]]
+id = 'kernel-api: (setup, Kernel required) a setup that requires pico/kernel reaches Kernel'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Uses<Allowed>>;'
+replace = '  ) => Effect.Effect<Result, unknown, SetupServices | Scope.Scope | Granted<Allowed>>;'
+catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
+  '    // @ts-expect-error setup: requiring pico/kernel, a call by name',
+] }
+
+[[mutant]]
+id = "kernel-api: (reserved) Plugin.define takes the kernel's name"
+file = 'packages/kernel-api/src/plugin.ts'
+find = '      ? { readonly name: Invalid<"a name other than pico/kernel, which the kernel holds"> }'
+replace = '      ? unknown'
+catcher = { test = 'packages/kernel-api/test/types/kernel.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error reserved name: KernelApi',
+  '// @ts-expect-error reserved name: an api built with pico/kernel',
+] }
+
+[[mutant]]
+id = 'kernel-api: (shared key) an action and a hook may share a key [type]'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '      readonly hooks?: H & KeyCheck<H> & SharedKeyCheck<NoInfer<A>, NoInfer<H>>;'
+replace = '      readonly hooks?: H & KeyCheck<H>;'
+catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error shared key',
+] }
+
+[[mutant]]
+id = 'kernel-api: (started) pico/kernel/started carries a value'
+file = 'packages/kernel-api/src/kernel.ts'
+find = '      value: Schema.Void,'
+replace = '      value: Schema.String,'
+catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
+  'export const startedValueIsVoid: Types.Equals<typeof KernelApi.hooks.started.value.Type, void> =',
+] }

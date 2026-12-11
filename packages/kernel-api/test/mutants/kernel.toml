@@ -1,0 +1,41 @@
+[[mutant]]
+id = 'kernel-api: (reserved) Plugin.define builds a definition for pico/kernel'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '    if (api.name === kernelName)'
+replace = '    if (api.name === `${kernelName}s`)'
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = "refuses the kernel's own name" }
+
+[[mutant]]
+id = 'kernel-api: (shared key) Plugin.api binds an action and a hook with one key'
+file = 'packages/kernel-api/src/plugin.ts'
+find = '    if (shared !== undefined)'
+replace = '    if (shared === `${plugin}`)'
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'rejects an action and a hook with the same key' }
+
+[[mutant]]
+id = "kernel-api: (kernel name) the kernel's hooks belong to another plugin"
+file = 'packages/kernel-api/src/names.ts'
+find = 'export const kernelName = "pico/kernel";'
+replace = 'export const kernelName = "pico/core";'
+catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'names each action and each hook' }
+
+[[mutant]]
+id = 'kernel-api: (action-call) a decision cannot block'
+file = 'packages/kernel-api/src/action-call.ts'
+find = '  Schema.TaggedStruct("Block", { message: Schema.String }),'
+replace = '  Schema.TaggedStruct("Continue", { input: Schema.Json }),'
+catcher = { test = 'packages/kernel-api/src/action-call.test.ts', title = 'carries the call and a decision' }
+
+[[mutant]]
+id = "kernel-api: (action-call) a frame's caller may be any string"
+file = 'packages/kernel-api/src/call.ts'
+find = 'const FrameSchema = Schema.Struct({ id: CallId, action: ActionName, by: PluginName });'
+replace = 'const FrameSchema = Schema.Struct({ id: CallId, action: ActionName, by: Schema.String.pipe(Schema.brand("PluginName")) });'
+catcher = { test = 'packages/kernel-api/src/action-call.test.ts', title = 'takes a plugin name as the caller' }
+
+[[mutant]]
+id = 'kernel-api: (action-call) a call may come without its chain'
+file = 'packages/kernel-api/src/call.ts'
+find = '  chain: Schema.Array(FrameSchema),'
+replace = '  chain: Schema.UndefinedOr(Schema.Array(FrameSchema)),'
+catcher = { test = 'packages/kernel-api/src/action-call.test.ts', title = 'rejects a decision that neither continues nor blocks' }

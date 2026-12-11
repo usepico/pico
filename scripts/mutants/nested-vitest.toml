@@ -1,0 +1,6 @@
+[[mutant]]
+id = 'nested vitest list: writes the outer fs module cache'
+file = 'scripts/test-tiers.test.ts'
+find = '"--json", "--no-fsModuleCache"]'
+replace = '"--json"]'
+catcher = { test = 'scripts/test-tiers.test.ts', title = 'lists without writing to the vitest caches in the node_modules it links' }

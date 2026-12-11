@@ -10,6 +10,7 @@
         "@effect/tsgo": "catalog:",
         "@effect/vitest": "catalog:",
         "@types/bun": "catalog:",
+        "@usepico/catchwire": "./vendor/usepico-catchwire-0.1.0.tgz",
         "effect": "catalog:",
         "oxfmt": "0.81.0",
         "oxlint": "1.96.0",
@@ -423,6 +424,8 @@
     "@typescript/typescript-win32-arm64": ["@typescript/typescript-win32-arm64@7.0.2", "", { "os": "win32", "cpu": "arm64" }, "sha512-Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ=="],
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
+
+    "@usepico/catchwire": ["@usepico/catchwire@./vendor/usepico-catchwire-0.1.0.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-zvdkZ/MlhCn7FeE0X/lH2Z6YE6Ab+TRDZm3rD4L0R4ZP0J8GGE2u+04S0xciJsrQAAjEYhQ9r3QMut84q+2VDg=="],
 
     "@vitest/mocker": ["@vitest/mocker@5.1.2", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.31", "@vitest/spy": "5.1.2", "estree-walker": "^3.0.3", "magic-string": "^1.4.5" }, "peerDependencies": { "msw": "^2.4.9 || ^3.0.0", "vite": "^6.0.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["msw", "vite"] }, "sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ=="],
 

@@ -1,0 +1,8 @@
+[[mutant]]
+id = 'a boot step cannot be the settings check'
+file = 'packages/host/src/boot-step.ts'
+find = '''
+
+  | { readonly _tag: "CheckSettings" };'''
+replace = ';'
+catcher = { test = 'packages/host', harness = 'typecheck' }

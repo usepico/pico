@@ -1,0 +1,164 @@
+[[mutant]]
+id = "core gets each started plugin's raw table"
+file = 'packages/host/src/plan.ts'
+find = 'settings: result.success'
+replace = 'settings'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = "gives setup the settings the plugin's schema decoded from its table" }
+
+[[mutant]]
+id = 'enabled reaches the settings schema'
+file = 'packages/host/src/plan.ts'
+find = '.filter(([key]) => key !== "enabled")'
+replace = '.filter(() => true)'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = "gives setup the settings the plugin's schema decoded from its table" }
+
+[[mutant]]
+id = 'enabled = false is ignored'
+file = 'packages/host/src/plan.ts'
+find = 'enabled ?? definition.defaultEnabled'
+replace = 'enabled === true || definition.defaultEnabled'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'never sets up a plugin whose table in pico.toml says enabled = false' }
+
+[[mutant]]
+id = 'bad settings win over enabled = false'
+file = 'packages/host/src/plan.ts'
+find = '''
+    if (!(enabled ?? definition.defaultEnabled))
+      return yield* off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" });
+    const result = yield* decoded(definition.settings, settings);
+    if (Result.isFailure(result)) return yield* bad(result.failure);
+'''
+replace = '''
+    const result = yield* decoded(definition.settings, settings);
+    if (Result.isFailure(result)) return yield* bad(result.failure);
+    if (!(enabled ?? definition.defaultEnabled))
+      return yield* off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" });
+'''
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'never sets up a plugin whose table in pico.toml says enabled = false' }
+
+[[mutant]]
+id = 'enabled may be any value'
+file = 'packages/host/src/plan.ts'
+find = 'enabled: Schema.optionalKey(Schema.Boolean)'
+replace = 'enabled: Schema.optionalKey(Schema.Unknown)'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'turns a plugin off with a message naming the field its settings get wrong' }
+
+[[mutant]]
+id = 'settings may carry fields their schema does not declare'
+file = 'packages/host/src/plan.ts'
+find = 'onExcessProperty: "error"'
+replace = 'onExcessProperty: "ignore"'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'turns a plugin off with a message naming the field its settings get wrong' }
+
+[[mutant]]
+id = 'settings that fail their schema start the plugin'
+file = 'packages/host/src/plan.ts'
+find = 'Result.fail(messageOf(exit.cause))'
+replace = 'Result.succeed(settings)'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'turns a plugin off with a message naming the field its settings get wrong' }
+
+[[mutant]]
+id = 'a plugin without settings accepts any table'
+file = 'packages/host/src/plan.ts'
+find = 'keys.length === 0'
+replace = 'true'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'turns a plugin off with a message naming the field its settings get wrong' }
+
+[[mutant]]
+id = 'a plugin entry that is not a table reads as an empty table'
+file = 'packages/host/src/plan.ts'
+find = 'if (table !== undefined && !isTable(table))'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns a plugin off when its entry under plugins is not a table' }
+
+[[mutant]]
+id = "an unusable plugin's reason loses its message"
+file = 'packages/host/src/plan.ts'
+find = 'reason: { _tag: "Broken", message: found.message }'
+replace = 'reason: { _tag: "Broken", message: "" }'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'boots a home without pico.toml or state' }
+
+[[mutant]]
+id = "an unusable plugin's row loses its id"
+file = 'packages/host/src/plan.ts'
+find = '''
+      ...(found.id === undefined ? {} : { id: found.id }),
+'''
+replace = ''
+catcher = { test = 'packages/host/src/plugin-dirs.test.ts', title = 'turns off a copy of a plugin whose default export core cannot use' }
+
+[[mutant]]
+id = "a plugin's default is ignored"
+file = 'packages/host/src/plan.ts'
+find = 'enabled ?? definition.defaultEnabled'
+replace = 'enabled ?? true'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'keeps a plugin that is off by default off' }
+
+[[mutant]]
+id = 'a plugin that is off by default is handed to core, so what requires it starts'
+file = 'packages/host/src/plan.ts'
+find = 'enabled ?? definition.defaultEnabled'
+replace = 'enabled ?? true'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin that requires a plugin that is off by default' }
+
+[[mutant]]
+id = 'enabled = true cannot turn on a plugin that is off by default'
+file = 'packages/host/src/plan.ts'
+find = 'enabled ?? definition.defaultEnabled'
+replace = 'enabled !== false && definition.defaultEnabled'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts a plugin that is off by default when its table says enabled = true' }
+
+[[mutant]]
+id = 'a table with settings turns on a plugin that is off by default'
+file = 'packages/host/src/plan.ts'
+find = 'enabled ?? definition.defaultEnabled'
+replace = 'enabled ?? (table !== undefined || definition.defaultEnabled)'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'keeps a plugin that is off by default off' }
+
+[[mutant]]
+id = 'Disabled names the other source'
+file = 'packages/host/src/plan.ts'
+find = 'by: enabled === false ? "Config" : "Default"'
+replace = 'by: enabled === false ? "Default" : "Config"'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'never sets up a plugin whose table in pico.toml says enabled = false' }
+
+[[mutant]]
+id = 'enabled = false on a plugin that is off by default reads as its default'
+file = 'packages/host/src/plan.ts'
+find = 'by: enabled === false ? "Config" : "Default"'
+replace = 'by: enabled === false && definition.defaultEnabled ? "Config" : "Default"'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'says pico.toml turned off a plugin that is off by default' }
+
+[[mutant]]
+id = 'Disabled does not say why'
+file = 'packages/host/src/plan.ts'
+find = '_tag: "Disabled", by: enabled === false ? "Config" : "Default"'
+replace = '_tag: "Disabled"'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'keeps a plugin that is off by default off' }
+
+[[mutant]]
+id = "a plugin that is off by default stays off by default when pico.toml's switch for it cannot be read"
+file = 'packages/host/src/plan.ts'
+find = '''
+  const bad = (message: string) => off({ _tag: "BadSettings", message });
+'''
+replace = '''
+  const bad = (message: string) => off({ _tag: "BadSettings", message });
+  if (!definition.defaultEnabled && !(isTable(table) && typeof table["enabled"] === "boolean"))
+    return off({ _tag: "Disabled", by: "Default" });
+'''
+catcher = { test = 'packages/host/src/plan.test.ts', title = "turns off with BadSettings a plugin that is off by default when pico.toml's switch" }
+
+[[mutant]]
+id = 'a plugin that is off logs a warning'
+file = 'packages/host/src/plan.ts'
+find = '''
+      return yield* off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" });
+'''
+replace = '''
+      return yield* Effect.andThen(
+        Effect.logWarning(`${definition.api.id} is off`),
+        off({ _tag: "Disabled", by: enabled === false ? "Config" : "Default" }),
+      );
+'''
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'keeps a plugin that is off by default off' }

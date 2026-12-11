@@ -1,0 +1,148 @@
+[[mutant]]
+id = 'plugins status has no text for a setup that timed out'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "SetupTimedOut":
+      return `its setup took longer than ${Duration.toMillis(reason.after)} ms`;
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const reasonText = (rows: Rows, reason: OffReason): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a builtin plugin'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "Builtin":
+      return "builtin";
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const sourceText = (row: PluginReport): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for an ignored table'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "IgnoredTable":
+      return `pico.toml's table for ${warning.id} is ignored, because the host keeps it on`;
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const warningText = (warning: BootWarning): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a plugin off by default'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+  Default: "off by default",
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const disabledText: Readonly<Record<DisabledBy, string>> = {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a duplicate id'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "DuplicateId":
+      return skippedText(reason.plugins.map(clashingText), "has the same id", "have the same id");
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const reasonText = (rows: Rows, reason: OffReason): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a shared name'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "SharedName":
+      return skippedText(
+        reason.plugins.map(clashingText),
+        `is also named ${reason.name}`,
+        `are also named ${reason.name}`,
+      );
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const reasonText = (rows: Rows, reason: OffReason): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a plugin of the host in a clash'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "Host":
+      return `the host's plugin ${plugin.id}`;
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const clashingText = (plugin: Clashing): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a duplicate action'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "DuplicateAction":
+      return reason.plugins.length === 0
+        ? `skipped: it defines the action ${reason.action} more than once`
+        : skippedText(
+            reason.plugins.map((id) => startedText(rows, id)),
+            `also defines the action ${reason.action}`,
+            `also define the action ${reason.action}`,
+          );
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const reasonText = (rows: Rows, reason: OffReason): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a requires cycle'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "RequiresCycle":
+      return reason.plugins.length === 0
+        ? "skipped: it requires itself"
+        : `skipped: it requires ${reason.plugins.join(", which requires ")}, which requires it`;
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const reasonText = (rows: Rows, reason: OffReason): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a duplicate provider'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "DuplicateProvider":
+      return reason.plugins.length === 0
+        ? `skipped: it registers the provider ${reason.provider} more than once`
+        : skippedText(
+            reason.plugins.map((id) => startedText(rows, id)),
+            `also registers the provider ${reason.provider}`,
+            `also register the provider ${reason.provider}`,
+          );
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const reasonText = (rows: Rows, reason: OffReason): string => {',
+] }
+
+[[mutant]]
+id = 'plugins status has no text for a hook order'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    case "HookOrder":
+      return hookOrderText(rows, reason);
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/plugins-text.ts', harness = 'typecheck', lines = [
+  'const reasonText = (rows: Rows, reason: OffReason): string => {',
+] }

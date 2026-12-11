@@ -1,0 +1,563 @@
+[[mutant]]
+id = 'two writes of pico.toml run at once'
+file = 'packages/host/src/config-file.ts'
+find = 'lock.withPermit('
+replace = 'Effect.uninterruptible('
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'lands two calls made at once on two plugins' }
+
+[[mutant]]
+id = 'a rewritten pico.toml takes a fixed mode'
+file = 'packages/host/src/config-file.ts'
+find = '(yield* fs.stat(target)).mode & 0o777'
+replace = '0o644'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'writes through a symlinked pico.toml to its target' }
+
+[[mutant]]
+id = 'the temporary file sits beside the symlink, which the rename replaces'
+file = 'packages/host/src/config-file.ts'
+find = 'const target = before.exists ? yield* fs.realPath(file) : file;'
+replace = 'const target = file;'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'writes through a symlinked pico.toml to its target' }
+
+[[mutant]]
+id = 'a new pico.toml is readable by others'
+file = 'packages/host/src/config-file.ts'
+find = 'const newFileMode = 0o600;'
+replace = 'const newFileMode = 0o644;'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'creates user/ and pico.toml readable only by the user' }
+
+[[mutant]]
+id = 'a home without user/ gets no pico.toml'
+file = 'packages/host/src/config-file.ts'
+find = 'yield* fs.makeDirectory(path.dirname(target), { recursive: true });'
+replace = ''
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'creates user/ and pico.toml readable only by the user' }
+
+[[mutant]]
+id = 'a missing pico.toml fails the write'
+file = 'packages/host/src/config-file.ts'
+find = 'Effect.catchIf(isNotFound, () => Effect.succeed({ exists: false, text: "", utf8: true }))'
+replace = 'Effect.tap(() => Effect.void)'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'creates user/ and pico.toml readable only by the user' }
+
+[[mutant]]
+id = 'a write replaces pico.toml even when it changed since the write read it'
+file = 'packages/host/src/config-file.ts'
+find = 'now.text !== before.text ||'
+replace = 'false ||'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'returns a conflict when another writer changes the file' }
+
+[[mutant]]
+id = 'a conflict after the read reports the revision the write read'
+file = 'packages/host/src/config-file.ts'
+find = 'return conflict(revisionOf(now.toml.plugins.get(id)));'
+replace = 'return conflict(revisionOf(current));'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'returns a conflict when another writer changes the file' }
+
+[[mutant]]
+id = 'a conflict leaves the temporary file behind'
+file = 'packages/host/src/config-file.ts'
+find = 'return yield* Effect.as(removed, now);'
+replace = 'return now;'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'returns a conflict when another writer changes the file' }
+
+[[mutant]]
+id = 'config_set writes over a newer table'
+file = 'packages/host/src/config-plugin.ts'
+find = 'if (revisionOf(current) !== revision) return { _tag: "Stale" } as const;'
+replace = ''
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'returns a conflict for a revision older than the table' }
+
+[[mutant]]
+id = 'config_set drops the enabled key the file had'
+file = 'packages/host/src/config-plugin.ts'
+find = '"enabled" in table ? { ...kept, enabled: table.enabled } : kept'
+replace = 'kept'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = "writes settings the plugin's schema accepts" }
+
+[[mutant]]
+id = 'config_set writes settings the schema rejects'
+file = 'packages/host/src/config-plugin.ts'
+find = 'yield* accepted(id, definition, kept);'
+replace = ''
+catcher = { test = 'packages/host/src/config-set.test.ts', title = "rejects settings the plugin's schema rejects" }
+
+[[mutant]]
+id = 'config_set writes a date-time sent back as text as text'
+file = 'packages/host/src/config-plugin.ts'
+find = 'restored(settingsIn(table), settings)'
+replace = 'settings'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps the date-times and inf it shows as text' }
+
+[[mutant]]
+id = 'config_get leaves out the settings the plugin started with'
+file = 'packages/host/src/config-plugin.ts'
+find = 'onSome: (started) => ({ settings: jsonOf(started) }),'
+replace = 'onSome: () => ({}),'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = "writes settings the plugin's schema accepts" }
+
+[[mutant]]
+id = 'config_get never says a restart is pending'
+file = 'packages/host/src/config-plugin.ts'
+find = 'restartPending: canonical(table ?? {}) !== canonical(boot.plugins.get(id) ?? {}),'
+replace = 'restartPending: false,'
+catcher = { test = 'packages/host/src/plugins-list.test.ts', title = 'says a restart is pending' }
+
+[[mutant]]
+id = 'config_get of a plugin of the host shows no settings'
+file = 'packages/host/src/config-plugin.ts'
+find = 'if (plugin._tag === "Host") return Effect.succeedSome({});'
+replace = 'if (plugin._tag === "Host") return Effect.succeedNone;'
+catcher = { test = 'packages/host/src/host-plugins.test.ts', title = 'stay on and take no settings' }
+
+[[mutant]]
+id = "a rejected setting's message leaves out the field"
+file = 'packages/host/src/plugin-table.ts'
+find = 'rejects these settings: ${result.failure}'
+replace = 'rejects these settings'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = "rejects settings the plugin's schema rejects" }
+
+[[mutant]]
+id = 'config_set accepts settings the schema does not declare'
+file = 'packages/host/src/plan.ts'
+find = 'onExcessProperty: "error"'
+replace = 'onExcessProperty: "ignore"'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = "rejects settings the plugin's schema rejects" }
+
+[[mutant]]
+id = 'every table has one revision'
+file = 'packages/host/src/revision.ts'
+find = 'Revision.make(Bun.SHA256.hash(canonical(table ?? {}), "hex").slice(0, 16))'
+replace = 'Revision.make("0")'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'returns a conflict for a revision older than the table' }
+
+[[mutant]]
+id = 'a conflict does not encode'
+file = 'packages/host/src/api/write-result.ts'
+find = 'Schema.TaggedStruct("Conflict", { revision: Revision })'
+replace = 'Schema.TaggedStruct("Stale", { revision: Revision })'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'returns a conflict for a revision older than the table' }
+
+[[mutant]]
+id = "config_get shows a date-time as the Date's text"
+file = 'packages/host/src/toml-value.ts'
+find = 'if (Predicate.isDate(value)) return value.toISOString();'
+replace = 'if (Predicate.isDate(value)) return String(value);'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps the date-times and inf it shows as text' }
+
+[[mutant]]
+id = 'config_get shows inf as Infinity'
+file = 'packages/host/src/toml-value.ts'
+find = 'value > 0 ? "inf" : "-inf"'
+replace = 'value > 0 ? "Infinity" : "-inf"'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps the date-times and inf it shows as text' }
+
+[[mutant]]
+id = 'a new table goes where toml-patch puts it'
+file = 'packages/host/src/table-edit.ts'
+find = 'if (tableIn(before.success, id) === undefined) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'creates user/ and pico.toml readable only by the user' }
+
+[[mutant]]
+id = 'a new table that does not read back is not handed to toml-patch'
+file = 'packages/host/src/table-edit.ts'
+find = 'if (Result.isSuccess(added) || added.failure !== unreadable) return added;'
+replace = 'return added;'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'writes all of plugins as one inline table' }
+
+[[mutant]]
+id = 'an unchanged value is handed to toml-patch as effect parsed it'
+file = 'packages/host/src/table-edit.ts'
+find = 'if (before !== undefined && canonical(before) === canonical(after)) return written;'
+replace = ''
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps the date-times and inf it shows as text' }
+
+[[mutant]]
+id = 'an unknown id reads as a plugin'
+file = 'packages/host/src/known-plugin.ts'
+find = 'return plugin === undefined'
+replace = 'return false'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'fails for an id no plugin has, for a plugin that did not load' }
+
+[[mutant]]
+id = 'a write opens its temporary file through a path that already exists'
+file = 'packages/host/src/config-file.ts'
+find = 'fs.open(temporary, { flag: "wx", mode })'
+replace = 'fs.open(temporary, { flag: "w", mode })'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'never writes through a file beside pico.toml that the write did not create' }
+
+[[mutant]]
+id = 'every write names its temporary file the same'
+file = 'packages/host/src/config-file.ts'
+find = '(draw) => `${target}.${draw.toString(16)}.tmp`'
+replace = '() => `${target}.tmp`'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'never writes through a file beside pico.toml that the write did not create' }
+
+[[mutant]]
+id = 'a write removes a temporary file it could not create'
+file = 'packages/host/src/config-file.ts'
+find = 'Effect.flatMap(fs.open(temporary, { flag: "wx", mode }), (handle) =>'
+replace = 'Effect.flatMap(fs.open(temporary, { flag: "wx", mode }).pipe(Effect.onError(() => removed)), (handle) =>'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'never writes through a file beside pico.toml that the write did not create' }
+
+[[mutant]]
+id = 'a write renames into the file pico.toml no longer links to'
+file = 'packages/host/src/config-file.ts'
+find = '''
+now.text !== before.text ||
+            resolved !== target;'''
+replace = 'now.text !== before.text;'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'returns a conflict when pico.toml links to another file before the write renames' }
+
+[[mutant]]
+id = 'a pico.toml link to a missing file gives a conflict instead of a failure naming the link'
+file = 'packages/host/src/config-file.ts'
+find = 'const link = yield* fs.readLink(file);'
+replace = '''
+return now;
+      const link = yield* fs.readLink(file);'''
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'fails and keeps the link when pico.toml links to a file that does not exist' }
+
+[[mutant]]
+id = "config_set leaves enabled among the settings to the plugin's schema"
+file = 'packages/host/src/config-plugin.ts'
+find = 'if (Object.hasOwn(settings, "enabled"))'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = "refuses enabled among the settings whatever the plugin's schema accepts" }
+
+[[mutant]]
+id = 'a removed key takes the comment lines toml-patch drops with it'
+file = 'packages/host/src/line-merge.ts'
+find = 'if (kept.has(before)) lines.push(old[before] ?? "");'
+replace = ''
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps every comment line when it removes a key' }
+
+[[mutant]]
+id = 'a line inside a string that starts with # counts as a comment'
+file = 'packages/host/src/table-edit.ts'
+find = 'const dropped = new Set(group);'
+replace = 'const dropped = new Set<number>();'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps every comment line when it removes a key' }
+
+[[mutant]]
+id = 'a group of lines that fails as a whole keeps none of them'
+file = 'packages/host/src/table-edit.ts'
+find = 'if (items.length === 1) return [];'
+replace = 'return [];'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps every comment line when it removes a key' }
+
+[[mutant]]
+id = 'toml-patch realigns a comment on a line the write does not change'
+file = 'packages/host/src/table-edit.ts'
+find = 'passing(respaced, (group) => readsAs(respacedIn(lines, group), intended)),'
+replace = '[],'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps the spacing of every line it does not change' }
+
+[[mutant]]
+id = 'a line whose spacing inside a value changed goes back as it was'
+file = 'packages/host/src/table-edit.ts'
+find = 'passing(respaced, (group) => readsAs(respacedIn(lines, group), intended)),'
+replace = 'respaced,'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'keeps the bytes of every other line when it changes the spacing inside a value' }
+
+[[mutant]]
+id = 'an edit may change any number of lines'
+file = 'packages/host/src/line-diff.ts'
+find = 'const mostChanges = 1000;'
+replace = 'const mostChanges = Infinity;'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'refuses a write that would remove and add more than 1000 lines' }
+
+[[mutant]]
+id = 'a write leaves out the byte order mark'
+file = 'packages/host/src/config-file.ts'
+find = 'onSuccess: (edited) => Effect.succeed(`${mark}${edited}`),'
+replace = 'onSuccess: (edited) => Effect.succeed(edited),'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep a byte order mark at the start of pico.toml' }
+
+[[mutant]]
+id = 'a write rewrites a pico.toml that is not UTF-8'
+file = 'packages/host/src/config-file.ts'
+find = 'if (!before.utf8)'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'refuse to write a pico.toml that is not UTF-8' }
+
+[[mutant]]
+id = 'a write resolves pico.toml after its last read'
+file = 'packages/host/src/config-file.ts'
+find = '''
+const resolved = before.exists
+            ? yield* fs.realPath(file)
+            : (yield* vacant)
+              ? file
+              : undefined;
+          const now = yield* textNow;'''
+replace = '''
+const now = yield* textNow;
+          const resolved = before.exists
+            ? yield* fs.realPath(file)
+            : (yield* vacant)
+              ? file
+              : undefined;'''
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'returns a conflict for a hand edit made while the write resolves pico.toml' }
+
+[[mutant]]
+id = 'a changed multi-line string goes to toml-patch, which writes it on one line'
+file = 'packages/host/src/table-edit.ts'
+find = 'const withStrings = multilineKept(whole, old, strings, id, tableIn(before.success, id), table);'
+replace = 'const withStrings = whole;'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'change one line of a 1001-line string by writing that line alone' }
+
+[[mutant]]
+id = 'a multi-line string in a CRLF file is written with LF line breaks'
+file = 'packages/host/src/table-edit.ts'
+find = 'multilineLike(spot.raw, now, newLine)'
+replace = 'multilineLike(spot.raw, now, "\n")'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep the line endings of a pico.toml that ends its lines with CRLF' }
+
+[[mutant]]
+id = 'a file without a final newline is edited with a last line that ends unlike the others'
+file = 'packages/host/src/line-merge.ts'
+find = 'text === "" || finalNewLine(text) !== undefined ? text : `${text}${newLineOf(text)}`;'
+replace = 'text;'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'end every line a write adds with CRLF in a CRLF pico.toml that has no final newline' }
+
+[[mutant]]
+id = 'the lines a write adds to a CRLF file end with LF'
+file = 'packages/host/src/line-merge.ts'
+find = 'export const newLineOf = (text: string) => /\r?\n/u.exec(text)?.[0] ?? "\n";'
+replace = 'export const newLineOf = (_: string) => "\n";'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'end every line a write adds with CRLF in a CRLF pico.toml that has no final newline' }
+
+[[mutant]]
+id = 'the comment check reads the text that lost its final newline'
+file = 'packages/host/src/table-edit.ts'
+find = 'if (!keepsEvery(commentLines, lines))'
+replace = 'if (!keepsEvery(commentLines, edited.split("\n")))'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'end every line a write adds with CRLF in a CRLF pico.toml that has no final newline' }
+
+[[mutant]]
+id = 'a refused write does not tell the user to edit pico.toml by hand'
+file = 'packages/host/src/config-file.ts'
+find = '${problem}; edit the file by hand to make this change'
+replace = '${problem}'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'refuse a write that toml-patch lays out as other values' }
+
+[[mutant]]
+id = 'a key toml-patch adds stays below the comments that introduce the next table'
+file = 'packages/host/src/line-merge.ts'
+find = 'if (start < out.length) out.splice(start, 0, ...lines);'
+replace = 'if (false) out.splice(start, 0, ...lines);'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = "put a key config_set adds after the table's last key" }
+
+[[mutant]]
+id = 'the last table of the file takes new keys below its trailing comments'
+file = 'packages/host/src/line-merge.ts'
+find = 'closes = true;'
+replace = 'closes = false;'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = "put the enabled key a switch adds after the table's last line" }
+
+[[mutant]]
+id = 'a moved key brings the blank lines toml-patch adds with it'
+file = 'packages/host/src/line-merge.ts'
+find = 'const lines = run.filter(([, after]) => !isBlank(edited[after ?? -1] ?? ""));'
+replace = 'const lines = [...run];'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'put a key under the header of a table that holds only a comment' }
+
+[[mutant]]
+id = 'a table header may pair as removed and added again'
+file = 'packages/host/src/table-edit.ts'
+find = 'aligned(from, to, anchorsOf(from, to, headers))'
+replace = 'aligned(from, to, [])'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'put a key under the header of a table that holds only a comment' }
+
+[[mutant]]
+id = 'blank lines toml-patch drops stay dropped'
+file = 'packages/host/src/line-merge.ts'
+find = 'keptIn(runs, old.comments, old.blanks),'
+replace = 'old.comments,'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep the blank lines toml-patch would drop after a table with no keys' }
+
+[[mutant]]
+id = 'a blank line inside a multi-line string counts as formatting'
+file = 'packages/host/src/line-merge.ts'
+find = 'isBlank(text) && !inside.has(index)'
+replace = 'isBlank(text)'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep a changed multi-line string multi-line in its quote style' }
+
+[[mutant]]
+id = 'an edit that removes the last line takes the final newline with it'
+file = 'packages/host/src/line-merge.ts'
+find = 'if (was !== undefined && now === undefined) return `${text}${was}`;'
+replace = ''
+catcher = { test = 'packages/host/src/config-text.test.ts', title = "keep the file's final newline as it was, or its lack of one" }
+
+[[mutant]]
+id = 'a file without a final newline gets one'
+file = 'packages/host/src/line-merge.ts'
+find = 'if (was === undefined && now !== undefined) return text.slice(0, -now.length);'
+replace = ''
+catcher = { test = 'packages/host/src/config-text.test.ts', title = "keep the file's final newline as it was, or its lack of one" }
+
+[[mutant]]
+id = 'a literal string takes a value it cannot hold'
+file = 'packages/host/src/multiline-string.ts'
+find = "if (opener === \"'''\" && literal)"
+replace = "if (opener === \"'''\")"
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep a changed multi-line string multi-line in its quote style' }
+
+[[mutant]]
+id = 'a changed literal string becomes a basic one'
+file = 'packages/host/src/multiline-string.ts'
+find = "if (opener === \"'''\" && literal)"
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep a changed multi-line string multi-line in its quote style' }
+
+[[mutant]]
+id = 'three quotes in a row go into a basic string as they are'
+file = 'packages/host/src/multiline-string.ts'
+find = ".replace(/\"\"(?=\")/gu, '\"\"\\\\');"
+replace = ';'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep a changed multi-line string multi-line in its quote style' }
+
+[[mutant]]
+id = 'a backslash goes into a basic string as it is'
+file = 'packages/host/src/multiline-string.ts'
+find = 'if (char === "\\") return "\\\\";'
+replace = ''
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep a changed multi-line string multi-line in its quote style' }
+
+[[mutant]]
+id = 'a line the user wrote with an escape is written again without it'
+file = 'packages/host/src/multiline-string.ts'
+find = '${spellings.get(index) ?? basicText(text)}'
+replace = '${basicText(text)}'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep a changed multi-line string multi-line in its quote style' }
+
+[[mutant]]
+id = 'a multi-line string loses the line break after its opening quotes'
+file = 'packages/host/src/multiline-string.ts'
+find = 'const opening = after ?? (lines.length > 1 && lines[0]?.text === "" ? newLine : "");'
+replace = 'const opening = after ?? "";'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep a changed multi-line string multi-line in its quote style' }
+
+[[mutant]]
+id = 'the line the closing quotes end is left out of the lines that keep their escapes'
+file = 'packages/host/src/multiline-string.ts'
+find = 'const written = content.split(newLine);'
+replace = 'const written = content.split(newLine).slice(0, -1);'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep how each unchanged line of a changed multi-line string spells its escapes' }
+
+[[mutant]]
+id = 'an unchanged line takes the spelling of the last line that decodes like it'
+file = 'packages/host/src/multiline-string.ts'
+find = '''
+const pairs = aligned(
+    decoded,
+    lines.map(({ text }) => text),
+    [],
+  );'''
+replace = '''
+const pairs = lines
+    .map(({ text }, after) => [decoded.lastIndexOf(text), after] as const)
+    .filter(([before]) => before >= 0);'''
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'keep how each unchanged line of a changed multi-line string spells its escapes' }
+
+[[mutant]]
+id = 'a link that appears at an absent pico.toml is replaced by the rename'
+file = 'packages/host/src/config-file.ts'
+find = '''
+: (yield* vacant)
+              ? file
+              : undefined;'''
+replace = ': file;'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'returns a conflict and keeps the link when a link to a missing file appears' }
+
+[[mutant]]
+id = 'the lines a write ends up changing are not counted toward the cap'
+file = 'packages/host/src/table-edit.ts'
+find = 'if (aligned(old, lines, []) === undefined) return Result.fail(tooMany);'
+replace = ''
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'count every line a write changes toward the 1000-line cap' }
+
+[[mutant]]
+id = 'a new table too long to append goes to toml-patch, which writes it on one line'
+file = 'packages/host/src/table-edit.ts'
+find = 'if (Result.isSuccess(added) || added.failure !== unreadable) return added;'
+replace = 'if (Result.isSuccess(added)) return added;'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'count every line a write changes toward the 1000-line cap' }
+
+[[mutant]]
+id = 'bytes that are not UTF-8 read the same as the text they replace'
+file = 'packages/host/src/config-file.ts'
+find = '!now.utf8 ||'
+replace = ''
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'return a conflict when another writer puts bytes that are not UTF-8 into pico.toml' }
+
+[[mutant]]
+id = 'a file that appears at an absent pico.toml reads as a link to a missing file'
+file = 'packages/host/src/config-file.ts'
+find = 'if (now.exists) return now;'
+replace = ''
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'returns a conflict when a file or a link to one appears at an absent pico.toml just after the write reads it' }
+
+[[mutant]]
+id = 'config_set writes its settings over a value of the plugin that is not a table'
+file = 'packages/host/src/config-plugin.ts'
+find = 'if (current !== undefined && !isTable(current))'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'refuses a plugin whose value in pico.toml is not a table, so the plugin stays off' }
+
+[[mutant]]
+id = 'config_set takes null as a TOML value'
+file = 'packages/host/src/api/toml-table.ts'
+find = '''
+  Schema.Boolean,
+'''
+replace = '''
+  Schema.Boolean,
+  Schema.Null,
+'''
+catcher = { test = 'packages/host/src/config-set.test.ts', title = "rejects settings the plugin's schema rejects" }
+
+[[mutant]]
+id = 'a revision is a number on the wire'
+file = 'packages/host/src/api/revision.ts'
+find = 'Schema.String.pipe(Schema.brand("Revision"))'
+replace = 'Schema.Finite.pipe(Schema.brand("Revision"))'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'returns a conflict for a revision older than the table' }
+
+[[mutant]]
+id = 'a write through a dangling pico.toml link says why before what the host left'
+file = 'packages/host/src/config-file.ts'
+find = '`nothing was written to ${file}: it links to ${link}, which does not exist; the host left the link as it was`'
+replace = '`${file} links to ${link}, which does not exist, so the host left the link as it was`'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'fails and keeps the link when pico.toml links to a file that does not exist' }
+
+[[mutant]]
+id = 'a write through a dangling pico.toml link drops that the host left the link'
+file = 'packages/host/src/config-file.ts'
+find = 'which does not exist; the host left the link as it was`'
+replace = 'which does not exist`'
+catcher = { test = 'packages/host/src/config-file.test.ts', title = 'fails and keeps the link when pico.toml links to a file that does not exist' }
+
+[[mutant]]
+id = 'a write to a pico.toml that is not UTF-8 says why before what the host left'
+file = 'packages/host/src/config-file.ts'
+find = '`nothing was written to ${file}: it is not UTF-8`'
+replace = '`${file} is not UTF-8, so the host left it as it was`'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'refuse to write a pico.toml that is not UTF-8' }
+
+[[mutant]]
+id = 'a write for a plugin that did not load says why before what the host cannot check'
+file = 'packages/host/src/known-plugin.ts'
+find = '`the host cannot check the settings of ${id}: it did not load from ${placeOf(plugin.source)}`'
+replace = '`${id} did not load from ${placeOf(plugin.source)}, so the host cannot check its settings`'
+catcher = { test = 'packages/host/src/config-set.test.ts', title = 'fails for an id no plugin has, for a plugin that did not load' }
+
+[[mutant]]
+id = 'a write toml-patch cannot lay out says what the host left before what was written'
+file = 'packages/host/src/config-file.ts'
+find = '`nothing was written to ${file}: ${problem}; edit the file by hand to make this change`'
+replace = '`${file}: the host left it as it was, because ${problem}; edit the file by hand to make this change`'
+catcher = { test = 'packages/host/src/config-text.test.ts', title = 'refuse a write that toml-patch lays out as other values' }

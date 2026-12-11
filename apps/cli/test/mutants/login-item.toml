@@ -1,0 +1,340 @@
+[[mutant]]
+id = 'the plist runs the debug supervisor'
+file = 'apps/cli/src/launch-agent.ts'
+find = 'target/release/pico-supervisor'
+replace = 'target/debug/pico-supervisor'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'launchd kills the supervisor before its stop grace ends'
+file = 'apps/cli/src/launch-agent.ts'
+find = '  <integer>20</integer>'
+replace = '  <integer>5</integer>'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'the label names the home as given, not its real path'
+file = 'apps/cli/src/launch-agent.ts'
+find = 'fs.realPath(home).pipe(Effect.orElseSucceed(() => home))'
+replace = 'Effect.succeed(home)'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows the login item, the supervisor, and the daemon up' }
+
+[[mutant]]
+id = 'start and stop refuse macOS'
+file = 'apps/cli/src/launch-agent.ts'
+find = '''
+  process.platform === "darwin"
+'''
+replace = '''
+  process.platform === "linux"
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'a loaded job never has a pid'
+file = 'apps/cli/src/launchctl.ts'
+find = 'const pidLine = /^\s*pid = (\d+)$/mu;'
+replace = 'const pidLine = /^\s*pid: (\d+)$/mu;'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'a refused launchctl call succeeds'
+file = 'apps/cli/src/launchctl.ts'
+find = '''
+    code === 0
+      ? Effect.void'''
+replace = '''
+    true
+      ? Effect.void'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start kickstarts a loaded job' }
+
+[[mutant]]
+id = 'start rewrites an unchanged plist'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    if (Option.contains(current, agent.content)) return false;
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'start bootstraps a job that is loaded'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    if (job._tag === "Loaded") return { job, lines: yield* alreadyLoaded(agent, job, changed) };
+'''
+replace = '''
+    if (job._tag === "Loaded" && false) return { job, lines: yield* alreadyLoaded(agent, job, changed) };
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'start never kickstarts'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    if (pid === undefined) yield* kickstart(agent.service);
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start kickstarts a loaded job' }
+
+[[mutant]]
+id = 'start ignores a supervisor that launchd did not start'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    if (first.answer._tag === "Success" && first.answer.success.supervisorPid !== runningPid(job))
+'''
+replace = '''
+    if (first.answer._tag === "Success" && false)
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start kickstarts a loaded job' }
+
+[[mutant]]
+id = 'launchctl has no bound'
+file = 'apps/cli/src/launchctl.ts'
+find = '      duration: answerWithin,'
+replace = '      duration: answerWithin * 100,'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start exits 69 when the daemon it finds up does not answer plugins_list' }
+
+[[mutant]]
+id = 'a launchctl that does not finish is a refusal'
+file = 'apps/cli/src/launchctl.ts'
+find = '''
+          new Unavailable({
+            message: `launchd did not answer'''
+replace = '''
+          new CommandFailed({
+            message: `launchd did not answer'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start exits 69 when the daemon it finds up does not answer plugins_list' }
+
+[[mutant]]
+id = 'stop keeps the plist'
+file = 'apps/cli/src/stop-command.ts'
+find = '''
+    yield* removedPlist(agent);
+    yield* print('''
+replace = '    yield* print('
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'stop returns before the supervisor exits'
+file = 'apps/cli/src/stop-command.ts'
+find = '''
+    if (Option.isSome(job.pid)) yield* exited(dir, agent, job.pid.value);
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'start leaves loaded a login item whose supervisor exited before it answered'
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = '''
+    yield* bootout(agent.service);
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start unloads the login item and removes its plist' }
+
+[[mutant]]
+id = 'start keeps the plist of a login item it unloads'
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = '''
+    yield* removedPlist(agent);
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start unloads the login item and removes its plist' }
+
+[[mutant]]
+id = "start never notices that the login item's supervisor exited"
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = '        if (ended(job, before)) return { _tag: "Ended" } as const;'
+replace = '        if (ended(job, before) && false) return { _tag: "Ended" } as const;'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start unloads the login item and removes its plist' }
+
+[[mutant]]
+id = 'the unload leaves out what the supervisor wrote to launchd.log'
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = '''
+    const output = yield* loggedSince(home, offset);
+'''
+replace = '''
+    const output: ReadonlyArray<string> = [];
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start unloads the login item and removes its plist' }
+
+[[mutant]]
+id = 'a kickstarted run counts as ended once it runs'
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = 'job.runs - (Option.isSome(job.pid) ? 1 : 0)'
+replace = 'job.runs - 1'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start kickstarts a loaded job' }
+
+[[mutant]]
+id = 'the run that already runs counts as the next one'
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = 'job.runs - (Option.isSome(job.pid) ? 1 : 0)'
+replace = 'job.runs'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'when launchd runs a supervisor that does not answer' }
+
+[[mutant]]
+id = "start's timeout says launchd started a supervisor it already ran"
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = '''
+      pid === undefined
+        ? `no supervisor answered'''
+replace = '''
+      true
+        ? `no supervisor answered'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'when launchd runs a supervisor that does not answer' }
+
+[[mutant]]
+id = 'start shows launchd.log lines from before it began'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    const logOffset = yield* launchdLogSize(dir);
+'''
+replace = '''
+    const logOffset = 0;
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start unloads the login item and removes its plist' }
+
+[[mutant]]
+id = 'start leaves out the warning that the plist changed'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+            `warning: ${agent.file} changed on disk; run pico-agent daemon stop, then pico-agent daemon start, to load it`,
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = "launchd's run count is never read"
+file = 'apps/cli/src/launchctl.ts'
+find = '      runs: runs === undefined ? 0 : Number(runs),'
+replace = '      runs: 0,'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start unloads the login item and removes its plist' }
+
+[[mutant]]
+id = 'removing a plist that is not there fails'
+file = 'apps/cli/src/launch-agent.ts'
+find = '''
+    if (!(yield* fs.exists(agent.file))) return false;
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'stop says no login item was loaded'
+file = 'apps/cli/src/stop-command.ts'
+find = 'nothing to stop: no login item is loaded for'
+replace = 'nothing to stop: no login item was loaded for'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = "start's wait for its supervisor begins after its first ask"
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = '''
+    const deadline = (yield* Clock.currentTimeMillis) + answerWithin;
+    return { deadline, answer: yield* Effect.result(supervisorStatus(home)) };
+'''
+replace = '''
+    const answer = yield* Effect.result(supervisorStatus(home));
+    return { deadline: (yield* Clock.currentTimeMillis) + answerWithin, answer };
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'when launchd runs a supervisor that does not answer' }
+
+[[mutant]]
+id = "start's last ask runs past its wait"
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = '        duration: left,'
+replace = '        duration: left + 3000,'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'when launchd runs a supervisor that does not answer' }
+
+[[mutant]]
+id = 'start says what it did to the login item only once the daemon is up'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    yield* print(lines.join("\n"));
+'''
+replace = '''
+    const notes = lines.join("\n");
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'restart says it starts the daemon before it does what start does' }
+
+[[mutant]]
+id = "the plist's PATH lists a directory twice"
+file = 'apps/cli/src/launch-agent.ts'
+find = '''
+    ...new Set([
+'''
+replace = '''
+    ...([
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes a PATH that lists the directory holding bun once' }
+
+[[mutant]]
+id = 'start takes the answer of a supervisor that launchd did not start'
+file = 'apps/cli/src/login-item-supervisor.ts'
+find = 'if (status._tag === "Success" && status.success.supervisorPid === runningPid(job))'
+replace = 'if (status._tag === "Success")'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start does not take the answer of a supervisor that launchd did not start' }
+
+[[mutant]]
+id = 'start leaves its temporary plist behind'
+file = 'apps/cli/src/start-command.ts'
+find = '    const temp = yield* fs.makeTempFileScoped({ directory: dir, prefix: `.${agent.label}.` });'
+replace = '    const temp = yield* fs.makeTempFile({ directory: dir, prefix: `.${agent.label}.` });'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'start loads the login item while the supervisor stops'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    if (first.answer._tag === "Failure" && first.answer.failure.reason === "Stopping")
+'''
+replace = '''
+    if (false)
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status, restart and start while the supervisor stops' }
+
+[[mutant]]
+id = 'start warns of a changed plist only when the job runs'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+      ...(changed
+'''
+replace = '''
+      ...(changed && pid !== undefined
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start kickstarts a loaded job' }
+
+[[mutant]]
+id = 'a refused bootstrap ends start though another start has loaded the job'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    if (now._tag === "NotLoaded") return yield* booted.failure;
+'''
+replace = '''
+    if (now._tag === "NotLoaded" || true) return yield* booted.failure;
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start whose bootstrap launchd refuses because another start loaded the job' }
+
+[[mutant]]
+id = 'start waits on the job as it read it before launchd refused its bootstrap'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    return { job: now, lines: yield* alreadyLoaded(agent, now, false) };
+'''
+replace = '''
+    return { job, lines: yield* alreadyLoaded(agent, now, false) };
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start whose bootstrap launchd refuses because another start loaded the job' }
+
+[[mutant]]
+id = 'a start that another start beat to loading the job warns that its plist changed'
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    return { job: now, lines: yield* alreadyLoaded(agent, now, false) };
+'''
+replace = '''
+    return { job: now, lines: yield* alreadyLoaded(agent, now, changed) };
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start whose bootstrap launchd refuses because another start loaded the job' }

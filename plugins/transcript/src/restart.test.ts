@@ -41,4 +41,31 @@ describe("a restart on the same data dir", () => {
         expect(after.next._tag === "Sent" && after.next.seq > before.last).toBe(true);
       }).pipe(Effect.scoped),
   );
+
+  it.effect("answers Duplicate with the first seq for an input id sent before the restart", () =>
+    Effect.gen(function* () {
+      const dir = yield* dataDir;
+      const first = yield* asChat(
+        dir,
+        Effect.andThen(
+          Actions.call(create, { id: S1, cwd: "/tmp/w" }),
+          Actions.call(send, { session: S1, id: inputId(1), text: "before" }),
+        ),
+      );
+      const again = yield* asChat(
+        dir,
+        Effect.all({
+          send: Actions.call(send, { session: S1, id: inputId(1), text: "after" }),
+          texts: Effect.map(Actions.call(read, { session: S1 }), (entries) =>
+            entries.map(({ data }) => data.text),
+          ),
+        }),
+      );
+      expect(first).toStrictEqual({ _tag: "Sent", seq: expect.any(Number) });
+      expect(again).toStrictEqual({
+        send: { _tag: "Duplicate", seq: first._tag === "Sent" ? first.seq : -1 },
+        texts: ["before"],
+      });
+    }).pipe(Effect.scoped),
+  );
 });

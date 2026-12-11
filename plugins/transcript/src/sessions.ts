@@ -19,7 +19,11 @@ export const sessions = (sql: SqlClient.SqlClient) => ({
       row === undefined ? null : { id, cwd: row.cwd },
     ),
   delete: (id: SessionId) =>
-    Effect.map(sql`DELETE FROM sessions WHERE id = ${id} RETURNING id`, (deleted) =>
-      deleted.length === 0 ? ({ _tag: "NotFound" } as const) : ({ _tag: "Deleted" } as const),
-    ),
+    Effect.gen(function* () {
+      const deleted = yield* sql`DELETE FROM sessions WHERE id = ${id} RETURNING id`;
+      if (deleted.length === 0) return { _tag: "NotFound" } as const;
+      // SQLite's own checkpoints are PASSIVE and keep the deleted text in old -wal frames.
+      yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;
+      return { _tag: "Deleted" } as const;
+    }),
 });

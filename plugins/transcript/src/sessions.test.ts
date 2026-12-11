@@ -1,6 +1,5 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
-import { Database } from "bun:sqlite";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { Actions } from "@pico/kernel-api";
@@ -66,7 +65,7 @@ describe("sessions", () => {
   );
 
   it.effect(
-    "a deleted session's text is in neither transcript.db nor its -wal after a checkpoint",
+    "a deleted session's text is in neither transcript.db nor its -wal once delete answers",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -86,11 +85,6 @@ describe("sessions", () => {
             yield* Actions.call(send, { session: S1, id: inputId(1), text: secret });
             const before = yield* Effect.orDie(holding());
             yield* Actions.call(remove, { session: S1 });
-            yield* Effect.sync(() => {
-              const db = new Database(`${dir}/transcript.db`);
-              db.run("PRAGMA wal_checkpoint(TRUNCATE)");
-              db.close();
-            });
             return { before: before.includes(true), after: yield* Effect.orDie(holding()) };
           }),
         );

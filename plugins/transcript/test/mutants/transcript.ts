@@ -10,7 +10,7 @@ const created =
 const deleted =
   "delete answers Deleted, then NotFound, and leaves another session's entries readable";
 const wiped =
-  "a deleted session's text is in neither transcript.db nor its -wal after a checkpoint";
+  "a deleted session's text is in neither transcript.db nor its -wal once delete answers";
 const sent =
   "appends an input from the calling plugin that read returns, and answers Duplicate with the first seq for its id again, appending nothing";
 const bounds =
@@ -23,6 +23,7 @@ const slow =
   "delivers all 150 entries sent after subscribing, in order, to a consumer that reads only after the last send";
 const skips =
   "skips the entries of a session deleted before tail read them, then delivers the next entry";
+const otherSession = "answers Sent for an input id that another session already has";
 const restarted =
   "keeps sessions and entries, and the next send gets a seq above every seq issued before, a deleted session's included";
 
@@ -47,6 +48,20 @@ export default [
     find: "session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,",
     replace: "session_id TEXT NOT NULL,",
     catcher: { test: sessions, title: deleted },
+  },
+  {
+    id: "transcript: delete leaves the WAL",
+    file: "plugins/transcript/src/sessions.ts",
+    find: "      yield* sql`PRAGMA wal_checkpoint(TRUNCATE)`;\n",
+    replace: "",
+    catcher: { test: sessions, title: wiped },
+  },
+  {
+    id: "transcript: an input id is unique across sessions",
+    file: "plugins/transcript/src/migrations/0001-transcript.ts",
+    find: "ON entries (session_id, json_extract(data, '$.id')) WHERE kind = 'input'",
+    replace: "ON entries (json_extract(data, '$.id')) WHERE kind = 'input'",
+    catcher: { test: send, title: otherSession },
   },
   {
     id: "transcript: the database file is named after the data dir",

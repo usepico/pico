@@ -289,4 +289,46 @@ export default [
       title: "counts type-only imports, re-exports, dynamic imports, import types and loader calls",
     },
   },
+  {
+    id: "layer table: plugin code imports kernel",
+    file: "scripts/check-deps.ts",
+    find: "!(testCode && testImports.includes(target.layer))",
+    replace: "!testImports.includes(target.layer)",
+    catcher: {
+      test: "scripts/check-deps.test.ts",
+      title:
+        "passes a plugin's tests and test helpers importing @pico/kernel, which the plugin's code may not",
+    },
+  },
+  {
+    id: "layer table: plugin tests may not import kernel",
+    file: "scripts/check-deps.ts",
+    find: 'testImports: ["kernel"]',
+    replace: "testImports: []",
+    catcher: {
+      test: "scripts/check-deps.test.ts",
+      title:
+        "passes a plugin's tests and test helpers importing @pico/kernel, which the plugin's code may not",
+    },
+  },
+  {
+    id: "layer table: sqlite imports plugin-api",
+    file: "scripts/check-deps.ts",
+    find: 'sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: [] }',
+    replace: 'sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: ["plugin-api"] }',
+    catcher: {
+      test: "scripts/check-deps.test.ts",
+      title: "fails sqlite importing any pico package, plugin-api and kernel-api among them",
+    },
+  },
+  {
+    id: "layer table: plugins may not import kernel-api",
+    file: "scripts/check-deps.ts",
+    find: 'imports: ["kernel-api", "plugin-api", "sqlite", "plugin"]',
+    replace: 'imports: ["plugin-api", "sqlite", "plugin"]',
+    catcher: {
+      test: "scripts/check-deps.test.ts",
+      title: "passes every import direction AGENTS.md allows",
+    },
+  },
 ];

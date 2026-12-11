@@ -95,9 +95,10 @@ describe("layer table", () => {
         "packages/core/src/loop.ts": 'import "@pico/plugin-api";\n',
         "packages/host/src/host.ts": 'import "@pico/core";\nimport "@pico/plugin-api";\n',
         "packages/protocol/src/wire.ts": 'import "@pico/plugin-api";\n',
-        "packages/sqlite/src/db.ts": 'import "@pico/plugin-api";\n',
+        "packages/sqlite/src/db.ts":
+          'import * as Effect from "effect/Effect";\nimport "./migrate.ts";\n',
         "plugins/title/src/index.ts":
-          'import "@pico/plugin-api";\nimport "@pico/sqlite";\nimport "@pico/plugin-chat/api";\nimport "./api.ts";\nimport "@pico/plugin-title";\n',
+          'import "@pico/plugin-api";\nimport "@pico/kernel-api";\nimport "@pico/sqlite";\nimport "@pico/plugin-chat/api";\nimport "./api.ts";\nimport "@pico/plugin-title";\n',
         "apps/daemon/src/main.ts": 'import "@pico/host";\nimport "@pico/protocol";\n',
         "packages/plugin-api/src/index.ts":
           'import * as Effect from "effect/Effect";\nimport "node:fs";\nimport "./context.ts";\n',
@@ -113,6 +114,7 @@ describe("layer table", () => {
     ["host", "packages/host/src/host.ts", "@pico/plugin-title/api"],
     ["protocol", "packages/protocol/src/wire.ts", "@pico/core"],
     ["sqlite", "packages/sqlite/src/db.ts", "@pico/core"],
+    ["a plugin", "plugins/title/src/index.ts", "@pico/kernel"],
     ["a plugin", "plugins/title/src/index.ts", "@pico/core"],
     ["a plugin", "plugins/title/src/index.ts", "@pico/protocol"],
     ["a plugin", "plugins/title/src/index.ts", "@pico/host"],
@@ -124,6 +126,32 @@ describe("layer table", () => {
     ["the daemon", "apps/daemon/src/main.ts", "@pico/sqlite"],
   ])("fails %s importing %s", (_, file, specifier) => {
     expect(check({ [file]: `import "${specifier}";\n` })).toEqual([layer(file, 1, specifier)]);
+  });
+
+  it("fails sqlite importing any pico package, plugin-api and kernel-api among them", () => {
+    const file = "packages/sqlite/src/database.ts";
+    expect(check({ [file]: 'import "@pico/plugin-api";\nimport "@pico/kernel-api";\n' })).toEqual([
+      layer(file, 1, "@pico/plugin-api"),
+      layer(file, 2, "@pico/kernel-api"),
+    ]);
+  });
+
+  it("passes a plugin's tests and test helpers importing @pico/kernel, which the plugin's code may not", () => {
+    expect(
+      check({
+        "packages/kernel/package.json": {
+          name: "@pico/kernel",
+          exports: { ".": "./src/index.ts" },
+        },
+        "plugins/title/package.json": {
+          name: "@pico/plugin-title",
+          exports: { ".": "./src/index.ts" },
+        },
+        "plugins/title/src/index.ts": 'import "@pico/kernel";\n',
+        "plugins/title/src/title.test.ts": 'import "@pico/kernel";\nimport "../test/boot.ts";\n',
+        "plugins/title/test/boot.ts": 'import "@pico/kernel";\n',
+      }),
+    ).toEqual([layer("plugins/title/src/index.ts", 1, "@pico/kernel")]);
   });
 
   it("passes the daemon importing @pico/plugin-api and a builtin plugin's main entry, which another app may not", () => {

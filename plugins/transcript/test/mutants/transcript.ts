@@ -21,6 +21,8 @@ const first =
   "first delivers the entry sent right after subscribe returns, never one sent before it";
 const slow =
   "delivers all 150 entries sent after subscribing, in order, to a consumer that reads only after the last send";
+const skips =
+  "skips the entries of a session deleted before tail read them, then delivers the next entry";
 const restarted =
   "keeps sessions and entries, and the next send gets a seq above every seq issued before, a deleted session's included";
 
@@ -146,6 +148,13 @@ export default [
     find: "for (const wakeUp of waiting) Queue.offerUnsafe(wakeUp, undefined);",
     replace: "void waiting;",
     catcher: { test: tail, title: first },
+  },
+  {
+    id: "transcript: tail reads entries ahead of its consumer",
+    file: "plugins/transcript/src/tail.ts",
+    find: "      }),\n    );\n  });\n",
+    replace: '      }),\n    ).pipe(Stream.buffer({ capacity: "unbounded" }));\n  });\n',
+    catcher: { test: tail, title: skips },
   },
   {
     id: "transcript: a seq is reused after a delete",

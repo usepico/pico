@@ -1212,7 +1212,8 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 > 这一节讲的是 core 的 `Transcript`。新 kernel 上的 `pico/transcript` plugin（[plugins/transcript/src/api.ts](../plugins/transcript/src/api.ts) 的 `TranscriptApi`）的读法不同：
 >
 > - `read { session, after?, before?, order?, limit? }` 读一个 session 的 entry。`after` 和 `before` 都不含自己；`order` 默认 `"asc"`，决定 `limit`（默认 100）从哪一端截，也决定结果的顺序。
-> - `tail` 不带输入，也不给历史：它只给订阅生效以后提交的 entry，所有 session 的都给，按 seq 的顺序。客户端先订阅，再对每个 session 用 `read { session, after: <缓存里最后一个 seq> }` 补上中间的空档，重复可以，漏不行。
+> - `tail` 不带输入，也不给历史：它只给订阅生效以后提交的 entry，所有 session 的都给，按 seq 的顺序。客户端先订阅，再对每个 session 分页 `read` 补上中间的空档：第一页从缓存里最后一个 seq 之后读，下一页从上一页最后一个 seq 之后读，直到一页的条数少于 `limit`。`read` 和 tail 会给出同一条 entry，客户端按 seq 去重。
+> - session 删除以后，tail 还没从数据库读出来的这个 session 的 entry 不再给。tail 不攒行，数据库就是它的缓冲，所以删掉的文字不会再进客户端的缓存。
 > - tail 在 setup 里先登记唤醒，再读当前最大的 seq，从它之后开始读（[tail.ts](../plugins/transcript/src/tail.ts)）。读页、容量为 1 的唤醒、提交以后才叫醒、删除不推送，和下面讲的一样。
 > - 没有 session 参数和游标参数，下面讲游标的部分只适用于 core。
 

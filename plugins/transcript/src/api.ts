@@ -48,7 +48,7 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
     }),
     tail: Action.query({
       description:
-        "Stream each entry of every session committed after the subscription starts, in seq order. To miss nothing, subscribe first, then read each session after the last seq you hold.",
+        "Stream each entry of every session committed after the subscription starts, in seq order. Entries of a session deleted before they reach you are skipped. To miss nothing, subscribe first, then page each session with read: start after the last seq you hold, and read after the last seq of each page until a page holds fewer entries than the limit. read and this stream can return the same entry; keep one per seq.",
       stream: true,
       output: Entry,
     }),

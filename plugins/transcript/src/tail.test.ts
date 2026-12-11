@@ -5,7 +5,7 @@ import { Actions } from "@pico/kernel-api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
 import { asChat, dataDir, inputId, S1, S2 } from "../test/chat.ts";
 
-const { create, send, tail } = TranscriptApi.actions;
+const { create, delete: remove, send, tail } = TranscriptApi.actions;
 
 const sentSeq = (session: typeof S1, n: number) =>
   Effect.flatMap(Actions.call(send, { session, id: inputId(n), text: `${n}` }), (sent) =>
@@ -86,6 +86,35 @@ describe("tail", () => {
           }),
         );
         expect(delivered.map(({ seq }) => seq)).toStrictEqual(sent);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "skips the entries of a session deleted before tail read them, then delivers the next entry",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const { sent, marker, delivered } = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            yield* created;
+            const entries = yield* Actions.subscribe(tail, {});
+            const sent = yield* Effect.forEach(
+              Array.from({ length: 150 }, (_, n) => n + 1),
+              (n) => sentSeq(S1, n),
+            );
+            yield* Actions.call(remove, { session: S1 });
+            const marker = yield* sentSeq(S2, 151);
+            const delivered = yield* Stream.runCollect(
+              Stream.takeUntil(entries, ({ seq }) => seq === marker),
+            );
+            return { sent, marker, delivered };
+          }),
+        );
+        const early = delivered.slice(0, -1).map(({ seq }) => seq);
+        expect(delivered.at(-1)?.seq).toBe(marker);
+        expect(early).toStrictEqual(sent.slice(0, early.length));
+        expect(early.length).toBeLessThan(sent.length);
       }).pipe(Effect.scoped),
   );
 });

@@ -2,9 +2,9 @@
 
 This document is the target for the pico kernel. pico is moving from `packages/core`, which runs
 the agent loop, the transcript and sessions itself, to a microkernel that knows only plugins,
-actions, calls and hooks. The loop, the transcript, sessions and model providers become ordinary
-plugins. The user agreed to this design; a change to it needs the user's agreement, the same as
-`docs/design.md`.
+actions, calls and hooks. The loop, the transcript and model providers become ordinary plugins,
+and sessions split between the transcript and the loop. The user agreed to this design; a change
+to it needs the user's agreement, the same as `docs/design.md`.
 
 The kernel is built beside the old code. `packages/core`, `packages/plugin-api` and
 `plugins/models` stay untouched until the switch PR at the end of the migration deletes them (see
@@ -41,8 +41,8 @@ The kernel knows four things:
    `pico/kernel/started`, and the hooks plugins define.
 
 It knows no session, model, transcript, context, message or recovery. Those belong to plugins
-(`pico/loop`, `pico/transcript`, `pico/sessions`, `pico/models`), which reach each other through
-actions like any other plugin.
+(`pico/loop`, `pico/transcript`, `pico/models`), which reach each other through actions like any
+other plugin.
 
 ## The plugin API
 
@@ -933,8 +933,19 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
 4. `packages/kernel`, plugin-defined hooks: `Hooks.run`, on the registration, order and runner
    PR 2 built, and the `pico/kernel/action-call` hook, which needs the fold `Hooks.run` adds to
    the runner.
-5. New plugins on `kernel-api`: transcript, sessions, loop, and models rewritten. This may take two
-   or three PRs.
+5. New plugins on `kernel-api`, one plugin per PR, in this order. There is no sessions plugin:
+   today's `Sessions.create`, `exists` and `delete` move into the transcript, and starting a run on
+   send, `interrupt`, `cached` and `evict` move into the loop.
+   1. Transcript, `pico/transcript` ([plugins/transcript](../plugins/transcript), `TranscriptApi`
+      in [api.ts](../plugins/transcript/src/api.ts)): sessions and their entries in its own
+      `transcript.db`, with `create`, `session`, `delete`, `read`, `tail` and `send`. A session has
+      no parent; a plugin that needs one, such as subagents, keeps its own table, and `delete`
+      removes one session. Entries hold inputs only. Runs come with the loop PR: run-start on send,
+      `append`, `end`, `interrupt`, the run in `session`, the `entries_run_marks` index, the
+      `run-started` hook and open runs.
+   2. Loop, `pico/loop`: runs a session's model calls and actions, and adds the run parts of the
+      transcript listed above.
+   3. Models, `pico/models`, rewritten on `kernel-api`.
 6. The switch: host, protocol and the daemon move onto the kernel; `packages/core`,
    `packages/plugin-api` and `plugins/models` are deleted. The host changes how it handles
    implementations (see [Names and implementations](#names-and-implementations)): it takes an

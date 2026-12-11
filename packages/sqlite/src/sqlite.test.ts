@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PluginData } from "@pico/plugin-api";
 import { Sqlite } from "@pico/sqlite";
 
 const notes = {
@@ -20,37 +19,39 @@ const notes = {
 const opened = (dir: string) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const sql = yield* Sqlite.open(notes);
+      const sql = yield* Sqlite.open(`${dir}/notes.db`, notes);
       const rows = yield* sql<{ readonly text: string }>`SELECT text FROM notes`;
       const pragmas = yield* Effect.forEach(["foreign_keys", "synchronous"], (name) =>
         sql.unsafe(`PRAGMA ${name}`),
       );
       return { rows, pragmas: pragmas.flat() };
     }),
-  ).pipe(Effect.provideService(PluginData, PluginData.of({ dir })));
+  );
 
 describe("Sqlite.open", () => {
-  it.effect("opens <dir>/<name>.db in WAL with foreign keys on, and runs each migration once", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = `${yield* fs.makeTempDirectoryScoped()}/notes`;
-      yield* fs.makeDirectory(dir);
-      const first = yield* opened(dir);
-      const second = yield* opened(dir);
-      expect(first).toEqual({
-        rows: [{ text: "first" }],
-        pragmas: [{ foreign_keys: 1 }, { synchronous: 2 }],
-      });
-      expect(second).toEqual(first);
-      const db = new Database(`${dir}/notes.db`, { readonly: true });
-      const pragmas = ["journal_mode", "auto_vacuum"].map((name) =>
-        db.query(`PRAGMA ${name}`).get(),
-      );
-      const migrations = db.query("SELECT migration_id, name FROM effect_sql_migrations").all();
-      db.close();
-      expect(pragmas).toEqual([{ journal_mode: "wal" }, { auto_vacuum: 2 }]);
-      expect(migrations).toEqual([{ migration_id: 1, name: "notes" }]);
-    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  it.effect(
+    "opens the file it is given in WAL with foreign keys on, and runs each migration once",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const dir = `${yield* fs.makeTempDirectoryScoped()}/notes`;
+        yield* fs.makeDirectory(dir);
+        const first = yield* opened(dir);
+        const second = yield* opened(dir);
+        expect(first).toEqual({
+          rows: [{ text: "first" }],
+          pragmas: [{ foreign_keys: 1 }, { synchronous: 2 }],
+        });
+        expect(second).toEqual(first);
+        const db = new Database(`${dir}/notes.db`, { readonly: true });
+        const pragmas = ["journal_mode", "auto_vacuum"].map((name) =>
+          db.query(`PRAGMA ${name}`).get(),
+        );
+        const migrations = db.query("SELECT migration_id, name FROM effect_sql_migrations").all();
+        db.close();
+        expect(pragmas).toEqual([{ journal_mode: "wal" }, { auto_vacuum: 2 }]);
+        expect(migrations).toEqual([{ migration_id: 1, name: "notes" }]);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
   it.effect(
@@ -65,8 +66,7 @@ describe("Sqlite.open", () => {
         yield* opened(dir);
         yield* fs.makeDirectory(`${temp}/linked/notes`, { recursive: true });
         yield* fs.link(`${dir}/notes.db`, `${temp}/linked/notes/notes.db`);
-        const openIn = (at: string) =>
-          Sqlite.open(notes).pipe(Effect.provideService(PluginData, PluginData.of({ dir: at })));
+        const openIn = (at: string) => Sqlite.open(`${at}/notes.db`, notes);
         const all = Effect.gen(function* () {
           const first = yield* openIn(dir);
           const same = yield* Effect.exit(openIn(dir));

@@ -30,6 +30,7 @@ interface Layer {
   readonly dir: string;
   readonly name?: string;
   readonly imports: ReadonlyArray<LayerName>;
+  readonly testImports?: ReadonlyArray<LayerName>;
 }
 
 const layers: Readonly<Record<LayerName, Layer>> = {
@@ -39,8 +40,13 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   core: { dir: "packages/core", name: "@pico/core", imports: ["plugin-api"] },
   host: { dir: "packages/host", name: "@pico/host", imports: ["core", "plugin-api"] },
   protocol: { dir: "packages/protocol", name: "@pico/protocol", imports: ["plugin-api"] },
-  sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: ["plugin-api"] },
-  plugin: { dir: "plugins/*", name: "@pico/plugin-*", imports: ["plugin-api", "sqlite", "plugin"] },
+  sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: [] },
+  plugin: {
+    dir: "plugins/*",
+    name: "@pico/plugin-*",
+    imports: ["kernel-api", "plugin-api", "sqlite", "plugin"],
+    testImports: ["kernel"],
+  },
   daemon: { dir: "apps/daemon", imports: ["host", "protocol", "plugin-api", "plugin"] },
   app: { dir: "apps/*", imports: ["host", "protocol"] },
 };
@@ -114,7 +120,7 @@ const describeImports = (layer: LayerName): string => {
     : `layer ${layer} imports only ${allowed.join(", ")}`;
 };
 
-const layerRule = `the layer table in scripts/check-deps.ts, from AGENTS.md "Boundaries"`;
+const layerRule = `the layer table in scripts/check-deps.ts`;
 
 export const workspacePackages = (root: string): Packages<Package> => {
   const publishedBy = publishedIn(root);
@@ -154,7 +160,12 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       message: `${file}:${line} imports ${specifier}: ${why}`,
     });
 
-  const layerProblem = (file: string, own: Package, specifier: string): string | undefined => {
+  const layerProblem = (
+    file: string,
+    own: Package,
+    specifier: string,
+    testCode: boolean,
+  ): string | undefined => {
     const name = picoName(specifier);
     if (name === undefined && !specifier.startsWith(".")) return undefined;
     const target =
@@ -166,7 +177,8 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
         ? `it leaves ${own.root} for a path no layer owns (${layerRule})`
         : `${name} belongs to no layer (${layerRule})`;
     if (target.root === own.root) return undefined;
-    if (!layers[own.layer].imports.includes(target.layer))
+    const { imports, testImports = [] } = layers[own.layer];
+    if (!imports.includes(target.layer) && !(testCode && testImports.includes(target.layer)))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
     if (target.layer !== "plugin") return undefined;
     if (own.layer === "daemon")
@@ -200,14 +212,14 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
           : {
               kind: "noLayer",
               file,
-              message: `${file}: no layer owns ${dir}; add ${dir} to the layer table in scripts/check-deps.ts (AGENTS.md "Boundaries")`,
+              message: `${file}: no layer owns ${dir}; add ${dir} to the layer table in scripts/check-deps.ts`,
             },
       );
     }
     for (const reach of reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))) {
       const layerWhy =
         own !== undefined && !(testCode && reach.specifier === testingEntry)
-          ? layerProblem(file, own, reach.specifier)
+          ? layerProblem(file, own, reach.specifier, testCode)
           : undefined;
       if (layerWhy !== undefined) report("layer", file, reach, layerWhy);
       const why = testCode

@@ -48,8 +48,8 @@ pico 是一个跑在你自己机器上的、可扩展的 agent harness。pico �
 - **`core`**：只依赖 `plugin-api`。
 - **`host`**：依赖 `core` 和 `plugin-api`。它只做组装和策略，不放功能逻辑。
 - **`protocol`**：只依赖 `plugin-api`。只有 daemon、外壳和 cli 会用它。它还放着读 supervisor 控制 socket 的客户端和 status 的 schema（第 15 节“客户端”），cli 和 `pico/daemon` 共用。
-- **`sqlite`**：只依赖 `plugin-api`。它打开 plugin 数据目录里的 SQLite 文件，处理 pragma 和 migration。用别的存储的 plugin 不用它。
-- **plugin**：在 pico 的包里，只 import `@pico/plugin-api`、`@pico/sqlite` 这类只依赖 `plugin-api` 的辅助包，以及其他 plugin 的 `/api` 入口。
+- **`sqlite`**：不依赖其他 pico 包。它打开调用方给的 plugin 数据目录里的 SQLite 文件，处理 pragma 和 migration。用别的存储的 plugin 不用它。
+- **plugin**：在 pico 的包里，只 import `@pico/kernel-api`、`@pico/plugin-api`、`@pico/sqlite` 这类辅助包，以及其他 plugin 的 `/api` 入口。plugin 的测试和它 `test/` 下的测试辅助文件还可以 import `@pico/kernel`，在真的 kernel 上跑 plugin。
 - **`apps/*`**：依赖 `host` 和 `protocol`。客户端通过 action 使用功能。`apps/daemon` 另外依赖 `plugin-api` 和内置 plugin 的主入口：它定义 `pico/pico` 和 `pico/daemon`（第 15 节），把内置 plugin 的列表交给 host。cli 每次调用都是一个新进程，不载入 core，也不载入 plugin 的代码。
 - **`crates/supervisor`**：独立的 Rust 程序，不依赖任何 pico 包。cli 和 `pico/daemon` plugin 通过它的控制 socket 使用它（第 15 节）。
 
@@ -102,7 +102,7 @@ core 只拥有 `pico.db` 里的三张表：`sessions`、`entries`，以及 Effec
 - **Tool**：模型 provider 把 action 交给模型时用的格式。
 - **Hook**：循环里的一个位置，plugin 在这里改变一个值。
 - **Event**：core 在事情进行中发出的内存通知，比如模型输出的流式片段。它可能丢失。不能丢的事实是 entry。
-- **Session**：一段 agent 对话。子 session 有一个父 session。
+- **Session**：一段 agent 对话。transcript 不记 session 之间的父子关系，需要它的 plugin（比如以后的 subagents）自己存（第 6 节）。
 - **Input**：唤醒 session 的那条 entry。它记录是哪个 plugin 发的，core 不解读它。
 - **Run**：session 被唤醒一次所跑的循环。它调用模型，执行模型要的 action，再调用模型，直到模型给出不带 action 调用的回复，或者 run 被中断。
 - **Entry**：`pico.db` 里 transcript 的一行，用全库递增的 `seq` 标识。
@@ -116,6 +116,8 @@ core 只拥有 `pico.db` 里的三张表：`sessions`、`entries`，以及 Effec
 
 `pico.db` 只放 transcript，只有 core 写它。
 
+> 新 kernel 上的 transcript 是 `pico/transcript` plugin（[plugins/transcript](../plugins/transcript)，action 见 [api.ts](../plugins/transcript/src/api.ts) 的 `TranscriptApi`），它把数据放在自己数据目录里的 `transcript.db`（[0001-transcript.ts](../plugins/transcript/src/migrations/0001-transcript.ts)）。和下面的 `pico.db` 比，有三处不同：`sessions` 没有 `parent_id`，session 之间没有父子关系，需要的 plugin 自己存一张表；删除只删一个 session 和它的 entry；entry 现在只有 input 一种。下面讲 run 的部分（run-start、model-result、action-result、resume、run-end、`entries_run_marks` 和“run 没有 id 列”的规则）还没有在 `pico/transcript` 里建，随 loop 的 PR 加进来。第 6 步切换以前，正在运行的 core 仍按这一节使用 `pico.db`，数据在那一步搬进 `transcript.db`。
+
 表和索引是 `sessions`、`entries`、`entries_session_seq`、`entries_run_marks`（[packages/core/src/migrations/0001-transcript.ts](../packages/core/src/migrations/0001-transcript.ts)）。
 
 entry 的形状是 `Entry`、`ModelResult`、`ActionResult`、`RunEnd`（[packages/plugin-api/src/entry.ts](../packages/plugin-api/src/entry.ts)），里面用到 `ModelRef`、`Usage`、`ModelError`（[packages/plugin-api/src/model.ts](../packages/plugin-api/src/model.ts)），`CallPart`（[packages/plugin-api/src/content.ts](../packages/plugin-api/src/content.ts)）和 `Outcome`（[packages/plugin-api/src/call.ts](../packages/plugin-api/src/call.ts)）。
@@ -124,7 +126,7 @@ S1 在 `pico.db` 里的样子。你先问打印机为什么打印不了，再发
 
 ```text
 sessions
-  01KDVDNA006WS0A7AS7VS1T4TR  parent_id=NULL  cwd=~/.pico/work/01KDVDNA006WS0A7AS7VS1T4TR  created_at=1767225600000
+  01KDVDNA006WS0A7AS7VS1T4TR  cwd=~/.pico/work/01KDVDNA006WS0A7AS7VS1T4TR  created_at=1767225600000
 
 entries
 seq   kind           data
@@ -154,13 +156,13 @@ seq   kind           data
 
 - **只有 core 写。** plugin 写进 transcript 的唯一入口是 `Sessions.send`，它追加一条 input。plugin 自己的数据放在 plugin 自己的库里（第 7 节）。
 - **session 的 `id` 由调用方选**，是一个 ULID（`Sessions.create`，第 12 节）。
-- **只追加。** 唯一的例外是删除 session：core 在一个事务里删掉这个 session、它的子 session 和它们的 entry。
+- **只追加。** 唯一的例外是删除 session：在一个事务里删掉这个 session 和它的 entry。旧 core 还会删掉它的子 session，`pico/transcript` 不会。
 - **不用 `CHECK`。** `data` 是 JSON，每种 kind 一个 schema。kind 和 data 由 Effect Schema 在读写 `pico.db` 的边界解码。新增一种 kind 不需要 migration。`NOT NULL`、外键和 `STRICT` 保留。
 - **已提交的 `seq` 全库递增，不重用。** `AUTOINCREMENT` 保证删掉最新的行以后，seq 也不会被重新分配。回滚的插入用过的 seq 可能被下一条 entry 用上；回滚的行谁也没读到过，所以没人看得出来。SQLite 同一时间只有一个写事务，所以先提交的 entry 的 seq 一定更小，按 seq 往后读的游标不会漏。一个 session 内部的顺序就是 seq 的顺序，中间有空洞没关系。
 - **读不到没提交的行。** core 只用一个连接访问 `pico.db`，事务从开始到提交或回滚一直占着这个连接，所以别的 fiber 的读要等它结束才执行，读到的只有已经提交的行，回滚的行谁也读不到。
 - **run 没有 id 列。** 一个 session 同一时间只有一个 run，所以一条 run-start 到它后面那条 run-end 之间的 entry 都属于这个 run。run 的 id 就是它 run-start 的 seq。
   - core 只在没有 run 在跑时追加 run-start。
-  - 代价是一个 session 不能同时跑两个 run。要并行的工作放进子 session。
+  - 代价是一个 session 不能同时跑两个 run。要并行的工作放进另一个 session。
   - 查一个 run 的 entry 要按 seq 范围查，`entries_session_seq` 索引够用。
   - 查哪个 run 开着，只读这个 session 最后一条 run-start 或 run-end：`WHERE session_id = ? AND kind IN ('run-start', 'run-end') ORDER BY seq DESC LIMIT 1`。`entries_run_marks` 只收这两种 entry，所以这次查询不随 run 变长而变慢。查询要写出同样的 `kind IN (…)` 条件，SQLite 才会用这个索引。run 每写一条 entry 都要查一次（第 9 节）。
 - **input**：
@@ -184,7 +186,7 @@ seq   kind           data
 ## 7. plugin 自己的库
 
 - **每个 plugin 一个数据目录** `<data>/<name>/`，由 host 分配，plugin 用 plugin-api 的 `PluginData.dir` 拿到它。里面放什么、用什么存储，由 plugin 自己决定。
-  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(migrations)`（[packages/sqlite/src/database.ts](../packages/sqlite/src/database.ts)）在数据目录里打开 `<name>.db`，一个文件一个连接：同一个进程里，第一次打开的连接还在时再打开同一个文件是缺陷，`Sqlite.open` 拒绝，按文件的设备号和 inode 判断，所以经过符号链接或硬链接的另一个名字也算同一个文件（SQLite 给每个名字各开一个 `-wal`，两个连接可能弄坏这个库）；它设好和 `pico.db` 一样的 pragma（WAL、`synchronous = FULL`、外键），跑完 migration 才交给 plugin。第一个用它的是 `pico/models` 的 `models.db`。
+  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(file, migrations)`（[packages/sqlite/src/database.ts](../packages/sqlite/src/database.ts)）打开 plugin 传进来的库文件 `file`，一般在 plugin 自己的数据目录里，比如 `` `${dir}/models.db` ``。文件名由 plugin 定，不取自目录名，所以 host 把目录叫什么都不影响。一个文件一个连接：同一个进程里，第一次打开的连接还在时再打开同一个文件是缺陷，`Sqlite.open` 拒绝，按文件的设备号和 inode 判断，所以经过符号链接或硬链接的另一个名字也算同一个文件（SQLite 给每个名字各开一个 `-wal`，两个连接可能弄坏这个库）；它设好和 `pico.db` 一样的 pragma（WAL、`synchronous = FULL`、外键），跑完 migration 才交给 plugin。第一个用它的是 `pico/models` 的 `models.db`；`pico/transcript` 的 `transcript.db` 也用它，打开后另外开了 `secure_delete`，删掉的 session 的文字不留在空闲页里；`delete` 删掉一个 session、提交以后，再在同一个连接上跑一次 `PRAGMA wal_checkpoint(TRUNCATE)`，清空 `-wal`，因为 SQLite 自动做的 checkpoint 是 PASSIVE，不会清掉 `-wal` 里留着这段文字的旧帧。库外有别的连接正在读时，这次 checkpoint 答 busy，`delete` 照样成功，这些帧等下一次 checkpoint 再清（[plugins/transcript/src/sessions.ts](../plugins/transcript/src/sessions.ts)）。
   - 想让界面实时看到数据变化的 plugin，自己写一个 stream query，在自己写完数据以后推出新值（第 16 节）。
 - **卸载 plugin 就是删掉它的目录。** `pico.db` 不受影响。
 - **用 transcript 里的 id 关联数据**：session id、input id、call id 或 seq。
@@ -685,7 +687,7 @@ export const Job = Plugin.api("pico/job", {
 export default Plugin.define(Job, {
   setup: () =>
     Effect.gen(function* () {
-      const db = yield* Sqlite.open(migrations); // from @pico/sqlite, not plugin-api
+      const db = yield* Sqlite.open(`${yield* PluginData.dir}/job.db`, migrations); // from @pico/sqlite, not plugin-api
       return {
         list: {
           run: (_input, call) => jobsOf(db, call.session), // SessionId, because session: true
@@ -874,7 +876,7 @@ core 私有的 `CachedSession`、`sessionCache`（[packages/core/src/session-cac
 - `stalls`：从上一次进展（一条 `Reply` 或一条 action-result）和这个 run 的 run-start 中较晚的那一条算起，`resume` 和 `Error` 的条数（第 9 节“停滞上限”）。apply run-start 时清零，所以停滞过的 run 之后的新 run 从 0 开始。
 - `reply`：最后一条 `Reply` 的 seq 和它每个调用的 action 名字。apply 结果时用它找 action 的 `render`，把结果放在这条回复后面。
 
-plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`send` 返回这条 input 的 seq，`from` 由 core 填（第 6 节）；`delete` 删掉这个 session、它的子 session 和它们的 entry（第 13 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
+plugin 能用的 session 接口是 `Sessions`、`SessionExists`、`ParentNotFound`、`SessionNotFound`（[packages/plugin-api/src/sessions.ts](../packages/plugin-api/src/sessions.ts)）。`send` 返回这条 input 的 seq，`from` 由 core 填（第 6 节）；`delete` 删掉这个 session、它的子 session 和它们的 entry（第 13 节；`pico/transcript` 的 `delete` 只删一个 session，第 6 节）；`evict` 只把它们从内存里移走，正在跑的 run 照常跑。
 
 规则：
 
@@ -1206,6 +1208,14 @@ sequenceDiagram
 ## 17. 读 transcript 和搜索
 
 plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-api/src/transcript.ts](../packages/plugin-api/src/transcript.ts)）：`read` 读一个 session 的 entry，可以带 `after` 和 `limit`；`tail` 见下面。core 的实现在 `transcriptOf`（[packages/core/src/transcript.ts](../packages/core/src/transcript.ts)）。
+
+> 这一节讲的是 core 的 `Transcript`。新 kernel 上的 `pico/transcript` plugin（[plugins/transcript/src/api.ts](../plugins/transcript/src/api.ts) 的 `TranscriptApi`）的读法不同：
+>
+> - `read { session, after?, before?, order?, limit? }` 读一个 session 的 entry。`after` 和 `before` 都不含自己；`order` 默认 `"asc"`，决定 `limit`（默认 100）从哪一端截，也决定结果的顺序。
+> - `tail` 不带输入，也不给历史：它只给订阅生效以后提交的 entry，所有 session 的都给，按 seq 的顺序。客户端先订阅，再对每个 session 分页 `read` 补上中间的空档：第一页从缓存里最后一个 seq 之后读，下一页从上一页最后一个 seq 之后读，直到一页的条数少于 `limit`。`read` 和 tail 会给出同一条 entry，客户端按 seq 去重。
+> - session 删除以后，tail 还没从数据库读出来的这个 session 的 entry 不再给，因为 tail 不攒行，数据库就是它的缓冲。tail 已经读出来的 entry 还可能送到，最多是内存里的一页加上 kernel 队列里的一条。
+> - tail 在 setup 里先登记唤醒，再读当前最大的 seq，从它之后开始读（[tail.ts](../plugins/transcript/src/tail.ts)）。读页、容量为 1 的唤醒、提交以后才叫醒、删除不推送，和下面讲的一样。
+> - 没有 session 参数和游标参数，下面讲游标的部分只适用于 core。
 
 - **任何 plugin 都能只读任何 session 的 transcript。** 写入只有 `Sessions.send` 一个入口。
 - **`tail` 先给已经在 `pico.db` 里的行，再给之后每一条新提交的行，中间没有任何标记。**

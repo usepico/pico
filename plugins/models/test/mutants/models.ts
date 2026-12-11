@@ -14,6 +14,7 @@ const smallSet = "asks the model of role small when it is set, and main's model 
 const smallUnset = "asks main's model for an unset small role, and answers which model it used";
 const keeps = "is main's model when the session first loads, and stays when main changes";
 const selects = "changes with models_select, which evicts the session";
+const stored = "is the choice stored in models.db in the plugin's data dir";
 const answers =
   "answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering only eager actions";
 const signed = "replays a reply to the model that wrote it with its signed thinking";
@@ -391,5 +392,12 @@ export default [
       test: provider,
       title: "names each result's action after the latest call with its id",
     },
+  },
+  {
+    id: "models: models.db opens outside the plugin's data dir",
+    file: "plugins/models/src/index.ts",
+    find: "Sqlite.open(`${dir}/models.db`, migrations)",
+    replace: "Sqlite.open(`${dir}/elsewhere/models.db`, migrations)",
+    catcher: { test: actions, title: stored },
   },
 ];

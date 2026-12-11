@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import { Database } from "bun:sqlite";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
@@ -151,6 +152,26 @@ describe("a session's model", () => {
       expect((yield* later.init(loaded)).model).toEqual(mainRef);
       const fresh = loadedContext([], [], otherSession);
       expect((yield* later.init(fresh)).model).toEqual(lunaRef);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("is the choice stored in models.db in the plugin's data dir", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const file = yield* authFile(dir, { "github-copilot": copilotKey });
+      const data = `${dir}/models`;
+      yield* Effect.scoped(startModels({ authFile: file, roles: { main } }, { dir: data }));
+      yield* Effect.sync(() => {
+        const db = new Database(`${data}/models.db`, { create: false });
+        db.run("INSERT INTO choices (session, provider, model, effort) VALUES (?, ?, ?, NULL)", [
+          session,
+          lunaRef.provider,
+          lunaRef.model,
+        ]);
+        db.close();
+      });
+      const models = yield* startModels({ authFile: file, roles: { main } }, { dir: data });
+      expect((yield* models.init(loadedContext())).model).toEqual(lunaRef);
     }).pipe(Effect.scoped),
   );
 

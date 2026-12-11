@@ -1,5 +1,6 @@
 const test = "packages/sqlite/src/sqlite.test.ts";
-const title = "opens <dir>/<name>.db in WAL with foreign keys on, and runs each migration once";
+const title =
+  "opens the file it is given in WAL with foreign keys on, and runs each migration once";
 
 export default [
   {
@@ -28,13 +29,6 @@ export default [
     file: "packages/sqlite/src/database.ts",
     find: '"PRAGMA synchronous = FULL",',
     replace: '"PRAGMA synchronous = NORMAL",',
-    catcher: { test, title },
-  },
-  {
-    id: "sqlite: the file is named after nothing",
-    file: "packages/sqlite/src/database.ts",
-    find: "const file = `${dir}/${name}.db`;",
-    replace: "const file = `${dir}/plugin.db`;",
     catcher: { test, title },
   },
   {
@@ -72,5 +66,13 @@ export default [
       title:
         "refuses a second open of the same file while the first is open, also through a symlink or a hard link",
     },
+  },
+  {
+    id: "sqlite: the file given is ignored",
+    file: "packages/sqlite/src/database.ts",
+    find: "const open = (file: string, migrations: Migrations) =>",
+    replace:
+      'const open = (_file: string, migrations: Migrations, file = "/nonexistent/notes.db") =>',
+    catcher: { test, title },
   },
 ];

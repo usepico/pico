@@ -117,6 +117,18 @@
         "effect": "catalog:",
       },
     },
+    "plugins/transcript": {
+      "name": "@pico/plugin-transcript",
+      "dependencies": {
+        "@pico/kernel-api": "workspace:*",
+        "@pico/sqlite": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@pico/kernel": "workspace:*",
+      },
+    },
   },
   "catalog": {
     "@decimalturn/toml-patch": "3.3.5",
@@ -303,6 +315,8 @@
     "@pico/plugin-api": ["@pico/plugin-api@workspace:packages/plugin-api"],
 
     "@pico/plugin-models": ["@pico/plugin-models@workspace:plugins/models"],
+
+    "@pico/plugin-transcript": ["@pico/plugin-transcript@workspace:plugins/transcript"],
 
     "@pico/protocol": ["@pico/protocol@workspace:packages/protocol"],
 

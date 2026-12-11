@@ -1,0 +1,318 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { type Message, type ModelRef, ModelsApi, ToolName } from "@pico/plugin-models-next/api";
+import { fakeModel, reply, status } from "../test/fake-model.ts";
+import { authFile, startModels, tempDir, user } from "../test/models.ts";
+
+const gpt5: ModelRef = { provider: "openai", model: "gpt-5" };
+const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
+const gpt5High: ModelRef = { provider: "openai", model: "gpt-5", effort: "high" };
+
+const started = Effect.gen(function* () {
+  const fake = yield* fakeModel;
+  const file = yield* authFile(yield* tempDir, {
+    openai: "sk-test-0123456789",
+    anthropic: "sk-ant-test-0123456789",
+  });
+  const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+  return { fake, models };
+});
+
+const field = (body: unknown, name: string): unknown =>
+  typeof body === "object" && body !== null && name in body
+    ? (body as Record<string, unknown>)[name]
+    : undefined;
+
+const toolNames = (body: unknown) =>
+  (field(body, "tools") as ReadonlyArray<{ readonly name: string }>).map(({ name }) => name);
+
+const invalidReason = (failure: unknown) =>
+  typeof failure === "object" && failure !== null && "reason" in failure
+    ? (failure.reason as { readonly _tag: string; readonly message: string })
+    : undefined;
+
+const textOf = (value: unknown): string => JSON.stringify(value);
+
+const addTodo = {
+  name: ToolName.make("acme_todo_add"),
+  description: "Add a todo",
+  input: { type: "object", properties: { title: { type: "string" } } },
+};
+
+describe("pico/models' API", () => {
+  it("has one action, pico/models/reply", () => {
+    expect(Object.values(ModelsApi.actions).map(({ name }) => name)).toEqual(["pico/models/reply"]);
+    // @ts-expect-error pico/models has no select action
+    expect(ModelsApi.actions.select).toBeUndefined();
+    // @ts-expect-error pico/models has no complete action
+    expect(ModelsApi.actions.complete).toBeUndefined();
+  });
+});
+
+describe("pico/models/reply", () => {
+  it.effect("answers the model's text with the model, stop end and the 4 usage numbers", () =>
+    Effect.gen(function* () {
+      const { fake, models } = yield* started;
+      fake.answer([
+        reply([{ type: "text", text: "先看一下电源" }], {
+          input: 10,
+          output: 5,
+          cacheRead: 0,
+          cacheWrite: 0,
+        }),
+      ]);
+      const answer = yield* models.reply({ model: gpt5, messages: [user("打印机打印不了")] });
+      expect(answer).toMatchObject({
+        _tag: "Reply",
+        model: gpt5,
+        content: [{ type: "text", text: "先看一下电源" }],
+        stop: "end",
+        usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 },
+      });
+      expect(Object.keys(answer).toSorted()).toEqual(
+        ["_tag", "content", "model", "native", "stop", "usage"].toSorted(),
+      );
+      expect(fake.seen).toHaveLength(1);
+      expect(textOf(fake.seen[0]?.body)).toContain("打印机打印不了");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    [
+      "anthropic-messages",
+      fable,
+      "call_1",
+      (body: unknown) => field(body, "tools"),
+      [{ name: "acme_todo_add", description: "Add a todo", input_schema: addTodo.input }],
+      (body: unknown) => field(body, "messages"),
+      [
+        { role: "user" },
+        {
+          role: "assistant",
+          content: [
+            { type: "tool_use", id: "call_1", name: "acme_todo_add", input: { title: "买墨盒" } },
+          ],
+        },
+        {
+          role: "user",
+          content: [
+            { type: "tool_result", tool_use_id: "call_1", content: [{ type: "text", text: "ok" }] },
+          ],
+        },
+      ],
+    ],
+    [
+      "openai-responses",
+      gpt5,
+      // pi-ai keeps the id of OpenAI's output item with the call id, to replay the call.
+      "call_1|fc_0",
+      (body: unknown) => field(body, "tools"),
+      // pi-ai sends OpenAI a strict schema, where an optional property takes null.
+      [
+        {
+          type: "function",
+          name: "acme_todo_add",
+          description: "Add a todo",
+          parameters: {
+            type: "object",
+            properties: { title: { anyOf: [{ type: "string" }, { type: "null" }] } },
+          },
+        },
+      ],
+      (body: unknown) => field(body, "input"),
+      [
+        { role: "user" },
+        { type: "function_call", call_id: "call_1", name: "acme_todo_add" },
+        { type: "function_call_output", call_id: "call_1", output: "ok" },
+      ],
+    ],
+  ] as const)(
+    "%s: sends each tool under its own name, answers the model's call to it, and sends the call and its result in the next request",
+    ([, model, id, toolsOf, tools, messagesOf, sent]) =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([
+          reply([
+            { type: "call", id: "call_1", name: "acme_todo_add", input: { title: "买墨盒" } },
+          ]),
+          reply([{ type: "text", text: "加好了" }]),
+        ]);
+        const first = yield* models.reply({
+          model,
+          tools: [addTodo],
+          messages: [user("记一下买墨盒")],
+        });
+        expect(toolsOf(fake.seen[0]?.body)).toMatchObject(tools);
+        if (first._tag !== "Reply") return expect.unreachable(String(first._tag));
+        expect(first.content).toEqual([
+          { type: "call", id, name: "acme_todo_add", input: { title: "买墨盒" } },
+        ]);
+        const call = first.content[0];
+        if (call?.type !== "call") return expect.unreachable();
+        const messages: ReadonlyArray<Message> = [
+          user("记一下买墨盒"),
+          {
+            role: "assistant",
+            model,
+            parts: first.content,
+            ...(first.native === undefined ? {} : { native: first.native }),
+          },
+          { role: "result", call: call.id, failed: false, parts: [{ type: "text", text: "ok" }] },
+        ];
+        expect(yield* models.reply({ model, tools: [addTodo], messages })).toMatchObject({
+          _tag: "Reply",
+          content: [{ type: "text", text: "加好了" }],
+        });
+        expect(messagesOf(fake.seen[1]?.body)).toMatchObject(sent);
+        expect(toolsOf(fake.seen[1]?.body)).toMatchObject(tools);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "refuses as invalid input, before any request, a tool name with a character providers refuse or longer than 64",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        for (const name of ["acme/todo/add", "a".repeat(65), "", "acme.todo"]) {
+          const failure = yield* Effect.flip(
+            models.reply({
+              model: gpt5,
+              tools: [{ ...addTodo, name: name as ToolName }],
+              messages: [user("Hi.")],
+            }),
+          );
+          expect(invalidReason(failure)?._tag).toBe("Invalid");
+        }
+        expect(fake.seen).toEqual([]);
+        const longest = ToolName.make(`${"a_".repeat(31)}az`);
+        expect(longest).toHaveLength(64);
+        expect(
+          yield* models.reply({
+            model: gpt5,
+            tools: [
+              { ...addTodo, name: longest },
+              { ...addTodo, name: ToolName.make("Acme-Todo_2") },
+            ],
+            messages: [user("Hi.")],
+          }),
+        ).toMatchObject({ _tag: "Reply" });
+        expect(toolNames(fake.seen[0]?.body)).toEqual([longest, "Acme-Todo_2"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "refuses as invalid input, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const models = yield* startModels(
+          { authFile: `${yield* tempDir}/missing/agent.db` },
+          { fakeUrl: fake.url },
+        );
+        for (const [model, message] of [
+          [{ provider: "nope", model: "xx" }, "the model catalog has no provider nope"],
+          [{ provider: "openai", model: "gpt-0" }, "the model catalog has no openai/gpt-0"],
+          [
+            { provider: "cursor", model: "claude-4-sonnet" },
+            "pico/models does not support cursor/claude-4-sonnet: pi-ai reaches Cursor over its own HTTP/2 connection, which pico/models cannot watch, so one call could send more than one request",
+          ],
+          [
+            { provider: "openai", model: "gpt-5", effort: "ultra" },
+            "effort ultra is not supported by openai/gpt-5; supported efforts: minimal, low, medium, high",
+          ],
+        ] as const) {
+          const failure = yield* Effect.flip(models.reply({ model, messages: [user("Hi.")] }));
+          expect(invalidReason(failure)).toMatchObject({
+            _tag: "Invalid",
+            message: expect.stringContaining(message),
+          });
+        }
+        expect(fake.seen).toEqual([]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("sends a model's effort as its reasoning effort, and none without one", () =>
+    Effect.gen(function* () {
+      const { fake, models } = yield* started;
+      fake.answer([reply([{ type: "text", text: "Hello." }])]);
+      expect(yield* models.reply({ model: gpt5High, messages: [user("Hi.")] })).toMatchObject({
+        _tag: "Reply",
+        model: gpt5High,
+      });
+      expect(yield* models.reply({ model: gpt5, messages: [user("Hi.")] })).toMatchObject({
+        _tag: "Reply",
+        model: gpt5,
+      });
+      expect(fake.seen.map(({ body }) => field(field(body, "reasoning"), "effort"))).toEqual([
+        "high",
+        undefined,
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers a provider's failure as an Error on the model, after one request: a 429 transient with its wait, a 400 rejected with its status, a prompt too long an overflow",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        const call = () => models.reply({ model: gpt5, messages: [user("Hi.")] });
+        fake.answer([status(429, { "retry-after": "2" }), reply([{ type: "text", text: "late" }])]);
+        expect(yield* call()).toEqual({
+          _tag: "Error",
+          model: gpt5,
+          error: { _tag: "Transient", after: 2000, message: expect.any(String) },
+        });
+        expect(fake.seen).toHaveLength(1);
+        fake.answer([
+          status(
+            400,
+            {},
+            textOf({ error: { type: "invalid_request_error", message: "bad field" } }),
+          ),
+        ]);
+        expect(yield* call()).toMatchObject({
+          _tag: "Error",
+          model: gpt5,
+          error: { _tag: "Rejected", status: 400 },
+        });
+        fake.answer([
+          status(
+            400,
+            {},
+            textOf({
+              error: {
+                type: "invalid_request_error",
+                code: "context_length_exceeded",
+                message: "Your input exceeds the context window of this model.",
+              },
+            }),
+          ),
+        ]);
+        expect(yield* call()).toMatchObject({
+          _tag: "Error",
+          model: gpt5,
+          error: { _tag: "Overflow" },
+        });
+        expect(fake.seen).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends cacheKey as the OpenAI prompt cache key, and without it the key pi-ai makes up for each request",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const cacheKey = "01KDVDNA006WS0A7AS7VS1T4TR";
+        for (const _ of [1, 2])
+          yield* models.reply({ model: gpt5, messages: [user("Hi.")], cacheKey });
+        for (const _ of [1, 2]) yield* models.reply({ model: gpt5, messages: [user("Hi.")] });
+        const keys = fake.seen.map(({ body }) => field(body, "prompt_cache_key"));
+        expect(keys.slice(0, 2)).toEqual([cacheKey, cacheKey]);
+        expect(keys.slice(2)).toEqual([expect.any(String), expect.any(String)]);
+        expect(new Set([cacheKey, ...keys.slice(2)]).size).toBe(3);
+      }).pipe(Effect.scoped),
+  );
+});

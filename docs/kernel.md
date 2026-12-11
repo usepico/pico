@@ -119,6 +119,12 @@ export const TodoApi = Plugin.api("acme/todo", {
 - A handler has `run` and, for an action whose spec fixes no timeout, `timeout(input)`. Any other
   field, a handler for a key with no action, or a missing handler is a type error. An action's
   output is data; turning it into text for a model is a concern of the loop, in a later PR.
+- The `run` of a stream query's handler returns an Effect that sets up the stream and returns it:
+  `Effect<Stream<Out, ActionFailed>, ActionFailed, Scope>`, plus the handler's services
+  ([action.ts](../packages/kernel-api/src/action.ts), `StreamHandler`). The setup is where the
+  handler starts listening, such as a subscription to a `PubSub`, so the stream misses nothing
+  published once the setup returns. What the setup acquires in its `Scope` lives as long as the
+  subscription. A stream handler has no `timeout`.
 
 Services the kernel provides:
 
@@ -151,8 +157,10 @@ setup: () =>
   Effect.gen(function* () {
     const scope = yield* Scope.Scope;
     const latest = yield* Ref.make<Option.Option<Todo>>(Option.none());
-    const keepLatest = Stream.runForEach(Actions.subscribe(TodoApi.actions.changes, {}), (todo) =>
-      Ref.set(latest, Option.some(todo)),
+    const keepLatest = Effect.scoped(
+      Effect.flatMap(Actions.subscribe(TodoApi.actions.changes, {}), (todos) =>
+        Stream.runForEach(todos, (todo) => Ref.set(latest, Option.some(todo))),
+      ),
     );
     yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(keepLatest, scope)));
     return { latest: { run: () => Ref.get(latest) } };
@@ -541,10 +549,11 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
    hook of step 3 runs or the input decodes, the call concludes `interrupted` at once, says that it
    did not run, and frees its id; the kernel interrupts the hook's handler or the decoding and does
    not wait for it. For the caller's interruption the message is
-   `<name> did not run, because its caller was interrupted`, and a subscriber's subscription ends.
+   `<name> did not run, because its caller was interrupted`, and a subscriber's `subscribe` ends
+   with that interruption.
    So a hook handler that times out while it waits in step 3 of a call it made stops that call's
    own hook handlers too. A decoding that interrupts itself makes the call `interrupted` without
-   running it, and ends a subscription without an error.
+   running it, and makes `subscribe` return an empty stream.
 5. Run the handler once, under a timeout chosen in this order: the caller's `timeout`, the
    handler's `timeout(input)` or the spec's `timeout`, the kernel's default of 5 seconds. The
    default fails fast, so an action that legitimately runs longer, such as a model call, a shell
@@ -561,16 +570,44 @@ these steps ([admission.ts](../packages/kernel/src/admission.ts), `admit`, steps
    action ran and its output is lost.
 7. Decide the one outcome and return it (see [One outcome per call](#one-outcome-per-call)).
 
-`Actions.subscribe` and `Kernel.subscribe` run steps 1 to 4 for a stream query, then stream the
-handler's items, each encoded with the output schema; `Actions.subscribe` decodes each item with the
-caller's copy of the schema ([subscription.ts](../packages/kernel/src/subscription.ts),
-`subscription`). A subscription is a call with a frame of its own, and has no timeout. A step that
-rejects it fails the stream with `Invalid`, or with `Denied` when step 3 denies it; a `Continue`
-with a changed input reaches the handler as it does for a call. The handler's `ActionFailed`, a
-defect in the handler or while the input decodes, or an item that does not encode or that JSON
-cannot represent fails the stream with `Failed`. When its parent call ends or shutdown interrupts
-it, the stream ends without an error, also when the handler waits for the subscriber to take an
-item, and a subscription made after shutdown began is empty.
+`Actions.subscribe` and `Kernel.subscribe` run steps 1 to 4 for a stream query, then run the
+handler's setup, and return the stream once the setup has returned it, so the subscription is
+live when `subscribe` returns. Both return
+`Effect<Stream<Out, ActionFailed>, ActionFailed, Scope>`; `Kernel.subscribe` streams JSON items
+([actions.ts](../packages/kernel-api/src/actions.ts), `Actions`;
+[kernel.ts](../packages/kernel-api/src/kernel.ts), `Kernel`). A subscriber that subscribes and then
+reads the current state misses nothing published in between:
+
+```ts
+Effect.scoped(
+  Effect.gen(function* () {
+    const todos = yield* Actions.subscribe(TodoApi.actions.changes, {}); // the handler listens now
+    const known = yield* Actions.call(TodoApi.actions.list, {}); // a todo added since is in todos
+    // ...
+  }),
+);
+```
+
+The stream holds the handler's items, each encoded with the output schema; `Actions.subscribe`
+decodes each item with the caller's copy of the schema
+([subscription.ts](../packages/kernel/src/subscription.ts), `subscription`). A subscription is a
+call with a frame of its own. It lives until the caller's `Scope` closes, its parent call ends,
+shutdown stops it, or its stream ends; the setup's `Scope` closes then.
+
+`subscribe` itself fails, and the caller gets no stream, when a step rejects the subscription:
+with `Invalid`, or with `Denied` when step 3 denies it; a `Continue` with a changed input reaches
+the handler as it does for a call. The setup's `ActionFailed` and a defect in the setup or while
+the input decodes fail `subscribe` with `Failed`; a defect's message says only that the action
+failed with an unexpected error, and the kernel logs the defect. The setup runs under the kernel's
+default timeout of 5 seconds, which neither the spec nor the caller can change; past it the kernel
+interrupts the setup, waits for it to end, and `subscribe` fails with `Timeout`. A caller
+interrupted while the setup runs stops the subscription, and the setup's `Scope` closes.
+
+Once `subscribe` has returned, the items have no timeout. The handler's `ActionFailed` in the
+stream, a defect in the stream, or an item that does not encode or that JSON cannot represent fails
+the stream with `Failed`. When its parent call ends or shutdown interrupts it, the stream ends
+without an error, also when the handler waits for the subscriber to take an item. A subscription
+made after shutdown began, or whose setup shutdown or its parent's end stops, is an empty stream.
 `Kernel.catalog` lists every action of every plugin that is on, sorted by name, as plain data: its
 name, plugin, kind, description, JSON Schema input, and whether it streams
 ([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogEntry`;
@@ -866,8 +903,9 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
 1. Interrupt every call whose handler has not ended; their outcome is `interrupted`. A call whose
    action-call hook still runs or whose input still decodes concludes `interrupted` at once and does
    not run (steps 3 and 4 of [Per call](#per-call)); the kernel interrupts the hook's handler or the
-   decoding and does not wait for it. A call or a subscription made from then on does not run: the
-   call concludes `interrupted`, and the subscription's stream is empty. Wait up to 1 second for the
+   decoding and does not wait for it. A subscription whose setup still runs gets an empty stream.
+   A call or a subscription made from then on does not run: the call concludes `interrupted`, and
+   the subscription's stream is empty. Wait up to 1 second for the
    interrupted handlers to end, then go on; a handler that still runs, such as one inside an
    uninterruptible region, is left to step 3, as boot leaves the setups it gave up on
    ([call-registry.ts](../packages/kernel/src/call-registry.ts), `callRegistry`).

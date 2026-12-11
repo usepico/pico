@@ -26,6 +26,7 @@ const targetParts = {
     text: Hook.define({
       description: "Runs with a text; a handler may rewrite it.",
       value: Schema.String,
+      onFailure: "skip",
     }),
   },
 };
@@ -42,6 +43,12 @@ export const Caller = Plugin.api("test/caller", {
     text: Hook.define({
       description: "Runs with a text; a handler may rewrite it.",
       value: Schema.String,
+      onFailure: "skip",
+    }),
+    checked: Hook.define({
+      description: "Runs with a text; a handler may rewrite it, and a handler that fails stops it.",
+      value: Schema.String,
+      onFailure: "fail",
     }),
   },
 });

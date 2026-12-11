@@ -272,16 +272,24 @@ describe("Hooks", () => {
             ),
           );
         const Hooked = Plugin.api("test/hooked", {
-          hooks: { ping: Hook.define({ description: "Pings.", value: Schema.String }) },
+          hooks: {
+            ping: Hook.define({ description: "Pings.", value: Schema.String, onFailure: "skip" }),
+          },
         });
         const Other = Plugin.api("test/other", {
-          hooks: { ping: Hook.define({ description: "Pings.", value: Schema.String }) },
+          hooks: {
+            ping: Hook.define({ description: "Pings.", value: Schema.String, onFailure: "skip" }),
+          },
         });
         const Drifted = Plugin.api("test/hooked", {
-          hooks: { pong: Hook.define({ description: "Pongs.", value: Schema.String }) },
+          hooks: {
+            pong: Hook.define({ description: "Pongs.", value: Schema.String, onFailure: "skip" }),
+          },
         });
         const Early = Plugin.api("test/early", {
-          hooks: { ping: Hook.define({ description: "Pings.", value: Schema.String }) },
+          hooks: {
+            ping: Hook.define({ description: "Pings.", value: Schema.String, onFailure: "skip" }),
+          },
         });
         const early = Plugin.define(Early, {
           setup: () =>

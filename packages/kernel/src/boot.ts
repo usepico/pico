@@ -193,7 +193,12 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       .map(([plugin, status]) => ({ plugin: plugin.entry, status }));
     yield* onBootStep({ _tag: "Started" });
     yield* runHook(
-      { lingering, under: undefined, check: () => Effect.void },
+      {
+        lingering,
+        under: undefined,
+        check: () => Effect.void,
+        onFailure: KernelApi.hooks.started.onFailure,
+      },
       registry.handlers(KernelApi.hooks.started.name),
       undefined,
     );

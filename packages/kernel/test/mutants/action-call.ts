@@ -8,6 +8,11 @@ const skips = "skips a handler that fails, throws, runs past its timeout";
 const children = "runs the calls of its handlers as children of the call it runs under";
 const misuse = "is a defect when a plugin registers a handler outside its setup";
 const passes = "passes the input of each Continue to the next handler and to the action";
+const failHook = "fails Hooks.run with HookFailed when a handler fails or throws";
+const failTimeout = "fails Hooks.run with HookFailed when a handler runs past its timeout";
+const otherPolicy =
+  "is a defect when the hook Hooks.run gets declares an onFailure other than the API its plugin was defined with";
+const mapped = "lets an action handler turn HookFailed into its outcome";
 const blocks = "denies the call with the message of a Block";
 const denied = "makes Actions.call fail with the reason Denied";
 const own = "skips the handlers of the plugin that made the call";
@@ -28,21 +33,6 @@ const circular =
 const deep = "takes an input 50,000 levels deep";
 const everyDepth = "drops the keys whose value is undefined at every depth";
 const shutdownWaits = "and ends the shutdown only once it ends";
-
-const loop = `    let checked = input;
-    for (const registration of handlers) {
-      if (registration.owner === call.by) continue;
-      const ran = yield* runHandler(run, registration, {
-        call,
-        decision: Decision.continue(checked),
-      });
-      if (ran._tag !== "Returned") return yield* Effect.flip(deniedBy(call, registration, ran));
-      const { decision } = ran.value;
-      if (decision._tag === "Block") return yield* Effect.fail(failure("denied", decision.message));
-      checked = decision.input;
-    }
-    return checked;
-`;
 
 export default [
   {
@@ -76,8 +66,9 @@ export default [
   {
     id: "kernel: a plugin-defined hook's handlers call as roots",
     file: "packages/kernel/src/hooks.ts",
-    find: "            { lingering, under: current, check: checkedBy(schema) },",
-    replace: "            { lingering, under: undefined, check: checkedBy(schema) },",
+    find: "            { lingering, under: current, check: checkedBy(schema), onFailure: own.onFailure },",
+    replace:
+      "            { lingering, under: undefined, check: checkedBy(schema), onFailure: own.onFailure },",
     catcher: { test: hooksTest, title: children },
   },
   {
@@ -139,8 +130,8 @@ export default [
   {
     id: "kernel: a failing action-call handler is skipped",
     file: "packages/kernel/src/action-call.ts",
-    find: '      if (ran._tag !== "Returned") return yield* Effect.flip(deniedBy(call, registration, ran));',
-    replace: '      if (ran._tag !== "Returned") continue;',
+    find: "      onFailure: hook.onFailure,",
+    replace: '      onFailure: "skip",',
     catcher: { test: actionCallTest, title: failClosed },
   },
   {
@@ -152,7 +143,7 @@ export default [
   },
   {
     id: "kernel: a timed-out action-call handler reads as failed",
-    file: "packages/kernel/src/action-call.ts",
+    file: "packages/kernel/src/run-hook.ts",
     find: '    : ran._tag === "TimedOut"',
     replace: "    : false",
     catcher: { test: actionCallTest, title: failClosed },
@@ -160,60 +151,30 @@ export default [
   {
     id: "kernel: a Block does not stop later action-call handlers",
     file: "packages/kernel/src/action-call.ts",
-    find: loop,
-    replace: `    let checked = input;
-    let blocked: string | undefined;
-    for (const registration of handlers) {
-      if (registration.owner === call.by) continue;
-      const ran = yield* runHandler(run, registration, {
-        call,
-        decision: Decision.continue(checked),
-      });
-      if (ran._tag !== "Returned") return yield* Effect.flip(deniedBy(call, registration, ran));
-      const { decision } = ran.value;
-      if (decision._tag === "Block") blocked ??= decision.message;
-      else checked = decision.input;
-    }
-    if (blocked !== undefined) return yield* Effect.fail(failure("denied", blocked));
-    return checked;
-`,
+    find: '      until: ({ decision }) => decision._tag === "Block",\n',
+    replace: "",
     catcher: { test: actionCallTest, title: blocks },
   },
   {
     id: "kernel: a Block's message is not the outcome's",
     file: "packages/kernel/src/action-call.ts",
-    find: '      if (decision._tag === "Block") return yield* Effect.fail(failure("denied", decision.message));',
-    replace:
-      '      if (decision._tag === "Block") return yield* Effect.fail(failure("denied", "blocked"));',
+    find: '        ? Effect.fail(failure("denied", decision.message))',
+    replace: '        ? Effect.fail(failure("denied", "blocked"))',
     catcher: { test: actionCallTest, title: denied },
   },
   {
     id: "kernel: an action-call handler's changes to the call reach the next handler",
     file: "packages/kernel/src/action-call.ts",
-    find: loop,
-    replace: `    let checked = input;
-    let seen = call;
-    for (const registration of handlers) {
-      if (registration.owner === call.by) continue;
-      const ran = yield* runHandler(run, registration, {
-        call: seen,
-        decision: Decision.continue(checked),
-      });
-      if (ran._tag !== "Returned") return yield* Effect.flip(deniedBy(call, registration, ran));
-      const { decision } = ran.value;
-      seen = ran.value.call;
-      if (decision._tag === "Block") return yield* Effect.fail(failure("denied", decision.message));
-      checked = decision.input;
-    }
-    return checked;
-`,
+    find: "        Effect.map(checked(value), ({ decision }) => ({\n          call,\n",
+    replace:
+      "        Effect.map(checked(value), ({ call: returned, decision }) => ({\n          call: returned,\n",
     catcher: { test: actionCallTest, title: passes },
   },
   {
     id: "kernel: the action gets the input the call was made with",
     file: "packages/kernel/src/action-call.ts",
-    find: "      checked = decision.input;",
-    replace: "      void decision;",
+    find: "        : Effect.succeed(decision.input),",
+    replace: "        : Effect.succeed(input),",
     catcher: { test: actionCallTest, title: passes },
   },
   {
@@ -319,8 +280,79 @@ export default [
   {
     id: "kernel: the action-call handlers of the plugin that made the call run",
     file: "packages/kernel/src/action-call.ts",
-    find: "      if (registration.owner === call.by) continue;\n",
-    replace: "",
+    find: "    handlers.filter(({ owner }) => owner !== call.by),",
+    replace: "    handlers,",
     catcher: { test: actionCallTest, title: own },
+  },
+  {
+    id: "kernel: a handler gets the action-call input the call started with, not the last Continue's",
+    file: "packages/kernel/src/action-call.ts",
+    find: '          decision: decision._tag === "Continue" ? Decision.continue(decision.input) : decision,',
+    replace:
+      '          decision: decision._tag === "Continue" ? Decision.continue(input) : decision,',
+    catcher: { test: actionCallTest, title: passes },
+  },
+  {
+    id: "kernel: pico/kernel/action-call skips a failing handler [the kernel API says skip]",
+    file: "packages/kernel-api/src/kernel.ts",
+    find: '      value: ActionCall,\n      onFailure: "fail",',
+    replace: '      value: ActionCall,\n      onFailure: "skip",',
+    catcher: { test: actionCallTest, title: failClosed },
+  },
+  {
+    id: "kernel: a fail hook skips a failing handler",
+    file: "packages/kernel/src/hooks.ts",
+    find: "check: checkedBy(schema), onFailure: own.onFailure },",
+    replace: 'check: checkedBy(schema), onFailure: "skip" },',
+    catcher: { test: hooksTest, title: failHook },
+  },
+  {
+    id: "kernel: Hooks.run runs a copy of its hook that declares another onFailure",
+    file: "packages/kernel/src/hooks.ts",
+    find: "          if (own.onFailure !== hook.onFailure)\n            return Effect.die(otherPolicy(owner.name, hook, own));\n",
+    replace: "",
+    catcher: { test: hooksTest, title: otherPolicy },
+  },
+  {
+    id: "kernel: HookFailed names the plugin that runs the hook, not the one whose handler broke",
+    file: "packages/kernel/src/hooks.ts",
+    find: "      plugin: registration.owner,",
+    replace: "      plugin: hook.plugin,",
+    catcher: { test: hooksTest, title: failHook },
+  },
+  {
+    id: "kernel: HookFailed's message does not say why the handler broke",
+    file: "packages/kernel/src/hooks.ts",
+    find: "failed, because the handler of ${registration.owner} ${why(ran)}`,",
+    replace: "failed, because the handler of ${registration.owner} failed`,",
+    catcher: { test: hooksTest, title: failTimeout },
+  },
+  {
+    id: "kernel: a fail hook logs no line for the handler that stopped it",
+    file: "packages/kernel/src/hooks.ts",
+    find: "failed; the hook stops and fails`,",
+    replace: "failed; the hook goes on without it`,",
+    catcher: { test: hooksTest, title: failHook },
+  },
+  {
+    id: "kernel: a fail hook's failure does not reach the action's outcome",
+    file: "packages/kernel/src/hooks.ts",
+    find: "          ).pipe(Effect.catch((broken) => Effect.flip(failedBy(own, broken))));",
+    replace: "          ).pipe(Effect.catch(() => Effect.succeed(value)));",
+    catcher: { test: hooksTest, title: mapped },
+  },
+  {
+    id: "kernel: a fail hook runs the handlers after the one that failed",
+    file: "packages/kernel/src/run-hook.ts",
+    find: "      else return yield* Effect.fail({ registration, ran } as BrokenBy<F>);",
+    replace:
+      "      else {\n        broken ??= { registration, ran } as BrokenBy<F>;\n        continue;\n      }\n    }\n    if (broken !== undefined) return yield* Effect.fail(broken);\n    {",
+    also: [
+      {
+        find: "    let folded = value;\n",
+        replace: "    let folded = value;\n    let broken: BrokenBy<F> | undefined;\n",
+      },
+    ],
+    catcher: { test: hooksTest, title: failHook },
   },
 ];

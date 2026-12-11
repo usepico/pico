@@ -52,18 +52,34 @@ export const underscoreActionName: "caller_command" = Caller.actions.command.nam
 // @ts-expect-error hook name: not <name>.<key>
 export const dottedHookName: "caller.text" = Caller.hooks.text.name;
 
-// A hook spec has a description and a value schema, and nothing else.
+// A hook spec has a description, a value schema and a failure policy, and nothing else.
 // @ts-expect-error hook spec: no description
-export const hookWithoutDescription = Hook.define({ value: Schema.String });
+export const hookWithoutDescription = Hook.define({ value: Schema.String, onFailure: "skip" });
 // @ts-expect-error hook spec: a bare schema
 export const hookFromSchema = Hook.define(Schema.String);
 // @ts-expect-error hook spec: no value
-export const hookWithoutValue = Hook.define({ description: "Runs with a text." });
+export const hookWithoutValue = Hook.define({
+  description: "Runs with a text.",
+  onFailure: "skip",
+});
 export const hookWithExtraField = Hook.define({
   description: "Runs with a text.",
   value: Schema.String,
+  onFailure: "skip",
   // @ts-expect-error hook spec: an extra field
   order: 1,
+});
+// A hook spec says what a handler's failure does, "skip" or "fail", and has no default.
+// @ts-expect-error hook spec: no onFailure
+export const hookWithoutOnFailure = Hook.define({
+  description: "Runs with a text.",
+  value: Schema.String,
+});
+export const hookWithUnknownOnFailure = Hook.define({
+  description: "Runs with a text.",
+  value: Schema.String,
+  // @ts-expect-error hook spec: onFailure neither skip nor fail
+  onFailure: "maybe",
 });
 
 // An input is an object with at least one field; an action that takes nothing leaves input out.
@@ -112,7 +128,11 @@ declare const goodOrBadName: "test/good" | "Test/bad";
 export const unionName = Plugin.api(goodOrBadName, {});
 
 const answer = Action.query({ description: "Answer.", output: Text });
-const textHook = Hook.define({ description: "Runs with a text.", value: Schema.String });
+const textHook = Hook.define({
+  description: "Runs with a text.",
+  value: Schema.String,
+  onFailure: "skip",
+});
 
 // An action key and a hook key are one lowercase kebab segment.
 export const underscoreKey = Plugin.api("test/keys", {

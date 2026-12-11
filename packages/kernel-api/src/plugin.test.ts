@@ -23,6 +23,7 @@ describe("Plugin.api", () => {
         "summary-prompt": Hook.define({
           description: "The prompt that asks for a summary.",
           value: Schema.String,
+          onFailure: "skip",
         }),
       },
     });
@@ -42,12 +43,13 @@ describe("Plugin.api", () => {
     });
   });
 
-  it("binds each hook to its plugin with the description and value of its spec", () => {
+  it("binds each hook to its plugin with the description, value and failure policy of its spec", () => {
     const Compaction = Plugin.api("pico/compaction", {
       hooks: {
         "summary-prompt": Hook.define({
           description: "The prompt that asks for a summary.",
           value: Schema.String,
+          onFailure: "fail",
         }),
       },
     });
@@ -56,6 +58,7 @@ describe("Plugin.api", () => {
       plugin: "pico/compaction",
       description: "The prompt that asks for a summary.",
       value: Schema.String,
+      onFailure: "fail",
     });
   });
 
@@ -140,7 +143,9 @@ describe("Plugin.api", () => {
       expect(() =>
         Plugin.api("pico/automation", {
           // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
-          hooks: { [key]: Hook.define({ description: "A line.", value: Schema.String }) },
+          hooks: {
+            [key]: Hook.define({ description: "A line.", value: Schema.String, onFailure: "skip" }),
+          },
         }),
       ).toThrow(/lowercase kebab/);
     }
@@ -152,7 +157,9 @@ describe("Plugin.api", () => {
       Plugin.api("pico/notes", {
         actions: { added: Action.query({ description: "x", output: Empty }) },
         // @ts-expect-error a computed key is a type error; this pins the runtime check behind it
-        hooks: { [key]: Hook.define({ description: "A line.", value: Schema.String }) },
+        hooks: {
+          [key]: Hook.define({ description: "A line.", value: Schema.String, onFailure: "skip" }),
+        },
       }),
     ).toThrow(
       new Error("pico/notes/added: an action and a hook have this name; give them different keys"),
@@ -160,7 +167,9 @@ describe("Plugin.api", () => {
     expect(
       Plugin.api("pico/notes", {
         actions: { add: Action.query({ description: "x", output: Empty }) },
-        hooks: { added: Hook.define({ description: "A line.", value: Schema.String }) },
+        hooks: {
+          added: Hook.define({ description: "A line.", value: Schema.String, onFailure: "skip" }),
+        },
       }).hooks.added.name,
     ).toBe("pico/notes/added");
   });

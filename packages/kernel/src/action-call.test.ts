@@ -114,9 +114,12 @@ describe("pico/kernel/action-call", () => {
               : value,
           ),
         );
-        const later = onNote((value, text) =>
+        const later = onActionCall((value) =>
           Effect.as(
-            Effect.sync(() => lines.push(`b saw ${text}`)),
+            Effect.sync(() => {
+              if (value.call.action === note)
+                lines.push(`b saw ${textOf(value) ?? value.decision._tag}`);
+            }),
             value,
           ),
         );
@@ -124,7 +127,7 @@ describe("pico/kernel/action-call", () => {
           [
             entry(probe(lines)),
             entry(Plugin.define(GuardA, { setup: onActionCall(blocking) })),
-            entry(Plugin.define(GuardB, { setup: onActionCall(later) })),
+            entry(Plugin.define(GuardB, { setup: later })),
           ],
           Effect.all([
             Kernel.call(note, { text: "rm -rf /" }, { id: CallId.make("mine") }),

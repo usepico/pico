@@ -79,6 +79,7 @@ export const TodoApi = Plugin.api("acme/todo", {
       description:
         "Runs with a new todo's text before the todo is stored. A handler may rewrite the text; the todo is stored with the text the last handler returns.",
       value: Schema.String,
+      onFailure: "skip",
     }),
   },
 });
@@ -102,11 +103,16 @@ export const TodoApi = Plugin.api("acme/todo", {
   fields `expose`, `session`, `replaySafe` and `delegates`
   ([action.ts](../packages/kernel-api/src/action.ts), `Action`). What the model sees is the loop's
   decision; recovery reruns queries and never commands.
-- A hook spec has a `description` and a `value` schema, the type the hook runs with and each
-  handler returns. Both are required and any other field is a type error
+- A hook spec has a `description`, a `value` schema, the type the hook runs with and each
+  handler returns, and `onFailure`, `"skip"` or `"fail"`, which says what a handler that breaks
+  does to the hook (see Failure in [Per hook](#per-hook)). All three are required, with no
+  default, and any other field is a type error. For a plugin written in JavaScript, which no
+  compiler checks, `Hook.define` throws on a missing or unknown `onFailure`, such as `a hook spec
+  must have onFailure: "skip" or "fail", but this one has no onFailure`
   ([hooks.ts](../packages/kernel-api/src/hooks.ts), `Hook`). The description says when the hook
   runs and what a handler may change in the value; `Plugin.api` binds it onto the hook with its
-  name and plugin.
+  name and plugin, and keeps the policy in the hook's type, `HookDef<A, Name, "skip">` or
+  `HookDef<A, Name, "fail">`.
 - `Plugin.define(api, { defaultEnabled?, settings?, requires?, setup })` returns the definition the
   kernel runs. `setup` gets the decoded settings and returns one handler per action
   ([plugin.ts](../packages/kernel-api/src/plugin.ts), `Plugin.define`). There is no `optional`.
@@ -217,10 +223,12 @@ export const KernelApi = Plugin.api("pico/kernel", {
     "action-call": Hook.define({
       description: "Runs before each action call, …",
       value: ActionCall,
+      onFailure: "fail",
     }),
     started: Hook.define({
       description: "Runs once, after every plugin's setup has returned. …",
       value: Schema.Void,
+      onFailure: "skip",
     }),
   },
 });
@@ -750,10 +758,11 @@ An action whose effect must be known records it itself inside the region, in its
 ## Per hook
 
 - **Plugin-defined hooks**: a plugin declares a hook in `Plugin.api(name, { hooks })` with
-  `Hook.define({ description, value })` and runs it with `Hooks.run(hook, value)`. Other plugins
+  `Hook.define({ description, value, onFailure })` and runs it with `Hooks.run(hook, value)`. Other plugins
   listen with `Hooks.on(hook, handler, options?)`. In the example, `acme/todo` runs
   `acme/todo/before-add` before it stores a todo, and `acme/todo-tidy` rewrites the text in a
-  handler without `requires` ([todo-api.ts](../packages/kernel-api/example/todo-api.ts),
+  handler without `requires`. The hook declares `onFailure: "skip"`, so a tidy handler that breaks
+  never stops a todo ([todo-api.ts](../packages/kernel-api/example/todo-api.ts),
   [todo.ts](../packages/kernel-api/example/todo.ts),
   [todo-tidy.ts](../packages/kernel-api/example/todo-tidy.ts)). The value passes from handler to
   handler: each handler gets the value the previous one returned, and `Hooks.run` returns the value
@@ -765,13 +774,17 @@ An action whose effect must be known records it itself inside the region, in its
 - **Who runs a hook**: only the plugin whose API defines it. `Hooks.run` looks the hook up by name
   in the API the running plugin was defined with, and a hook it does not find there is a defect: a
   hook of another plugin, a `pico/kernel/*` hook, or a hook of a drifted copy of the plugin's own
-  API ([hooks.ts](../packages/kernel/src/hooks.ts), `hooksFor`). `Hooks.run` before the kernel
-  ordered the hook handlers, once every setup returned (step 4 of [Boot](#boot)), is a defect too,
-  because not every handler is registered yet: a setup that runs its own hook fails, and its
-  plugin is off (`SetupFailed`). As a setup cannot call an action, a plugin runs its hooks from a
-  handler, or from work a `pico/kernel/started` handler starts.
+  API ([hooks.ts](../packages/kernel/src/hooks.ts), `hooksFor`). It is a defect as well when the
+  hook it finds there declares another `onFailure` than the hook `Hooks.run` gets, because the
+  caller's type promised a policy the hook does not run by: a `"skip"` copy of a `"fail"` hook
+  would let `HookFailed` reach a caller whose type says `Hooks.run` cannot fail. `Hooks.run` before
+  the kernel ordered the hook handlers, once every setup returned (step 4 of [Boot](#boot)), is a
+  defect too, because not every handler is registered yet: a setup that runs its own hook fails,
+  and its plugin is off (`SetupFailed`). As a setup cannot call an action, a plugin runs its hooks
+  from a handler, or from work a `pico/kernel/started` handler starts.
 - **`pico/kernel/started`**: the kernel runs it once, with no value, after every setup returned
-  (see [Boot](#boot)). The kernel discards what its handlers return and does not check it.
+  (see [Boot](#boot)). The kernel discards what its handlers return and does not check it. It
+  declares `onFailure: "skip"`.
 - **`pico/kernel/action-call`**: the kernel runs it for every call and subscription, before it
   decodes the input (step 3 of [Per call](#per-call);
   [action-call.ts](../packages/kernel/src/action-call.ts), `checkCall`). The value is
@@ -779,19 +792,14 @@ An action whose effect must be known records it itself inside the region, in its
   returns the value with `Decision.continue(input)`, possibly with a changed input, or
   `Decision.block(message)` ([action-call.ts](../packages/kernel-api/src/action-call.ts),
   `Decision`). It has no rule language; a policy plugin, such as a future guard, decides inside its
-  handler, and pico may run with no handler at all. Rules that hold only for this hook:
+  handler, and pico may run with no handler at all. It declares `onFailure: "fail"`, and Failure
+  below says what a handler that breaks does to the call. Rules that hold only for this hook:
   - Once a handler returns `Block`, the kernel runs no later handler, and the outcome is `denied`
     with the `Block`'s message, such as `Decision.block("rm -rf is not allowed")` giving
     `{ code: "denied", message: "rm -rf is not allowed" }`.
   - Each handler gets the call the kernel admitted, frozen (see [The call chain](#the-call-chain)),
     and the input of the last `Continue`, in a new `{ call, decision }` value. A `call` the handler
     returns is ignored, and a handler that writes to the call it got throws, so it fails.
-  - A handler that fails, runs past its timeout, or returns a value the hook's schema rejects
-    denies the call, and no later handler runs. The outcome is `denied`, with a message that names
-    the handler's plugin and says the call did not run, such as `acme/todo/add did not run, because
-    the pico/kernel/action-call handler of acme/guard ran longer than 10s`. A policy that fails
-    open lets a call through that the policy would have denied, so the kernel fails closed; turning
-    the broken policy plugin off lets calls run again.
   - The handlers of the plugin that made the call are skipped, so a policy plugin's own calls do
     not run through itself.
 - **Order**: `before` and `after` take plugin names or `"*"`. `before: "*"` handlers form the
@@ -810,11 +818,37 @@ An action whose effect must be known records it itself inside the region, in its
   what `pico/kernel/started` handlers return.
 - **Failure**: each handler has a timeout, from its options or the default of 10 seconds. Past it,
   the kernel interrupts the handler and does not wait for it; a handler that ignores the
-  interruption runs on in a fiber of its own, and shutdown waits for it. For a plugin-defined hook,
-  a handler that fails or times out, or whose value the schema rejects, is skipped and logged: the
-  next handler gets the value the hook had. A `pico/kernel/started` handler that fails or times
-  out is skipped and logged. Running a plugin-defined
-  hook never fails. For `pico/kernel/action-call`, such a handler denies the call (see above).
+  interruption runs on in a fiber of its own, and shutdown waits for it. A handler that fails, runs
+  past its timeout, or returns a value the schema rejects is broken, and the hook's `onFailure`
+  decides what follows. The kernel reads `onFailure` from the API of the plugin that defines the
+  hook, `KernelApi` for the kernel's own, as it reads the value schema, and a hook `Hooks.run`
+  gets with another `onFailure` is a defect (see Who runs a hook above)
+  ([run-hook.ts](../packages/kernel/src/run-hook.ts), `runHook`):
+
+  | A handler breaks | `"skip"`                                          | `"fail"`                                         |
+  | ---------------- | ------------------------------------------------- | ------------------------------------------------ |
+  | that handler     | logged and skipped                                | logged, and the hook stops                       |
+  | later handlers   | run, the next one with the value the hook had     | do not run                                       |
+  | `Hooks.run`      | returns the folded value; its type is `Effect<A>` | fails with `HookFailed`: `Effect<A, HookFailed>` |
+
+  `HookFailed` holds the hook's name, the plugin whose handler broke, and a message that says
+  both and why, such as `the hook acme/notes/before-save failed, because the handler of
+  acme/redact ran longer than 10s` ([hooks.ts](../packages/kernel-api/src/hooks.ts),
+  `HookFailed`). An action handler fails only with `ActionFailed`, so a handler that runs a
+  `"fail"` hook and leaves `HookFailed` unhandled does not compile. A handler that maps it with
+  `Effect.mapError(Hooks.run(hook, value), (error) => ActionFailed.failed(error.message))` makes
+  the call's outcome `failed` with that message, as `acme/notes/save` does in
+  [call.ts](../packages/kernel/demo/call.ts). When every handler returns, a `"fail"` hook returns
+  the folded value as a `"skip"` hook does.
+
+  `pico/kernel/started` is a `"skip"` hook. `pico/kernel/action-call` is a `"fail"` hook, and the
+  kernel turns its stop into the outcome `denied`, with a message that names the handler's plugin
+  and says the call did not run, such as `acme/todo/add did not run, because the
+  pico/kernel/action-call handler of acme/guard ran longer than 10s`
+  ([action-call.ts](../packages/kernel/src/action-call.ts), `checkCall`). A policy that fails open
+  lets a call through that the policy would have denied, so the kernel fails closed; turning the
+  broken policy plugin off lets calls run again.
+
 - **Registration**: `Hooks.on` works only while its plugin's setup runs; a later call is a defect.
   `Hooks.run` works only once boot ordered the handlers (see Who runs a hook above).
 

@@ -15,11 +15,13 @@
 . HandlerServices type
 . Hook const
 . HookDef interface
+. HookFailed class
 . Hooks class
 . Invalid class
 . Json from effect/Schema
 . Kernel class
 . KernelApi const
+. OnFailure type
 . Outcome const+type
 . Plugin const
 . PluginData class

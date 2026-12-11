@@ -46,6 +46,18 @@ export const handlerWithoutActions = Plugin.define(NoActions, {
     Effect.succeed({ command: answersText }),
 });
 
+// A handler fails only with ActionFailed, so one that runs a "fail" hook handles HookFailed.
+// @effect-diagnostics missingEffectError:off
+export const leaksHookFailed = Plugin.define(Caller, {
+  setup: () =>
+    // @ts-expect-error handler error: HookFailed from a "fail" hook
+    Effect.succeed({
+      command: { run: () => Hooks.run(Caller.hooks.checked, "text") },
+      stream: streamsText,
+    }),
+});
+// @effect-diagnostics missingEffectError:error
+
 // A handler has run and, for an action with no fixed timeout, timeout; nothing else, such as render.
 export const renderOnHandler = Plugin.define(Caller, {
   setup: () =>

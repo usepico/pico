@@ -2,8 +2,102 @@ const accepted = "packages/kernel-api/test/types/accepted.type-test.ts";
 const handlers = "packages/kernel-api/test/types/handlers.type-test.ts";
 const specs = "packages/kernel-api/test/types/specs.type-test.ts";
 const pluginTest = "packages/kernel-api/src/plugin.test.ts";
+const hooksTest = "packages/kernel-api/src/hooks.test.ts";
 
 export default [
+  {
+    id: "kernel-api: (hook spec) Hook.define takes a spec without onFailure",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: "type HookSpec = UnboundHook<unknown>;",
+    replace:
+      'type HookSpec = Omit<UnboundHook<unknown>, "onFailure"> & { readonly onFailure?: OnFailure };',
+    catcher: { typecheck: specs, line: "// @ts-expect-error hook spec: no onFailure" },
+  },
+  {
+    id: "kernel-api: (hook spec) Hook.define takes any string as onFailure",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: "type HookSpec = UnboundHook<unknown>;",
+    replace:
+      'type HookSpec = Omit<UnboundHook<unknown>, "onFailure"> & { readonly onFailure: string };',
+    catcher: {
+      typecheck: specs,
+      line: "// @ts-expect-error hook spec: onFailure neither skip nor fail",
+    },
+  },
+  {
+    id: "kernel-api: (hook spec) Hook.define takes a spec without onFailure at runtime",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: "    if (!policies.includes(spec.onFailure)) {",
+    replace: "    if (false) {",
+    catcher: { test: hooksTest, title: "refuses a spec whose onFailure is missing" },
+  },
+  {
+    id: "kernel-api: (hook spec) Hook.define takes an unknown onFailure at runtime",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: "    if (!policies.includes(spec.onFailure)) {",
+    replace: "    if (spec.onFailure === undefined) {",
+    catcher: { test: hooksTest, title: "refuses a spec whose onFailure is missing" },
+  },
+  {
+    id: "kernel-api: (hook spec) Hook.define drops onFailure",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: "value: spec.value, onFailure: spec.onFailure };",
+    replace: 'value: spec.value, onFailure: "skip" as const };',
+    catcher: { test: hooksTest, title: "refuses a spec whose onFailure is missing" },
+  },
+  {
+    id: "kernel-api: (hook def) Plugin.api drops a hook's onFailure",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: "            value,\n            onFailure,\n",
+    replace: '            value,\n            onFailure: "skip",\n',
+    catcher: { test: pluginTest, title: "binds each hook to its plugin with the description" },
+  },
+  {
+    id: "kernel-api: (hook def) a bound hook forgets its onFailure [type]",
+    file: "packages/kernel-api/src/plugin.ts",
+    find: "      ? HookDef<V, `${Name}/${K}`, F>",
+    replace: "      ? HookDef<V, `${Name}/${K}`>",
+    catcher: { typecheck: accepted, line: "export const hookPolicies: Types.Equals<" },
+  },
+  {
+    id: "kernel-api: (run) Hooks.run on a skip hook can fail",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: 'type RunError<F extends OnFailure> = F extends "fail" ? HookFailed : never;',
+    replace: "type RunError<F extends OnFailure> = HookFailed;",
+    catcher: { typecheck: accepted, line: "export const skipHookRunCannotFail" },
+  },
+  {
+    id: "kernel-api: (run) Hooks.run on a fail hook cannot fail",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: 'type RunError<F extends OnFailure> = F extends "fail" ? HookFailed : never;',
+    replace: "type RunError<F extends OnFailure> = never;",
+    catcher: {
+      typecheck: handlers,
+      line: '// @ts-expect-error handler error: HookFailed from a "fail" hook',
+    },
+  },
+  {
+    id: "kernel-api: (HookFailed) its hook is any string",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: "  { hook: HookName, plugin: PluginName, message: Schema.String },",
+    replace: "  { hook: Schema.String, plugin: PluginName, message: Schema.String },",
+    catcher: { test: hooksTest, title: "rejects a hook name that is not" },
+  },
+  {
+    id: "kernel-api: (HookFailed) a hook name may have two segments",
+    file: "packages/kernel-api/src/names.ts",
+    find: "export const HookName = Schema.String.check(\n  Schema.isPattern(new RegExp(`^${kebab}/${kebab}/${kebab}$`), {",
+    replace:
+      "export const HookName = Schema.String.check(\n  Schema.isPattern(new RegExp(`^${kebab}/${kebab}(?:/${kebab})?$`), {",
+    catcher: { test: hooksTest, title: "rejects a hook name that is not" },
+  },
+  {
+    id: "kernel-api: (HookFailed) it names no plugin [type]",
+    file: "packages/kernel-api/src/hooks.ts",
+    find: "  { hook: HookName, plugin: PluginName, message: Schema.String },",
+    replace: "  { hook: HookName, message: Schema.String },",
+    catcher: { typecheck: accepted, line: "export const hookFailedFields: Types.Equals<" },
+  },
   {
     id: "kernel-api: (hook spec) Hook.define takes a spec without a description",
     file: "packages/kernel-api/src/hooks.ts",
@@ -12,8 +106,8 @@ export default [
       'type HookSpec = Omit<UnboundHook<unknown>, "description"> & { readonly description?: string };',
     also: [
       {
-        find: "    description: spec.description,\n    value: spec.value,",
-        replace: '    description: spec.description ?? "",\n    value: spec.value,',
+        find: "    return { description: spec.description, value: spec.value,",
+        replace: '    return { description: spec.description ?? "", value: spec.value,',
       },
     ],
     catcher: { typecheck: specs, line: "// @ts-expect-error hook spec: no description" },
@@ -21,8 +115,8 @@ export default [
   {
     id: "kernel-api: (hook spec) Hook.define takes a field no hook spec has",
     file: "packages/kernel-api/src/hooks.ts",
-    find: "(spec: S & FieldCheck<S>)",
-    replace: "(spec: S)",
+    find: "    spec: S & FieldCheck<S>,",
+    replace: "    spec: S,",
     catcher: { typecheck: specs, line: "// @ts-expect-error hook spec: an extra field" },
   },
   {
@@ -38,15 +132,15 @@ export default [
   {
     id: "kernel-api: (hook def) Plugin.api drops a hook's description",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "plugin, description, value },",
-    replace: 'plugin, description: "", value },',
+    find: "            description,\n            value,\n",
+    replace: '            description: "",\n            value,\n',
     catcher: { test: pluginTest, title: "binds each hook to its plugin with the description" },
   },
   {
     id: "kernel-api: (hook def) Plugin.api drops a hook's value",
     file: "packages/kernel-api/src/plugin.ts",
-    find: "plugin, description, value },",
-    replace: "plugin, description, value: Schema.Unknown },",
+    find: "            description,\n            value,\n",
+    replace: "            description,\n            value: Schema.Unknown,\n",
     catcher: { test: pluginTest, title: "binds each hook to its plugin with the description" },
   },
   {

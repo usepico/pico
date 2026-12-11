@@ -6,7 +6,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PluginData } from "@pico/plugin-api";
 import { migrate, type Migrations } from "./migrate.ts";
 
 // auto_vacuum takes effect only before WAL and before the first table. macOS's SQLite opens a WAL
@@ -46,9 +45,8 @@ const claim = (file: string) =>
     ),
   );
 
-const open = (migrations: Migrations) =>
+const open = (dir: string, migrations: Migrations) =>
   Effect.gen(function* () {
-    const dir = yield* PluginData.dir;
     const name = dir.slice(dir.lastIndexOf("/") + 1);
     const file = `${dir}/${name}.db`;
     const client = yield* Layer.build(SqliteClient.layer({ filename: file, disableWAL: true }));

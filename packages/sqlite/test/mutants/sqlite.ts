@@ -73,4 +73,11 @@ export default [
         "refuses a second open of the same file while the first is open, also through a symlink or a hard link",
     },
   },
+  {
+    id: "sqlite: the dir given is ignored",
+    file: "packages/sqlite/src/database.ts",
+    find: "const open = (dir: string, migrations: Migrations) =>",
+    replace: 'const open = (_dir: string, migrations: Migrations, dir = "/nonexistent/notes") =>',
+    catcher: { test, title },
+  },
 ];

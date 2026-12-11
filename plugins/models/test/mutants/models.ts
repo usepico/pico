@@ -392,4 +392,11 @@ export default [
       title: "names each result's action after the latest call with its id",
     },
   },
+  {
+    id: "models: models.db opens outside the plugin's data dir",
+    file: "plugins/models/src/index.ts",
+    find: "Sqlite.open(dir, migrations)",
+    replace: "Sqlite.open(`${dir}/elsewhere`, migrations)",
+    catcher: { test: actions, title: keeps },
+  },
 ];

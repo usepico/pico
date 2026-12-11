@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as SqlClient from "effect/sql/SqlClient";
-import { PluginData } from "@pico/plugin-api";
 import { Sqlite } from "@pico/sqlite";
 
 const notes = {
@@ -20,14 +19,14 @@ const notes = {
 const opened = (dir: string) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const sql = yield* Sqlite.open(notes);
+      const sql = yield* Sqlite.open(dir, notes);
       const rows = yield* sql<{ readonly text: string }>`SELECT text FROM notes`;
       const pragmas = yield* Effect.forEach(["foreign_keys", "synchronous"], (name) =>
         sql.unsafe(`PRAGMA ${name}`),
       );
       return { rows, pragmas: pragmas.flat() };
     }),
-  ).pipe(Effect.provideService(PluginData, PluginData.of({ dir })));
+  );
 
 describe("Sqlite.open", () => {
   it.effect("opens <dir>/<name>.db in WAL with foreign keys on, and runs each migration once", () =>
@@ -65,8 +64,7 @@ describe("Sqlite.open", () => {
         yield* opened(dir);
         yield* fs.makeDirectory(`${temp}/linked/notes`, { recursive: true });
         yield* fs.link(`${dir}/notes.db`, `${temp}/linked/notes/notes.db`);
-        const openIn = (at: string) =>
-          Sqlite.open(notes).pipe(Effect.provideService(PluginData, PluginData.of({ dir: at })));
+        const openIn = (at: string) => Sqlite.open(at, notes);
         const all = Effect.gen(function* () {
           const first = yield* openIn(dir);
           const same = yield* Effect.exit(openIn(dir));

@@ -1,8 +1,12 @@
 import * as Schema from "effect/Schema";
 import { Seq, SessionId } from "./ids.ts";
 
-export const Kind = Schema.NonEmptyString;
-export const Key = Schema.NonEmptyString;
+const isWellFormed = Schema.makeFilter((text: string) => text.isWellFormed(), {
+  expected: "a string without lone surrogates",
+});
+
+export const Kind = Schema.NonEmptyString.check(isWellFormed);
+export const Key = Schema.NonEmptyString.check(isWellFormed);
 
 export const Entry = Schema.Struct({
   seq: Seq,

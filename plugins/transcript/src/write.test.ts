@@ -232,7 +232,7 @@ describe("write", () => {
   );
 
   it.effect(
-    "rejects as invalid, writing nothing, entries that share a key, an empty kind or key, and an empty list",
+    "rejects as invalid, writing nothing, entries that share a key, an empty kind or key, a kind or key with a lone surrogate, and an empty list",
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
@@ -248,6 +248,8 @@ describe("write", () => {
                 ],
                 [{ kind: "", data: 1 }],
                 [{ kind: "x", key: "", data: 1 }],
+                [{ kind: "\ud800", data: 1 }],
+                [{ kind: "x", key: "a\udc00", data: 1 }],
                 [],
               ] as const,
               (entries) =>
@@ -264,7 +266,14 @@ describe("write", () => {
             return { reasons, after: yield* Actions.call(read, { session: S1 }) };
           }),
         );
-        expect(reasons).toStrictEqual(["Invalid", "Invalid", "Invalid", "Invalid"]);
+        expect(reasons).toStrictEqual([
+          "Invalid",
+          "Invalid",
+          "Invalid",
+          "Invalid",
+          "Invalid",
+          "Invalid",
+        ]);
         expect(after).toStrictEqual({ entries: [], last: null });
       }).pipe(Effect.scoped),
   );
@@ -297,6 +306,7 @@ describe("write", () => {
       const values: readonly [Schema.Json, ...Array<Schema.Json>] = [
         { text: "打印机", parts: [[1, 2], [{ ok: false }], []], none: null },
         "plain text",
+        "lone \ud800 surrogate",
         -12.5,
         null,
         true,

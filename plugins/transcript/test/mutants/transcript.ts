@@ -24,7 +24,7 @@ const noSession =
 const allOrNone =
   "writes none of the entries when one holds a key the session has, and its Duplicate names the first such entry in the order given";
 const invalidWrite =
-  "rejects as invalid, writing nothing, entries that share a key, an empty kind or key, and an empty list";
+  "rejects as invalid, writing nothing, entries that share a key, an empty kind or key, a kind or key with a lone surrogate, and an empty list";
 const otherSession = "answers Written for a key that only another session holds";
 const many =
   "writes more entries in one call than SQLite binds parameters in one statement, and checks all their keys";
@@ -216,15 +216,29 @@ export default [
   {
     id: "transcript: a kind may be empty",
     file: "plugins/transcript/src/entry.ts",
-    find: "export const Kind = Schema.NonEmptyString;",
-    replace: "export const Kind = Schema.String;",
+    find: "export const Kind = Schema.NonEmptyString.check(isWellFormed);",
+    replace: "export const Kind = Schema.String.check(isWellFormed);",
+    catcher: { test: write, title: invalidWrite },
+  },
+  {
+    id: "transcript: a kind may hold a lone surrogate",
+    file: "plugins/transcript/src/entry.ts",
+    find: "export const Kind = Schema.NonEmptyString.check(isWellFormed);",
+    replace: "export const Kind = Schema.NonEmptyString;",
     catcher: { test: write, title: invalidWrite },
   },
   {
     id: "transcript: a key may be empty",
     file: "plugins/transcript/src/entry.ts",
-    find: "export const Key = Schema.NonEmptyString;",
-    replace: "export const Key = Schema.String;",
+    find: "export const Key = Schema.NonEmptyString.check(isWellFormed);",
+    replace: "export const Key = Schema.String.check(isWellFormed);",
+    catcher: { test: write, title: invalidWrite },
+  },
+  {
+    id: "transcript: a key may hold a lone surrogate",
+    file: "plugins/transcript/src/entry.ts",
+    find: "export const Key = Schema.NonEmptyString.check(isWellFormed);",
+    replace: "export const Key = Schema.NonEmptyString;",
     catcher: { test: write, title: invalidWrite },
   },
   {

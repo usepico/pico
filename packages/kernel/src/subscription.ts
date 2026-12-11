@@ -1,16 +1,26 @@
 import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
-import * as Schema from "effect/Schema";
+import type * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ActionFailed } from "@pico/kernel-api";
+import { ActionFailed, type AnyAction, type HandlerServices } from "@pico/kernel-api";
 import type { Admission } from "./admission.ts";
-import type { CallRegistry } from "./call-registry.ts";
+import type { CallRegistry, Stop } from "./call-registry.ts";
+import { type Failure, failure } from "./failure.ts";
 import { encodeOutput } from "./output-encoding.ts";
 import { withOwnServices } from "./own-services.ts";
-import { unexpected } from "./run-call.ts";
+import { defaultTimeout, unexpected } from "./run-call.ts";
+
+type Setup = Effect.Effect<
+  Stream.Stream<unknown, unknown, HandlerServices>,
+  unknown,
+  HandlerServices | Scope.Scope
+>;
 
 const failedWith = (
   name: string,
@@ -27,39 +37,91 @@ const failedWith = (
   );
 };
 
+const setupOf = ({ registered: { action, handler }, call, input }: Admission): Setup => {
+  const noStream = () =>
+    Effect.die(new Error(`the handler of ${action.name} returned no Effect of a stream`));
+  return Effect.suspend((): Setup => {
+    const result: unknown = handler.run(input, call);
+    // Plugin.define types a stream query's handler as a setup that yields its stream.
+    return Effect.isEffect(result) ? (result as Setup) : noStream();
+  }).pipe(
+    Effect.flatMap((stream) => (Stream.isStream(stream) ? Effect.succeed(stream) : noStream())),
+  );
+};
+
+const itemsOf = (action: AnyAction, stream: Stream.Stream<unknown, unknown, HandlerServices>) =>
+  stream.pipe(
+    Stream.mapEffect((item) =>
+      Effect.mapError(encodeOutput(action, item), (problem) =>
+        ActionFailed.failed(`${action.name} streamed an item that ${problem}`),
+      ),
+    ),
+    Stream.catchCause((cause) => failedWith(action.name, cause)),
+  );
+
+const notStarted = (
+  name: string,
+  stopped: Stop | undefined,
+  cause: Cause.Cause<unknown>,
+): Effect.Effect<Stream.Stream<never>, Failure> => {
+  if (Cause.hasInterruptsOnly(cause))
+    return stopped === "timeout"
+      ? Effect.fail(
+          failure(
+            "timeout",
+            `${name} timed out after ${Duration.format(defaultTimeout)} before its stream started`,
+          ),
+        )
+      : Effect.succeed(Stream.empty);
+  const error = Cause.findErrorOption(cause);
+  if (Option.isSome(error) && error.value instanceof ActionFailed)
+    return Effect.fail(failure("failed", error.value.message));
+  return Effect.flatMap(unexpected(name, cause), Effect.fail);
+};
+
 export const subscription = (
   registry: CallRegistry,
   admission: Admission,
-): Effect.Effect<Stream.Stream<Schema.Json, ActionFailed>, never, Scope.Scope> =>
+): Effect.Effect<Stream.Stream<Schema.Json, ActionFailed>, Failure, Scope.Scope> =>
   Effect.gen(function* () {
-    const { registered, call, input } = admission;
-    const { action, handler } = registered;
+    const { registered, call } = admission;
+    const { action } = registered;
     const queue = yield* Queue.bounded<Schema.Json, ActionFailed | Cause.Done>(1);
-    const items = Stream.unwrap(
-      Effect.sync(() => {
-        const result = handler.run(input, call);
-        return Stream.isStream(result)
-          ? result
-          : Stream.die(new Error(`the handler of ${action.name} returned no stream`));
-      }),
-    ).pipe(
-      Stream.mapEffect((item) =>
-        Effect.mapError(encodeOutput(action, item), (problem) =>
-          ActionFailed.failed(`${action.name} streamed an item that ${problem}`),
+    const ready = yield* Deferred.make<Exit.Exit<void, unknown>>();
+    const run = Effect.gen(function* () {
+      const stream = yield* setupOf(admission);
+      yield* Deferred.succeed(ready, Exit.void);
+      yield* Stream.runForEach(itemsOf(action, stream), (item) => Queue.offer(queue, item)).pipe(
+        Effect.catch((error) => Queue.fail(queue, error)),
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.onError((cause) =>
+        Effect.flatMap(Deferred.isDone(ready), (started) =>
+          started && !Cause.hasInterruptsOnly(cause)
+            ? Effect.flatMap(unexpected(action.name, cause), ({ message }) =>
+                Queue.fail(queue, ActionFailed.failed(message)),
+              )
+            : Effect.void,
         ),
       ),
-      Stream.catchCause((cause) => failedWith(action.name, cause)),
+      withOwnServices(registered.services(call)),
     );
-    const running = yield* Effect.acquireRelease(
-      registry.start(
-        admission,
-        Stream.runForEach(items, (item) => Queue.offer(queue, item)).pipe(
-          Effect.catch((error) => Queue.fail(queue, error)),
-          withOwnServices(registered.services(call)),
-        ),
-      ),
-      (running) => running.stop("caller"),
+    const running = yield* Effect.acquireRelease(registry.start(admission, run), (running) =>
+      running.stop("caller"),
     );
-    running.fiber.addObserver(() => Queue.endUnsafe(queue));
-    return Stream.fromQueue(queue);
+    running.fiber.addObserver((exit) => {
+      Queue.endUnsafe(queue);
+      Deferred.doneUnsafe(ready, Effect.succeed(Exit.asVoid(exit)));
+    });
+    const waited = yield* Effect.exit(
+      Effect.interruptible(Effect.timeoutOption(Deferred.await(ready), defaultTimeout)),
+    );
+    const exit =
+      Exit.isSuccess(waited) && Option.isSome(waited.value)
+        ? waited.value.value
+        : yield* running.stop(Exit.isSuccess(waited) ? "timeout" : "caller");
+    return Exit.isSuccess(exit)
+      ? Stream.fromQueue(queue)
+      : yield* notStarted(action.name, running.stopped(), exit.cause);
   });

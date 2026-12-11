@@ -113,7 +113,8 @@ const jobs = (batchChild: Deferred.Deferred<Outcome>) =>
             }),
         },
         countdown: {
-          run: ({ from }) => Stream.range(1, from).pipe(Stream.map((n) => from + 1 - n)),
+          run: ({ from }) =>
+            Effect.succeed(Stream.range(1, from).pipe(Stream.map((n) => from + 1 - n))),
         },
       }),
   });
@@ -184,14 +185,16 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
           yield* say(
             "4. a plugin-defined hook: acme/todo-tidy tidies the text acme/todo/add stores, and acme/todo/changes emits the todo",
           );
-          const change = yield* Effect.forkChild(
-            Stream.runHead(KernelService.subscribe(TodoApi.actions.changes.name, {})),
+          const change = yield* Effect.scoped(
+            Effect.gen(function* () {
+              const changes = yield* KernelService.subscribe(TodoApi.actions.changes.name, {});
+              yield* say(
+                `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "  buy   milk  " }))}`,
+              );
+              return yield* Stream.runHead(changes);
+            }),
           );
-          yield* Effect.sleep("50 millis");
-          yield* say(
-            `   ${shown(yield* KernelService.call(TodoApi.actions.add.name, { text: "  buy   milk  " }))}`,
-          );
-          yield* say(`   changes: ${shown(Option.getOrNull(yield* Fiber.join(change)))}`);
+          yield* say(`   changes: ${shown(Option.getOrNull(change))}`);
           yield* say(
             '5. a plugin-defined hook with onFailure: "fail": acme/redact rewrites the text acme/notes/save saves, and its failure fails the save',
           );
@@ -232,12 +235,18 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
           const send = yield* Actions.find(MailerApi.actions.send);
           yield* say(`   ${Option.isNone(send) ? "None" : "Some"}`);
           yield* say("12. a subscription: acme/jobs/countdown from 3");
-          const encoded = yield* Stream.runCollect(
-            KernelService.subscribe(JobsApi.actions.countdown.name, { from: 3 }),
+          const encoded = yield* Effect.scoped(
+            Effect.flatMap(
+              KernelService.subscribe(JobsApi.actions.countdown.name, { from: 3 }),
+              Stream.runCollect,
+            ),
           );
           yield* say(`   Kernel.subscribe, encoded:  ${shown(encoded)}`);
-          const decoded = yield* Stream.runCollect(
-            Actions.subscribe(JobsApi.actions.countdown, { from: 3 }),
+          const decoded = yield* Effect.scoped(
+            Effect.flatMap(
+              Actions.subscribe(JobsApi.actions.countdown, { from: 3 }),
+              Stream.runCollect,
+            ),
           );
           yield* say(`   Actions.subscribe, decoded: ${shown(decoded)}`);
           yield* say("13. the catalog");

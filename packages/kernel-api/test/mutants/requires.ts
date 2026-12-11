@@ -24,8 +24,8 @@ export default [
   {
     id: "kernel-api: (requires, subscribe) Actions.subscribe puts no Uses in R [a subscription to any plugin compiles]",
     file: "packages/kernel-api/src/actions.ts",
-    find: '  ) => Stream.Stream<OutputOf<D>, ActionFailed, Uses<D["plugin"]>>;',
-    replace: "  ) => Stream.Stream<OutputOf<D>, ActionFailed>;",
+    find: '    Uses<D["plugin"]> | Scope.Scope\n  >;',
+    replace: "    Scope.Scope\n  >;",
     catcher: {
       typecheck: requires,
       line: [
@@ -54,13 +54,13 @@ export default [
   {
     id: "kernel-api: (requires, Actions instance subscribe) only the static Actions.subscribe puts Uses in R",
     file: "packages/kernel-api/src/actions.ts",
-    find: '  ) => Stream.Stream<OutputOf<D>, ActionFailed, Uses<D["plugin"]>>;',
-    replace: "  ) => Stream.Stream<OutputOf<D>, ActionFailed>;",
+    find: '    Uses<D["plugin"]> | Scope.Scope\n  >;',
+    replace: "    Scope.Scope\n  >;",
     also: [
       {
         find: "  static readonly subscribe = <D extends StreamAction>(action: D, input: InputOf<D>) =>",
         replace:
-          '  static readonly subscribe = <D extends StreamAction>(action: D, input: InputOf<D>): Stream.Stream<OutputOf<D>, ActionFailed, Actions | Uses<D["plugin"]>> =>',
+          '  static readonly subscribe = <D extends StreamAction>(action: D, input: InputOf<D>): Effect.Effect<Stream.Stream<OutputOf<D>, ActionFailed>, ActionFailed, Actions | Scope.Scope | Uses<D["plugin"]>> =>',
       },
     ],
     catcher: {

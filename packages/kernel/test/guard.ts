@@ -122,11 +122,9 @@ export const probe = (
         },
         repeat: {
           run: ({ text }) =>
-            Stream.unwrap(
-              Effect.as(
-                Effect.sync(() => lines.push(`repeated ${text}`)),
-                Stream.make(text, text),
-              ),
+            Effect.as(
+              Effect.sync(() => lines.push(`repeated ${text}`)),
+              Stream.make(text, text),
             ),
         },
       }),

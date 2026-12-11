@@ -123,8 +123,8 @@ export default [
   {
     id: "kernel: a denied subscription fails with Invalid",
     file: "packages/kernel/src/dispatch.ts",
-    find: 'code === "denied" ? new Denied({ message }) : new Invalid({ message }),',
-    replace: "new Invalid({ message }),",
+    find: "            : Effect.fail(failedFor[failed.code](failed.message)),",
+    replace: "            : Effect.fail(failedFor.invalid(failed.message)),",
     catcher: { test: actionCallTest, title: subscribed },
   },
   {

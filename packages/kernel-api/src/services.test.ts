@@ -63,9 +63,9 @@ const kernel = Layer.mergeAll(
         ),
       ),
     subscribe: (action, input) =>
-      Stream.fromEffect(
-        Effect.andThen(
-          receive("subscribe", action.name, input),
+      Effect.as(
+        receive("subscribe", action.name, input),
+        Stream.fromEffect(
           Schema.decodeEffect(action.output)({ text: "buy milk" }).pipe(Effect.orDie),
         ),
       ),
@@ -77,7 +77,7 @@ const kernel = Layer.mergeAll(
         { _tag: "Success" as const, output: 5 },
       ),
     subscribe: (name, input, options) =>
-      Stream.fromEffect(Effect.as(receive("subscribe by name", name, input, options), 6)),
+      Effect.as(receive("subscribe by name", name, input, options), Stream.make(6)),
     catalog: Effect.as(receive("catalog"), []),
   }),
   Layer.succeed(PluginData, { dir: "/data/notes" }),
@@ -90,8 +90,6 @@ const kernel = Layer.mergeAll(
 // Uses is compile-time only; the kernel drops it where it runs plugin code.
 const withoutUses = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect as Effect.Effect<A, E, Exclude<R, Uses<string>>>;
-const streamWithoutUses = <A, E, R>(stream: Stream.Stream<A, E, R>) =>
-  stream as Stream.Stream<A, E, Exclude<R, Uses<string>>>;
 
 describe("services", () => {
   it("hand each call, with its options, to the implementation the kernel provides", () => {
@@ -104,7 +102,7 @@ describe("services", () => {
       const found = yield* Actions.find(Notes.actions.count);
       const foundCount = Option.isSome(found) ? yield* found.value({ tag: "b" }, { under }) : 0;
       const followed = yield* Stream.runCollect(
-        streamWithoutUses(Actions.subscribe(Notes.actions.added, {})),
+        Stream.unwrap(withoutUses(Actions.subscribe(Notes.actions.added, {}))),
       );
       const outcome = yield* withoutUses(
         Kernel.call(
@@ -118,7 +116,7 @@ describe("services", () => {
         ),
       );
       const byName = yield* Stream.runCollect(
-        streamWithoutUses(Kernel.subscribe("pico/notes/added", {}, { under })),
+        Stream.unwrap(withoutUses(Kernel.subscribe("pico/notes/added", {}, { under }))),
       );
       const catalog = yield* withoutUses(Kernel.catalog);
       const dir = yield* PluginData.dir;

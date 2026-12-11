@@ -98,7 +98,7 @@ export const work = (lines: Lines) => {
                 return typeof inner.output === "string" ? inner.output : "not a string";
               }),
           },
-          ticks: { run: () => Stream.make(1, 2, 3) },
+          ticks: { run: () => Effect.succeed(Stream.make(1, 2, 3)) },
         },
       ),
   });

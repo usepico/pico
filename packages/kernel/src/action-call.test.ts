@@ -348,10 +348,10 @@ describe("pico/kernel/action-call", () => {
         const results = yield* driven(
           [entry(probe([])), entry(Plugin.define(GuardA, { setup: onActionCall(shouting) }))],
           Effect.all([
-            collected(Kernel.subscribe(repeat.name, { text: "hi" })),
-            collected(Kernel.subscribe(repeat.name, { text: "no" })),
-            collected(Actions.subscribe(repeat, { text: "no" })),
-            collected(Kernel.subscribe(repeat.name, { text: "boom" })),
+            collected(Stream.unwrap(Kernel.subscribe(repeat.name, { text: "hi" }))),
+            collected(Stream.unwrap(Kernel.subscribe(repeat.name, { text: "no" }))),
+            collected(Stream.unwrap(Actions.subscribe(repeat, { text: "no" }))),
+            collected(Stream.unwrap(Kernel.subscribe(repeat.name, { text: "boom" }))),
           ]),
         );
         expect(results).toStrictEqual([
@@ -512,7 +512,9 @@ describe("pico/kernel/action-call", () => {
           Effect.all([
             Kernel.call(echo.name, { data: circular }),
             Effect.map(
-              Effect.exit(Stream.runCollect(Kernel.subscribe(repeat.name, circular))),
+              Effect.exit(
+                Stream.runCollect(Stream.unwrap(Kernel.subscribe(repeat.name, circular))),
+              ),
               reasonOf,
             ),
             Kernel.call(echo.name, { data: [shared, shared] }),

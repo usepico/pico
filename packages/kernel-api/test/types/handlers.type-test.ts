@@ -130,8 +130,8 @@ export const timeoutNextToUnionFixed = Plugin.define(UnionFixedTimeout, {
     Effect.succeed({ command: { ...answersText, timeout: () => Duration.minutes(5) } }),
 });
 
-// A stream query's handler returns a Stream and has no timeout; the handler of an action that does
-// not stream returns an Effect.
+// A stream query's handler returns an Effect of a Stream and has no timeout; the handler of an
+// action that does not stream returns an Effect of its output.
 export const timeoutOnStreamHandler = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error stream handler: a timeout

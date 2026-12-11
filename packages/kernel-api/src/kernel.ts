@@ -3,7 +3,8 @@ import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as JsonSchema from "effect/JsonSchema";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
+import type * as Scope from "effect/Scope";
+import type * as Stream from "effect/Stream";
 import type { ActionKind } from "./action.ts";
 import { ActionCall } from "./action-call.ts";
 import type { ActionFailed, Call, CallId, Outcome } from "./call.ts";
@@ -58,7 +59,11 @@ interface KernelShape {
     name: string,
     input: Schema.Json,
     options?: SubscribeByNameOptions,
-  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelName & PluginName>>;
+  ) => Effect.Effect<
+    Stream.Stream<Schema.Json, ActionFailed>,
+    ActionFailed,
+    Uses<typeof kernelName & PluginName> | Scope.Scope
+  >;
   readonly catalog: Effect.Effect<
     ReadonlyArray<CatalogEntry>,
     never,
@@ -76,6 +81,6 @@ export class Kernel extends EffectContext.Service<Kernel, KernelShape>()(
     name: string,
     input: Schema.Json,
     options?: SubscribeByNameOptions,
-  ) => Stream.unwrap(Kernel.useSync((kernel) => kernel.subscribe(name, input, options)));
+  ) => Kernel.use((kernel) => kernel.subscribe(name, input, options));
   static readonly catalog = Kernel.use((kernel) => kernel.catalog);
 }

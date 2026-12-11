@@ -18,10 +18,13 @@ import {
 
 // record answers with {}, so a case that records has no answer to use.
 const recordDeclared = (entry: string) => Actions.call(Declared.actions.record, { entry });
-const followTexts = Kernel.subscribe("test/declared/stream", {}).pipe(
+const followTexts = Effect.map(
+  Kernel.subscribe("test/declared/stream", {}),
   Stream.filter(Schema.is(Schema.String)),
 );
-const recordFollowedTexts = Stream.runForEach(followTexts, recordDeclared);
+const recordFollowedTexts = Effect.scoped(
+  Effect.flatMap(followTexts, (texts) => Stream.runForEach(texts, recordDeclared)),
+);
 const recordCatalogSize = Effect.flatMap(Kernel.catalog, (entries) =>
   recordDeclared(`${entries.length} actions`),
 );
@@ -36,12 +39,13 @@ const recordThroughServiceOption = (text: string) =>
     const outcome = yield* kernel.value.call("test/declared/record", { entry: text });
     yield* failOnFailure("test/declared/record")(outcome);
   });
-const followThroughServiceOption = Stream.unwrap(
-  Effect.map(Effect.serviceOption(Kernel), (kernel) =>
-    Option.isSome(kernel)
-      ? Stream.filter(kernel.value.subscribe("test/declared/stream", {}), Schema.is(Schema.String))
-      : Stream.empty,
-  ),
+const followThroughServiceOption = Effect.flatMap(Effect.serviceOption(Kernel), (kernel) =>
+  Option.isSome(kernel)
+    ? Effect.map(
+        kernel.value.subscribe("test/declared/stream", {}),
+        Stream.filter(Schema.is(Schema.String)),
+      )
+    : Effect.succeed(Stream.empty),
 );
 
 // @effect-diagnostics missingEffectContext:off

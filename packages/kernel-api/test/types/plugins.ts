@@ -54,7 +54,7 @@ export const Caller = Plugin.api("test/caller", {
 });
 
 export const answersText = { run: () => Effect.succeed("text") };
-export const streamsText = { run: () => Stream.make("text") };
+export const streamsText = { run: () => Effect.succeed(Stream.make("text")) };
 export const callerHandlers = { command: answersText, stream: streamsText };
 
 export const recordsEntries = Effect.map(Ref.make<ReadonlyArray<Schema.Json>>([]), (entries) => ({

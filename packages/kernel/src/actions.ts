@@ -3,29 +3,13 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import {
-  ActionFailed,
-  Actions,
-  type AnyAction,
-  type CallOptions,
-  Denied,
-  Invalid,
-  type PluginName,
-  Timeout,
-} from "@pico/kernel-api";
+import { Actions, type AnyAction, type CallOptions, type PluginName } from "@pico/kernel-api";
 import type { Caller } from "./caller.ts";
 import type { Dispatch } from "./dispatch.ts";
-import { issueOf } from "./failure.ts";
+import { failedFor, issueOf } from "./failure.ts";
 import { isolated } from "./isolated.ts";
 
-const invalid = (message: string) => new ActionFailed({ reason: new Invalid({ message }) });
-
-const failedFor = {
-  failed: (message: string) => ActionFailed.failed(message),
-  invalid,
-  denied: (message: string) => new ActionFailed({ reason: new Denied({ message }) }),
-  timeout: (message: string) => new ActionFailed({ reason: new Timeout({ message }) }),
-};
+const { invalid } = failedFor;
 
 export const actionsFor = (
   caller: Caller,
@@ -77,13 +61,15 @@ export const actionsFor = (
             : Option.none(),
         ),
       subscribe: (action, input) =>
-        Stream.unwrap(
-          Effect.map(Effect.andThen(required(action), encoded(action, input)), (encodedInput) =>
-            Stream.mapEffect(dispatch.subscribe(caller, action.name, encodedInput), (item) =>
-              decoded(action, item),
-            ),
-          ),
-        ),
+        Effect.gen(function* () {
+          yield* required(action);
+          const items = yield* dispatch.subscribe(
+            caller,
+            action.name,
+            yield* encoded(action, input),
+          );
+          return Stream.mapEffect(items, (item) => decoded(action, item));
+        }),
     }),
   );
 };

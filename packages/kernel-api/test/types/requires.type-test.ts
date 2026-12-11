@@ -2,7 +2,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Stream from "effect/Stream";
 import { Action, Actions, Hooks, KernelApi, Plugin, type PluginName } from "@pico/kernel-api";
 import {
   answersText,
@@ -127,9 +126,7 @@ export const undeclaredSubscribeThroughActions = Plugin.define(Caller, {
       command: answersText,
       stream: {
         run: () =>
-          Stream.unwrap(
-            Effect.map(Actions, (actions) => actions.subscribe(Undeclared.actions.stream, {})),
-          ),
+          Effect.flatMap(Actions, (actions) => actions.subscribe(Undeclared.actions.stream, {})),
       },
     }),
 });

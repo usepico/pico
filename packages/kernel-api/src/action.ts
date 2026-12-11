@@ -1,6 +1,7 @@
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import type * as Stream from "effect/Stream";
 import type { ActionFailed, Call } from "./call.ts";
 import type { EmptyObject } from "./empty-object.ts";
@@ -103,7 +104,11 @@ interface StreamHandler<D extends AnyAction, R> {
   readonly run: (
     input: InputOf<D>,
     call: Call,
-  ) => Stream.Stream<OutputOf<D>, ActionFailed, HandlerServices | R>;
+  ) => Effect.Effect<
+    Stream.Stream<OutputOf<D>, ActionFailed, HandlerServices | R>,
+    ActionFailed,
+    HandlerServices | R | Scope.Scope
+  >;
   readonly timeout?: never;
 }
 

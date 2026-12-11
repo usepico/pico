@@ -1,7 +1,8 @@
 import * as EffectContext from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as Option from "effect/Option";
-import * as Stream from "effect/Stream";
+import type * as Scope from "effect/Scope";
+import type * as Stream from "effect/Stream";
 import type { CallableAction, InputOf, OutputOf, StreamAction } from "./action.ts";
 import type { ActionFailed, CallOptions } from "./call.ts";
 import type { Uses } from "./uses.ts";
@@ -23,7 +24,11 @@ interface ActionsShape {
   readonly subscribe: <D extends StreamAction>(
     action: D,
     input: InputOf<D>,
-  ) => Stream.Stream<OutputOf<D>, ActionFailed, Uses<D["plugin"]>>;
+  ) => Effect.Effect<
+    Stream.Stream<OutputOf<D>, ActionFailed>,
+    ActionFailed,
+    Uses<D["plugin"]> | Scope.Scope
+  >;
 }
 
 export class Actions extends EffectContext.Service<Actions, ActionsShape>()(
@@ -37,5 +42,5 @@ export class Actions extends EffectContext.Service<Actions, ActionsShape>()(
   static readonly find = <D extends CallableAction>(action: D) =>
     Actions.use((actions) => actions.find(action));
   static readonly subscribe = <D extends StreamAction>(action: D, input: InputOf<D>) =>
-    Stream.unwrap(Actions.useSync((actions) => actions.subscribe(action, input)));
+    Actions.use((actions) => actions.subscribe(action, input));
 }

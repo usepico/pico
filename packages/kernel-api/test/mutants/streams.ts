@@ -19,9 +19,9 @@ export default [
   {
     id: "kernel-api: (stream, handler timeout) a stream query handler computes a timeout [StreamHandler takes timeout]",
     file: "packages/kernel-api/src/action.ts",
-    find: "  ) => Stream.Stream<OutputOf<D>, ActionFailed, HandlerServices | R>;\n  readonly timeout?: never;",
+    find: "    HandlerServices | R | Scope.Scope\n  >;\n  readonly timeout?: never;",
     replace:
-      "  ) => Stream.Stream<OutputOf<D>, ActionFailed, HandlerServices | R>;\n  readonly timeout?: (input: InputOf<D>) => Duration.Duration;",
+      "    HandlerServices | R | Scope.Scope\n  >;\n  readonly timeout?: (input: InputOf<D>) => Duration.Duration;",
     catcher: { typecheck: handlers, line: "// @ts-expect-error stream handler: a timeout" },
   },
   {

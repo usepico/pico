@@ -45,6 +45,14 @@ const selfInterrupts =
 const ownResult =
   "gives that result as the outcome, past its timeout and once its caller is interrupted";
 const encodeOpens = "gets the handler's outcome inside its own uninterruptible region, even when";
+const listens = "returns once the handler's setup finished";
+const setupFails = "fails with Failed, and returns no stream, when the setup fails";
+const setupTimeout =
+  "fails with Timeout once the setup has run for the kernel's default of 5 seconds";
+const setupLives =
+  "keeps the setup's resources and the call's id until the subscriber's scope closes";
+const setupDropped = "stops the call when the subscriber is interrupted while the setup runs";
+const setupShutdown = "returns an empty stream when shutdown stops the setup";
 
 export default [
   {
@@ -64,8 +72,8 @@ export default [
   {
     id: "kernel: a subscription rejected at admission ends empty",
     file: "packages/kernel/src/dispatch.ts",
-    find: '            code === "interrupted"',
-    replace: "            true",
+    find: '          failed.code === "interrupted"',
+    replace: "          true",
     catcher: { test: subscriptionTest, title: streamFailures },
   },
   {
@@ -245,7 +253,7 @@ export default [
   },
   {
     id: "kernel: Actions.call turns a timeout into Failed",
-    file: "packages/kernel/src/actions.ts",
+    file: "packages/kernel/src/failure.ts",
     find: "  timeout: (message: string) => new ActionFailed({ reason: new Timeout({ message }) }),",
     replace: "  timeout: (message: string) => ActionFailed.failed(message),",
     catcher: { test: actionsTest, title: reasons },
@@ -288,8 +296,8 @@ export default [
   {
     id: "kernel: Actions.subscribe passes items on undecoded",
     file: "packages/kernel/src/actions.ts",
-    find: "              decoded(action, item),",
-    replace: "              Effect.succeed(item),",
+    find: "          return Stream.mapEffect(items, (item) => decoded(action, item));",
+    replace: "          return items;",
     catcher: { test: subscriptionTest, title: items },
   },
   {
@@ -314,38 +322,109 @@ export default [
     catcher: { test: kernelTest, title: catalog },
   },
   {
+    id: "kernel: subscribe returns before the handler's setup finishes",
+    file: "packages/kernel/src/subscription.ts",
+    find: "      const stream = yield* setupOf(admission);\n      yield* Deferred.succeed(ready, Exit.void);\n",
+    replace:
+      "      yield* Deferred.succeed(ready, Exit.void);\n      const stream = yield* setupOf(admission);\n",
+    catcher: { test: subscriptionTest, title: listens },
+  },
+  {
+    id: "kernel: a setup's scope closes when the setup ends",
+    file: "packages/kernel/src/subscription.ts",
+    find: "      const stream = yield* setupOf(admission);\n",
+    replace: "      const stream = yield* Effect.scoped(setupOf(admission));\n",
+    catcher: { test: subscriptionTest, title: setupLives },
+  },
+  {
+    id: "kernel: a setup has no time limit",
+    file: "packages/kernel/src/subscription.ts",
+    find: "Effect.timeoutOption(Deferred.await(ready), defaultTimeout)",
+    replace: "Effect.timeoutOption(Deferred.await(ready), Duration.infinity)",
+    catcher: { test: subscriptionTest, title: setupTimeout },
+  },
+  {
+    id: "kernel: a setup that times out makes an empty stream",
+    file: "packages/kernel/src/subscription.ts",
+    find: '    return stopped === "timeout"',
+    replace: '    return stopped === "never"',
+    catcher: { test: subscriptionTest, title: setupTimeout },
+  },
+  {
+    id: "kernel: a subscriber cannot drop a subscription while its setup runs",
+    file: "packages/kernel/src/subscription.ts",
+    find: "      Effect.interruptible(Effect.timeoutOption(Deferred.await(ready), defaultTimeout)),",
+    replace: "      Effect.timeoutOption(Deferred.await(ready), defaultTimeout),",
+    catcher: { test: subscriptionTest, title: setupDropped },
+  },
+  {
+    id: "kernel: a setup's failure loses its message",
+    file: "packages/kernel/src/subscription.ts",
+    find: '    return Effect.fail(failure("failed", error.value.message));',
+    replace: '    return Effect.fail(failure("failed", "failed"));',
+    catcher: { test: subscriptionTest, title: setupFails },
+  },
+  {
+    id: "kernel: a setup that dies makes an empty stream",
+    file: "packages/kernel/src/subscription.ts",
+    find: "  return Effect.flatMap(unexpected(name, cause), Effect.fail);",
+    replace: "  return Effect.succeed(Stream.empty);",
+    catcher: { test: subscriptionTest, title: setupFails },
+  },
+  {
+    id: "kernel: a setup that yields no stream counts as one",
+    file: "packages/kernel/src/subscription.ts",
+    find: "(Stream.isStream(stream) ? Effect.succeed(stream) : noStream())",
+    replace: "Effect.succeed(stream)",
+    catcher: { test: subscriptionTest, title: setupFails },
+  },
+  {
+    id: "kernel: a handler that returns a stream runs it as its setup",
+    file: "packages/kernel/src/subscription.ts",
+    find: "Effect.isEffect(result) ? (result as Setup) : noStream()",
+    replace: "result as Setup",
+    catcher: { test: subscriptionTest, title: setupFails },
+  },
+  {
+    id: "kernel: shutdown during a setup fails the subscription",
+    file: "packages/kernel/src/subscription.ts",
+    find: "      : Effect.succeed(Stream.empty);",
+    replace: '      : Effect.fail(failure("failed", "stopped"));',
+    catcher: { test: subscriptionTest, title: setupShutdown },
+  },
+  {
     id: "kernel: a subscription does not end with its call",
     file: "packages/kernel/src/subscription.ts",
-    find: "    running.fiber.addObserver(() => Queue.endUnsafe(queue));\n",
+    find: "      Queue.endUnsafe(queue);\n",
     replace: "",
     catcher: { test: subscriptionTest, title: parentEnds },
   },
   {
     id: "kernel: a subscription streams items unencoded",
     file: "packages/kernel/src/subscription.ts",
-    find: "        Effect.mapError(encodeOutput(action, item), (problem) =>",
-    replace: "        Effect.mapError(Effect.succeed(item), (problem) =>",
+    find: "      Effect.mapError(encodeOutput(action, item), (problem) =>",
+    replace: "      Effect.mapError(Effect.succeed(item), (problem) =>",
     catcher: { test: subscriptionTest, title: items },
   },
   {
     id: "kernel: a subscriber interrupted by a parent's end while the stream waits on it",
     file: "packages/kernel/src/subscription.ts",
-    find: "        Stream.runForEach(items, (item) => Queue.offer(queue, item)).pipe(\n          Effect.catch((error) => Queue.fail(queue, error)),\n",
-    replace: "        Stream.runIntoQueue(items, queue).pipe(\n",
+    find: "      yield* Stream.runForEach(itemsOf(action, stream), (item) => Queue.offer(queue, item)).pipe(\n        Effect.catch((error) => Queue.fail(queue, error)),\n      );\n",
+    replace: "      yield* Stream.runIntoQueue(itemsOf(action, stream), queue);\n",
     catcher: { test: subscriptionTest, title: backpressure },
   },
   {
     id: "kernel: a failed stream ends without an error",
     file: "packages/kernel/src/subscription.ts",
-    find: "          Effect.catch((error) => Queue.fail(queue, error)),\n",
-    replace: "          Effect.ignore,\n",
+    find: "        Effect.catch((error) => Queue.fail(queue, error)),\n",
+    replace: "        Effect.ignore,\n",
     catcher: { test: subscriptionTest, title: streamFailures },
   },
   {
     id: "kernel: an item that does not encode is a defect",
     file: "packages/kernel/src/subscription.ts",
-    find: "        Effect.mapError(encodeOutput(action, item), (problem) =>",
-    replace: "        Effect.mapError(Effect.orDie(encodeOutput(action, item)), (problem) =>",
+    find: "      Effect.mapError(encodeOutput(action, item), (problem) =>",
+    replace: "      Effect.mapError(Effect.orDie(encodeOutput(action, item)), (problem) =>",
     catcher: { test: subscriptionTest, title: streamFailures },
   },
   {
@@ -422,7 +501,7 @@ export default [
   {
     id: "kernel: a subscription whose input decoding dies dies",
     file: "packages/kernel/src/dispatch.ts",
-    find: "          Effect.catchDefect((defect) =>\n            Effect.map(unexpected(name, Cause.die(defect)), ({ message }) =>\n              Stream.fail(ActionFailed.failed(message)),\n            ),\n          ),\n",
+    find: "        Effect.catchDefect((defect) =>\n          Effect.flatMap(unexpected(name, Cause.die(defect)), Effect.fail),\n        ),\n",
     replace: "",
     catcher: { test: subscriptionTest, title: streamFailures },
   },

@@ -98,7 +98,7 @@ export const following = (
   fed: Deferred.Deferred<void>,
   over: Deferred.Deferred<void>,
 ) =>
-  Stream.runForEach(Kernel.subscribe(ChainApi.actions.feed.name, {}), (item) =>
+  Stream.runForEach(Stream.unwrap(Kernel.subscribe(ChainApi.actions.feed.name, {})), (item) =>
     Effect.andThen(
       Effect.sync(() => lines.push(`got ${shown(item)}`)),
       Deferred.succeed(fed, undefined),
@@ -114,7 +114,7 @@ export const following = (
   );
 
 const skimming = ({ lines, fed, resume, ended }: Probe) =>
-  Stream.runForEach(Kernel.subscribe(ChainApi.actions.burst.name, {}), (item) =>
+  Stream.runForEach(Stream.unwrap(Kernel.subscribe(ChainApi.actions.burst.name, {})), (item) =>
     Effect.andThen(
       Effect.sync(() => lines.push(`got ${shown(item)}`)),
       Effect.andThen(Deferred.succeed(fed, undefined), Deferred.await(resume)),
@@ -206,8 +206,10 @@ export const chain = (seen: Probe) => {
           },
           feed: {
             run: () =>
-              Stream.concat(Stream.make("first"), Stream.never).pipe(
-                Stream.ensuring(Effect.sync(() => lines.push("feed ended"))),
+              Effect.succeed(
+                Stream.concat(Stream.make("first"), Stream.never).pipe(
+                  Stream.ensuring(Effect.sync(() => lines.push("feed ended"))),
+                ),
               ),
           },
           follow: {
@@ -244,7 +246,7 @@ export const chain = (seen: Probe) => {
                     "returned",
                   ),
           },
-          burst: { run: () => Stream.make("a", "b", "c") },
+          burst: { run: () => Effect.succeed(Stream.make("a", "b", "c")) },
           skim: {
             run: () =>
               Effect.andThen(

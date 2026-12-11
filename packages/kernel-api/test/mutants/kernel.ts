@@ -21,8 +21,8 @@ export default [
   {
     id: "kernel-api: (kernel, instance) a Kernel instance's subscribe carries no Uses<pico/kernel>",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "  ) => Stream.Stream<Schema.Json, ActionFailed, Uses<typeof kernelName & PluginName>>;",
-    replace: "  ) => Stream.Stream<Schema.Json, ActionFailed>;",
+    find: "    ActionFailed,\n    Uses<typeof kernelName & PluginName> | Scope.Scope\n  >;",
+    replace: "    ActionFailed,\n    Scope.Scope\n  >;",
     catcher: {
       typecheck: kernel,
       line: "// @ts-expect-error kernel in a stream handler: serviceOption, then subscribe",

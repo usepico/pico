@@ -24,7 +24,7 @@ export const todo = Plugin.define(TodoApi, {
             }),
         },
         list: { run: () => Ref.get(todos) },
-        changes: { run: () => Stream.fromPubSub(added) },
+        changes: { run: () => Effect.map(PubSub.subscribe(added), Stream.fromSubscription) },
       };
     }),
 });

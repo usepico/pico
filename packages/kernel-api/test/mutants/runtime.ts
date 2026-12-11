@@ -251,10 +251,10 @@ export default [
     catcher: { test: servicesTest, title: "hand each call" },
   },
   {
-    id: "kernel-api: Actions.subscribe follows nothing",
+    id: "kernel-api: Actions.subscribe hands back a subscription it did not run",
     file: "packages/kernel-api/src/actions.ts",
-    find: "    Stream.unwrap(Actions.useSync((actions) => actions.subscribe(action, input)));",
-    replace: "    Stream.unwrap(Actions.useSync(() => Stream.empty));",
+    find: "    Actions.use((actions) => actions.subscribe(action, input));",
+    replace: "    Actions.useSync((actions) => actions.subscribe(action, input));",
     catcher: { test: servicesTest, title: "hand each call" },
   },
   {
@@ -267,8 +267,8 @@ export default [
   {
     id: "kernel-api: Kernel.subscribe drops its options",
     file: "packages/kernel-api/src/kernel.ts",
-    find: "Kernel.useSync((kernel) => kernel.subscribe(name, input, options))",
-    replace: "Kernel.useSync((kernel) => kernel.subscribe(name, input))",
+    find: "Kernel.use((kernel) => kernel.subscribe(name, input, options))",
+    replace: "Kernel.use((kernel) => kernel.subscribe(name, input))",
     catcher: { test: servicesTest, title: "hand each call" },
   },
   {

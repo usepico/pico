@@ -238,7 +238,10 @@ describe("Actions.call", () => {
               },
               follow: {
                 run: () =>
-                  Effect.as(Stream.runDrain(Actions.subscribe(WorkApi.actions.ticks, {})), ""),
+                  Effect.as(
+                    Stream.runDrain(Stream.unwrap(Actions.subscribe(WorkApi.actions.ticks, {}))),
+                    "",
+                  ),
               },
               dial: {
                 run: () => Effect.as(Kernel.call(WorkApi.actions.echo.name, { text: "hi" }), ""),

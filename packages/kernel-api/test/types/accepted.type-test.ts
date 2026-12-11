@@ -297,9 +297,10 @@ export const forksIntoSetupScope = Plugin.define(Caller, {
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const latestText = yield* Ref.make("");
-      const keepLatestText = Stream.runForEach(
-        Actions.subscribe(Declared.actions.stream, {}),
-        (text) => Ref.set(latestText, text),
+      const keepLatestText = Effect.scoped(
+        Effect.flatMap(Actions.subscribe(Declared.actions.stream, {}), (texts) =>
+          Stream.runForEach(texts, (text) => Ref.set(latestText, text)),
+        ),
       );
       yield* Hooks.on(KernelApi.hooks.started, () =>
         Effect.asVoid(Effect.forkIn(keepLatestText, scope)),
@@ -390,7 +391,8 @@ export const callsByName = Plugin.define(Caller, {
         },
         stream: {
           run: (_input, call) =>
-            Kernel.subscribe("test/declared/stream", {}, { under: call }).pipe(
+            Effect.map(
+              Kernel.subscribe("test/declared/stream", {}, { under: call }),
               Stream.filter(Schema.is(Schema.String)),
             ),
         },
@@ -424,14 +426,11 @@ export const callsByNameThroughInstance = Plugin.define(Caller, {
         },
         stream: {
           run: (_input, call) =>
-            Stream.unwrap(
-              Effect.gen(function* () {
-                const kernel = yield* Kernel;
-                return kernel
-                  .subscribe("test/declared/stream", {}, { under: call })
-                  .pipe(Stream.filter(Schema.is(Schema.String)));
-              }),
-            ),
+            Effect.gen(function* () {
+              const kernel = yield* Kernel;
+              const items = yield* kernel.subscribe("test/declared/stream", {}, { under: call });
+              return Stream.filter(items, Schema.is(Schema.String));
+            }),
         },
       };
     }),
@@ -444,8 +443,8 @@ export const byNameNeeds: Types.Equals<
   Kernel | Uses<typeof KernelApi.name>
 > = true;
 export const followByNameNeeds: Types.Equals<
-  Stream.Services<ReturnType<typeof Kernel.subscribe>>,
-  Kernel | Uses<typeof KernelApi.name>
+  Effect.Services<ReturnType<typeof Kernel.subscribe>>,
+  Kernel | Uses<typeof KernelApi.name> | Scope.Scope
 > = true;
 export const catalogNeeds: Types.Equals<
   Effect.Services<typeof Kernel.catalog>,

@@ -292,7 +292,9 @@ describe("a subscription whose subscriber is interrupted while an action-call ha
         plugins,
         Effect.gen(function* () {
           const running = yield* Effect.forkChild(
-            Stream.runCollect(Kernel.subscribe(ProbeApi.actions.repeat.name, { text: "wait" })),
+            Stream.runCollect(
+              Stream.unwrap(Kernel.subscribe(ProbeApi.actions.repeat.name, { text: "wait" })),
+            ),
           );
           yield* Deferred.await(entered);
           const { early, dropping } = yield* interruptedEarly(running);

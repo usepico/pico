@@ -84,7 +84,7 @@ export const gate = (seen: Gate) => {
         const scope = yield* Scope.Scope;
         return {
           take: { run: ({ text }) => Effect.succeed(text) },
-          watch: { run: ({ text }) => Stream.make(text) },
+          watch: { run: ({ text }) => Effect.succeed(Stream.make(text)) },
           spawn: {
             run: () =>
               Effect.gen(function* () {

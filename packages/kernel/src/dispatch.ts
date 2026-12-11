@@ -1,17 +1,16 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
+import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import {
+import type {
   ActionFailed,
-  type ActionName,
-  type Call,
-  type CallId,
-  type CatalogEntry,
-  Denied,
-  Invalid,
-  type Outcome,
-  type PluginName,
+  ActionName,
+  Call,
+  CallId,
+  CatalogEntry,
+  Outcome,
+  PluginName,
 } from "@pico/kernel-api";
 import type * as Duration from "effect/Duration";
 import type { Registered } from "./action-table.ts";
@@ -19,6 +18,7 @@ import { admit, type CheckCall } from "./admission.ts";
 import type { CallRegistry } from "./call-registry.ts";
 import type { Caller } from "./caller.ts";
 import { catalogOf } from "./catalog.ts";
+import { failedFor } from "./failure.ts";
 import { runCall, unexpected } from "./run-call.ts";
 import { subscription } from "./subscription.ts";
 
@@ -40,7 +40,7 @@ export interface Dispatch {
     name: string,
     input: unknown,
     options?: { readonly under?: Call | undefined },
-  ) => Stream.Stream<Schema.Json, ActionFailed>;
+  ) => Effect.Effect<Stream.Stream<Schema.Json, ActionFailed>, ActionFailed, Scope.Scope>;
   readonly catalog: Effect.Effect<ReadonlyArray<CatalogEntry>>;
   readonly isOn: (plugin: PluginName) => boolean;
 }
@@ -70,33 +70,22 @@ export const dispatcher = (
       ),
     ),
   subscribe: (caller, name, input, options = {}) =>
-    Stream.unwrap(
-      Effect.uninterruptible(
-        admit(actions, registry, checkCall, caller, {
-          name,
-          input,
-          under: options.under,
-          id: undefined,
-          mode: "subscribe",
-        }).pipe(
-          Effect.flatMap((admission) => subscription(registry, admission)),
-          Effect.catch(({ code, message }) =>
-            Effect.succeed(
-              code === "interrupted"
-                ? Stream.empty
-                : Stream.fail(
-                    new ActionFailed({
-                      reason:
-                        code === "denied" ? new Denied({ message }) : new Invalid({ message }),
-                    }),
-                  ),
-            ),
-          ),
-          Effect.catchDefect((defect) =>
-            Effect.map(unexpected(name, Cause.die(defect)), ({ message }) =>
-              Stream.fail(ActionFailed.failed(message)),
-            ),
-          ),
+    Effect.uninterruptible(
+      admit(actions, registry, checkCall, caller, {
+        name,
+        input,
+        under: options.under,
+        id: undefined,
+        mode: "subscribe",
+      }).pipe(
+        Effect.flatMap((admission) => subscription(registry, admission)),
+        Effect.catchDefect((defect) =>
+          Effect.flatMap(unexpected(name, Cause.die(defect)), Effect.fail),
+        ),
+        Effect.catch((failed) =>
+          failed.code === "interrupted"
+            ? Effect.succeed(Stream.empty)
+            : Effect.fail(failedFor[failed.code](failed.message)),
         ),
       ),
     ),

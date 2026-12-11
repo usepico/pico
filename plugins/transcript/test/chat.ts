@@ -33,7 +33,7 @@ type Script<A> = Effect.Effect<
 
 export const dataDir = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const dir = `${yield* fs.makeTempDirectoryScoped()}/transcript`;
+  const dir = `${yield* fs.makeTempDirectoryScoped()}/plugin-transcript`;
   yield* fs.makeDirectory(dir);
   return dir;
 }).pipe(Effect.provide(BunFileSystem.layer));

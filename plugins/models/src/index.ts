@@ -38,7 +38,7 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
           yield* credentials(file, `${dir}/credentials`).pipe(Effect.provide(BunFileSystem.layer)),
           options.fetch,
         );
-        const chosen = choices(yield* Sqlite.open(dir, migrations));
+        const chosen = choices(yield* Sqlite.open(`${dir}/models.db`, migrations));
         const provider = {
           call: (context: Context & { readonly model: ModelRef }) =>
             call(context.model, context, context.session.id),

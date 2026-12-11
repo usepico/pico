@@ -186,7 +186,7 @@ seq   kind           data
 ## 7. plugin 自己的库
 
 - **每个 plugin 一个数据目录** `<data>/<name>/`，由 host 分配，plugin 用 plugin-api 的 `PluginData.dir` 拿到它。里面放什么、用什么存储，由 plugin 自己决定。
-  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(dir, migrations)`（[packages/sqlite/src/database.ts](../packages/sqlite/src/database.ts)）在 plugin 传进来的数据目录 `dir` 里打开 `<name>.db`，一个文件一个连接：同一个进程里，第一次打开的连接还在时再打开同一个文件是缺陷，`Sqlite.open` 拒绝，按文件的设备号和 inode 判断，所以经过符号链接或硬链接的另一个名字也算同一个文件（SQLite 给每个名字各开一个 `-wal`，两个连接可能弄坏这个库）；它设好和 `pico.db` 一样的 pragma（WAL、`synchronous = FULL`、外键），跑完 migration 才交给 plugin。第一个用它的是 `pico/models` 的 `models.db`；`pico/transcript` 的 `transcript.db` 也用它，打开后另外开了 `secure_delete`，删掉的 session 的文字不留在空闲页里。
+  - 用 SQLite 的 plugin 可以用 `@pico/sqlite`：`Sqlite.open(file, migrations)`（[packages/sqlite/src/database.ts](../packages/sqlite/src/database.ts)）打开 plugin 传进来的库文件 `file`，一般在 plugin 自己的数据目录里，比如 `` `${dir}/models.db` ``。文件名由 plugin 定，不取自目录名，所以 host 把目录叫什么都不影响。一个文件一个连接：同一个进程里，第一次打开的连接还在时再打开同一个文件是缺陷，`Sqlite.open` 拒绝，按文件的设备号和 inode 判断，所以经过符号链接或硬链接的另一个名字也算同一个文件（SQLite 给每个名字各开一个 `-wal`，两个连接可能弄坏这个库）；它设好和 `pico.db` 一样的 pragma（WAL、`synchronous = FULL`、外键），跑完 migration 才交给 plugin。第一个用它的是 `pico/models` 的 `models.db`；`pico/transcript` 的 `transcript.db` 也用它，打开后另外开了 `secure_delete`，删掉的 session 的文字不留在空闲页里。
   - 想让界面实时看到数据变化的 plugin，自己写一个 stream query，在自己写完数据以后推出新值（第 16 节）。
 - **卸载 plugin 就是删掉它的目录。** `pico.db` 不受影响。
 - **用 transcript 里的 id 关联数据**：session id、input id、call id 或 seq。
@@ -687,7 +687,7 @@ export const Job = Plugin.api("pico/job", {
 export default Plugin.define(Job, {
   setup: () =>
     Effect.gen(function* () {
-      const db = yield* Sqlite.open(yield* PluginData.dir, migrations); // from @pico/sqlite, not plugin-api
+      const db = yield* Sqlite.open(`${yield* PluginData.dir}/job.db`, migrations); // from @pico/sqlite, not plugin-api
       return {
         list: {
           run: (_input, call) => jobsOf(db, call.session), // SessionId, because session: true
@@ -1208,6 +1208,13 @@ sequenceDiagram
 ## 17. 读 transcript 和搜索
 
 plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-api/src/transcript.ts](../packages/plugin-api/src/transcript.ts)）：`read` 读一个 session 的 entry，可以带 `after` 和 `limit`；`tail` 见下面。core 的实现在 `transcriptOf`（[packages/core/src/transcript.ts](../packages/core/src/transcript.ts)）。
+
+> 这一节讲的是 core 的 `Transcript`。新 kernel 上的 `pico/transcript` plugin（[plugins/transcript/src/api.ts](../plugins/transcript/src/api.ts) 的 `TranscriptApi`）的读法不同：
+>
+> - `read { session, after?, before?, order?, limit? }` 读一个 session 的 entry。`after` 和 `before` 都不含自己；`order` 默认 `"asc"`，决定 `limit`（默认 100）从哪一端截，也决定结果的顺序。
+> - `tail` 不带输入，也不给历史：它只给订阅生效以后提交的 entry，所有 session 的都给，按 seq 的顺序。客户端先订阅，再对每个 session 用 `read { session, after: <缓存里最后一个 seq> }` 补上中间的空档，重复可以，漏不行。
+> - tail 在 setup 里先登记唤醒，再读当前最大的 seq，从它之后开始读（[tail.ts](../plugins/transcript/src/tail.ts)）。读页、容量为 1 的唤醒、提交以后才叫醒、删除不推送，和下面讲的一样。
+> - 没有 session 参数和游标参数，下面讲游标的部分只适用于 core。
 
 - **任何 plugin 都能只读任何 session 的 transcript。** 写入只有 `Sessions.send` 一个入口。
 - **`tail` 先给已经在 `pico.db` 里的行，再给之后每一条新提交的行，中间没有任何标记。**

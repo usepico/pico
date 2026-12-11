@@ -395,8 +395,8 @@ export default [
   {
     id: "models: models.db opens outside the plugin's data dir",
     file: "plugins/models/src/index.ts",
-    find: "Sqlite.open(dir, migrations)",
-    replace: "Sqlite.open(`${dir}/elsewhere`, migrations)",
+    find: "Sqlite.open(`${dir}/models.db`, migrations)",
+    replace: "Sqlite.open(`${dir}/elsewhere/models.db`, migrations)",
     catcher: { test: actions, title: keeps },
   },
 ];

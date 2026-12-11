@@ -45,10 +45,8 @@ const claim = (file: string) =>
     ),
   );
 
-const open = (dir: string, migrations: Migrations) =>
+const open = (file: string, migrations: Migrations) =>
   Effect.gen(function* () {
-    const name = dir.slice(dir.lastIndexOf("/") + 1);
-    const file = `${dir}/${name}.db`;
     const client = yield* Layer.build(SqliteClient.layer({ filename: file, disableWAL: true }));
     const sql = Context.get(client, SqlClient.SqlClient);
     yield* claim(file);

@@ -3,6 +3,7 @@ const send = "plugins/transcript/src/send.test.ts";
 const read = "plugins/transcript/src/read.test.ts";
 const tail = "plugins/transcript/src/tail.test.ts";
 const restart = "plugins/transcript/src/restart.test.ts";
+const database = "plugins/transcript/src/database.test.ts";
 
 const created =
   "create answers Created, then Exists for the same id, and session answers its id and cwd, or null for an id never created";
@@ -44,6 +45,16 @@ export default [
     find: "session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,",
     replace: "session_id TEXT NOT NULL,",
     catcher: { test: sessions, title: deleted },
+  },
+  {
+    id: "transcript: the database file is named after the data dir",
+    file: "plugins/transcript/src/database.ts",
+    find: "Sqlite.open(`${dir}/transcript.db`,",
+    replace: 'Sqlite.open(`${dir}/${dir.slice(dir.lastIndexOf("/") + 1)}.db`,',
+    catcher: {
+      test: database,
+      title: "is transcript.db in the plugin's data dir, whatever that dir is named",
+    },
   },
   {
     id: "transcript: deleted text stays in free space",

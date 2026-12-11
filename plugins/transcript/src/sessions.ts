@@ -14,6 +14,10 @@ export const sessions = (sql: SqlClient.SqlClient) => ({
       `;
       return created.length === 0 ? ({ _tag: "Exists" } as const) : ({ _tag: "Created" } as const);
     }),
+  list: sql<{
+    readonly id: SessionId;
+    readonly cwd: string;
+  }>`SELECT id, cwd FROM sessions ORDER BY id`,
   find: (id: SessionId) =>
     Effect.map(sql<{ readonly cwd: string }>`SELECT cwd FROM sessions WHERE id = ${id}`, ([row]) =>
       row === undefined ? null : { id, cwd: row.cwd },

@@ -3,8 +3,9 @@
 This document is the target for the pico kernel. pico is moving from `packages/core`, which runs
 the agent loop, the transcript and sessions itself, to a microkernel that knows only plugins,
 actions, calls and hooks. The loop, the transcript and model providers become ordinary plugins,
-and sessions split between the transcript and the loop. The user agreed to this design; a change
-to it needs the user's agreement, the same as `docs/design.md`.
+and sessions split between the transcript and `pico/agent`, the plugin that runs the loop. The
+user agreed to this design; a change to it needs the user's agreement, the same as
+`docs/design.md`.
 
 The kernel is built beside the old code. `packages/core`, `packages/plugin-api` and
 `plugins/models` stay untouched until the switch PR at the end of the migration deletes them (see
@@ -41,7 +42,7 @@ The kernel knows four things:
    `pico/kernel/started`, and the hooks plugins define.
 
 It knows no session, model, transcript, context, message or recovery. Those belong to plugins
-(`pico/loop`, `pico/transcript`, `pico/models`), which reach each other through actions like any
+(`pico/agent`, `pico/transcript`, `pico/models`), which reach each other through actions like any
 other plugin.
 
 ## The plugin API
@@ -175,7 +176,7 @@ know only names; the host owns ids.
 | By name (contract)                                                | By id (implementation)                                           |
 | ----------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `Plugin.api("pico/transcript")`                                   | where the code comes from: a builtin package or a user directory |
-| action and hook names, such as `pico/transcript/append`           | its `pico.toml` table, with `enabled` and settings               |
+| action and hook names, such as `pico/transcript/write`            | its `pico.toml` table, with `enabled` and settings               |
 | `requires`, `Actions.call`, `Uses<…>`                             | its data directory                                               |
 | `Frame.by`, hook `before` and `after`, the reserved `pico/kernel` | its row in the status table                                      |
 | the kernel knows only this column                                 | the host owns this column                                        |
@@ -685,10 +686,10 @@ interface Call extends Frame {
 Example: the model asks the repl to run code, and the code calls bash.
 
 ```ts
-// pico/loop calls pico/repl/run
-{ id: "r7", action: "pico/repl/run", by: "pico/loop", chain: [] }
+// pico/agent calls pico/repl/run
+{ id: "r7", action: "pico/repl/run", by: "pico/agent", chain: [] }
 // pico/repl calls pico/shell/bash from its IPC listener, with under: the r7 call
-{ id: "r7/1", action: "pico/shell/bash", by: "pico/repl", chain: [{ id: "r7", action: "pico/repl/run", by: "pico/loop" }] }
+{ id: "r7/1", action: "pico/shell/bash", by: "pico/repl", chain: [{ id: "r7", action: "pico/repl/run", by: "pico/agent" }] }
 ```
 
 ### One outcome per call
@@ -759,7 +760,7 @@ Rules decided for PR 3:
 
 1. Shutdown has no grace step for recording. A record call in flight when shutdown starts may be
    interrupted and its record lost. A crash or `kill -9` loses it too, so recovering a call that
-   has no recorded result belongs to the transcript and loop plugins (PR 5), not to shutdown.
+   has no recorded result belongs to the agent plugin (PR 5), not to shutdown.
 2. A record call runs `under` the same parent as the call it records, so it sits at the same
    depth. Only a call that is itself too deep, and so already `invalid`, cannot be recorded by a
    call.
@@ -935,17 +936,30 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
    the runner.
 5. New plugins on `kernel-api`, one plugin per PR, in this order. There is no sessions plugin:
    today's `Sessions.create`, `exists` and `delete` move into the transcript, and starting a run on
-   send, `interrupt`, `cached` and `evict` move into the loop.
+   send, `interrupt`, `cached` and `evict` move into the agent.
    1. Transcript, `pico/transcript` ([plugins/transcript](../plugins/transcript), `TranscriptApi`
-      in [api.ts](../plugins/transcript/src/api.ts)): sessions and their entries in its own
-      `transcript.db`, with `create`, `session`, `delete`, `read`, `tail` and `send`. A session has
-      no parent; a plugin that needs one, such as subagents, keeps its own table, and `delete`
-      removes one session. Entries hold inputs only. Runs come with the loop PR: run-start on send,
-      `append`, `end`, `interrupt`, the run in `session`, the `entries_run_marks` index, the
-      `run-started` hook and open runs.
-   2. Loop, `pico/loop`: runs a session's model calls and actions, and adds the run parts of the
-      transcript listed above.
-   3. Models, `pico/models`, rewritten on `kernel-api`.
+      in [api.ts](../plugins/transcript/src/api.ts)): a generic store of sessions and their entries
+      in its own `transcript.db`, with `create`, `session`, `delete`, `list`, `read`, `tail` and
+      `write`. A session has no parent; a plugin that needs one, such as subagents, keeps its own
+      table, and `delete` removes one session. An entry has a `kind`, an optional `key` that is
+      unique in its session, and JSON `data`. The transcript gives no kind a meaning and knows no
+      input, run or model. `write` appends its entries all or none: it answers `Duplicate` when the
+      session already holds one of their keys, and with `expect: { last }` it writes only while the
+      seq of the session's newest entry of any kind is `last`, answering `Conflict` otherwise.
+      `read` filters entries with `where` (only `In` on `kind` for now) and answers `last`, the
+      session's newest seq, from the same snapshot as the entries.
+   2. Models, `pico/models`, rewritten on `kernel-api`.
+   3. Agent, `pico/agent`, the loop renamed. Chat and other UIs call `pico/agent`, which is the only
+      writer of the transcript and calls `pico/models`. It owns the run rules, the entry schemas
+      (input, run-start, model-result, action-result, resume, run-end) and which actions the model
+      sees. It applies a run rule as a compare-and-swap: read the session, decide in its own code,
+      write with `expect.last` set to the `last` that read answered, and on `Conflict` read again
+      and decide again. `expect` compares against the newest entry of any kind, not only run-start
+      and run-end: a run that read the session and is about to write its run-end must conflict
+      when an input arrived meanwhile, or that input is left with no run. An input is written
+      before its run-start, in the same write: inputs written before a run-start count as taken by
+      that run, so a run that fails before any model call does not reopen on the same input
+      ([design.md](design.md), section 9, waiting inputs).
 6. The switch: host, protocol and the daemon move onto the kernel; `packages/core`,
    `packages/plugin-api` and `plugins/models` are deleted. The host changes how it handles
    implementations (see [Names and implementations](#names-and-implementations)): it takes an

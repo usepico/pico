@@ -7,28 +7,31 @@ import * as Scope from "effect/Scope";
 import * as Kernel from "@pico/kernel";
 import {
   type ActionFailed,
+  Actions,
   type HandlerServices,
   Hooks,
+  type Kernel as KernelService,
   KernelApi,
   Plugin,
   type Uses,
 } from "@pico/kernel-api";
 import { transcript } from "@pico/plugin-transcript";
-import { InputId, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
 export const S9 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4T9");
-
-export const inputId = (n: number) =>
-  InputId.make(`01KDVDNAZ9GMVY4WD7SY${n.toString().padStart(6, "0")}`);
 
 export const ChatApi = Plugin.api("test/chat", {});
 
 type Script<A> = Effect.Effect<
   A,
   ActionFailed,
-  HandlerServices | Uses<typeof TranscriptApi.name> | Scope.Scope
+  | HandlerServices
+  | KernelService
+  | Uses<typeof TranscriptApi.name>
+  | Uses<typeof KernelApi.name>
+  | Scope.Scope
 >;
 
 export const dataDir = Effect.gen(function* () {
@@ -42,7 +45,7 @@ export const asChat = <A>(dir: string, script: Script<A>) =>
   Effect.gen(function* () {
     const done = yield* Deferred.make<A, ActionFailed>();
     const chat = Plugin.define(ChatApi, {
-      requires: [TranscriptApi],
+      requires: [TranscriptApi, KernelApi],
       setup: () =>
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
@@ -66,3 +69,10 @@ export const asChat = <A>(dir: string, script: Script<A>) =>
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
     );
   });
+
+type Write = typeof TranscriptApi.actions.write.input.Type;
+
+export const written = (session: SessionId, entries: Write["entries"]) =>
+  Effect.flatMap(Actions.call(TranscriptApi.actions.write, { session, entries }), (answer) =>
+    answer._tag === "Written" ? Effect.succeed(answer.seqs) : Effect.die(answer),
+  );

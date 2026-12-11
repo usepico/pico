@@ -17,13 +17,11 @@ export const transcript = Plugin.define(TranscriptApi, {
       return {
         create: { run: ({ id, cwd }) => Effect.orDie(stored.create(id, cwd)) },
         session: { run: ({ session }) => Effect.orDie(stored.find(session)) },
+        list: { run: () => Effect.orDie(stored.list) },
         delete: { run: ({ session }) => Effect.orDie(stored.delete(session)) },
         read: { run: (range) => Effect.orDie(log.read(range)) },
         tail: { run: () => tail(log, wakeUps) },
-        send: {
-          run: ({ session, id, text }, call) =>
-            Effect.orDie(log.send(session, { id, from: call.by, text })),
-        },
+        write: { run: (write) => Effect.orDie(log.write(write)) },
       };
     }),
 });

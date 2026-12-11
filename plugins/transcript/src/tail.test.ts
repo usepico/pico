@@ -3,14 +3,12 @@ import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Actions } from "@pico/kernel-api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
-import { asChat, dataDir, inputId, S1, S2 } from "../test/chat.ts";
+import { asChat, dataDir, S1, S2, written } from "../test/chat.ts";
 
-const { create, delete: remove, send, tail } = TranscriptApi.actions;
+const { create, delete: remove, tail } = TranscriptApi.actions;
 
 const sentSeq = (session: typeof S1, n: number) =>
-  Effect.flatMap(Actions.call(send, { session, id: inputId(n), text: `${n}` }), (sent) =>
-    sent._tag === "Sent" ? Effect.succeed(sent.seq) : Effect.die(sent),
-  );
+  Effect.map(written(session, [{ kind: "input", data: `${n}` }]), ([seq]) => seq);
 
 const created = Effect.all([
   Actions.call(create, { id: S1, cwd: "/tmp/w" }),
@@ -40,8 +38,51 @@ describe("tail", () => {
             session: S1,
             at: expect.any(Number),
             kind: "input",
-            data: { id: inputId(2), from: "test/chat", text: "2" },
+            key: null,
+            data: "2",
           },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "delivers the entries of each write in seq order with the kind, key and data written, any JSON value as data",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const { seqs, delivered } = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            yield* created;
+            yield* written(S1, [{ kind: "before", data: 0 }]);
+            const entries = yield* Actions.subscribe(tail, {});
+            const first = yield* written(S1, [
+              { kind: "input", key: "I1", data: { text: "打印机", parts: [[1], []] } },
+              { kind: "run-start", data: null },
+            ]);
+            const second = yield* written(S2, [
+              { kind: "x", key: "K", data: "text" },
+              { kind: "y", data: -1.5 },
+              { kind: "z", data: true },
+            ]);
+            const delivered = yield* Stream.runCollect(Stream.take(entries, 5));
+            return { seqs: [...first, ...second], delivered };
+          }),
+        );
+        const at = expect.any(Number);
+        expect(delivered).toStrictEqual([
+          {
+            seq: seqs[0],
+            session: S1,
+            at,
+            kind: "input",
+            key: "I1",
+            data: { text: "打印机", parts: [[1], []] },
+          },
+          { seq: seqs[1], session: S1, at, kind: "run-start", key: null, data: null },
+          { seq: seqs[2], session: S2, at, kind: "x", key: "K", data: "text" },
+          { seq: seqs[3], session: S2, at, kind: "y", key: null, data: -1.5 },
+          { seq: seqs[4], session: S2, at, kind: "z", key: null, data: true },
         ]);
       }).pipe(Effect.scoped),
   );

@@ -12,10 +12,11 @@ export default Effect.gen(function* () {
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
+  key TEXT,
   data TEXT NOT NULL,
   created_at INTEGER NOT NULL
 ) STRICT`;
   yield* sql`CREATE INDEX entries_session_seq ON entries (session_id, seq)`;
-  yield* sql`CREATE UNIQUE INDEX entries_input_id
-  ON entries (session_id, json_extract(data, '$.id')) WHERE kind = 'input'`;
+  yield* sql`CREATE INDEX entries_session_kind_seq ON entries (session_id, kind, seq)`;
+  yield* sql`CREATE UNIQUE INDEX entries_session_key ON entries (session_id, key) WHERE key IS NOT NULL`;
 });

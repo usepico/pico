@@ -2,8 +2,6 @@
 . default value
 . transcript const
 ./api Entry const+type
-./api InputData const+type
-./api InputId const+type
 ./api Seq const+type
 ./api SessionId const+type
 ./api TranscriptApi const

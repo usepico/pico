@@ -25,4 +25,3 @@ const hasUniqueKeys = Schema.makeFilter(
 );
 
 export const NewEntries = Schema.NonEmptyArray(NewEntry).check(hasUniqueKeys);
-export type NewEntries = typeof NewEntries.Type;

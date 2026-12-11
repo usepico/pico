@@ -1,8 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
 import { Actions, type ActionFailed, Kernel } from "@pico/kernel-api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
 import { asChat, dataDir, S1, S2, S9, written } from "../test/chat.ts";
@@ -291,7 +293,7 @@ describe("write", () => {
   it.effect("stores any JSON value as data and read returns it equal", () =>
     Effect.gen(function* () {
       const dir = yield* dataDir;
-      const values = [
+      const values: readonly [Schema.Json, ...Array<Schema.Json>] = [
         { text: "打印机", parts: [[1, 2], [{ ok: false }], []], none: null },
         "plain text",
         -12.5,
@@ -304,7 +306,7 @@ describe("write", () => {
           yield* both;
           yield* written(
             S1,
-            values.map((data) => ({ kind: "value", data })) as unknown as typeof opening,
+            Arr.map(values, (data) => ({ kind: "value", data })),
           );
           const { entries } = yield* Actions.call(read, { session: S1 });
           return entries.map(({ data }) => data);

@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import type * as SqlClient from "effect/sql/SqlClient";
 import type { TranscriptApi } from "./api.ts";
 import { Entry } from "./entry.ts";
-import { Seq } from "./ids.ts";
+import { Seq, type SessionId } from "./ids.ts";
 import { pageSize } from "./page-size.ts";
 import type { WakeUps } from "./wake-ups.ts";
 
@@ -21,7 +21,7 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
     "SELECT seq, session_id AS session, created_at AS at, kind, key, data FROM entries",
   );
   const decoded = (rows: ReadonlyArray<unknown>) => Effect.orDie(decodeRows(rows));
-  const lastOf = (session: Write["session"]) =>
+  const lastOf = (session: SessionId) =>
     Effect.map(
       sql<{ readonly last: Seq | null }>`
         SELECT MAX(seq) AS last FROM entries WHERE session_id = ${session}

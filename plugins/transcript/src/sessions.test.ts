@@ -4,9 +4,9 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { Actions } from "@pico/kernel-api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
-import { asChat, dataDir, inputId, S1, S2, S9 } from "../test/chat.ts";
+import { asChat, dataDir, S1, S2, S9, written } from "../test/chat.ts";
 
-const { create, session, send, read } = TranscriptApi.actions;
+const { create, session, list, read } = TranscriptApi.actions;
 const remove = TranscriptApi.actions.delete;
 
 describe("sessions", () => {
@@ -34,6 +34,33 @@ describe("sessions", () => {
   );
 
   it.effect(
+    "list answers every session's id and cwd in id order, nothing on a fresh store, and drops a deleted session",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const lists = yield* asChat(
+          dir,
+          Effect.gen(function* () {
+            const fresh = yield* Actions.call(list, {});
+            yield* Actions.call(create, { id: S2, cwd: "/tmp/two" });
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
+            const both = yield* Actions.call(list, {});
+            yield* Actions.call(remove, { session: S1 });
+            return [fresh, both, yield* Actions.call(list, {})];
+          }),
+        );
+        expect(lists).toStrictEqual([
+          [],
+          [
+            { id: S1, cwd: "/tmp/w" },
+            { id: S2, cwd: "/tmp/two" },
+          ],
+          [{ id: S2, cwd: "/tmp/two" }],
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "delete answers Deleted, then NotFound, and leaves another session's entries readable",
     () =>
       Effect.gen(function* () {
@@ -43,14 +70,14 @@ describe("sessions", () => {
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
             yield* Actions.call(create, { id: S2, cwd: "/tmp/w" });
-            yield* Actions.call(send, { session: S1, id: inputId(1), text: "one" });
-            yield* Actions.call(send, { session: S2, id: inputId(2), text: "two" });
+            yield* written(S1, [{ kind: "input", data: "one" }]);
+            yield* written(S2, [{ kind: "input", data: "two" }]);
             return {
               deleted: yield* Actions.call(remove, { session: S1 }),
               again: yield* Actions.call(remove, { session: S1 }),
               gone: yield* Actions.call(session, { session: S1 }),
               left: yield* Actions.call(read, { session: S1 }),
-              kept: (yield* Actions.call(read, { session: S2 })).map(({ data }) => data.text),
+              kept: (yield* Actions.call(read, { session: S2 })).entries.map(({ data }) => data),
             };
           }),
         );
@@ -58,7 +85,7 @@ describe("sessions", () => {
           deleted: { _tag: "Deleted" },
           again: { _tag: "NotFound" },
           gone: null,
-          left: [],
+          left: { entries: [], last: null },
           kept: ["two"],
         });
       }).pipe(Effect.scoped),
@@ -70,7 +97,7 @@ describe("sessions", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const dir = yield* dataDir;
-        const secret = "SECRET-5f0c2a9e7b";
+        const secret = `SECRET-${crypto.randomUUID()}`;
         const files = [`${dir}/transcript.db`, `${dir}/transcript.db-wal`];
         const holding = () =>
           Effect.forEach(files, (file) =>
@@ -82,7 +109,7 @@ describe("sessions", () => {
           dir,
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w" });
-            yield* Actions.call(send, { session: S1, id: inputId(1), text: secret });
+            yield* written(S1, [{ kind: "input", key: secret, data: { text: secret } }]);
             const before = yield* Effect.orDie(holding());
             yield* Actions.call(remove, { session: S1 });
             return { before: before.includes(true), after: yield* Effect.orDie(holding()) };

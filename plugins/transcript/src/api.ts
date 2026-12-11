@@ -1,18 +1,21 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@pico/kernel-api";
-import { Entry } from "./entry.ts";
-import { InputId, Seq, SessionId } from "./ids.ts";
+import { Entry, Key, NewEntries } from "./entry.ts";
+import { Seq, SessionId } from "./ids.ts";
 import { pageSize } from "./page-size.ts";
+import { Where } from "./where.ts";
 
-export { Entry, InputData } from "./entry.ts";
-export { InputId, Seq, SessionId } from "./ids.ts";
+export { Entry } from "./entry.ts";
+export { Seq, SessionId } from "./ids.ts";
 
+const Session = Schema.Struct({ id: SessionId, cwd: Schema.String });
 const Created = Schema.TaggedStruct("Created", {});
 const Exists = Schema.TaggedStruct("Exists", {});
 const Deleted = Schema.TaggedStruct("Deleted", {});
 const NotFound = Schema.TaggedStruct("NotFound", {});
-const Sent = Schema.TaggedStruct("Sent", { seq: Seq });
-const Duplicate = Schema.TaggedStruct("Duplicate", { seq: Seq });
+const Written = Schema.TaggedStruct("Written", { seqs: Schema.Array(Seq) });
+const Conflict = Schema.TaggedStruct("Conflict", { last: Schema.NullOr(Seq) });
+const Duplicate = Schema.TaggedStruct("Duplicate", { key: Key, seq: Seq });
 const NoSession = Schema.TaggedStruct("NoSession", {});
 
 export const TranscriptApi = Plugin.api("pico/transcript", {
@@ -20,14 +23,19 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
     create: Action.command({
       description:
         "Create a session with an id you chose and its working directory. Answers Exists and changes nothing when a session with this id already exists.",
-      input: Schema.Struct({ id: SessionId, cwd: Schema.String }),
+      input: Session,
       output: Schema.Union([Created, Exists]),
     }),
     session: Action.query({
       description:
         "Look up a session's id and working directory. Answers null when no session has this id.",
       input: Schema.Struct({ session: SessionId }),
-      output: Schema.NullOr(Schema.Struct({ id: SessionId, cwd: Schema.String })),
+      output: Schema.NullOr(Session),
+    }),
+    list: Action.query({
+      description:
+        "List every session's id and working directory, in id order, which is the order they were created in.",
+      output: Schema.Array(Session),
     }),
     delete: Action.command({
       description:
@@ -36,15 +44,16 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       output: Schema.Union([Deleted, NotFound]),
     }),
     read: Action.query({
-      description: `Read a session's entries in seq order. after and before are seqs and exclusive bounds. order asc starts at the oldest entry and desc at the newest, and limit counts from that end. Defaults: order asc, limit ${pageSize}.`,
+      description: `Read a session's entries in seq order, and last, the seq of the session's newest entry of any kind, or null when it has none. after and before are seqs and exclusive bounds. where keeps the entries it matches: In keeps those whose kind is one of values. order asc starts at the oldest entry and desc at the newest, and limit counts from that end. None of these change last. Defaults: order asc, limit ${pageSize}. A session that does not exist reads as no entries and last null. To write only if nothing changed since this read, pass last to write as expect.last.`,
       input: Schema.Struct({
         session: SessionId,
         after: Schema.optionalKey(Seq),
         before: Schema.optionalKey(Seq),
         order: Schema.optionalKey(Schema.Literals(["asc", "desc"])),
         limit: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+        where: Schema.optionalKey(Where),
       }),
-      output: Schema.Array(Entry),
+      output: Schema.Struct({ entries: Schema.Array(Entry), last: Schema.NullOr(Seq) }),
     }),
     tail: Action.query({
       description:
@@ -52,11 +61,15 @@ export const TranscriptApi = Plugin.api("pico/transcript", {
       stream: true,
       output: Entry,
     }),
-    send: Action.command({
+    write: Action.command({
       description:
-        "Append an input with your text to a session. The id makes a resend safe: when the session already has an input with this id, nothing is appended and the answer is Duplicate with that input's seq. Answers NoSession when the session does not exist.",
-      input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
-      output: Schema.Union([Sent, Duplicate, NoSession]),
+        "Append entries to a session in the order given, all of them or none. kind names an entry for whoever reads it, data is any JSON value, and key, when given, is unique in the session. Answers Written with the new seqs in the order of entries. When the session already holds the key of an entry, nothing is written and the answer is Duplicate with the first such key and its entry's seq, so a resend is safe. Then expect: with it, the entries are written only while the seq of the session's newest entry of any kind equals expect.last, null meaning the session has no entries; otherwise nothing is written and the answer is Conflict with the current last, so read again, decide again and retry. Without expect the write does not depend on what the session holds. Answers NoSession when the session does not exist.",
+      input: Schema.Struct({
+        session: SessionId,
+        entries: NewEntries,
+        expect: Schema.optionalKey(Schema.Struct({ last: Schema.NullOr(Seq) })),
+      }),
+      output: Schema.Union([Written, Conflict, Duplicate, NoSession]),
     }),
   },
 });

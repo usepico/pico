@@ -10,7 +10,7 @@ command = ["catchwire-command", "tsc", "--", "bun", "run", "typecheck"]
 
 [copy]
 open = ["ovnfs", "new", "--name", "{name}"]
-close = ["ovnfs", "rm", "{name}"]
+close = ["ovnfs", "rm", "--force", "{name}"]
 
 [changed]
 source = ["{apps,packages,plugins}/*/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"]

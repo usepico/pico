@@ -116,7 +116,15 @@ core 只拥有 `pico.db` 里的三张表：`sessions`、`entries`，以及 Effec
 
 `pico.db` 只放 transcript，只有 core 写它。
 
-> 新 kernel 上的 transcript 是 `pico/transcript` plugin（[plugins/transcript](../plugins/transcript)，action 见 [api.ts](../plugins/transcript/src/api.ts) 的 `TranscriptApi`），它把数据放在自己数据目录里的 `transcript.db`（[0001-transcript.ts](../plugins/transcript/src/migrations/0001-transcript.ts)）。和下面的 `pico.db` 比，有三处不同：`sessions` 没有 `parent_id`，session 之间没有父子关系，需要的 plugin 自己存一张表；删除只删一个 session 和它的 entry；entry 现在只有 input 一种。下面讲 run 的部分（run-start、model-result、action-result、resume、run-end、`entries_run_marks` 和“run 没有 id 列”的规则）还没有在 `pico/transcript` 里建，随 loop 的 PR 加进来。第 6 步切换以前，正在运行的 core 仍按这一节使用 `pico.db`，数据在那一步搬进 `transcript.db`。
+> 新 kernel 上的 transcript 是 `pico/transcript` plugin（[plugins/transcript](../plugins/transcript)，action 见 [api.ts](../plugins/transcript/src/api.ts) 的 `TranscriptApi`），它把数据放在自己数据目录里的 `transcript.db`（[0001-transcript.ts](../plugins/transcript/src/migrations/0001-transcript.ts)）。它是通用的 entry 存储，不知道 input、run 和模型。和下面的 `pico.db` 比，有这些不同：
+>
+> - `sessions` 没有 `parent_id`，session 之间没有父子关系，需要的 plugin 自己存一张表；删除只删一个 session 和它的 entry。`list` 按 id 列出所有 session。
+> - entry 有 `kind`、可选的 `key` 和任意 JSON 值的 `data`。transcript 不解读 `kind`。`key` 在一个 session 里唯一（`entries_session_key`），不带 key 的 entry 不受这个限制。transcript 不记 `from`，也不记 input id。
+> - 写入只有 `write { session, entries, expect? }` 一个入口。一次写的 entry 要么全部写进去，要么一条都不写，按给出的顺序拿到递增的 seq。session 里已经有其中某条 entry 的 key 时，答 `Duplicate { key, seq }`，什么也不写，所以重发是安全的。带 `expect: { last }` 时，只有这个 session 最后一条 entry（任何 kind）的 seq 还等于 `last` 才写，`null` 表示 session 里还没有 entry；不等就答 `Conflict { last }`，什么也不写。不带 `expect` 就不看 session 里有什么。检查的顺序是 `NoSession`、`Duplicate`、`Conflict`：key 已经存在的写入永远写不进去，重发的一方一次调用就拿到确定的答案。
+> - `read` 多了 `where`，现在只有 `{ _tag: "In", field: "kind", values }`，用 `entries_session_kind_seq` 索引；`field` 只能是列，不能是 `data` 里的 JSON 字段。`read` 返回 `{ entries, last }`，`last` 是这个 session 最后一条 entry 的 seq，不受 `where`、`after`、`before`、`order`、`limit` 影响，和 `entries` 出自同一个快照；session 没有 entry 或不存在时是 `null`。
+> - 下面讲 run 的部分（run-start、model-result、action-result、resume、run-end、`entries_run_marks` 和“run 没有 id 列”的规则）以后归 `pico/agent`：entry 的 schema 和 run 的规则都由它定义。它先 `read`，在自己的代码里判断，再带 `expect.last` 调用 `write`，答 `Conflict` 就重读、重新判断。`expect` 比较的是整个 session 最后一条 entry，不只是 run-start 和 run-end：一个 run 读完 session、正要写 run-end 时，如果中间来了一条 input，这次写必须冲突，不然这条 input 没有 run 处理。
+>
+> 第 6 步切换以前，正在运行的 core 仍按这一节使用 `pico.db`，数据在那一步搬进 `transcript.db`。
 
 表和索引是 `sessions`、`entries`、`entries_session_seq`、`entries_run_marks`（[packages/core/src/migrations/0001-transcript.ts](../packages/core/src/migrations/0001-transcript.ts)）。
 
@@ -1211,7 +1219,7 @@ plugin 读 transcript 用 `Transcript`、`TranscriptShape`（[packages/plugin-ap
 
 > 这一节讲的是 core 的 `Transcript`。新 kernel 上的 `pico/transcript` plugin（[plugins/transcript/src/api.ts](../plugins/transcript/src/api.ts) 的 `TranscriptApi`）的读法不同：
 >
-> - `read { session, after?, before?, order?, limit? }` 读一个 session 的 entry。`after` 和 `before` 都不含自己；`order` 默认 `"asc"`，决定 `limit`（默认 100）从哪一端截，也决定结果的顺序。
+> - `read { session, after?, before?, order?, limit?, where? }` 读一个 session 的 entry，返回 `{ entries, last }`。`after` 和 `before` 都不含自己；`order` 默认 `"asc"`，决定 `limit`（默认 100）从哪一端截，也决定结果的顺序；`where` 只留下匹配的 entry。`last` 见第 6 节。
 > - `tail` 不带输入，也不给历史：它只给订阅生效以后提交的 entry，所有 session 的都给，按 seq 的顺序。客户端先订阅，再对每个 session 分页 `read` 补上中间的空档：第一页从缓存里最后一个 seq 之后读，下一页从上一页最后一个 seq 之后读，直到一页的条数少于 `limit`。`read` 和 tail 会给出同一条 entry，客户端按 seq 去重。
 > - session 删除以后，tail 还没从数据库读出来的这个 session 的 entry 不再给，因为 tail 不攒行，数据库就是它的缓冲。tail 已经读出来的 entry 还可能送到，最多是内存里的一页加上 kernel 队列里的一条。
 > - tail 在 setup 里先登记唤醒，再读当前最大的 seq，从它之后开始读（[tail.ts](../plugins/transcript/src/tail.ts)）。读页、容量为 1 的唤醒、提交以后才叫醒、删除不推送，和下面讲的一样。

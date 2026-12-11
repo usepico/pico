@@ -53,6 +53,7 @@ const setupLives =
   "keeps the setup's resources and the call's id until the subscriber's scope closes";
 const setupDropped = "stops the call when the subscriber is interrupted while the setup runs";
 const setupShutdown = "returns an empty stream when shutdown stops the setup";
+const rejected = "fails with Invalid for an input that does not decode, and with Denied";
 
 export default [
   {
@@ -320,6 +321,13 @@ export default [
     find: "    .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));",
     replace: ";",
     catcher: { test: kernelTest, title: catalog },
+  },
+  {
+    id: "kernel: a subscription rejected at admission fails its stream, not subscribe",
+    file: "packages/kernel/src/dispatch.ts",
+    find: "            : Effect.fail(failedFor[failed.code](failed.message)),",
+    replace: "            : Effect.succeed(Stream.fail(failedFor[failed.code](failed.message))),",
+    catcher: { test: subscriptionTest, title: rejected },
   },
   {
     id: "kernel: subscribe returns before the handler's setup finishes",

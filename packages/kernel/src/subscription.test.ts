@@ -377,6 +377,19 @@ const listensOnReturn = (subscribe: Subscribing) =>
     ]);
   });
 
+const releasedPastTimeout = (name: string) =>
+  Effect.gen(function* () {
+    const seen = yield* feedProbe;
+    const running = yield* Effect.forkChild(fedBy(seen, subscribed(Kernel.subscribe(name, {}))));
+    yield* Deferred.await(seen.entered);
+    yield* settle;
+    yield* TestClock.adjust("5 seconds");
+    yield* settle;
+    const waiting = [running.pollUnsafe() === undefined, [...seen.lines]];
+    yield* Deferred.succeed(seen.gate, undefined);
+    return { waiting, result: yield* Fiber.join(running), lines: seen.lines };
+  });
+
 describe("subscribe", () => {
   it.effect(
     "returns once the handler's setup finished, so an item published right after it returns reaches the subscriber, through Actions.subscribe",
@@ -446,21 +459,18 @@ describe("subscribe", () => {
   );
 
   it.effect(
-    "fails with the setup's own failure when the setup ends with one past the timeout instead of the interruption",
+    "past the timeout, fails with the setup's own failure when the setup ends with one, and with Timeout when it returns its stream, closing its scope",
     () =>
       Effect.gen(function* () {
-        const seen = yield* feedProbe;
-        const running = yield* Effect.forkChild(
-          fedBy(seen, subscribed(Kernel.subscribe(FeedApi.actions.late.name, {}))),
-        );
-        yield* Deferred.await(seen.entered);
-        yield* settle;
-        yield* TestClock.adjust("5 seconds");
-        yield* settle;
-        expect(running.pollUnsafe()).toBeUndefined();
-        yield* Deferred.succeed(seen.gate, undefined);
-        expect(yield* Fiber.join(running)).toStrictEqual({
-          Failed: "the bus came back too late",
+        expect(yield* releasedPastTimeout(FeedApi.actions.late.name)).toStrictEqual({
+          waiting: [true, []],
+          result: { Failed: "the bus came back too late" },
+          lines: [],
+        });
+        expect(yield* releasedPastTimeout(FeedApi.actions.overdue.name)).toStrictEqual({
+          waiting: [true, []],
+          result: { Timeout: "test/feed/overdue timed out after 5s before its stream started" },
+          lines: ["overdue's setup scope closed"],
         });
       }),
   );

@@ -30,6 +30,12 @@ export const FeedApi = Plugin.api("test/feed", {
       stream: true,
       output: Schema.String,
     }),
+    overdue: Action.query({
+      description:
+        "Wait without interruption until the gate opens, then return a stream of nothing.",
+      stream: true,
+      output: Schema.String,
+    }),
     broken: Action.query({
       description: "Fail while setting up the stream.",
       stream: true,
@@ -110,6 +116,17 @@ export const feed = ({ lines, bus, gate, entered, listening }: Feed) => {
                 yield* Deferred.succeed(entered, call.id);
                 yield* Deferred.await(gate);
                 return yield* ActionFailed.failed("the bus came back too late");
+              }),
+            ),
+        },
+        overdue: {
+          run: (_input, call) =>
+            Effect.uninterruptible(
+              Effect.gen(function* () {
+                yield* closes("overdue");
+                yield* Deferred.succeed(entered, call.id);
+                yield* Deferred.await(gate);
+                return Stream.never;
               }),
             ),
         },

@@ -54,7 +54,7 @@ const setupLives =
 const setupDropped = "stops the call when the subscriber is interrupted while the setup runs";
 const setupShutdown = "returns an empty stream when shutdown stops the setup";
 const setupLate =
-  "fails with the setup's own failure when the setup ends with one past the timeout";
+  "past the timeout, fails with the setup's own failure when the setup ends with one";
 const admissionShutdown = "returns an empty stream when shutdown starts while its input decodes";
 const rejected = "fails with Invalid for an input that does not decode, and with Denied";
 

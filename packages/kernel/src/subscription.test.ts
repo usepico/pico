@@ -66,7 +66,7 @@ describe("a subscription", () => {
   );
 
   it.effect(
-    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails, dies or streams an item that does not encode or that JSON cannot represent, and when the input's decoding dies, and ends empty when the input's decoding interrupts itself",
+    "fails with Invalid for an action that does not stream or does not exist, and with Failed when the handler's stream fails, dies, or ends before a finalizer of its setup dies, or streams an item that does not encode or that JSON cannot represent, and when the input's decoding dies, and ends empty when the input's decoding interrupts itself",
     () =>
       Effect.gen(function* () {
         const done = yield* Deferred.make<ReadonlyArray<unknown>>();
@@ -82,6 +82,7 @@ describe("a subscription", () => {
                 collected(Stream.unwrap(Kernel.subscribe(Broken.actions.items.name, {}))),
                 collected(Stream.unwrap(Kernel.subscribe(Broken.actions.odd.name, {}))),
                 collected(Stream.unwrap(Kernel.subscribe(Broken.actions.crash.name, {}))),
+                collected(Stream.unwrap(Kernel.subscribe(Broken.actions.leak.name, {}))),
                 collected(Stream.unwrap(Kernel.subscribe(Broken.actions.nan.name, {}))),
                 collected(
                   Stream.unwrap(Kernel.subscribe(Broken.actions.strict.name, { text: "hi" })),
@@ -115,6 +116,10 @@ describe("a subscription", () => {
           },
           {
             Failed:
+              "test/broken/leak failed with an unexpected error; the details are in pico's log",
+          },
+          {
+            Failed:
               "test/broken/nan streamed an item that JSON cannot represent, such as NaN or Infinity",
           },
           {
@@ -125,6 +130,7 @@ describe("a subscription", () => {
         ]);
         expect(logs).toStrictEqual([
           "test/broken/crash failed with a defect: the feed crashed",
+          "test/broken/leak failed with a defect: the cleanup crashed",
           "test/broken/strict failed with a defect: the decoder crashed",
         ]);
       }),

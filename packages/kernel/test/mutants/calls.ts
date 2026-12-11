@@ -462,6 +462,13 @@ export default [
     catcher: { test: subscriptionTest, title: streamFailures },
   },
   {
+    id: "kernel: a setup's finalizer that dies after the stream ends goes unseen",
+    file: "packages/kernel/src/subscription.ts",
+    find: "          started && !Cause.hasInterruptsOnly(cause)\n",
+    replace: "          started && Cause.hasInterruptsOnly(cause)\n",
+    catcher: { test: subscriptionTest, title: streamFailures },
+  },
+  {
     id: "kernel: a failed stream loses its message",
     file: "packages/kernel/src/subscription.ts",
     find: "    return Stream.fail(ActionFailed.failed(error.value.message));",

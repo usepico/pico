@@ -33,6 +33,11 @@ export const Broken = Plugin.api("test/broken", {
       output: Schema.Int,
     }),
     crash: Action.query({ description: "Die.", stream: true, output: Schema.String }),
+    leak: Action.query({
+      description: "Stream one text; closing the setup's scope dies.",
+      stream: true,
+      output: Schema.String,
+    }),
     nan: Action.query({ description: "Stream NaN.", stream: true, output: Schema.Number }),
     balk: Action.query({
       description: "Stream the text; decoding the text interrupts itself.",
@@ -59,6 +64,13 @@ export const broken = Plugin.define(Broken, {
       },
       odd: { run: () => Effect.succeed(Stream.make(1.5)) },
       crash: { run: () => Effect.succeed(Stream.die(new Error("the feed crashed"))) },
+      leak: {
+        run: () =>
+          Effect.as(
+            Effect.addFinalizer(() => Effect.die(new Error("the cleanup crashed"))),
+            Stream.make("one"),
+          ),
+      },
       nan: { run: () => Effect.succeed(Stream.make(Number.NaN)) },
       balk: { run: ({ text }) => Effect.succeed(Stream.make(text)) },
       strict: { run: ({ text }) => Effect.succeed(Stream.make(text)) },

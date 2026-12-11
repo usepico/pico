@@ -94,7 +94,19 @@ export const subscription = (
       yield* Stream.runForEach(itemsOf(action, stream), (item) => Queue.offer(queue, item)).pipe(
         Effect.catch((error) => Queue.fail(queue, error)),
       );
-    }).pipe(Effect.scoped, withOwnServices(registered.services(call)));
+    }).pipe(
+      Effect.scoped,
+      Effect.onError((cause) =>
+        Effect.flatMap(Deferred.isDone(ready), (started) =>
+          started && !Cause.hasInterruptsOnly(cause)
+            ? Effect.flatMap(unexpected(action.name, cause), ({ message }) =>
+                Queue.fail(queue, ActionFailed.failed(message)),
+              )
+            : Effect.void,
+        ),
+      ),
+      withOwnServices(registered.services(call)),
+    );
     const running = yield* Effect.acquireRelease(registry.start(admission, run), (running) =>
       running.stop("caller"),
     );

@@ -607,10 +607,11 @@ that returns its stream past the timeout still makes `subscribe` fail with `Time
 interrupted while the setup runs stops the subscription, and the setup's `Scope` closes.
 
 Once `subscribe` has returned, the items have no timeout. The handler's `ActionFailed` in the
-stream, a defect in the stream, or an item that does not encode or that JSON cannot represent fails
-the stream with `Failed`. When its parent call ends or shutdown interrupts it, the stream ends
-without an error, also when the handler waits for the subscriber to take an item. A subscription
-made after shutdown began, or whose setup shutdown or its parent's end stops, is an empty stream.
+stream, a defect in the stream or in a finalizer of the setup's `Scope`, or an item that does not
+encode or that JSON cannot represent fails the stream with `Failed`; the kernel logs a defect. When
+its parent call ends or shutdown interrupts it, the stream ends without an error, also when the
+handler waits for the subscriber to take an item. A subscription made after shutdown began, or whose
+setup shutdown or its parent's end stops, is an empty stream.
 `Kernel.catalog` lists every action of every plugin that is on, sorted by name, as plain data: its
 name, plugin, kind, description, JSON Schema input, and whether it streams
 ([kernel.ts](../packages/kernel-api/src/kernel.ts), `CatalogEntry`;

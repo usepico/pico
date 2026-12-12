@@ -24,8 +24,6 @@ const killed = (groups: ReadonlyArray<number>) =>
     () => Bun.spawn(["/bin/sh", reap, "kill", ...groups.map(String)], { stdout: "ignore" }).exited,
   );
 
-// Owns the process group the child leads: releasing it kills the group and every process descended
-// from it, then waits for the child, and the watcher kills them when this process dies first.
 export const ownedGroup = <S extends { readonly pid: number; readonly exited: Promise<number> }>(
   start: Effect.Effect<S>,
 ) =>
@@ -38,7 +36,6 @@ export const ownedGroup = <S extends { readonly pid: number; readonly exited: Pr
       ),
   );
 
-// Owns the process groups whose ids are the file names in the directory, as each is written.
 export const ownedGroupsIn = (dir: string) =>
   Effect.acquireRelease(told(`+@${dir}`), () =>
     Effect.promise(() => Array.fromAsync(new Bun.Glob("*").scan(dir))).pipe(

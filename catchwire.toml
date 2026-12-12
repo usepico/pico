@@ -17,8 +17,7 @@ command = ["catchwire-command", "tsc", "--", "bun", "run", "typecheck", "--singl
 # make `changed` treat every Rust source file as a test.
 [harness.nextest]
 tests = ["crates/*/tests/*.rs"]
-# The copy inherits target/, and cargo keeps its test binaries fresh there, so they would run the
-# source checkout's target/debug/pico-supervisor instead of the copy's mutated one.
+# Works around the nextest preset reusing a copy's inherited target/, whose integration-test binary keeps the source checkout's CARGO_BIN_EXE path; drop it once pico moves to a catchwire release with the preset fix.
 command = [
   "catchwire-command",
   "nextest",

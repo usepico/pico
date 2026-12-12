@@ -34,8 +34,8 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input an
 [[mutant]]
 id = 'loop: interrupt starts the next run'
 file = 'plugins/loop/src/run-marks.ts'
-find = 'entries: [newEntry.runEnd(end)],'
-replace = 'entries: [newEntry.runEnd(end), newEntry.runStart],'
+find = 'const waiting = options.waiting === undefined ? false : yield* options.waiting(open.start);'
+replace = 'const waiting = options.waiting === undefined ? true : yield* options.waiting(open.start);'
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'starts no run for an input sent during the interrupted run; the next send starts one with every input' }
 
 [[mutant]]
@@ -235,7 +235,12 @@ catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'ends Failed, so a 
 [[mutant]]
 id = "loop: the supervisor waits for a session's old run fiber before any other session's run"
 file = 'plugins/loop/src/run-fibers.ts'
-find = 'const previous = current === undefined ? Effect.void : Fiber.interrupt(current.fiber);'
+find = '''
+          const previous =
+            current === undefined
+              ? Effect.void
+              : Effect.uninterruptible(Fiber.interrupt(current.fiber));
+'''
 replace = '''
           if (current !== undefined) yield* Fiber.interrupt(current.fiber);
           const previous = Effect.void;
@@ -252,3 +257,57 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes every other session when one session's open run cannot be read" }
+
+[[mutant]]
+id = "loop: a run fiber stops waiting for its session's older run fiber once it is interrupted"
+file = 'plugins/loop/src/run-fibers.ts'
+find = ': Effect.uninterruptible(Fiber.interrupt(current.fiber));'
+replace = ': Fiber.interrupt(current.fiber);'
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a third run from calling the model until it ends, though the run between them was interrupted' }
+
+[[mutant]]
+id = 'loop: a broken run ignores waiting input when it ends'
+file = 'plugins/loop/src/run.ts'
+find = '{ only: run.start, waiting },'
+replace = '{ only: run.start },'
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'ends Failed and starts the next run in the same write, which takes the input' }
+
+[[mutant]]
+id = 'loop: a broken run stays open when it cannot read whether an input waits'
+file = 'plugins/loop/src/run.ts'
+find = '''
+    Effect.catch(hasWaitingInputAfter(session, start), (error) =>
+      Effect.as(
+        Effect.logError(
+          "the loop could not tell whether an input waits; the run ends without starting the next",
+          error,
+        ),
+        false,
+      ),
+    );
+'''
+replace = '''
+    hasWaitingInputAfter(session, start);
+'''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'ends Failed and starts no run when it cannot read whether an input waits, so an interrupt finds none' }
+
+[[mutant]]
+id = "loop: a stored model-result loses its call's input"
+file = 'plugins/loop/src/entry.ts'
+find = 'modelResult: (result: ModelResult) => ({ kind: "model-result", data: result }) as const,'
+replace = '''
+  modelResult: (result: ModelResult) =>
+    ({
+      kind: "model-result",
+      data:
+        result._tag === "Reply"
+          ? {
+              ...result,
+              content: result.content.map((part) =>
+                part.type === "call" ? { ...part, input: {} } : part,
+              ),
+            }
+          : result,
+    }) as const,
+'''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Reply that calls a tool ends the run Failed, since the loop offers none' }

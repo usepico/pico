@@ -1009,9 +1009,12 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
         counts as a stall, so restarts stay within the five-stall cap. A session whose open run
         cannot be read is logged and skipped; the others still resume.
       - A run that breaks, because an entry does not decode or the loop's own code fails, ends
-        `Failed` with the cause, written from the run marks alone, and starts no next run.
+        `Failed` with the cause, and with the next run-start when an input is waiting. It reads
+        only the run marks, the `seen` of the run's newest model-result and the inputs after it,
+        and writes `[run-end]` alone when even those reads fail.
       - Each session has at most one run fiber; a new run's fiber waits for the session's old one
-        to stop, and no other session waits for it.
+        to stop, even when it is interrupted itself, so `interrupt` and `delete` answer once every
+        older fiber of the session has stopped. No other session waits for it.
 
       Run fibers start from work forked in the `pico/kernel/started` handler, not from the `send`
       handler, so their calls are roots and outlive the `send` call

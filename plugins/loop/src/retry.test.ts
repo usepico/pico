@@ -1,8 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionFailed, Actions, Invalid } from "@pico/kernel-api";
+import { ActionFailed, Actions, Decision, Hooks, Invalid, KernelApi } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { ToolCallId, ToolName } from "@pico/plugin-models-next/api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
@@ -12,8 +13,10 @@ import {
   dataDir,
   fable,
   I1,
+  I2,
   nextRequest,
   type ReplyOutput,
+  reply,
   replyWith,
   runEnds,
   S1,
@@ -23,6 +26,7 @@ import {
   transient,
   until,
   untilSleeping,
+  user,
 } from "../test/loop.ts";
 
 const { create, interrupt, send } = LoopApi.actions;
@@ -203,14 +207,10 @@ describe("a run's model errors", () => {
         models,
         Effect.andThen(Effect.andThen(started, answer(models, call)), until(S1, runEnds(1))),
       );
-      expect(results(entries).map((data) => (data as { _tag: string })._tag)).toStrictEqual([
-        "Reply",
-        "Failed",
+      expect(results(entries)).toStrictEqual([
+        { ...call, seen: entries[2]?.seq },
+        { _tag: "Failed", error: "no tools were offered" },
       ]);
-      expect(shown(entries).at(-1)?.data).toStrictEqual({
-        _tag: "Failed",
-        error: "no tools were offered",
-      });
     }).pipe(Effect.scoped),
   );
 });
@@ -247,5 +247,104 @@ describe("a run that cannot read its session", () => {
       expect(seen.interrupted).toStrictEqual({ _tag: "Idle" });
       expect(models.seen).toHaveLength(0);
     }).pipe(Effect.scoped),
+  );
+});
+
+describe("a run that breaks while an input waits", () => {
+  const readsAfter = Schema.is(
+    Schema.Struct({ session: Schema.Literal(S1), after: Schema.Number }),
+  );
+  // Blocks the loop's reads of S1 that start after a seq, `denials` of them once `armed` is set.
+  const denyReads = (denials: number) => {
+    const state = { armed: false, left: denials };
+    const hook = () =>
+      Hooks.on(KernelApi.hooks["action-call"], (value) => {
+        const deny =
+          state.armed &&
+          state.left > 0 &&
+          value.call.action === TranscriptApi.actions.read.name &&
+          value.call.by === LoopApi.name &&
+          value.decision._tag === "Continue" &&
+          readsAfter(value.decision.input);
+        if (!deny) return Effect.succeed(value);
+        state.left -= 1;
+        return Effect.succeed({ call: value.call, decision: Decision.block("S1 is unreadable") });
+      });
+    return { state, hook };
+  };
+  const breakWithWaitingInput = (
+    models: Effect.Success<typeof scriptedModels>,
+    state: { armed: boolean },
+  ) =>
+    Effect.gen(function* () {
+      yield* started;
+      const first = yield* nextRequest(models);
+      yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
+      state.armed = true;
+      yield* reply(first, text("先看一下电源"));
+      return yield* until(S1, runEnds(1));
+    });
+
+  it.effect("ends Failed and starts the next run in the same write, which takes the input", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const { state, hook } = denyReads(1);
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* breakWithWaitingInput(models, state);
+          const next = yield* nextRequest(models);
+          yield* reply(next, text("墨盒还有一半"));
+          return { messages: next.input.messages, entries: yield* until(S1, runEnds(2)) };
+        }),
+        hook,
+      );
+      expect(seen.messages).toStrictEqual([user("打印机打印不了"), user("算了，查下墨盒")]);
+      expect(shown(seen.entries).map(({ kind }) => kind)).toStrictEqual([
+        "model",
+        "input",
+        "run-start",
+        "input",
+        "run-end",
+        "run-start",
+        "model-result",
+        "run-end",
+      ]);
+      expect(seen.entries[4]?.data).toStrictEqual({ _tag: "Failed", error: "S1 is unreadable" });
+      expect(seen.entries[5]?.seq).toBe((seen.entries[4]?.seq ?? 0) + 1);
+      expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ends Failed and starts no run when it cannot read whether an input waits, so an interrupt finds none",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const { state, hook } = denyReads(Number.POSITIVE_INFINITY);
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            const entries = yield* breakWithWaitingInput(models, state);
+            return { entries, interrupted: yield* Actions.call(interrupt, { session: S1 }) };
+          }),
+          hook,
+        );
+        expect(shown(seen.entries).map(({ kind }) => kind)).toStrictEqual([
+          "model",
+          "input",
+          "run-start",
+          "input",
+          "run-end",
+        ]);
+        expect(seen.entries.at(-1)?.data).toStrictEqual({
+          _tag: "Failed",
+          error: "S1 is unreadable",
+        });
+        expect(seen.interrupted).toStrictEqual({ _tag: "Idle" });
+        expect(models.seen).toHaveLength(1);
+      }).pipe(Effect.scoped),
   );
 });

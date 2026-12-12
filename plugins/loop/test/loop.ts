@@ -49,11 +49,13 @@ export interface Request {
 }
 
 // A pico/models double: each request waits until the test answers it. A request whose cacheKey is
-// in `stubborn` keeps waiting through an interrupt.
+// in `stubborn` keeps waiting through an interrupt. `inFlight` holds the cacheKey of each request
+// whose handler has not returned yet.
 export const scriptedModels = Effect.gen(function* () {
   const requests = yield* Queue.unbounded<Request>();
   const seen: Array<ReplyInput> = [];
   const stubborn = new Set<string>();
+  const inFlight: Array<string> = [];
   const definition = Plugin.define(ModelsApi, {
     setup: () =>
       Effect.succeed({
@@ -62,17 +64,22 @@ export const scriptedModels = Effect.gen(function* () {
             Effect.gen(function* () {
               const answer = yield* Deferred.make<ReplyOutput, ActionFailed>();
               const interrupted = yield* Deferred.make<void>();
+              const key = input.cacheKey ?? "";
               seen.push(input);
+              inFlight.push(key);
               yield* Queue.offer(requests, { input, answer, interrupted });
               const waiting = Deferred.await(answer);
-              return yield* stubborn.has(input.cacheKey ?? "")
-                ? Effect.uninterruptible(waiting)
-                : Effect.onInterrupt(waiting, () => Deferred.succeed(interrupted, undefined));
+              return yield* Effect.ensuring(
+                stubborn.has(key)
+                  ? Effect.uninterruptible(waiting)
+                  : Effect.onInterrupt(waiting, () => Deferred.succeed(interrupted, undefined)),
+                Effect.sync(() => inFlight.splice(inFlight.indexOf(key), 1)),
+              );
             }),
         },
       }),
   });
-  return { definition, settings: {}, requests, seen, stubborn };
+  return { definition, settings: {}, requests, seen, stubborn, inFlight };
 });
 
 export type ScriptedModels = Effect.Success<typeof scriptedModels>;
@@ -182,6 +189,9 @@ export const until = (session: SessionId, done: (entries: ReadonlyArray<Entry>) 
       return yield* readAll(session);
     }),
   );
+
+// Lets every other fiber take many turns, for a check that something did not happen.
+export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
 
 export const runEnds = (count: number) => (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "run-end").length >= count;

@@ -35,7 +35,10 @@ export const runFibers = <R>(drive: (run: Run, offer: Offer) => Effect.Effect<vo
         Effect.gen(function* () {
           const current = driving.get(run.session);
           if (current !== undefined && current.start >= run.start) return;
-          const previous = current === undefined ? Effect.void : Fiber.interrupt(current.fiber);
+          const previous =
+            current === undefined
+              ? Effect.void
+              : Effect.uninterruptible(Fiber.interrupt(current.fiber));
           const fiber = yield* Effect.forkIn(
             Effect.ensuring(Effect.andThen(previous, drive(run, offer)), forget(run)),
             scope,

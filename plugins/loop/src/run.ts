@@ -3,11 +3,11 @@ import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { Actions } from "@pico/kernel-api";
 import { ModelsApi } from "@pico/plugin-models-next/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { type Seq, TranscriptApi } from "@pico/plugin-transcript/api";
 import { newEntry, type RunEnd } from "./entry.ts";
 import { type Folded, hasWaitingInput, messagesOf, nothingFolded, type OpenRun } from "./fold.ts";
 import { nextStep } from "./next-step.ts";
-import { endOpenRun } from "./run-marks.ts";
+import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
 import type { Run } from "./run-fibers.ts";
 import { catchUp } from "./session-reader.ts";
 
@@ -88,22 +88,30 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
     }
   });
 
-  const failed = (cause: Cause.Cause<unknown>) =>
-    Effect.andThen(
-      Effect.logError("the run stopped on an error; it ends Failed", cause),
-      Effect.asVoid(
-        endOpenRun(
-          session,
-          {
-            _tag: "Failed",
-            error: Cause.prettyErrors(cause)
-              .map(({ message }) => message)
-              .join("; "),
-          },
-          run.start,
+  const waiting = (start: Seq) =>
+    Effect.catch(hasWaitingInputAfter(session, start), (error) =>
+      Effect.as(
+        Effect.logError(
+          "the loop could not tell whether an input waits; the run ends without starting the next",
+          error,
         ),
+        false,
       ),
     );
+
+  const failed = (cause: Cause.Cause<unknown>) =>
+    Effect.gen(function* () {
+      yield* Effect.logError("the run stopped on an error; it ends Failed", cause);
+      const error = Cause.prettyErrors(cause)
+        .map(({ message }) => message)
+        .join("; ");
+      const ended = yield* endOpenRun(
+        session,
+        { _tag: "Failed", error },
+        { only: run.start, waiting },
+      );
+      if (ended?.next !== undefined) yield* next({ session, start: ended.next, resume: false });
+    });
 
   return Effect.flatMap(steps, end).pipe(
     Effect.catchCause((cause) => (quietly(cause) ? Effect.void : failed(cause))),

@@ -1,9 +1,13 @@
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { Actions } from "@pico/kernel-api";
-import { type Seq, type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { Seq, type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 import { newEntry, type RunEnd } from "./entry.ts";
 
-const runMarks = { _tag: "In", field: "kind", values: ["run-start", "run-end"] } as const;
+const kinds = (values: readonly [string, ...Array<string>]) =>
+  ({ _tag: "In", field: "kind", values }) as const;
+
+const runMarks = kinds(["run-start", "run-end"]);
 
 export const openRunOf = (session: SessionId) =>
   Effect.map(
@@ -17,18 +21,50 @@ export const openRunOf = (session: SessionId) =>
     }),
   );
 
-export const endOpenRun = (session: SessionId, end: RunEnd, only?: Seq) =>
+const decodeSeen = Schema.decodeUnknownEffect(Schema.Struct({ seen: Seq }));
+
+export const hasWaitingInputAfter = (session: SessionId, start: Seq) =>
+  Effect.gen(function* () {
+    const {
+      entries: [result],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      after: start,
+      where: kinds(["model-result"]),
+      order: "desc",
+      limit: 1,
+    });
+    const since = result === undefined ? start : (yield* decodeSeen(result.data)).seen;
+    const { entries } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      after: since,
+      where: kinds(["input"]),
+      limit: 1,
+    });
+    return entries.length > 0;
+  });
+
+export const endOpenRun = <E = never, R = never>(
+  session: SessionId,
+  end: RunEnd,
+  options: {
+    readonly only?: Seq;
+    readonly waiting?: (start: Seq) => Effect.Effect<boolean, E, R>;
+  } = {},
+) =>
   Effect.gen(function* () {
     while (true) {
       const open = yield* openRunOf(session);
-      if (open.start === undefined || (only !== undefined && open.start !== only)) return undefined;
+      if (open.start === undefined || (options.only !== undefined && open.start !== options.only))
+        return undefined;
+      const waiting = options.waiting === undefined ? false : yield* options.waiting(open.start);
       const answer = yield* Actions.call(TranscriptApi.actions.write, {
         session,
-        entries: [newEntry.runEnd(end)],
+        entries: waiting ? [newEntry.runEnd(end), newEntry.runStart] : [newEntry.runEnd(end)],
         expect: { last: open.last },
       });
       if (answer._tag === "Conflict") continue;
-      const [seq] = answer._tag === "Written" ? answer.seqs : [];
-      return seq === undefined ? undefined : { start: open.start, seq };
+      const [seq, next] = answer._tag === "Written" ? answer.seqs : [];
+      return seq === undefined ? undefined : { start: open.start, seq, next };
     }
   });

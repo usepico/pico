@@ -1,3 +1,5 @@
+select = ['plugins/models/**', '!plugins/models/test/mutants/**']
+
 [[mutant]]
 id = 'models: pi-ai retries a transient status itself'
 file = 'plugins/models/src/retry-guard.ts'

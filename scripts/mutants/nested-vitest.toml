@@ -1,3 +1,5 @@
+select = ['scripts/test-declaration.ts', 'package.json', 'vitest.config.ts', '**/*.test.{ts,tsx}']
+
 [[mutant]]
 id = 'nested vitest list: writes the outer fs module cache'
 file = 'scripts/test-tiers.test.ts'

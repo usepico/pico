@@ -1,3 +1,12 @@
+select = [
+  'scripts/check-layout.ts',
+  'scripts/lexical-scope.ts',
+  'scripts/line-caps.ts',
+  'scripts/module-reaches.ts',
+  'scripts/package-exports.ts',
+  'scripts/service-files.ts',
+]
+
 [[mutant]]
 id = 'export lists: a stale list passes'
 file = 'scripts/export-lists.ts'

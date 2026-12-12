@@ -1,3 +1,13 @@
+select = [
+  'scripts/check-layout.ts',
+  'scripts/export-lists.ts',
+  'scripts/lexical-scope.ts',
+  'scripts/line-caps.ts',
+  'scripts/module-reaches.ts',
+  'scripts/package-exports.ts',
+  'scripts/service-files.ts',
+]
+
 [[mutant]]
 id = 'service files: declarations go unchecked'
 file = 'scripts/service-files.ts'

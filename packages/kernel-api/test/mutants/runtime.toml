@@ -1,3 +1,5 @@
+select = ['packages/kernel-api/**', '!packages/kernel-api/test/mutants/**']
+
 [[mutant]]
 id = 'kernel-api: ActionName takes any non-empty string'
 file = 'packages/kernel-api/src/names.ts'

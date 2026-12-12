@@ -1,3 +1,12 @@
+select = [
+  'scripts/check-deps.test.ts',
+  'scripts/check-deps.ts',
+  'scripts/module-reaches.ts',
+  'scripts/package-exports.ts',
+  'scripts/test-import-rules.test.ts',
+  'scripts/test-import-rules.ts',
+]
+
 [[mutant]]
 id = 'layer table: kernel imports sqlite'
 file = 'scripts/check-deps.ts'

@@ -1,3 +1,17 @@
+select = [
+  'scripts/check-deps.ts',
+  'scripts/check-test-tiers.test.ts',
+  'scripts/check-test-tiers.ts',
+  'scripts/module-reaches.ts',
+  'scripts/package-exports.ts',
+  'scripts/process-starts.test.ts',
+  'scripts/process-starts.ts',
+  'scripts/real-clock.test.ts',
+  'scripts/real-clock.ts',
+  'scripts/test-declaration.ts',
+  'scripts/test-import-rules.ts',
+]
+
 [[mutant]]
 id = 'real-time ban'
 file = 'scripts/tier-source.ts'

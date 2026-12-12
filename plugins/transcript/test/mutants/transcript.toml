@@ -1,3 +1,5 @@
+select = ['plugins/transcript/**', '!plugins/transcript/test/mutants/**']
+
 [[mutant]]
 id = 'transcript: create replaces an existing session'
 file = 'plugins/transcript/src/sessions.ts'

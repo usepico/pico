@@ -1,3 +1,5 @@
+select = ['scripts/check-deps.ts', 'scripts/module-reaches.ts', 'scripts/package-exports.ts']
+
 [[mutant]]
 id = 'test-import rule'
 file = 'scripts/test-import-rules.ts'

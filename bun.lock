@@ -10,7 +10,7 @@
         "@effect/tsgo": "catalog:",
         "@effect/vitest": "catalog:",
         "@types/bun": "catalog:",
-        "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.1/usepico-catchwire-0.1.1.tgz",
+        "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.2/usepico-catchwire-0.1.2.tgz",
         "effect": "catalog:",
         "oxfmt": "0.81.0",
         "oxlint": "1.96.0",
@@ -347,7 +347,7 @@
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
-    "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.1/usepico-catchwire-0.1.1.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-qvkiCeA9M2zV8RYjCkP3QteQVcrwJUFISLAQWT7bOwHnQwd58+1gjswRreaud+iI+lPzw6tTvpQKXOGlOWJsjg=="],
+    "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.2/usepico-catchwire-0.1.2.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-ytGvNYs8jQYB7+BnPUhNYokWen1feIGajKa8fkS7/c/6+Q1jPdePciOzlpQnX4n1Ywcn1mAObDr+4HCK8SocJw=="],
 
     "@vitest/mocker": ["@vitest/mocker@5.1.2", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.31", "@vitest/spy": "5.1.2", "estree-walker": "^3.0.3", "magic-string": "^1.4.5" }, "peerDependencies": { "msw": "^2.4.9 || ^3.0.0", "vite": "^6.0.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["msw", "vite"] }, "sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ=="],
 

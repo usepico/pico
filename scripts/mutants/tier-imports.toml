@@ -1,3 +1,15 @@
+select = [
+  'scripts/check-deps.ts',
+  'scripts/check-test-tiers.ts',
+  'scripts/module-reaches.ts',
+  'scripts/package-exports.ts',
+  'scripts/process-starts.ts',
+  'scripts/real-clock.ts',
+  'scripts/test-declaration.ts',
+  'scripts/test-import-rules.ts',
+  'scripts/tier-source.ts',
+]
+
 [[mutant]]
 id = 'tier rules: a @pico/* import is not followed'
 file = 'scripts/check-test-tiers.ts'

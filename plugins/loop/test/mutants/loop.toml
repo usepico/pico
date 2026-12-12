@@ -1,3 +1,5 @@
+select = ['plugins/loop/**', '!plugins/loop/test/mutants/**']
+
 [[mutant]]
 id = 'loop: send writes run-start before input'
 file = 'plugins/loop/src/index.ts'

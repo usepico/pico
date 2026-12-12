@@ -1,3 +1,5 @@
+select = ['packages/kernel-api/**', '!packages/kernel-api/test/mutants/**']
+
 [[mutant]]
 id = 'kernel-api: (reserved) Plugin.define builds a definition for pico/kernel'
 file = 'packages/kernel-api/src/plugin.ts'

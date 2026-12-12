@@ -1,3 +1,5 @@
+select = ['packages/kernel/**', '!packages/kernel/test/mutants/**']
+
 [[mutant]]
 id = 'kernel: setups run in the order the plugins were handed in'
 file = 'packages/kernel/src/setup-order.ts'

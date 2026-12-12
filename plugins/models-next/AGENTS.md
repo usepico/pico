@@ -1,36 +1,39 @@
 # pico/models
 
-`pico/models` chooses each session's model, sends the session's Context to that model through
-pi-ai (`@oh-my-pi/pi-ai`), and turns the answer or the failure into a model-result. Read
-`docs/design.md` sections 8 to 10 first.
+`pico/models` turns one model request into one reply. Its one action, `pico/models/reply`, sends
+the system prompt, tools and messages it is given to one model through pi-ai (`@oh-my-pi/pi-ai`)
+and answers the model's reply or its failure. It knows no session, role, transcript or action:
+which model a session uses, the default model, which tools a model sees and how action names map
+to tool names belong to the caller.
+
+This folder replaces `plugins/models` in step 6 of `docs/kernel.md`, which deletes the old plugin
+and renames this folder to `plugins/models`.
 
 ## Terms
 
-- **Model name**: `<provider>/<model>` or `<provider>/<model>#<effort>`. Provider, model and effort
-  are pi-catalog's bundled, offline catalog's names; a name outside the catalog is invalid.
+- **Model name**: `<provider>/<model>` or `<provider>/<model>#<effort>`, the text form of a
+  `ModelRef`. Provider, model and effort are pi-catalog's bundled, offline catalog's names; a
+  model outside the catalog is invalid. `CatalogModelName` in `/api` decodes the text.
 - **Unsupported model**: a catalog model whose requests pi-ai sends in a way pico's rules cannot
   hold (`unsupported.ts` names each kind and why). It counts as outside the catalog.
-- **Role**: a key under `[plugins."pico/models".roles]` whose value is a model name. `main` is
-  required. Any other role is optional, and a role that is not set resolves to `main`'s model
-  exactly. Builtin plugins ask for `small` by convention for short background calls.
-- **Choice**: the model a session uses, stored in `models.db` by session id. A session gets
-  `main`'s model the first time it loads and keeps it when `main` changes; `models_select`
-  replaces it.
+- **Tool name**: 1 to 64 letters, digits, `_` or `-`, the names every provider pi-ai reaches
+  accepts. models checks a tool's name in the input and passes every name through unchanged.
 - **Native**: what models stores in a `Reply`'s `native` so pi-ai can replay the reply: pi-ai's
   content blocks (signatures, redacted thinking), `providerPayload` and `requestControls`. It is
-  replayed only to the model that wrote it, and only for the parts a plugin left unchanged.
-- **Credentials file**: omp's `agent.db` (setting `authFile`), the only source of keys. models
-  reads it and its `-wal` as bytes and never opens it with SQLite, so nothing under `~/.omp`
-  changes. It writes the bytes to a short-lived copy in its own data dir (`credentials/`, 0700,
-  files 0600), lets SQLite recover the copy, loads it into memory for pi-ai and deletes the copy;
-  setup and every copy clear that dir first. A link or file in the dir's place is removed
-  itself, never followed, and a real dir replaces it. A copy a crash left stays until models
-  next starts.
+  replayed only to the model that wrote it, and only for the parts the caller left unchanged.
+- **Credentials file**: omp's `agent.db` (setting `authFile`, default `~/.omp/agent/agent.db`),
+  the only source of keys. models reads it and its `-wal` as bytes and never opens it with SQLite,
+  so nothing under `~/.omp` changes. It writes the bytes to a short-lived copy in its own data dir
+  (`credentials/`, 0700, files 0600), lets SQLite recover the copy, loads it into memory for pi-ai
+  and deletes the copy; setup and every copy clear that dir first. A link or file in the dir's
+  place is removed itself, never followed, and a real dir replaces it. A copy a crash left stays
+  until models next starts.
 
 ## Rules
 
-- Once a provider call has seen a transient failure, it sends no further request; core retries.
-  A re-send after a definite refusal (a 401, a refused field) still goes.
+- A model outside the catalog and a tool name outside the pattern are invalid input: the call
+  fails before models reads a credential or sends a request.
+- Once a call has seen a transient failure, it sends no further request; the caller retries. A
+  re-send after a definite refusal (a 401, a refused field) still goes.
 - models never renews a login. An expired or refused login fails the call and names omp.
-- models never moves a session to another model on a failure.
 - pi-ai writes no file and pi-utils leaves the process environment as it found it.

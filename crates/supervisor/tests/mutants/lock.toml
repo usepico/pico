@@ -1,6 +1,0 @@
-[[mutant]]
-id = 'a second supervisor on one home runs beside the first'
-file = 'crates/supervisor/src/lock.rs'
-find = 'match file.try_lock() {'
-replace = 'match Ok::<(), TryLockError>(()) {'
-catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'a_second_supervisor_on_one_home_is_refused_and_leaves_the_first_alone' }

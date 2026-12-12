@@ -1,5 +1,0 @@
-# bun run exports writes this list of the names each package.json "exports" entry exports.
-. ModelsOptions interface
-. default value
-. modelsPlugin const
-./api Models const

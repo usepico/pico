@@ -3,12 +3,10 @@
   "private": true,
   "workspaces": {
     "packages": [
-      "apps/*",
       "packages/*",
       "plugins/*"
     ],
     "catalog": {
-      "@decimalturn/toml-patch": "3.3.5",
       "@effect/platform-bun": "4.2.0",
       "@effect/sql-sqlite-bun": "4.2.0",
       "@effect/tsgo": "0.74.4",
@@ -25,14 +23,9 @@
   },
   "type": "module",
   "scripts": {
-    "build:supervisor": "cargo build --release --locked -p pico-supervisor",
-    "cli": "bun --no-install apps/cli/src/main.ts",
-    "clippy:rust": "cargo clippy --workspace --all-targets --locked -- -D warnings",
-    "daemon": "bun --no-install apps/daemon/src/main.ts",
     "exports": "bun scripts/export-lists.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "fmt:check:rust": "cargo fmt --all --check",
     "lint": "bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:mutants",
     "lint:oxlint": "oxlint",
     "lint:deps": "bun scripts/check-deps.ts",
@@ -44,7 +37,6 @@
     "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
     "test": "bun --bun run vitest run --changed origin/main --maxWorkers=2",
     "test:all": "bun --bun run vitest run",
-    "test:rust": "cargo test --workspace --locked",
     "vendor:effect": "bun scripts/vendor-effect.ts"
   },
   "devDependencies": {

@@ -1,6 +1,0 @@
-[[mutant]]
-id = 'SIGINT kills the supervisor without stopping its daemon'
-file = 'crates/supervisor/src/shutdown.rs'
-find = 'for signal in [libc::SIGTERM, libc::SIGINT] {'
-replace = 'for signal in [libc::SIGTERM] {'
-catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'sigterm_or_sigint_stops_the_daemon_within_the_stop_grace_and_the_supervisor_exits_0' }

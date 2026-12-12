@@ -59,32 +59,41 @@ describe("pico/models in a process of its own", () => {
         const inherited = Object.fromEntries(
           Object.entries(Bun.env).filter(([name]) => !steering.includes(name)),
         );
-        const child = Bun.spawn([process.execPath, script], {
-          cwd,
-          stdout: "pipe",
-          stderr: "pipe",
-          env: {
-            ...inherited,
-            HOME: home,
-            XDG_DATA_HOME: `${home}/.local/share`,
-            XDG_STATE_HOME: `${home}/.local/state`,
-            XDG_CACHE_HOME: `${home}/.cache`,
-            NODE_ENV: "production",
-            // Bun itself caches transpiled files under $XDG_CACHE_HOME/bun.
-            BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
-            HTTP_PROXY: proxied,
-            HTTPS_PROXY: proxied,
-            ALL_PROXY: proxied,
-            http_proxy: proxied,
-            https_proxy: proxied,
-            all_proxy: proxied,
-            NO_PROXY: "127.0.0.1",
-            no_proxy: "127.0.0.1",
-            PICO_TEST_MODEL_URL: fake.url,
-            PICO_TEST_AUTH_FILE: file,
-            PICO_TEST_DATA_DIR: data,
-          },
-        });
+        const child = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.spawn([process.execPath, script], {
+              cwd,
+              stdout: "pipe",
+              stderr: "pipe",
+              env: {
+                ...inherited,
+                HOME: home,
+                XDG_DATA_HOME: `${home}/.local/share`,
+                XDG_STATE_HOME: `${home}/.local/state`,
+                XDG_CACHE_HOME: `${home}/.cache`,
+                NODE_ENV: "production",
+                // Bun itself caches transpiled files under $XDG_CACHE_HOME/bun.
+                BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+                HTTP_PROXY: proxied,
+                HTTPS_PROXY: proxied,
+                ALL_PROXY: proxied,
+                http_proxy: proxied,
+                https_proxy: proxied,
+                all_proxy: proxied,
+                NO_PROXY: "127.0.0.1",
+                no_proxy: "127.0.0.1",
+                PICO_TEST_MODEL_URL: fake.url,
+                PICO_TEST_AUTH_FILE: file,
+                PICO_TEST_DATA_DIR: data,
+              },
+            }),
+          ),
+          (child) =>
+            Effect.promise(() => {
+              child.kill("SIGKILL");
+              return child.exited;
+            }),
+        );
         const [out, err, code] = yield* Effect.promise(() =>
           Promise.all([
             new Response(child.stdout).text(),

@@ -17,17 +17,7 @@ command = ["catchwire-command", "tsc", "--", "bun", "run", "typecheck", "--singl
 # make `changed` treat every Rust source file as a test.
 [harness.nextest]
 tests = ["crates/*/tests/*.rs"]
-# Works around the nextest preset reusing a copy's inherited target/, whose integration-test binary keeps the source checkout's CARGO_BIN_EXE path; drop it once pico moves to a catchwire release with the preset fix.
-command = [
-  "catchwire-command",
-  "nextest",
-  "--",
-  "cargo",
-  "nextest",
-  "run",
-  "--target-dir",
-  "target/catchwire",
-]
+command = ["catchwire-command", "nextest"]
 
 [copy]
 open = ["ovnfs", "new", "--name", "{name}"]

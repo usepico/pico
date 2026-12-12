@@ -126,10 +126,11 @@ head, and both catch every mutant. A PR that moves tests between files shows
 `bun run split-proof <base> <head>` with nothing changed or removed.
 
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
-(`test/mutants/*.toml`, or `scripts/mutants/*.toml` for scripts), and the test that pins the
-behavior catches it. Shipyard runs `bun run mutate changed <base>`, catchwire's `changed`: it fails
-when a source file's code changed and no added or changed mutant points at that file, and it runs
-every added or changed mutant. Reviewers check that each new behavior has its own mutant.
+(`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts, or `tests/mutants/*.toml` for a
+Rust crate), and the test that pins the behavior catches it. Shipyard runs
+`bun run mutate changed <base>`, catchwire's `changed`: it fails when a source file's code changed
+and no added or changed mutant points at that file, and it runs every added or changed mutant.
+Reviewers check that each new behavior has its own mutant.
 
 ## Pull requests
 

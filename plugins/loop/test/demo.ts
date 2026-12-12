@@ -73,12 +73,11 @@ const main = Effect.gen(function* () {
       yield* Console.log(
         `the fake model endpoint received ${first.seen.length} request: POST ${String(request?.url)}`,
       );
-      yield* Console.log(`  body.messages ${messagesIn(request?.body)}`);
+      yield* Console.log(`  body ${Formatter.formatJson(request?.body, { space: 2 })}`);
       yield* Console.log(
-        short(
-          `  header x-claude-code-session-id: ${String(request?.headers.get("x-claude-code-session-id"))}`,
-        ),
+        `  header x-claude-code-session-id: ${String(request?.headers.get("x-claude-code-session-id"))}`,
       );
+      yield* Console.log(`  session id S1:                     ${S1}`);
       const again = yield* Actions.call(LoopApi.actions.send, {
         session: S1,
         id: I2,

@@ -45,9 +45,16 @@ const alive = (pid: number | undefined) => {
 const launched = async (path: string, runs: number): Promise<Job> => {
   const converted = Bun.spawnSync(["plutil", "-convert", "json", "-o", "-", path]);
   const plist = JSON.parse(converted.stdout.toString()) as Plist;
-  const appended = 'exec "$@" >>"$0" 2>&1';
+  const appended = ': >"$1/$$" && shift && exec "$@" >>"$0" 2>&1';
   const child = Bun.spawn(
-    ["/bin/sh", "-c", appended, plist.StandardErrorPath, ...plist.ProgramArguments],
+    [
+      "/bin/sh",
+      "-c",
+      appended,
+      plist.StandardErrorPath,
+      `${state}/pids`,
+      ...plist.ProgramArguments,
+    ],
     {
       cwd: plist.WorkingDirectory,
       env: { ...plist.EnvironmentVariables },
@@ -56,7 +63,6 @@ const launched = async (path: string, runs: number): Promise<Job> => {
     },
   );
   child.unref();
-  await Bun.write(`${state}/pids/${child.pid}`, "");
   const job = { plist: path, pid: child.pid, runs: runs + 1 };
   await Bun.write(jobFile(plist.Label), JSON.stringify(job));
   return job;

@@ -35,31 +35,24 @@ kill_trees() {
   return 0
 }
 
-# Drops one word from a list kept as " a b c ".
-dropped() {
-  case $1 in
-    *" $2 "*) printf '%s' "${1%% "$2" *} ${1#* "$2" }" ;;
-    *) printf '%s' "$1" ;;
-  esac
-}
-
 watch() {
-  groups=' '
-  dirs=' '
-  while IFS= read -r line; do
-    case $line in
-      +@*) dirs="$dirs${line#+@} " ;;
-      -@*) dirs=$(dropped "$dirs" "${line#-@}") ;;
-      +*) groups="$groups${line#+} " ;;
-      -*) groups=$(dropped "$groups" "${line#-}") ;;
-    esac
-  done
-  for dir in $dirs; do
-    for file in "$dir"/*; do
-      [ -e "$file" ] && groups="$groups${file##*/} "
+  awk '
+    /^[+]/ { held[substr($0, 2)] = 1 }
+    /^-/ { delete held[substr($0, 2)] }
+    END { for (entry in held) print entry }' | {
+    groups=
+    while IFS= read -r entry; do
+      case $entry in
+        @*)
+          for file in "${entry#@}"/*; do
+            [ -e "$file" ] && groups="$groups ${file##*/}"
+          done
+          ;;
+        *) groups="$groups $entry" ;;
+      esac
     done
-  done
-  kill_trees $groups
+    kill_trees $groups
+  }
 }
 
 case ${1-} in

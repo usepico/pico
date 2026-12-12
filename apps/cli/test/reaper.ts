@@ -6,18 +6,24 @@ const reap = `${import.meta.dirname}/../../daemon/test/reap.sh`;
 // what this process still owns once its end of the lifeline closes, however this process exits.
 let lifeline: Bun.FileSink | undefined;
 
+const watching = Effect.sync(() => {
+  if (lifeline === undefined) {
+    const watcher = Bun.spawn(
+      ["/bin/sh", "-c", '/bin/sh "$0" watch <&3 3<&- >/dev/null 2>&1 &', reap],
+      { stdio: ["ignore", "ignore", "ignore", "pipe"], detached: true },
+    );
+    lifeline = Bun.file(watcher.stdio[3] ?? -1).writer();
+  }
+  return lifeline;
+});
+
 const told = (line: string) =>
-  Effect.promise(async () => {
-    if (lifeline === undefined) {
-      const watcher = Bun.spawn(
-        ["/bin/sh", "-c", '/bin/sh "$0" watch <&3 3<&- >/dev/null 2>&1 &', reap],
-        { stdio: ["ignore", "ignore", "ignore", "pipe"], detached: true },
-      );
-      lifeline = Bun.file(watcher.stdio[3] ?? -1).writer();
-    }
-    await lifeline.write(`${line}\n`);
-    await lifeline.flush();
-  });
+  Effect.flatMap(watching, (sink) =>
+    Effect.promise(async () => {
+      await sink.write(`${line}\n`);
+      await sink.flush();
+    }),
+  );
 
 const killed = (groups: ReadonlyArray<number>) =>
   Effect.promise(
@@ -28,7 +34,10 @@ export const ownedGroup = <S extends { readonly pid: number; readonly exited: Pr
   start: Effect.Effect<S>,
 ) =>
   Effect.acquireRelease(
-    Effect.tap(start, ({ pid }) => told(`+${pid}`)),
+    watching.pipe(
+      Effect.andThen(start),
+      Effect.tap(({ pid }) => told(`+${pid}`)),
+    ),
     ({ pid, exited }) =>
       killed([pid]).pipe(
         Effect.andThen(told(`-${pid}`)),

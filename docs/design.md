@@ -568,6 +568,8 @@ const summaryAt = (ctx: Context, seq: Seq) =>
 - apply 改了消息，循环看到 `changed`，马上重试（第 9 节）。
 - compaction 的库丢了，下次载入会重新生成摘要。这是它自己的数据，由它负责。
 
+建在 kernel 上的新 `pico/models` 在 [plugins/models-next](../plugins/models-next)：它没有状态，只有一个 `reply` action，没有角色、`models.db`、`select` 和 `complete`，见 [kernel.md](kernel.md) 第 5 步。本节下面描述的是旧 core 上正在运行的 `plugins/models`。
+
 models（[plugins/models](../plugins/models)，术语见它的 `AGENTS.md`）：`context.init` 从自己的 `models.db` 读出这个 session 的模型。第一次载入、库里还没有时，写入 `main` 角色此刻对应的模型，用保留已有行的插入再读回来（第 8 节“每条数据只写一次”），以后一直用它，所以改 `main` 不会换掉已有 session 的模型（`choices`，[plugins/models/src/choices.ts](../plugins/models/src/choices.ts)）。`models_select` 写进新的选择，再调用 `Sessions.evict([id])`，下次载入就用新的模型。库里存的是具体的模型，不是角色名。
 
 - **角色**：`[plugins."pico/models".roles]` 里每一项是一个角色，值写成 `<provider>/<model>` 或 `<provider>/<model>#<effort>`，provider、模型和 effort 都按 pi-catalog 随包带的离线目录检查（[plugins/models/src/settings.ts](../plugins/models/src/settings.ts)）。`main` 必填；别的角色都可选，没设的角色就是 `main` 的模型，effort 也一样（`roleModel`，[plugins/models/src/roles.ts](../plugins/models/src/roles.ts)）。这条规则对每个带角色名进来的地方都一样：`models_complete`、`models_select`，以及以后别的 plugin 传进来的角色。`small` 不是声明过的角色，只是内置 plugin 之间的约定：想要便宜、快的模型做短小的后台调用时就要 `small`，用户设了 `roles.small` 就用它，没设就用 `main`。代价是 plugin 把角色名拼错时，会悄悄拿到 `main`。

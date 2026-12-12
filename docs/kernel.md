@@ -948,7 +948,21 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
       seq of the session's newest entry of any kind is `last`, answering `Conflict` otherwise.
       `read` filters entries with `where` (only `In` on `kind` for now) and answers `last`, the
       session's newest seq, from the same snapshot as the entries.
-   2. Models, `pico/models`, rewritten on `kernel-api`.
+   2. Models, `pico/models` ([plugins/models-next](../plugins/models-next), `ModelsApi` in
+      [api.ts](../plugins/models-next/src/api.ts)): one action, `reply`, that sends one request to
+      one model and answers its `Reply` or its `Error` (`Transient`, `Overflow` or `Rejected`). It
+      is stateless: it knows no session, role, transcript or action, keeps no database and
+      registers no hook. `model` is a `ModelRef` struct (`provider`, `model`, optional `effort`),
+      never text and never a role; a model outside pi-catalog's catalog, one models does not
+      support, or an effort the model does not list is invalid input, refused before any
+      credential read or request. `CatalogModelName` in `/api` decodes `provider/model#effort`
+      text into a `ModelRef` with the same check. A tool name must match `^[a-zA-Z0-9_-]{1,64}$`,
+      or the call is invalid; models passes tool names through unchanged and never renames
+      them. `cacheKey` reaches pi-ai as its `sessionId`, which providers use as a prompt cache key.
+      The only setting is `authFile`. The default model, the model each session uses, roles,
+      which actions a model sees and the mapping between action names and tool names belong to
+      `pico/agent`: its settings and the session's transcript. The old `plugins/models` keeps
+      running the daemon until step 6.
    3. Agent, `pico/agent`, the loop renamed. Chat and other UIs call `pico/agent`, which is the only
       writer of the transcript and calls `pico/models`. It owns the run rules, the entry schemas
       (input, run-start, model-result, action-result, resume, run-end) and which actions the model
@@ -961,7 +975,8 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
       that run, so a run that fails before any model call does not reopen on the same input
       ([design.md](design.md), section 9, waiting inputs).
 6. The switch: host, protocol and the daemon move onto the kernel; `packages/core`,
-   `packages/plugin-api` and `plugins/models` are deleted. The host changes how it handles
+   `packages/plugin-api` and `plugins/models` are deleted, and `plugins/models-next` is renamed to
+   `plugins/models` with the package name `@pico/plugin-models`. The host changes how it handles
    implementations (see [Names and implementations](#names-and-implementations)): it takes an
    implementation's id from its `package.json`, keys `pico.toml` tables by id with no `use =` key,
    turns off both implementations of a duplicate name, gives each id its own data directory,

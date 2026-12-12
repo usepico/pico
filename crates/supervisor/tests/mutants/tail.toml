@@ -1,0 +1,27 @@
+[[mutant]]
+id = 'the stderr tail keeps 21 lines'
+file = 'crates/supervisor/src/tail.rs'
+find = 'const MAX_LINES: usize = 20;'
+replace = 'const MAX_LINES: usize = 21;'
+catcher = { test = 'crates/supervisor/src/tail.rs', harness = 'nextest', title = 'tail::tests::it_keeps_the_last_twenty_lines' }
+
+[[mutant]]
+id = 'the stderr tail keeps whole lines past four kilobytes'
+file = 'crates/supervisor/src/tail.rs'
+find = 'while self.lines.len() > MAX_LINES || self.bytes > MAX_BYTES {'
+replace = 'while self.lines.len() > MAX_LINES {'
+catcher = { test = 'crates/supervisor/src/tail.rs', harness = 'nextest', title = 'tail::tests::it_keeps_at_most_four_kilobytes' }
+
+[[mutant]]
+id = 'a stderr line longer than four kilobytes is not cut to its end'
+file = 'crates/supervisor/src/tail.rs'
+find = 'let mut start = line.len().saturating_sub(MAX_BYTES);'
+replace = 'let mut start = 0;'
+catcher = { test = 'crates/supervisor/src/tail.rs', harness = 'nextest', title = 'tail::tests::it_keeps_at_most_four_kilobytes' }
+
+[[mutant]]
+id = 'the stderr tail keeps 4000 bytes'
+file = 'crates/supervisor/src/tail.rs'
+find = 'const MAX_BYTES: usize = 4096;'
+replace = 'const MAX_BYTES: usize = 4000;'
+catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'a_long_unterminated_stderr_line_keeps_daemon_log_within_its_limit_and_status_answers' }

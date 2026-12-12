@@ -1,0 +1,44 @@
+[[mutant]]
+id = 'the relaunch delay grows by one base per failure instead of doubling'
+file = 'crates/supervisor/src/policy.rs'
+find = '.saturating_mul(1 << doublings)'
+replace = '.saturating_mul(1 + doublings)'
+catcher = { test = 'crates/supervisor/src/policy.rs', harness = 'nextest', title = 'policy::tests::the_delay_doubles_per_consecutive_failure_up_to_the_cap' }
+
+[[mutant]]
+id = 'the relaunch delay has no cap'
+file = 'crates/supervisor/src/policy.rs'
+find = '''
+            .saturating_mul(1 << doublings)
+            .min(timing.backoff_max)'''
+replace = '''
+            .saturating_mul(1 << doublings)'''
+catcher = { test = 'crates/supervisor/src/policy.rs', harness = 'nextest', title = 'policy::tests::the_delay_doubles_per_consecutive_failure_up_to_the_cap' }
+
+[[mutant]]
+id = 'a run up exactly the stable time keeps the delays growing'
+file = 'crates/supervisor/src/policy.rs'
+find = 'if up_for.is_some_and(|up| up >= timing.stable_after) {'
+replace = 'if up_for.is_some_and(|up| up > timing.stable_after) {'
+catcher = { test = 'crates/supervisor/src/policy.rs', harness = 'nextest', title = 'policy::tests::a_run_up_longer_than_stable_starts_the_delays_over' }
+
+[[mutant]]
+id = 'a failure exactly one window old still counts'
+file = 'crates/supervisor/src/policy.rs'
+find = '.filter(|at| now.saturating_duration_since(**at) < timing.crash_window)'
+replace = '.filter(|at| now.saturating_duration_since(**at) <= timing.crash_window)'
+catcher = { test = 'crates/supervisor/src/policy.rs', harness = 'nextest', title = 'policy::tests::only_failures_within_the_window_count' }
+
+[[mutant]]
+id = 'it takes four failures in the window to make a crash loop'
+file = 'crates/supervisor/src/policy.rs'
+find = 'pub const CRASH_LIMIT: usize = 3;'
+replace = 'pub const CRASH_LIMIT: usize = 4;'
+catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'failures_back_off_from_the_base_doubling_to_the_cap_and_three_in_the_window_are_a_crash_loop' }
+
+[[mutant]]
+id = 'the default ready timeout is 91 seconds'
+file = 'crates/supervisor/src/policy.rs'
+find = 'ready_timeout: Duration::from_secs(90),'
+replace = 'ready_timeout: Duration::from_secs(91),'
+catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'without_timing_flags_status_reports_a_90_second_ready_timeout_and_a_10_second_stop_grace' }

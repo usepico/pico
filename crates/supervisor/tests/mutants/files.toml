@@ -1,0 +1,13 @@
+[[mutant]]
+id = 'a start failure does not name the file'
+file = 'crates/supervisor/src/files.rs'
+find = 'format!("cannot {action} {}: {error}", path.display())'
+replace = 'format!("cannot {action}: {error}")'
+catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'a_file_it_cannot_create_lock_open_or_write_stops_it_at_start_naming_the_file_and_leaves_no_control_json' }
+
+[[mutant]]
+id = 'control.json is readable by other users'
+file = 'crates/supervisor/src/files.rs'
+find = '.mode(0o600)'
+replace = '.mode(0o644)'
+catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'the_control_socket_refuses_a_missing_or_wrong_token_and_browser_requests' }

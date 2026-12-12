@@ -1,0 +1,13 @@
+[[mutant]]
+id = 'run does not take -h for help'
+file = 'crates/supervisor/src/main.rs'
+find = 'if flag == "--help" || flag == "-h" {'
+replace = 'if flag == "--help" {'
+catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'help_prints_the_usage_and_exits_0_before_or_after_run' }
+
+[[mutant]]
+id = 'a usage error exits 1'
+file = 'crates/supervisor/src/main.rs'
+find = 'ExitCode::from(2)'
+replace = 'ExitCode::from(1)'
+catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'a_usage_error_quotes_the_token_it_refuses_and_exits_2' }

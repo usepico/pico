@@ -226,7 +226,7 @@ describe("a restart on the same data dir", () => {
         dir,
         models,
         Effect.gen(function* () {
-          yield* answer(models, text("墨盒还有一半"));
+          yield* Effect.forkChild(Effect.forever(answer(models, text("墨盒还有一半"))));
           const s2 = yield* until(S2, runEnds(1));
           const sentAfterRecovery = yield* Actions.call(send, {
             session: S9,

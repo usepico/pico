@@ -379,3 +379,25 @@ file = 'plugins/loop/src/index.ts'
 find = '{ before: "*" }'
 replace = '{}'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers a send made inside the started handler of a plugin that sorts before the loop, and the run ends Done' }
+
+[[mutant]]
+id = 'loop: a restart resumes a session whose run already ended'
+file = 'plugins/loop/src/index.ts'
+find = '''
+          open.start === undefined
+            ? Effect.void
+            : fibers.offer({ session, start: open.start, resume: true }),
+'''
+replace = '''
+          fibers.offer({ session, start: open.start ?? open.last!, resume: true }),
+'''
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'resumes only the sessions whose run is still open' }
+
+[[mutant.also]]
+file = 'plugins/loop/src/run.ts'
+find = '''
+    folded.run?.start === run.start ? Effect.succeed(folded.run) : Effect.fail(new RunClosed()),
+'''
+replace = '''
+    Effect.succeed(folded.run ?? { start: run.start, stalls: 0, result: undefined, resumed: false }),
+'''

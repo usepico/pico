@@ -1,3 +1,4 @@
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
@@ -37,12 +38,14 @@ export const loop = Plugin.define(LoopApi, {
           ),
           Effect.annotateLogs({ session }),
         );
+      const recovered = yield* Deferred.make<void>();
       const recover = Effect.flatMap(Actions.call(TranscriptApi.actions.list, {}), (sessions) =>
         Effect.forEach(sessions, ({ id }) => resume(id), { discard: true }),
       ).pipe(
         Effect.catchCause((cause) =>
           Effect.logError("the loop could not list sessions to resume", cause),
         ),
+        Effect.ensuring(Deferred.succeed(recovered, undefined)),
       );
       yield* Hooks.on(KernelApi.hooks.started, () =>
         Effect.gen(function* () {
@@ -65,6 +68,7 @@ export const loop = Plugin.define(LoopApi, {
         send: {
           run: ({ session, id, text }, call) =>
             Effect.gen(function* () {
+              yield* Deferred.await(recovered);
               const input = newEntry.input(id, call.by, text);
               while (true) {
                 const open = yield* openRunOf(session);
@@ -89,7 +93,7 @@ export const loop = Plugin.define(LoopApi, {
             Effect.gen(function* () {
               const ended = yield* endOpenRun(session, { _tag: "Interrupted" });
               if (ended._tag === "NoOpenRun") {
-                if (ended.last !== null) yield* fibers.stop(session, ended.last);
+                yield* fibers.stop(session, ended.last ?? undefined);
                 return { _tag: "Idle" } as const;
               }
               yield* fibers.stop(session, ended.seq);

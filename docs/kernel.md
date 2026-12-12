@@ -1007,7 +1007,8 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
       - On `pico/kernel/started` the loop writes `resume` for each open run and continues it.
         A run left on a `Transient` error calls again at once, without the wait; the `resume`
         counts as a stall, so restarts stay within the five-stall cap. A session whose open run
-        cannot be read is logged and skipped; the others still resume.
+        cannot be read is logged and skipped; the others still resume. `send` waits until the
+        loop has looked at every session, so only a run from before the restart gets `resume`.
       - A run that breaks, because an entry does not decode or the loop's own code fails, ends
         `Failed` with the cause, and with the next run-start when an input is waiting. It reads
         only the run marks, the `seen` of the run's newest model-result and the inputs after it,

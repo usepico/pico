@@ -43,7 +43,8 @@ no hooks and has no settings; `docs/kernel.md`, step 5, item 3, says what comes 
 - A `send` that fails may have written its run-start anyway, so it asks the supervisor to start a
   fiber for the session's open run when none drives it.
 - After a restart, each session with an open run resumes on its own: a session whose open run
-  cannot be read is logged and skipped, and the others still resume.
+  cannot be read is logged and skipped, and the others still resume. `send` waits until the loop
+  has looked at every session, so a run it opens never gets a `resume`.
 - `interrupt` never starts the next run, even with a waiting input.
 - After a restart, a run left on a `Transient` error calls the model again at once, without the
   wait. Its `resume` counts as a stall, so repeated restarts still end the run at the cap.

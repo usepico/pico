@@ -305,7 +305,7 @@ catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Reply that calls
 [[mutant]]
 id = "loop: an interrupt that finds no open run answers Idle while a closed run's fiber still runs"
 file = 'plugins/loop/src/index.ts'
-find = 'if (ended.last !== null) yield* fibers.stop(session, ended.last);'
+find = 'yield* fibers.stop(session, ended.last ?? undefined);'
 replace = ''
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a later interrupt from answering Idle until it ends' }
 
@@ -339,3 +339,36 @@ file = 'plugins/loop/src/index.ts'
 find = '}).pipe(Effect.onError(() => fibers.find(session))),'
 replace = '}),'
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
+
+[[mutant]]
+id = "loop: an interrupt during a delete answers Idle while the deleted session's run fiber still runs"
+file = 'plugins/loop/src/index.ts'
+find = 'yield* fibers.stop(session, ended.last ?? undefined);'
+replace = 'if (ended.last !== null) yield* fibers.stop(session, ended.last);'
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps an interrupt during a delete from answering Idle until it ends' }
+
+[[mutant]]
+id = "loop: a send does not wait for the restart's recovery"
+file = 'plugins/loop/src/index.ts'
+find = 'yield* Deferred.await(recovered);'
+replace = ''
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'keeps a send waiting until the loop has looked at every session for a run to resume' }
+
+[[mutant]]
+id = "loop: a resume forgets the run's last model-result"
+file = 'plugins/loop/src/fold.ts'
+find = 'return inRun(at, (run) => ({ ...run, stalls: run.stalls + 1, resumed: true }));'
+replace = 'return inRun(at, (run) => ({ ...run, stalls: run.stalls + 1, resumed: true, result: undefined }));'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'ends Done after a Reply without calling the model again' }
+
+[[mutant]]
+id = "loop: the stall cap is checked before a run's terminal model-result"
+file = 'plugins/loop/src/next-step.ts'
+find = '''
+  const { result } = run;
+'''
+replace = '''
+  if (run.stalls >= stallCap) return failed(stalledError);
+  const { result } = run;
+'''
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "ends Failed with a Rejected error's message, though the run is past the stall cap" }

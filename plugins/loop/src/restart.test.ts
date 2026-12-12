@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import { Actions, Decision, Hooks, KernelApi } from "@pico/kernel-api";
@@ -24,6 +26,7 @@ import {
   until,
   untilSleeping,
   user,
+  type ReplyOutput,
 } from "../test/loop.ts";
 
 const { create, send } = LoopApi.actions;
@@ -256,4 +259,150 @@ describe("a restart on the same data dir", () => {
       ]);
     }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "keeps a send waiting until the loop has looked at every session for a run to resume",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const models1 = yield* scriptedModels;
+        yield* asUi(
+          dir,
+          models1,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models1, text("先看一下电源"));
+            yield* until(S1, runEnds(1));
+          }),
+        );
+        const gate = yield* Deferred.make<void>();
+        let held = false;
+        const isS1 = Schema.is(Schema.Struct({ session: Schema.Literal(S1) }));
+        const holdRecoveryRead = () =>
+          Hooks.on(KernelApi.hooks["action-call"], (value) => {
+            if (
+              held ||
+              value.call.action !== TranscriptApi.actions.read.name ||
+              value.call.by !== LoopApi.name ||
+              value.call.chain.length > 0 ||
+              value.decision._tag !== "Continue" ||
+              !isS1(value.decision.input)
+            )
+              return Effect.succeed(value);
+            held = true;
+            return Effect.as(Deferred.await(gate), value);
+          });
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const sending = yield* Effect.forkChild(
+              Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" }),
+            );
+            yield* settle;
+            const answeredWhileHeld = sending.pollUnsafe() !== undefined;
+            yield* Deferred.succeed(gate, undefined);
+            const sent = yield* Fiber.join(sending);
+            yield* answer(models, text("墨盒还有一半"));
+            return {
+              held,
+              answeredWhileHeld,
+              sent: sent._tag,
+              entries: shown(yield* until(S1, runEnds(2))).slice(5),
+            };
+          }),
+          holdRecoveryRead,
+        );
+        expect(seen).toStrictEqual({
+          held: true,
+          answeredWhileHeld: false,
+          sent: "Sent",
+          entries: [
+            { kind: "input", key: I2, data: { from: "test/ui", text: "算了，查下墨盒" } },
+            { kind: "run-start", key: null, data: {} },
+            {
+              kind: "model-result",
+              key: null,
+              data: { ...text("墨盒还有一半"), seen: 7 },
+            },
+            { kind: "run-end", key: null, data: { _tag: "Done" } },
+          ],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  describe("a run left with its last model-result written and no run-end", () => {
+    const leadsWithRunEnd = Schema.is(
+      Schema.Struct({
+        entries: Schema.TupleWithRest(
+          Schema.Tuple([Schema.Struct({ kind: Schema.Literal("run-end") })]),
+          [Schema.Unknown],
+        ),
+      }),
+    );
+    const holdRunEnd = () =>
+      Hooks.on(KernelApi.hooks["action-call"], (value) =>
+        value.call.action === TranscriptApi.actions.write.name &&
+        value.decision._tag === "Continue" &&
+        leadsWithRunEnd(value.decision.input)
+          ? Effect.as(Effect.never, value)
+          : Effect.succeed(value),
+      );
+    const leftAfter = (results: ReadonlyArray<ReplyOutput>) =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const models1 = yield* scriptedModels;
+        yield* asUi(
+          dir,
+          models1,
+          Effect.gen(function* () {
+            yield* started;
+            for (const result of results) yield* answer(models1, result);
+            yield* until(
+              S1,
+              (entries) =>
+                entries.filter(({ kind }) => kind === "model-result").length === results.length,
+            );
+          }),
+          holdRunEnd,
+        );
+        const models = yield* scriptedModels;
+        return yield* asUi(
+          dir,
+          models,
+          Effect.raceFirst(
+            Effect.map(until(S1, runEnds(1)), (entries) => shown(entries).slice(-2)),
+            Effect.as(Queue.take(models.requests), "the model was called again"),
+          ),
+        );
+      });
+
+    it.effect("ends Done after a Reply without calling the model again", () =>
+      Effect.gen(function* () {
+        expect(yield* leftAfter([text("先看一下电源")])).toStrictEqual([
+          { kind: "resume", key: null, data: {} },
+          { kind: "run-end", key: null, data: { _tag: "Done" } },
+        ]);
+      }).pipe(Effect.scoped),
+    );
+
+    it.effect(
+      "ends Failed with a Rejected error's message, though the run is past the stall cap",
+      () =>
+        Effect.gen(function* () {
+          const rejected: ReplyOutput = {
+            _tag: "Error",
+            model: fable,
+            error: { _tag: "Rejected", message: "bad request" },
+          };
+          expect(
+            yield* leftAfter([transient(0), transient(0), transient(0), transient(0), rejected]),
+          ).toStrictEqual([
+            { kind: "resume", key: null, data: {} },
+            { kind: "run-end", key: null, data: { _tag: "Failed", error: "bad request" } },
+          ]);
+        }).pipe(Effect.scoped),
+    );
+  });
 });

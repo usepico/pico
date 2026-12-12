@@ -263,6 +263,34 @@ describe("a model request that holds on through an interrupt", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("keeps an interrupt during a delete from answering Idle until it ends", () =>
+    Effect.gen(function* () {
+      const models = yield* held;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          const first = yield* nextRequest(models);
+          const deleting = yield* Effect.forkChild(Actions.call(remove, { session: S1 }));
+          yield* settle;
+          const stopping = yield* Effect.forkChild(
+            Effect.map(Actions.call(interrupt, { session: S1 }), (stopped) => ({
+              stopped,
+              heldWhenAnswered: models.inFlight.includes(S1),
+            })),
+          );
+          yield* settle;
+          yield* reply(first, text("too late"));
+          yield* Fiber.join(deleting);
+          return yield* Fiber.join(stopping);
+        }),
+      );
+      expect(seen).toStrictEqual({ stopped: { _tag: "Idle" }, heldWhenAnswered: false });
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("keeps delete from answering until it ends, though a later run waits behind it", () =>
     Effect.gen(function* () {
       const models = yield* held;

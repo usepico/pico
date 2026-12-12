@@ -32,9 +32,9 @@ const inPicoWords = (error: ModelError, provider: string, file: string): ModelEr
 
 const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/gu;
 
-// A provider may echo a credential it was sent in its error text, which the caller would then store:
-// a stored key, a credential header pi-ai derived from it, or a token pi-ai fetched and sent in
-// the request body, such as Devin's JWT. The text may hold the JSON body the provider answered,
+// A provider may echo a credential it was sent in its error text, which the caller would then
+// store: a stored key, a credential header pi-ai derived from it, or a token pi-ai fetched and sent
+// in the request body, such as Devin's JWT. The text may hold the JSON body the provider answered,
 // where the credential is JSON-escaped, and some JSON writers also escape "/" as "\/".
 const escapedForms = (secret: string): ReadonlyArray<string> => {
   const escaped = JSON.stringify(secret).slice(1, -1);

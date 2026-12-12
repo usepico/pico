@@ -1,0 +1,278 @@
+[[mutant]]
+id = "a failed setup's scope stays open until the layer closes"
+file = 'packages/core/src/load.ts'
+find = '''
+      closed(scope, exit).pipe(
+'''
+replace = '''
+      Effect.void.pipe(
+'''
+catcher = { test = 'packages/core/src/load.test.ts', title = 'as soon as its setup fails' }
+
+[[mutant]]
+id = "a failed setup's reason loses its message"
+file = 'packages/core/src/load.ts'
+find = '.map((error) => error.message)'
+replace = '.map((error) => error.name)'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'turns a plugin Off when its setup fails or dies' }
+
+[[mutant]]
+id = 'a setup that succeeds is not On'
+file = 'packages/core/src/load.ts'
+find = '''
+      statuses.set(plugin.id, { _tag: "On" });
+'''
+replace = ''
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'turns a plugin Off when its setup fails or dies' }
+
+[[mutant]]
+id = 'the layer outputs no statuses'
+file = 'packages/core/src/load.ts'
+find = '''
+    return { statuses, started, state };
+'''
+replace = '''
+    return { statuses: new Map(), started, state };
+'''
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'turns a plugin Off when its setup fails or dies' }
+
+[[mutant]]
+id = 'the setup timeout is 30 seconds'
+file = 'packages/core/src/load.ts'
+find = 'const defaultSetupTimeout = Duration.minutes(1);'
+replace = 'const defaultSetupTimeout = Duration.seconds(30);'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'gives a setup 1 minute' }
+
+[[mutant]]
+id = "a timed-out setup's reason names no duration"
+file = 'packages/core/src/load.ts'
+find = '''
+          after: setupTimeout,
+'''
+replace = '''
+          after: Duration.zero,
+'''
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'gives a setup 1 minute' }
+
+[[mutant]]
+id = "an Off plugin's action.call handlers decide calls"
+file = 'packages/core/src/startup.ts'
+find = 'registrations.filter(({ owner }) => on(owner))'
+replace = 'registrations.filter(() => true)'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'drops what an Off plugin registered' }
+
+[[mutant]]
+id = 'a plugin whose requirement is Off sets up'
+file = 'packages/core/src/load.ts'
+find = 'return Arr.isReadonlyArrayNonEmpty(notOn)'
+replace = 'return false'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'turns Off each plugin that requires an Off plugin' }
+
+[[mutant]]
+id = 'a plugin whose requirement is not enabled sets up'
+file = 'packages/core/src/load.ts'
+find = 'plugin.requires.filter((id) => !on(id))'
+replace = 'plugin.requires.filter((id) => statuses.get(id)?._tag === "Off")'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'turns Off a plugin whose requirement is not enabled' }
+
+[[mutant]]
+id = 'Requires names every requirement'
+file = 'packages/core/src/load.ts'
+find = '{ _tag: "Requires", plugins: notOn }'
+replace = '{ _tag: "Requires", plugins: plugin.requires }'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'turns Off each plugin that requires an Off plugin' }
+
+[[mutant]]
+id = 'an Off optional dependency turns its dependent Off'
+file = 'packages/core/src/load.ts'
+find = 'const notOn = plugin.requires.filter('
+replace = 'const notOn = [...plugin.declared].filter('
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'turns Off each plugin that requires an Off plugin' }
+
+[[mutant]]
+id = 'an Off plugin is logged below Warn'
+file = 'packages/core/src/load.ts'
+find = 'Effect.logWarning(`${plugin} is off: ${offMessage(reason)}`)'
+replace = 'Effect.logDebug(`${plugin} is off: ${offMessage(reason)}`)'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'logs one warning per Off plugin' }
+
+[[mutant]]
+id = 'a SetupFailed warning leaves out the failure'
+file = 'packages/core/src/plugin-statuses.ts'
+find = '`its setup failed: ${reason.message}`'
+replace = '"its setup failed"'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'logs one warning per Off plugin' }
+
+[[mutant]]
+id = 'a SetupTimedOut warning leaves out the time'
+file = 'packages/core/src/plugin-statuses.ts'
+find = '`its setup ran longer than ${Duration.format(reason.after)}`'
+replace = '"its setup ran too long"'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'gives a setup 1 minute' }
+
+[[mutant]]
+id = 'a Requires warning lists its plugins with commas'
+file = 'packages/core/src/plugin-statuses.ts'
+find = '`it requires ${reason.plugins.join(" and ")}'
+replace = '`it requires ${reason.plugins.join(", ")}'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'logs one warning per Off plugin' }
+
+[[mutant]]
+id = 'a Requires warning always says is'
+file = 'packages/core/src/plugin-statuses.ts'
+find = 'reason.plugins.length === 1 ? "is" : "are"'
+replace = '"is"'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'logs one warning per Off plugin' }
+
+[[mutant]]
+id = "an On plugin's action.call handlers are dropped"
+file = 'packages/core/src/startup.ts'
+find = 'registrations.filter(({ owner }) => on(owner))'
+replace = 'registrations.filter(() => false)'
+catcher = { test = 'packages/core/src/action-call.test.ts', title = 'the first Block wins' }
+
+[[mutant]]
+id = "a setup gets its plugin's handler services"
+file = 'packages/core/src/load.ts'
+find = 'withOwnServices(setupServices)'
+replace = 'withOwnServices(Context.merge(setupServices, services))'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'reaches past its types for Actions or Sessions' }
+
+[[mutant]]
+id = "a timed-out setup's scope closes with Success"
+file = 'packages/core/src/load.ts'
+find = 'stop(plugin.id, own, Exit.interrupt(), {'
+replace = 'stop(plugin.id, own, Exit.void, {'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'gives a setup 1 minute' }
+
+[[mutant]]
+id = 'a timed-out setup keeps running'
+file = 'packages/core/src/load.ts'
+find = '''
+        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),
+'''
+replace = '''
+        () => Effect.void,
+'''
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'gives a setup 1 minute' }
+
+[[mutant]]
+id = 'the setup deadline waits for the setup to stop'
+file = 'packages/core/src/load.ts'
+find = '''
+        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),
+'''
+replace = '''
+        (fiber) => Fiber.interrupt(fiber),
+'''
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'gives up at 1 minute on a setup that cannot be interrupted' }
+
+[[mutant]]
+id = 'an interrupted layer build leaves its setup running'
+file = 'packages/core/src/load.ts'
+find = '''
+        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),
+'''
+replace = '''
+        (fiber, exit) => (Exit.isSuccess(exit) ? Effect.sync(() => fiber.interruptUnsafe()) : Effect.void),
+'''
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'wherever the scheduler pauses the load' }
+
+[[mutant]]
+id = 'a setup is forked a step before the release that interrupts it is in place'
+file = 'packages/core/src/load.ts'
+find = 'Effect.acquireUseRelease('
+replace = '((acquire: Effect.Effect<Fiber.Fiber<unknown, unknown>>, use: (fiber: Fiber.Fiber<unknown, unknown>) => Effect.Effect<never>, release: (fiber: Fiber.Fiber<unknown, unknown>) => Effect.Effect<void>) => Effect.flatMap(acquire, (fiber) => Effect.onExit(use(fiber), () => release(fiber))))('
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'wherever the scheduler pauses the load' }
+
+[[mutant]]
+id = 'a timed-out setup is interrupted a step after the load handles its deadline'
+file = 'packages/core/src/load.ts'
+find = '''
+        (fiber) => Effect.sync(() => fiber.interruptUnsafe()),
+'''
+replace = '''
+        (fiber, exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.sync(() => fiber.interruptUnsafe())),
+'''
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'right after the deadline' }
+
+[[mutant.also]]
+find = '''
+      if (Option.isNone(ended)) {
+'''
+replace = '''
+      if (Option.isNone(ended)) {
+        fiber.interruptUnsafe();
+'''
+
+[[mutant]]
+id = 'a setup inherits the uninterruptible step that forks it'
+file = 'packages/core/src/load.ts'
+find = 'FiberSet.run(lingering, effect, { startImmediately: false })'
+replace = 'Effect.tap(Effect.forkDetach(effect, { uninterruptible: "inherit" }), (fiber) => Effect.sync(() => FiberSet.addUnsafe(lingering, fiber)))'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'wherever the scheduler pauses the load' }
+
+[[mutant]]
+id = "a cleanup warning keeps only the first defect, and a finalizer's interruption escapes it"
+file = 'packages/core/src/load.ts'
+find = 'Effect.catchCause((cause) => warn(plugin, `the cleanup of ${plugin} failed`, cause))'
+replace = 'Effect.catchDefect((defect) => warn(plugin, `the cleanup of ${plugin} failed`, Cause.die(defect)))'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'keeps loading when the cleanup of a failed setup dies' }
+
+[[mutant]]
+id = 'a failed cleanup is logged below Warn'
+file = 'packages/core/src/load.ts'
+find = '  Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));'
+replace = '  Effect.logDebug(message, cause).pipe(Effect.annotateLogs({ plugin }));'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'keeps loading when the cleanup of a failed setup dies' }
+
+[[mutant]]
+id = 'the load waits for the cleanup of a plugin that ends Off'
+file = 'packages/core/src/load.ts'
+find = 'detached(cleanup(plugin, scope, exit))'
+replace = 'Effect.asVoid(cleanup(plugin, scope, exit))'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'moves on without waiting for the cleanup' }
+
+[[mutant]]
+id = 'a setup that fails after its deadline goes unreported'
+file = 'packages/core/src/load.ts'
+find = '              ? warn(plugin.id, `the setup of ${plugin.id} failed after its deadline`, late.cause)'
+replace = '              ? Effect.void'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'warns naming the plugin when a setup it gave up on at the deadline fails later' }
+
+[[mutant]]
+id = 'the interruption of a setup given up on at its deadline is reported'
+file = 'packages/core/src/load.ts'
+find = 'Exit.isFailure(late) && !Cause.hasInterruptsOnly(late.cause)'
+replace = 'Exit.isFailure(late)'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'gives a setup 1 minute' }
+
+[[mutant]]
+id = 'the layer provides an empty status table'
+file = 'packages/core/src/plugin-statuses.ts'
+find = '): Context.Context<PluginStatuses> => Context.make(PluginStatuses, statuses);'
+replace = '): Context.Context<PluginStatuses> => Context.make(PluginStatuses, new Map());'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'turns a plugin Off when its setup fails or dies' }
+
+[[mutant]]
+id = 'shutdown leaves the cleanup of a plugin that ends Off running'
+file = 'packages/core/src/load.ts'
+find = 'Effect.asVoid(FiberSet.run(lingering, effect))'
+replace = 'Effect.asVoid(Effect.forkDetach(effect, { startImmediately: true }))'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'waits at shutdown, before it closes pico.db, for the cleanup of a failed setup' }
+
+[[mutant]]
+id = 'shutdown interrupts the cleanup of a plugin that ends Off'
+file = 'packages/core/src/load.ts'
+find = '''
+    yield* Effect.addFinalizer(() => FiberSet.awaitEmpty(lingering));
+'''
+replace = ''
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'waits at shutdown, before it closes pico.db, for the cleanup of a failed setup' }
+
+[[mutant]]
+id = 'shutdown leaves a setup it gave up on running'
+file = 'packages/core/src/load.ts'
+find = 'FiberSet.run(lingering, effect, { startImmediately: false })'
+replace = 'Effect.forkDetach(effect)'
+catcher = { test = 'packages/core/src/plugin-statuses.test.ts', title = 'keeps pico.db open until a setup that ignores interruption ends' }

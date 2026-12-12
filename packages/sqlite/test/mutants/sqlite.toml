@@ -1,0 +1,72 @@
+[[mutant]]
+id = 'sqlite: no incremental auto_vacuum'
+file = 'packages/sqlite/src/database.ts'
+find = '''
+  "PRAGMA auto_vacuum = INCREMENTAL",
+'''
+replace = ''
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'opens the file it is given in WAL with foreign keys on, and runs each migration once' }
+
+[[mutant]]
+id = 'sqlite: no WAL'
+file = 'packages/sqlite/src/database.ts'
+find = '''
+  "PRAGMA journal_mode = WAL",
+'''
+replace = ''
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'opens the file it is given in WAL with foreign keys on, and runs each migration once' }
+
+[[mutant]]
+id = 'sqlite: foreign keys off'
+file = 'packages/sqlite/src/database.ts'
+find = '"PRAGMA foreign_keys = ON",'
+replace = '"PRAGMA foreign_keys = OFF",'
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'opens the file it is given in WAL with foreign keys on, and runs each migration once' }
+
+[[mutant]]
+id = 'sqlite: synchronous normal'
+file = 'packages/sqlite/src/database.ts'
+find = '"PRAGMA synchronous = FULL",'
+replace = '"PRAGMA synchronous = NORMAL",'
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'opens the file it is given in WAL with foreign keys on, and runs each migration once' }
+
+[[mutant]]
+id = 'sqlite: no migrations'
+file = 'packages/sqlite/src/database.ts'
+find = '''
+    yield* migrate(migrations).pipe(Effect.provideService(SqlClient.SqlClient, sql));
+'''
+replace = ''
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'opens the file it is given in WAL with foreign keys on, and runs each migration once' }
+
+[[mutant]]
+id = 'sqlite: the migrations given are ignored'
+file = 'packages/sqlite/src/migrate.ts'
+find = 'Migrator.fromRecord({ ...migrations })'
+replace = 'Migrator.fromRecord({})'
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'opens the file it is given in WAL with foreign keys on, and runs each migration once' }
+
+[[mutant]]
+id = 'sqlite: a second open of the same file is allowed'
+file = 'packages/sqlite/src/database.ts'
+find = '''
+        return first === undefined
+'''
+replace = '''
+        return first === undefined || Math.random() < 2
+'''
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'refuses a second open of the same file while the first is open, also through a symlink or a hard link' }
+
+[[mutant]]
+id = 'sqlite: another name of the file, a symlink or a hard link, opens it twice'
+file = 'packages/sqlite/src/database.ts'
+find = '    return { id: `${dev}:${Option.getOrElse(ino, () => file)}`, path: yield* fs.realPath(file) };'
+replace = '    return { id: file, path: yield* fs.realPath(file) };'
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'refuses a second open of the same file while the first is open, also through a symlink or a hard link' }
+
+[[mutant]]
+id = 'sqlite: the file given is ignored'
+file = 'packages/sqlite/src/database.ts'
+find = 'const open = (file: string, migrations: Migrations) =>'
+replace = 'const open = (_file: string, migrations: Migrations, file = "/nonexistent/notes.db") =>'
+catcher = { test = 'packages/sqlite/src/sqlite.test.ts', title = 'opens the file it is given in WAL with foreign keys on, and runs each migration once' }

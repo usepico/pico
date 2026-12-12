@@ -1,0 +1,6 @@
+[[mutant]]
+id = 'Providers.register registers under another name'
+file = 'packages/plugin-api/src/providers.ts'
+find = 'Providers.use((providers) => providers.register(...args));'
+replace = 'Providers.use((providers) => providers.register(`${args[0]}-renamed`, args[1]));'
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'gets the model calls whose Context names it' }

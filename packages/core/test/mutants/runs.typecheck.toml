@@ -1,0 +1,8 @@
+[[mutant]]
+id = 'resume has no row schema'
+file = 'packages/core/src/rows.ts'
+find = '''
+  resume: cases.resume.fields.data,
+'''
+replace = ''
+catcher = { test = 'packages/core', harness = 'typecheck' }

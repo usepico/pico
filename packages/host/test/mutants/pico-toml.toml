@@ -1,0 +1,59 @@
+[[mutant]]
+id = 'a missing pico.toml fails the boot'
+file = 'packages/host/src/api/pico-toml.ts'
+find = 'Effect.catchIf(isNotFound, () => Effect.succeed(""))'
+replace = 'Effect.tap(() => Effect.void)'
+catcher = { test = 'packages/host/src/boot-report.test.ts', title = 'boots a home without pico.toml or state' }
+
+[[mutant]]
+id = 'a parse error loses its line and column'
+file = 'packages/host/src/api/pico-toml.ts'
+find = 'position.exec(message) ?? []'
+replace = '[]'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'stops parsing' }
+
+[[mutant]]
+id = 'a parse error reports its line as its column'
+file = 'packages/host/src/api/pico-toml.ts'
+find = 'column: Number(column)'
+replace = 'column: Number(line)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'stops parsing' }
+
+[[mutant]]
+id = "a parse error's message leaves out where it is"
+file = 'packages/host/src/api/pico-toml.ts'
+find = '` at line ${this.at.line}, column ${this.at.column}`'
+replace = '""'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'stops parsing' }
+
+[[mutant]]
+id = 'plugins that is not a table reads as tables'
+file = 'packages/host/src/api/pico-toml.ts'
+find = '''
+  if (!isTable(plugins))
+'''
+replace = '''
+  if (false)
+'''
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails the boot when plugins in pico.toml is not a table' }
+
+[[mutant]]
+id = 'a date counts as a table'
+file = 'packages/host/src/api/pico-toml.ts'
+find = 'Predicate.isObject(value) && !Predicate.isDate(value)'
+replace = 'Predicate.isObject(value)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns a plugin off when its entry under plugins is not a table' }
+
+[[mutant]]
+id = "pico.toml's other top-level keys pass without a warning"
+file = 'packages/host/src/api/pico-toml.ts'
+find = '.filter((key) => key !== "plugins")'
+replace = '.filter(() => false)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'warns about each top-level key other than plugins' }
+
+[[mutant]]
+id = 'plugins counts as an unknown top-level key'
+file = 'packages/host/src/api/pico-toml.ts'
+find = '.filter((key) => key !== "plugins")'
+replace = '.filter(() => true)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'warns about each top-level key other than plugins' }

@@ -1,0 +1,197 @@
+[[mutant]]
+id = 'a setup that timed out shows its seconds'
+file = 'apps/cli/src/plugins-text.ts'
+find = '${Duration.toMillis(reason.after)} ms'
+replace = '${Duration.toSeconds(reason.after)} ms'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows a builtin plugin, one whose setup timed out' }
+
+[[mutant]]
+id = 'a builtin plugin shows as a directory'
+file = 'apps/cli/src/plugins-text.ts'
+find = '      return "builtin";'
+replace = '      return "";'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows a builtin plugin, one whose setup timed out' }
+
+[[mutant]]
+id = 'a plugin whose setup failed reads as broken'
+file = 'apps/cli/src/plugins-text.ts'
+find = '      return `setup failed: ${reason.message}`;'
+replace = '      return `broken: ${reason.message}`;'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows why a plugin is off' }
+
+[[mutant]]
+id = 'a plugin off by default reads as disabled in pico.toml'
+file = 'apps/cli/src/plugins-text.ts'
+find = '  Default: "off by default",'
+replace = '  Default: "disabled in pico.toml",'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows why a plugin is off' }
+
+[[mutant]]
+id = 'a plugin that requires two plugins says which is off'
+file = 'apps/cli/src/plugins-text.ts'
+find = 'which are off`'
+replace = 'which is off`'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows a builtin plugin, one whose setup timed out' }
+
+[[mutant]]
+id = 'a builtin in a clash reads as a plugin of the host'
+file = 'apps/cli/src/plugins-text.ts'
+find = '      return `the builtin ${plugin.id}`;'
+replace = "      return `the host's plugin ${plugin.id}`;"
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows why a plugin is off' }
+
+[[mutant]]
+id = 'a directory in a clash is named by its id'
+file = 'apps/cli/src/plugins-text.ts'
+find = '      return `the plugin in ${plugin.dir}`;'
+replace = '      return `the plugin ${plugin.id}`;'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows a builtin plugin, one whose setup timed out' }
+
+[[mutant]]
+id = 'a clash with two plugins reads as a clash with one'
+file = 'apps/cli/src/plugins-text.ts'
+find = '${plugins.length === 1 ? one : many}'
+replace = '${one}'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows a builtin plugin, one whose setup timed out' }
+
+[[mutant]]
+id = 'a shared name leaves out the name'
+file = 'apps/cli/src/plugins-text.ts'
+find = '`is also named ${reason.name}`'
+replace = '"is also named"'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows why a plugin is off' }
+
+[[mutant]]
+id = 'an off-at-boot line names a plugin by an id another plugin has too'
+file = 'apps/cli/src/plugins-text.ts'
+find = 'row.id !== undefined && rows.filter(({ id }) => id === row.id).length > 1'
+replace = 'false'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up, then prints it and the plugins it could not turn on at boot' }
+
+[[mutant]]
+id = 'an off-at-boot line names where a plugin is from when its id is its own'
+file = 'apps/cli/src/plugins-text.ts'
+find = 'rows.filter(({ id }) => id === row.id).length > 1'
+replace = 'rows.filter(({ id }) => id === row.id).length > 0'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up, then prints it and the plugins it could not turn on at boot' }
+
+[[mutant]]
+id = 'a core reason names a plugin by a broken directory that has its id'
+file = 'apps/cli/src/plugins-text.ts'
+find = '      !(candidate.status._tag === "Off" && candidate.status.reason._tag === "Broken"),'
+replace = '      true,'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a core reason leaves out an id no row has'
+file = 'apps/cli/src/plugins-text.ts'
+find = '  if (row === undefined) return id;'
+replace = '  if (row === undefined) return "a plugin";'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a duplicate action with two other plugins reads as one'
+file = 'apps/cli/src/plugins-text.ts'
+find = '`also define the action ${reason.action}`'
+replace = '`also defines the action ${reason.action}`'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a duplicate action a plugin has alone names no action'
+file = 'apps/cli/src/plugins-text.ts'
+find = '`skipped: it defines the action ${reason.action} more than once`'
+replace = '"skipped: it defines an action more than once"'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a requires cycle leaves out the way back'
+file = 'apps/cli/src/plugins-text.ts'
+find = '`skipped: it requires ${reason.plugins.join(", which requires ")}, which requires it`'
+replace = '`skipped: it requires ${reason.plugins.join(", ")}`'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a plugin that requires itself reads as an empty cycle'
+file = 'apps/cli/src/plugins-text.ts'
+find = '        ? "skipped: it requires itself"'
+replace = '        ? "skipped: it requires , which requires it"'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a duplicate provider leaves out the provider'
+file = 'apps/cli/src/plugins-text.ts'
+find = '`also registers the provider ${reason.provider}`'
+replace = '"also registers a provider"'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a duplicate provider a plugin has alone leaves out the provider'
+file = 'apps/cli/src/plugins-text.ts'
+find = '`skipped: it registers the provider ${reason.provider} more than once`'
+replace = '"skipped: it registers a provider more than once"'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a context hook order names a hook that no list shows'
+file = 'apps/cli/src/plugins-text.ts'
+find = '  context: "context.init and context.entry",'
+replace = '  context: "context",'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a hook order leaves out the other plugins'
+file = 'apps/cli/src/plugins-text.ts'
+find = '      : `${own} and those of ${reason.plugins.map((id) => startedText(rows, id)).join(" and ")}`;'
+replace = '      : own;'
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'a wildcard contradiction reads as a cycle'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+  return reason.conflict === "cycle"
+'''
+replace = '''
+  return true
+'''
+catcher = { test = 'apps/cli/src/plugins.test.ts', title = 'status shows each conflict that turned a plugin off' }
+
+[[mutant]]
+id = 'an off-at-boot line names the other plugins in a conflict by id alone'
+file = 'apps/cli/src/plugins-text.ts'
+find = 'reasonText(list.plugins, row.status.reason)'
+replace = 'reasonText([], row.status.reason)'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up, then prints it and the plugins it could not turn on at boot' }
+
+[[mutant]]
+id = 'restart leaves out a plugin a requires cycle turned off'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    row.status._tag === "On" || row.status.reason._tag === "Disabled"
+'''
+replace = '''
+    row.status._tag === "On" || row.status.reason._tag === "Disabled" || row.status.reason._tag === "RequiresCycle"
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up, then prints it and the plugins it could not turn on at boot' }
+
+[[mutant]]
+id = 'restart leaves out a plugin a shared provider name turned off'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    row.status._tag === "On" || row.status.reason._tag === "Disabled"
+'''
+replace = '''
+    row.status._tag === "On" || row.status.reason._tag === "Disabled" || row.status.reason._tag === "DuplicateProvider"
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up, then prints it and the plugins it could not turn on at boot' }
+
+[[mutant]]
+id = 'restart leaves out a plugin a hook order conflict turned off'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    row.status._tag === "On" || row.status.reason._tag === "Disabled"
+'''
+replace = '''
+    row.status._tag === "On" || row.status.reason._tag === "Disabled" || row.status.reason._tag === "HookOrder"
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up, then prints it and the plugins it could not turn on at boot' }

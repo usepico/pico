@@ -1,0 +1,569 @@
+[[mutant]]
+id = "a model's call of a delegating action gets the Delegate of a plugin's call"
+file = 'packages/core/src/named-call.ts'
+find = ', asked: { run, offered } }'
+replace = ' }'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs the action once, appends one Nested row' }
+
+[[mutant]]
+id = 'Delegate checks the run the call answers against another run'
+file = 'packages/core/src/runs.ts'
+find = 'callByName(state, { run, part, by }, offered, (outcome) =>'
+replace = 'callByName(state, { run: { ...run, runStart: run.runStart + 1 }, part, by }, offered, (outcome) =>'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs the action once, appends one Nested row' }
+
+[[mutant]]
+id = 'a delegating handler runs without its Delegate'
+file = 'packages/core/src/invoke.ts'
+find = '.pipe(withOwnServices(Context.add(entry.services, Delegate, entry.delegate(request))))'
+replace = '.pipe(withOwnServices(entry.services as never))'
+catcher = { test = 'packages/core/src/own-services.test.ts', title = 'sees only its own plugin services' }
+
+[[mutant]]
+id = 'a handler of an action that does not delegate reaches a Delegate'
+file = 'packages/core/src/invoke.ts'
+find = ': entry.handler.run(input, request.call).pipe(withOwnServices(entry.services));'
+replace = ': entry.handler.run(input, request.call).pipe(withOwnServices(Context.add(entry.services, Delegate, Delegate.of({ call: () => Effect.die("reached") }))));'
+catcher = { test = 'packages/core/src/own-services.test.ts', title = 'cannot reach Delegate, even through a cast' }
+
+[[mutant]]
+id = 'a delegating action is bound as one that does not delegate'
+file = 'packages/core/src/plugin.ts'
+find = '''
+          return action.delegates
+'''
+replace = '''
+          return false
+'''
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs the action once, appends one Nested row' }
+
+[[mutant]]
+id = 'a delegating action is registered without a way to build its Delegate'
+file = 'packages/core/src/load.ts'
+find = 'bound.delegates ? { ...bound, services, delegate } : { ...bound, services },'
+replace = '{ ...bound, services } as never,'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs the action once, appends one Nested row' }
+
+[[mutant]]
+id = 'Delegate offers actions that delegate'
+file = 'packages/core/src/delegate.ts'
+find = 'const nestable = offered.filter(({ name }) => state.registry.get(name)?.delegates !== true);'
+replace = 'const nestable = offered;'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'gives invalid without any action.call handler or handler' }
+
+[[mutant]]
+id = 'Delegate offers every registered action'
+file = 'packages/core/src/delegate.ts'
+find = 'const chosen = offeredEntry(state.registry, action, nestable);'
+replace = 'const chosen = offeredEntry(state.registry, action, [...state.registry.keys()].map((name) => ({ name, description: "", input: {}, expose: "eager" as const })));'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'gives invalid without any action.call handler or handler' }
+
+[[mutant]]
+id = 'a delegated call is made by a client'
+file = 'packages/core/src/delegate.ts'
+find = '''
+          by: outer.by,
+          root: outer.root,
+'''
+replace = '''
+          by: { _tag: "Client" },
+          root: { _tag: "Client" },
+'''
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'is decided by action.call handlers that see root Model' }
+
+[[mutant]]
+id = 'a delegated call has no parent'
+file = 'packages/core/src/delegate.ts'
+find = '''
+          parent: outer.id,
+        };'''
+replace = '        };'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs the action once, appends one Nested row' }
+
+[[mutant]]
+id = 'a delegated call has no session'
+file = 'packages/core/src/delegate.ts'
+find = '''
+          session: outer.session,
+'''
+replace = '''
+          session: undefined,
+'''
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs the action once, appends one Nested row' }
+
+[[mutant]]
+id = "a delegated call ignores its caller's timeout"
+file = 'packages/core/src/delegate.ts'
+find = 'invoke(chosen.success, actionCall, { call, link, input, options }, write)'
+replace = 'invoke(chosen.success, actionCall, { call, link, input, options: undefined }, write)'
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = 'is its own timeout when that ends first' }
+
+[[mutant]]
+id = 'delegated calls share one child id'
+file = 'packages/core/src/call-chain.ts'
+find = 'id: CallId.make(`${parent.id}/${++parent.children}`),'
+replace = 'id: CallId.make(`${parent.id}/${parent.children + 1}`),'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs calls made together at once' }
+
+[[mutant]]
+id = 'a delegated call outlives its parent'
+file = 'packages/core/src/delegate.ts'
+find = '''
+linked(
+            link,
+            action,
+            attempt(link, action, given, options, record(link, action, recorded)),
+            () => parent.cutOff,
+          )'''
+replace = 'attempt(link, action, given, options, record(link, action, recorded))'
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = 'ends when its parent returns' }
+
+[[mutant]]
+id = "a call's timeout ends its children only after its handler's cleanup"
+file = 'packages/core/src/call-chain.ts'
+find = ': Effect.andThen(cutOff, unlessStopped(Fiber.interrupt(fiber), Effect.void)),'
+replace = ': unlessStopped(Fiber.interrupt(fiber), Effect.void),'
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = "in a fiber of its own ends at its parent's timeout" }
+
+[[mutant]]
+id = "an interrupted call ends its children only after its handler's cleanup"
+file = 'packages/core/src/call-chain.ts'
+find = '''
+                    ? cutOff.pipe(
+                        Effect.andThen(Fiber.interrupt(fiber)),'''
+replace = '''
+                    ? Effect.void.pipe(
+                        Effect.andThen(Fiber.interrupt(fiber)),'''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = "in a fiber of its own ends at its parent's interrupt" }
+
+[[mutant]]
+id = 'a timed-out handler is left running'
+file = 'packages/core/src/call-chain.ts'
+find = ': Effect.andThen(cutOff, unlessStopped(Fiber.interrupt(fiber), Effect.void)),'
+replace = ': cutOff,'
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = "in a fiber of its own ends at its parent's timeout" }
+
+[[mutant]]
+id = "a call's handler runs in its caller's fiber under a plain timeout"
+file = 'packages/core/src/invoke.ts'
+find = '''
+running(entry, request, decoded.success).pipe(
+        timeLimited(link, timeout, restore),
+      );'''
+replace = '''
+restore(
+        Effect.timeoutOption(Effect.exit(running(entry, request, decoded.success)), timeout),
+      );'''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = "in a fiber of its own ends at its parent's timeout" }
+
+[[mutant]]
+id = 'a call declared with no time limit gets the default timeout'
+file = 'packages/core/src/invoke.ts'
+find = 'timeLimited(link, timeout, restore)'
+replace = 'timeLimited(link, Duration.isFinite(timeout) ? timeout : actionTimeout, restore)'
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = 'under a parent declared with no time limit is bounded only by its own timeout' }
+
+[[mutant]]
+id = 'a delegated call whose handler interrupts itself writes a row'
+file = 'packages/core/src/delegate.ts'
+find = '''
+        cutOff(outcome)
+          ? Effect.void
+'''
+replace = '''
+        false
+          ? Effect.void
+'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'hands back interrupted and writes no row' }
+
+[[mutant]]
+id = 'a delegated call runs in a closed run'
+file = 'packages/core/src/delegate.ts'
+find = '''
+        yield* open(run);
+'''
+replace = ''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = 'from inside its own call still hands back its outcome' }
+
+[[mutant]]
+id = "a delegated call's row skips the run's write check"
+file = 'packages/core/src/delegate.ts'
+find = '''
+          : guarded(
+              run,
+'''
+replace = '''
+          : ((_run: unknown, write: Effect.Effect<unknown, unknown>) => write)(
+              run,
+'''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = 'from inside its own call still hands back its outcome' }
+
+[[mutant]]
+id = 'a refused row fails the delegating handler'
+file = 'packages/core/src/delegate.ts'
+find = '''
+            Effect.catchTag("RunClosed", () => Effect.void),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = 'from inside its own call still hands back its outcome' }
+
+[[mutant]]
+id = "a delegated call's row is written interruptibly"
+file = 'packages/core/src/invoke.ts'
+find = '''
+const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>
+  Effect.uninterruptible('''
+replace = '''
+const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>
+  Effect.interruptible('''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = 'still writes the row of a call that returned' }
+
+[[mutant]]
+id = "Delegate hands back the text without the action's render"
+file = 'packages/core/src/delegate.ts'
+find = '          return yield* answer(action, outcome);'
+replace = '          return yield* answer(undefined, outcome);'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs the action once, appends one Nested row' }
+
+[[mutant]]
+id = 'Delegate passes on input that is not JSON'
+file = 'packages/core/src/delegate.ts'
+find = '''
+          if (Result.isFailure(copied) || !isJson(copied.success))
+'''
+replace = '''
+          if (false)
+'''
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'gives invalid without any action.call handler or handler' }
+
+[[mutant]]
+id = "a Nested row records the caller's object"
+file = 'packages/core/src/delegate.ts'
+find = 'record(link, action, recorded))'
+replace = 'record(link, action, input as never))'
+catcher = { test = 'packages/core/src/delegate-input.test.ts', title = 'records the input it was given, though the caller and the action change' }
+
+[[mutant]]
+id = "a delegated call runs with the caller's object"
+file = 'packages/core/src/delegate.ts'
+find = '          const given = structuredClone(recorded);'
+replace = '          const given = input;'
+catcher = { test = 'packages/core/src/delegate-input.test.ts', title = 'records the input it was given, though the caller and the action change' }
+
+[[mutant]]
+id = 'a delegated call runs with the object its row records'
+file = 'packages/core/src/delegate.ts'
+find = '          const given = structuredClone(recorded);'
+replace = '          const given = recorded;'
+catcher = { test = 'packages/core/src/delegate-input.test.ts', title = 'records the input it was given, though the caller and the action change' }
+
+[[mutant]]
+id = 'Delegate clones the object it was given'
+file = 'packages/core/src/delegate.ts'
+find = '          const copied = Result.try(() => plainCopy(input));'
+replace = '          const copied = Result.try(() => structuredClone(input));'
+catcher = { test = 'packages/core/src/delegate-input.test.ts', title = 'reads input once as plain JSON' }
+
+[[mutant]]
+id = 'input that throws when read fails the delegating action'
+file = 'packages/core/src/delegate.ts'
+find = '          const copied = Result.try(() => plainCopy(input));'
+replace = '          const copied = Result.succeed(plainCopy(input));'
+catcher = { test = 'packages/core/src/delegate-input.test.ts', title = 'reads input once as plain JSON' }
+
+[[mutant]]
+id = "a call's timeout or interrupt ends it for the calls its cleanup makes"
+file = 'packages/core/src/call-chain.ts'
+find = '    const cutOff = Deferred.succeed(link.cutOff, undefined);'
+replace = '''
+    const cutOff = Effect.andThen(
+      Deferred.succeed(link.cutOff, undefined),
+      Deferred.succeed(link.returned, undefined),
+    );'''
+catcher = { test = 'packages/core/src/cleanup-calls.test.ts', title = "calls actions as the call's children under root Model" }
+
+[[mutant]]
+id = "a call's timeout races its handler's fiber, past the handler's end"
+file = 'packages/core/src/call-chain.ts'
+find = 'const exit = Deferred.await(end);'
+replace = 'const exit = Fiber.await(fiber);'
+catcher = { test = 'packages/core/src/cleanup-calls.test.ts', title = 'keeps its result, written once a fiber the handler forked has cleaned up past the timeout' }
+
+[[mutant]]
+id = 'a call goes on before the fibers its handler forked are cleaned up'
+file = 'packages/core/src/call-chain.ts'
+find = '''
+                ? Fiber.await(fiber)
+'''
+replace = '''
+                ? Effect.void
+'''
+catcher = { test = 'packages/core/src/cleanup-calls.test.ts', title = 'keeps its result, written once a fiber the handler forked has cleaned up past the timeout' }
+
+[[mutant]]
+id = "a plugin's calls end when their parent is cut off"
+file = 'packages/core/src/call-chain.ts'
+find = '  endsWith: (parent: Link) => Deferred.Deferred<void> = (parent) => parent.returned,'
+replace = '  endsWith: (parent: Link) => Deferred.Deferred<void> = (parent) => parent.cutOff,'
+catcher = { test = 'packages/core/src/cleanup-calls.test.ts', title = "calls actions as the call's children under root Model" }
+
+[[mutant]]
+id = 'a delegated call ends only when its parent returns'
+file = 'packages/core/src/delegate.ts'
+find = '''
+            () => parent.cutOff,
+'''
+replace = '''
+            () => parent.returned,
+'''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = "in a fiber of its own ends at its parent's timeout" }
+
+[[mutant]]
+id = 'a call that returns never cuts off its delegated calls'
+file = 'packages/core/src/call-chain.ts'
+find = '''
+              Effect.andThen(cutOff),
+              Effect.andThen(Deferred.succeed(end, exit)),
+'''
+replace = '''
+              Effect.andThen(Deferred.succeed(end, exit)),
+'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = "ends when its parent's handler returns, before the parent's output is encoded" }
+
+[[mutant]]
+id = "a parent's end spares a child whose own timeout already fired"
+file = 'packages/core/src/call-chain.ts'
+find = '''
+          Deferred.await(endsWith(parent)).pipe(
+'''
+replace = '''
+          Deferred.await(endsWith(parent)).pipe(
+            Effect.andThen(Effect.suspend(() => (Deferred.isDoneUnsafe(link.cutOff) ? Effect.never : Effect.void))),
+'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'is cut off by its parent, interrupted and without a row' }
+
+[[mutant]]
+id = "a call's children outlive its handler until its fiber exits"
+file = 'packages/core/src/call-chain.ts'
+find = '''
+              Effect.andThen(cutOff),
+              Effect.andThen(Deferred.succeed(end, exit)),
+'''
+replace = '''
+              Effect.andThen(Deferred.succeed(end, exit)),
+'''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = "ends when its parent's handler ends, before the parent's fiber exits" }
+
+[[mutant.also]]
+find = 'Effect.ensuring(Deferred.succeed(link.returned, undefined)),'
+replace = 'Effect.ensuring(Effect.andThen(cutOff, Deferred.succeed(link.returned, undefined))),'
+
+[[mutant]]
+id = 'Delegate passes on an empty action name'
+file = 'packages/core/src/delegate.ts'
+find = '          if (!isActionName(action)) return'
+replace = '          if (false) return'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'gives invalid without any action.call handler or handler' }
+
+[[mutant]]
+id = 'Delegate runs calls for a call a plugin made'
+file = 'packages/core/src/delegate.ts'
+find = '''
+      ? Delegate.of({ call: () => refused("Delegate needs a call the model made") })
+      : forModel(call, link, asked);'''
+replace = '''
+      ? forModel(call, link, { run: { session: call.session as never, runStart: 0 as never }, offered: [] })
+      : forModel(call, link, asked);'''
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'gives invalid without running anything or writing a row' }
+
+[[mutant]]
+id = 'a delegating action named from code is said not to be offered'
+file = 'packages/core/src/delegate.ts'
+find = '`${action} cannot be called from inside another call: it calls actions by name itself; call the action you want by its own name`'
+replace = '`${action} was not offered to the model`'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'gives invalid without any action.call handler or handler' }
+
+[[mutant]]
+id = 'Delegate skips the action.call handlers'
+file = 'packages/core/src/delegate.ts'
+find = 'return yield* invoke(chosen.success, actionCall, { call, link, input, options }, write);'
+replace = 'return yield* invoke(chosen.success, [], { call, link, input, options }, write);'
+catcher = { test = 'packages/core/src/named-call.test.ts', title = 'gives the same outcome and text from code as a tool call' }
+
+[[mutant]]
+id = 'Delegate answers an unknown name without the closest offered names'
+file = 'packages/core/src/delegate.ts'
+find = 'const chosen = offeredEntry(state.registry, action, nestable);'
+replace = 'const chosen = state.registry.has(action) ? offeredEntry(state.registry, action, nestable) : Result.fail(failure("invalid", `unknown action ${action}`));'
+catcher = { test = 'packages/core/src/named-call.test.ts', title = 'gives the same outcome and text from code as a tool call' }
+
+[[mutant]]
+id = 'an unknown name gets no closest offered names'
+file = 'packages/core/src/named-call.ts'
+find = '          : `unknown action ${action}; closest offered: ${closest.join(", ")}`,'
+replace = '          : `unknown action ${action}`,'
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'naming an unknown action gets up to three offered names closest to it' }
+
+[[mutant]]
+id = 'closest names compare whole names only'
+file = 'packages/core/src/closest-names.ts'
+find = '''
+    ...tailsOf(guess).flatMap((wanted) =>
+      tailsOf(partsOf(name)).map('''
+replace = '''
+    ...[{ text: guess.join("_"), dropped: 0 }].flatMap((wanted) =>
+      [{ text: partsOf(name).join("_"), dropped: 0 }].map('''
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'naming an unknown action gets up to three offered names closest to it' }
+
+[[mutant]]
+id = 'closest names split on underscores only'
+file = 'packages/core/src/closest-names.ts'
+find = '    .split(/[^a-z0-9]+/u)'
+replace = '    .split(/_/u)'
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'naming an unknown action gets up to three offered names closest to it' }
+
+[[mutant]]
+id = 'closest names are not ranked by distance'
+file = 'packages/core/src/closest-names.ts'
+find = '    .toSorted((a, b) => a.far - b.far || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))'
+replace = '    .toSorted((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))'
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'naming an unknown action gets up to three offered names closest to it' }
+
+[[mutant]]
+id = 'closest names are four'
+file = 'packages/core/src/closest-names.ts'
+find = 'const limit = 3;'
+replace = 'const limit = 4;'
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'naming an unknown action gets up to three offered names closest to it' }
+
+[[mutant]]
+id = 'closest names have no length limit'
+file = 'packages/core/src/closest-names.ts'
+find = '''
+  if (length > longest) return [];
+'''
+replace = ''
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'naming an unknown action gets up to three offered names closest to it' }
+
+[[mutant]]
+id = 'closest names stop short of 128 characters'
+file = 'packages/core/src/closest-names.ts'
+find = '  if (length > longest) return [];'
+replace = '  if (length >= longest) return [];'
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'naming an unknown action gets up to three offered names closest to it' }
+
+[[mutant]]
+id = 'a Nested row becomes a result message'
+file = 'packages/core/src/core-apply.ts'
+find = '''
+      return entry.data._tag === "Direct"
+        ? answered(built, lastSeq, entry.data, text)'''
+replace = '''
+      return true
+        ? answered(built, lastSeq, { _tag: "Direct", call: entry.data.call, outcome: entry.data.outcome }, text)'''
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'runs the action once, appends one Nested row' }
+
+[[mutant]]
+id = 'a Nested row is not progress'
+file = 'packages/core/src/core-apply.ts'
+find = '''
+        : Effect.succeed({ ...built, lastSeq, stalls: 0 });
+    case "resume":'''
+replace = '''
+        : Effect.succeed({ ...built, lastSeq });
+    case "resume":'''
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'counts a Nested row as progress' }
+
+[[mutant]]
+id = "a handler's exit does not decide its call"
+file = 'packages/core/src/call-chain.ts'
+find = '''
+            claim(link, "ended").pipe(
+'''
+replace = '''
+            Effect.void.pipe(
+'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'writes the rows of a delegated call and its parent whose handlers return after the close began' }
+
+[[mutant]]
+id = "a parent's end cuts off a child whose handler already returned"
+file = 'packages/core/src/call-chain.ts'
+find = '''
+            Effect.andThen(claim(link, "stopped")),
+'''
+replace = '''
+            Effect.as(true),
+'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'hands back the outcome its row records' }
+
+[[mutant]]
+id = "a delegated call's output is encoded on its caller's fiber"
+file = 'packages/core/src/invoke.ts'
+find = '''
+      Effect.forkChild(
+        Effect.flatMap(ending, (outcome) =>'''
+replace = '''
+      Effect.exit(
+        Effect.flatMap(ending, (outcome) =>'''
+catcher = { test = 'packages/core/src/delegate-ends.test.ts', title = 'still writes the row of a call whose output encoding opens an interruptible region as the close begins' }
+
+[[mutant.also]]
+find = '''
+        { startImmediately: true },
+      ),
+      Fiber.join,'''
+replace = '''
+      ),
+      (exit) => exit,'''
+
+[[mutant]]
+id = "the core layer's close does not wait for calls whose handler ended"
+file = 'packages/core/src/load.ts'
+find = '''
+    yield* Effect.addFinalizer(() => concluding.drained);
+'''
+replace = ''
+catcher = { test = 'packages/core/src/detached-calls.test.ts', title = 'writes the row of each delegated call whose output is still encoding, after their parent returned' }
+
+[[mutant]]
+id = "the core layer's close waits for calls whose handler ended before it stops the runs"
+file = 'packages/core/src/load.ts'
+find = '''
+    yield* Effect.addFinalizer(() => concluding.drained);
+    const runs = yield* makeRuns(store, state);
+'''
+replace = '''
+    const runs = yield* makeRuns(store, state);
+    yield* Effect.addFinalizer(() => concluding.drained);
+'''
+catcher = { test = 'packages/core/src/detached-calls.test.ts', title = 'stops that run before it waits for a call whose output encoding waits on that stop' }
+
+[[mutant]]
+id = 'the close waits only until one call whose handler ended is written'
+file = 'packages/core/src/concluding.ts'
+find = '      if (calls === 0) idle.openUnsafe();'
+replace = '      idle.openUnsafe();'
+catcher = { test = 'packages/core/src/detached-calls.test.ts', title = 'writes the row of each delegated call whose output is still encoding, after their parent returned' }
+
+[[mutant]]
+id = 'a call counts toward the close only once core starts concluding it'
+file = 'packages/core/src/call-chain.ts'
+find = '(won && fate === "ended" ? link.concluding.begin : Effect.void)'
+replace = 'Effect.void'
+catcher = { test = 'packages/core/src/detached-calls.test.ts', title = 'writes the row of a delegated call whose handler returned while a fiber it forked cleans up' }
+
+[[mutant.also]]
+file = 'packages/core/src/invoke.ts'
+find = '''
+        Effect.flatMap(ending, (outcome) =>
+'''
+replace = '''
+        Effect.flatMap(Effect.andThen(link.concluding.begin, ending), (outcome) =>
+'''
+
+[[mutant]]
+id = 'a delegating action named from code says why before what it refuses'
+file = 'packages/core/src/delegate.ts'
+find = '`${action} cannot be called from inside another call: it calls actions by name itself; call the action you want by its own name`'
+replace = '`${action} calls actions by name itself, so it cannot be called from inside another call; call the action you want by its own name`'
+catcher = { test = 'packages/core/src/delegate.test.ts', title = 'gives invalid without any action.call handler or handler' }

@@ -1,0 +1,528 @@
+[[mutant]]
+id = 'a refused daemon command exits 70'
+file = 'apps/cli/src/exit-code.ts'
+find = 'failure instanceof Refused || failure instanceof CommandFailed'
+replace = 'failure instanceof Refused'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'refuses a pico.toml that does not parse' }
+
+[[mutant]]
+id = 'a refused daemon command prints its cause'
+file = 'apps/cli/src/exit-code.ts'
+find = '''
+    failure instanceof Unavailable ||
+    failure instanceof CommandFailed
+'''
+replace = '''
+    failure instanceof Unavailable
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'refuses a pico.toml that does not parse' }
+
+[[mutant]]
+id = 'daemon has no restart command'
+file = 'apps/cli/src/daemon-command.ts'
+find = '[startCommand, stopCommand, restartCommand, statusCommand, infoCommand]'
+replace = '[startCommand, stopCommand, statusCommand, infoCommand]'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'refuses a pico.toml that does not parse' }
+
+[[mutant]]
+id = 'restart skips the pico.toml check'
+file = 'apps/cli/src/restart-command.ts'
+find = '''
+    yield* parsedPicoToml(dir);
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'refuses a pico.toml that does not parse' }
+
+[[mutant]]
+id = 'a pico.toml that does not parse restarts the daemon anyway'
+file = 'apps/cli/src/pico-toml-check.ts'
+find = '''
+    if (Result.isFailure(parsed))
+'''
+replace = '''
+    if (Result.isFailure(parsed) && false)
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'refuses a pico.toml that does not parse' }
+
+[[mutant]]
+id = "the pico.toml refusal leaves out the line's text"
+file = 'apps/cli/src/pico-toml-check.ts'
+find = '''
+    `  ${line} | ${source}`,
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'refuses a pico.toml that does not parse' }
+
+[[mutant]]
+id = 'a missing pico.toml refuses the restart'
+file = 'packages/host/src/api/pico-toml.ts'
+find = 'Effect.catchIf(isNotFound, () => Effect.succeed(""))'
+replace = 'Effect.tap(() => Effect.void)'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'ends both restarts' }
+
+[[mutant]]
+id = 'restart prints the daemon before it is up'
+file = 'apps/cli/src/daemon-up.ts'
+find = '''
+      if (status.state === "up" && status.launch >= awaited.launch) return status;
+'''
+replace = '''
+      return status as never;
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up' }
+
+[[mutant]]
+id = 'restart keeps waiting on a launch that failed'
+file = 'apps/cli/src/daemon-up.ts'
+find = '''
+      if (failedLaunch(status, awaited.launch))
+'''
+replace = '''
+      if (failedLaunch(status, awaited.launch) && false)
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'exits 1 with what status shows' }
+
+[[mutant]]
+id = 'the cli never loads @pico/host/api'
+file = 'apps/cli/src/host-api.ts'
+find = 'Effect.promise(() => import("@pico/host/api"))'
+replace = 'Effect.die(new Error("@pico/host/api is not loaded"))'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up' }
+
+[[mutant]]
+id = 'restart leaves out the plugins that are off'
+file = 'apps/cli/src/daemon-up.ts'
+find = ', ...offPluginsLines(list)]'
+replace = ']'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up' }
+
+[[mutant]]
+id = 'every plugin reads as on'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    row.status._tag === "On" || row.status.reason._tag === "Disabled"
+      ? []'''
+replace = '''
+    true
+      ? []'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up' }
+
+[[mutant]]
+id = 'restart lists the plugins turned off on purpose'
+file = 'apps/cli/src/plugins-text.ts'
+find = '''
+    row.status._tag === "On" || row.status.reason._tag === "Disabled"
+'''
+replace = '''
+    row.status._tag === "On"
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits until the new daemon is up' }
+
+[[mutant]]
+id = "restart says every plugin is on when none is off against the user's wish"
+file = 'apps/cli/src/plugins-text.ts'
+find = 'off.length === 0 ? [] :'
+replace = 'off.length === 0 ? ["every plugin is on"] :'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'prints the up line alone' }
+
+[[mutant]]
+id = "an up daemon's status leaves out its url"
+file = 'apps/cli/src/status-lines.ts'
+find = 'up, pid ${status.pid}, ${status.url}, up for'
+replace = 'up, pid ${status.pid}, up for'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows the login item, the supervisor, and the daemon up' }
+
+[[mutant]]
+id = 'a daemon backing off reads as starting'
+file = 'apps/cli/src/status-lines.ts'
+find = '''
+    case "backoff":
+      return `backing off'''
+replace = '''
+    case "backoff":
+      return `starting; backing off'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows a daemon backing off in a crash loop' }
+
+[[mutant]]
+id = 'a stopped daemon reads as backing off'
+file = 'apps/cli/src/status-lines.ts'
+find = '      return "stopped on a config error; fix it, then run pico-agent daemon restart";'
+replace = '      return "backing off after a failure";'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows a daemon stopped on exit 78' }
+
+[[mutant]]
+id = 'a crash loop never shows'
+file = 'apps/cli/src/status-lines.ts'
+find = '${status.crashLoop ? ", a crash loop" : ""}'
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows a daemon backing off in a crash loop' }
+
+[[mutant]]
+id = 'the last failure leaves out its stderr'
+file = 'apps/cli/src/status-lines.ts'
+find = '''
+    ...failure.stderr
+'''
+replace = '''
+    ...[]
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows a daemon backing off in a crash loop' }
+
+[[mutant]]
+id = 'the last failure shows while the daemon is up'
+file = 'apps/cli/src/status-lines.ts'
+find = 'if (failure === null || status.state === "up") return [];'
+replace = 'if (failure === null) return [];'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows a daemon backing off in a crash loop' }
+
+[[mutant]]
+id = 'seconds read as minutes'
+file = 'apps/cli/src/duration-text.ts'
+find = '''
+  if (seconds < 60) return `${seconds}s`;
+'''
+replace = '''
+  if (seconds < 60) return `${seconds} min`;
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows a daemon backing off in a crash loop' }
+
+[[mutant]]
+id = 'the supervisor never gets the token'
+file = 'packages/protocol/src/supervisor-client.ts'
+find = '''
+      HttpClientRequest.bearerToken(token),
+'''
+replace = '''
+      HttpClientRequest.bearerToken(`${token}x`),
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows the login item, the supervisor, and the daemon up' }
+
+[[mutant]]
+id = 'a missing control.json reads as one that cannot be read'
+file = 'packages/protocol/src/supervisor-client.ts'
+find = 'error.reason._tag === "NotFound" ? `there is no ${file}` : `cannot read ${file}`'
+replace = '`cannot read ${file}`'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status and restart' }
+
+[[mutant]]
+id = 'a port that never answers is a defect'
+file = 'packages/protocol/src/supervisor-client.ts'
+find = '      orElse: () => Effect.fail(new NoAnswer({ why: "no answer within 3s" })),'
+replace = '      orElse: () => Effect.die(new Error("no answer within 3s")),'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status and restart' }
+
+[[mutant]]
+id = 'status prints nothing when no supervisor answers'
+file = 'apps/cli/src/status-command.ts'
+find = 'Effect.andThen(print(found.join("\n")), Effect.fail(withNextStep(error, loginItem.job)))'
+replace = 'Effect.fail(withNextStep(error, loginItem.job))'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status and restart' }
+
+[[mutant]]
+id = 'status leaves out the login item'
+file = 'apps/cli/src/status-command.ts'
+find = '''
+    const found = [`home: ${dir}`, `login item: ${loginItem.text}`];
+'''
+replace = '''
+    const found = [`home: ${dir}`];
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows the login item, the supervisor, and the daemon up' }
+
+[[mutant]]
+id = 'a running job reads as not running'
+file = 'apps/cli/src/status-command.ts'
+find = '      onSome: (pid) => `loaded, launchd runs pid ${pid} (${agent.label})`,'
+replace = '      onSome: () => `loaded, not running (${agent.label})`,'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start writes the plist and bootstraps it' }
+
+[[mutant]]
+id = 'restart without a supervisor exits 69 though no login item is loaded'
+file = 'apps/cli/src/restart-command.ts'
+find = 'if (job._tag === "Loaded")'
+replace = 'if (job._tag === "Loaded" || true)'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'restart does what start does' }
+
+[[mutant]]
+id = 'restart without a supervisor starts over a loaded login item'
+file = 'apps/cli/src/restart-command.ts'
+find = 'if (job._tag === "Loaded")'
+replace = 'if (job._tag === "NotLoaded")'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status and restart' }
+
+[[mutant]]
+id = 'the restart that starts the daemon does not say why'
+file = 'apps/cli/src/restart-command.ts'
+find = '''
+    yield* print(`no login item is loaded for ${dir}, starting it`);
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'restart does what start does' }
+
+[[mutant]]
+id = 'restart checks pico.toml only when a supervisor answers'
+file = 'apps/cli/src/restart-command.ts'
+find = '''
+    yield* parsedPicoToml(dir);
+    const restarting = yield* Effect.result(requestRestart(dir));
+'''
+replace = '''
+    const restarting = yield* Effect.result(requestRestart(dir));
+    if (restarting._tag === "Success") yield* parsedPicoToml(dir);
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'restart with no supervisor and no loaded login item refuses' }
+
+[[mutant]]
+id = 'restart starts the daemon only when there is no control.json'
+file = 'apps/cli/src/restart-command.ts'
+find = '''
+    if (process.platform !== "darwin" || unanswered.reason === "Stopping")
+'''
+replace = '''
+    if (
+      process.platform !== "darwin" ||
+      unanswered.reason === "Stopping" ||
+      !unanswered.message.includes(": there is no ")
+    )
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'restart with no supervisor and no loaded login item refuses' }
+
+[[mutant]]
+id = 'plugins_list after ready has no bound'
+file = 'apps/cli/src/daemon-up.ts'
+find = '      duration: listWithin,'
+replace = '      duration: listWithin * 100,'
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start exits 69 when the daemon it finds up does not answer plugins_list' }
+
+[[mutant]]
+id = 'a daemon that does not answer plugins_list is a refusal'
+file = 'apps/cli/src/daemon-up.ts'
+find = '''
+          new Unavailable({
+            message: `the daemon did not answer plugins_list'''
+replace = '''
+          new CommandFailed({
+            message: `the daemon did not answer plugins_list'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'start exits 69 when the daemon it finds up does not answer plugins_list' }
+
+[[mutant]]
+id = 'the hint says to start a login item that launchd runs'
+file = 'apps/cli/src/daemon-up.ts'
+find = '''
+      pid === undefined
+        ? `${unanswered.message}; start it'''
+replace = '''
+      true
+        ? `${unanswered.message}; start it'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'when launchd runs a supervisor that does not answer' }
+
+[[mutant]]
+id = 'the pico.toml refusal has no caret under the column'
+file = 'apps/cli/src/pico-toml-check.ts'
+find = '''
+    `  ${" ".repeat(line.length)} | ${caretPadding(source.slice(0, at.column - 1))}^`,
+'''
+replace = ''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'refuses a pico.toml that does not parse' }
+
+[[mutant]]
+id = "a stopping supervisor's refusal leaves out that it is stopping"
+file = 'packages/protocol/src/supervisor-client.ts'
+find = '${answer}: the supervisor is stopping'
+replace = '${answer}'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status, restart and start while the supervisor stops' }
+
+[[mutant]]
+id = 'the caret pads one space per UTF-16 unit of the line'
+file = 'apps/cli/src/pico-toml-check.ts'
+find = '${caretPadding(source.slice(0, at.column - 1))}^'
+replace = '${" ".repeat(at.column - 1)}^'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'puts the caret of a pico.toml refusal under its column' }
+
+[[mutant]]
+id = 'a stopping supervisor reads as one that does not answer'
+file = 'packages/protocol/src/supervisor-client.ts'
+find = 'Option.exists(refusal, ({ reason }) => reason === "stopping")'
+replace = 'false'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status, restart and start while the supervisor stops' }
+
+[[mutant]]
+id = "status tells a stopping supervisor's caller to start it"
+file = 'apps/cli/src/daemon-up.ts'
+find = 'if (job === undefined || unanswered.reason === "Stopping")'
+replace = 'if (job === undefined)'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status, restart and start while the supervisor stops' }
+
+[[mutant]]
+id = 'restart starts the daemon while the supervisor stops'
+file = 'apps/cli/src/restart-command.ts'
+find = '''
+    if (process.platform !== "darwin" || unanswered.reason === "Stopping")
+'''
+replace = '''
+    if (process.platform !== "darwin")
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status, restart and start while the supervisor stops' }
+
+[[mutant]]
+id = 'the restart that starts the daemon says so only once it is up'
+file = 'apps/cli/src/restart-command.ts'
+find = '''
+    yield* print(`no login item is loaded for ${dir}, starting it`);
+    yield* started(dir, agent, job);
+'''
+replace = '''
+    yield* started(dir, agent, job);
+    yield* print(`no login item is loaded for ${dir}, starting it`);
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'restart says it starts the daemon before it does what start does' }
+
+[[mutant]]
+id = 'status leaves the login item out of the next step'
+file = 'apps/cli/src/status-command.ts'
+find = 'Effect.fail(withNextStep(error, loginItem.job))'
+replace = 'Effect.fail(withNextStep(error, undefined))'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status and restart' }
+
+[[mutant]]
+id = 'the supervisor client goes through HTTP_PROXY'
+file = 'packages/protocol/src/supervisor-client.ts'
+find = 'const localOnly: BunFetchRequestInit = { redirect: "manual", proxy: false };'
+replace = 'const localOnly: BunFetchRequestInit = { redirect: "manual" };'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows the login item, the supervisor, and the daemon up' }
+
+[[mutant]]
+id = 'the supervisor client follows redirects'
+file = 'packages/protocol/src/supervisor-client.ts'
+find = 'const localOnly: BunFetchRequestInit = { redirect: "manual", proxy: false };'
+replace = 'const localOnly: BunFetchRequestInit = { proxy: false };'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status and restart' }
+
+[[mutant]]
+id = 'a wait under a second prints a space before ms'
+file = 'apps/cli/src/duration-text.ts'
+find = '''
+  if (seconds < 1) return `${millis}ms`;
+'''
+replace = '''
+  if (seconds < 1) return `${millis} ms`;
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'prints a wait under a second in milliseconds' }
+
+[[mutant]]
+id = 'status leaves out the boot step of a starting daemon'
+file = 'apps/cli/src/status-lines.ts'
+find = '''
+    ? [`boot step: "${status.bootStep}"`]
+'''
+replace = '''
+    ? []
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows the boot step the daemon is at while it starts' }
+
+[[mutant]]
+id = 'restart gives up on a new daemon after 5 s of polls'
+file = 'apps/cli/src/daemon-up.ts'
+find = '''
+    while (true) {
+'''
+replace = '''
+    for (let polls = 0; polls < 50; polls++) {
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'waits as long as the new daemon keeps reporting boot steps' }
+
+[[mutant]]
+id = 'the wait for the new daemon ignores a replacement supervisor'
+file = 'apps/cli/src/daemon-up.ts'
+find = '''
+      if (awaited?.token !== token) awaited = { token, launch: status.launch };
+'''
+replace = '''
+      awaited ??= { token, launch: status.launch };
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'follows a supervisor that replaced the one that took the restart under the same pid' }
+
+[[mutant]]
+id = 'the wait tells supervisors apart by their pid'
+file = 'packages/protocol/src/supervisor-client.ts'
+find = '''
+    return { token, body };
+'''
+replace = '''
+    return { token: String((yield* controlFile(home)).pid) as SupervisorToken, body };
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'follows a supervisor that replaced the one that took the restart under the same pid' }
+
+[[mutant]]
+id = 'restart forgets which supervisor took it'
+file = 'packages/protocol/src/supervisor-client.ts'
+find = '({ launch }) => ({ token, launch })'
+replace = '({ launch }) => ({ token: "" as SupervisorToken, launch })'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'exits 1 with what status shows' }
+
+[[mutant]]
+id = 'restart waits for the current launch instead of the one its request started'
+file = 'apps/cli/src/restart-command.ts'
+find = 'launchUp(dir, restarting.success)'
+replace = 'launchUp(dir)'
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'exits 1 with what status shows' }
+
+[[mutant]]
+id = "start waits for the daemon without waiting for the login item's supervisor to answer"
+file = 'apps/cli/src/start-command.ts'
+find = '''
+    if (first.answer._tag === "Failure")
+'''
+replace = '''
+    if (first.answer._tag === "Failure" && false)
+'''
+catcher = { test = 'apps/cli/src/daemon-login-item.test.ts', title = 'when launchd runs a supervisor that does not answer' }
+
+[[mutant]]
+id = 'Ctrl-C does not end the wait for the new daemon'
+file = 'apps/cli/src/daemon-up.ts'
+find = '''
+      yield* Effect.sleep(poll);
+    }
+  });'''
+replace = '''
+      yield* Effect.sleep(poll);
+    }
+  }).pipe(Effect.uninterruptible);'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'ends its wait for the new daemon on Ctrl-C with exit 130' }
+
+[[mutant]]
+id = 'restart lets through a pico.toml whose plugins key is not a table'
+file = 'packages/host/src/api/pico-toml.ts'
+find = '''
+  if (!isTable(plugins))
+'''
+replace = '''
+  if (false)
+'''
+catcher = { test = 'apps/cli/src/daemon-restart.test.ts', title = 'refuses a pico.toml whose plugins key is not a table' }
+
+[[mutant]]
+id = "no supervisor's message leaves out the home"
+file = 'packages/protocol/src/supervisor-client.ts'
+find = 'return `no supervisor answers on ${this.home}: ${this.why}`;'
+replace = 'return `no supervisor answers: ${this.why}`;'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status and restart' }
+
+[[mutant]]
+id = 'a supervisor that does not answer is a refusal'
+file = 'apps/cli/src/daemon-up.ts'
+find = 'export const unavailable = ({ message }: NoSupervisor) => new Unavailable({ message });'
+replace = 'export const unavailable = ({ message }: NoSupervisor) => new CommandFailed({ message });'
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'exits 69 from status, restart and start while the supervisor stops' }
+
+[[mutant]]
+id = "a supervisor's status that says up does not decode"
+file = 'packages/protocol/src/supervisor-status.ts'
+find = '''
+    state: Schema.Literal("up"),
+'''
+replace = '''
+    state: Schema.Literal("ready"),
+'''
+catcher = { test = 'apps/cli/src/daemon-status.test.ts', title = 'shows the login item, the supervisor, and the daemon up' }

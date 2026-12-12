@@ -1,0 +1,640 @@
+[[mutant]]
+id = 'a run without a model calls a provider anyway'
+file = 'packages/core/src/runs.ts'
+find = '''
+              if (!hasModel(context)) return ended("no model selected");
+'''
+replace = ''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'ends Failed with no model selected' }
+
+[[mutant]]
+id = 'an unknown provider is a defect'
+file = 'packages/core/src/runs.ts'
+find = 'return ended(`no provider named ${context.model.provider} is registered`);'
+replace = 'return yield* Effect.die(`no provider named ${context.model.provider}`);'
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'ends Failed naming the provider' }
+
+[[mutant]]
+id = 'seen is the newest message, not the newest entry applied'
+file = 'packages/core/src/runs.ts'
+find = '''
+            seen: sent.lastSeq,
+'''
+replace = '''
+            seen: context.messages.at(-1)?.seq ?? sent.lastSeq,
+'''
+catcher = { test = 'packages/core/src/core-apply.test.ts', title = 'while the model generates comes after that reply' }
+
+[[mutant]]
+id = "a model call's seen is the reply's own seq"
+file = 'packages/core/src/runs.ts'
+find = 'const by: Caller = { _tag: "Model", reply: entry.seq, seen: sent.lastSeq };'
+replace = 'const by: Caller = { _tag: "Model", reply: entry.seq, seen: entry.seq };'
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'runs with by and root Model' }
+
+[[mutant]]
+id = 'changed compares the whole Context'
+file = 'packages/core/src/runs.ts'
+find = 'changed(before.context, applied.context)'
+replace = 'before.context !== applied.context'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'counts only model, system, actions and messages' }
+
+[[mutant]]
+id = 'changed compares against the Context that was sent'
+file = 'packages/core/src/runs.ts'
+find = 'changed(before.context, applied.context)'
+replace = 'changed(context, applied.context)'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'ends the run Failed though an input arrived during the call' }
+
+[[mutant]]
+id = 'a model-result applies before the inputs that arrived during its call'
+file = 'packages/core/src/session-cache.ts'
+find = 'const before = yield* Effect.reduce(due.slice(0, -1), () => built, apply);'
+replace = 'const before = built;'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'sees the inputs that arrived during the call' }
+
+[[mutant]]
+id = 'a model-result applies twice'
+file = 'packages/core/src/session-cache.ts'
+find = 'Effect.reduce(due.slice(0, -1), () => built, apply)'
+replace = 'Effect.reduce(due, () => built, apply)'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'ends the run Failed at the fifth Error since the last progress' }
+
+[[mutant]]
+id = 'a model call counts an input committed after its result as its change'
+file = 'packages/core/src/session-cache.ts'
+find = 'through === undefined ? unapplied : unapplied.filter(({ seq }) => seq <= through)'
+replace = 'unapplied'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'ends the run Failed though an input landed right after its result' }
+
+[[mutant]]
+id = 'changed ignores the messages'
+file = 'packages/core/src/runs.ts'
+find = '''
+  sent.actions !== applied.actions ||
+  sent.messages !== applied.messages;'''
+replace = '  sent.actions !== applied.actions;'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'retries at once with the changed Context' }
+
+[[mutant]]
+id = 'a Transient retry does not wait'
+file = 'packages/core/src/runs.ts'
+find = '''
+            if (retry._tag === "After") yield* Effect.sleep(retry.delay);
+'''
+replace = ''
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'retries after its after, in milliseconds' }
+
+[[mutant]]
+id = "a returned call's result is written interruptibly"
+file = 'packages/core/src/invoke.ts'
+find = '''
+const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>
+  Effect.uninterruptible('''
+replace = '''
+const concluded = <E>(link: Link, write: Write<E>, ending: Effect.Effect<Outcome>) =>
+  Effect.interruptible('''
+catcher = { test = 'packages/core/src/runs.test.ts', title = "while a returned call's result is written still writes it" }
+
+[[mutant]]
+id = 'end leaves unanswered calls without a result'
+file = 'packages/core/src/runs.ts'
+find = '        for (const part of unansweredCalls(tail))'
+replace = '        for (const part of [] as ReadonlyArray<CallPart>)'
+catcher = { test = 'packages/core/src/runs.test.ts', title = 'ends through end' }
+
+[[mutant]]
+id = 'end starts no run for a waiting input'
+file = 'packages/core/src/runs.ts'
+find = '''
+          if (!hasWaitingInput(run.runStart, yield* store.runMarks(run.session, run.runStart)))
+'''
+replace = '''
+          if (true)
+'''
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'starts the next run for an input that arrives while a run ends' }
+
+[[mutant]]
+id = 'an error inside the loop leaves the run without a run-end'
+file = 'packages/core/src/runs.ts'
+find = '''
+          Effect.catchCauseIf(
+            (cause) => !closedOnly(cause),'''
+replace = '''
+          Effect.tapCauseIf(
+            (cause) => !closedOnly(cause),'''
+catcher = { test = 'packages/core/src/runs.test.ts', title = "ends Failed when the provider's result does not encode" }
+
+[[mutant]]
+id = 'the core logs no error when a run stops on one'
+file = 'packages/core/src/runs.ts'
+find = 'Effect.logError("the run stopped on an error", cause)'
+replace = 'Effect.logDebug("the run stopped on an error", cause)'
+catcher = { test = 'packages/core/src/runs.test.ts', title = "ends Failed when the provider's result does not encode" }
+
+[[mutant]]
+id = 'a duplicate input starts a run'
+file = 'packages/core/src/runs.ts'
+find = 'if (sent.duplicate || (yield* store.openRun(session)) !== undefined) return sent.seq;'
+replace = 'if ((yield* store.openRun(session)) !== undefined) return sent.seq;'
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'returns its first seq and starts no run' }
+
+[[mutant]]
+id = 'send ignores the open run in pico.db'
+file = 'packages/core/src/runs.ts'
+find = 'if (sent.duplicate || (yield* store.openRun(session)) !== undefined) return sent.seq;'
+replace = 'if (sent.duplicate) return sent.seq;'
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'whose run an earlier layer left open' }
+
+[[mutant]]
+id = "the open-run check reads the session's first run-start or run-end"
+file = 'packages/core/src/store.ts'
+find = '''
+kind IN ('run-start', 'run-end')
+          ORDER BY seq DESC LIMIT 1
+'''
+replace = '''
+kind IN ('run-start', 'run-end')
+          ORDER BY seq LIMIT 1
+'''
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'sent once the run-end is in the transcript' }
+
+[[mutant]]
+id = 'the open-run check ignores run-end'
+file = 'packages/core/src/store.ts'
+find = "kind IN ('run-start', 'run-end')"
+replace = "kind IN ('run-start')"
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'sent once the run-end is in the transcript' }
+
+[[mutant]]
+id = 'the waiting-input check reads no model-result'
+file = 'packages/core/src/store.ts'
+find = "AND seq > ${after} AND kind = 'model-result'"
+replace = "AND seq > ${after} AND kind = 'no-such-kind'"
+catcher = { test = 'packages/core/src/core-apply.test.ts', title = 'starts no second run' }
+
+[[mutant]]
+id = "the waiting-input check reads the first model-result's seen"
+file = 'packages/core/src/store.ts'
+find = '''
+seq > ${after} AND kind = 'model-result'
+          ORDER BY seq DESC LIMIT 1
+'''
+replace = '''
+seq > ${after} AND kind = 'model-result'
+          ORDER BY seq LIMIT 1
+'''
+catcher = { test = 'packages/core/src/core-apply.test.ts', title = 'starts no second run' }
+
+[[mutant]]
+id = 'end reads seen through json_extract on every model-result'
+file = 'packages/core/src/store.ts'
+find = '''
+          SELECT data FROM entries
+          WHERE session_id = ${session} AND seq > ${after} AND kind = 'model-result'
+          ORDER BY seq DESC LIMIT 1'''
+replace = '''
+          SELECT json_object('seen', json_extract(data, '$.seen')) AS data FROM entries
+          WHERE session_id = ${session} AND seq > ${after} AND kind = 'model-result'
+          ORDER BY json_extract(data, '$.seen') DESC LIMIT 1'''
+catcher = { test = 'packages/core/src/runs.test.ts', title = 'nest 2000 levels deep' }
+
+[[mutant]]
+id = 'end writes its run-end apart from the next run-start'
+file = 'packages/core/src/runs.ts'
+find = '''
+      guarded(
+        run,
+        Effect.gen(function* () {
+          yield* close(run, runEnd);'''
+replace = '''
+      Effect.andThen(
+        guarded(run, close(run, runEnd)),
+        Effect.gen(function* () {'''
+catcher = { test = 'packages/core/src/runs.test.ts', title = "commits its run-end with the next run's run-start" }
+
+[[mutant]]
+id = 'end reads the waiting input before its transaction'
+file = 'packages/core/src/runs.ts'
+find = '''
+      guarded(
+        run,
+        Effect.gen(function* () {
+          yield* close(run, runEnd);
+          if (!hasWaitingInput(run.runStart, yield* store.runMarks(run.session, run.runStart)))'''
+replace = '''
+      Effect.flatMap(store.runMarks(run.session, run.runStart), (marks) => guarded(
+        run,
+        Effect.gen(function* () {
+          yield* close(run, runEnd);
+          if (!hasWaitingInput(run.runStart, marks))'''
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'starts the next run for an input that arrives while a run ends' }
+
+[[mutant.also]]
+find = '''
+          yield* startRun({ session: run.session, runStart: next.seq });
+        }),
+      );'''
+replace = '''
+          yield* startRun({ session: run.session, runStart: next.seq });
+        }),
+      ));'''
+
+[[mutant]]
+id = 'send reads the open run before its transaction'
+file = 'packages/core/src/runs.ts'
+find = '''
+      store.transaction(
+        Effect.gen(function* () {
+          const sent = yield* store.send(session, input);
+          if (sent.duplicate || (yield* store.openRun(session)) !== undefined) return sent.seq;'''
+replace = '''
+      Effect.flatMap(store.openRun(session), (open) => store.transaction(
+        Effect.gen(function* () {
+          const sent = yield* store.send(session, input);
+          if (sent.duplicate || open !== undefined) return sent.seq;'''
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'wakes one run for two inputs sent at once' }
+
+[[mutant.also]]
+find = '''
+          return sent.seq;
+        }),
+      );'''
+replace = '''
+          return sent.seq;
+        }),
+      ));'''
+
+[[mutant]]
+id = "a run fiber keeps its sender's services"
+file = 'packages/core/src/runs.ts'
+find = '''
+        (effect) => Effect.updateContext<void, never, never, never>(effect, () => core),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/runs.test.ts', title = 'starts a call chain of its own' }
+
+[[mutant]]
+id = 'end fills answered calls again'
+file = 'packages/core/src/run-entries.ts'
+find = '  return callsOf(reply.data).filter((call) => !answered.has(call.id));'
+replace = '  return callsOf(reply.data).filter(() => true);'
+catcher = { test = 'packages/core/src/runs.test.ts', title = 'ends through end' }
+
+[[mutant]]
+id = 'an input the last model call saw is still waiting'
+file = 'packages/core/src/run-entries.ts'
+find = '''
+      mark.seq > (seen ?? runStart) &&
+'''
+replace = ''
+catcher = { test = 'packages/core/src/core-apply.test.ts', title = 'starts no second run' }
+
+[[mutant]]
+id = 'the stall cap is 6'
+file = 'packages/core/src/retry.ts'
+find = 'const stallCap = 5;'
+replace = 'const stallCap = 6;'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'ends the run Failed at the fifth Error' }
+
+[[mutant]]
+id = 'the fifth Transient Error waits before it ends the run'
+file = 'packages/core/src/retry.ts'
+find = '''
+  if (stalls >= stallCap) return stalled;
+  return {'''
+replace = '  return {'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'ends the run Failed at the fifth Error' }
+
+[[mutant]]
+id = 'a changed retry ignores the stall cap'
+file = 'packages/core/src/retry.ts'
+find = 'if (changed) return stalls >= stallCap ? stalled : { _tag: "Now" };'
+replace = 'if (changed) return { _tag: "Now" };'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'still stops at the stall cap' }
+
+[[mutant]]
+id = 'a changed non-Transient Error ends the run'
+file = 'packages/core/src/retry.ts'
+find = 'if (changed) return stalls >= stallCap ? stalled : { _tag: "Now" };'
+replace = 'if (changed && error._tag === "Transient") return { _tag: "Now" };'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'retries at once with the changed Context' }
+
+[[mutant]]
+id = 'a Transient Error ends the run'
+file = 'packages/core/src/retry.ts'
+find = 'if (error._tag !== "Transient") return { _tag: "Stop", error: error.message };'
+replace = 'return { _tag: "Stop", error: error.message };'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'retries after its after, in milliseconds' }
+
+[[mutant]]
+id = 'the backoff starts at 1 second'
+file = 'packages/core/src/retry.ts'
+find = 'Duration.seconds(2 * 2 ** (stalls - 1))'
+replace = 'Duration.seconds(2 ** (stalls - 1))'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'without after retries after 2 seconds' }
+
+[[mutant]]
+id = 'the backoff does not double'
+file = 'packages/core/src/retry.ts'
+find = 'Duration.seconds(2 * 2 ** (stalls - 1))'
+replace = 'Duration.seconds(2)'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'without after retries after 2 seconds' }
+
+[[mutant]]
+id = 'after counts seconds'
+file = 'packages/core/src/retry.ts'
+find = ': Duration.millis(error.after),'
+replace = ': Duration.seconds(error.after),'
+catcher = { test = 'packages/core/src/retry.test.ts', title = 'retries after its after, in milliseconds' }
+
+[[mutant]]
+id = 'a name not offered to the model still runs'
+file = 'packages/core/src/named-call.ts'
+find = '''
+  if (!offered.some((spec) => spec.name === action))
+'''
+replace = '''
+  if (false)
+'''
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'gets invalid when it names an unknown action' }
+
+[[mutant]]
+id = "a model call's root is the plugin that defines the action"
+file = 'packages/core/src/named-call.ts'
+find = 'const call: Call = { id: part.id, action: part.action, session: run.session, by, root: by };'
+replace = 'const call: Call = { id: part.id, action: part.action, session: run.session, by, root: { _tag: "Plugin", id: chosen.success.action.plugin } };'
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'runs with by and root Model' }
+
+[[mutant]]
+id = 'a model call skips the action.call handlers'
+file = 'packages/core/src/named-call.ts'
+find = '''
+        chosen.success,
+        actionCall,
+'''
+replace = '''
+        chosen.success,
+        [],
+'''
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'is decided by them, and they see root Model' }
+
+[[mutant]]
+id = 'two plugins may register one provider name'
+file = 'packages/core/src/providers.ts'
+find = '''
+  return claim === undefined
+'''
+replace = '''
+  return true
+'''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'ends the load with a defect when two plugins' }
+
+[[mutant]]
+id = "a provider name's defect names the plugins in reverse"
+file = 'packages/core/src/providers.ts'
+find = 'is registered by both ${first} and ${second}`'
+replace = 'is registered by both ${second} and ${first}`'
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'ends the load with a defect when two plugins' }
+
+[[mutant]]
+id = "a provider runs with the run's services"
+file = 'packages/core/src/providers.ts'
+find = '''
+    withOwnServices(registration.services),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'runs with the services of the plugin that registered it' }
+
+[[mutant]]
+id = 'a provider that dies stops the run'
+file = 'packages/core/src/providers.ts'
+find = '''
+      const message = Cause.hasInterruptsOnly(cause)
+'''
+replace = '''
+      if (Cause.hasDies(cause)) return Effect.failCause(cause);
+      const message = Cause.hasInterruptsOnly(cause)
+'''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'that dies gives an Error Rejected entry' }
+
+[[mutant]]
+id = "a provider name's defect leaves out the provider"
+file = 'packages/core/src/providers.ts'
+find = '`the provider ${provider} is registered by both'
+replace = '`the provider is registered by both'
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'ends the load with a defect when two plugins' }
+
+[[mutant]]
+id = 'a model call starts deeper than the chain allows'
+file = 'packages/core/src/call-chain.ts'
+find = '''
+    depth: 1,
+    parent: undefined,'''
+replace = '''
+    depth: 17,
+    parent: undefined,'''
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'runs with by and root Model' }
+
+[[mutant]]
+id = 'a handler can reach Providers'
+file = 'packages/core/src/load.ts'
+find = '''
+        sessionsFor(store, plugin.id, runs),
+'''
+replace = '''
+        sessionsFor(store, plugin.id, runs),
+        providersFor(plugin.id, startup.register.provider, () => services),
+'''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'has no Providers service' }
+
+[[mutant]]
+id = 'setup cannot reach Providers at runtime'
+file = 'packages/core/src/load.ts'
+find = '''
+        providersFor(plugin.id, startup.register.provider, () => services),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'gets the model calls whose Context names it' }
+
+[[mutant]]
+id = 'a run-end is written with the model-result schema'
+file = 'packages/core/src/rows.ts'
+find = '  "run-end": cases["run-end"].fields.data,'
+replace = '  "run-end": cases["model-result"].fields.data,'
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'ends Failed with no model selected' }
+
+[[mutant]]
+id = 'a provider that interrupts itself stops the run'
+file = 'packages/core/src/providers.ts'
+find = '''
+      const message = Cause.hasInterruptsOnly(cause)
+'''
+replace = '''
+      if (Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause);
+      const message = Cause.hasInterruptsOnly(cause)
+'''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'that interrupts itself gives an Error Rejected entry' }
+
+[[mutant]]
+id = "an interrupted provider's Error carries no message of its own"
+file = 'packages/core/src/providers.ts'
+find = '''
+      const message = Cause.hasInterruptsOnly(cause)
+'''
+replace = '''
+      const message = false
+'''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'that interrupts itself gives an Error Rejected entry' }
+
+[[mutant]]
+id = 'a model-called handler that interrupts itself stops the run'
+file = 'packages/core/src/invoke.ts'
+find = 'Cause.hasInterruptsOnly(cause) ? Effect.succeed(interrupted(call)) : died(call, entry, cause),'
+replace = 'Cause.hasInterruptsOnly(cause) ? Effect.failCause(cause) : died(call, entry, cause),'
+catcher = { test = 'packages/core/src/reply-calls.test.ts', title = 'whose handler interrupts itself gets an interrupted result' }
+
+[[mutant]]
+id = 'an input commits without its run-start'
+file = 'packages/core/src/runs.ts'
+find = '''
+    const send = (session: SessionId, input: Input) =>
+      store.transaction('''
+replace = '''
+    const send = (session: SessionId, input: Input) =>
+      Effect.suspend(() =>'''
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'whose run-start fails to write keeps no input' }
+
+[[mutant]]
+id = 'a run fiber outlives the core layer'
+file = 'packages/core/src/run-fibers.ts'
+find = 'FiberMap.run(fibers, run, effect, { startImmediately: false })'
+replace = 'Effect.forkDetach(effect, { startImmediately: false })'
+catcher = { test = 'packages/core/src/runs.test.ts', title = 'interrupts a call still running and writes nothing for it' }
+
+[[mutant]]
+id = 'a stop drops the result of a handler that already returned'
+file = 'packages/core/src/call-chain.ts'
+find = 'Effect.flatMap(claim(link, "stopped"), (stopped) =>'
+replace = 'Effect.flatMap(Effect.succeed(true), (stopped) =>'
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'writes the result of a call whose handler returns after the close began' }
+
+[[mutant]]
+id = "a returned call's output is encoded on its caller's fiber"
+file = 'packages/core/src/invoke.ts'
+find = '''
+      Effect.forkChild(
+        Effect.flatMap(ending, (outcome) =>'''
+replace = '''
+      Effect.exit(
+        Effect.flatMap(ending, (outcome) =>'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'writes the result of a call whose output encoding opens an interruptible region as the close begins' }
+
+[[mutant.also]]
+find = '''
+        { startImmediately: true },
+      ),
+      Fiber.join,'''
+replace = '''
+      ),
+      (exit) => exit,'''
+
+[[mutant]]
+id = "a replayed call's output is encoded on its caller's fiber"
+file = 'packages/core/src/invoke.ts'
+find = '''
+      Effect.forkChild(
+        Effect.flatMap(ending, (outcome) =>'''
+replace = '''
+      Effect.exit(
+        Effect.flatMap(ending, (outcome) =>'''
+catcher = { test = 'packages/core/src/recovery.test.ts', title = "writes the result of a query it reruns once, though the close begins as that query's output encoding opens an interruptible region" }
+
+[[mutant.also]]
+find = '''
+        { startImmediately: true },
+      ),
+      Fiber.join,'''
+replace = '''
+      ),
+      (exit) => exit,'''
+
+[[mutant]]
+id = "a stop reaches a call between its handler's end and its result"
+file = 'packages/core/src/invoke.ts'
+find = '''
+  return Effect.uninterruptibleMask((restore) =>
+'''
+replace = '''
+  return ((body: (restore: <B>(effect: B) => B) => Effect.Effect<Outcome, E>) =>
+    body((effect) => effect))((restore) =>
+'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'writes the result of a call whose handler returns after the close began' }
+
+[[mutant]]
+id = "a call ends when its handler's fiber exits, after the fibers it forked"
+file = 'packages/core/src/call-chain.ts'
+find = '''
+            claim(link, "ended").pipe(
+'''
+replace = '''
+            Effect.void.pipe(
+'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'writes the result of a call whose handler returned while a fiber it forked cleans up' }
+
+[[mutant.also]]
+find = 'const exit = Deferred.await(end);'
+replace = 'const exit = Effect.tap(Fiber.await(fiber), () => claim(link, "ended"));'
+
+[[mutant]]
+id = 'a stop while a timed-out handler cleans up still writes its timeout'
+file = 'packages/core/src/call-chain.ts'
+find = 'unlessStopped(Fiber.interrupt(fiber), Effect.void)'
+replace = 'Fiber.interrupt(fiber)'
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'writes nothing for a timed-out call the close stops while its handler cleans up' }
+
+[[mutant]]
+id = 'a call stopped while its action.call handlers decide gets an interrupted result'
+file = 'packages/core/src/invoke.ts'
+find = '? Effect.as(restore(Effect.void), interrupted(call))'
+replace = '? Effect.succeed(interrupted(call))'
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'writes nothing for a call the close stops while its action.call handlers decide' }
+
+[[mutant]]
+id = "a model call's result skips the run's write check"
+file = 'packages/core/src/runs.ts'
+find = '''
+        callByName(state, { run, part, by }, offered, (outcome) =>
+          guarded(
+'''
+replace = '''
+        callByName(state, { run, part, by }, offered, (outcome) =>
+          ((_run: unknown, write: Effect.Effect<unknown, unknown>) => write)(
+'''
+catcher = { test = 'packages/core/src/handler-exit.test.ts', title = 'has only the result the interrupt leaves' }
+
+[[mutant]]
+id = "a provider's defect becomes text through String"
+file = 'packages/core/src/providers.ts'
+find = '''
+        : defectMessage(Cause.squash(cause));
+'''
+replace = '''
+        : String(Cause.squash(cause));
+'''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'that dies with an object with no prototype gives' }
+
+[[mutant]]
+id = "a provider's failure is logged with a logger that may throw"
+file = 'packages/core/src/providers.ts'
+find = '''
+      return logFailure(
+        `the provider ${registration.name} returned no result`,
+        cause,
+        message,
+      ).pipe(
+'''
+replace = '''
+      return Effect.logError(`the provider ${registration.name} returned no result`, cause).pipe(
+'''
+catcher = { test = 'packages/core/src/providers.test.ts', title = 'that dies with an Error whose message getter throws gives' }

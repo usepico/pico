@@ -1,0 +1,37 @@
+[[mutant]]
+id = 'the entry does not export Entry'
+file = 'packages/plugin-api/src/index.ts'
+find = 'export { ActionResult, Entry, ModelResult, RunEnd } from "./entry.ts";'
+replace = 'export { ActionResult, ModelResult, RunEnd } from "./entry.ts";'
+catcher = { test = 'packages/plugin-api/src/entry.test.ts', harness = 'typecheck', lines = [
+  'import { Entry } from "@pico/plugin-api";',
+] }
+
+[[mutant]]
+id = 'the entry does not export Message'
+file = 'packages/plugin-api/src/index.ts'
+find = 'export { type Context, Message } from "./context.ts";'
+replace = 'export { type Context } from "./context.ts";'
+catcher = { test = 'packages/plugin-api/src/content.test.ts', harness = 'typecheck', lines = [
+  'import { Message, Seq } from "@pico/plugin-api";',
+] }
+
+[[mutant]]
+id = 'the entry does not export Rule'
+file = 'packages/plugin-api/src/index.ts'
+find = 'export { type CallFacts, Pointer, Rule } from "./rule.ts";'
+replace = 'export { type CallFacts, Pointer } from "./rule.ts";'
+catcher = { test = 'packages/plugin-api/src/rule.test.ts', harness = 'typecheck', lines = [
+  'import { Rule } from "@pico/plugin-api";',
+] }
+
+[[mutant]]
+id = 'the entry does not export Plugin'
+file = 'packages/plugin-api/src/index.ts'
+find = '''
+export { Plugin } from "./plugin.ts";
+'''
+replace = ''
+catcher = { test = 'packages/plugin-api/src/plugin.test.ts', harness = 'typecheck', lines = [
+  'import { Action, Hook, Plugin } from "@pico/plugin-api";',
+] }

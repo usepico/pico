@@ -36,23 +36,8 @@ test-tiers = ["package.json", "bun.lock", "vitest.config.ts", "**/*.test.{ts,tsx
 oxlint-rules = [".oxlintrc.json", "bun.lock"]
 # runs effect-tsgo with tsconfig.base.json and tsconfig.json
 typecheck-rules = ["tsconfig.base.json", "tsconfig.json", "bun.lock"]
-# runs scripts/mutate.ts --changed with git and vitest in a repo of its own
-mutate-cli = [
-  "scripts/mutate.ts",
-  "scripts/mutate-runner.ts",
-  "scripts/mutate-catchers.ts",
-  "scripts/mutate-changed.ts",
-  "scripts/mutate-shard.ts",
-  "bun.lock",
-]
-# runs every catalog's mutants in shards; a whole run takes about 45 minutes, past one attempt's 30
-mutate-shards = [
-  "scripts/mutate.ts",
-  "scripts/mutate-runner.ts",
-  "scripts/mutate-catchers.ts",
-  "scripts/mutate-changed.ts",
-  "scripts/mutate-shard.ts",
-]
+# runs every catalog's mutants with the harnesses and copies catchwire.toml names
+mutants = ["catchwire.toml"]
 # runs the lint script with each lint: check replaced by a stub
 lint-script = ["package.json", "bun.lock"]
 # runs apps/daemon as a process, with the packages it loads and the user plugins it shares them with
@@ -120,17 +105,11 @@ models-next-process = [
 rust = ["crates/**", "Cargo.toml", "Cargo.lock"]
 
 [tests]
-"*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate --changed {base}"]
+"*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed {base}"]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
-mutate-cli = ["test:all scripts/mutate-cli.test.ts"]
-mutate-shards = [
-  "mutate --shard 1/4",
-  "mutate --shard 2/4",
-  "mutate --shard 3/4",
-  "mutate --shard 4/4",
-]
+mutants = ["mutate run"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 cli = [
   "test:all apps/cli/src/call.test.ts apps/cli/src/daemon-info.test.ts apps/cli/src/daemon-loss.test.ts apps/cli/src/not-running.test.ts apps/cli/src/plugins.test.ts apps/cli/src/smoke.test.ts apps/cli/src/subscribe.test.ts",
@@ -153,5 +132,5 @@ ci = { type = "or", rules = [
     { type = "whole" },
     { type = "not", rule = { type = "command", in = ["mutate"] } },
   ] },
-  { type = "component", in = ["mutate-shards"] },
+  { type = "component", in = ["mutants"] },
 ] }

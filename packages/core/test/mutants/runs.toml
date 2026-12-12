@@ -1,0 +1,454 @@
+[[mutant]]
+id = "a run's write skips the open-run check"
+file = 'packages/core/src/open-run.ts'
+find = 'if ((yield* store.openRun(run.session)) !== run.runStart) return yield* new RunClosed(run);'
+replace = 'if (false) return yield* new RunClosed(run);'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'called by an action in the run it targets returns' }
+
+[[mutant]]
+id = "a run's write passes while any run of its session is open"
+file = 'packages/core/src/open-run.ts'
+find = '(yield* store.openRun(run.session)) !== run.runStart'
+replace = '(yield* store.openRun(run.session)) === undefined'
+catcher = { test = 'packages/core/src/sessions-delete.test.ts', title = "which makes the session again, refuses that run's later writes" }
+
+[[mutant]]
+id = 'a model-result skips the open-run check'
+file = 'packages/core/src/runs.ts'
+find = '''
+              const entry = yield* guarded(
+                run,
+                store.append(session, "model-result", {'''
+replace = '''
+              const entry = yield* Effect.andThen(
+                Effect.void,
+                store.append(session, "model-result", {'''
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'by the provider ends the run Interrupted and drops' }
+
+[[mutant]]
+id = 'end skips the open-run check'
+file = 'packages/core/src/runs.ts'
+find = '''
+    const end = (run: RunRef, runEnd: RunEnd) =>
+      guarded(
+        run,'''
+replace = '''
+    const end = (run: RunRef, runEnd: RunEnd) =>
+      ((_run: RunRef, write: Effect.Effect<void, unknown>) => store.transaction(write))(
+        run,'''
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'called by a context hook of the run it targets' }
+
+[[mutant]]
+id = 'a refused write ends the run Failed'
+file = 'packages/core/src/runs.ts'
+find = '            (cause) => !closedOnly(cause),'
+replace = '            () => true,'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'called by an action in the run it targets returns' }
+
+[[mutant]]
+id = 'a refused write logs an error'
+file = 'packages/core/src/runs.ts'
+find = 'Effect.logDebug("the run stops: it is closed in pico.db")'
+replace = 'Effect.logError("the run stops: it is closed in pico.db")'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'called by an action in the run it targets returns' }
+
+[[mutant]]
+id = "an interrupt waits for the run's fiber before it closes the run"
+file = 'packages/core/src/runs.ts'
+find = '''
+        Effect.gen(function* () {
+          const closed = yield* store.transaction('''
+replace = '''
+        Effect.gen(function* () {
+          yield* fibers.stop(yield* fibers.of((run) => run.session === session));
+          const closed = yield* store.transaction('''
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = "closes the run before it waits for the run's fiber" }
+
+[[mutant]]
+id = 'an interrupt writes no run-end'
+file = 'packages/core/src/runs.ts'
+find = '              yield* close(run, { _tag: "Interrupted" });'
+replace = '              yield* Effect.void;'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'closes a run open in pico.db that has no fiber' }
+
+[[mutant]]
+id = 'an interrupt ends the run Done'
+file = 'packages/core/src/runs.ts'
+find = 'yield* close(run, { _tag: "Interrupted" });'
+replace = 'yield* close(run, { _tag: "Done" });'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = "closes the run before it waits for the run's fiber" }
+
+[[mutant]]
+id = 'an interrupt of a session with no open run dies'
+file = 'packages/core/src/runs.ts'
+find = '              if (runStart === undefined) return undefined;'
+replace = '              if (runStart === undefined) return yield* Effect.die("no open run");'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'or a session with no open run, do nothing' }
+
+[[mutant]]
+id = 'Sessions.interrupt does nothing'
+file = 'packages/core/src/sessions.ts'
+find = '      interrupt: (session) => Effect.orDie(runs.interrupt(session)),'
+replace = '      interrupt: () => Effect.void,'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = "closes the run before it waits for the run's fiber" }
+
+[[mutant]]
+id = "a delete leaves the deleted sessions' runs going"
+file = 'packages/core/src/runs.ts'
+find = '''
+          yield* fibers.stop(targets);
+'''
+replace = ''
+catcher = { test = 'packages/core/src/sessions-delete.test.ts', title = "returns once its run's fiber exits" }
+
+[[mutant]]
+id = "an interrupt or a delete returns before the run's fiber exits"
+file = 'packages/core/src/run-fibers.ts'
+find = '''
+        yield* Effect.interruptible(Fiber.awaitAll(targets));
+'''
+replace = ''
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = "closes the run before it waits for the run's fiber" }
+
+[[mutant]]
+id = "an interrupt or a delete never interrupts the run's fiber"
+file = 'packages/core/src/run-fibers.ts'
+find = '''
+        yield* Effect.sync(() => targets.forEach((fiber) => fiber.interruptUnsafe()));
+'''
+replace = ''
+catcher = { test = 'packages/core/src/sessions-delete.test.ts', title = 'stops the open run and waits for it' }
+
+[[mutant]]
+id = "the wait for a run's fiber is uninterruptible"
+file = 'packages/core/src/run-fibers.ts'
+find = 'Effect.interruptible(Fiber.awaitAll(targets))'
+replace = 'Fiber.awaitAll(targets)'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'called by two runs on each other' }
+
+[[mutant]]
+id = 'a call waits for the run it is part of'
+file = 'packages/core/src/run-fibers.ts'
+find = 'affected(run) && (own === undefined || !sameRun(own, run)) ? [fiber] : []'
+replace = 'affected(run) ? [fiber] : []'
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'called by an action in the run it targets returns' }
+
+[[mutant]]
+id = 'a call skips every run of the session it is part of'
+file = 'packages/core/src/run-fibers.ts'
+find = '!sameRun(own, run)'
+replace = 'own.session !== run.session'
+catcher = { test = 'packages/core/src/sessions-delete.test.ts', title = 'stops the open run and waits for it' }
+
+[[mutant]]
+id = 'a run started while the layer closes fails its send'
+file = 'packages/core/src/run-fibers.ts'
+find = 'Effect.asVoid(Effect.exit(FiberMap.run(fibers, run, effect, { startImmediately: false })))'
+replace = 'Effect.asVoid(FiberMap.run(fibers, run, effect, { startImmediately: false }))'
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'keeps an input a plugin sends while the layer closes' }
+
+[[mutant]]
+id = 'afterStartup work keeps the run it was registered from'
+file = 'packages/core/src/lifecycle.ts'
+find = '''
+        Effect.provideService(CurrentRun, undefined),
+'''
+replace = ''
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'called by afterStartup work' }
+
+[[mutant]]
+id = 'recovery runs before the setups'
+file = 'packages/core/src/load.ts'
+find = '''
+    yield* runs.recovery;
+'''
+replace = ''
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'starts after every setup returned' }
+
+[[mutant.also]]
+find = '    for (const plugin of order) {'
+replace = '''
+    yield* runs.recovery;
+    for (const plugin of order) {'''
+
+[[mutant]]
+id = 'recovery resumes one session at a time'
+file = 'packages/core/src/runs.ts'
+find = '          yield* fibers.start(run, lifetime(run, resumeRun));'
+replace = '          yield* fibers.start(run, one.withPermits(1)(lifetime(run, resumeRun)));'
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'resumes the sessions concurrently' }
+
+[[mutant.also]]
+find = '    const recovery = store.transaction('
+replace = '''
+    const one = yield* Semaphore.make(1);
+    const recovery = store.transaction('''
+
+[[mutant.also]]
+find = 'import * as Option from "effect/Option";'
+replace = '''
+import * as Option from "effect/Option";
+import * as Semaphore from "effect/Semaphore";'''
+
+[[mutant]]
+id = 'recovery finds no session'
+file = 'packages/core/src/store.ts'
+find = '`SELECT id FROM sessions`'
+replace = '`SELECT id FROM sessions WHERE 0`'
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'calls the model when the run has no model-result' }
+
+[[mutant]]
+id = 'the open run is the last run-start or run-end, whichever it is'
+file = 'packages/core/src/store.ts'
+find = '(last?.kind === "run-start" ? last.seq : undefined)'
+replace = 'last?.seq'
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'sent once the run-end is in the transcript' }
+
+[[mutant]]
+id = 'a resumed run reads model-results of earlier runs'
+file = 'packages/core/src/store.ts'
+find = "WHERE session_id = ${session} AND seq > ${runStart} AND kind = 'model-result'"
+replace = "WHERE session_id = ${session} AND kind = 'model-result'"
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'calls the model when the run has no model-result' }
+
+[[mutant]]
+id = 'the run-mark index covers every entry'
+file = 'packages/core/src/migrations/0001-transcript.ts'
+find = '''
+
+  WHERE kind IN ('run-start', 'run-end')`'''
+replace = '`'
+catcher = { test = 'packages/core/src/pico-db.test.ts', title = 'a new file holds the schema of design section 6' }
+
+[[mutant]]
+id = 'a resume is not a stall'
+file = 'packages/core/src/core-apply.ts'
+find = '''
+case "resume":
+      return Effect.succeed({ ...built, lastSeq, stalls: built.stalls + 1 });'''
+replace = '''
+case "resume":
+      return Effect.succeed({ ...built, lastSeq });'''
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'counts each resume toward the stall cap' }
+
+[[mutant]]
+id = 'recovery ignores the stall cap'
+file = 'packages/core/src/recovery.ts'
+find = '''
+      if (stalled !== undefined) return { _tag: "Failed", error: stalled.error } satisfies RunEnd;
+'''
+replace = ''
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'counts each resume toward the stall cap' }
+
+[[mutant]]
+id = 'the stall cap lets a fifth resume go on'
+file = 'packages/core/src/retry.ts'
+find = 'stalls >= stallCap ? stalled : undefined'
+replace = 'stalls > stallCap ? stalled : undefined'
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'counts each resume toward the stall cap' }
+
+[[mutant]]
+id = 'recovery reruns a command that is not replaySafe'
+file = 'packages/core/src/recovery.ts'
+find = '(action.kind === "query" || action.replaySafe)'
+replace = 'true'
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'when that is a command not replaySafe' }
+
+[[mutant]]
+id = 'recovery reruns no replaySafe command'
+file = 'packages/core/src/recovery.ts'
+find = '(action.kind === "query" || action.replaySafe)'
+replace = '(action.kind === "query")'
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'when that is a replaySafe command' }
+
+[[mutant]]
+id = 'recovery reruns a call whose plugin is off'
+file = 'packages/core/src/recovery.ts'
+find = 'action !== undefined && (action.kind === "query" || action.replaySafe)'
+replace = 'action === undefined || action.kind === "query" || action.replaySafe'
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'when the plugin that defines it is off' }
+
+[[mutant]]
+id = 'recovery calls the model after a Reply without calls'
+file = 'packages/core/src/recovery.ts'
+find = '''
+      if (callsOf(reply.data).length === 0) return { _tag: "Done" } satisfies RunEnd;
+'''
+replace = ''
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'ends Done without a model call' }
+
+[[mutant]]
+id = 'recovery tells the model the run ended rather than that pico restarted'
+file = 'packages/core/src/recovery.ts'
+find = '"pico restarted while this ran; it may or may not have taken effect"'
+replace = "\"the run ended before this call's result was written\""
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'when that is a command not replaySafe' }
+
+[[mutant]]
+id = 'recovery skips the calls after the first'
+file = 'packages/core/src/recovery.ts'
+find = '''
+      for (const part of later) yield* answer(run, part, by, context.actions);
+'''
+replace = ''
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'when that is a query' }
+
+[[mutant]]
+id = 'closing the layer ends an open run Interrupted'
+file = 'packages/core/src/runs.ts'
+find = '''
+        Effect.provideService(CurrentRun, run),
+'''
+replace = '''
+        Effect.onInterrupt(() => Effect.ignore(end(run, { _tag: "Interrupted" }))),
+        Effect.provideService(CurrentRun, run),
+'''
+catcher = { test = 'packages/core/src/runs.test.ts', title = 'interrupts a call still running and writes nothing for it' }
+
+[[mutant]]
+id = 'a delete stops the runs of its sessions it finds after its commit'
+file = 'packages/core/src/runs.ts'
+find = '''
+              return yield* fibers.of((run) => deleted.has(run.session));
+            }),
+          );
+          yield* fibers.stop(targets);
+'''
+replace = '''
+              return deleted;
+            }),
+          );
+          yield* fibers.stop(yield* fibers.of((run) => targets.has(run.session)));
+'''
+catcher = { test = 'packages/core/src/sessions-delete.test.ts', title = 'raced by a send to a child made again with its id' }
+
+[[mutant]]
+id = 'a delete evicts after its commit'
+file = 'packages/core/src/runs.ts'
+find = '''
+              yield* cache.evict([...deleted]);
+              return yield* fibers.of((run) => deleted.has(run.session));
+            }),
+          );
+'''
+replace = '''
+              return { deleted, fibers: yield* fibers.of((run) => deleted.has(run.session)) };
+            }),
+          );
+          yield* cache.evict([...targets.deleted]);
+'''
+catcher = { test = 'packages/core/src/sessions-delete.test.ts', title = 'raced by a send to a child made again with its id' }
+
+[[mutant.also]]
+find = '''
+          yield* fibers.stop(targets);
+'''
+replace = '''
+          yield* fibers.stop(targets.fibers);
+'''
+
+[[mutant]]
+id = 'recovery scans outside a transaction'
+file = 'packages/core/src/runs.ts'
+find = '    const recovery = store.transaction('
+replace = '    const recovery = (<A, E, R>(scan: Effect.Effect<A, E, R>) => scan)('
+catcher = { test = 'packages/core/src/recovery.test.ts', title = 'resumes only the runs open when it started' }
+
+[[mutant]]
+id = 'a run calls an action after its run closed'
+file = 'packages/core/src/runs.ts'
+find = '''
+      Effect.andThen(
+        open(run),
+        callByName('''
+replace = '''
+      Effect.andThen(
+        Effect.void,
+        callByName('''
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'as it applies a Reply ends the run Interrupted before any' }
+
+[[mutant]]
+id = 'a run calls the model after its run closed'
+file = 'packages/core/src/runs.ts'
+find = '''
+              yield* open(run);
+'''
+replace = ''
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'as it applies the run-start ends the run Interrupted before' }
+
+[[mutant]]
+id = 'a run loads its session before it checks its run is open'
+file = 'packages/core/src/runs.ts'
+find = '''
+        while (true) {
+          yield* open(run);
+'''
+replace = '''
+        while (true) {
+'''
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'whose commit fails keeps no input, its run loads no session' }
+
+[[mutant]]
+id = 'a run whose run-start an interrupted send rolled back loads its session before it checks its run is open'
+file = 'packages/core/src/runs.ts'
+find = '''
+        while (true) {
+          yield* open(run);
+'''
+replace = '''
+        while (true) {
+'''
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'interrupted at any step loads the session and calls the model only for an input it kept' }
+
+[[mutant]]
+id = 'end writes its interrupted results and run-end outside a transaction'
+file = 'packages/core/src/runs.ts'
+find = '''
+    const end = (run: RunRef, runEnd: RunEnd) =>
+      guarded(
+        run,'''
+replace = '''
+    const end = (run: RunRef, runEnd: RunEnd) =>
+      (<A, E>(run: RunRef, write: Effect.Effect<A, E>) => Effect.andThen(open(run), write))(
+        run,'''
+catcher = { test = 'packages/core/src/runs.test.ts', title = 'and whose run-end fails to write keeps none of the interrupted results' }
+
+[[mutant]]
+id = 'an interrupt writes its interrupted results and run-end outside a transaction'
+file = 'packages/core/src/runs.ts'
+find = '''
+          const closed = yield* store.transaction(
+            Effect.gen(function* () {
+              const runStart = yield* store.openRun(session);'''
+replace = '''
+          const closed = yield* (<A, E, R>(close: Effect.Effect<A, E, R>) => close)(
+            Effect.gen(function* () {
+              const runStart = yield* store.openRun(session);'''
+catcher = { test = 'packages/core/src/interrupt.test.ts', title = 'whose run-end fails to write keeps none of its interrupted results' }
+
+[[mutant]]
+id = "a run fiber is keyed by identity, so a second send that reuses a rolled-back run-start keeps the first send's fiber"
+file = 'packages/core/src/run-fibers.ts'
+find = 'FiberMap.run(fibers, run, effect, { startImmediately: false })'
+replace = 'FiberMap.run(fibers, Equal.byReference({ ...run }), effect, { startImmediately: false })'
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'whose commit fails while a second send waits' }
+
+[[mutant.also]]
+find = 'import * as Effect from "effect/Effect";'
+replace = '''
+import * as Effect from "effect/Effect";
+import * as Equal from "effect/Equal";'''
+
+[[mutant]]
+id = 'a run closed in pico.db says why before it stops'
+file = 'packages/core/src/runs.ts'
+find = '"the run stops: it is closed in pico.db"'
+replace = '"the run is closed in pico.db, so it stops"'
+catcher = { test = 'packages/core/src/sessions-send.test.ts', title = 'interrupted at any step loads the session' }
+
+[[mutant]]
+id = 'a run that could not end joins the row it leaves open to the failure with so'
+file = 'packages/core/src/runs.ts'
+find = '"the run could not end; it stays open in pico.db until an interrupt closes it or recovery resumes it"'
+replace = '"the run could not end, so it stays open in pico.db until an interrupt closes it or recovery resumes it"'
+catcher = { test = 'packages/core/src/runs.test.ts', title = "commits its run-end with the next run's run-start" }

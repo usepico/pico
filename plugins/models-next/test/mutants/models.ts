@@ -352,6 +352,13 @@ export default [
     catcher: { test: environment, title: egress },
   },
   {
+    id: "models-next: pi-ai writes omp's install id",
+    file: "plugins/models-next/src/pi-files.ts",
+    find: "    getInstallId();\n",
+    replace: "",
+    catcher: { test: environment, title: egress },
+  },
+  {
     id: "models-next: pi-ai writes under omp's directories and asks npm for Codex's version",
     file: "plugins/models-next/src/index.ts",
     find: "          yield* keepPiFilesOut(home);\n",

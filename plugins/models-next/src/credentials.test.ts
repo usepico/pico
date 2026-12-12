@@ -369,7 +369,8 @@ describe("pico/models' keys", () => {
         const fs = yield* FileSystem.FileSystem;
         const fake = yield* fakeModel;
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
-        const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
+        const logins = yield* tempDir;
+        const file = yield* authFile(logins, { "github-copilot": copilotKey });
         const elsewhere = yield* tempDir;
         yield* fs.chmod(elsewhere, 0o755);
         yield* fs.writeFileString(`${elsewhere}/notes.txt`, "not pico's");
@@ -384,11 +385,14 @@ describe("pico/models' keys", () => {
         });
         const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url, dir });
         yield* untouched;
+        // A first call waits until pico/models has loaded, and a new login makes the next call
+        // copy omp's file again, so the link below meets that copy alone.
+        const call = () => models.reply(request(opusRef, [user("Hi.")]));
+        expect(yield* call()).toMatchObject({ _tag: "Reply" });
         yield* fs.remove(copies);
         yield* fs.symlink(elsewhere, copies);
-        expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toMatchObject({
-          _tag: "Reply",
-        });
+        yield* authFile(logins, { "github-copilot": copilotKey, anthropic: "sk-ant-later-0123" });
+        expect(yield* call()).toMatchObject({ _tag: "Reply" });
         yield* untouched;
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
+import type { ActionFailed } from "@pico/kernel-api";
 import { type Message, type ModelRef, ModelsApi, ToolName } from "@pico/plugin-models-next/api";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
 import { authFile, startModels, tempDir, user } from "../test/models.ts";
@@ -26,10 +28,11 @@ const field = (body: unknown, name: string): unknown =>
 const toolNames = (body: unknown) =>
   (field(body, "tools") as ReadonlyArray<{ readonly name: string }>).map(({ name }) => name);
 
-const invalidReason = (failure: unknown) =>
-  typeof failure === "object" && failure !== null && "reason" in failure
-    ? (failure.reason as { readonly _tag: string; readonly message: string })
-    : undefined;
+// The answer, or the reason the call failed, so an unexpected answer fails as an assertion.
+const outcome = <A>(call: Effect.Effect<A, ActionFailed>) =>
+  Effect.map(Effect.result(call), (result) =>
+    Result.isFailure(result) ? result.failure.reason : result.success,
+  );
 
 const textOf = (value: unknown): string => JSON.stringify(value);
 
@@ -175,14 +178,14 @@ describe("pico/models/reply", () => {
         const { fake, models } = yield* started;
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
         for (const name of ["acme/todo/add", "a".repeat(65), "", "acme.todo"]) {
-          const failure = yield* Effect.flip(
+          const answer = yield* outcome(
             models.reply({
               model: gpt5,
               tools: [{ ...addTodo, name: name as ToolName }],
               messages: [user("Hi.")],
             }),
           );
-          expect(invalidReason(failure)?._tag).toBe("Invalid");
+          expect(answer).toMatchObject({ _tag: "Invalid" });
         }
         expect(fake.seen).toEqual([]);
         const longest = ToolName.make(`${"a_".repeat(31)}az`);
@@ -223,8 +226,8 @@ describe("pico/models/reply", () => {
             "effort ultra is not supported by openai/gpt-5; supported efforts: minimal, low, medium, high",
           ],
         ] as const) {
-          const failure = yield* Effect.flip(models.reply({ model, messages: [user("Hi.")] }));
-          expect(invalidReason(failure)).toMatchObject({
+          const answer = yield* outcome(models.reply({ model, messages: [user("Hi.")] }));
+          expect(answer).toMatchObject({
             _tag: "Invalid",
             message: expect.stringContaining(message),
           });

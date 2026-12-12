@@ -1,0 +1,55 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { Actions } from "@pico/kernel-api";
+import { LoopApi } from "@pico/plugin-loop/api";
+import { modelsPlugin } from "@pico/plugin-models-next";
+import { fakeAnthropic } from "../test/fake-anthropic.ts";
+import { asUi, authFile, dataDir, fable, I1, runEnds, S1, shown, until } from "../test/loop.ts";
+
+describe("with the real pico/models", () => {
+  it.effect(
+    "a send writes the reply the model endpoint answered, and the request carries the input and the session as its cache key",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const fake = fakeAnthropic(["先看一下电源"]);
+        const models = {
+          definition: modelsPlugin({ fetch: fake.fetch }),
+          settings: { authFile: yield* authFile(dir, "anthropic", "sk-ant-test-0123456789") },
+        };
+        const entries = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(LoopApi.actions.send, {
+              session: S1,
+              id: I1,
+              text: "打印机打印不了",
+            });
+            return yield* until(S1, runEnds(1));
+          }),
+        );
+        const [, , runStart, result] = entries;
+        expect(shown(entries)).toStrictEqual([
+          { kind: "model", key: "model", data: { model: fable } },
+          { kind: "input", key: I1, data: { from: "test/ui", text: "打印机打印不了" } },
+          { kind: "run-start", key: null, data: {} },
+          { kind: "model-result", key: null, data: result?.data },
+          { kind: "run-end", key: null, data: { _tag: "Done" } },
+        ]);
+        expect(result?.data).toMatchObject({
+          _tag: "Reply",
+          model: fable,
+          content: [{ type: "text", text: "先看一下电源" }],
+          stop: "end",
+          seen: runStart?.seq,
+        });
+        expect(fake.seen).toHaveLength(1);
+        expect(fake.seen[0]?.body).toMatchObject({
+          messages: [{ role: "user", content: [{ type: "text", text: "打印机打印不了" }] }],
+        });
+        expect(fake.seen[0]?.headers.get("x-claude-code-session-id")).toBe(S1);
+      }).pipe(Effect.scoped),
+  );
+});

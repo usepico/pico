@@ -1,0 +1,403 @@
+[[mutant]]
+id = 'loop: send writes run-start before input'
+file = 'plugins/loop/src/index.ts'
+find = 'open.start === undefined ? [input, newEntry.runStart] : [input]'
+replace = 'open.start === undefined ? [newEntry.runStart, input] : [input]'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+
+[[mutant]]
+id = 'loop: send writes without expect'
+file = 'plugins/loop/src/index.ts'
+find = '''
+                  entries: open.start === undefined ? [input, newEntry.runStart] : [input],
+                  expect: { last: open.last },
+'''
+replace = '''
+                  entries: open.start === undefined ? [input, newEntry.runStart] : [input],
+'''
+catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input whose write races the run's end starts the next run" }
+
+[[mutant]]
+id = 'loop: send stamps the input as sent by the loop'
+file = 'plugins/loop/src/index.ts'
+find = 'newEntry.input(id, call.by, text)'
+replace = 'newEntry.input(id, LoopApi.name, text)'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+
+[[mutant]]
+id = 'loop: run fiber forked from the send handler instead of started work'
+file = 'plugins/loop/src/index.ts'
+find = 'if (start !== undefined) yield* fibers.offer({ session, start, resume: false });'
+replace = 'if (start !== undefined) yield* fibers.start({ session, start, resume: false });'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+
+[[mutant]]
+id = 'loop: interrupt starts the next run'
+file = 'plugins/loop/src/run-marks.ts'
+find = 'const waiting = options.waiting === undefined ? false : yield* options.waiting(open.start);'
+replace = 'const waiting = options.waiting === undefined ? true : yield* options.waiting(open.start);'
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'starts no run for an input sent during the interrupted run; the next send starts one with every input' }
+
+[[mutant]]
+id = "loop: interrupt leaves the run's fiber running"
+file = 'plugins/loop/src/index.ts'
+find = 'yield* fibers.stop(session, ended.seq);'
+replace = ''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends the open run as Interrupted and ends its model request; no model-result follows, and a second interrupt answers Idle' }
+
+[[mutant]]
+id = "loop: delete leaves the session's run fiber running"
+file = 'plugins/loop/src/index.ts'
+find = '''
+              fibers.stop(session),
+'''
+replace = '''
+              Effect.void,
+'''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = "ends the session's model request and deletes the session, then answers NotFound" }
+
+[[mutant]]
+id = 'loop: create writes no model entry'
+file = 'plugins/loop/src/index.ts'
+find = 'entries: [newEntry.model(model)],'
+replace = 'entries: [newEntry.runStart],'
+catcher = { test = 'plugins/loop/src/create.test.ts', title = 'writes the model entry for a session that exists without one' }
+
+[[mutant]]
+id = 'loop: a restart continues an open run without resume'
+file = 'plugins/loop/src/index.ts'
+find = ': fibers.offer({ session, start: open.start, resume: true }),'
+replace = ': fibers.offer({ session, start: open.start, resume: false }),'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'writes resume for a run left open and finishes it without any call' }
+
+[[mutant]]
+id = 'loop: create takes a model outside the catalog'
+file = 'plugins/loop/src/api.ts'
+find = 'model: CatalogModelRef }),'
+replace = 'model: Schema.Struct({ provider: Schema.String, model: Schema.String }) }),'
+catcher = { test = 'plugins/loop/src/create.test.ts', title = 'answers Created and writes the model entry, then Exists without changing the model, and refuses a model outside the catalog' }
+
+[[mutant]]
+id = 'loop: an input id need not be a ULID'
+file = 'plugins/loop/src/input-id.ts'
+find = '/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u'
+replace = '/^[0-9][0-9A-HJKMNP-TV-Z]{25}$/u'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers NoSession for a session that does not exist, and refuses an input id that is not a ULID' }
+
+[[mutant]]
+id = 'loop: a model-result keeps no seen'
+file = 'plugins/loop/src/entry.ts'
+find = 'Schema.Struct({ ...Reply.fields, seen: Seq }),'
+replace = 'Schema.Struct({ ...Reply.fields }),'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent during a run joins it, and the run's end starts the next run, whose request has the input after the reply" }
+
+[[mutant]]
+id = 'loop: end ignores waiting input'
+file = 'plugins/loop/src/run.ts'
+find = 'hasWaitingInput(folded, open)'
+replace = 'false'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent during a run joins it, and the run's end starts the next run, whose request has the input after the reply" }
+
+[[mutant]]
+id = 'loop: Conflict retried without re-reading'
+file = 'plugins/loop/src/run.ts'
+find = '''
+        if (answer._tag !== "Conflict") return yield* new RunClosed();
+        yield* sync;
+'''
+replace = '''
+        if (answer._tag !== "Conflict") return yield* new RunClosed();
+        folded = { ...folded, last: answer.last };
+'''
+catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent during a run joins it, and the run's end starts the next run, whose request has the input after the reply" }
+
+[[mutant]]
+id = 'loop: the request carries no cache key'
+file = 'plugins/loop/src/run.ts'
+find = '          cacheKey: session,'
+replace = ''
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
+
+[[mutant]]
+id = "loop: a failed reply call ends the run with another message"
+file = 'plugins/loop/src/run.ts'
+find = 'return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;'
+replace = 'return { _tag: "Failed", error: "the model call failed" } satisfies RunEnd;'
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = "a reply call that fails ends the run Failed with the failure's message" }
+
+[[mutant]]
+id = 'loop: stall count reset on resume'
+file = 'plugins/loop/src/fold.ts'
+find = 'stalls: run.stalls + 1, resumed: true'
+replace = 'stalls: 0, resumed: true'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'counts the resume as a stall, so four errors and a restart end the run Failed' }
+
+[[mutant]]
+id = 'loop: an input that arrived during a request stays before its reply'
+file = 'plugins/loop/src/fold.ts'
+find = 'message.role === "user" && seq > result.seen'
+replace = 'message.role === "user" && seq > seq'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent during a run joins it, and the run's end starts the next run, whose request has the input after the reply" }
+
+[[mutant]]
+id = 'loop: a session without a model calls the model anyway'
+file = 'plugins/loop/src/next-step.ts'
+find = 'if (model === undefined) return failed("session has no model");'
+replace = 'if (model === undefined) return { _tag: "Call", model: { provider: "anthropic", model: "claude-fable-5" }, after: undefined };'
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a run of a session that has no model ends Failed without a request' }
+
+[[mutant]]
+id = 'loop: a Reply with a call ends the run Done'
+file = 'plugins/loop/src/next-step.ts'
+find = '''? failed("no tools were offered")'''
+replace = '''? { _tag: "End", end: { _tag: "Done" } }'''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Reply that calls a tool ends the run Failed, since the loop offers none' }
+
+[[mutant]]
+id = 'loop: a Rejected error is retried'
+file = 'plugins/loop/src/next-step.ts'
+find = 'if (error !== undefined && error._tag !== "Transient") return failed(error.message);'
+replace = ''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Rejected error ends the run Failed with its message after one request' }
+
+[[mutant]]
+id = 'loop: no stall cap'
+file = 'plugins/loop/src/next-step.ts'
+find = 'if (run.stalls >= stallCap) return failed(stalledError);'
+replace = ''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'five Transient errors in a row end the run Failed after five requests' }
+
+[[mutant]]
+id = 'loop: a Transient error is retried at once'
+file = 'plugins/loop/src/retry.ts'
+find = ': Duration.millis(error.after);'
+replace = ': Duration.millis(0);'
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error waits its after before the next request, and a later Reply ends the run Done' }
+
+[[mutant]]
+id = 'loop: the backoff does not double'
+file = 'plugins/loop/src/retry.ts'
+find = 'Duration.seconds(2 * 2 ** (stalls - 1))'
+replace = 'Duration.seconds(2)'
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error without after waits 2 s, then 4 s after the second one in a row' }
+
+[[mutant]]
+id = 'loop: a finished run counts as open'
+file = 'plugins/loop/src/run-marks.ts'
+find = 'start: mark?.kind === "run-start" ? mark.seq : undefined,'
+replace = 'start: mark === undefined ? undefined : mark.seq,'
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'starts no run for an input sent during the interrupted run; the next send starts one with every input' }
+
+[[mutant]]
+id = 'loop: a run reads only the first page of its session'
+file = 'plugins/loop/src/session-reader.ts'
+find = 'if (entries.length === 0 || current.last === page.last) return current;'
+replace = 'return current;'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'a run reads a session longer than one page of the transcript' }
+
+[[mutant]]
+id = 'loop: the supervisor starts only the first run'
+file = 'plugins/loop/src/run-fibers.ts'
+find = 'supervise: Effect.forever(Effect.flatMap(Queue.take(queue), wake)),'
+replace = 'supervise: Effect.flatMap(Queue.take(queue), wake),'
+catcher = { test = 'plugins/loop/src/sessions.test.ts', title = 'run at once, and each run ends on its own' }
+
+[[mutant]]
+id = 'loop: a run ends with its next run-start in a second write'
+file = 'plugins/loop/src/run.ts'
+find = '''
+      const [, nextStart] = yield* write((open) =>
+        hasWaitingInput(folded, open)
+          ? [newEntry.runEnd(runEnd), newEntry.runStart]
+          : [newEntry.runEnd(runEnd)],
+      );
+'''
+replace = '''
+      const waiting = folded.run !== undefined && hasWaitingInput(folded, folded.run);
+      const [ended] = yield* write(() => [newEntry.runEnd(runEnd)]);
+      if (!waiting || ended === undefined) return;
+      const answer = yield* Actions.call(TranscriptApi.actions.write, {
+        session,
+        entries: [newEntry.runStart],
+        expect: { last: ended },
+      });
+      const nextStart = answer._tag === "Written" ? answer.seqs[0] : undefined;
+'''
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'a run that ends with a waiting input starts the next run in the same write, so an input sent right after joins that run' }
+
+[[mutant]]
+id = 'loop: a run that breaks stays open'
+file = 'plugins/loop/src/run.ts'
+find = 'Effect.catchCause((cause) => (quietly(cause) ? Effect.void : failed(cause))),'
+replace = ''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'ends Failed, so a later interrupt finds no open run' }
+
+[[mutant]]
+id = "loop: the supervisor waits for a session's old run fiber before any other session's run"
+file = 'plugins/loop/src/run-fibers.ts'
+find = '''
+          const older = Fiber.interruptAll(live.map(({ fiber }) => fiber));
+'''
+replace = '''
+          yield* Fiber.interruptAll(live.map(({ fiber }) => fiber));
+          const older = Effect.void;
+'''
+catcher = { test = 'plugins/loop/src/sessions.test.ts', title = "a session whose interrupted request holds on does not hold up another session's run" }
+
+[[mutant]]
+id = "loop: one session's unreadable open run stops the resume of every later session"
+file = 'plugins/loop/src/index.ts'
+find = '''
+          Effect.catchCause((cause) =>
+            Effect.logError("the loop could not resume the session's open run", cause),
+          ),
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes every other session when one session's open run cannot be read" }
+
+[[mutant]]
+id = 'loop: a broken run ignores waiting input when it ends'
+file = 'plugins/loop/src/run.ts'
+find = '{ only: run.start, waiting },'
+replace = '{ only: run.start },'
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'ends Failed and starts the next run in the same write, which takes the input' }
+
+[[mutant]]
+id = 'loop: a broken run stays open when it cannot read whether an input waits'
+file = 'plugins/loop/src/run.ts'
+find = '''
+    Effect.catch(hasWaitingInputAfter(session, start), (error) =>
+      Effect.as(
+        Effect.logError(
+          "the loop could not tell whether an input waits; the run ends without starting the next",
+          error,
+        ),
+        false,
+      ),
+    );
+'''
+replace = '''
+    hasWaitingInputAfter(session, start);
+'''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'ends Failed and starts no run when it cannot read whether an input waits, so an interrupt finds none' }
+
+[[mutant]]
+id = "loop: a stored model-result loses its call's input"
+file = 'plugins/loop/src/entry.ts'
+find = 'modelResult: (result: ModelResult) => ({ kind: "model-result", data: result }) as const,'
+replace = '''
+  modelResult: (result: ModelResult) =>
+    ({
+      kind: "model-result",
+      data:
+        result._tag === "Reply"
+          ? {
+              ...result,
+              content: result.content.map((part) =>
+                part.type === "call" ? { ...part, input: {} } : part,
+              ),
+            }
+          : result,
+    }) as const,
+'''
+catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Reply that calls a tool ends the run Failed, since the loop offers none' }
+
+[[mutant]]
+id = "loop: an interrupt that finds no open run answers Idle while a closed run's fiber still runs"
+file = 'plugins/loop/src/index.ts'
+find = 'yield* fibers.stop(session, ended.last ?? undefined);'
+replace = ''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a later interrupt from answering Idle until it ends' }
+
+[[mutant]]
+id = "loop: delete stops the session's run fibers before it deletes the session"
+file = 'plugins/loop/src/index.ts'
+find = '''
+            Effect.tap(
+              Actions.call(TranscriptApi.actions.delete, { session }),
+              fibers.stop(session),
+            ),
+'''
+replace = '''
+            Effect.andThen(
+              fibers.stop(session),
+              Actions.call(TranscriptApi.actions.delete, { session }),
+            ),
+'''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends a run that a send starts while the delete is under way before it answers' }
+
+[[mutant]]
+id = "loop: find starts no fiber for a session's open run"
+file = 'plugins/loop/src/run-fibers.ts'
+find = ': start({ session: woken.session, start: open, resume: false }),'
+replace = ': Effect.void,'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
+
+[[mutant]]
+id = "loop: a send that fails leaves an open run it may have written without a fiber"
+file = 'plugins/loop/src/index.ts'
+find = '}).pipe(Effect.onError(() => fibers.find(session))),'
+replace = '}),'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
+
+[[mutant]]
+id = "loop: an interrupt during a delete answers Idle while the deleted session's run fiber still runs"
+file = 'plugins/loop/src/index.ts'
+find = 'yield* fibers.stop(session, ended.last ?? undefined);'
+replace = 'if (ended.last !== null) yield* fibers.stop(session, ended.last);'
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps an interrupt during a delete from answering Idle until it ends' }
+
+[[mutant]]
+id = "loop: a send does not wait for the restart's recovery"
+file = 'plugins/loop/src/index.ts'
+find = 'yield* Deferred.await(recovered);'
+replace = ''
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'keeps a send waiting until the loop has looked at every session for a run to resume' }
+
+[[mutant]]
+id = "loop: a resume forgets the run's last model-result"
+file = 'plugins/loop/src/fold.ts'
+find = 'return inRun(at, (run) => ({ ...run, stalls: run.stalls + 1, resumed: true }));'
+replace = 'return inRun(at, (run) => ({ ...run, stalls: run.stalls + 1, resumed: true, result: undefined }));'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'ends Done after a Reply without calling the model again' }
+
+[[mutant]]
+id = "loop: the stall cap is checked before a run's terminal model-result"
+file = 'plugins/loop/src/next-step.ts'
+find = '''
+  const { result } = run;
+'''
+replace = '''
+  if (run.stalls >= stallCap) return failed(stalledError);
+  const { result } = run;
+'''
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "ends Failed with a Rejected error's message, though the run is past the stall cap" }
+
+[[mutant]]
+id = "loop: the loop's started handler runs in name order, after plugins whose names sort before it"
+file = 'plugins/loop/src/index.ts'
+find = '{ before: "*" }'
+replace = '{}'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers a send made inside the started handler of a plugin that sorts before the loop, and the run ends Done' }
+
+[[mutant]]
+id = 'loop: a restart resumes a session whose run already ended'
+file = 'plugins/loop/src/index.ts'
+find = '''
+          open.start === undefined
+            ? Effect.void
+            : fibers.offer({ session, start: open.start, resume: true }),
+'''
+replace = '''
+          fibers.offer({ session, start: open.start ?? open.last!, resume: true }),
+'''
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'resumes only the sessions whose run is still open' }
+
+[[mutant.also]]
+file = 'plugins/loop/src/run.ts'
+find = '''
+    folded.run?.start === run.start ? Effect.succeed(folded.run) : Effect.fail(new RunClosed()),
+'''
+replace = '''
+    Effect.succeed(folded.run ?? { start: run.start, stalls: 0, result: undefined, resumed: false }),
+'''

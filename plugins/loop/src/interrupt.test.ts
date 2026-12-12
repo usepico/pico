@@ -1,0 +1,326 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import { Actions, Hooks, KernelApi } from "@pico/kernel-api";
+import { LoopApi } from "@pico/plugin-loop/api";
+import { TranscriptApi } from "@pico/plugin-transcript/api";
+import {
+  answer,
+  asUi,
+  dataDir,
+  fable,
+  I1,
+  I2,
+  I3,
+  nextRequest,
+  readAll,
+  reply,
+  runEnds,
+  S1,
+  scriptedModels,
+  settle,
+  shown,
+  text,
+  until,
+  user,
+} from "../test/loop.ts";
+
+const { create, send, interrupt } = LoopApi.actions;
+const remove = LoopApi.actions.delete;
+const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
+  entries.map(({ kind }) => kind);
+
+describe("interrupt", () => {
+  it.effect(
+    "ends the open run as Interrupted and ends its model request; no model-result follows, and a second interrupt answers Idle",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            const request = yield* nextRequest(models);
+            const interrupted = yield* Actions.call(interrupt, { session: S1 });
+            yield* Deferred.await(request.interrupted);
+            yield* reply(request, text("先看一下电源"));
+            const again = yield* Actions.call(interrupt, { session: S1 });
+            return { interrupted, again, entries: yield* readAll(S1) };
+          }),
+        );
+        expect(shown(seen.entries).slice(1)).toStrictEqual([
+          { kind: "input", key: I1, data: { from: "test/ui", text: "打印机打印不了" } },
+          { kind: "run-start", key: null, data: {} },
+          { kind: "run-end", key: null, data: { _tag: "Interrupted" } },
+        ]);
+        expect(seen.interrupted).toStrictEqual({ _tag: "Interrupted", seq: seen.entries[3]?.seq });
+        expect(seen.again).toStrictEqual({ _tag: "Idle" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "starts no run for an input sent during the interrupted run; the next send starts one with every input",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* nextRequest(models);
+            yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
+            yield* Actions.call(interrupt, { session: S1 });
+            const interrupted = kinds(yield* readAll(S1));
+            yield* Actions.call(send, { session: S1, id: I3, text: "还是先看打印机" });
+            const next = yield* answer(models, text("好的"));
+            return { interrupted, next: next.input, entries: yield* until(S1, runEnds(2)) };
+          }),
+        );
+        expect(seen.interrupted).toStrictEqual(["model", "input", "run-start", "input", "run-end"]);
+        expect(kinds(seen.entries).slice(5)).toStrictEqual([
+          "input",
+          "run-start",
+          "model-result",
+          "run-end",
+        ]);
+        expect(seen.next.messages).toStrictEqual([
+          user("打印机打印不了"),
+          user("算了，查下墨盒"),
+          user("还是先看打印机"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("delete", () => {
+  it.effect("ends the session's model request and deletes the session, then answers NotFound", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          const request = yield* nextRequest(models);
+          const deleted = yield* Actions.call(remove, { session: S1 });
+          yield* Deferred.await(request.interrupted);
+          return {
+            deleted,
+            session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+            again: yield* Actions.call(remove, { session: S1 }),
+          };
+        }),
+      );
+      expect(seen).toStrictEqual({
+        deleted: { _tag: "Deleted" },
+        session: null,
+        again: { _tag: "NotFound" },
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("ends a run that a send starts while the delete is under way before it answers", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const paused = yield* Deferred.make<void>();
+      const gate = yield* Deferred.make<void>();
+      const holdTranscriptDelete = () =>
+        Hooks.on(KernelApi.hooks["action-call"], (value) =>
+          value.call.action === TranscriptApi.actions.delete.name
+            ? Effect.as(
+                Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                value,
+              )
+            : Effect.succeed(value),
+        );
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          const deleting = yield* Effect.forkChild(
+            Effect.map(Actions.call(remove, { session: S1 }), (deleted) => ({
+              deleted,
+              requestWhenAnswered: models.inFlight.includes(S1),
+            })),
+          );
+          yield* Deferred.await(paused);
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* nextRequest(models);
+          yield* Deferred.succeed(gate, undefined);
+          return {
+            ...(yield* Fiber.join(deleting)),
+            session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+          };
+        }),
+        holdTranscriptDelete,
+      );
+      expect(seen).toStrictEqual({
+        deleted: { _tag: "Deleted" },
+        requestWhenAnswered: false,
+        session: null,
+      });
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a model request that holds on through an interrupt", () => {
+  const held = Effect.gen(function* () {
+    const models = yield* scriptedModels;
+    models.stubborn.add(S1);
+    return models;
+  });
+  const holdFirstRun = (models: Effect.Success<typeof held>) =>
+    Effect.gen(function* () {
+      yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+      yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+      const first = yield* nextRequest(models);
+      const firstStop = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
+      yield* until(S1, runEnds(1));
+      yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
+      return { first, firstStop };
+    });
+
+  it.effect(
+    "keeps a third run from calling the model until it ends, though the run between them was interrupted",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* held;
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            const { first, firstStop } = yield* holdFirstRun(models);
+            const secondStop = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
+            yield* until(S1, runEnds(2));
+            yield* Actions.call(send, { session: S1, id: I3, text: "还是不行" });
+            yield* settle;
+            const requestsWhileHeld = models.seen.length;
+            yield* reply(first, text("too late"));
+            const stops = [yield* Fiber.join(firstStop), yield* Fiber.join(secondStop)];
+            const third = yield* nextRequest(models);
+            yield* reply(third, text("先看一下电源"));
+            return {
+              requestsWhileHeld,
+              stops: stops.map(({ _tag }) => _tag),
+              messages: third.input.messages,
+              entries: kinds(yield* until(S1, runEnds(3))),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          requestsWhileHeld: 1,
+          stops: ["Interrupted", "Interrupted"],
+          messages: [user("打印机打印不了"), user("算了，查下墨盒"), user("还是不行")],
+          entries: [
+            "model",
+            "input",
+            "run-start",
+            "run-end",
+            "input",
+            "run-start",
+            "run-end",
+            "input",
+            "run-start",
+            "model-result",
+            "run-end",
+          ],
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps a later interrupt from answering Idle until it ends", () =>
+    Effect.gen(function* () {
+      const models = yield* held;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          const first = yield* nextRequest(models);
+          const firstStop = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
+          yield* until(S1, runEnds(1));
+          const secondStop = yield* Effect.forkChild(
+            Effect.map(Actions.call(interrupt, { session: S1 }), (stopped) => ({
+              stopped,
+              heldWhenAnswered: models.inFlight.includes(S1),
+            })),
+          );
+          yield* settle;
+          yield* reply(first, text("too late"));
+          yield* Fiber.join(firstStop);
+          return yield* Fiber.join(secondStop);
+        }),
+      );
+      expect(seen).toStrictEqual({ stopped: { _tag: "Idle" }, heldWhenAnswered: false });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps an interrupt during a delete from answering Idle until it ends", () =>
+    Effect.gen(function* () {
+      const models = yield* held;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          const first = yield* nextRequest(models);
+          const deleting = yield* Effect.forkChild(Actions.call(remove, { session: S1 }));
+          yield* settle;
+          const stopping = yield* Effect.forkChild(
+            Effect.map(Actions.call(interrupt, { session: S1 }), (stopped) => ({
+              stopped,
+              heldWhenAnswered: models.inFlight.includes(S1),
+            })),
+          );
+          yield* settle;
+          yield* reply(first, text("too late"));
+          yield* Fiber.join(deleting);
+          return yield* Fiber.join(stopping);
+        }),
+      );
+      expect(seen).toStrictEqual({ stopped: { _tag: "Idle" }, heldWhenAnswered: false });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps delete from answering until it ends, though a later run waits behind it", () =>
+    Effect.gen(function* () {
+      const models = yield* held;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          const { first, firstStop } = yield* holdFirstRun(models);
+          const deleting = yield* Effect.forkChild(
+            Effect.map(Actions.call(remove, { session: S1 }), (deleted) => ({
+              deleted,
+              heldWhenAnswered: models.inFlight.includes(S1),
+            })),
+          );
+          yield* settle;
+          yield* reply(first, text("too late"));
+          yield* Fiber.join(firstStop);
+          return {
+            ...(yield* Fiber.join(deleting)),
+            session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+            requests: models.seen.length,
+          };
+        }),
+      );
+      expect(seen).toStrictEqual({
+        deleted: { _tag: "Deleted" },
+        heldWhenAnswered: false,
+        session: null,
+        requests: 1,
+      });
+    }).pipe(Effect.scoped),
+  );
+});

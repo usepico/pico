@@ -3,6 +3,7 @@
 . default value
 . modelsPlugin const
 ./api CatalogModelName const
+./api CatalogModelRef const
 ./api Message const+type
 ./api ModelError const+type
 ./api ModelRef const+type

@@ -1,0 +1,46 @@
+import * as Schema from "effect/Schema";
+import { PluginName } from "@pico/kernel-api";
+import { ModelRef, Reply, ReplyError } from "@pico/plugin-models-next/api";
+import { Seq } from "@pico/plugin-transcript/api";
+import { InputId } from "./input-id.ts";
+
+export const SessionModel = Schema.Struct({ model: ModelRef });
+
+export const Input = Schema.Struct({ from: PluginName, text: Schema.String });
+
+export const RunStart = Schema.Struct({});
+
+export const ModelResult = Schema.Union([
+  Schema.Struct({ ...Reply.fields, seen: Seq }),
+  Schema.Struct({ ...ReplyError.fields, seen: Seq }),
+]);
+export type ModelResult = typeof ModelResult.Type;
+
+export const Resume = Schema.Struct({});
+
+export const RunEnd = Schema.Union([
+  Schema.TaggedStruct("Done", {}),
+  Schema.TaggedStruct("Interrupted", {}),
+  Schema.TaggedStruct("Failed", { error: Schema.String }),
+]);
+export type RunEnd = typeof RunEnd.Type;
+
+export const LoopEntry = Schema.Union([
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("model"), data: SessionModel }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("input"), key: InputId, data: Input }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("run-start"), data: RunStart }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("model-result"), data: ModelResult }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("resume"), data: Resume }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("run-end"), data: RunEnd }),
+]);
+export type LoopEntry = typeof LoopEntry.Type;
+
+export const newEntry = {
+  model: (model: ModelRef) => ({ kind: "model", key: "model", data: { model } }) as const,
+  input: (id: InputId, from: PluginName, text: string) =>
+    ({ kind: "input", key: id, data: { from, text } }) as const,
+  runStart: { kind: "run-start", data: {} },
+  modelResult: (result: ModelResult) => ({ kind: "model-result", data: result }) as const,
+  resume: { kind: "resume", data: {} },
+  runEnd: (end: RunEnd) => ({ kind: "run-end", data: end }) as const,
+} as const;

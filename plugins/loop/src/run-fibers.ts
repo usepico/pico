@@ -17,48 +17,69 @@ interface Driving {
 
 type Offer = (run: Run) => Effect.Effect<void>;
 
-export const runFibers = <R>(drive: (run: Run, offer: Offer) => Effect.Effect<void, never, R>) =>
+type Wake =
+  | { readonly _tag: "Run"; readonly run: Run }
+  | { readonly _tag: "Find"; readonly session: SessionId };
+
+export const runFibers = <R, F>(
+  drive: (run: Run, offer: Offer) => Effect.Effect<void, never, R>,
+  openRunOf: (session: SessionId) => Effect.Effect<Seq | undefined, never, F>,
+) =>
   Effect.gen(function* () {
     const scope = yield* Scope.Scope;
-    const queue = yield* Queue.unbounded<Run>();
-    const driving = new Map<SessionId, Driving>();
+    const queue = yield* Queue.unbounded<Wake>();
+    const driving = new Map<SessionId, ReadonlyArray<Driving>>();
 
-    const offer: Offer = (run) => Effect.asVoid(Queue.offer(queue, run));
+    const offer: Offer = (run) => Effect.asVoid(Queue.offer(queue, { _tag: "Run", run }));
+
+    const find = (session: SessionId) =>
+      Effect.asVoid(Queue.offer(queue, { _tag: "Find", session }));
 
     const forget = (run: Run) =>
       Effect.sync(() => {
-        if (driving.get(run.session)?.start === run.start) driving.delete(run.session);
+        const live = (driving.get(run.session) ?? []).filter(({ start }) => start !== run.start);
+        if (live.length === 0) driving.delete(run.session);
+        else driving.set(run.session, live);
       });
 
     const start = (run: Run) =>
       Effect.uninterruptible(
         Effect.gen(function* () {
-          const current = driving.get(run.session);
-          if (current !== undefined && current.start >= run.start) return;
-          const previous =
-            current === undefined
-              ? Effect.void
-              : Effect.uninterruptible(Fiber.interrupt(current.fiber));
+          const live = driving.get(run.session) ?? [];
+          const newest = live.at(-1);
+          if (newest !== undefined && newest.start >= run.start) return;
+          const older = Fiber.interruptAll(live.map(({ fiber }) => fiber));
           const fiber = yield* Effect.forkIn(
-            Effect.ensuring(Effect.andThen(previous, drive(run, offer)), forget(run)),
+            Effect.ensuring(Effect.andThen(older, drive(run, offer)), forget(run)),
             scope,
           );
-          driving.set(run.session, { start: run.start, fiber });
+          driving.set(run.session, [...live, { start: run.start, fiber }]);
         }),
       );
 
-    const stop = (session: SessionId, start?: Seq) =>
-      Effect.suspend(() => {
-        const current = driving.get(session);
-        return current === undefined || (start !== undefined && current.start !== start)
-          ? Effect.void
-          : Fiber.interrupt(current.fiber);
-      });
+    const stop = (session: SessionId, upTo?: Seq) =>
+      Effect.suspend(() =>
+        Fiber.interruptAll(
+          (driving.get(session) ?? [])
+            .filter(({ start }) => upTo === undefined || start <= upTo)
+            .map(({ fiber }) => fiber),
+        ),
+      );
+
+    const wake = (woken: Wake) =>
+      woken._tag === "Run"
+        ? start(woken.run)
+        : Effect.flatMap(openRunOf(woken.session), (open) =>
+            open === undefined
+              ? Effect.void
+              : start({ session: woken.session, start: open, resume: false }),
+          );
 
     return {
       offer,
+      find,
       start,
-      supervise: Effect.forever(Effect.flatMap(Queue.take(queue), start)),
+      supervise: Effect.forever(Effect.flatMap(Queue.take(queue), wake)),
       stop,
     };
   });

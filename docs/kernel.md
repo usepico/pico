@@ -1012,9 +1012,11 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
         `Failed` with the cause, and with the next run-start when an input is waiting. It reads
         only the run marks, the `seen` of the run's newest model-result and the inputs after it,
         and writes `[run-end]` alone when even those reads fail.
-      - Each session has at most one run fiber; a new run's fiber waits for the session's old one
-        to stop, even when it is interrupted itself, so `interrupt` and `delete` answer once every
-        older fiber of the session has stopped. No other session waits for it.
+      - Each session has at most one run fiber that drives a run; a new run's fiber first stops
+        every older fiber of the session and waits for them. No other session waits for it.
+        `interrupt`, `Idle` included, and `delete` answer once every fiber of a run they closed has
+        stopped; `delete` deletes the session first, so a racing `send`'s run calls no model. A
+        `send` that fails asks the loop to drive the session's open run if no fiber does.
 
       Run fibers start from work forked in the `pico/kernel/started` handler, not from the `send`
       handler, so their calls are roots and outlive the `send` call

@@ -110,7 +110,8 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
         { _tag: "Failed", error },
         { only: run.start, waiting },
       );
-      if (ended?.next !== undefined) yield* next({ session, start: ended.next, resume: false });
+      if (ended._tag === "Ended" && ended.next !== undefined)
+        yield* next({ session, start: ended.next, resume: false });
     });
 
   return Effect.flatMap(steps, end).pipe(

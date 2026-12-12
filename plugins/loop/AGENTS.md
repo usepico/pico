@@ -34,9 +34,14 @@ no hooks and has no settings; `docs/kernel.md`, step 5, item 3, says what comes 
 - A run's fiber ends leaving its run open in two cases only: the transcript refuses the run-end
   write, or a call the run makes ends as interrupted, as calls do when pico shuts down. An
   `interrupt` closes such a run, and a restart resumes it.
-- Each session has at most one run fiber. A new run's fiber waits for the session's old fiber to
-  stop, and keeps waiting when it is interrupted itself, so `interrupt` and `delete` answer only
-  once every older fiber of the session has stopped. No other session waits for it.
+- Each session has at most one run fiber that drives a run. A new run's fiber first stops every
+  older fiber of the session and waits for them. No other session waits for it.
+- `interrupt` and `delete` answer only once every fiber of a run they closed has stopped: an
+  `interrupt` that answers `Idle` still waits for the fibers of runs already closed, and `delete`
+  deletes the session before it stops the fibers, so a run a racing `send` opened reads no session
+  and calls no model.
+- A `send` that fails may have written its run-start anyway, so it asks the supervisor to start a
+  fiber for the session's open run when none drives it.
 - After a restart, each session with an open run resumes on its own: a session whose open run
   cannot be read is logged and skipped, and the others still resume.
 - `interrupt` never starts the next run, even with a waiting input.

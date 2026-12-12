@@ -17,6 +17,7 @@ import {
   S1,
   S2,
   scriptedModels,
+  settle,
   shown,
   text,
   transient,
@@ -192,6 +193,66 @@ describe("a restart on the same data dir", () => {
           data: { ...text("S2 done"), seen: seen.entries[3]?.seq },
         },
         { kind: "run-end", key: null, data: { _tag: "Done" } },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("a send that fails picks up the session's open run that no fiber drives", () =>
+    Effect.gen(function* () {
+      const dir = yield* dataDir;
+      const models1 = yield* scriptedModels;
+      yield* asUi(
+        dir,
+        models1,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* nextRequest(models1);
+        }),
+      );
+      let denied = 0;
+      const isS1 = Schema.is(Schema.Struct({ session: Schema.Literal(S1) }));
+      const denyLoopReadingS1Twice = () =>
+        Hooks.on(KernelApi.hooks["action-call"], (value) =>
+          Effect.sync(() => {
+            if (
+              denied === 2 ||
+              value.call.action !== TranscriptApi.actions.read.name ||
+              value.call.by !== LoopApi.name ||
+              value.decision._tag !== "Continue" ||
+              !isS1(value.decision.input)
+            )
+              return value;
+            denied += 1;
+            return { call: value.call, decision: Decision.block("S1 is unreadable") };
+          }),
+        );
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* settle;
+          const sent = yield* Effect.exit(
+            Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" }),
+          );
+          const request = yield* answer(models, text("先看一下电源"));
+          return {
+            sent: sent._tag,
+            messages: request.input.messages,
+            entries: yield* until(S1, runEnds(1)),
+          };
+        }),
+        denyLoopReadingS1Twice,
+      );
+      expect(seen.sent).toBe("Failure");
+      expect(seen.messages).toStrictEqual([user("打印机打印不了")]);
+      expect(seen.entries.map(({ kind }) => kind)).toStrictEqual([
+        "model",
+        "input",
+        "run-start",
+        "model-result",
+        "run-end",
       ]);
     }).pipe(Effect.scoped),
   );

@@ -41,7 +41,7 @@ catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'starts no run 
 [[mutant]]
 id = "loop: interrupt leaves the run's fiber running"
 file = 'plugins/loop/src/index.ts'
-find = 'yield* fibers.stop(session, ended.start);'
+find = 'yield* fibers.stop(session, ended.seq);'
 replace = ''
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends the open run as Interrupted and ends its model request; no model-result follows, and a second interrupt answers Idle' }
 
@@ -198,8 +198,8 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = 'a run reads a sessi
 [[mutant]]
 id = 'loop: the supervisor starts only the first run'
 file = 'plugins/loop/src/run-fibers.ts'
-find = 'supervise: Effect.forever(Effect.flatMap(Queue.take(queue), start)),'
-replace = 'supervise: Effect.flatMap(Queue.take(queue), start),'
+find = 'supervise: Effect.forever(Effect.flatMap(Queue.take(queue), wake)),'
+replace = 'supervise: Effect.flatMap(Queue.take(queue), wake),'
 catcher = { test = 'plugins/loop/src/sessions.test.ts', title = 'run at once, and each run ends on its own' }
 
 [[mutant]]
@@ -236,14 +236,11 @@ catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'ends Failed, so a 
 id = "loop: the supervisor waits for a session's old run fiber before any other session's run"
 file = 'plugins/loop/src/run-fibers.ts'
 find = '''
-          const previous =
-            current === undefined
-              ? Effect.void
-              : Effect.uninterruptible(Fiber.interrupt(current.fiber));
+          const older = Fiber.interruptAll(live.map(({ fiber }) => fiber));
 '''
 replace = '''
-          if (current !== undefined) yield* Fiber.interrupt(current.fiber);
-          const previous = Effect.void;
+          yield* Fiber.interruptAll(live.map(({ fiber }) => fiber));
+          const older = Effect.void;
 '''
 catcher = { test = 'plugins/loop/src/sessions.test.ts', title = "a session whose interrupted request holds on does not hold up another session's run" }
 
@@ -257,13 +254,6 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes every other session when one session's open run cannot be read" }
-
-[[mutant]]
-id = "loop: a run fiber stops waiting for its session's older run fiber once it is interrupted"
-file = 'plugins/loop/src/run-fibers.ts'
-find = ': Effect.uninterruptible(Fiber.interrupt(current.fiber));'
-replace = ': Fiber.interrupt(current.fiber);'
-catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a third run from calling the model until it ends, though the run between them was interrupted' }
 
 [[mutant]]
 id = 'loop: a broken run ignores waiting input when it ends'
@@ -311,3 +301,41 @@ replace = '''
     }) as const,
 '''
 catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Reply that calls a tool ends the run Failed, since the loop offers none' }
+
+[[mutant]]
+id = "loop: an interrupt that finds no open run answers Idle while a closed run's fiber still runs"
+file = 'plugins/loop/src/index.ts'
+find = 'if (ended.last !== null) yield* fibers.stop(session, ended.last);'
+replace = ''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a later interrupt from answering Idle until it ends' }
+
+[[mutant]]
+id = "loop: delete stops the session's run fibers before it deletes the session"
+file = 'plugins/loop/src/index.ts'
+find = '''
+            Effect.tap(
+              Actions.call(TranscriptApi.actions.delete, { session }),
+              fibers.stop(session),
+            ),
+'''
+replace = '''
+            Effect.andThen(
+              fibers.stop(session),
+              Actions.call(TranscriptApi.actions.delete, { session }),
+            ),
+'''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends a run that a send starts while the delete is under way before it answers' }
+
+[[mutant]]
+id = "loop: find starts no fiber for a session's open run"
+file = 'plugins/loop/src/run-fibers.ts'
+find = ': start({ session: woken.session, start: open, resume: false }),'
+replace = ': Effect.void,'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
+
+[[mutant]]
+id = "loop: a send that fails leaves an open run it may have written without a fiber"
+file = 'plugins/loop/src/index.ts'
+find = '}).pipe(Effect.onError(() => fibers.find(session))),'
+replace = '}),'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }

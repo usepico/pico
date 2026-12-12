@@ -14,7 +14,18 @@ export const loop = Plugin.define(LoopApi, {
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      const fibers = yield* runFibers(driveRun);
+      const fibers = yield* runFibers(driveRun, (session) =>
+        openRunOf(session).pipe(
+          Effect.map(({ start }) => start),
+          Effect.catchCause((cause) =>
+            Effect.as(
+              Effect.logError("the loop could not read whether the session has an open run", cause),
+              undefined,
+            ),
+          ),
+          Effect.annotateLogs({ session }),
+        ),
+      );
       const resume = (session: SessionId) =>
         Effect.flatMap(openRunOf(session), (open) =>
           open.start === undefined
@@ -71,22 +82,25 @@ export const loop = Plugin.define(LoopApi, {
                 if (start !== undefined) yield* fibers.offer({ session, start, resume: false });
                 return { _tag: "Sent", seq } as const;
               }
-            }),
+            }).pipe(Effect.onError(() => fibers.find(session))),
         },
         interrupt: {
           run: ({ session }) =>
             Effect.gen(function* () {
               const ended = yield* endOpenRun(session, { _tag: "Interrupted" });
-              if (ended === undefined) return { _tag: "Idle" } as const;
-              yield* fibers.stop(session, ended.start);
+              if (ended._tag === "NoOpenRun") {
+                if (ended.last !== null) yield* fibers.stop(session, ended.last);
+                return { _tag: "Idle" } as const;
+              }
+              yield* fibers.stop(session, ended.seq);
               return { _tag: "Interrupted", seq: ended.seq } as const;
             }),
         },
         delete: {
           run: ({ session }) =>
-            Effect.andThen(
-              fibers.stop(session),
+            Effect.tap(
               Actions.call(TranscriptApi.actions.delete, { session }),
+              fibers.stop(session),
             ),
         },
       };

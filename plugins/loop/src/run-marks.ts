@@ -56,7 +56,7 @@ export const endOpenRun = <E = never, R = never>(
     while (true) {
       const open = yield* openRunOf(session);
       if (open.start === undefined || (options.only !== undefined && open.start !== options.only))
-        return undefined;
+        return { _tag: "NoOpenRun", last: open.last } as const;
       const waiting = options.waiting === undefined ? false : yield* options.waiting(open.start);
       const answer = yield* Actions.call(TranscriptApi.actions.write, {
         session,
@@ -65,6 +65,8 @@ export const endOpenRun = <E = never, R = never>(
       });
       if (answer._tag === "Conflict") continue;
       const [seq, next] = answer._tag === "Written" ? answer.seqs : [];
-      return seq === undefined ? undefined : { start: open.start, seq, next };
+      return seq === undefined
+        ? ({ _tag: "NoOpenRun", last: open.last } as const)
+        : ({ _tag: "Ended", start: open.start, seq, next } as const);
     }
   });

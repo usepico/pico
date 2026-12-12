@@ -26,7 +26,7 @@ export const partsOf = (content: ReadonlyArray<Block>): ReplyParts | string => {
       parts.push({ type: "thinking", text: block.thinking });
     if (block.type !== "toolCall") continue;
     if (!isToolName(block.name))
-      return `the model called a tool named ${JSON.stringify(block.name)}, which is not a tool name of 1 to 64 letters, digits, _ or -`;
+      return `the model called a tool named ${JSON.stringify(block.name)}, which is not a tool name of 1 to 64 letters, digits, _ or -, starting with a letter or _`;
     if (!isToolCallId(block.id)) return `the model called ${block.name} without a call id`;
     parts.push({ type: "call", id: block.id, name: block.name, input: toolInput(block.arguments) });
   }

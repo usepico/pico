@@ -195,12 +195,19 @@ describe("pico/models/reply", () => {
   );
 
   it.effect(
-    "refuses as invalid input, before any request, a tool name with a character providers refuse or longer than 64",
+    "refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters",
     () =>
       Effect.gen(function* () {
         const { fake, models } = yield* started;
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
-        for (const name of ["acme/todo/add", "a".repeat(65), "", "acme.todo"]) {
+        for (const name of [
+          "acme/todo/add",
+          "a".repeat(65),
+          "",
+          "acme.todo",
+          "3d_print_start",
+          "-tool",
+        ]) {
           const answer = yield* outcome(
             models.reply({
               model: gpt5,
@@ -219,16 +226,29 @@ describe("pico/models/reply", () => {
             tools: [
               { ...addTodo, name: longest },
               { ...addTodo, name: ToolName.make("Acme-Todo_2") },
+              { ...addTodo, name: ToolName.make("_x") },
+              { ...addTodo, name: ToolName.make("acme_todo_add") },
             ],
             messages: [user("Hi.")],
           }),
         ).toMatchObject({ _tag: "Reply" });
-        expect(toolNames(fake.seen[0]?.body)).toEqual([longest, "Acme-Todo_2"]);
+        expect(toolNames(fake.seen[0]?.body)).toEqual([
+          longest,
+          "Acme-Todo_2",
+          "_x",
+          "acme_todo_add",
+        ]);
       }).pipe(Effect.scoped),
   );
 
   it.effect.each([
     ["a tool name no tool can have", "call_1", "bad/name", 'a tool named "bad/name"'],
+    [
+      "a tool name that starts with a digit",
+      "call_1",
+      "3d_print_start",
+      'a tool named "3d_print_start"',
+    ],
     ["no call id", "", "acme_todo_add", "acme_todo_add without a call id"],
   ] as const)(
     "answers a reply whose call has %s as Rejected, naming the call, and sends it once",

@@ -15,7 +15,7 @@ const refused =
 const invalidModel =
   "refuses as invalid input, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list";
 const invalidTool =
-  "refuses as invalid input, before any request, a tool name with a character providers refuse or longer than 64";
+  "refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters";
 const failures =
   "answers a provider's failure as an Error on the model, after one request: a 429 transient with its wait, a 400 rejected with its status, a prompt too long an overflow";
 const isolated =
@@ -31,8 +31,15 @@ export default [
   {
     id: "models-next: a tool name is not checked",
     file: "plugins/models-next/src/tool.ts",
-    find: "  Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/u, {",
+    find: "  Schema.isPattern(/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/u, {",
     replace: "  Schema.isPattern(/^/u, {",
+    catcher: { test: replyTest, title: invalidTool },
+  },
+  {
+    id: "models-next: a tool name may start with a digit or -",
+    file: "plugins/models-next/src/tool.ts",
+    find: "  Schema.isPattern(/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/u, {",
+    replace: "  Schema.isPattern(/^[a-zA-Z0-9_-][a-zA-Z0-9_-]{0,63}$/u, {",
     catcher: { test: replyTest, title: invalidTool },
   },
   {

@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import { agent, daemonMain, ran, spawned, until } from "./processes.ts";
+import { ownedGroupsIn } from "./reaper.ts";
 
 export const checkout = `${import.meta.dirname}/../../..`;
 
@@ -16,7 +17,7 @@ export const supervisorBinary = Effect.promise(async () => {
 type Home = { readonly root: string; readonly home: string };
 
 // launchctl on PATH is test/fake-launchctl.ts, so no command a test runs reaches the real launchd.
-// Every process it launched is killed with its group when the test ends.
+// The test owns the process group of every job it launches.
 export const fakeLaunchd = (root: string) =>
   Effect.gen(function* () {
     const state = `${root}/launchd`;
@@ -30,15 +31,7 @@ export const fakeLaunchd = (root: string) =>
       );
       await Bun.spawn(["chmod", "755", shim]).exited;
     });
-    yield* Effect.addFinalizer(() =>
-      Effect.promise(() => Array.fromAsync(new Bun.Glob("*").scan(`${state}/pids`))).pipe(
-        Effect.flatMap((pids) =>
-          Effect.forEach(pids, (pid) =>
-            Effect.ignore(Effect.try(() => process.kill(-Number(pid), "SIGKILL"))),
-          ),
-        ),
-      ),
-    );
+    yield* ownedGroupsIn(`${state}/pids`);
     const calls = Effect.promise(() => Bun.file(`${state}/calls`).text());
     const job = (label: string, fields: string) =>
       Effect.promise(() => Bun.write(`${state}/jobs/${label}.json`, `{"plist":""${fields}}`));

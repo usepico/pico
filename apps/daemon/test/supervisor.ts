@@ -1,16 +1,16 @@
 import * as Effect from "effect/Effect";
 import { supervisorStatus } from "@pico/protocol";
 import { platform, until } from "./daemon-process.ts";
+import { ownedGroup } from "./reaper.ts";
 
 const binary = `${import.meta.dirname}/../../../target/release/pico-supervisor`;
 const main = `${import.meta.dirname}/../src/main.ts`;
 
-// The supervisor keeps the daemon in its process group, so the release kills the whole group.
 export const supervisorOn = (home: string) =>
   Effect.gen(function* () {
     if (!(yield* Effect.promise(() => Bun.file(binary).exists())))
       return yield* Effect.die(new Error(`${binary} does not exist; run bun run build:supervisor`));
-    const supervisor = yield* Effect.acquireRelease(
+    const supervisor = yield* ownedGroup(
       Effect.sync(() =>
         Bun.spawn(
           [
@@ -34,14 +34,6 @@ export const supervisorOn = (home: string) =>
           },
         ),
       ),
-      (child) =>
-        Effect.promise(() => {
-          for (const signal of ["SIGCONT", "SIGKILL"] as const)
-            try {
-              process.kill(-child.pid, signal);
-            } catch {}
-          return child.exited;
-        }),
     );
     const status = supervisorStatus(home).pipe(Effect.provide(platform));
     yield* until(

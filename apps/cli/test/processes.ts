@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { readDaemonFile } from "@pico/protocol";
 import { type PluginName, writePlugins } from "./plugins.ts";
+import { ownedGroup } from "./reaper.ts";
 
 const platform = Layer.merge(BunFileSystem.layer, BunPath.layer);
 
@@ -48,11 +49,6 @@ const inherited = (root: string) => {
 
 export type Signal = "SIGTERM" | "SIGINT" | "SIGSTOP" | "SIGCONT" | "SIGKILL";
 
-// Killing bash leaves the other processes of its pipeline running, so each child leads its own
-// process group and the release signals the whole group. The group is gone once all of it exited.
-const signalGroup = (leader: number, signal: Signal) =>
-  Effect.ignore(Effect.try(() => process.kill(-leader, signal)));
-
 // "pipe" gives the child a stdin that stays open and never gets a byte.
 export type Stdin = "ignore" | "pipe" | Uint8Array;
 
@@ -62,41 +58,39 @@ export const spawned = (
   env: Readonly<Record<string, string>> = {},
   stdin: Stdin = "ignore",
 ) =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const child = Bun.spawn([...command], {
+  ownedGroup(
+    Effect.sync(() =>
+      Bun.spawn([...command], {
         cwd: root,
         stdin,
         stdout: "pipe",
         stderr: "pipe",
         env: { ...inherited(root), ...env },
         detached: true,
-      });
-      return { child, stdout: collected(child.stdout), stderr: collected(child.stderr) };
-    }),
-    ({ child }) =>
-      signalGroup(child.pid, "SIGCONT").pipe(
-        Effect.andThen(signalGroup(child.pid, "SIGKILL")),
-        Effect.andThen(Effect.promise(() => child.exited)),
-      ),
-  ).pipe(
-    Effect.map(({ child, stdout, stderr }) => ({
-      pid: child.pid,
-      stdout: stdout.text,
-      stderr: stderr.text,
-      exited: Effect.promise(async () => {
-        const code = await child.exited;
-        await Promise.all([stdout.done, stderr.done]);
-        return code;
       }),
-      running: Effect.sync(() => child.exitCode === null && child.signalCode === null),
-      signal: (signal: Signal) => Effect.sync(() => child.kill(signal)),
-      printed: (text: string) =>
-        until(
-          Effect.sync(() => stdout.text().includes(text)),
-          `${text} on stdout; stderr: ${stderr.text()}`,
-        ),
-    })),
+    ),
+  ).pipe(
+    Effect.map((child) => {
+      const stdout = collected(child.stdout);
+      const stderr = collected(child.stderr);
+      return {
+        pid: child.pid,
+        stdout: stdout.text,
+        stderr: stderr.text,
+        exited: Effect.promise(async () => {
+          const code = await child.exited;
+          await Promise.all([stdout.done, stderr.done]);
+          return code;
+        }),
+        running: Effect.sync(() => child.exitCode === null && child.signalCode === null),
+        signal: (signal: Signal) => Effect.sync(() => child.kill(signal)),
+        printed: (text: string) =>
+          until(
+            Effect.sync(() => stdout.text().includes(text)),
+            `${text} on stdout; stderr: ${stderr.text()}`,
+          ),
+      };
+    }),
   );
 
 export const homeWith = (plugins: ReadonlyArray<PluginName> = ["smoke"]) =>

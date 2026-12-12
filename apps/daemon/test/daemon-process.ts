@@ -9,6 +9,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as Layer from "effect/Layer";
 import { readDaemonFile } from "@pico/protocol";
 import { type PluginName, writePlugins } from "./plugins.ts";
+import { ownedGroup } from "./reaper.ts";
 
 export const platform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer, FetchHttpClient.layer);
 
@@ -58,24 +59,20 @@ export const spawned = (
   args: ReadonlyArray<string>,
   env: Readonly<Record<string, string>> = {},
 ) =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const child = Bun.spawn([process.execPath, "--no-install", entries[entry], ...args], {
+  ownedGroup(
+    Effect.sync(() =>
+      Bun.spawn([process.execPath, "--no-install", entries[entry], ...args], {
         cwd: Bun.env.TMPDIR ?? "/tmp",
         stdout: "pipe",
         stderr: "pipe",
         env: { ...inherited(), ...env },
-      });
-      return { child, stdout: collected(child.stdout), stderr: collected(child.stderr) };
-    }),
-    ({ child }) =>
-      Effect.promise(() => {
-        child.kill("SIGCONT");
-        child.kill("SIGKILL");
-        return child.exited;
+        detached: true,
       }),
+    ),
   ).pipe(
-    Effect.map(({ child, stdout, stderr }) => {
+    Effect.map((child) => {
+      const stdout = collected(child.stdout);
+      const stderr = collected(child.stderr);
       const exited = Effect.promise(async () => {
         const code = await child.exited;
         await Promise.all([stdout.done, stderr.done]);

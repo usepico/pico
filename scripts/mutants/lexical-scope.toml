@@ -1,3 +1,12 @@
+select = [
+  'scripts/check-layout.ts',
+  'scripts/export-lists.ts',
+  'scripts/line-caps.ts',
+  'scripts/module-reaches.ts',
+  'scripts/package-exports.ts',
+  'scripts/service-files.ts',
+]
+
 [[mutant]]
 id = 'lexical scope: a parameter does not shadow'
 file = 'scripts/lexical-scope.ts'

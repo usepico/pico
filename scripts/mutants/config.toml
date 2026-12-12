@@ -1,3 +1,14 @@
+select = [
+  '.oxlintrc.json',
+  '.shipyard/tests.toml',
+  'package.json',
+  'scripts/test-declaration.ts',
+  'tsconfig.base.json',
+  'tsconfig.json',
+  'vitest.config.ts',
+  '**/*.test.{ts,tsx}',
+]
+
 [[mutant]]
 id = 'mocking ban'
 file = '.oxlintrc.json'

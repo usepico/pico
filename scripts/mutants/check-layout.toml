@@ -1,3 +1,15 @@
+select = [
+  'scripts/check-layout.test.ts',
+  'scripts/check-layout.ts',
+  'scripts/export-lists.ts',
+  'scripts/lexical-scope.ts',
+  'scripts/line-caps.test.ts',
+  'scripts/line-caps.ts',
+  'scripts/module-reaches.ts',
+  'scripts/package-exports.ts',
+  'scripts/service-files.ts',
+]
+
 [[mutant]]
 id = 'line caps: comments count as code'
 file = 'scripts/line-caps.ts'

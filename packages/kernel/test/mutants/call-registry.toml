@@ -1,3 +1,5 @@
+select = ['packages/kernel/**', '!packages/kernel/test/mutants/**']
+
 [[mutant]]
 id = 'kernel: an interrupted caller does not wait for the handler to end'
 file = 'packages/kernel/src/call-registry.ts'

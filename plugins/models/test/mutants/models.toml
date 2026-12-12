@@ -1,3 +1,10 @@
+select = [
+  'plugins/models/**',
+  'packages/kernel/src/**',
+  'packages/kernel-api/src/**',
+  '!plugins/models/test/mutants/**',
+]
+
 [[mutant]]
 id = 'models: a tool name is not checked'
 file = 'plugins/models/src/tool.ts'

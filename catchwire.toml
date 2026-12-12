@@ -35,8 +35,9 @@ ignore = [
   '^\s*/\*[\s\S]*?\*/',
   '''^\s*import[\s{][^;'"=(]*?['"][^'"\n]*['"]''',
   '''^\s*export\s+(type\s+)?(\*(\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*['"][^'"\n]*['"]''',
-  '^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?use[ \t]+(::)?\w+(::(\w+|\*))*(::\{[^;]*\}|[ \t]+as[ \t]+\w+)?;',
+  '^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?use[ \t]+(::)?\w+(::(\w+|\*))*(::\{[\w\s:,*{}]*\}|[ \t]+as[ \t]+\w+)?;',
   '^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?mod[ \t]+\w+;',
-  # clippy's items_after_test_module keeps the test module last, so it runs to the end of the file.
-  '^#\[cfg\(test\)\]\s*mod tests \{[\s\S]*',
+  # Only a test module that ends the file with every body line indented, as rustfmt writes it:
+  # an item after it, such as one under #[cfg(not(test))], leaves the module counted as code.
+  '^#\[cfg\(test\)\]\nmod tests \{\n([ \t][^\n]*\n|\n)*\}\n?(?![\s\S])',
 ]

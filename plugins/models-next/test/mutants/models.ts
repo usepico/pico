@@ -5,6 +5,7 @@ const settings = "plugins/models-next/src/settings.test.ts";
 const modelName = "plugins/models-next/src/model-name.test.ts";
 const unsupported = "plugins/models-next/src/unsupported.test.ts";
 const environment = "plugins/models-next/src/environment.test.ts";
+const ownProcess = "plugins/models-next/src/own-process.test.ts";
 const answers =
   "answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given";
 const signed = "replays a reply to the model that wrote it with its signed thinking";
@@ -17,6 +18,12 @@ const invalidTool =
   "refuses as invalid input, before any request, a tool name with a character providers refuse or longer than 64";
 const failures =
   "answers a provider's failure as an Error on the model, after one request: a 429 transient with its wait, a 400 rejected with its status, a prompt too long an overflow";
+const isolated =
+  "writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends";
+const badCall = (what: string) =>
+  `answers a reply whose call has ${what} as Rejected, naming the call, and sends it once`;
+const badNative = (what: string) =>
+  `replays a reply whose native holds ${what} from its parts alone`;
 const egress =
   "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends";
 
@@ -154,6 +161,51 @@ export default [
     find: '  stop: message.stopReason === "length" ? "length" : "end",',
     replace: '  stop: "end",',
     catcher: { test: provider, title: "answers a reply the output limit cut with stop length" },
+  },
+  {
+    id: "models-next: a call to a tool no tool can be named answers a reply",
+    file: "plugins/models-next/src/native.ts",
+    find: "    if (!isToolName(block.name))\n",
+    replace: "    if (false)\n",
+    catcher: { test: replyTest, title: badCall("a tool name no tool can have") },
+  },
+  {
+    id: "models-next: a call without an id answers a reply",
+    file: "plugins/models-next/src/native.ts",
+    find: "    if (!isToolCallId(block.id)) return",
+    replace: "    if (false) return",
+    catcher: { test: replyTest, title: badCall("no call id") },
+  },
+  {
+    id: "models-next: a reply with a call no caller can run is rejected without naming it",
+    file: "plugins/models-next/src/call-model.ts",
+    find: "          ? rejected(content)\n",
+    replace: '          ? rejected("")\n',
+    catcher: { test: replyTest, title: badCall("a tool name no tool can have") },
+  },
+  {
+    id: "models-next: a native call no tool can be named replays its signatures",
+    file: "plugins/models-next/src/native.ts",
+    find: "    name: ToolName,\n",
+    replace: "    name: Schema.String,\n",
+    catcher: { test: provider, title: badNative("a call no tool can have") },
+  },
+  {
+    id: "models-next: a native call without an id replays its signatures",
+    file: "plugins/models-next/src/native.ts",
+    find: "    id: ToolCallId,\n",
+    replace: "    id: Schema.String,\n",
+    catcher: { test: provider, title: badNative("a call without an id") },
+  },
+  {
+    id: "models-next: a call's input that is not an object replays as {}",
+    file: "plugins/models-next/src/native.ts",
+    find: "const toolArguments = (input: Schema.Json) => input as Record<string, unknown>;",
+    replace: "const toolArguments = (_input: Schema.Json) => ({});",
+    catcher: {
+      test: provider,
+      title: "replays a call's input as it was given, though the input is not an object",
+    },
   },
   {
     id: "models-next: replay drops native",
@@ -364,5 +416,26 @@ export default [
     find: "          yield* keepPiFilesOut(home);\n",
     replace: "",
     catcher: { test: environment, title: egress },
+  },
+  {
+    id: "models-next: pi-ai's own files land under ~/.omp",
+    file: "plugins/models-next/src/pi-files.ts",
+    find: "    setAgentDir(`${nowhere}/agent`);\n",
+    replace: "",
+    catcher: { test: ownProcess, title: isolated },
+  },
+  {
+    id: "models-next: pi-ai looks up Codex's version on npm",
+    file: "plugins/models-next/src/pi-files.ts",
+    find: '    Bun.env.NODE_ENV = "test";\n',
+    replace: "",
+    catcher: { test: ownProcess, title: isolated },
+  },
+  {
+    id: "models-next: pi-ai's files follow $XDG_STATE_HOME into omp's directory",
+    file: "plugins/models-next/src/pi-files.ts",
+    find: '    for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete Bun.env[name];\n',
+    replace: "",
+    catcher: { test: ownProcess, title: isolated },
   },
 ];

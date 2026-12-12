@@ -37,7 +37,7 @@ ignore = [
   '''^\s*export\s+(type\s+)?(\*(\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*['"][^'"\n]*['"]''',
   '^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?use[ \t]+(::)?\w+(::(\w+|\*))*(::\{[\w\s:,*{}]*\}|[ \t]+as[ \t]+\w+)?;',
   '^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?mod[ \t]+\w+;',
-  # Only a test module that ends the file with every body line indented, as rustfmt writes it:
-  # an item after it, such as one under #[cfg(not(test))], leaves the module counted as code.
-  '^#\[cfg\(test\)\]\nmod tests \{\n([ \t][^\n]*\n|\n)*\}\n?(?![\s\S])',
+  # Code after the test module, such as a #[cfg(not(test))] item, must still count; the body
+  # indent is rustfmt's 4 spaces, deeper than the 2 spaces of formatted TypeScript blocks.
+  '^#\[cfg\(test\)\]\nmod tests \{\n( {4}[^\n]*\n|\n)*\}\n?(?![\s\S])',
 ]

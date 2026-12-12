@@ -17,6 +17,7 @@ import {
   text,
   transient,
   until,
+  untilSleeping,
   user,
 } from "../test/loop.ts";
 
@@ -86,5 +87,54 @@ describe("a restart on the same data dir", () => {
         },
       ]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a Transient error retried across restarts ends the run Failed at the stall cap, one request per kernel",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const kernels: Array<{ readonly requests: number; readonly outcome: string }> = [];
+        while (kernels.length < 6 && kernels.at(-1)?.outcome !== "ended") {
+          const models = yield* scriptedModels;
+          const first = kernels.length === 0;
+          kernels.push(
+            yield* asUi(
+              dir,
+              models,
+              Effect.gen(function* () {
+                if (first) yield* started;
+                yield* answer(models, transient(2000));
+                const outcome = yield* Effect.raceFirst(
+                  Effect.as(until(S1, runEnds(1)), "ended"),
+                  Effect.as(untilSleeping(2000), "waiting"),
+                );
+                return { requests: models.seen.length, outcome };
+              }),
+            ),
+          );
+        }
+        expect(kernels).toStrictEqual([
+          { requests: 1, outcome: "waiting" },
+          { requests: 1, outcome: "waiting" },
+          { requests: 1, outcome: "ended" },
+        ]);
+        const models = yield* scriptedModels;
+        const entries = yield* asUi(dir, models, until(S1, runEnds(1)));
+        const error = transient(2000);
+        expect(shown(entries).slice(3)).toStrictEqual([
+          { kind: "model-result", key: null, data: { ...error, seen: entries[2]?.seq } },
+          { kind: "resume", key: null, data: {} },
+          { kind: "model-result", key: null, data: { ...error, seen: entries[4]?.seq } },
+          { kind: "resume", key: null, data: {} },
+          { kind: "model-result", key: null, data: { ...error, seen: entries[6]?.seq } },
+          {
+            kind: "run-end",
+            key: null,
+            data: { _tag: "Failed", error: "no progress after 5 attempts" },
+          },
+        ]);
+        expect(models.seen).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 });

@@ -1005,6 +1005,8 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
         stalls in a row, counting `Error` model-results and `resume` entries, end the run
         `Failed`. `Overflow`, `Rejected` and a failed reply call end it `Failed` too.
       - On `pico/kernel/started` the loop writes `resume` for each open run and continues it.
+        A run left on a `Transient` error calls again at once, without the wait; the `resume`
+        counts as a stall, so restarts stay within the five-stall cap.
 
       Run fibers start from work forked in the `pico/kernel/started` handler, not from the `send`
       handler, so their calls are roots and outlive the `send` call

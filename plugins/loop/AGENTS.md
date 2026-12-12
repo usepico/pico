@@ -29,3 +29,5 @@ no hooks and has no settings; `docs/kernel.md`, step 5, item 3, says what comes 
 - A run's fiber never ends leaving its run open, except when the transcript refuses the run-end
   write; a defect in the loop ends the run `Failed` and logs the cause.
 - `interrupt` never starts the next run, even with a waiting input.
+- After a restart, a run left on a `Transient` error calls the model again at once, without the
+  wait. Its `resume` counts as a stall, so repeated restarts still end the run at the cap.

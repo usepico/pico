@@ -1,0 +1,20 @@
+{
+  "name": "@pico/plugin-loop",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@pico/kernel-api": "workspace:*",
+    "@pico/plugin-models-next": "workspace:*",
+    "@pico/plugin-transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@oh-my-pi/pi-ai": "catalog:",
+    "@pico/kernel": "workspace:*"
+  }
+}

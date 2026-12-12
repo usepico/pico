@@ -9,7 +9,7 @@ import { Tool } from "./tool.ts";
 export { Part, ReplyPart, ToolCallId } from "./content.ts";
 export { Message } from "./message.ts";
 export { ModelError, ModelRef, Usage } from "./model.ts";
-export { CatalogModelName } from "./model-name.ts";
+export { CatalogModelName, CatalogModelRef } from "./model-name.ts";
 export { Reply, ReplyError } from "./reply.ts";
 export { Tool, ToolName } from "./tool.ts";
 

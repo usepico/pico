@@ -1,0 +1,115 @@
+import * as Cause from "effect/Cause";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import { Actions } from "@pico/kernel-api";
+import { ModelsApi } from "@pico/plugin-models-next/api";
+import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { newEntry, type RunEnd } from "./entry.ts";
+import { type Folded, hasWaitingInput, messagesOf, nothingFolded, type OpenRun } from "./fold.ts";
+import { nextStep } from "./next-step.ts";
+import type { Run } from "./run-fibers.ts";
+import { catchUp } from "./session-reader.ts";
+
+class RunClosed extends Data.TaggedError("RunClosed") {}
+
+type Entries = (typeof TranscriptApi.actions.write.input.Type)["entries"];
+
+const quietly = (cause: Cause.Cause<unknown>) =>
+  Cause.hasInterruptsOnly(cause) ||
+  cause.reasons.every((reason) => Cause.isFailReason(reason) && reason.error instanceof RunClosed);
+
+export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
+  const { session } = run;
+  let folded: Folded = nothingFolded;
+
+  const openRun = Effect.suspend(() =>
+    folded.run?.start === run.start ? Effect.succeed(folded.run) : Effect.fail(new RunClosed()),
+  );
+
+  const sync = Effect.andThen(
+    Effect.suspend(() => catchUp(session, folded)),
+    (caught) => {
+      folded = caught;
+      return openRun;
+    },
+  );
+
+  const write = (entries: (open: OpenRun) => Entries) =>
+    Effect.gen(function* () {
+      while (true) {
+        const open = yield* openRun;
+        const answer = yield* Actions.call(TranscriptApi.actions.write, {
+          session,
+          entries: entries(open),
+          expect: { last: folded.last },
+        });
+        if (answer._tag === "Written") return answer.seqs;
+        if (answer._tag !== "Conflict") return yield* new RunClosed();
+        yield* sync;
+      }
+    });
+
+  const end = (runEnd: RunEnd) =>
+    Effect.gen(function* () {
+      const [, nextStart] = yield* write((open) =>
+        hasWaitingInput(folded, open)
+          ? [newEntry.runEnd(runEnd), newEntry.runStart]
+          : [newEntry.runEnd(runEnd)],
+      );
+      if (nextStart !== undefined) yield* next({ session, start: nextStart, resume: false });
+    });
+
+  const steps = Effect.gen(function* () {
+    if (run.resume) {
+      yield* sync;
+      yield* write(() => [newEntry.resume]);
+    }
+    while (true) {
+      const open = yield* sync;
+      const step = nextStep(folded.model, open);
+      if (step._tag === "End") return step.end;
+      if (step.after !== undefined) {
+        yield* Effect.sleep(step.after);
+        yield* sync;
+      }
+      const seen = folded.last;
+      if (seen === null) return yield* new RunClosed();
+      const answer = yield* Effect.result(
+        Actions.call(ModelsApi.actions.reply, {
+          model: step.model,
+          messages: messagesOf(folded),
+          cacheKey: session,
+        }),
+      );
+      if (answer._tag === "Failure")
+        return { _tag: "Failed", error: answer.failure.message } satisfies RunEnd;
+      yield* write(() => [newEntry.modelResult({ ...answer.success, seen })]);
+    }
+  });
+
+  return Effect.gen(function* () {
+    const runEnd = yield* steps.pipe(
+      Effect.catchCauseIf(
+        (cause) => !quietly(cause),
+        (cause) =>
+          Effect.as(Effect.logError("the run stopped on an error", cause), {
+            _tag: "Failed",
+            error: Cause.prettyErrors(cause)
+              .map(({ message }) => message)
+              .join("; "),
+          } satisfies RunEnd),
+      ),
+    );
+    yield* end(runEnd);
+  }).pipe(
+    Effect.catchCause((cause) =>
+      quietly(cause)
+        ? Effect.void
+        : Effect.logError(
+            "the run could not end; it stays open until an interrupt closes it or a restart resumes it",
+            cause,
+          ),
+    ),
+    Effect.annotateLogs({ session, run: run.start }),
+  );
+};

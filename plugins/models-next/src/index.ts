@@ -1,0 +1,60 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Config from "effect/Config";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import { ActionFailed, Plugin, PluginData } from "@pico/kernel-api";
+import { ModelsApi } from "./api.ts";
+import { ownDir } from "./copy-dir.ts";
+import { pi } from "./pi.ts";
+import type { Fetch } from "./retry-guard.ts";
+import { Settings } from "./settings.ts";
+
+export interface ModelsOptions {
+  readonly fetch?: Fetch;
+}
+
+export const modelsPlugin = (options: ModelsOptions = {}) =>
+  Plugin.define(ModelsApi, {
+    settings: Settings,
+    setup: (settings) =>
+      Effect.gen(function* () {
+        const home = yield* Config.String("HOME");
+        const dir = yield* PluginData.dir;
+        const file = settings.authFile ?? `${home}/.omp/agent/agent.db`;
+        const copies = `${dir}/credentials`;
+        yield* Effect.flatMap(FileSystem.FileSystem, (fs) => ownDir(fs, copies)).pipe(
+          Effect.provide(BunFileSystem.layer),
+        );
+        // Loading pi-ai takes longer than the kernel gives a setup, so the calls wait for it.
+        const loaded = Effect.gen(function* () {
+          const { catalogModel, credentials, keepPiFilesOut, modelCaller } = yield* pi;
+          yield* keepPiFilesOut(home);
+          const call = modelCaller(yield* credentials(file, copies), options.fetch);
+          return { catalogModel, call };
+        }).pipe(
+          Effect.provide(BunFileSystem.layer),
+          Effect.mapError((error) => ActionFailed.failed(error.message)),
+        );
+        const ready = yield* Deferred.make<Effect.Success<typeof loaded>, ActionFailed>();
+        yield* Effect.forkScoped(Deferred.into(loaded, ready));
+        return {
+          reply: {
+            run: ({ model, system, tools, messages, cacheKey }) =>
+              Effect.gen(function* () {
+                const { catalogModel, call } = yield* Deferred.await(ready);
+                const target = catalogModel(model);
+                if (typeof target === "string") return yield* ActionFailed.failed(target);
+                return yield* call(
+                  target,
+                  model,
+                  { system: system ?? [], tools: tools ?? [], messages },
+                  cacheKey,
+                );
+              }),
+          },
+        };
+      }),
+  });
+
+export default modelsPlugin();

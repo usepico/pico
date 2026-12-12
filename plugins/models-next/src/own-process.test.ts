@@ -1,0 +1,123 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+import { fakeModel, reply, status } from "../test/fake-model.ts";
+import { authFile, copilotKey } from "../test/models.ts";
+import { recordingProxy } from "../test/recording-proxy.ts";
+import { treeOf } from "../test/tree.ts";
+
+const script = new URL("../test/own-process.ts", import.meta.url).pathname;
+
+const Printed = Schema.Struct({
+  replies: Schema.Array(Schema.Struct({ _tag: Schema.String })),
+  before: Schema.Record(Schema.String, Schema.String),
+  after: Schema.Record(Schema.String, Schema.String),
+});
+
+// The variables that steer where pi-utils puts omp's files; the child gets only its own.
+const steering = [
+  "PI_CONFIG_DIR",
+  "PI_CODING_AGENT_DIR",
+  "OMP_PROFILE",
+  "PI_PROFILE",
+  "XDG_DATA_HOME",
+  "XDG_STATE_HOME",
+  "XDG_CACHE_HOME",
+];
+
+describe("pico/models in a process of its own", () => {
+  it.live(
+    "writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const fake = yield* fakeModel;
+        // pi-ai keeps a request a provider refused with 400 in a file of its own.
+        fake.answer([
+          reply([{ type: "text", text: "Hello." }]),
+          reply([{ type: "text", text: "Hello." }]),
+          status(400, {}, '{"error":{"type":"invalid_request_error","message":"bad field"}}'),
+        ]);
+        const proxy = yield* recordingProxy;
+        const home = yield* fs.makeTempDirectoryScoped();
+        const cwd = yield* fs.makeTempDirectoryScoped();
+        const data = yield* fs.makeTempDirectoryScoped();
+        const logins = yield* fs.makeTempDirectoryScoped();
+        // pi-utils puts omp's files under $XDG_*_HOME/omp when that directory exists.
+        for (const dir of [".omp/agent", ".local/share/omp", ".local/state/omp", ".cache/omp"])
+          yield* fs.makeDirectory(`${home}/${dir}`, { recursive: true });
+        yield* fs.writeFileString(`${home}/.env`, "PICO_HOME_DOTENV=from-home\n");
+        yield* fs.writeFileString(`${home}/.omp/agent/.env`, "PICO_OMP_DOTENV=from-omp\n");
+        const file = yield* authFile(logins, {
+          "github-copilot": copilotKey,
+          "openai-codex": "key-1",
+        });
+        const homeBefore = yield* treeOf(home);
+        const proxied = `http://127.0.0.1:${proxy.port}`;
+        const inherited = Object.fromEntries(
+          Object.entries(Bun.env).filter(([name]) => !steering.includes(name)),
+        );
+        const child = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.spawn([process.execPath, script], {
+              cwd,
+              stdout: "pipe",
+              stderr: "pipe",
+              env: {
+                ...inherited,
+                HOME: home,
+                XDG_DATA_HOME: `${home}/.local/share`,
+                XDG_STATE_HOME: `${home}/.local/state`,
+                XDG_CACHE_HOME: `${home}/.cache`,
+                NODE_ENV: "production",
+                // Bun itself caches transpiled files under $XDG_CACHE_HOME/bun.
+                BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+                HTTP_PROXY: proxied,
+                HTTPS_PROXY: proxied,
+                ALL_PROXY: proxied,
+                http_proxy: proxied,
+                https_proxy: proxied,
+                all_proxy: proxied,
+                NO_PROXY: "127.0.0.1",
+                no_proxy: "127.0.0.1",
+                PICO_TEST_MODEL_URL: fake.url,
+                PICO_TEST_AUTH_FILE: file,
+                PICO_TEST_DATA_DIR: data,
+              },
+            }),
+          ),
+          (child) =>
+            Effect.promise(() => {
+              child.kill("SIGKILL");
+              return child.exited;
+            }),
+        );
+        const [out, err, code] = yield* Effect.promise(() =>
+          Promise.all([
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+            child.exited,
+          ]),
+        );
+        expect({ code, err }).toMatchObject({ code: 0 });
+        const printed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Printed))(
+          out.trim().split("\n").at(-1),
+        );
+        expect(printed.replies.map(({ _tag }) => _tag)).toEqual(["Reply", "Reply", "Error"]);
+        expect(fake.seen.map(({ path }) => path.split("/").at(-1))).toEqual([
+          "messages",
+          "responses",
+          "messages",
+        ]);
+        expect(proxy.lines).toEqual([]);
+        expect(printed.after).toEqual(printed.before);
+        expect(printed.after.PICO_HOME_DOTENV).toBeUndefined();
+        expect(printed.after.PICO_OMP_DOTENV).toBeUndefined();
+        expect(yield* treeOf(home)).toEqual(homeBefore);
+        expect(yield* treeOf(cwd)).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    60_000,
+  );
+});

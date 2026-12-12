@@ -1,0 +1,29 @@
+import * as Schema from "effect/Schema";
+import { ToolName } from "./tool.ts";
+
+export const ToolCallId = Schema.NonEmptyString.pipe(Schema.brand("ToolCallId"));
+export type ToolCallId = typeof ToolCallId.Type;
+
+const Text = Schema.Struct({ type: Schema.Literal("text"), text: Schema.String });
+
+const Thinking = Schema.Struct({ type: Schema.Literal("thinking"), text: Schema.String });
+
+export const CallPart = Schema.Struct({
+  type: Schema.Literal("call"),
+  id: ToolCallId,
+  name: ToolName,
+  input: Schema.Json,
+});
+export type CallPart = typeof CallPart.Type;
+
+const Image = Schema.Struct({
+  type: Schema.Literal("image"),
+  mime: Schema.String,
+  data: Schema.Uint8ArrayFromBase64,
+});
+
+export const Part = Schema.Union([Text, Image]);
+export type Part = typeof Part.Type;
+
+export const ReplyPart = Schema.Union([Text, Thinking, CallPart]);
+export type ReplyPart = typeof ReplyPart.Type;

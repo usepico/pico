@@ -10,8 +10,8 @@ import type * as Scope from "effect/Scope";
 import { AuthStorage, type OAuthCredential } from "@oh-my-pi/pi-ai/auth-storage";
 import * as Kernel from "@pico/kernel";
 import { type ActionFailed, Actions, Hooks, KernelApi, Plugin, type Uses } from "@pico/kernel-api";
-import { type ModelsOptions, modelsPlugin } from "@pico/plugin-models-next";
-import { type Message, type ModelRef, ModelsApi, type Tool } from "@pico/plugin-models-next/api";
+import { type ModelsOptions, modelsPlugin } from "@pico/plugin-models";
+import { type Message, type ModelRef, ModelsApi, type Tool } from "@pico/plugin-models/api";
 import { redirectTo } from "./fake-model.ts";
 
 export const copilotKey = "tid=fake;exp=9999999999;proxy-ep=proxy.individual.githubcopilot.com";

@@ -2,7 +2,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
-import { ModelsApi } from "@pico/plugin-models-next/api";
+import { ModelsApi } from "@pico/plugin-models/api";
 import { type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 import { LoopApi } from "./api.ts";
 import { newEntry } from "./entry.ts";

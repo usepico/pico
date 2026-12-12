@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
-import type { ModelRef } from "@pico/plugin-models-next/api";
+import type { ModelRef } from "@pico/plugin-models/api";
 import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
 
 const cacheKey = "01KDVDNA006WS0A7AS7VS1T4TR";

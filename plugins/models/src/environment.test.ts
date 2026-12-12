@@ -8,8 +8,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Kernel from "@pico/kernel";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@pico/kernel-api";
-import { modelsPlugin } from "@pico/plugin-models-next";
-import { ModelsApi } from "@pico/plugin-models-next/api";
+import { modelsPlugin } from "@pico/plugin-models";
+import { ModelsApi } from "@pico/plugin-models/api";
 import { treeOf } from "../test/tree.ts";
 
 const CallerApi = Plugin.api("test/caller", {});

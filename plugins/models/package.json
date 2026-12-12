@@ -1,5 +1,5 @@
 {
-  "name": "@pico/plugin-models-next",
+  "name": "@pico/plugin-models",
   "private": true,
   "type": "module",
   "exports": {

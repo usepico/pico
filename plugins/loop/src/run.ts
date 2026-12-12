@@ -2,7 +2,7 @@ import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { Actions } from "@pico/kernel-api";
-import { ModelsApi } from "@pico/plugin-models-next/api";
+import { ModelsApi } from "@pico/plugin-models/api";
 import { type Seq, TranscriptApi } from "@pico/plugin-transcript/api";
 import { newEntry, type RunEnd } from "./entry.ts";
 import { type Folded, hasWaitingInput, messagesOf, nothingFolded, type OpenRun } from "./fold.ts";

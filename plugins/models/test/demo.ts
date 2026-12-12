@@ -2,8 +2,8 @@
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
-import type { Message, ModelRef } from "@pico/plugin-models-next/api";
-import { ToolName } from "@pico/plugin-models-next/api";
+import type { Message, ModelRef } from "@pico/plugin-models/api";
+import { ToolName } from "@pico/plugin-models/api";
 import { fakeModel, reply, status } from "./fake-model.ts";
 import { authFile, type ReplyInput, startModels, tempDir } from "./models.ts";
 

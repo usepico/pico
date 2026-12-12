@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { CatalogModelName } from "@pico/plugin-models-next/api";
+import { CatalogModelName } from "@pico/plugin-models/api";
 
 const decoded = (text: string) =>
   Effect.map(Effect.result(Schema.decodeUnknownEffect(CatalogModelName)(text)), (result) =>

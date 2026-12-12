@@ -6,7 +6,7 @@ import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/mode
 import type { Api, Model } from "@oh-my-pi/pi-catalog/types";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { CatalogModelName } from "@pico/plugin-models-next/api";
+import { CatalogModelName } from "@pico/plugin-models/api";
 
 const catalog = getBundledProviders().flatMap((provider) => getBundledModels(provider));
 

@@ -29,9 +29,9 @@ typecheck-rules = ["tsconfig.base.json", "tsconfig.json", "bun.lock"]
 mutants = ["catchwire.toml"]
 # runs the lint script with each lint: check replaced by a stub
 lint-script = ["package.json", "bun.lock"]
-# runs pico/models-next on a kernel in a bun process of its own, with the packages it loads
-models-next-process = [
-  "plugins/models-next/**",
+# runs pico/models on a kernel in a bun process of its own, with the packages it loads
+models-process = [
+  "plugins/models/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
   "bun.lock",
@@ -44,7 +44,7 @@ oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = ["mutate run"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
-models-next-process = ["test:all plugins/models-next/src/own-process.test.ts"]
+models-process = ["test:all plugins/models/src/own-process.test.ts"]
 
 [groups]
 pr = { type = "touched" }

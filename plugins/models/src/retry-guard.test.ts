@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import * as Fiber from "effect/Fiber";
-import type { ModelRef } from "@pico/plugin-models-next/api";
+import type { ModelRef } from "@pico/plugin-models/api";
 import {
   type Answer,
   deadUrl,
@@ -23,7 +23,7 @@ import {
 } from "../test/fake-model.ts";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { CatalogModelName } from "@pico/plugin-models-next/api";
+import { CatalogModelName } from "@pico/plugin-models/api";
 import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };

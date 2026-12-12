@@ -1,5 +1,5 @@
 import type * as Duration from "effect/Duration";
-import type { ModelRef } from "@pico/plugin-models-next/api";
+import type { ModelRef } from "@pico/plugin-models/api";
 import type { RunEnd } from "./entry.ts";
 import type { OpenRun } from "./fold.ts";
 import { retryDelay, stallCap, stalledError } from "./retry.ts";

@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { modelsPlugin } from "@pico/plugin-models-next";
+import { modelsPlugin } from "@pico/plugin-models";
 import { fakeModel, reply } from "../test/fake-model.ts";
 import { authFile, startModels, tempDir, user } from "../test/models.ts";
 

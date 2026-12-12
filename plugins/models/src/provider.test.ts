@@ -7,7 +7,7 @@ import {
   type Tool,
   ToolCallId,
   ToolName,
-} from "@pico/plugin-models-next/api";
+} from "@pico/plugin-models/api";
 import {
   anthropicEvents,
   type Block,

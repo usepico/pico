@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { ActionFailed, Actions, Decision, Hooks, Invalid, KernelApi } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
-import { ToolCallId, ToolName } from "@pico/plugin-models-next/api";
+import { ToolCallId, ToolName } from "@pico/plugin-models/api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
 import {
   answer,

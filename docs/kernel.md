@@ -1021,7 +1021,8 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
 
       Run fibers start from work forked in the `pico/kernel/started` handler, not from the `send`
       handler, so their calls are roots and outlive the `send` call
-      ([The call chain](#the-call-chain)).
+      ([The call chain](#the-call-chain)). That handler registers with `before: "*"`, so a
+      plugin that sends from its own `started` handler finds the recovery already running.
 6. The switch: host, protocol and the daemon move onto the kernel; `packages/core`,
    `packages/plugin-api` and `plugins/models` are deleted, and `plugins/models-next` is renamed to
    `plugins/models` with the package name `@pico/plugin-models`. The host changes how it handles

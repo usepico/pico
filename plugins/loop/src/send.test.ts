@@ -1,11 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import { Actions, Hooks, KernelApi } from "@pico/kernel-api";
+import * as Scope from "effect/Scope";
+import * as Kernel from "@pico/kernel";
+import { type ActionFailed, Actions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
+import { loop } from "@pico/plugin-loop";
 import { type InputId, LoopApi } from "@pico/plugin-loop/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { transcript } from "@pico/plugin-transcript";
+import { type Entry, TranscriptApi } from "@pico/plugin-transcript/api";
 import {
   answer,
   asUi,
@@ -283,6 +289,65 @@ describe("send", () => {
             "input",
           ],
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers a send made inside the started handler of a plugin that sorts before the loop, and the run ends Done",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const dir = yield* dataDir;
+        const done = yield* Deferred.make<
+          { readonly sent: string; readonly entries: ReadonlyArray<Entry> },
+          ActionFailed
+        >();
+        const EarlyApi = Plugin.api("chat/early", {});
+        const early = Plugin.define(EarlyApi, {
+          requires: [LoopApi, TranscriptApi],
+          setup: () =>
+            Effect.gen(function* () {
+              const scope = yield* Scope.Scope;
+              yield* Hooks.on(KernelApi.hooks.started, () =>
+                Effect.gen(function* () {
+                  const sent = yield* Effect.exit(
+                    Effect.andThen(
+                      Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable }),
+                      Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" }),
+                    ),
+                  );
+                  if (Exit.isFailure(sent)) return yield* Deferred.failCause(done, sent.cause);
+                  yield* Effect.forkIn(
+                    Effect.flatMap(
+                      Effect.exit(
+                        Effect.andThen(answer(models, text("先看一下电源")), until(S1, runEnds(1))),
+                      ),
+                      (entries) =>
+                        Deferred.done(
+                          done,
+                          Exit.map(entries, (entries) => ({ sent: sent.value._tag, entries })),
+                        ),
+                    ),
+                    scope,
+                  );
+                }).pipe(Effect.asVoid),
+              );
+            }),
+        });
+        const plugins = [
+          { definition: transcript, settings: {}, dataDir: `${dir}/transcript` },
+          { definition: models.definition, settings: models.settings, dataDir: `${dir}/models` },
+          { definition: loop, settings: {}, dataDir: `${dir}/loop` },
+          { definition: early, settings: {}, dataDir: `${dir}/ui` },
+        ];
+        const seen = yield* Effect.scoped(
+          Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
+        );
+        expect({ sent: seen.sent, entries: kinds(seen.entries) }).toStrictEqual({
+          sent: "Sent",
+          entries: ["model", "input", "run-start", "model-result", "run-end"],
+        });
+        expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
       }).pipe(Effect.scoped),
   );
 });

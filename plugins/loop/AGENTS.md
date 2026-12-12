@@ -45,6 +45,9 @@ no hooks and has no settings; `docs/kernel.md`, step 5, item 3, says what comes 
 - After a restart, each session with an open run resumes on its own: a session whose open run
   cannot be read is logged and skipped, and the others still resume. `send` waits until the loop
   has looked at every session, so a run it opens never gets a `resume`.
+- The loop's `pico/kernel/started` handler registers with `before: "*"`, so it starts the
+  supervisor and the recovery before any other plugin's `started` handler runs. A plugin that sends
+  from its own `started` handler would otherwise wait on a recovery that has not started yet.
 - `interrupt` never starts the next run, even with a waiting input.
 - After a restart, a run left on a `Transient` error calls the model again at once, without the
   wait. Its `resume` counts as a stall, so repeated restarts still end the run at the cap.

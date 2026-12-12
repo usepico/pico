@@ -372,3 +372,10 @@ replace = '''
   const { result } = run;
 '''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "ends Failed with a Rejected error's message, though the run is past the stall cap" }
+
+[[mutant]]
+id = "loop: the loop's started handler runs in name order, after plugins whose names sort before it"
+file = 'plugins/loop/src/index.ts'
+find = '{ before: "*" }'
+replace = '{}'
+catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers a send made inside the started handler of a plugin that sorts before the loop, and the run ends Done' }

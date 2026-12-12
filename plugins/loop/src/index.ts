@@ -47,11 +47,14 @@ export const loop = Plugin.define(LoopApi, {
         ),
         Effect.ensuring(Deferred.succeed(recovered, undefined)),
       );
-      yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.gen(function* () {
-          yield* Effect.forkIn(fibers.supervise, scope);
-          yield* Effect.forkIn(recover, scope);
-        }),
+      yield* Hooks.on(
+        KernelApi.hooks.started,
+        () =>
+          Effect.gen(function* () {
+            yield* Effect.forkIn(fibers.supervise, scope);
+            yield* Effect.forkIn(recover, scope);
+          }),
+        { before: "*" },
       );
       return {
         create: {

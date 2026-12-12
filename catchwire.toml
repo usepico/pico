@@ -1,4 +1,8 @@
-catalogs = ["{apps,packages,plugins}/*/test/mutants/*.toml", "scripts/mutants/*.toml"]
+catalogs = [
+  "{apps,packages,plugins}/*/test/mutants/*.toml",
+  "scripts/mutants/*.toml",
+  "crates/*/tests/mutants/*.toml",
+]
 
 [harness.vitest]
 tests = ["**/*.test.ts", "**/*.test.tsx"]
@@ -9,16 +13,31 @@ command = ["catchwire-command", "vitest", "--", "bun", "--bun", "run", "vitest",
 tests = ["{apps,packages,plugins}/*"]
 command = ["catchwire-command", "tsc", "--", "bun", "run", "typecheck", "--singleThreaded"]
 
+# A unit test's catcher names its src/*.rs file with harness = "nextest": a src glob here would
+# make `changed` treat every Rust source file as a test.
+[harness.nextest]
+tests = ["crates/*/tests/*.rs"]
+command = ["catchwire-command", "nextest"]
+
 [copy]
 open = ["ovnfs", "new", "--name", "{name}"]
 close = ["ovnfs", "rm", "--force", "{name}"]
 
 [changed]
-source = ["{apps,packages,plugins}/*/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"]
+source = [
+  "{apps,packages,plugins}/*/src/**/*.{ts,tsx}",
+  "scripts/**/*.{ts,tsx}",
+  "crates/*/src/**/*.rs",
+]
 exclude = ["**/test/**"]
 ignore = [
   '^\s*//',
   '^\s*/\*[\s\S]*?\*/',
   '''^\s*import[\s{][^;'"=(]*?['"][^'"\n]*['"]''',
   '''^\s*export\s+(type\s+)?(\*(\s+as\s+[\w$]+)?|\{[^}]*\})\s*from\s*['"][^'"\n]*['"]''',
+  '^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?use[ \t]+(::)?\w+(::(\w+|\*))*(::\{[\w\s:,*{}]*\}|[ \t]+as[ \t]+\w+)?;',
+  '^[ \t]*(pub(\([^)\n]*\))?[ \t]+)?mod[ \t]+\w+;',
+  # Code after the test module, such as a #[cfg(not(test))] item, must still count; the body
+  # indent is rustfmt's 4 spaces, deeper than the 2 spaces of formatted TypeScript blocks.
+  '^#\[cfg\(test\)\]\nmod tests \{\n( {4}[^\n]*\n|\n)*\}\n?(?![\s\S])',
 ]

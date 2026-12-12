@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai/types";
 import { ReplyPart } from "./content.ts";
 import { ModelError, ModelRef, Usage } from "./model.ts";
-import { nativeOf, partsOf } from "./native.ts";
+import { nativeOf } from "./native.ts";
 
 export const Reply = Schema.TaggedStruct("Reply", {
   model: ModelRef,
@@ -16,10 +16,14 @@ export type Reply = typeof Reply.Type;
 export const ReplyError = Schema.TaggedStruct("Error", { model: ModelRef, error: ModelError });
 export type ReplyError = typeof ReplyError.Type;
 
-export const replyOf = (model: ModelRef, message: AssistantMessage): Reply => ({
+export const replyOf = (
+  model: ModelRef,
+  message: AssistantMessage,
+  content: ReadonlyArray<ReplyPart>,
+): Reply => ({
   _tag: "Reply",
   model,
-  content: partsOf(message.content),
+  content,
   stop: message.stopReason === "length" ? "length" : "end",
   usage: {
     input: message.usage.input,

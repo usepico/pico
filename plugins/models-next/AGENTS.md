@@ -33,6 +33,8 @@ and renames this folder to `plugins/models`.
 
 - A model outside the catalog and a tool name outside the pattern are invalid input: the call
   fails before models reads a credential or sends a request.
+- A model's call whose tool name is outside the pattern, or that has no id, answers `Rejected`:
+  no caller could run or answer it. A native that holds such a call is not replayed.
 - Once a call has seen a transient failure, it sends no further request; the caller retries. A
   re-send after a definite refusal (a 401, a refused field) still goes.
 - models never renews a login. An expired or refused login fails the call and names omp.

@@ -6,6 +6,7 @@ import type { CatalogModel } from "./catalog.ts";
 import type { Credentials, Refusal } from "./credentials.ts";
 import type { ModelError, ModelRef } from "./model.ts";
 import { modelErrorOf, transientError } from "./model-error.ts";
+import { partsOf } from "./native.ts";
 import { type Reply, type ReplyError, replyOf } from "./reply.ts";
 import { type Fetch, retryGuard } from "./retry-guard.ts";
 import { type ModelRequest, requestOf } from "./request.ts";
@@ -91,22 +92,27 @@ export const modelCaller =
           );
       });
       const first = guard.failure();
-      if (
+      const answer =
         !guard.stopped() &&
         "message" in sent &&
         !["error", "aborted"].includes(sent.message.stopReason)
-      )
-        return replyOf(ref, sent.message);
+          ? sent.message
+          : undefined;
+      const content = answer === undefined ? undefined : partsOf(answer.content);
+      if (answer !== undefined && content !== undefined && typeof content !== "string")
+        return replyOf(ref, answer, content);
       const observed: ModelError =
-        guard.stopped() && first !== undefined
-          ? transientError(
-              first.message,
-              first.after ?? extractProviderRetryHint(target.provider, first.message),
-              first.status,
-            )
-          : "error" in sent
-            ? rejected(sent.error)
-            : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
+        typeof content === "string"
+          ? rejected(content)
+          : guard.stopped() && first !== undefined
+            ? transientError(
+                first.message,
+                first.after ?? extractProviderRetryHint(target.provider, first.message),
+                first.status,
+              )
+            : "error" in sent
+              ? rejected(sent.error)
+              : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
       const refusal = key.refusal();
       const error: ModelError =
         refusal === undefined

@@ -2,7 +2,7 @@ import * as Equal from "effect/Equal";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai/types";
-import { type CallPart, ToolCallId } from "./content.ts";
+import { type ReplyPart, ToolCallId } from "./content.ts";
 import type { CatalogModel } from "./catalog.ts";
 import type { Message } from "./message.ts";
 import { ToolName } from "./tool.ts";
@@ -13,21 +13,25 @@ type Assistant = Extract<Message, { readonly role: "assistant" }>;
 
 const toolInput = Schema.decodeUnknownSync(Schema.Json);
 const jsonOf = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json));
+const isToolName = Schema.is(ToolName);
+const isToolCallId = Schema.is(ToolCallId);
 
-export const partsOf = (content: ReadonlyArray<Block>): ReplyParts =>
-  content.flatMap((block): ReplyParts => {
-    if (block.type === "text") return block.text === "" ? [] : [{ type: "text", text: block.text }];
-    if (block.type === "thinking")
-      return block.thinking === "" ? [] : [{ type: "thinking", text: block.thinking }];
-    if (block.type !== "toolCall") return [];
-    const call: CallPart = {
-      type: "call",
-      id: ToolCallId.make(block.id),
-      name: ToolName.make(block.name),
-      input: toolInput(block.arguments),
-    };
-    return [call];
-  });
+// A provider may answer a call no tool can be named, or one without an id, which no caller could
+// run or answer; the reply then is the problem it names.
+export const partsOf = (content: ReadonlyArray<Block>): ReplyParts | string => {
+  const parts: Array<ReplyPart> = [];
+  for (const block of content) {
+    if (block.type === "text" && block.text !== "") parts.push({ type: "text", text: block.text });
+    if (block.type === "thinking" && block.thinking !== "")
+      parts.push({ type: "thinking", text: block.thinking });
+    if (block.type !== "toolCall") continue;
+    if (!isToolName(block.name))
+      return `the model called a tool named ${JSON.stringify(block.name)}, which is not a tool name of 1 to 64 letters, digits, _ or -`;
+    if (!isToolCallId(block.id)) return `the model called ${block.name} without a call id`;
+    parts.push({ type: "call", id: block.id, name: block.name, input: toolInput(block.arguments) });
+  }
+  return parts;
+};
 
 const block = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
   Schema.StructWithRest(Schema.Struct(fields), [Schema.Record(Schema.String, Schema.Json)]);
@@ -35,7 +39,7 @@ const block = <Fields extends Schema.Struct.Fields>(fields: Fields) =>
 const signature = Schema.optionalKey(Schema.String);
 
 // What pi-ai needs of each block it replays; a native that fails here was written by another
-// pi-ai, and the reply replays from its parts alone.
+// pi-ai, or holds a call partsOf refuses, and the reply replays from its parts alone.
 const NativeBlock = Schema.Union([
   block({ type: Schema.Literal("text"), text: Schema.String, textSignature: signature }),
   block({
@@ -46,8 +50,8 @@ const NativeBlock = Schema.Union([
   block({ type: Schema.Literal("redactedThinking"), data: Schema.String }),
   block({
     type: Schema.Literal("toolCall"),
-    id: Schema.String,
-    name: Schema.String,
+    id: ToolCallId,
+    name: ToolName,
     arguments: Schema.Record(Schema.String, Schema.Json),
     thoughtSignature: signature,
   }),
@@ -98,10 +102,9 @@ const plainBlock = (part: ReplyParts[number]): Block =>
           arguments: toolArguments(part.input),
         };
 
-const toolArguments = (input: Schema.Json): Record<string, unknown> =>
-  typeof input === "object" && input !== null && !Array.isArray(input)
-    ? Object.fromEntries(Object.entries(input))
-    : {};
+// pi-ai types a call's arguments as an object, yet keeps whatever JSON the provider sent there
+// (utils/tool-call-arguments.ts); the provider judges an input that is not an object.
+const toolArguments = (input: Schema.Json) => input as Record<string, unknown>;
 
 type Restored = Pick<
   AssistantMessage,

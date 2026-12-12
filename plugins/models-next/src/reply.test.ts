@@ -86,6 +86,8 @@ describe("pico/models/reply", () => {
       fable,
       "call_1",
       (body: unknown) => field(body, "tools"),
+      // pi-ai adds required: [] and additionalProperties: false to an Anthropic schema that lacks
+      // them (normalizeAnthropicToolSchema in its providers/anthropic.ts).
       [{ name: "acme_todo_add", description: "Add a todo", input_schema: addTodo.input }],
       (body: unknown) => field(body, "messages"),
       [
@@ -201,6 +203,32 @@ describe("pico/models/reply", () => {
           }),
         ).toMatchObject({ _tag: "Reply" });
         expect(toolNames(fake.seen[0]?.body)).toEqual([longest, "Acme-Todo_2"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    ["a tool name no tool can have", "call_1", "bad/name", 'a tool named "bad/name"'],
+    ["no call id", "", "acme_todo_add", "acme_todo_add without a call id"],
+  ] as const)(
+    "answers a reply whose call has %s as Rejected, naming the call, and sends it once",
+    ([, id, name, named]) =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([
+          reply([{ type: "call", id, name, input: {} }]),
+          reply([{ type: "text", text: "Hello." }]),
+        ]);
+        const answer = yield* models.reply({
+          model: fable,
+          tools: [addTodo],
+          messages: [user("Hi.")],
+        });
+        expect(answer).toStrictEqual({
+          _tag: "Error",
+          model: fable,
+          error: { _tag: "Rejected", message: expect.stringContaining(named) },
+        });
+        expect(fake.seen).toHaveLength(1);
       }).pipe(Effect.scoped),
   );
 

@@ -27,6 +27,7 @@ import {
   tempDir,
   user,
 } from "../test/models.ts";
+import { recordingProxy } from "../test/recording-proxy.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 const lunaRef: ModelRef = { provider: "github-copilot", model: "gpt-6-luna" };
@@ -52,25 +53,6 @@ const tools: ReadonlyArray<Tool> = [
 ];
 
 const textOf = (body: unknown) => JSON.stringify(body);
-
-// Records the first line of each connection, such as CONNECT api.anthropic.com:443, and refuses it.
-const recordingProxy = Effect.acquireRelease(
-  Effect.sync(() => {
-    const lines: Array<string> = [];
-    const server = Bun.listen({
-      hostname: "127.0.0.1",
-      port: 0,
-      socket: {
-        data(socket, data) {
-          lines.push(new TextDecoder().decode(data).split("\r\n")[0] ?? "");
-          socket.end("HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n");
-        },
-      },
-    });
-    return { server, lines };
-  }),
-  ({ server }) => Effect.sync(() => server.stop(true)),
-).pipe(Effect.map(({ server, lines }) => ({ port: server.port, lines })));
 
 const withEnv = (name: string, value: string) =>
   Effect.acquireRelease(
@@ -339,6 +321,27 @@ describe("the pico/models provider", () => {
       "a block a later pi-ai no longer writes",
       { stopReason: "toolUse", content: [{ type: "thoughtTrace", trace: "x" }] },
     ],
+    [
+      "a call no tool can have",
+      {
+        stopReason: "toolUse",
+        content: [
+          { type: "thinking", thinking: "plan", thinkingSignature: "sig-1" },
+          { type: "text", text: "Echoing." },
+          { type: "toolCall", id: "call_1", name: "bad/name", arguments: { value: 1 } },
+        ],
+      },
+    ],
+    [
+      "a call without an id",
+      {
+        stopReason: "toolUse",
+        content: [
+          { type: "thinking", thinking: "plan", thinkingSignature: "sig-1" },
+          { type: "toolCall", id: "", name: "test_echo", arguments: { value: 1 } },
+        ],
+      },
+    ],
     ["not an object", "sig-1"],
   ] as const)("replays a reply whose native holds %s from its parts alone", ([, native]) =>
     Effect.gen(function* () {
@@ -364,6 +367,37 @@ describe("the pico/models provider", () => {
         { role: "user" },
       ]);
       expect(textOf(fake.seen[1]?.body)).not.toContain("sig-1");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("replays a call's input as it was given, though the input is not an object", () =>
+    Effect.gen(function* () {
+      const { fake, models } = yield* started;
+      fake.answer([reply([{ type: "text", text: "Done." }])]);
+      const call: Message = {
+        role: "assistant",
+        model: opusRef,
+        parts: [
+          {
+            type: "call",
+            id: ToolCallId.make("call_1"),
+            name: ToolName.make("test_echo"),
+            input: [1, 2],
+          },
+        ],
+      };
+      const result: Message = {
+        role: "result",
+        call: ToolCallId.make("call_1"),
+        failed: false,
+        parts: [{ type: "text", text: "3" }],
+      };
+      yield* models.reply(request(opusRef, [user("Add 1 and 2."), call, result], tools));
+      expect(sent(fake.seen[0]?.body)).toMatchObject([
+        { role: "user" },
+        { role: "assistant", content: [{ type: "tool_use", id: "call_1", input: [1, 2] }] },
+        { role: "user" },
+      ]);
     }).pipe(Effect.scoped),
   );
 

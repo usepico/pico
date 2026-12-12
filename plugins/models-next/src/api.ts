@@ -6,7 +6,7 @@ import { CatalogModelRef } from "./model-name.ts";
 import { Reply, ReplyError } from "./reply.ts";
 import { Tool } from "./tool.ts";
 
-export { CallPart, Part, ReplyPart, ToolCallId } from "./content.ts";
+export { Part, ReplyPart, ToolCallId } from "./content.ts";
 export { Message } from "./message.ts";
 export { ModelError, ModelRef, Usage } from "./model.ts";
 export { CatalogModelName } from "./model-name.ts";

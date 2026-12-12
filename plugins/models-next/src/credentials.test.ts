@@ -9,7 +9,6 @@ import { fakeModel, reply, status } from "../test/fake-model.ts";
 import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
 
 const opusRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
-const main = "github-copilot/claude-opus-5.5#high";
 
 describe("pico/models credentials", () => {
   it.effect(

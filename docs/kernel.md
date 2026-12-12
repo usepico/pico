@@ -3,7 +3,7 @@
 This document is the target for the pico kernel. pico is moving from `packages/core`, which runs
 the agent loop, the transcript and sessions itself, to a microkernel that knows only plugins,
 actions, calls and hooks. The loop, the transcript and model providers become ordinary plugins,
-and sessions split between the transcript and `pico/agent`, the plugin that runs the loop. The
+and sessions split between the transcript and `pico/loop`, the plugin that runs the loop. The
 user agreed to this design; a change to it needs the user's agreement, the same as
 `docs/design.md`.
 
@@ -42,7 +42,7 @@ The kernel knows four things:
    `pico/kernel/started`, and the hooks plugins define.
 
 It knows no session, model, transcript, context, message or recovery. Those belong to plugins
-(`pico/agent`, `pico/transcript`, `pico/models`), which reach each other through actions like any
+(`pico/loop`, `pico/transcript`, `pico/models`), which reach each other through actions like any
 other plugin.
 
 ## The plugin API
@@ -936,7 +936,8 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
    the runner.
 5. New plugins on `kernel-api`, one plugin per PR, in this order. There is no sessions plugin:
    today's `Sessions.create`, `exists` and `delete` move into the transcript, and starting a run on
-   send, `interrupt`, `cached` and `evict` move into the agent.
+   send and `interrupt` move into the loop. The loop's first version keeps no session in memory
+   between runs, so `cached` and `evict` have no counterpart in it.
    1. Transcript, `pico/transcript` ([plugins/transcript](../plugins/transcript), `TranscriptApi`
       in [api.ts](../plugins/transcript/src/api.ts)): a generic store of sessions and their entries
       in its own `transcript.db`, with `create`, `session`, `delete`, `list`, `read`, `tail` and
@@ -959,21 +960,55 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
       text into a `ModelRef` with the same check. A tool name must match
       `^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$`, or the call is invalid; models passes tool names through
       unchanged and never renames them. `cacheKey` reaches pi-ai as its `sessionId`, which
-      providers use as a prompt cache key. The only setting is `authFile`. The default model, the
-      model each session uses, roles, which actions a model sees and the mapping between action
-      names and tool names belong to `pico/agent`: its settings and the session's transcript. The
-      old `plugins/models` keeps running the daemon until step 6.
-   3. Agent, `pico/agent`, the loop renamed. Chat and other UIs call `pico/agent`, which is the only
-      writer of the transcript and calls `pico/models`. It owns the run rules, the entry schemas
-      (input, run-start, model-result, action-result, resume, run-end) and which actions the model
-      sees. It applies a run rule as a compare-and-swap: read the session, decide in its own code,
+      providers use as a prompt cache key. The only setting is `authFile`. The model each session
+      uses belongs to `pico/loop` and the session's transcript; the default model and roles belong
+      to a later model-catalog plugin; which actions a model sees and the mapping between action
+      names and tool names belong to a later `pico/tools` plugin. The old `plugins/models` keeps
+      running the daemon until step 6.
+   3. Loop, `pico/loop` ([plugins/loop](../plugins/loop), `LoopApi` in
+      [api.ts](../plugins/loop/src/api.ts)): runs a session's runs. Chat and other UIs call
+      `pico/loop`, which is the only writer of the transcript and calls `pico/models/reply`. It
+      knows no prompt, tool, action name or default model. Its actions are `create { id, cwd,
+      model }`, which writes the session's `model` entry with key `model` (a repeat `create`
+      answers `Exists` and keeps the model, and writes the entry if a crash left the session
+      without one), `send { session, id, text }`, `interrupt { session }` and
+      `delete { session }`. `model` is a `CatalogModelRef`, so a model outside the catalog is
+      invalid at `create`. The loop owns the entry kinds and their data schemas, exported from
+      `/api`: `model`, `input` (key: the input id; `from`: the plugin that called `send`),
+      `run-start`, `model-result` (the models `Reply` or `Error` plus `seen`, the session's last
+      seq when the request was built), `resume` and `run-end` (`Done`, `Interrupted` or
+      `Failed { error }`). The first version offers the model no tools, defines no hooks and has
+      no settings, so it writes no action-result: a reply that calls a tool ends the run
+      `Failed`. Tools come later through a `pico/tools` plugin on two hooks the loop gains then,
+      `request` and `tool-call`; the default model and roles come through a later model-catalog
+      plugin.
+
+      It applies each run rule as a compare-and-swap: read the session, decide in its own code,
       write with `expect.last` set to the `last` that read answered, and on `Conflict` read again
-      and decide again. `expect` compares against the newest entry of any kind, not only run-start
-      and run-end: a run that read the session and is about to write its run-end must conflict
-      when an input arrived meanwhile, or that input is left with no run. An input is written
-      before its run-start, in the same write: inputs written before a run-start count as taken by
-      that run, so a run that fails before any model call does not reopen on the same input
-      ([design.md](design.md), section 9, waiting inputs).
+      and decide again. `expect` compares against the newest entry of any kind, not only
+      run-start and run-end: a run that read the session and is about to write its run-end must
+      conflict when an input arrived meanwhile, or that input is left with no run. The rules:
+
+      - A session's run is open when its newest run-start or run-end is a run-start; the run's id
+        is that run-start's seq.
+      - `send` writes `[input]` when a run is open, and `[input, run-start]` otherwise. An input
+        is written before its run-start, in the same write: inputs written before a run-start
+        count as taken by that run, so a run that fails before any model call does not reopen on
+        the same input ([design.md](design.md), section 9, waiting inputs).
+      - A waiting input has a seq above both the run-start and the `seen` of the run's newest
+        model-result. A run ends with one write, `[run-end]`, or `[run-end, run-start]` when an
+        input is waiting.
+      - `interrupt` writes `[run-end Interrupted]` and stops the run's fiber; it never starts the
+        next run. `delete` stops the run's fiber, then deletes the session.
+      - A run calls the model with the session's messages and `cacheKey` set to the session id.
+        A `Transient` error waits its `after`, or 2 s doubling up to 30 s, and calls again; five
+        stalls in a row, counting `Error` model-results and `resume` entries, end the run
+        `Failed`. `Overflow`, `Rejected` and a failed reply call end it `Failed` too.
+      - On `pico/kernel/started` the loop writes `resume` for each open run and continues it.
+
+      Run fibers start from work forked in the `pico/kernel/started` handler, not from the `send`
+      handler, so their calls are roots and outlive the `send` call
+      ([The call chain](#the-call-chain)).
 6. The switch: host, protocol and the daemon move onto the kernel; `packages/core`,
    `packages/plugin-api` and `plugins/models` are deleted, and `plugins/models-next` is renamed to
    `plugins/models` with the package name `@pico/plugin-models`. The host changes how it handles

@@ -62,71 +62,71 @@
           "error",
           {
             "property": "mock",
-            "message": "Test through the public entry with real code or a fake, and assert state and output, not a mocked module or a fake's recorded calls (docs/design.md section 21)."
+            "message": "Test through the public entry with real code or a fake, and assert state and output, not a mocked module or a fake's recorded calls."
           },
           {
             "property": "doMock",
-            "message": "Test through the public entry with real code or a fake, not a mocked module (docs/design.md section 21)."
+            "message": "Test through the public entry with real code or a fake, not a mocked module."
           },
           {
             "property": "spyOn",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenCalled",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenCalledAfter",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenCalledBefore",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenCalledExactlyOnceWith",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenCalledOnce",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenCalledTimes",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenCalledWith",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenLastCalledWith",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toHaveBeenNthCalledWith",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toBeCalled",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toBeCalledTimes",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "toBeCalledWith",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "lastCalledWith",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           },
           {
             "property": "nthCalledWith",
-            "message": "Assert state and output, not that a function was called (docs/design.md section 21)."
+            "message": "Assert state and output, not that a function was called."
           }
         ]
       }

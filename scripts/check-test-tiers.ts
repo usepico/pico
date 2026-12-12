@@ -139,7 +139,7 @@ const modules = (
 const moveOut = (own: ReadonlyMap<string, Source>, signal: Signal, start: string): string =>
   own.has(signal.where)
     ? ""
-    : ` If the test never runs that code, move the code it uses out of ${signal.where} into its own module that starts no ${start} (one concept per file, AGENTS.md "Code layout").`;
+    : ` If the test never runs that code, move the code it uses out of ${signal.where} into its own module that starts no ${start} (one concept per file).`;
 
 export const checkTestTiers = (
   root: string,
@@ -183,7 +183,7 @@ export const checkTestTiers = (
     const time = firstSignal(sources, realTimeUse) ?? effectWait(test, sources);
     if (time !== undefined)
       problems.push(
-        `${test} is a small test that runs on the real clock (${describeSignal(test, time)}): run it under TestClock with it.effect from @effect/vitest. See docs/design.md section 21.`,
+        `${test} is a small test that runs on the real clock (${describeSignal(test, time)}): run it under TestClock with it.effect from @effect/vitest.`,
       );
   }
   return [...problems, ...unfollowed.values()];

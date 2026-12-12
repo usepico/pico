@@ -209,3 +209,17 @@ file = 'scripts/check-test-tiers.ts'
 find = 'moveOut(own, browser, "browser")'
 replace = 'moveOut(own, browser, "process")'
 catcher = { test = 'scripts/check-test-tiers.test.ts', title = "follows a repo module's imports to the module that starts a process or a browser" }
+
+[[mutant]]
+id = 'tier rules: the layout fix cites a document'
+file = 'scripts/check-test-tiers.ts'
+find = '(one concept per file).`'
+replace = '(one concept per file, AGENTS.md "Code layout").`'
+catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'follows relative imports into helpers under a test/ dir and into repo modules' }
+
+[[mutant]]
+id = 'tier rules: the real-clock message cites a document'
+file = 'scripts/check-test-tiers.ts'
+find = 'from @effect/vitest.`'
+replace = 'from @effect/vitest. See the test rules.`'
+catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test whose helper under a test/ dir sleeps' }

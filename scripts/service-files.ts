@@ -252,13 +252,13 @@ export const serviceProblems = (
       .filter(({ name, path }) => stem(path) !== kebab(name))
       .map(
         ({ name, path, line }) =>
-          `${path}:${line} declares the service ${name}; move it to ${kebab(name)}.ts, the file named for it. Each file holds one concept and is named for it (AGENTS.md "Code layout").`,
+          `${path}:${line} declares the service ${name}; move it to ${kebab(name)}.ts, the file named for it. Each file holds one concept and is named for it.`,
       ),
     ...implemented
       .filter(({ name, path }) => stem(path) !== kebab(name))
       .map(
         ({ name, path, line, form }) =>
-          `${path}:${line} implements the service ${name} with ${form}; implement it in ${kebab(name)}.ts: the file that declares it, or a file named ${kebab(name)}.ts in the package that implements it, as packages/core/src/sessions.ts implements Sessions (AGENTS.md "Code layout").`,
+          `${path}:${line} implements the service ${name} with ${form}; implement it in ${kebab(name)}.ts: the file that declares it, or a file named ${kebab(name)}.ts in the package that implements it.`,
       ),
   ];
 };

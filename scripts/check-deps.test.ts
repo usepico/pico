@@ -40,36 +40,19 @@ const layer = (file: string, line: number, specifier: string) => ({
 });
 
 describe("layer table", () => {
-  it("names the file, the import and the rule when plugin-api imports core", () => {
-    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
-    roots.push(root);
-    mkdirSync(join(root, "packages/plugin-api/src"), { recursive: true });
-    writeFileSync(join(root, "packages/plugin-api/src/leak.ts"), 'import "@pico/core";\n');
-    expect(checkDeps(root, ["packages/plugin-api/src/leak.ts"])).toEqual([
-      {
-        kind: "layer",
-        file: "packages/plugin-api/src/leak.ts",
-        line: 1,
-        specifier: "@pico/core",
-        message:
-          "packages/plugin-api/src/leak.ts:1 imports @pico/core: it is layer core, and layer plugin-api imports no other pico package (the layer table in scripts/check-deps.ts)",
-      },
-    ]);
-  });
-
-  it("fails kernel-api importing any other pico package, the old plugin-api among them", () => {
+  it("fails kernel-api importing any other pico package", () => {
     const file = "packages/kernel-api/src/index.ts";
     const root = mkdtempSync(join(tmpdir(), "check-deps-"));
     roots.push(root);
     mkdirSync(join(root, "packages/kernel-api/src"), { recursive: true });
     writeFileSync(
       join(root, file),
-      'import * as Effect from "effect/Effect";\nimport "./action.ts";\nimport "@pico/plugin-api";\nimport "@pico/core";\nimport "../../plugin-api/src/index.ts";\n',
+      'import * as Effect from "effect/Effect";\nimport "./action.ts";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "../../kernel/src/index.ts";\n',
     );
     expect(checkDeps(root, [file]).map(({ message }) => message)).toEqual([
-      "packages/kernel-api/src/index.ts:3 imports @pico/plugin-api: it is layer plugin-api, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
-      "packages/kernel-api/src/index.ts:4 imports @pico/core: it is layer core, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
-      "packages/kernel-api/src/index.ts:5 imports ../../plugin-api/src/index.ts: it is layer plugin-api, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
+      "packages/kernel-api/src/index.ts:3 imports @pico/kernel: it is layer kernel, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
+      "packages/kernel-api/src/index.ts:4 imports @pico/sqlite: it is layer sqlite, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
+      "packages/kernel-api/src/index.ts:5 imports ../../kernel/src/index.ts: it is layer kernel, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
     ]);
   });
 
@@ -80,58 +63,42 @@ describe("layer table", () => {
     mkdirSync(join(root, "packages/kernel/src"), { recursive: true });
     writeFileSync(
       join(root, file),
-      'import * as Effect from "effect/Effect";\nimport "@pico/kernel-api";\nimport "./plugin.ts";\nimport "@pico/plugin-api";\nimport "@pico/core";\nimport "../../host/src/index.ts";\n',
+      'import * as Effect from "effect/Effect";\nimport "@pico/kernel-api";\nimport "./plugin.ts";\nimport "@pico/sqlite";\nimport "@pico/plugin-transcript/api";\nimport "../../sqlite/src/index.ts";\n',
     );
     expect(checkDeps(root, [file]).map(({ message }) => message)).toEqual([
-      "packages/kernel/src/boot.ts:4 imports @pico/plugin-api: it is layer plugin-api, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
-      "packages/kernel/src/boot.ts:5 imports @pico/core: it is layer core, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
-      "packages/kernel/src/boot.ts:6 imports ../../host/src/index.ts: it is layer host, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/kernel/src/boot.ts:4 imports @pico/sqlite: it is layer sqlite, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/kernel/src/boot.ts:5 imports @pico/plugin-transcript/api: it is layer plugin, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/kernel/src/boot.ts:6 imports ../../sqlite/src/index.ts: it is layer sqlite, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
     ]);
   });
 
-  it("passes every import direction AGENTS.md allows", () => {
+  it("passes every import direction the layer table allows", () => {
     expect(
       check({
-        "packages/core/src/loop.ts": 'import "@pico/plugin-api";\n',
-        "packages/host/src/host.ts": 'import "@pico/core";\nimport "@pico/plugin-api";\n',
-        "packages/protocol/src/wire.ts": 'import "@pico/plugin-api";\n',
+        "packages/kernel/src/boot.ts": 'import "@pico/kernel-api";\n',
         "packages/sqlite/src/db.ts":
           'import * as Effect from "effect/Effect";\nimport "./migrate.ts";\n',
         "plugins/title/src/index.ts":
-          'import "@pico/plugin-api";\nimport "@pico/kernel-api";\nimport "@pico/sqlite";\nimport "@pico/plugin-chat/api";\nimport "./api.ts";\nimport "@pico/plugin-title";\n',
-        "apps/daemon/src/main.ts": 'import "@pico/host";\nimport "@pico/protocol";\n',
-        "packages/plugin-api/src/index.ts":
+          'import "@pico/kernel-api";\nimport "@pico/sqlite";\nimport "@pico/plugin-chat/api";\nimport "./api.ts";\nimport "@pico/plugin-title";\n',
+        "packages/kernel-api/src/index.ts":
           'import * as Effect from "effect/Effect";\nimport "node:fs";\nimport "./context.ts";\n',
       }),
     ).toEqual([]);
   });
 
   it.each([
-    ["plugin-api", "packages/plugin-api/src/index.ts", "@pico/sqlite"],
-    ["core", "packages/core/src/loop.ts", "@pico/host"],
-    ["core", "packages/core/src/loop.ts", "@pico/sqlite"],
-    ["host", "packages/host/src/host.ts", "@pico/protocol"],
-    ["host", "packages/host/src/host.ts", "@pico/plugin-title/api"],
-    ["protocol", "packages/protocol/src/wire.ts", "@pico/core"],
-    ["sqlite", "packages/sqlite/src/db.ts", "@pico/core"],
+    ["kernel-api", "packages/kernel-api/src/index.ts", "@pico/sqlite"],
+    ["kernel", "packages/kernel/src/boot.ts", "@pico/plugin-title/api"],
+    ["sqlite", "packages/sqlite/src/db.ts", "@pico/plugin-title/api"],
     ["a plugin", "plugins/title/src/index.ts", "@pico/kernel"],
-    ["a plugin", "plugins/title/src/index.ts", "@pico/core"],
-    ["a plugin", "plugins/title/src/index.ts", "@pico/protocol"],
-    ["a plugin", "plugins/title/src/index.ts", "@pico/host"],
-    ["an app", "apps/cli/src/main.ts", "@pico/core"],
-    ["an app", "apps/cli/src/main.ts", "@pico/plugin-api"],
-    ["an app", "apps/cli/src/main.ts", "@pico/plugin-title"],
-    ["an app", "apps/cli/src/main.ts", "@pico/plugin-title/api"],
-    ["the daemon", "apps/daemon/src/main.ts", "@pico/core"],
-    ["the daemon", "apps/daemon/src/main.ts", "@pico/sqlite"],
   ])("fails %s importing %s", (_, file, specifier) => {
     expect(check({ [file]: `import "${specifier}";\n` })).toEqual([layer(file, 1, specifier)]);
   });
 
-  it("fails sqlite importing any pico package, plugin-api and kernel-api among them", () => {
+  it("fails sqlite importing any pico package, kernel and kernel-api among them", () => {
     const file = "packages/sqlite/src/database.ts";
-    expect(check({ [file]: 'import "@pico/plugin-api";\nimport "@pico/kernel-api";\n' })).toEqual([
-      layer(file, 1, "@pico/plugin-api"),
+    expect(check({ [file]: 'import "@pico/kernel";\nimport "@pico/kernel-api";\n' })).toEqual([
+      layer(file, 1, "@pico/kernel"),
       layer(file, 2, "@pico/kernel-api"),
     ]);
   });
@@ -152,33 +119,6 @@ describe("layer table", () => {
         "plugins/title/test/boot.ts": 'import "@pico/kernel";\n',
       }),
     ).toEqual([layer("plugins/title/src/index.ts", 1, "@pico/kernel")]);
-  });
-
-  it("passes the daemon importing @pico/plugin-api and a builtin plugin's main entry, which another app may not", () => {
-    expect(
-      check({
-        "apps/daemon/src/builtins.ts":
-          'import "@pico/plugin-api";\nimport "@pico/plugin-title";\nimport "@pico/host/api";\n',
-        "apps/cli/src/main.ts": 'import "@pico/plugin-api";\nimport "@pico/plugin-title";\n',
-      }),
-    ).toEqual([
-      layer("apps/cli/src/main.ts", 1, "@pico/plugin-api"),
-      layer("apps/cli/src/main.ts", 2, "@pico/plugin-title"),
-    ]);
-  });
-
-  it("fails the daemon reaching a builtin plugin anywhere but its main entry", () => {
-    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
-    roots.push(root);
-    mkdirSync(join(root, "apps/daemon/src"), { recursive: true });
-    writeFileSync(
-      join(root, "apps/daemon/src/builtins.ts"),
-      'import "@pico/plugin-title/api";\nimport "../../../plugins/title/src/index.ts";\n',
-    );
-    expect(checkDeps(root, ["apps/daemon/src/builtins.ts"]).map(({ message }) => message)).toEqual([
-      "apps/daemon/src/builtins.ts:1 imports @pico/plugin-title/api: the daemon reaches a builtin plugin only through its main entry, @pico/plugin-title (the layer table in scripts/check-deps.ts)",
-      "apps/daemon/src/builtins.ts:2 imports ../../../plugins/title/src/index.ts: the daemon reaches a builtin plugin only through its main entry, @pico/plugin-title (the layer table in scripts/check-deps.ts)",
-    ]);
   });
 
   it("fails a plugin reaching another plugin anywhere but its /api entry", () => {
@@ -212,32 +152,32 @@ describe("layer table", () => {
   it("counts a relative import into another layer's directory as an import of that layer", () => {
     expect(
       check({
-        "packages/plugin-api/src/index.ts": 'import "../../core/src/loop.ts";\n',
-        "packages/core/src/loop.ts": 'import "../../plugin-api/src/index.ts";\n',
+        "packages/kernel-api/src/index.ts": 'import "../../kernel/src/boot.ts";\n',
+        "packages/kernel/src/boot.ts": 'import "../../kernel-api/src/index.ts";\n',
         "plugins/title/src/index.ts": 'import "../../../scripts/tool.ts";\n',
       }),
     ).toEqual([
-      layer("packages/plugin-api/src/index.ts", 1, "../../core/src/loop.ts"),
+      layer("packages/kernel-api/src/index.ts", 1, "../../kernel/src/boot.ts"),
       layer("plugins/title/src/index.ts", 1, "../../../scripts/tool.ts"),
     ]);
   });
 
   it("counts type-only imports, re-exports, dynamic imports, import types and loader calls", () => {
-    const file = "packages/plugin-api/src/index.ts";
+    const file = "packages/kernel-api/src/index.ts";
     expect(
       check({
         [file]:
-          'import type { Loop } from "@pico/core";\nexport * from "@pico/host";\nexport const late = () => import("@pico/sqlite");\nexport type Wire = import("@pico/protocol").Wire;\nexport const a = require("@pico/core");\nexport const b = module.require("@pico/host");\nexport const c = import.meta.require("../../sqlite/src/db.ts");\nexport const d = module["require"]("@pico/protocol");\n',
+          'import type { Loop } from "@pico/kernel";\nexport * from "@pico/plugin-loop";\nexport const late = () => import("@pico/sqlite");\nexport type Wire = import("@pico/plugin-transcript").Wire;\nexport const a = require("@pico/kernel");\nexport const b = module.require("@pico/plugin-loop");\nexport const c = import.meta.require("../../sqlite/src/db.ts");\nexport const d = module["require"]("@pico/plugin-transcript");\n',
       }),
     ).toEqual([
-      layer(file, 1, "@pico/core"),
-      layer(file, 2, "@pico/host"),
+      layer(file, 1, "@pico/kernel"),
+      layer(file, 2, "@pico/plugin-loop"),
       layer(file, 3, "@pico/sqlite"),
-      layer(file, 4, "@pico/protocol"),
-      layer(file, 5, "@pico/core"),
-      layer(file, 6, "@pico/host"),
+      layer(file, 4, "@pico/plugin-transcript"),
+      layer(file, 5, "@pico/kernel"),
+      layer(file, 6, "@pico/plugin-loop"),
       layer(file, 7, "../../sqlite/src/db.ts"),
-      layer(file, 8, "@pico/protocol"),
+      layer(file, 8, "@pico/plugin-transcript"),
     ]);
   });
 
@@ -247,11 +187,11 @@ describe("layer table", () => {
     ]);
   });
 
-  it("fails a source file in a directory under packages/, plugins/ or apps/ that no layer owns", () => {
+  it("fails a source file in a directory under packages/ or plugins/ that no layer owns", () => {
     const root = mkdtempSync(join(tmpdir(), "check-deps-"));
     roots.push(root);
     mkdirSync(join(root, "packages/foo/src"), { recursive: true });
-    writeFileSync(join(root, "packages/foo/src/a.ts"), 'import "@pico/core";\n');
+    writeFileSync(join(root, "packages/foo/src/a.ts"), 'import "@pico/kernel";\n');
     writeFileSync(join(root, "packages/foo/src/b.ts"), "export {};\n");
     expect(checkDeps(root, ["packages/foo/src/a.ts", "packages/foo/src/b.ts"])).toEqual([
       {
@@ -269,10 +209,10 @@ describe("layer table", () => {
     ]);
   });
 
-  it("fails a source file directly in packages/, plugins/ or apps/, outside any package directory", () => {
+  it("fails a source file directly in packages/ or plugins/, outside any package directory", () => {
     const root = mkdtempSync(join(tmpdir(), "check-deps-"));
     roots.push(root);
-    const files = ["apps/util.ts", "packages/utility.ts", "plugins/shared.tsx"];
+    const files = ["packages/utility.ts", "plugins/shared.tsx"];
     for (const file of files) {
       mkdirSync(dirname(join(root, file)), { recursive: true });
       writeFileSync(join(root, file), "export {};\n");
@@ -280,21 +220,15 @@ describe("layer table", () => {
     expect(checkDeps(root, files)).toEqual([
       {
         kind: "noPackage",
-        file: "apps/util.ts",
-        message:
-          "apps/util.ts sits directly in apps/, which holds only package directories; move it into one (docs/design.md section 3)",
-      },
-      {
-        kind: "noPackage",
         file: "packages/utility.ts",
         message:
-          "packages/utility.ts sits directly in packages/, which holds only package directories; move it into one (docs/design.md section 3)",
+          "packages/utility.ts sits directly in packages/, which holds only package directories; move it into one",
       },
       {
         kind: "noPackage",
         file: "plugins/shared.tsx",
         message:
-          "plugins/shared.tsx sits directly in plugins/, which holds only package directories; move it into one (docs/design.md section 3)",
+          "plugins/shared.tsx sits directly in plugins/, which holds only package directories; move it into one",
       },
     ]);
   });

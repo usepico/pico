@@ -63,12 +63,14 @@ it.each([
     `import puppeteer from "puppeteer-core";\nawait puppeteer.launch();\n`,
   ],
 ])("fails a test that %s and is not named .large.test.ts", (_, text) => {
-  const check = tree({ ...browserPlugin, "apps/a/src/page.test.ts": text });
+  const check = tree({ ...browserPlugin, "plugins/a/src/page.test.ts": text });
   expect(check()).toEqual([
-    expect.stringMatching(/^apps\/a\/src\/page\.test\.ts starts a browser or Electron \(imports /u),
+    expect.stringMatching(
+      /^plugins\/a\/src\/page\.test\.ts starts a browser or Electron \(imports /u,
+    ),
   ]);
   expect(check()[0]).toContain(
-    "rename it to apps/a/src/page.large.test.ts, which only a large command in .shipyard/tests.toml runs",
+    "rename it to plugins/a/src/page.large.test.ts, which only a large command in .shipyard/tests.toml runs",
   );
 });
 

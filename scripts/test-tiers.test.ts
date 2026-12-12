@@ -123,9 +123,9 @@ it("selects the collection check on any change to what vitest collects", () => {
     "package.json",
     "bun.lock",
     "vitest.config.ts",
-    "packages/core/src/loop.test.ts",
-    "apps/web/src/view.test.tsx",
-    "apps/web/src/page.large.test.tsx",
+    "packages/kernel/src/loop.test.ts",
+    "plugins/web/src/view.test.tsx",
+    "plugins/web/src/page.large.test.tsx",
   ])
     expect(
       globs.some((glob) => new Bun.Glob(glob).match(path)),

@@ -14,10 +14,13 @@ import {
   fable,
   I1,
   I2,
+  I3,
   nextRequest,
+  readAll,
   runEnds,
   S1,
   S2,
+  S9,
   scriptedModels,
   settle,
   shown,
@@ -194,6 +197,74 @@ describe("a restart on the same data dir", () => {
           kind: "model-result",
           key: null,
           data: { ...text("S2 done"), seen: seen.entries[3]?.seq },
+        },
+        { kind: "run-end", key: null, data: { _tag: "Done" } },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("resumes only the sessions whose run is still open", () =>
+    Effect.gen(function* () {
+      const dir = yield* dataDir;
+      const models1 = yield* scriptedModels;
+      const s1AtStop = yield* asUi(
+        dir,
+        models1,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(create, { id: S2, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* answer(models1, text("先看一下电源"));
+          yield* until(S1, runEnds(1));
+          yield* Actions.call(send, { session: S2, id: I2, text: "算了，查下墨盒" });
+          yield* nextRequest(models1);
+          return yield* readAll(S1);
+        }),
+      );
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* answer(models, text("墨盒还有一半"));
+          const s2 = yield* until(S2, runEnds(1));
+          const sentAfterRecovery = yield* Actions.call(send, {
+            session: S9,
+            id: I3,
+            text: "Hi.",
+          });
+          yield* settle;
+          return {
+            sentAfterRecovery: sentAfterRecovery._tag,
+            s1: yield* readAll(S1),
+            s2,
+            requests: models.seen.map(({ cacheKey }) => cacheKey),
+            inFlight: [...models.inFlight],
+          };
+        }),
+      );
+      expect(seen.sentAfterRecovery).toBe("NoSession");
+      expect(seen.s1).toStrictEqual(s1AtStop);
+      expect(shown(seen.s1)).toStrictEqual([
+        { kind: "model", key: "model", data: { model: fable } },
+        { kind: "input", key: I1, data: { from: "test/ui", text: "打印机打印不了" } },
+        { kind: "run-start", key: null, data: {} },
+        {
+          kind: "model-result",
+          key: null,
+          data: { ...text("先看一下电源"), seen: seen.s1[2]?.seq },
+        },
+        { kind: "run-end", key: null, data: { _tag: "Done" } },
+      ]);
+      expect(seen.requests).toStrictEqual([S2]);
+      expect(seen.inFlight).toStrictEqual([]);
+      expect(shown(seen.s2).slice(-4)).toStrictEqual([
+        { kind: "run-start", key: null, data: {} },
+        { kind: "resume", key: null, data: {} },
+        {
+          kind: "model-result",
+          key: null,
+          data: { ...text("墨盒还有一半"), seen: seen.s2.at(-3)?.seq },
         },
         { kind: "run-end", key: null, data: { _tag: "Done" } },
       ]);

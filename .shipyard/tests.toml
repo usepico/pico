@@ -24,7 +24,6 @@ lint = ["bun", "run", "lint"]
 typecheck = ["bun", "run", "typecheck"]
 "test:all" = ["bun", "run", "test:all"]
 mutate = ["bun", "run", "mutate"]
-"mutate:changed" = ["bun", "run", "mutate:changed"]
 "test:rust" = ["bun", "run", "test:rust"]
 "fmt:check:rust" = ["bun", "run", "fmt:check:rust"]
 "clippy:rust" = ["bun", "run", "clippy:rust"]
@@ -106,11 +105,16 @@ models-next-process = [
 rust = ["crates/**", "Cargo.toml", "Cargo.lock"]
 
 [tests]
-"*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate:changed {base}"]
+"*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed {base}"]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
-mutants = ["mutate --shard 1/4", "mutate --shard 2/4", "mutate --shard 3/4", "mutate --shard 4/4"]
+mutants = [
+  "mutate run --shard 1/4",
+  "mutate run --shard 2/4",
+  "mutate run --shard 3/4",
+  "mutate run --shard 4/4",
+]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 cli = [
   "test:all apps/cli/src/call.test.ts apps/cli/src/daemon-info.test.ts apps/cli/src/daemon-loss.test.ts apps/cli/src/not-running.test.ts apps/cli/src/plugins.test.ts apps/cli/src/smoke.test.ts apps/cli/src/subscribe.test.ts",

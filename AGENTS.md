@@ -121,13 +121,13 @@ what the committed HEAD selects. `shipyard_test {repo: "pico-next", head}` tests
 When you port a module from `5u4/pico`, leave its old tests behind and test its new public entry.
 Section 21 of `docs/design.md` holds the test rules.
 
-A PR that deletes, merges, or rewrites tests shows `bun run mutate` output from its base and its
+A PR that deletes, merges, or rewrites tests shows `bun run mutate run` output from its base and its
 head, and both catch every mutant. A PR that moves tests between files shows
 `bun run split-proof <base> <head>` with nothing changed or removed.
 
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
 (`test/mutants/*.toml`, or `scripts/mutants/*.toml` for scripts), and the test that pins the
-behavior catches it. Shipyard runs `bun run mutate:changed <base>` (`catchwire changed`): it fails
+behavior catches it. Shipyard runs `bun run mutate changed <base>`, catchwire's `changed`: it fails
 when a source file's code changed and no added or changed mutant points at that file, and it runs
 every added or changed mutant. Reviewers check that each new behavior has its own mutant.
 

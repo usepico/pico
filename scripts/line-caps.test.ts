@@ -44,7 +44,7 @@ Shrink it in this order, in its own commit:
 2. Move setup and fixture data that tests share into the package's test/ helpers or @pico/plugin-api/testing.
 3. Split the file by behavior group, and name each file for its group.
 4. If one group alone is over 600, split the source concept it tests.
-Prove nothing was lost: bun run split-proof for moved tests, bun run mutate before and after for deleted ones.
+Prove nothing was lost: bun run split-proof for moved tests, bun run mutate run before and after for deleted ones.
 Do not raise the limit or add a disable comment.`,
   ]);
 });

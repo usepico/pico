@@ -185,7 +185,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       return specifier === target.name
         ? undefined
         : `the daemon reaches a builtin plugin only through its main entry, ${target.name} (${layerRule})`;
-    if (specifier !== `${target.name}/api`)
+    if (specifier !== `${target.name}/api` && !(testCode && specifier === target.name))
       return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
     return undefined;
   };

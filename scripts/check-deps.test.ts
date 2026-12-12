@@ -194,6 +194,21 @@ describe("layer table", () => {
     ]);
   });
 
+  it("passes a plugin's tests and test helpers importing another plugin's main entry, which the plugin's code may not", () => {
+    expect(
+      check({
+        "plugins/chat/package.json": {
+          name: "@pico/plugin-chat",
+          exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
+        },
+        "plugins/title/src/index.ts": 'import "@pico/plugin-chat";\n',
+        "plugins/title/src/title.test.ts":
+          'import "@pico/plugin-chat";\nimport "../test/boot.ts";\n',
+        "plugins/title/test/boot.ts": 'import "@pico/plugin-chat";\n',
+      }),
+    ).toEqual([layer("plugins/title/src/index.ts", 1, "@pico/plugin-chat")]);
+  });
+
   it("counts a relative import into another layer's directory as an import of that layer", () => {
     expect(
       check({

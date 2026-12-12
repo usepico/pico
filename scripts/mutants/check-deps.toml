@@ -129,3 +129,10 @@ file = 'scripts/check-deps.ts'
 find = 'imports: ["kernel-api", "plugin-api", "sqlite", "plugin"]'
 replace = 'imports: ["plugin-api", "sqlite", "plugin"]'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction AGENTS.md allows' }
+
+[[mutant]]
+id = "layer table: a plugin's test code imports another plugin's main entry"
+file = 'scripts/check-deps.ts'
+find = '!(testCode && specifier === target.name)'
+replace = 'true'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing another plugin's main entry, which the plugin's code may not" }

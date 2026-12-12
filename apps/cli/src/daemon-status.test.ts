@@ -142,12 +142,12 @@ describe("pico-agent daemon status", () => {
         const { env } = yield* fakeLaunchd(home.root);
         const left = yield* daemonOn(home);
         yield* supervisorOn(home, env, {
-          flags: ["--backoff-ms", "400", "--backoff-max-ms", "60000"],
+          flags: ["--backoff-ms", "2000", "--backoff-max-ms", "60000"],
           until: /^launches: 3, recent failures: 3, a crash loop$/mu,
         });
         const status = yield* statusOf(home, env);
         expect(status).toMatch(
-          /\ndaemon: backing off after a failure; the next launch is in \d+(?:ms|s)\nlaunches: 3, recent failures: 3, a crash loop\nlast failure: launch 3: exited with code 1 before it was ready\n/u,
+          /\ndaemon: backing off after a failure; the next launch is in \ds\nlaunches: 3, recent failures: 3, a crash loop\nlast failure: launch 3: exited with code 1 before it was ready\n/u,
         );
         expect(status).toContain(
           `\n  pico-daemon: another daemon holds ${home.home}; the last daemon.json there names pid ${left.pid}\n`,

@@ -404,5 +404,6 @@ describe("write", () => {
           last: seqs.at(-1),
         });
       }).pipe(Effect.scoped),
+    30_000,
   );
 });

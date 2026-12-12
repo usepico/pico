@@ -1,8 +1,11 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as References from "effect/References";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Plugin, PluginId } from "@pico/plugin-api";
@@ -16,6 +19,19 @@ const Stalled = Plugin.api("test/stalled", {});
 const Hoard = Plugin.api("test/hoard", {});
 
 const get = (plugin: string) => Actions.call(Config.actions.get, { plugin: PluginId.make(plugin) });
+
+const readsFromMemory = (file: string) =>
+  Layer.effect(
+    FileSystem.FileSystem,
+    Effect.gen(function* () {
+      const real = yield* FileSystem.FileSystem;
+      const read = yield* Effect.exit(real.readFile(file));
+      return FileSystem.make({
+        ...real,
+        readFile: (path) => (path === file ? read : real.readFile(path)),
+      });
+    }),
+  ).pipe(Layer.provide(BunFileSystem.layer));
 
 describe("config_get", () => {
   it.effect(
@@ -78,8 +94,13 @@ describe("config_get", () => {
     () =>
       Effect.gen(function* () {
         const home = yield* homeWith({ user: { probe } });
-        // One op per turn runs the work the core forks before the host has built its report.
-        const host = yield* Effect.provideService(hosted(home), References.MaxOpsBeforeYield, 1);
+        // One op per turn runs the work the core forks before the host has built its report, as long
+        // as that work waits on no I/O: config_get reads pico.toml, so the read answers from memory.
+        const host = yield* Effect.provideService(
+          hosted(home, { fileSystem: readsFromMemory(`${home}/user/pico.toml`) }),
+          References.MaxOpsBeforeYield,
+          1,
+        );
         const later = yield* host.call(get("test/fine"));
         expect("settings" in later && later.settings).toStrictEqual({
           limit: 10,

@@ -5,8 +5,9 @@ tests = ["**/*.test.ts", "**/*.test.tsx"]
 command = ["catchwire-command", "vitest", "--", "bun", "--bun", "run", "vitest", "run"]
 
 [harness.typecheck]
+# tsgo checks on several threads by default; each worker's typecheck then takes cores from the other workers' tests.
 tests = ["{apps,packages,plugins}/*"]
-command = ["catchwire-command", "tsc", "--", "bun", "run", "typecheck"]
+command = ["catchwire-command", "tsc", "--", "bun", "run", "typecheck", "--singleThreaded"]
 
 [copy]
 open = ["ovnfs", "new", "--name", "{name}"]

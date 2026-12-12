@@ -109,12 +109,7 @@ rust = ["crates/**", "Cargo.toml", "Cargo.lock"]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
-mutants = [
-  "mutate run --shard 1/4",
-  "mutate run --shard 2/4",
-  "mutate run --shard 3/4",
-  "mutate run --shard 4/4",
-]
+mutants = ["mutate run"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 cli = [
   "test:all apps/cli/src/call.test.ts apps/cli/src/daemon-info.test.ts apps/cli/src/daemon-loss.test.ts apps/cli/src/not-running.test.ts apps/cli/src/plugins.test.ts apps/cli/src/smoke.test.ts apps/cli/src/subscribe.test.ts",

@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import { Actions } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
-import { modelsPlugin } from "@pico/plugin-models-next";
+import { modelsPlugin } from "@pico/plugin-models";
 import type { Entry } from "@pico/plugin-transcript/api";
 import { fakeAnthropic } from "./fake-anthropic.ts";
 import { asUi, authFile, dataDir, fable, I1, I2, readAll, runEnds, S1, until } from "./loop.ts";

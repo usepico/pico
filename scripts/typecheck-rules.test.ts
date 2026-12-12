@@ -51,16 +51,16 @@ export const decode = Effect.gen(function* () {
 
 it("fails Node built-ins, console, Date, timers, fetch and JSON in Effect, and lets scripts/ use Node built-ins and console", () => {
   expect(
-    typecheck({ "packages/core/src/globals.ts": globals, "scripts/globals.ts": globals }),
+    typecheck({ "packages/kernel/src/globals.ts": globals, "scripts/globals.ts": globals }),
   ).toEqual({
     passed: false,
     errors: [
-      "packages/core/src/globals.ts:1 nodeBuiltinImport",
-      "packages/core/src/globals.ts:4 globalDate",
-      "packages/core/src/globals.ts:5 globalConsole",
-      "packages/core/src/globals.ts:6 globalTimers",
-      "packages/core/src/globals.ts:7 globalFetch",
-      "packages/core/src/globals.ts:9 globalJsonInEffect",
+      "packages/kernel/src/globals.ts:1 nodeBuiltinImport",
+      "packages/kernel/src/globals.ts:4 globalDate",
+      "packages/kernel/src/globals.ts:5 globalConsole",
+      "packages/kernel/src/globals.ts:6 globalTimers",
+      "packages/kernel/src/globals.ts:7 globalFetch",
+      "packages/kernel/src/globals.ts:9 globalJsonInEffect",
       "scripts/globals.ts:4 globalDate",
       "scripts/globals.ts:6 globalTimers",
       "scripts/globals.ts:7 globalFetch",
@@ -72,7 +72,7 @@ it("fails Node built-ins, console, Date, timers, fetch and JSON in Effect, and l
 it("passes Effect code that reaches the clock and the console through Effect", () => {
   expect(
     typecheck({
-      "packages/core/src/clock.ts": `import * as Clock from "effect/Clock";
+      "packages/kernel/src/clock.ts": `import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 export const stamp = Effect.gen(function* () {
   const now = yield* Clock.currentTimeMillis;
@@ -88,8 +88,8 @@ export const stamp = Effect.gen(function* () {
 it("typechecks .tsx files", () => {
   expect(
     typecheck({
-      "packages/core/src/count.ts": "export const count: number = 1;\n",
-      "packages/core/src/view.tsx": 'export const label: number = "one";\n',
+      "packages/kernel/src/count.ts": "export const count: number = 1;\n",
+      "packages/kernel/src/view.tsx": 'export const label: number = "one";\n',
     }),
-  ).toEqual({ passed: false, errors: ["packages/core/src/view.tsx:1 TS2322"] });
+  ).toEqual({ passed: false, errors: ["packages/kernel/src/view.tsx:1 TS2322"] });
 }, 30_000);

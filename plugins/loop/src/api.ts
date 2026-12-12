@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Action, Plugin } from "@pico/kernel-api";
-import { CatalogModelRef } from "@pico/plugin-models-next/api";
+import { CatalogModelRef } from "@pico/plugin-models/api";
 import { Seq, SessionId } from "@pico/plugin-transcript/api";
 import { InputId } from "./input-id.ts";
 

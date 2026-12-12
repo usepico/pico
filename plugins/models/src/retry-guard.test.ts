@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import * as Fiber from "effect/Fiber";
-import type { ModelRef } from "@pico/plugin-api";
+import type { ModelRef } from "@pico/plugin-models/api";
 import {
   type Answer,
   deadUrl,
@@ -23,15 +23,8 @@ import {
 } from "../test/fake-model.ts";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { Models } from "@pico/plugin-models/api";
-import {
-  authFile,
-  contextOf,
-  copilotKey,
-  startModels,
-  tempDir,
-  userText,
-} from "../test/plugin-host.ts";
+import { CatalogModelName } from "@pico/plugin-models/api";
+import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 const lunaRef: ModelRef = { provider: "github-copilot", model: "gpt-6-luna" };
@@ -100,11 +93,8 @@ const once = (
       "github-copilot": copilotKey,
       [ref.provider]: ref.provider === "github-copilot" ? copilotKey : keys,
     });
-    const models = yield* startModels(
-      { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-      { fetch: redirectTo(url, sent) },
-    );
-    const result = yield* models.call(contextOf(ref, [userText(1, "Hi.")]));
+    const models = yield* startModels({ authFile: file }, { fetch: redirectTo(url, sent) });
+    const result = yield* models.reply(request(ref, [user("Hi.")]));
     return { result, sent: sent.length, served: fake.seen.length };
   }).pipe(Effect.scoped);
 
@@ -116,11 +106,7 @@ describe("one provider call sends one model request", () => {
       );
       const decoded = yield* Effect.forEach(models, ({ provider, model }) =>
         Effect.map(
-          Effect.result(
-            Schema.decodeUnknownEffect(Models.actions.select.input)({
-              model: `${provider}/${model.id}`,
-            }),
-          ),
+          Effect.result(Schema.decodeUnknownEffect(CatalogModelName)(`${provider}/${model.id}`)),
           (result) => (Result.isSuccess(result) ? [model.api] : []),
         ),
       );
@@ -176,6 +162,7 @@ describe("one provider call sends one model request", () => {
         expect(sent).toBe(1);
         expect(result).toEqual({
           _tag: "Error",
+          model: ref,
           error: {
             _tag: "Transient",
             message: api === "anthropic-messages" ? `500 ${boom}` : "500 boom (type=api_error)",
@@ -257,6 +244,7 @@ describe("one provider call sends one model request", () => {
         expect(sent).toBe(1);
         expect(result).toEqual({
           _tag: "Error",
+          model: ref,
           error: {
             _tag: "Transient",
             message: "the reply from api.githubcopilot.com could not be read",
@@ -276,6 +264,7 @@ describe("one provider call sends one model request", () => {
         expect(sent).toBe(1);
         expect(result).toEqual({
           _tag: "Error",
+          model: ref,
           error: {
             _tag: "Transient",
             message: "the reply from api.githubcopilot.com failed: Overloaded",
@@ -303,6 +292,7 @@ describe("one provider call sends one model request", () => {
       expect(sent).toBe(1);
       expect(result).toEqual({
         _tag: "Error",
+        model: ref,
         error: {
           _tag: "Transient",
           message: "the reply from api.githubcopilot.com failed before it was complete",
@@ -385,11 +375,8 @@ describe("a provider call", () => {
         const file = yield* authFile(yield* tempDir, {
           "github-copilot": [`${copilotKey};first`, `${copilotKey};second`],
         });
-        const models = yield* startModels(
-          { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-          { fakeUrl: fake.url },
-        );
-        expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toMatchObject({
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toMatchObject({
           _tag: "Reply",
           content: [{ type: "text", text: "Hello." }],
         });
@@ -417,12 +404,9 @@ describe("a provider call", () => {
           "github-copilot": copilotKey,
           devin: ["devin-key-1", "devin-key-2"],
         });
-        const models = yield* startModels(
-          { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-          { fakeUrl: fake.url },
-        );
-        const result = yield* models.call(
-          contextOf({ provider: "devin", model: "swe-1-6" }, [userText(1, "Hi.")]),
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        const result = yield* models.reply(
+          request({ provider: "devin", model: "swe-1-6" }, [user("Hi.")]),
         );
         expect(fake.seen.map(({ path }) => path.split("/").at(-1))).toEqual([
           "GetUserJwt",
@@ -440,11 +424,8 @@ describe("a provider call", () => {
       fake.answer([hang]);
       const dir = yield* tempDir;
       const file = yield* authFile(dir, { "github-copilot": copilotKey });
-      const models = yield* startModels(
-        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-        { fakeUrl: fake.url },
-      );
-      const fiber = yield* Effect.forkChild(models.call(contextOf(opusRef, [userText(1, "Hi.")])));
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      const fiber = yield* Effect.forkChild(models.reply(request(opusRef, [user("Hi.")])));
       yield* Effect.promise(() => fake.received);
       const exit = yield* Fiber.interrupt(fiber).pipe(Effect.andThen(Fiber.await(fiber)));
       yield* Effect.promise(() => fake.closed);

@@ -1,19 +1,10 @@
 import { getSupportedEfforts } from "@oh-my-pi/pi-catalog/model-thinking";
-import {
-  getBundledModel,
-  getBundledModels,
-  getBundledProviders,
-} from "@oh-my-pi/pi-catalog/models";
+import { getBundledModel, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import type { Api, Model } from "@oh-my-pi/pi-catalog/types";
-import type { ModelRef } from "@pico/plugin-api";
+import type { ModelRef } from "./model.ts";
 import { unsupportedBecause } from "./unsupported.ts";
 
 export type CatalogModel = Model<Api>;
-
-export const catalogProviders = (): ReadonlyArray<string> =>
-  getBundledProviders().filter((provider) =>
-    getBundledModels(provider).some((model) => unsupportedBecause(model) === undefined),
-  );
 
 // getBundledModel types a missing id as a Model.
 const lookup = (provider: string, id: string): CatalogModel | undefined =>

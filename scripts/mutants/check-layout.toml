@@ -176,3 +176,17 @@ file = 'scripts/check-layout.ts'
 find = "|\\\\?'[^'\\n]+'"
 replace = ''
 catcher = { test = 'scripts/check-layout.test.ts', title = 'fails schema SQL outside migrations/' }
+
+[[mutant]]
+id = 'file names: the catch-all name message cites a document'
+file = 'scripts/check-layout.ts'
+find = 'the file of the concept it describes.`'
+replace = 'the file of the concept it describes (AGENTS.md "Code layout").`'
+catcher = { test = 'scripts/check-layout.test.ts', title = 'passes those names for test helpers and test files, and names that only contain them' }
+
+[[mutant]]
+id = 'line caps: the test steps name a testing entry'
+file = 'scripts/line-caps.ts'
+find = "into the package's test/ helpers."
+replace = "into the package's test/ helpers or a shared testing entry."
+catcher = { test = 'scripts/line-caps.test.ts', title = 'fails a test file over 600 code lines with the steps to shrink it' }

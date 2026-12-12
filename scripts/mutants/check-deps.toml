@@ -1,23 +1,16 @@
 [[mutant]]
-id = 'layer table: kernel imports plugin-api'
+id = 'layer table: kernel imports sqlite'
 file = 'scripts/check-deps.ts'
 find = 'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api"] }'
-replace = 'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api", "plugin-api"] }'
+replace = 'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api", "sqlite"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes kernel importing kernel-api and effect, and fails it importing any other pico package' }
 
 [[mutant]]
-id = 'layer table: kernel-api imports plugin-api'
+id = 'layer table: kernel-api imports kernel'
 file = 'scripts/check-deps.ts'
 find = '"kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: [] }'
-replace = '"kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: ["plugin-api"] }'
+replace = '"kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails kernel-api importing any other pico package' }
-
-[[mutant]]
-id = 'layer table'
-file = 'scripts/check-deps.ts'
-find = '"plugin-api": { dir: "packages/plugin-api", name: "@pico/plugin-api", imports: [] }'
-replace = '"plugin-api": { dir: "packages/plugin-api", name: "@pico/plugin-api", imports: ["core"] }'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'names the file, the import and the rule when plugin-api imports core' }
 
 [[mutant]]
 id = 'layer table: require calls'
@@ -31,14 +24,7 @@ id = 'layer table: package dir in no layer'
 file = 'scripts/check-deps.ts'
 find = 'if (own === undefined && top !== undefined && layerRoots.has(top)) {'
 replace = 'if (false) {'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a source file in a directory under packages/, plugins/ or apps/ that no layer owns' }
-
-[[mutant]]
-id = 'test-import rule: testing entry in any layer'
-file = 'scripts/check-deps.ts'
-find = 'own !== undefined && !(testCode && reach.specifier === testingEntry)'
-replace = 'own !== undefined'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets an app's test import @pico/plugin-api/testing, which the app's code may not" }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a source file in a directory under packages/ or plugins/ that no layer owns' }
 
 [[mutant]]
 id = 'test-import rule: conditional exports'
@@ -59,14 +45,14 @@ id = 'layer table: file directly in a layer root'
 file = 'scripts/check-deps.ts'
 find = 'rest.length === 1'
 replace = 'false'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a source file directly in packages/, plugins/ or apps/, outside any package directory' }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a source file directly in packages/ or plugins/, outside any package directory' }
 
 [[mutant]]
 id = 'test-import rule: self-import by package.json name'
 file = 'scripts/check-deps.ts'
 find = 'own !== undefined && publishedBy(own.root).name === name ? own : packageOfName(name)'
 replace = 'packageOfName(name)'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'lets a package import itself by its package.json name, and still fails another app importing it' }
+catcher = { test = 'scripts/test-import-rules.test.ts', title = 'lets a package import itself by its package.json name, and still fails another plugin importing it' }
 
 [[mutant]]
 id = 'a helper is not test code'
@@ -80,20 +66,13 @@ replace = '''
 catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails a helper that imports a src file its package does not export' }
 
 [[mutant]]
-id = 'a testing import the layer table forbids is reported twice'
-file = 'scripts/check-deps.ts'
-find = 'reach.specifier === testingEntry && layerWhy !== undefined'
-replace = 'false'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets an app's test import @pico/plugin-api/testing, which the app's code may not" }
-
-[[mutant]]
 id = "test-import rule: scripts' own code goes unchecked"
 file = 'scripts/check-deps.ts'
 find = '    for (const reach of reaches('
 replace = '''
     if (own === undefined && !isTest) continue;
     for (const reach of reaches('''
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails production code anywhere that reaches the testing entry' }
+catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }
 
 [[mutant]]
 id = 'layer table: import types go unread'
@@ -117,18 +96,18 @@ replace = 'testImports: []'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing @pico/kernel, which the plugin's code may not" }
 
 [[mutant]]
-id = 'layer table: sqlite imports plugin-api'
+id = 'layer table: sqlite imports kernel'
 file = 'scripts/check-deps.ts'
 find = 'sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: [] }'
-replace = 'sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: ["plugin-api"] }'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'fails sqlite importing any pico package, plugin-api and kernel-api among them' }
+replace = 'sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: ["kernel"] }'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails sqlite importing any pico package, kernel and kernel-api among them' }
 
 [[mutant]]
 id = 'layer table: plugins may not import kernel-api'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["kernel-api", "plugin-api", "sqlite", "plugin"]'
-replace = 'imports: ["plugin-api", "sqlite", "plugin"]'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction AGENTS.md allows' }
+find = 'imports: ["kernel-api", "sqlite", "plugin"]'
+replace = 'imports: ["sqlite", "plugin"]'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import direction the layer table allows' }
 
 [[mutant]]
 id = "layer table: a plugin's test code imports another plugin's main entry"

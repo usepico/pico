@@ -8,7 +8,7 @@
   },
   "dependencies": {
     "@pico/kernel-api": "workspace:*",
-    "@pico/plugin-models-next": "workspace:*",
+    "@pico/plugin-models": "workspace:*",
     "@pico/plugin-transcript": "workspace:*",
     "effect": "catalog:"
   },

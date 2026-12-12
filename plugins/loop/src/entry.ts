@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { PluginName } from "@pico/kernel-api";
-import { ModelRef, Reply, ReplyError } from "@pico/plugin-models-next/api";
+import { ModelRef, Reply, ReplyError } from "@pico/plugin-models/api";
 import { Seq } from "@pico/plugin-transcript/api";
 import { InputId } from "./input-id.ts";
 

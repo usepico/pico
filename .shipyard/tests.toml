@@ -8,15 +8,7 @@ run = ["bun", "--version"]
 key = true
 
 [[setup]]
-run = ["cargo", "--version"]
-key = true
-
-[[setup]]
 run = ["bun", "install", "--frozen-lockfile"]
-
-# apps/cli's daemon tests run the release supervisor; building it in the tests would race.
-[[setup]]
-run = ["bun", "run", "build:supervisor"]
 
 [commands]
 "fmt:check" = ["bun", "run", "fmt:check"]
@@ -24,9 +16,6 @@ lint = ["bun", "run", "lint"]
 typecheck = ["bun", "run", "typecheck"]
 "test:all" = ["bun", "run", "test:all"]
 mutate = ["bun", "run", "mutate"]
-"test:rust" = ["bun", "run", "test:rust"]
-"fmt:check:rust" = ["bun", "run", "fmt:check:rust"]
-"clippy:rust" = ["bun", "run", "clippy:rust"]
 
 # A medium test's component lists the code the test spawns, which no import reaches.
 [components]
@@ -40,69 +29,13 @@ typecheck-rules = ["tsconfig.base.json", "tsconfig.json", "bun.lock"]
 mutants = ["catchwire.toml"]
 # runs the lint script with each lint: check replaced by a stub
 lint-script = ["package.json", "bun.lock"]
-# runs apps/daemon as a process, with the packages it loads and the user plugins it shares them with
-daemon = [
-  "apps/daemon/**",
-  "plugins/**",
-  "packages/sqlite/src/**",
-  "packages/core/src/**",
-  "packages/host/src/**",
-  "packages/plugin-api/src/**",
-  "packages/protocol/src/**",
-  "bun.lock",
-]
-# runs apps/cli as a process against apps/daemon, with the packages the daemon loads
-cli = [
-  "apps/cli/**",
-  "apps/daemon/src/**",
-  "plugins/**",
-  "packages/sqlite/src/**",
-  "packages/core/src/**",
-  "packages/host/src/**",
-  "packages/plugin-api/src/**",
-  "packages/protocol/src/**",
-  "bun.lock",
-]
-# builds crates/supervisor and runs it, with apps/cli against the apps/daemon it supervises
-cli-supervisor = [
-  "crates/**",
-  "Cargo.toml",
-  "Cargo.lock",
-  "apps/cli/**",
-  "apps/daemon/src/**",
-  "plugins/**",
-  "packages/sqlite/src/**",
-  "apps/daemon/test/short-steps.ts",
-  "apps/daemon/test/medium-steps.ts",
-  "packages/core/src/**",
-  "packages/host/src/**",
-  "packages/plugin-api/src/**",
-  "packages/protocol/src/**",
-  "bun.lock",
-]
-# builds crates/supervisor and runs it with the apps/daemon it supervises
-daemon-supervisor = [
-  "crates/**",
-  "Cargo.toml",
-  "Cargo.lock",
-  "apps/daemon/**",
-  "plugins/**",
-  "packages/sqlite/src/**",
-  "packages/core/src/**",
-  "packages/host/src/**",
-  "packages/plugin-api/src/**",
-  "packages/protocol/src/**",
-  "bun.lock",
-]
-# runs pico/models-next on a kernel in a bun process of its own, with the packages it loads
-models-next-process = [
-  "plugins/models-next/**",
+# runs pico/models on a kernel in a bun process of its own, with the packages it loads
+models-process = [
+  "plugins/models/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
-# the Rust workspace: cargo test, rustfmt and clippy
-rust = ["crates/**", "Cargo.toml", "Cargo.lock"]
 
 [tests]
 "*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed {base}"]
@@ -111,18 +44,7 @@ oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = ["mutate run"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
-cli = [
-  "test:all apps/cli/src/call.test.ts apps/cli/src/daemon-info.test.ts apps/cli/src/daemon-loss.test.ts apps/cli/src/not-running.test.ts apps/cli/src/plugins.test.ts apps/cli/src/smoke.test.ts apps/cli/src/subscribe.test.ts",
-]
-cli-supervisor = [
-  "test:all apps/cli/src/daemon-login-item.test.ts apps/cli/src/daemon-restart.test.ts apps/cli/src/daemon-status.test.ts",
-]
-rust = ["test:rust", "fmt:check:rust", "clippy:rust"]
-daemon = [
-  "test:all apps/daemon/src/daemon.test.ts apps/daemon/src/exit-code.test.ts apps/daemon/src/home-dir.test.ts apps/daemon/src/liveness.test.ts apps/daemon/src/models.test.ts apps/daemon/src/pico-plugin.test.ts apps/daemon/src/restart-hold.test.ts apps/daemon/src/shutdown.test.ts",
-]
-daemon-supervisor = ["test:all apps/daemon/src/pico-restart.test.ts"]
-models-next-process = ["test:all plugins/models-next/src/own-process.test.ts"]
+models-process = ["test:all plugins/models/src/own-process.test.ts"]
 
 [groups]
 pr = { type = "touched" }

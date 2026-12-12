@@ -2,16 +2,15 @@ import * as Effect from "effect/Effect";
 import { THINKING_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
-import type { Context, ModelError, ModelRef, ProviderResult } from "@pico/plugin-api";
-import { catalogModel, type CatalogModel } from "./catalog.ts";
+import type { CatalogModel } from "./catalog.ts";
 import type { Credentials, Refusal } from "./credentials.ts";
+import type { ModelError, ModelRef } from "./model.ts";
 import { modelErrorOf, transientError } from "./model-error.ts";
-import { replyOf } from "./reply.ts";
+import { partsOf } from "./native.ts";
+import { type Reply, type ReplyError, replyOf } from "./reply.ts";
 import { type Fetch, retryGuard } from "./retry-guard.ts";
-import { requestOf } from "./request.ts";
+import { type ModelRequest, requestOf } from "./request.ts";
 import { asBuiltTransport, transportOf } from "./transport.ts";
-
-export type ModelRequest = Pick<Context, "system" | "actions" | "messages">;
 
 const rejected = (message: string): ModelError => ({ _tag: "Rejected", message });
 
@@ -34,17 +33,22 @@ const inPicoWords = (error: ModelError, provider: string, file: string): ModelEr
 
 const jwt = /eyJ[\w-]+\.[\w-]+\.[\w-]+/gu;
 
-// A provider may echo a credential it was sent in its error text, which pico.db would then keep:
-// a stored key, a credential header pi-ai derived from it, or a token pi-ai fetched and sent in
-// the request body, such as Devin's JWT. The text may hold the JSON body the provider answered,
+// A provider may echo a credential it was sent in its error text, which the caller would then
+// store: a stored key, a credential header pi-ai derived from it, or a token pi-ai fetched and sent
+// in the request body, such as Devin's JWT. The text may hold the JSON body the provider answered,
 // where the credential is JSON-escaped, and some JSON writers also escape "/" as "\/".
 const escapedForms = (secret: string): ReadonlyArray<string> => {
   const escaped = JSON.stringify(secret).slice(1, -1);
   return [secret, escaped, escaped.replaceAll("/", "\\/")];
 };
 
-const redacted = (error: ModelError, secrets: ReadonlyArray<string>): ProviderResult => ({
+const redacted = (
+  model: ModelRef,
+  error: ModelError,
+  secrets: ReadonlyArray<string>,
+): ReplyError => ({
   _tag: "Error",
+  model,
   error: {
     ...error,
     message: secrets
@@ -55,11 +59,17 @@ const redacted = (error: ModelError, secrets: ReadonlyArray<string>): ProviderRe
   },
 });
 
-export const modelCaller = (credentials: Credentials, given: Fetch | undefined) => {
-  const send = (target: CatalogModel, ref: ModelRef, request: ModelRequest, session?: string) =>
+export const modelCaller =
+  (credentials: Credentials, given: Fetch | undefined) =>
+  (
+    target: CatalogModel,
+    ref: ModelRef,
+    request: ModelRequest,
+    cacheKey: string | undefined,
+  ): Effect.Effect<Reply | ReplyError> =>
     Effect.gen(function* () {
       const key = yield* credentials.key(target.provider, {
-        ...(session === undefined ? {} : { sessionId: session }),
+        ...(cacheKey === undefined ? {} : { sessionId: cacheKey }),
         modelId: target.id,
       });
       const reasoning = THINKING_EFFORTS.find((effort) => effort === ref.effort);
@@ -72,7 +82,7 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
           onSseEvent: guard.onSseEvent,
           loopGuard: { enabled: false },
           acceptEmptyResponse: true,
-          ...(session === undefined ? {} : { sessionId: session }),
+          ...(cacheKey === undefined ? {} : { sessionId: cacheKey }),
           ...(reasoning === undefined ? {} : { reasoning }),
         })
           .result()
@@ -82,22 +92,27 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
           );
       });
       const first = guard.failure();
-      if (
+      const answer =
         !guard.stopped() &&
         "message" in sent &&
         !["error", "aborted"].includes(sent.message.stopReason)
-      )
-        return replyOf(sent.message);
+          ? sent.message
+          : undefined;
+      const content = answer === undefined ? undefined : partsOf(answer.content);
+      if (answer !== undefined && content !== undefined && typeof content !== "string")
+        return replyOf(ref, answer, content);
       const observed: ModelError =
-        guard.stopped() && first !== undefined
-          ? transientError(
-              first.message,
-              first.after ?? extractProviderRetryHint(target.provider, first.message),
-              first.status,
-            )
-          : "error" in sent
-            ? rejected(sent.error)
-            : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
+        typeof content === "string"
+          ? rejected(content)
+          : guard.stopped() && first !== undefined
+            ? transientError(
+                first.message,
+                first.after ?? extractProviderRetryHint(target.provider, first.message),
+                first.status,
+              )
+            : "error" in sent
+              ? rejected(sent.error)
+              : modelErrorOf(sent.message, target.contextWindow ?? undefined, first?.after);
       const refusal = key.refusal();
       const error: ModelError =
         refusal === undefined
@@ -108,31 +123,13 @@ export const modelCaller = (credentials: Credentials, given: Fetch | undefined) 
                 ? { status: observed.status }
                 : {}),
             };
-      return redacted(inPicoWords(error, target.provider, credentials.file), [
+      return redacted(ref, inPicoWords(error, target.provider, credentials.file), [
         ...key.sent(),
         ...guard.secrets(),
       ]);
     }).pipe(
       Effect.scoped,
       Effect.catch((message) =>
-        Effect.succeed({ _tag: "Error", error: rejected(message) } as const),
+        Effect.succeed({ _tag: "Error", model: ref, error: rejected(message) } as const),
       ),
     );
-
-  return (
-    ref: ModelRef,
-    request: ModelRequest,
-    session?: string,
-  ): Effect.Effect<ProviderResult> => {
-    const target = catalogModel(ref);
-    if (typeof target !== "string") return send(target, ref, request, session);
-    return Effect.succeed({
-      _tag: "Error",
-      error: rejected(
-        session === undefined
-          ? target
-          : `${target}; choose another model for this session with models_select`,
-      ),
-    });
-  };
-};

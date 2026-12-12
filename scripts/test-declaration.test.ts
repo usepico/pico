@@ -34,7 +34,7 @@ const tree = (files: Record<string, string>) => {
 it("fails a declaration that names a missing or large test, selects one from two components, or has a glob that matches nothing", () => {
   const check = tree({
     "scripts/cli.test.ts": spawning,
-    "apps/a/src/page.large.test.ts": plain,
+    "plugins/a/src/page.large.test.ts": plain,
   });
   expect(
     check({
@@ -44,7 +44,7 @@ it("fails a declaration that names a missing or large test, selects one from two
         app: {
           type: "and",
           rules: [
-            { type: "glob", pattern: "apps/a/**" },
+            { type: "glob", pattern: "plugins/a/**" },
             { type: "not", rule: { type: "glob", pattern: "plugins/browser/**" } },
           ],
         },
@@ -52,12 +52,12 @@ it("fails a declaration that names a missing or large test, selects one from two
       tests: {
         "*": ["test:all"],
         cli: ["test:all scripts/cli.test.ts scripts/gone.test.ts"],
-        tool: ["test:all scripts/cli.test.ts apps/a/src/page.large.test.ts"],
+        tool: ["test:all scripts/cli.test.ts plugins/a/src/page.large.test.ts"],
       },
     }),
   ).toEqual([
     ".shipyard/tests.toml: medium test scripts/gone.test.ts of component cli is not a test file in the repo",
-    ".shipyard/tests.toml: apps/a/src/page.large.test.ts of component tool is large, so it cannot be medium too",
+    ".shipyard/tests.toml: plugins/a/src/page.large.test.ts of component tool is large, so it cannot be medium too",
     ".shipyard/tests.toml: scripts/cli.test.ts is selected by 2 components (cli, tool); a medium test belongs to one",
     ".shipyard/tests.toml: glob tool/** of component tool matches no file",
     ".shipyard/tests.toml: glob plugins/browser/** of component app matches no file",

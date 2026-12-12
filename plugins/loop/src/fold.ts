@@ -1,4 +1,4 @@
-import type { Message, ModelRef } from "@pico/plugin-models-next/api";
+import type { Message, ModelRef } from "@pico/plugin-models/api";
 import type { Seq } from "@pico/plugin-transcript/api";
 import type { LoopEntry, ModelResult } from "./entry.ts";
 

@@ -3,83 +3,66 @@ import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { modelsPlugin } from "@pico/plugin-models";
+import { fakeModel, reply } from "../test/fake-model.ts";
+import { authFile, startModels, tempDir, user } from "../test/models.ts";
 
 // The options host decodes a plugin's settings with (packages/host/src/plan.ts).
 const decoded = (table: unknown) =>
   Effect.gen(function* () {
     const schema = modelsPlugin().settings;
     if (schema === undefined) return yield* Effect.die("pico/models declares no settings");
-    return yield* Schema.decodeUnknownEffect(schema, { onExcessProperty: "error", errors: "all" })(
-      table,
-    ).pipe(Effect.mapError((error) => error.message));
+    return yield* Effect.result(
+      Schema.decodeUnknownEffect(schema, { onExcessProperty: "error", errors: "all" })(table),
+    );
   });
 
-const refusal = (table: unknown) =>
-  Effect.map(Effect.result(decoded(table)), (result) =>
-    Result.isFailure(result) ? result.failure : "decoded",
+const withHome = <A, E, R>(home: string, effect: Effect.Effect<A, E, R>) =>
+  Effect.acquireUseRelease(
+    Effect.sync(() => {
+      const before = Bun.env.HOME;
+      Bun.env.HOME = home;
+      return before;
+    }),
+    () => effect,
+    (before) =>
+      Effect.sync(() => {
+        if (before === undefined) delete Bun.env.HOME;
+        else Bun.env.HOME = before;
+      }),
   );
-
-const main = "github-copilot/claude-opus-5.5#high";
 
 describe("pico/models settings", () => {
-  it.effect("take main alone; every other role is optional", () =>
+  it.effect("take authFile alone, and refuse roles", () =>
     Effect.gen(function* () {
-      expect(yield* decoded({ roles: { main } })).toEqual({
-        roles: { main: { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" } },
-      });
-      expect(
-        yield* decoded({
-          authFile: "/tmp/agent.db",
-          roles: {
-            main,
-            small: "github-copilot/gpt-6-luna",
-            reviewer: "github-copilot/gpt-6-astra#low",
-          },
-        }),
-      ).toEqual({
-        authFile: "/tmp/agent.db",
-        roles: {
-          main: { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" },
-          small: { provider: "github-copilot", model: "gpt-6-luna" },
-          reviewer: { provider: "github-copilot", model: "gpt-6-astra", effort: "low" },
-        },
-      });
-    }),
-  );
-
-  it.effect("refuse a table without main, naming the setting to write", () =>
-    Effect.gen(function* () {
-      const write =
-        'role main has no model; set main = "<provider>/<model>#<effort>" in [plugins."pico/models".roles]';
-      expect(yield* refusal({})).toBe(`${write}\n  at ["roles"]`);
-      expect(yield* refusal({ roles: { small: "github-copilot/gpt-6-luna" } })).toBe(
-        `${write}\n  at ["roles"]["main"]`,
+      expect(yield* decoded({})).toEqual(Result.succeed({}));
+      expect(yield* decoded({ authFile: "/tmp/agent.db" })).toEqual(
+        Result.succeed({ authFile: "/tmp/agent.db" }),
       );
+      expect(Result.isFailure(yield* decoded({ roles: { main: "openai/gpt-5" } }))).toBe(true);
     }),
   );
 
   it.effect(
-    "refuse any role, custom ones too, that names a model or effort the catalog lacks",
+    "read omp's agent.db under HOME when authFile is not set, and authFile when it is",
     () =>
       Effect.gen(function* () {
-        expect(yield* refusal({ roles: { main, reviewer: "github-copilot/no-such-model" } })).toBe(
-          'the model catalog has no github-copilot/no-such-model\n  at ["roles"]["reviewer"]',
-        );
-        expect(yield* refusal({ roles: { main: "github-copilot/gpt-6-luna#ultra" } })).toBe(
-          'effort ultra is not supported by github-copilot/gpt-6-luna; supported efforts: low, medium, high, xhigh, max\n  at ["roles"]["main"]',
-        );
-        expect(yield* refusal({ roles: { main, small: "no-such-provider/x" } })).toBe(
-          'the model catalog has no provider no-such-provider\n  at ["roles"]["small"]',
-        );
-        expect(yield* refusal({ roles: { main, reviewer: "cursor/claude-4-sonnet" } })).toBe(
-          'pico/models does not support cursor/claude-4-sonnet: pi-ai reaches Cursor over its own HTTP/2 connection, which pico/models cannot watch, so one call could send more than one request\n  at ["roles"]["reviewer"]',
-        );
-        expect(yield* refusal({ roles: { main: "openai/text-embedding-3-large" } })).toBe(
-          'pico/models does not support openai/text-embedding-3-large: pi-ai has no chat request for api openai-embeddings\n  at ["roles"]["main"]',
-        );
-        expect(yield* refusal({ roles: { main: "claude-opus-5.5" } })).toBe(
-          'claude-opus-5.5 is not a model; write it as <provider>/<model> or <provider>/<model>#<effort>\n  at ["roles"]["main"]',
-        );
-      }),
+        const fake = yield* fakeModel;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const home = yield* tempDir;
+        yield* Effect.promise(() => Bun.write(`${home}/.omp/agent/.keep`, ""));
+        yield* authFile(`${home}/.omp/agent`, { openai: "sk-home-0123456789" });
+        const elsewhere = yield* authFile(yield* tempDir, { openai: "sk-elsewhere-0123456789" });
+        const model = { provider: "openai", model: "gpt-5" };
+        const fromHome = yield* withHome(home, startModels({}, { fakeUrl: fake.url }));
+        const fromSetting = yield* startModels({ authFile: elsewhere }, { fakeUrl: fake.url });
+        for (const models of [fromHome, fromSetting])
+          expect(yield* models.reply({ model, messages: [user("Hi.")] })).toMatchObject({
+            _tag: "Reply",
+          });
+        expect(fake.seen.map(({ headers }) => headers.get("authorization"))).toEqual([
+          "Bearer sk-home-0123456789",
+          "Bearer sk-elsewhere-0123456789",
+        ]);
+      }).pipe(Effect.scoped),
   );
 });

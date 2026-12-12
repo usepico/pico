@@ -117,7 +117,7 @@ export const checkLayout = (root: string, files: ReadonlyArray<string>): Readonl
     if (test) continue;
     if (catchAllNames.has(basename(path)))
       problems.push(
-        `${path}: a file named ${basename(path)} collects unrelated definitions; move each definition to the file of the concept it describes (AGENTS.md "Code layout").`,
+        `${path}: a file named ${basename(path)} collects unrelated definitions; move each definition to the file of the concept it describes.`,
       );
     problems.push(...schemaSqlProblems(path, code), ...ownedImportProblems({ path, ast }));
     parsed.push({ path, ast });

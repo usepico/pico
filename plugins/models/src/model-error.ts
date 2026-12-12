@@ -3,7 +3,7 @@ import * as AIError from "@oh-my-pi/pi-ai/error";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai/types";
 import { stripRawHttpRequestDiagnostics } from "@oh-my-pi/pi-ai/utils/http-inspector";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
-import type { ModelError } from "@pico/plugin-api";
+import type { ModelError } from "./model.ts";
 
 const longestWait = Duration.minutes(1);
 

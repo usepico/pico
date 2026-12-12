@@ -11,8 +11,10 @@
     "@oh-my-pi/pi-ai": "catalog:",
     "@oh-my-pi/pi-catalog": "catalog:",
     "@oh-my-pi/pi-utils": "catalog:",
-    "@pico/plugin-api": "workspace:*",
-    "@pico/sqlite": "workspace:*",
+    "@pico/kernel-api": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@pico/kernel": "workspace:*"
   }
 }

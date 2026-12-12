@@ -22,7 +22,7 @@ import {
 } from "@pico/kernel-api";
 import { loop } from "@pico/plugin-loop";
 import { InputId, LoopApi } from "@pico/plugin-loop/api";
-import { type ModelRef, ModelsApi, type Reply } from "@pico/plugin-models-next/api";
+import { type ModelRef, ModelsApi, type Reply } from "@pico/plugin-models/api";
 import { transcript } from "@pico/plugin-transcript";
 import { type Entry, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 

@@ -1,7 +1,6 @@
 import { picoName, type Published } from "./package-exports.ts";
 
-export const testingEntry = "@pico/plugin-api/testing";
-const testImportRule = `a test imports only the public entries (package.json exports) of what it tests, ${testingEntry}, and the test helpers under its own package's test/, which import the same; package code imports no file under a package's test/; AGENTS.md "Tests"`;
+const testImportRule = `a test imports only the public entries (package.json exports) of what it tests and the test helpers under its own package's test/, which import the same; package code imports no file under a package's test/; AGENTS.md "Tests"`;
 
 export const testFile = /\.test\.tsx?$/u;
 export const sourceFile = /\.tsx?$/u;
@@ -84,8 +83,6 @@ export const packageCodeProblem = <P extends Owned>(
   file: string,
   specifier: string,
 ): string | undefined => {
-  if (specifier === testingEntry)
-    return `only test code imports ${testingEntry} (${testImportRule})`;
   for (const resolved of reachedFiles(packages, file, specifier)) {
     const target = packages.packageOfPath(resolved);
     if (underTest(resolved, target))

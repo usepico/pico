@@ -6,17 +6,9 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
-import {
-  authFile,
-  contextOf,
-  copilotKey,
-  startModels,
-  tempDir,
-  userText,
-} from "../test/plugin-host.ts";
+import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
 
 const opusRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
-const main = "github-copilot/claude-opus-5.5#high";
 
 describe("pico/models credentials", () => {
   it.effect(
@@ -26,12 +18,10 @@ describe("pico/models credentials", () => {
         const fake = yield* fakeModel;
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
         const file = `${yield* tempDir}/omp/agent.db`;
-        const models = yield* startModels(
-          { authFile: file, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toEqual({
           _tag: "Error",
+          model: opusRef,
           error: {
             _tag: "Rejected",
             message: `cannot read the credentials for github-copilot from ${file}: the file does not exist; log in to github-copilot with omp, or set authFile in [plugins."pico/models"]`,
@@ -49,12 +39,10 @@ describe("pico/models credentials", () => {
         const fake = yield* fakeModel;
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
         const file = yield* authFile(yield* tempDir, { "other-provider": "key-1" });
-        const models = yield* startModels(
-          { authFile: file, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toEqual({
           _tag: "Error",
+          model: opusRef,
           error: {
             _tag: "Rejected",
             message: `found no credentials for github-copilot in ${file}; log in to github-copilot with omp, or set authFile in [plugins."pico/models"]`,
@@ -90,11 +78,8 @@ describe("omp's agent.db", () => {
         });
         const before = yield* files(file);
         expect(before.map((bytes) => bytes !== undefined)).toEqual([true, true, true]);
-        const models = yield* startModels(
-          { authFile: file, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        const call = () => models.reply(request(opusRef, [user("Hi.")]));
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
         expect(yield* call()).toMatchObject({ _tag: "Reply" });
         fake.answer([status(429, {}, usageLimit)]);
@@ -112,8 +97,8 @@ describe("omp's agent.db", () => {
       const fake = yield* fakeModel;
       const dir = yield* tempDir;
       const file = yield* authFile(dir, { "other-provider": "key-1" });
-      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
-      const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      const call = () => models.reply(request(opusRef, [user("Hi.")]));
       fake.answer([reply([{ type: "text", text: "Hello." }])]);
       expect(yield* call()).toMatchObject({ _tag: "Error" });
       yield* authFile(dir, { "github-copilot": "tid=fake;exp=9999999999" });
@@ -135,9 +120,10 @@ describe("omp's agent.db", () => {
         },
       });
       const before = yield* files(file);
-      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
-      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toEqual({
         _tag: "Error",
+        model: opusRef,
         error: {
           _tag: "Rejected",
           message: `the github-copilot login in ${file} has expired or was refused, and pico does not renew omp's logins; log in to github-copilot again with omp`,
@@ -161,14 +147,12 @@ describe("omp's agent.db", () => {
             expires: 4_102_444_800_000,
           },
         });
-        const models = yield* startModels(
-          { authFile: file, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        const call = () => models.reply(request(opusRef, [user("Hi.")]));
         fake.answer([status(401, {}, badCredentials)]);
         expect(yield* call()).toEqual({
           _tag: "Error",
+          model: opusRef,
           error: {
             _tag: "Rejected",
             message: `the github-copilot login in ${file} has expired or was refused, and pico does not renew omp's logins; log in to github-copilot again with omp`,
@@ -222,11 +206,8 @@ describe("pico/models' keys", () => {
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
         const dir = yield* tempDir;
         const none = yield* authFile(dir, { "other-provider": "key-1" });
-        const models = yield* startModels(
-          { authFile: none, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        expect(yield* models.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+        const models = yield* startModels({ authFile: none }, { fakeUrl: fake.url });
+        expect(yield* models.reply(request(fable, [user("Hi.")]))).toMatchObject({
           error: {
             message: `found no credentials for anthropic in ${none}; log in to anthropic with omp, or set authFile in [plugins."pico/models"]`,
           },
@@ -235,21 +216,15 @@ describe("pico/models' keys", () => {
         const expired = yield* authFile(expiredDir, {
           anthropic: { type: "oauth", access: "sk-ant-oat-expired", refresh: "r", expires: 1 },
         });
-        const withExpired = yield* startModels(
-          { authFile: expired, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        expect(yield* withExpired.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+        const withExpired = yield* startModels({ authFile: expired }, { fakeUrl: fake.url });
+        expect(yield* withExpired.reply(request(fable, [user("Hi.")]))).toMatchObject({
           error: { message: expect.stringContaining("has expired or was refused") },
         });
         expect(fake.seen).toEqual([]);
         const storedDir = yield* tempDir;
         const stored = yield* authFile(storedDir, { anthropic: "stored-key-1" });
-        const withStored = yield* startModels(
-          { authFile: stored, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        expect(yield* withStored.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+        const withStored = yield* startModels({ authFile: stored }, { fakeUrl: fake.url });
+        expect(yield* withStored.reply(request(fable, [user("Hi.")]))).toMatchObject({
           _tag: "Reply",
         });
         expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual(["stored-key-1"]);
@@ -266,11 +241,8 @@ describe("pico/models' keys", () => {
         const file = yield* authFile(yield* tempDir, {
           anthropic: ["stored-key-1", "stored-key-2"],
         });
-        const models = yield* startModels(
-          { authFile: file, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        expect(yield* models.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        expect(yield* models.reply(request(fable, [user("Hi.")]))).toMatchObject({
           _tag: "Reply",
         });
         expect(new Set(fake.seen.map(({ headers }) => headers.get("x-api-key")))).toEqual(
@@ -291,9 +263,10 @@ describe("pico/models' keys", () => {
         );
         db.close();
       });
-      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
-      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toEqual({
         _tag: "Error",
+        model: opusRef,
         error: {
           _tag: "Rejected",
           message: `the github-copilot login in ${file} is sealed with omp's key in the system keychain, which pico does not read; pico cannot use a sealed omp login until it has a login of its own`,
@@ -316,13 +289,11 @@ describe("pico/models' keys", () => {
           db.run("CREATE TABLE auth_credentials (id INTEGER PRIMARY KEY, nonsense TEXT)");
           db.close();
         });
-        const models = yield* startModels(
-          { authFile: file, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        const call = () => models.reply(request(opusRef, [user("Hi.")]));
         expect(yield* call()).toEqual({
           _tag: "Error",
+          model: opusRef,
           error: {
             _tag: "Rejected",
             message: `cannot read the credentials for github-copilot from ${file}: no such column: provider`,
@@ -339,9 +310,10 @@ describe("pico/models' keys", () => {
       const fake = yield* fakeModel;
       const file = `${yield* tempDir}/agent.db`;
       yield* Effect.promise(() => Bun.write(file, "not a database\n".repeat(300)));
-      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
-      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toEqual({
         _tag: "Error",
+        model: opusRef,
         error: {
           _tag: "Rejected",
           message: `cannot read the credentials for github-copilot from ${file}: file is not a database`,
@@ -356,9 +328,10 @@ describe("pico/models' keys", () => {
       const fake = yield* fakeModel;
       fake.answer([status(401, {}, badCredentials)]);
       const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
-      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
-      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toEqual({
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toEqual({
         _tag: "Error",
+        model: opusRef,
         error: {
           _tag: "Rejected",
           status: 401,
@@ -379,13 +352,10 @@ describe("pico/models' keys", () => {
       yield* fs.makeDirectory(copies, { recursive: true });
       for (const name of ["agent.db", "agent.db-wal", "agent.db-shm"])
         yield* fs.writeFileString(`${copies}/${name}`, "a copy a crash left");
-      const models = yield* startModels(
-        { authFile: file, roles: { main } },
-        { fakeUrl: fake.url, dir },
-      );
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url, dir });
       expect(yield* fs.readDirectory(copies)).toEqual([]);
       expect(((yield* fs.stat(copies)).mode & 0o777).toString(8)).toBe("700");
-      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toMatchObject({
+      expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toMatchObject({
         _tag: "Reply",
       });
       expect(yield* fs.readDirectory(copies)).toEqual([]);
@@ -399,7 +369,8 @@ describe("pico/models' keys", () => {
         const fs = yield* FileSystem.FileSystem;
         const fake = yield* fakeModel;
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
-        const file = yield* authFile(yield* tempDir, { "github-copilot": copilotKey });
+        const logins = yield* tempDir;
+        const file = yield* authFile(logins, { "github-copilot": copilotKey });
         const elsewhere = yield* tempDir;
         yield* fs.chmod(elsewhere, 0o755);
         yield* fs.writeFileString(`${elsewhere}/notes.txt`, "not pico's");
@@ -412,16 +383,16 @@ describe("pico/models' keys", () => {
           expect(((yield* fs.stat(elsewhere)).mode & 0o777).toString(8)).toBe("755");
           expect((yield* fs.lstat(copies)).type).toBe("Directory");
         });
-        const models = yield* startModels(
-          { authFile: file, roles: { main } },
-          { fakeUrl: fake.url, dir },
-        );
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url, dir });
         yield* untouched;
+        // A first call waits until pico/models has loaded, and a new login makes the next call
+        // copy omp's file again, so the link below meets that copy alone.
+        const call = () => models.reply(request(opusRef, [user("Hi.")]));
+        expect(yield* call()).toMatchObject({ _tag: "Reply" });
         yield* fs.remove(copies);
         yield* fs.symlink(elsewhere, copies);
-        expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toMatchObject({
-          _tag: "Reply",
-        });
+        yield* authFile(logins, { "github-copilot": copilotKey, anthropic: "sk-ant-later-0123" });
+        expect(yield* call()).toMatchObject({ _tag: "Reply" });
         yield* untouched;
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
@@ -435,11 +406,8 @@ describe("pico/models' keys", () => {
         yield* withEnv("PICO_STORED_NAME", "env-key-1111");
         const storedDir = yield* tempDir;
         const stored = yield* authFile(storedDir, { anthropic: "PICO_STORED_NAME" });
-        const withStored = yield* startModels(
-          { authFile: stored, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        expect(yield* withStored.call(contextOf(fable, [userText(1, "Hi.")]))).toMatchObject({
+        const withStored = yield* startModels({ authFile: stored }, { fakeUrl: fake.url });
+        expect(yield* withStored.reply(request(fable, [user("Hi.")]))).toMatchObject({
           _tag: "Reply",
         });
         expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual([
@@ -454,11 +422,8 @@ describe("pico/models' keys", () => {
       fake.answer([reply([{ type: "text", text: "Hello." }])]);
       const first = yield* authFile(yield* tempDir, { anthropic: "key-AAAA" });
       const second = yield* authFile(yield* tempDir, { anthropic: "key-BBBB" });
-      const models = yield* startModels(
-        { authFile: first, roles: { main } },
-        { fakeUrl: fake.url },
-      );
-      yield* models.call(contextOf(fable, [userText(1, "Hi.")]));
+      const models = yield* startModels({ authFile: first }, { fakeUrl: fake.url });
+      yield* models.reply(request(fable, [user("Hi.")]));
       const fs = yield* FileSystem.FileSystem;
       const before = yield* Effect.forEach(["", "-wal"], (suffix) => fs.stat(`${first}${suffix}`));
       for (const suffix of ["", "-wal"])
@@ -478,7 +443,7 @@ describe("pico/models' keys", () => {
       expect(after.map(({ size, mtime, ino }) => [size, mtime, ino])).toEqual(
         before.map(({ size, mtime, ino }) => [size, mtime, ino]),
       );
-      yield* models.call(contextOf(fable, [userText(1, "Hi.")]));
+      yield* models.reply(request(fable, [user("Hi.")]));
       expect(fake.seen.map(({ headers }) => headers.get("x-api-key"))).toEqual([
         "key-AAAA",
         "key-BBBB",
@@ -503,11 +468,8 @@ describe("pico/models' keys", () => {
             expires: 4_102_444_800_000,
           },
         });
-        const models = yield* startModels(
-          { authFile: file, roles: { main } },
-          { fakeUrl: fake.url },
-        );
-        const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+        const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+        const call = () => models.reply(request(opusRef, [user("Hi.")]));
         const waiting = yield* Effect.forkChild(call());
         yield* Effect.promise(() => fake.received);
         expect(yield* call()).toMatchObject({
@@ -533,8 +495,8 @@ describe("pico/models' keys", () => {
       const file = yield* authFile(dir, {
         "github-copilot": [`${copilotKey};first`, `${copilotKey};second`],
       });
-      const models = yield* startModels({ authFile: file, roles: { main } }, { fakeUrl: fake.url });
-      const call = () => models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+      const call = () => models.reply(request(opusRef, [user("Hi.")]));
       const waiting = yield* Effect.forkChild(call());
       yield* Effect.promise(() => fake.received);
       yield* authFile(dir, { "other-provider": "key-1" });

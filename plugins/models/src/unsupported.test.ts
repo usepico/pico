@@ -6,7 +6,7 @@ import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/mode
 import type { Api, Model } from "@oh-my-pi/pi-catalog/types";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { Models } from "@pico/plugin-models/api";
+import { CatalogModelName } from "@pico/plugin-models/api";
 
 const catalog = getBundledProviders().flatMap((provider) => getBundledModels(provider));
 
@@ -59,9 +59,7 @@ describe("the models pico/models does not support", () => {
     ],
   ] as const)("refuse %s, naming why", ([name, why]) =>
     Effect.gen(function* () {
-      const decoded = yield* Effect.result(
-        Schema.decodeUnknownEffect(Models.actions.select.input)({ model: name }),
-      );
+      const decoded = yield* Effect.result(Schema.decodeUnknownEffect(CatalogModelName)(name));
       expect(Result.isFailure(decoded) && decoded.failure.message).toContain(
         `pico/models does not support ${name}: ${why}`,
       );

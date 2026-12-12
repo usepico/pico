@@ -20,7 +20,7 @@ export interface RetryGuard {
 }
 
 // The headers pi-ai reads a wait from. A part of pi-ai that resends anyway would sleep that long
-// before the guard can refuse; the guard keeps the wait for core instead.
+// before the guard can refuse; the guard keeps the wait for the caller instead.
 const waitHeaders = ["retry-after", "retry-after-ms", "x-ratelimit-reset", "x-ratelimit-reset-ms"];
 
 export const transientStatus = (status: number): boolean =>
@@ -75,15 +75,15 @@ const inBandOf = (event: unknown): InBand | undefined => {
 };
 
 // pi-ai sends a request again after a transient failure in several places (its provider loops, its
-// HTTP helpers, its network retries), and none takes an option to stop. Core owns retries, so once
-// a provider call has seen a transient failure, this guard refuses every later request of that
+// HTTP helpers, its network retries), and none takes an option to stop. The caller owns retries, so
+// once a provider call has seen a transient failure, this guard refuses every later request of that
 // call. A transient failure is a transient status, a broken connection, a reply it cannot read, or
 // a request pi-ai sends again to the same path after a 2xx reply: pi-ai does that only when it
-// found the reply failed, in whatever wire format. It marks a transient status with
-// x-should-retry: false, so pi-ai fails at once and still classifies the failure itself. A
-// definite refusal (any other status, or a refused replay of encrypted reasoning) lets pi-ai send a
-// corrected request: after a 401, the same request with a renewed or another key. The first
-// failure, with its wait, is the call's failure.
+// found the reply failed, in whatever wire format. It marks a transient status with x-should-retry:
+// false, so pi-ai fails at once and still classifies the failure itself. A definite refusal (any
+// other status, or a refused replay of encrypted reasoning) lets pi-ai send a corrected request:
+// after a 401, the same request with a renewed or another key. The first failure, with its wait, is
+// the call's failure.
 export const retryGuard = (base: Fetch, interrupt: AbortSignal): RetryGuard => {
   const own = new AbortController();
   let host = "the model endpoint";

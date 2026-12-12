@@ -1,68 +1,112 @@
 [[mutant]]
-id = 'models: every role resolves to main'
-file = 'plugins/models/src/roles.ts'
-find = '  (Object.hasOwn(roles, role) ? roles[role] : undefined) ?? roles.main;'
-replace = '  roles.main;'
-catcher = { test = 'plugins/models/src/actions.test.ts', title = "asks the model of role small when it is set, and main's model when it is not" }
+id = 'models: a tool name is not checked'
+file = 'plugins/models/src/tool.ts'
+find = '  Schema.isPattern(/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/u, {'
+replace = '  Schema.isPattern(/^/u, {'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters' }
 
 [[mutant]]
-id = 'models: an unset role is refused instead of resolving to main'
-file = 'plugins/models/src/roles.ts'
-find = '  (Object.hasOwn(roles, role) ? roles[role] : undefined) ?? roles.main;'
-replace = '  (Object.hasOwn(roles, role) ? roles[role] : undefined) ?? `role ${role} has no model`;'
-catcher = { test = 'plugins/models/src/actions.test.ts', title = "asks main's model for an unset small role, and answers which model it used" }
+id = 'models: a tool name may start with a digit or -'
+file = 'plugins/models/src/tool.ts'
+find = '  Schema.isPattern(/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/u, {'
+replace = '  Schema.isPattern(/^[a-zA-Z0-9_-][a-zA-Z0-9_-]{0,63}$/u, {'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters' }
 
 [[mutant]]
-id = 'models: a provider outside the catalog reads as a missing model'
-file = 'plugins/models/src/catalog.ts'
-find = '''
-  if (!getBundledProviders().includes(ref.provider))
-'''
-replace = '''
-  if (Math.random() > 2)
-'''
-catcher = { test = 'plugins/models/src/settings.test.ts', title = 'refuse any role, custom ones too, that names a model or effort the catalog lacks' }
+id = 'models: a model the catalog lacks answers Error instead of invalid input'
+file = 'plugins/models/src/api.ts'
+find = '        model: CatalogModelRef,'
+replace = '        model: ModelRef,'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses as invalid input, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
-[[mutant]]
-id = 'models: main is optional'
-file = 'plugins/models/src/settings.ts'
-find = '      main: CatalogModelName.pipe(Schema.annotateKey({ messageMissingKey: missingMain })),'
-replace = '      main: Schema.optionalKey(CatalogModelName),'
-catcher = { test = 'plugins/models/src/settings.test.ts', title = 'refuse a table without main, naming the setting to write' }
+[[mutant.also]]
+find = 'import { CatalogModelRef } from "./model-name.ts";'
+replace = 'import { ModelRef } from "./model.ts";'
 
-[[mutant]]
-id = 'models: any effort passes'
-file = 'plugins/models/src/catalog.ts'
-find = '  return efforts.some((each) => each === ref.effort)'
-replace = '  return true'
-catcher = { test = 'plugins/models/src/settings.test.ts', title = 'refuse any role, custom ones too, that names a model or effort the catalog lacks' }
-
-[[mutant]]
-id = 'models: a session follows main'
-file = 'plugins/models/src/choices.ts'
-find = '''
-        if (stored !== undefined) return refOf(stored);
-'''
-replace = '''
-        if (stored !== undefined) return first;
-'''
-catcher = { test = 'plugins/models/src/actions.test.ts', title = "is main's model when the session first loads, and stays when main changes" }
-
-[[mutant]]
-id = 'models: models_select keeps the session cached'
+[[mutant.also]]
 file = 'plugins/models/src/index.ts'
+find = '                if (typeof target === "string") return yield* ActionFailed.failed(target);'
+replace = '''
+                if (typeof target === "string")
+                  return { _tag: "Error", model, error: { _tag: "Rejected", message: target } } as const;'''
+
+[[mutant]]
+id = "models: a model's effort is not sent"
+file = 'plugins/models/src/call-model.ts'
 find = '''
-                yield* Sessions.evict([session]);
+          ...(reasoning === undefined ? {} : { reasoning }),
 '''
 replace = ''
-catcher = { test = 'plugins/models/src/actions.test.ts', title = 'changes with models_select, which evicts the session' }
+catcher = { test = 'plugins/models/src/reply.test.ts', title = "sends a model's effort as its reasoning effort, and none without one" }
 
 [[mutant]]
-id = 'models: deferred actions go to the model as tools'
+id = 'models: cacheKey does not reach the provider'
+file = 'plugins/models/src/call-model.ts'
+find = '''
+          ...(cacheKey === undefined ? {} : { sessionId: cacheKey }),
+          ...(reasoning'''
+replace = '          ...(reasoning'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'sends cacheKey as the OpenAI prompt cache key, and without it the key pi-ai makes up for each request' }
+
+[[mutant]]
+id = "models: a call's transient wait is lost"
+file = 'plugins/models/src/model.ts'
+find = '''
+    after: Schema.optionalKey(Schema.Finite),
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/reply.test.ts', title = "answers a provider's failure as an Error on the model, after one request: a 429 transient with its wait, a 400 rejected with its status, a prompt too long an overflow" }
+
+[[mutant]]
+id = 'models: a reply holds no thinking'
+file = 'plugins/models/src/content.ts'
+find = 'export const ReplyPart = Schema.Union([Text, Thinking, CallPart]);'
+replace = 'export const ReplyPart = Schema.Union([Text, CallPart]);'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
+
+[[mutant]]
+id = 'models: an assistant message takes no native'
+file = 'plugins/models/src/message.ts'
+find = '''
+    native: Schema.optionalKey(Schema.Json),
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'replays a reply to the model that wrote it with its signed thinking' }
+
+[[mutant]]
+id = 'models: only the first tool is sent'
 file = 'plugins/models/src/request.ts'
-find = 'action.expose === "eager"'
-replace = 'action.expose !== "never"'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering only eager actions' }
+find = '  tools: request.tools.map(toolOf),'
+replace = '  tools: request.tools.slice(0, 1).map(toolOf),'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
+
+[[mutant]]
+id = 'models: a result names the first call with its id'
+file = 'plugins/models/src/request.ts'
+find = 'if (part.type === "call") names.set(part.id, part.name);'
+replace = 'if (part.type === "call" && !names.has(part.id)) names.set(part.id, part.name);'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = "names each result's tool after the latest call with its id" }
+
+[[mutant]]
+id = 'models: settings take roles'
+file = 'plugins/models/src/settings.ts'
+find = 'Schema.Struct({ authFile: Schema.optionalKey(Schema.String) })'
+replace = 'Schema.Struct({ authFile: Schema.optionalKey(Schema.String), roles: Schema.optionalKey(Schema.Unknown) })'
+catcher = { test = 'plugins/models/src/settings.test.ts', title = 'take authFile alone, and refuse roles' }
+
+[[mutant]]
+id = "models: omp's agent.db is looked for outside its agent directory"
+file = 'plugins/models/src/index.ts'
+find = '/.omp/agent/agent.db`'
+replace = '/.omp/agent.db`'
+catcher = { test = 'plugins/models/src/settings.test.ts', title = "read omp's agent.db under HOME when authFile is not set, and authFile when it is" }
+
+[[mutant]]
+id = "models: setup leaves a copy of omp's logins a crash left"
+file = 'plugins/models/src/index.ts'
+find = '        yield* Effect.flatMap(FileSystem.FileSystem, (fs) => ownDir(fs, copies)).pipe('
+replace = '        yield* Effect.flatMap(FileSystem.FileSystem, () => Effect.void).pipe('
+catcher = { test = 'plugins/models/src/credentials.test.ts', title = "leave no copy of omp's logins in pico's data dir, also one a crash left there" }
 
 [[mutant]]
 id = 'models: a reply keeps no native'
@@ -71,14 +115,14 @@ find = '''
   native: nativeOf(message),
 '''
 replace = ''
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering only eager actions' }
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
 
 [[mutant]]
 id = 'models: cache writes are dropped'
 file = 'plugins/models/src/reply.ts'
 find = '    cacheWrite: message.usage.cacheWrite,'
 replace = '    cacheWrite: 0,'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering only eager actions' }
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
 
 [[mutant]]
 id = 'models: a reply cut by the output limit reads as ended'
@@ -86,6 +130,75 @@ file = 'plugins/models/src/reply.ts'
 find = '  stop: message.stopReason === "length" ? "length" : "end",'
 replace = '  stop: "end",'
 catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a reply the output limit cut with stop length' }
+
+[[mutant]]
+id = 'models: a call to a tool no tool can be named answers a reply'
+file = 'plugins/models/src/native.ts'
+find = '''
+    if (!isToolName(block.name))
+'''
+replace = '''
+    if (false)
+'''
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers a reply whose call has a tool name no tool can have as Rejected, naming the call, and sends it once' }
+
+[[mutant]]
+id = 'models: a call without an id answers a reply'
+file = 'plugins/models/src/native.ts'
+find = '    if (!isToolCallId(block.id)) return'
+replace = '    if (false) return'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers a reply whose call has no call id as Rejected, naming the call, and sends it once' }
+
+[[mutant]]
+id = 'models: a reply with a call no caller can run is rejected without naming it'
+file = 'plugins/models/src/call-model.ts'
+find = '''
+          ? rejected(content)
+'''
+replace = '''
+          ? rejected("")
+'''
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers a reply whose call has a tool name no tool can have as Rejected, naming the call, and sends it once' }
+
+[[mutant]]
+id = 'models: a native call no tool can be named replays its signatures'
+file = 'plugins/models/src/native.ts'
+find = '''
+    name: ToolName,
+'''
+replace = '''
+    name: Schema.String,
+'''
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'replays a reply whose native holds a call no tool can have from its parts alone' }
+
+[[mutant]]
+id = 'models: a native call without an id replays its signatures'
+file = 'plugins/models/src/native.ts'
+find = '''
+    id: ToolCallId,
+'''
+replace = '''
+    id: Schema.String,
+'''
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'replays a reply whose native holds a call without an id from its parts alone' }
+
+[[mutant]]
+id = "models: a call's input that is not an object replays as {}"
+file = 'plugins/models/src/native.ts'
+find = 'const toolArguments = (input: Schema.Json) => input as Record<string, unknown>;'
+replace = 'const toolArguments = (_input: Schema.Json) => ({});'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = "replays a call's input as it was given, though the input is not an object" }
+
+[[mutant]]
+id = 'models: a native call whose input is not an object drops the native'
+file = 'plugins/models/src/native.ts'
+find = '''
+    arguments: Schema.Json,
+'''
+replace = '''
+    arguments: Schema.Record(Schema.String, Schema.Json),
+'''
+catcher = { test = 'plugins/models/src/provider.test.ts', title = "replays its own reply with signed thinking whole, though a call's input is not an object" }
 
 [[mutant]]
 id = 'models: replay drops native'
@@ -109,11 +222,13 @@ replace = '  const native = decodeNative(message.native);'
 catcher = { test = 'plugins/models/src/provider.test.ts', title = 'replays a reply a plugin edited, or another model wrote, without its signatures' }
 
 [[mutant]]
-id = 'models: a model that left the catalog gets no hint'
-file = 'plugins/models/src/call-model.ts'
-find = '          : `${target}; choose another model for this session with models_select`,'
-replace = '          : target,'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = "refuses a session's model that left the catalog without a request" }
+id = 'models: a tool call in native replays without its fields'
+file = 'plugins/models/src/native.ts'
+find = '''
+    arguments: Schema.Json,
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'replays a reply whose native holds a block that lacks the fields pi-ai reads from its parts alone' }
 
 [[mutant]]
 id = "models: missing credentials get pi-ai's message"
@@ -127,42 +242,73 @@ replace = '''
 catcher = { test = 'plugins/models/src/credentials.test.ts', title = 'fail a call naming the file and the provider when the file holds no credentials for it' }
 
 [[mutant]]
-id = "models: pi-ai's own files land under ~/.omp"
-file = 'plugins/models/src/pi-files.ts'
+id = 'models: an echoed key reaches the caller'
+file = 'plugins/models/src/call-model.ts'
+find = '      .reduce((text, secret) => text.replaceAll(secret, "***"), error.message)'
+replace = '      .reduce((text) => text, error.message)'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = "anthropic-messages: keeps the key it sent out of a failure that echoes it, and drops pi-ai's local file lines" }
+
+[[mutant]]
+id = 'models: a login token pi-ai sends reaches the caller'
+file = 'plugins/models/src/call-model.ts'
 find = '''
-    setAgentDir(`${nowhere}/agent`);
+        ...guard.secrets(),
 '''
 replace = ''
-catcher = { test = 'apps/daemon/src/models.test.ts', title = "contacts nothing but each api's model endpoint in production, writes nothing under the home directory or omp's directories, and leaves the daemon's environment as it was" }
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'keeps the login token pi-ai sends out of a failure that echoes it' }
 
 [[mutant]]
-id = "models: child processes inherit pico's PI_CONFIG_DIR"
-file = 'plugins/models/src/pi-files.ts'
+id = 'models: a token pi-ai sent in the request body reaches the caller'
+file = 'plugins/models/src/call-model.ts'
+find = '      .replace(jwt, "***"),'
+replace = '      ,'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'keeps a token pi-ai fetched and sent in the request body out of a failure' }
+
+[[mutant]]
+id = 'models: a key the provider echoes JSON-escaped reaches the caller'
+file = 'plugins/models/src/call-model.ts'
+find = '  return [secret, escaped, escaped.replaceAll'
+replace = '  return [secret, escaped.replaceAll'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped' }
+
+[[mutant]]
+id = 'models: a key the provider echoes with its slashes escaped reaches the caller'
+file = 'plugins/models/src/call-model.ts'
+find = '  return [secret, escaped, escaped.replaceAll("/", "\\/")];'
+replace = '  return [secret, escaped];'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped with its slashes escaped' }
+
+[[mutant]]
+id = 'models: a login the provider refused loses the status it answered'
+file = 'plugins/models/src/call-model.ts'
+find = 'observed._tag === "Rejected" && observed.status !== undefined'
+replace = 'observed._tag === "Rejected" && observed.status === -1'
+catcher = { test = 'plugins/models/src/credentials.test.ts', title = "fails a call whose login the provider refuses, and leaves the next call's failure its own" }
+
+[[mutant]]
+id = 'models: a provider outside the catalog reads as a missing model'
+file = 'plugins/models/src/catalog.ts'
 find = '''
-      if (value === undefined) delete Bun.env[name];
+  if (!getBundledProviders().includes(ref.provider))
 '''
 replace = '''
-      if (value === undefined) void 0;
+  if (Math.random() > 2)
 '''
-catcher = { test = 'apps/daemon/src/models.test.ts', title = "contacts nothing but each api's model endpoint in production, writes nothing under the home directory or omp's directories, and leaves the daemon's environment as it was" }
+catcher = { test = 'plugins/models/src/model-name.test.ts', title = 'refuses a role, a model the catalog lacks, an unsupported model and an effort the model does not list, naming why' }
 
 [[mutant]]
-id = 'models: models_complete is offered to the model'
-file = 'plugins/models/src/api.ts'
-find = '''
-expose: "never",
-      timeout: Duration.minutes(10),'''
-replace = '''
-expose: "eager",
-      timeout: Duration.minutes(10),'''
-catcher = { test = 'apps/daemon/src/models.test.ts', title = "runs a session on main's model: the model calls an eager action and replies, and the next input replays the run with its signed thinking" }
+id = 'models: any effort passes'
+file = 'plugins/models/src/catalog.ts'
+find = '  return efforts.some((each) => each === ref.effort)'
+replace = '  return true'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses as invalid input, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
-id = 'models: two choices for one session'
-file = 'plugins/models/src/migrations/0001-choices.ts'
-find = '  session TEXT PRIMARY KEY,'
-replace = '  session TEXT NOT NULL,'
-catcher = { test = 'plugins/models/src/actions.test.ts', title = "is main's model when the session first loads, and stays when main changes" }
+id = 'models: an unsupported model reads as supported'
+file = 'plugins/models/src/catalog.ts'
+find = '  if (unsupported !== undefined) return'
+replace = '  if (Math.random() > 2) return'
+catcher = { test = 'plugins/models/src/model-name.test.ts', title = 'refuses a role, a model the catalog lacks, an unsupported model and an effort the model does not list, naming why' }
 
 [[mutant]]
 id = 'models: a name without a provider reads as a missing provider'
@@ -173,14 +319,14 @@ find = '''
 replace = '''
   if (match === null && Math.random() > 2)
 '''
-catcher = { test = 'plugins/models/src/settings.test.ts', title = 'refuse any role, custom ones too, that names a model or effort the catalog lacks' }
+catcher = { test = 'plugins/models/src/model-name.test.ts', title = 'refuses a role, a model the catalog lacks, an unsupported model and an effort the model does not list, naming why' }
 
 [[mutant]]
-id = 'models: an unset role named like an Object property reads that property'
-file = 'plugins/models/src/roles.ts'
-find = '(Object.hasOwn(roles, role) ? roles[role] : undefined)'
-replace = 'roles[role]'
-catcher = { test = 'plugins/models/src/actions.test.ts', title = "takes main's model for an unset role named toString, in models_complete and models_select" }
+id = 'models: a model name encodes without its effort'
+file = 'plugins/models/src/model-name.ts'
+find = '  `${provider}/${model}${effort === undefined ? "" : `#${effort}`}`;'
+replace = '  `${provider}/${model}`;'
+catcher = { test = 'plugins/models/src/model-name.test.ts', title = 'encodes a model back to its text' }
 
 [[mutant]]
 id = 'models: a Cursor model is supported'
@@ -228,53 +374,24 @@ replace = ''
 catcher = { test = 'plugins/models/src/unsupported.test.ts', title = 'refuse google-vertex/claude-fable-5@default, naming why' }
 
 [[mutant]]
-id = 'models: a provider with no supported model is registered'
-file = 'plugins/models/src/catalog.ts'
-find = '''
-  getBundledProviders().filter((provider) =>
-    getBundledModels(provider).some((model) => unsupportedBecause(model) === undefined),
-  );'''
-replace = '  getBundledProviders();'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'registers each catalog provider that has a model pi-ai can serve, and leaves the rest free' }
-
-[[mutant]]
-id = 'models: an unsupported model reads as supported'
-file = 'plugins/models/src/catalog.ts'
-find = '  if (unsupported !== undefined) return'
-replace = '  if (Math.random() > 2) return'
-catcher = { test = 'plugins/models/src/settings.test.ts', title = 'refuse any role, custom ones too, that names a model or effort the catalog lacks' }
-
-[[mutant]]
-id = 'models: an explicit model is checked only by the handler'
-file = 'plugins/models/src/model-name.ts'
-find = '        text.includes("/") ? Effect.as(checked(text), text) : Effect.succeed(text),'
-replace = '        Effect.succeed(text),'
-catcher = { test = 'apps/daemon/src/models.test.ts', title = 'refuses a model the catalog lacks as invalid input, in models_complete and models_select' }
-
-[[mutant]]
-id = "models: omp's .env files stay in the daemon's environment"
+id = "models: omp's .env files stay in the process environment"
 file = 'plugins/models/src/pi.ts'
 find = '''
     for (const name of Object.keys(Bun.env)) if (!Object.hasOwn(before, name)) delete Bun.env[name];
 '''
 replace = ''
-catcher = { test = 'apps/daemon/src/models.test.ts', title = "contacts nothing but each api's model endpoint in production, writes nothing under the home directory or omp's directories, and leaves the daemon's environment as it was" }
+catcher = { test = 'plugins/models/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
 
 [[mutant]]
-id = 'models: an echoed key reaches pico.db'
-file = 'plugins/models/src/call-model.ts'
-find = '      .reduce((text, secret) => text.replaceAll(secret, "***"), error.message)'
-replace = '      .reduce((text) => text, error.message)'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = "anthropic-messages: keeps the key it sent out of a failure that echoes it, and drops pi-ai's local file lines" }
-
-[[mutant]]
-id = 'models: a tool call in native replays without its fields'
-file = 'plugins/models/src/native.ts'
+id = "models: child processes inherit pico's PI_CONFIG_DIR"
+file = 'plugins/models/src/pi-files.ts'
 find = '''
-    arguments: Schema.Record(Schema.String, Schema.Json),
+      if (value === undefined) delete Bun.env[name];
 '''
-replace = ''
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'replays a reply whose native holds a block that lacks the fields pi-ai reads from its parts alone' }
+replace = '''
+      if (value === undefined) void 0;
+'''
+catcher = { test = 'plugins/models/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
 
 [[mutant]]
 id = "models: pi-ai writes omp's install id"
@@ -283,7 +400,25 @@ find = '''
     getInstallId();
 '''
 replace = ''
-catcher = { test = 'apps/daemon/src/models.test.ts', title = "contacts nothing but each api's model endpoint in production, writes nothing under the home directory or omp's directories, and leaves the daemon's environment as it was" }
+catcher = { test = 'plugins/models/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
+
+[[mutant]]
+id = "models: pi-ai writes under omp's directories and asks npm for Codex's version"
+file = 'plugins/models/src/index.ts'
+find = '''
+          yield* keepPiFilesOut(home);
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
+
+[[mutant]]
+id = "models: pi-ai's own files land under ~/.omp"
+file = 'plugins/models/src/pi-files.ts'
+find = '''
+    setAgentDir(`${nowhere}/agent`);
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
 
 [[mutant]]
 id = "models: pi-ai looks up Codex's version on npm"
@@ -292,7 +427,7 @@ find = '''
     Bun.env.NODE_ENV = "test";
 '''
 replace = ''
-catcher = { test = 'apps/daemon/src/models.test.ts', title = "contacts nothing but each api's model endpoint in production, writes nothing under the home directory or omp's directories, and leaves the daemon's environment as it was" }
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
 
 [[mutant]]
 id = "models: pi-ai's files follow $XDG_STATE_HOME into omp's directory"
@@ -301,71 +436,4 @@ find = '''
     for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete Bun.env[name];
 '''
 replace = ''
-catcher = { test = 'apps/daemon/src/models.test.ts', title = "contacts nothing but each api's model endpoint in production, writes nothing under the home directory or omp's directories, and leaves the daemon's environment as it was" }
-
-[[mutant]]
-id = 'models: a login token pi-ai sends reaches pico.db'
-file = 'plugins/models/src/call-model.ts'
-find = '''
-        ...guard.secrets(),
-'''
-replace = ''
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'keeps the login token pi-ai sends out of a failure that echoes it' }
-
-[[mutant]]
-id = 'models: a token pi-ai sent in the request body reaches pico.db'
-file = 'plugins/models/src/call-model.ts'
-find = '      .replace(jwt, "***"),'
-replace = '      ,'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'keeps a token pi-ai fetched and sent in the request body out of a failure' }
-
-[[mutant]]
-id = 'models: an explicit model in an action resolves as a role'
-file = 'plugins/models/src/roles.ts'
-find = '  text.includes("/") ? catalogRef(text) : Effect.succeed(roleModel(roles, text));'
-replace = '  Effect.succeed(roleModel(roles, text));'
-catcher = { test = 'plugins/models/src/actions.test.ts', title = 'changes with models_select, which evicts the session' }
-
-[[mutant]]
-id = "models: pi-ai writes under omp's directories and asks npm for Codex's version"
-file = 'plugins/models/src/index.ts'
-find = '''
-        yield* keepPiFilesOut(home).pipe(Effect.provide(BunFileSystem.layer));
-'''
-replace = ''
-catcher = { test = 'apps/daemon/src/models.test.ts', title = "contacts nothing but each api's model endpoint in production, writes nothing under the home directory or omp's directories, and leaves the daemon's environment as it was" }
-
-[[mutant]]
-id = 'models: a key the provider echoes JSON-escaped reaches pico.db'
-file = 'plugins/models/src/call-model.ts'
-find = '  return [secret, escaped, escaped.replaceAll'
-replace = '  return [secret, escaped.replaceAll'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped' }
-
-[[mutant]]
-id = 'models: a key the provider echoes with its slashes escaped reaches pico.db'
-file = 'plugins/models/src/call-model.ts'
-find = '  return [secret, escaped, escaped.replaceAll("/", "\\/")];'
-replace = '  return [secret, escaped];'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = 'anthropic-messages: keeps a key out of a failure that echoes it JSON-escaped with its slashes escaped' }
-
-[[mutant]]
-id = 'models: a login the provider refused loses the status it answered'
-file = 'plugins/models/src/call-model.ts'
-find = 'observed._tag === "Rejected" && observed.status !== undefined'
-replace = 'observed._tag === "Rejected" && observed.status === -1'
-catcher = { test = 'plugins/models/src/credentials.test.ts', title = "fails a call whose login the provider refuses, and leaves the next call's failure its own" }
-
-[[mutant]]
-id = 'models: a result names the first call with its id'
-file = 'plugins/models/src/request.ts'
-find = 'if (part.type === "call") actions.set(part.id, part.action);'
-replace = 'if (part.type === "call" && !actions.has(part.id)) actions.set(part.id, part.action);'
-catcher = { test = 'plugins/models/src/provider.test.ts', title = "names each result's action after the latest call with its id" }
-
-[[mutant]]
-id = "models: models.db opens outside the plugin's data dir"
-file = 'plugins/models/src/index.ts'
-find = 'Sqlite.open(`${dir}/models.db`, migrations)'
-replace = 'Sqlite.open(`${dir}/elsewhere/models.db`, migrations)'
-catcher = { test = 'plugins/models/src/actions.test.ts', title = "is the choice stored in models.db in the plugin's data dir" }
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }

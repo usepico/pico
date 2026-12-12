@@ -2,13 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import {
-  ActionName,
-  CallId,
   type Message,
   type ModelRef,
-  type ProviderResult,
-  Seq,
-} from "@pico/plugin-api";
+  type Tool,
+  ToolCallId,
+  ToolName,
+} from "@pico/plugin-models/api";
 import {
   anthropicEvents,
   type Block,
@@ -21,12 +20,14 @@ import {
 } from "../test/fake-model.ts";
 import {
   authFile,
-  contextOf,
   copilotKey,
+  type ReplyOutput,
+  request,
   startModels,
   tempDir,
-  userText,
-} from "../test/plugin-host.ts";
+  user,
+} from "../test/models.ts";
+import { recordingProxy } from "../test/recording-proxy.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
 const lunaRef: ModelRef = { provider: "github-copilot", model: "gpt-6-luna" };
@@ -36,10 +37,7 @@ const started = Effect.gen(function* () {
   const fake = yield* fakeModel;
   const dir = yield* tempDir;
   const file = yield* authFile(dir, { "github-copilot": copilotKey });
-  const models = yield* startModels(
-    { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-    { fakeUrl: fake.url },
-  );
+  const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
   return { fake, models };
 });
 
@@ -49,41 +47,12 @@ const signedCall: ReadonlyArray<Block> = [
   { type: "call", id: "call_1", name: "test_echo", input: { value: 1 } },
 ];
 
-const actions = [
-  {
-    name: ActionName.make("test_echo"),
-    description: "Answer the input.",
-    input: { type: "object" },
-    expose: "eager",
-  },
-  {
-    name: ActionName.make("test_later"),
-    description: "Found through action discovery.",
-    input: { type: "object" },
-    expose: "deferred",
-  },
-] as const;
+const tools: ReadonlyArray<Tool> = [
+  { name: ToolName.make("test_echo"), description: "Answer the input.", input: { type: "object" } },
+  { name: ToolName.make("test_later"), description: "Not called here.", input: { type: "object" } },
+];
 
 const textOf = (body: unknown) => JSON.stringify(body);
-
-// Records the first line of each connection, such as CONNECT api.anthropic.com:443, and refuses it.
-const recordingProxy = Effect.acquireRelease(
-  Effect.sync(() => {
-    const lines: Array<string> = [];
-    const server = Bun.listen({
-      hostname: "127.0.0.1",
-      port: 0,
-      socket: {
-        data(socket, data) {
-          lines.push(new TextDecoder().decode(data).split("\r\n")[0] ?? "");
-          socket.end("HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n");
-        },
-      },
-    });
-    return { server, lines };
-  }),
-  ({ server }) => Effect.sync(() => server.stop(true)),
-).pipe(Effect.map(({ server, lines }) => ({ port: server.port, lines })));
 
 const withEnv = (name: string, value: string) =>
   Effect.acquireRelease(
@@ -99,7 +68,7 @@ const withEnv = (name: string, value: string) =>
       }),
   );
 
-const reply1 = (result: ProviderResult) => {
+const reply1 = (result: ReplyOutput) => {
   if (result._tag !== "Reply") throw new Error(`expected a reply, got ${JSON.stringify(result)}`);
   return result;
 };
@@ -115,23 +84,21 @@ const toolNames = (body: unknown): unknown =>
     : undefined;
 
 // The first reply, its call's result, and the turn after them, as core's Context holds them.
-const afterCall = (ref: ModelRef, first: ProviderResult, edit = (m: Message) => m) => {
+const afterCall = (ref: ModelRef, first: ReplyOutput, edit = (m: Message) => m) => {
   const { content, native } = reply1(first);
   const assistant: Message = {
     role: "assistant",
-    seq: Seq.make(3),
     model: ref,
     parts: content,
     ...(native === undefined ? {} : { native }),
   };
   const result: Message = {
     role: "result",
-    seq: Seq.make(4),
-    call: CallId.make("call_1"),
+    call: ToolCallId.make("call_1"),
     failed: false,
     parts: [{ type: "text", text: "1" }],
   };
-  return [userText(1, "Echo 1."), edit(assistant), result];
+  return [user("Echo 1."), edit(assistant), result];
 };
 
 describe("the pico/models provider", () => {
@@ -139,31 +106,29 @@ describe("the pico/models provider", () => {
     ["anthropic-messages", opusRef, "/v1/messages", 3],
     ["openai-responses", lunaRef, "/responses", 0],
   ] as const)(
-    "answers a %s reply with its parts, the 4 usage numbers and native, offering only eager actions",
+    "answers a %s reply with its parts, the 4 usage numbers and native, offering every tool given",
     ([, ref, path, cacheWrite]) =>
       Effect.gen(function* () {
         const { fake, models } = yield* started;
         fake.answer([reply(signedCall, { input: 12, output: 7, cacheRead: 100, cacheWrite: 3 })]);
-        const result = reply1(
-          yield* models.call(contextOf(ref, [userText(1, "Echo 1.")], actions)),
-        );
+        const result = reply1(yield* models.reply(request(ref, [user("Echo 1.")], tools)));
         expect(result).toMatchObject({
           content: [
             { type: "thinking", text: "plan" },
             { type: "text", text: "Echoing." },
-            { type: "call", action: "test_echo", input: { value: 1 } },
+            { type: "call", name: "test_echo", input: { value: 1 } },
           ],
           stop: "end",
           usage: { input: 12, output: 7, cacheRead: 100, cacheWrite },
         });
         expect(result.native).toBeDefined();
         expect(fake.seen.map((seen) => [seen.path, toolNames(seen.body)])).toEqual([
-          [path, ["test_echo"]],
+          [path, ["test_echo", "test_later"]],
         ]);
       }).pipe(Effect.scoped),
   );
 
-  it.effect("names each result's action after the latest call with its id", () =>
+  it.effect("names each result's tool after the latest call with its id", () =>
     Effect.gen(function* () {
       const fake = yield* fakeModel;
       const ollama: ModelRef = { provider: "ollama-cloud", model: "beam" };
@@ -171,30 +136,25 @@ describe("the pico/models provider", () => {
         "github-copilot": copilotKey,
         "ollama-cloud": "ollama-key-1",
       });
-      const models = yield* startModels(
-        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-        { fakeUrl: fake.url },
-      );
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
       fake.answer([status(400, {}, '{"error":"stop here"}')]);
-      const turn = (seq: number, action: string): ReadonlyArray<Message> => [
-        userText(seq, "Go."),
+      const turn = (name: string): ReadonlyArray<Message> => [
+        user("Go."),
         {
           role: "assistant",
-          seq: Seq.make(seq + 1),
           model: ollama,
           parts: [
-            { type: "call", id: CallId.make("call_0"), action: ActionName.make(action), input: {} },
+            { type: "call", id: ToolCallId.make("call_0"), name: ToolName.make(name), input: {} },
           ],
         },
         {
           role: "result",
-          seq: Seq.make(seq + 2),
-          call: CallId.make("call_0"),
+          call: ToolCallId.make("call_0"),
           failed: false,
-          parts: [{ type: "text", text: action }],
+          parts: [{ type: "text", text: name }],
         },
       ];
-      yield* models.call(contextOf(ollama, [...turn(1, "test_echo"), ...turn(4, "test_later")]));
+      yield* models.reply(request(ollama, [...turn("test_echo"), ...turn("test_later")]));
       const toolResults = (body: unknown) =>
         Schema.decodeUnknownSync(
           Schema.Array(
@@ -216,7 +176,7 @@ describe("the pico/models provider", () => {
             anthropicEvents([{ type: "text", text: "Cut" }]).replace('"end_turn"', '"max_tokens"'),
           ),
       ]);
-      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toMatchObject({
+      expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toMatchObject({
         _tag: "Reply",
         stop: "length",
       });
@@ -227,8 +187,8 @@ describe("the pico/models provider", () => {
     Effect.gen(function* () {
       const { fake, models } = yield* started;
       fake.answer([reply(signedCall), reply([{ type: "text", text: "Done." }])]);
-      const first = yield* models.call(contextOf(opusRef, [userText(1, "Echo 1.")]));
-      expect(yield* models.call(contextOf(opusRef, afterCall(opusRef, first)))).toMatchObject({
+      const first = yield* models.reply(request(opusRef, [user("Echo 1.")]));
+      expect(yield* models.reply(request(opusRef, afterCall(opusRef, first)))).toMatchObject({
         _tag: "Reply",
       });
       expect(sent(fake.seen[1]?.body)).toMatchObject([
@@ -245,8 +205,8 @@ describe("the pico/models provider", () => {
       ]);
 
       fake.answer([reply(signedCall), reply([{ type: "text", text: "Done." }])]);
-      const luna = yield* models.call(contextOf(lunaRef, [userText(1, "Echo 1.")]));
-      yield* models.call(contextOf(lunaRef, afterCall(lunaRef, luna)));
+      const luna = yield* models.reply(request(lunaRef, [user("Echo 1.")]));
+      yield* models.reply(request(lunaRef, afterCall(lunaRef, luna)));
       expect(sent(fake.seen[3]?.body)).toMatchObject([
         { role: "developer" },
         { role: "user" },
@@ -268,8 +228,8 @@ describe("the pico/models provider", () => {
           refusesEncryptedReasoning,
           reply([{ type: "text", text: "Done." }]),
         ]);
-        const first = yield* models.call(contextOf(lunaRef, [userText(1, "Echo 1.")]));
-        expect(yield* models.call(contextOf(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
+        const first = yield* models.reply(request(lunaRef, [user("Echo 1.")]));
+        expect(yield* models.reply(request(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
           _tag: "Reply",
           content: [{ type: "text", text: "Done." }],
         });
@@ -293,8 +253,8 @@ describe("the pico/models provider", () => {
           ),
           reply([{ type: "text", text: "Done." }]),
         ]);
-        const first = yield* models.call(contextOf(lunaRef, [userText(1, "Echo 1.")]));
-        expect(yield* models.call(contextOf(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
+        const first = yield* models.reply(request(lunaRef, [user("Echo 1.")]));
+        expect(yield* models.reply(request(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
           _tag: "Reply",
           content: [{ type: "text", text: "Done." }],
         });
@@ -313,8 +273,8 @@ describe("the pico/models provider", () => {
       Effect.gen(function* () {
         const { fake, models } = yield* started;
         fake.answer([reply(signedCall), refusesEncryptedReasoning, second]);
-        const first = yield* models.call(contextOf(lunaRef, [userText(1, "Echo 1.")]));
-        expect(yield* models.call(contextOf(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
+        const first = yield* models.reply(request(lunaRef, [user("Echo 1.")]));
+        expect(yield* models.reply(request(lunaRef, afterCall(lunaRef, first)))).toMatchObject({
           _tag: "Error",
           error: { _tag: tag },
         });
@@ -326,14 +286,14 @@ describe("the pico/models provider", () => {
     Effect.gen(function* () {
       const { fake, models } = yield* started;
       fake.answer([reply(signedCall), reply([{ type: "text", text: "Done." }])]);
-      const first = yield* models.call(contextOf(opusRef, [userText(1, "Echo 1.")]));
+      const first = yield* models.reply(request(opusRef, [user("Echo 1.")]));
       const withoutThinking = (message: Message) =>
         message.role === "assistant"
           ? { ...message, parts: message.parts.filter((part) => part.type !== "thinking") }
           : message;
-      yield* models.call(contextOf(opusRef, afterCall(opusRef, first, withoutThinking)));
-      yield* models.call(contextOf(lunaRef, afterCall(opusRef, first)));
-      yield* models.call(contextOf(sonnetRef, afterCall(opusRef, first)));
+      yield* models.reply(request(opusRef, afterCall(opusRef, first, withoutThinking)));
+      yield* models.reply(request(lunaRef, afterCall(opusRef, first)));
+      yield* models.reply(request(sonnetRef, afterCall(opusRef, first)));
       expect(sent(fake.seen[1]?.body)).toMatchObject([
         { role: "user" },
         {
@@ -352,35 +312,6 @@ describe("the pico/models provider", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("refuses a session's model that left the catalog without a request", () =>
-    Effect.gen(function* () {
-      const { fake, models } = yield* started;
-      const retired = { provider: "github-copilot", model: "claude-retired-1" };
-      expect(yield* models.call(contextOf(retired, [userText(1, "Hi.")]))).toEqual({
-        _tag: "Error",
-        error: {
-          _tag: "Rejected",
-          message:
-            "the model catalog has no github-copilot/claude-retired-1; choose another model for this session with models_select",
-        },
-      });
-      expect(fake.seen).toEqual([]);
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "registers each catalog provider that has a model pi-ai can serve, and leaves the rest free",
-    () =>
-      Effect.gen(function* () {
-        const { models } = yield* started;
-        expect(models.providers.size).toBe(77);
-        for (const name of ["github-copilot", "anthropic", "openai-codex", "amazon-bedrock"])
-          expect(models.providers.has(name)).toBe(true);
-        for (const name of ["cursor", "antigravity-cli", "gitlab-duo-agent", "web", "local"])
-          expect(models.providers.has(name)).toBe(false);
-      }).pipe(Effect.scoped),
-  );
-
   it.effect.each([
     [
       "a block that lacks the fields pi-ai reads",
@@ -390,16 +321,37 @@ describe("the pico/models provider", () => {
       "a block a later pi-ai no longer writes",
       { stopReason: "toolUse", content: [{ type: "thoughtTrace", trace: "x" }] },
     ],
+    [
+      "a call no tool can have",
+      {
+        stopReason: "toolUse",
+        content: [
+          { type: "thinking", thinking: "plan", thinkingSignature: "sig-1" },
+          { type: "text", text: "Echoing." },
+          { type: "toolCall", id: "call_1", name: "bad/name", arguments: { value: 1 } },
+        ],
+      },
+    ],
+    [
+      "a call without an id",
+      {
+        stopReason: "toolUse",
+        content: [
+          { type: "thinking", thinking: "plan", thinkingSignature: "sig-1" },
+          { type: "toolCall", id: "", name: "test_echo", arguments: { value: 1 } },
+        ],
+      },
+    ],
     ["not an object", "sig-1"],
   ] as const)("replays a reply whose native holds %s from its parts alone", ([, native]) =>
     Effect.gen(function* () {
       const { fake, models } = yield* started;
       fake.answer([reply(signedCall), reply([{ type: "text", text: "Done." }])]);
-      const first = yield* models.call(contextOf(opusRef, [userText(1, "Echo 1.")]));
+      const first = yield* models.reply(request(opusRef, [user("Echo 1.")]));
       const broken = (message: Message) =>
         message.role === "assistant" ? { ...message, native } : message;
       expect(
-        yield* models.call(contextOf(opusRef, afterCall(opusRef, first, broken))),
+        yield* models.reply(request(opusRef, afterCall(opusRef, first, broken))),
       ).toMatchObject({
         _tag: "Reply",
       });
@@ -416,6 +368,69 @@ describe("the pico/models provider", () => {
       ]);
       expect(textOf(fake.seen[1]?.body)).not.toContain("sig-1");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect("replays a call's input as it was given, though the input is not an object", () =>
+    Effect.gen(function* () {
+      const { fake, models } = yield* started;
+      fake.answer([reply([{ type: "text", text: "Done." }])]);
+      const call: Message = {
+        role: "assistant",
+        model: opusRef,
+        parts: [
+          {
+            type: "call",
+            id: ToolCallId.make("call_1"),
+            name: ToolName.make("test_echo"),
+            input: [1, 2],
+          },
+        ],
+      };
+      const result: Message = {
+        role: "result",
+        call: ToolCallId.make("call_1"),
+        failed: false,
+        parts: [{ type: "text", text: "3" }],
+      };
+      yield* models.reply(request(opusRef, [user("Add 1 and 2."), call, result], tools));
+      expect(sent(fake.seen[0]?.body)).toMatchObject([
+        { role: "user" },
+        { role: "assistant", content: [{ type: "tool_use", id: "call_1", input: [1, 2] }] },
+        { role: "user" },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "replays its own reply with signed thinking whole, though a call's input is not an object",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([
+          reply([
+            { type: "thinking", text: "plan", signature: "sig-1" },
+            { type: "call", id: "call_1", name: "test_echo", input: [1, 2] },
+          ]),
+          reply([{ type: "text", text: "Done." }]),
+        ]);
+        const first = reply1(yield* models.reply(request(opusRef, [user("Add 1 and 2.")], tools)));
+        expect(first.content).toEqual([
+          { type: "thinking", text: "plan" },
+          { type: "call", id: "call_1", name: "test_echo", input: [1, 2] },
+        ]);
+        yield* models.reply(request(opusRef, afterCall(opusRef, first), tools));
+        expect(sent(fake.seen[1]?.body)).toMatchObject([
+          { role: "user" },
+          {
+            role: "assistant",
+            content: [
+              { type: "thinking", thinking: "plan", signature: "sig-1" },
+              { type: "tool_use", id: "call_1", name: "test_echo", input: [1, 2] },
+            ],
+          },
+          { role: "user", content: [{ type: "tool_result", tool_use_id: "call_1" }] },
+        ]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect.each([
@@ -438,7 +453,7 @@ describe("the pico/models provider", () => {
           );
         for (const code of [400, 503]) {
           fake.answer([echo(code)]);
-          const result = yield* models.call(contextOf(ref, [userText(1, "Hi.")]));
+          const result = yield* models.reply(request(ref, [user("Hi.")]));
           expect(result._tag === "Error" && result.error.message).toContain("***");
           expect(textOf(result)).not.toContain("tid=fake");
           expect(textOf(result)).not.toContain("raw-http-request");
@@ -459,10 +474,7 @@ describe("the pico/models provider", () => {
       const key =
         'tid=fake"quote\\backslash/solidus;exp=9999999999;proxy-ep=proxy.individual.githubcopilot.com';
       const file = yield* authFile(yield* tempDir, { "github-copilot": key });
-      const models = yield* startModels(
-        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-        { fakeUrl: fake.url },
-      );
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
       fake.answer([
         (request) =>
           new Response(
@@ -475,7 +487,7 @@ describe("the pico/models provider", () => {
             { status: 503, headers: { "content-type": "application/json" } },
           ),
       ]);
-      const result = yield* models.call(contextOf(ref, [userText(1, "Hi.")]));
+      const result = yield* models.reply(request(ref, [user("Hi.")]));
       expect(result._tag === "Error" && result.error.message).toContain("***");
       expect(textOf(result)).not.toContain("quote");
       expect(textOf(result)).not.toContain("backslash");
@@ -495,10 +507,7 @@ describe("the pico/models provider", () => {
           expires: 4_102_444_800_000,
         },
       });
-      const models = yield* startModels(
-        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-        { fakeUrl: fake.url },
-      );
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
       fake.answer([
         (request) =>
           new Response(
@@ -511,7 +520,7 @@ describe("the pico/models provider", () => {
             { status: 400, headers: { "content-type": "application/json" } },
           ),
       ]);
-      const result = yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]));
+      const result = yield* models.reply(request(opusRef, [user("Hi.")]));
       expect(result._tag === "Error" && result.error.message).toContain("refused ***");
       expect(textOf(result)).not.toContain(access);
     }).pipe(Effect.scoped),
@@ -525,10 +534,7 @@ describe("the pico/models provider", () => {
         "github-copilot": copilotKey,
         devin: "devin-key-0123456789",
       });
-      const models = yield* startModels(
-        { authFile: file, roles: { main: "github-copilot/claude-opus-5.5#high" } },
-        { fakeUrl: fake.url },
-      );
+      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
       fake.answer([
         devin(
           jwt,
@@ -539,8 +545,8 @@ describe("the pico/models provider", () => {
             }),
         ),
       ]);
-      const result = yield* models.call(
-        contextOf({ provider: "devin", model: "swe-1-6" }, [userText(1, "Hi.")]),
+      const result = yield* models.reply(
+        request({ provider: "devin", model: "swe-1-6" }, [user("Hi.")]),
       );
       expect(fake.seen.map(({ path }) => path.split("/").at(-1))).toEqual([
         "GetUserJwt",
@@ -564,7 +570,7 @@ describe("the pico/models provider", () => {
       yield* withEnv("PI_REQ_DEBUG", "1");
       const { fake, models } = yield* started;
       fake.answer([reply([{ type: "text", text: "Hello." }])]);
-      expect(yield* models.call(contextOf(opusRef, [userText(1, "Hi.")]))).toMatchObject({
+      expect(yield* models.reply(request(opusRef, [user("Hi.")]))).toMatchObject({
         _tag: "Reply",
       });
       expect(recordings()).toEqual(before);
@@ -586,10 +592,9 @@ describe("the pico/models provider", () => {
       });
       const models = yield* startModels({
         authFile: file,
-        roles: { main: "github-copilot/claude-opus-5.5#high" },
       });
-      const result = yield* models.call(
-        contextOf({ provider: "anthropic", model: "claude-fable-5" }, [userText(1, "Hi.")]),
+      const result = yield* models.reply(
+        request({ provider: "anthropic", model: "claude-fable-5" }, [user("Hi.")]),
       );
       expect(result).toMatchObject({ _tag: "Error", error: { _tag: "Transient" } });
       expect(proxy.lines).toEqual(["CONNECT egress-check.invalid:443 HTTP/1.1"]);

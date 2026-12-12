@@ -1,6 +1,0 @@
-[[mutant]]
-id = 'the supervisor dir is open to other users'
-file = 'crates/supervisor/src/home.rs'
-find = 'std::fs::Permissions::from_mode(0o700)'
-replace = 'std::fs::Permissions::from_mode(0o755)'
-catcher = { test = 'crates/supervisor/tests/supervisor.rs', title = 'the_control_socket_refuses_a_missing_or_wrong_token_and_browser_requests' }

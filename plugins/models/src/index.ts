@@ -1,23 +1,13 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Config from "effect/Config";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import {
-  ActionFailed,
-  type Context,
-  Hooks,
-  type ModelRef,
-  Plugin,
-  PluginData,
-  Providers,
-  Seq,
-  Sessions,
-} from "@pico/plugin-api";
-import { Sqlite } from "@pico/sqlite";
-import { Models } from "./api.ts";
-import { choices, migrations } from "./choices.ts";
+import * as FileSystem from "effect/FileSystem";
+import { ActionFailed, Plugin, PluginData } from "@pico/kernel-api";
+import { ModelsApi } from "./api.ts";
+import { ownDir } from "./copy-dir.ts";
 import { pi } from "./pi.ts";
 import type { Fetch } from "./retry-guard.ts";
-import { wantedModel } from "./roles.ts";
 import { Settings } from "./settings.ts";
 
 export interface ModelsOptions {
@@ -25,69 +15,42 @@ export interface ModelsOptions {
 }
 
 export const modelsPlugin = (options: ModelsOptions = {}) =>
-  Plugin.define(Models, {
+  Plugin.define(ModelsApi, {
     settings: Settings,
     setup: (settings) =>
       Effect.gen(function* () {
         const home = yield* Config.String("HOME");
         const dir = yield* PluginData.dir;
-        const { catalogProviders, credentials, keepPiFilesOut, modelCaller } = yield* pi;
-        yield* keepPiFilesOut(home).pipe(Effect.provide(BunFileSystem.layer));
         const file = settings.authFile ?? `${home}/.omp/agent/agent.db`;
-        const call = modelCaller(
-          yield* credentials(file, `${dir}/credentials`).pipe(Effect.provide(BunFileSystem.layer)),
-          options.fetch,
+        const copies = `${dir}/credentials`;
+        yield* Effect.flatMap(FileSystem.FileSystem, (fs) => ownDir(fs, copies)).pipe(
+          Effect.provide(BunFileSystem.layer),
         );
-        const chosen = choices(yield* Sqlite.open(`${dir}/models.db`, migrations));
-        const provider = {
-          call: (context: Context & { readonly model: ModelRef }) =>
-            call(context.model, context, context.session.id),
-        };
-        for (const name of catalogProviders()) yield* Providers.register(name, provider);
-        yield* Hooks.context({
-          init: (context) =>
-            Effect.map(chosen.of(context.session.id, settings.roles.main), (model) => ({
-              ...context,
-              model,
-            })),
-          entry: (context) => Effect.succeed(context),
-        });
-
-        const resolved = (name: string) =>
-          Effect.flatMap(wantedModel(settings.roles, name), (model) =>
-            typeof model === "string"
-              ? Effect.fail(ActionFailed.failed(model))
-              : Effect.succeed(model),
-          );
-
+        // Loading pi-ai takes longer than the kernel gives a setup, so the calls wait for it.
+        const loaded = Effect.gen(function* () {
+          const { catalogModel, credentials, keepPiFilesOut, modelCaller } = yield* pi;
+          yield* keepPiFilesOut(home);
+          const call = modelCaller(yield* credentials(file, copies), options.fetch);
+          return { catalogModel, call };
+        }).pipe(
+          Effect.provide(BunFileSystem.layer),
+          Effect.mapError((error) => ActionFailed.failed(error.message)),
+        );
+        const ready = yield* Deferred.make<Effect.Success<typeof loaded>, ActionFailed>();
+        yield* Effect.forkScoped(Deferred.into(loaded, ready));
         return {
-          complete: {
-            run: ({ model, system, messages, prompt }) =>
+          reply: {
+            run: ({ model, system, tools, messages, cacheKey }) =>
               Effect.gen(function* () {
-                const ref = yield* resolved(model);
-                const result = yield* call(ref, {
-                  system: system === undefined ? [] : [{ key: Models.id, text: system }],
-                  actions: [],
-                  messages: [
-                    ...(messages ?? []),
-                    { role: "user", seq: Seq.make(0), parts: [{ type: "text", text: prompt }] },
-                  ],
-                });
-                if (result._tag === "Error")
-                  return yield* ActionFailed.failed(result.error.message);
-                const text = result.content.flatMap((part) =>
-                  part.type === "text" ? [part.text] : [],
+                const { catalogModel, call } = yield* Deferred.await(ready);
+                const target = catalogModel(model);
+                if (typeof target === "string") return yield* ActionFailed.failed(target);
+                return yield* call(
+                  target,
+                  model,
+                  { system: system ?? [], tools: tools ?? [], messages },
+                  cacheKey,
                 );
-                return { text: text.join("\n"), model: ref, usage: result.usage };
-              }),
-          },
-          select: {
-            run: ({ model }, { session }) =>
-              Effect.gen(function* () {
-                const ref = yield* resolved(model);
-                yield* chosen.choose(session, ref).pipe(Effect.orDie);
-                yield* Sessions.evict([session]);
-                return ref;
               }),
           },
         };

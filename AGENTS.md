@@ -3,21 +3,6 @@
 pico is an extensible agent harness that runs on your machine. Everything pico does is a plugin
 built on two primitives: actions and hooks.
 
-## Design
-
-`docs/design.md` is the target design the user approved. Read it before you change the core,
-`plugin-api`, the host, the protocol, or how plugins depend on each other. This repository builds
-pico to that design from an empty tree. The previous pico lives in `5u4/pico`; code ported from it
-follows the design, and its old shape sets no precedent.
-
-When the work needs something the design leaves out or decides differently, stop and ask the user
-before you build it. Lay out the options with their costs and benefits, and recommend one. A PR
-that changes behavior the design states updates `docs/design.md` in the same PR.
-
-The design links to code that already exists, by file path and symbol name, and never copies it. A
-sketch of something not built yet stays in the design until the PR that builds it replaces the
-sketch with a link.
-
 ## Protected files
 
 Change `AGENTS.md` and `README.md` only when the user asks for that change.
@@ -25,24 +10,17 @@ Otherwise, propose the wording in your reply.
 
 ## Principles
 
-- **Plugin first.** Build a feature as a plugin on `@pico/plugin-api`. It reaches other plugins
+- **Plugin first.** Build a feature as a plugin on `@pico/kernel-api`. It reaches other plugins
   through their actions.
 - **Small kernel.** The kernel runs plugins, actions, the call chain, and hooks, and nothing
-  else. The loop, the transcript, and sessions are plugins. Change the kernel only when no
+  else. The loop and the transcript are plugins. Change the kernel only when no
   action or hook can do the job, and ask the user first.
 - **One owner.** Every table, entry kind, setting, and term belongs to one package. Others reach it
   through the owner's actions.
 - **Deletion test.** A layer stays only when deleting it would push complexity onto its callers.
 - **Clean break.** pico keeps no compatibility with its own past: one `0001` migration and no
   legacy branches. A replacement migrates every caller and deletes the old path in the same PR.
-- **Only what is needed.** Add a hook, option, or feature when a real plugin needs it. Code,
-  exports, and design sketches written ahead for planned work stay until that work lands; do not
-  delete them as unused.
-
-## Code layout
-
-Each file holds one concept and is named for it; a definition lives with the concept it describes.
-`bun run lint` enforces the mechanical part. Reviewers check that each new definition sits with its concept.
+- **Only what is needed.** Add a hook, option, or feature when a real plugin needs it.
 
 ## Effect
 
@@ -56,8 +34,7 @@ vendored source.
 `bun run typecheck` runs `effect-tsgo tsc`, the Effect-patched TypeScript 7 compiler. It fails on
 the Effect diagnostics set to `error` in `tsconfig.base.json`, among them `globalDate`,
 `globalConsole`, `globalTimers`, `globalFetch`, `nodeBuiltinImport` and `globalJsonInEffect`: use
-the Effect services and `Schema` instead. Only `scripts/**` may use Node built-ins and `console`;
-`apps/desktop/src/**` may use Node built-ins.
+the Effect services and `Schema` instead. Only `scripts/**` may use Node built-ins and `console`.
 
 ## Comments
 
@@ -82,30 +59,19 @@ before merge.
 
 ## Terms
 
-Use these names in code, UI text, docs, and PRs. Plugin terms such as turn, job, space, and
-profile live in each plugin's `AGENTS.md`.
+Use these names in code, UI text, and PRs.
 
-- **Action**: a named capability a plugin defines. A query reads and a command writes. pico has
-  actions and no tool concept.
-- **Tool**: the form a model provider uses to offer actions to a model.
-- **Hook**: a point in the loop where plugins change a value.
-- **Event**: an in-memory notice the core sends while something happens, such as a streaming
-  delta. It may be lost; a fact that must not be lost is an entry.
-- **Session**: one agent conversation. A child session has a parent.
-- **Input**: the entry that wakes a session. It records which plugin sent it; the core does not
-  interpret it.
-- **Run**: the loop one wake starts. It calls the model, runs the actions the model asks for, and
-  repeats until the model replies without action calls or the run is interrupted.
-- **Entry**: one row of the transcript in `pico.db`, keyed by a global `seq`.
-- **Context**: a CachedSession's complete state in memory, ready for the model provider. The core
-  and plugins build it from the entries, one at a time.
-- **CachedSession**: a session the core caches in memory with its Context. It loads on use and is
-  evicted after 5 idle minutes. Eviction never interrupts a run and loses no data.
-- **Core**: the loop, actions, hooks, and the transcript. The kernel replaces it.
 - **Kernel**: runs plugins, actions, the call chain, and hooks. It knows no session, model, or
   transcript.
-- **Host**: assembles plugins, config, and models into a running pico.
-- **Plugin**: a package of actions, hook handlers, settings, and UI.
+- **Plugin**: a package that defines actions and hooks and handles other plugins' hooks.
+- **Action**: a named query, command, or stream a plugin defines. Plugins reach each other only
+  through actions.
+- **Hook**: a value its plugin passes through the handlers other plugins register.
+- **Tool**: what a model sees and calls. A tool is not an action; a plugin maps one to the other.
+- **Session**: one conversation in `pico/transcript`, with a cwd and no parent.
+- **Entry**: one row of a session: a global seq, a kind, an optional key, and data the transcript
+  never reads.
+- **Run**: in `pico/loop`, the work from a run-start entry to its run-end.
 
 ## Tests
 
@@ -118,16 +84,12 @@ Shipyard runs the tests declared in `.shipyard/tests.toml`. `shipyard_plan {chec
 what the committed HEAD selects. `shipyard_test {repo: "pico-next", head}` tests a pushed head;
 `wait` on the job it returns.
 
-When you port a module from `5u4/pico`, leave its old tests behind and test its new public entry.
-Section 21 of `docs/design.md` holds the test rules.
-
 A PR that deletes, merges, or rewrites tests shows `bun run mutate run` output from its base and its
 head, and both catch every mutant. A PR that moves tests between files shows
 `bun run split-proof <base> <head>` with nothing changed or removed.
 
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
-(`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts, or `tests/mutants/*.toml` for a
-Rust crate), and the test that pins the behavior catches it. Shipyard runs
+(`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior catches it. Shipyard runs
 `bun run mutate changed <base>`, catchwire's `changed`: it fails when a source file's code changed
 and no added or changed mutant points at that file, and it runs every added or changed mutant.
 Reviewers check that each new behavior has its own mutant.
@@ -136,7 +98,6 @@ Reviewers check that each new behavior has its own mutant.
 
 - Use conventional commit titles in plain language: `fix(web): new chats no longer spike CPU`.
 - State the problem in a sentence or two, then how it was fixed.
-- A PR that ports code from `5u4/pico` names the source paths and the commit it ports from.
 - UI changes need before/after images; motion or timing needs a short video.
 - A PR lands in `main` as one squashed commit, and only after the user approves it.
 
@@ -148,7 +109,7 @@ docs, fixtures, and screenshots. Use invented names, paths, and messages; number
 ## Network
 
 pico stays on the machine unless the user opts in. It may reach the model provider the user
-configured, whatever the model's tools reach, and the relay after the user writes `[relay] url`.
+configured, whatever the model's tools reach.
 Anything else that leaves the machine (telemetry, update checks, remote catalogs, default endpoints)
 is an opt-in setting that defaults to off. The PR that adds such a setting adds a test that shows
 nothing leaves the machine while the setting is off.

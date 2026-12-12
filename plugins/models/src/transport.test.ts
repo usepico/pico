@@ -2,16 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { getBundledModel } from "@oh-my-pi/pi-catalog/models";
-import type { ModelRef } from "@pico/plugin-api";
-import {
-  authFile,
-  contextOf,
-  copilotKey,
-  session,
-  startModels,
-  tempDir,
-  userText,
-} from "../test/plugin-host.ts";
+import type { ModelRef } from "@pico/plugin-models/api";
+import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
+
+const cacheKey = "01KDVDNA006WS0A7AS7VS1T4TR";
 
 const setEnv = (name: string, value: string | undefined) =>
   Effect.acquireRelease(
@@ -118,11 +112,11 @@ describe("pico/models' transport", () => {
         const file = yield* authFile(yield* tempDir, { [each.model.provider]: each.key });
         const models = yield* startModels({
           authFile: file,
-          roles: { main: "github-copilot/claude-opus-5.5" },
         });
         const { sent } = yield* recordedFetch;
-        const context = contextOf(each.model, [userText(1, "Hi.")]);
-        expect(yield* models.call(context)).toMatchObject({ _tag: "Error" });
+        expect(
+          yield* models.reply({ ...request(each.model, [user("Hi.")]), cacheKey }),
+        ).toMatchObject({ _tag: "Error" });
         yield* Effect.promise(() =>
           streamSimple(
             getBundledModel(each.model.provider, each.model.model),
@@ -133,7 +127,7 @@ describe("pico/models' transport", () => {
             },
             {
               apiKey: each.key,
-              sessionId: session,
+              sessionId: cacheKey,
               loopGuard: { enabled: false },
               acceptEmptyResponse: true,
             },

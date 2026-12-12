@@ -67,8 +67,10 @@ export const scriptedModels = Effect.gen(function* () {
               const key = input.cacheKey ?? "";
               seen.push(input);
               inFlight.push(key);
-              yield* Queue.offer(requests, { input, answer, interrupted });
-              const waiting = Deferred.await(answer);
+              const waiting = Effect.andThen(
+                Queue.offer(requests, { input, answer, interrupted }),
+                Deferred.await(answer),
+              );
               return yield* Effect.ensuring(
                 stubborn.has(key)
                   ? Effect.uninterruptible(waiting)

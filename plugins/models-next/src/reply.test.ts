@@ -200,7 +200,7 @@ describe("pico/models/reply", () => {
       Effect.gen(function* () {
         const { fake, models } = yield* started;
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
-        for (const name of ["acme/todo/add", "a".repeat(65), "", "acme.todo"]) {
+        for (const name of ["acme/todo/add", "a".repeat(65), "", "acme.todo", "1_tool", "-tool"]) {
           const answer = yield* outcome(
             models.reply({
               model: gpt5,
@@ -219,11 +219,12 @@ describe("pico/models/reply", () => {
             tools: [
               { ...addTodo, name: longest },
               { ...addTodo, name: ToolName.make("Acme-Todo_2") },
+              { ...addTodo, name: ToolName.make("_tool") },
             ],
             messages: [user("Hi.")],
           }),
         ).toMatchObject({ _tag: "Reply" });
-        expect(toolNames(fake.seen[0]?.body)).toEqual([longest, "Acme-Todo_2"]);
+        expect(toolNames(fake.seen[0]?.body)).toEqual([longest, "Acme-Todo_2", "_tool"]);
       }).pipe(Effect.scoped),
   );
 

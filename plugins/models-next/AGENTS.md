@@ -16,8 +16,8 @@ and renames this folder to `plugins/models`.
   model outside the catalog is invalid. `CatalogModelName` in `/api` decodes the text.
 - **Unsupported model**: a catalog model whose requests pi-ai sends in a way pico's rules cannot
   hold (`unsupported.ts` names each kind and why). It counts as outside the catalog.
-- **Tool name**: 1 to 64 letters, digits, `_` or `-`, the names every provider pi-ai reaches
-  accepts. models checks a tool's name in the input and passes every name through unchanged.
+- **Tool name**: 1 to 64 letters, digits, `_` or `-`, starting with a letter or `_`: the names
+  every provider pi-ai reaches accepts. models checks a tool's name in the input and passes every name through unchanged.
 - **Native**: what models stores in a `Reply`'s `native` so pi-ai can replay the reply: pi-ai's
   content blocks (signatures, redacted thinking), `providerPayload` and `requestControls`. It is
   replayed only to the model that wrote it, and only for the parts the caller left unchanged.

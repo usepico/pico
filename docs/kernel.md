@@ -956,9 +956,9 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
       never text and never a role; a model outside pi-catalog's catalog, one models does not
       support, or an effort the model does not list is invalid input, refused before any
       credential read or request. `CatalogModelName` in `/api` decodes `provider/model#effort`
-      text into a `ModelRef` with the same check. A tool name must match `^[a-zA-Z0-9_-]{1,64}$`,
-      or the call is invalid; models passes tool names through unchanged and never renames
-      them. `cacheKey` reaches pi-ai as its `sessionId`, which providers use as a prompt cache key.
+      text into a `ModelRef` with the same check. A tool name must match
+      `^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$`, or the call is invalid; models passes tool names through
+      unchanged and never renames them. `cacheKey` reaches pi-ai as its `sessionId`, which providers use as a prompt cache key.
       The only setting is `authFile`. The default model, the model each session uses, roles,
       which actions a model sees and the mapping between action names and tool names belong to
       `pico/agent`: its settings and the session's transcript. The old `plugins/models` keeps

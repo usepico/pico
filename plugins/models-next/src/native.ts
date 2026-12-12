@@ -52,7 +52,7 @@ const NativeBlock = Schema.Union([
     type: Schema.Literal("toolCall"),
     id: ToolCallId,
     name: ToolName,
-    arguments: Schema.Record(Schema.String, Schema.Json),
+    arguments: Schema.Json,
     thoughtSignature: signature,
   }),
   block({ type: Schema.Literal("image"), data: Schema.String, mimeType: Schema.String }),

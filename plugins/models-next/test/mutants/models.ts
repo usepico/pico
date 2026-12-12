@@ -208,6 +208,17 @@ export default [
     },
   },
   {
+    id: "models-next: a native call whose input is not an object drops the native",
+    file: "plugins/models-next/src/native.ts",
+    find: "    arguments: Schema.Json,\n",
+    replace: "    arguments: Schema.Record(Schema.String, Schema.Json),\n",
+    catcher: {
+      test: provider,
+      title:
+        "replays its own reply with signed thinking whole, though a call's input is not an object",
+    },
+  },
+  {
     id: "models-next: replay drops native",
     file: "plugins/models-next/src/native.ts",
     find: "  if (Option.isNone(native)) return plain;",
@@ -231,7 +242,7 @@ export default [
   {
     id: "models-next: a tool call in native replays without its fields",
     file: "plugins/models-next/src/native.ts",
-    find: "    arguments: Schema.Record(Schema.String, Schema.Json),\n",
+    find: "    arguments: Schema.Json,\n",
     replace: "",
     catcher: {
       test: provider,

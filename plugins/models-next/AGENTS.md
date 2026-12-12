@@ -35,6 +35,11 @@ and renames this folder to `plugins/models`.
   fails before models reads a credential or sends a request.
 - A model's call whose tool name is outside the pattern, or that has no id, answers `Rejected`:
   no caller could run or answer it. A native that holds such a call is not replayed.
+- The caller's tool schema reaches pi-ai unchanged, and pi-ai adapts it to what each provider
+  accepts: it drops keywords the provider does not take (some into the description), closes
+  objects with `additionalProperties: false`, and in OpenAI strict mode makes every property
+  required and an optional one nullable, so a model may answer `null` for an optional property.
+  models does not undo this; the caller does.
 - Once a call has seen a transient failure, it sends no further request; the caller retries. A
   re-send after a definite refusal (a 401, a refused field) still goes.
 - models never renews a login. An expired or refused login fails the call and names omp.

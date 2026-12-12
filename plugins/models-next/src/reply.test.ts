@@ -28,6 +28,14 @@ const field = (body: unknown, name: string): unknown =>
 const toolNames = (body: unknown) =>
   (field(body, "tools") as ReadonlyArray<{ readonly name: string }>).map(({ name }) => name);
 
+// A wire tool's name, description and schema, without the request options pi-ai adds beside them.
+const wireTools = (body: unknown, schema: "input_schema" | "parameters") =>
+  (field(body, "tools") as ReadonlyArray<Record<string, unknown>>).map((tool) => ({
+    name: tool["name"],
+    description: tool["description"],
+    [schema]: tool[schema],
+  }));
+
 // The answer, or the reason the call failed, so an unexpected answer fails as an assertion.
 const outcome = <A>(call: Effect.Effect<A, ActionFailed>) =>
   Effect.map(Effect.result(call), (result) =>
@@ -85,10 +93,21 @@ describe("pico/models/reply", () => {
       "anthropic-messages",
       fable,
       "call_1",
-      (body: unknown) => field(body, "tools"),
-      // pi-ai adds required: [] and additionalProperties: false to an Anthropic schema that lacks
-      // them (normalizeAnthropicToolSchema in its providers/anthropic.ts).
-      [{ name: "acme_todo_add", description: "Add a todo", input_schema: addTodo.input }],
+      (body: unknown) => wireTools(body, "input_schema"),
+      // normalizeAnthropicToolSchema in pi-ai's providers/anthropic.ts closes the object, and its
+      // convertTools passes required: [] when the schema lists none.
+      [
+        {
+          name: "acme_todo_add",
+          description: "Add a todo",
+          input_schema: {
+            type: "object",
+            properties: { title: { type: "string" } },
+            required: [],
+            additionalProperties: false,
+          },
+        },
+      ],
       (body: unknown) => field(body, "messages"),
       [
         { role: "user" },
@@ -111,16 +130,18 @@ describe("pico/models/reply", () => {
       gpt5,
       // pi-ai keeps the id of OpenAI's output item with the call id, to replay the call.
       "call_1|fc_0",
-      (body: unknown) => field(body, "tools"),
-      // pi-ai sends OpenAI a strict schema, where an optional property takes null.
+      (body: unknown) => wireTools(body, "parameters"),
+      // enforceStrictSchema in pi-ai's utils/schema/normalize.ts closes the object, requires every
+      // property, and makes an optional one nullable.
       [
         {
-          type: "function",
           name: "acme_todo_add",
           description: "Add a todo",
           parameters: {
             type: "object",
             properties: { title: { anyOf: [{ type: "string" }, { type: "null" }] } },
+            required: ["title"],
+            additionalProperties: false,
           },
         },
       ],
@@ -147,7 +168,7 @@ describe("pico/models/reply", () => {
           tools: [addTodo],
           messages: [user("记一下买墨盒")],
         });
-        expect(toolsOf(fake.seen[0]?.body)).toMatchObject(tools);
+        expect(toolsOf(fake.seen[0]?.body)).toEqual(tools);
         if (first._tag !== "Reply") return expect.unreachable(String(first._tag));
         expect(first.content).toEqual([
           { type: "call", id, name: "acme_todo_add", input: { title: "买墨盒" } },
@@ -169,7 +190,7 @@ describe("pico/models/reply", () => {
           content: [{ type: "text", text: "加好了" }],
         });
         expect(messagesOf(fake.seen[1]?.body)).toMatchObject(sent);
-        expect(toolsOf(fake.seen[1]?.body)).toMatchObject(tools);
+        expect(toolsOf(fake.seen[1]?.body)).toEqual(tools);
       }).pipe(Effect.scoped),
   );
 

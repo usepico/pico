@@ -401,6 +401,38 @@ describe("the pico/models provider", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "replays its own reply with signed thinking whole, though a call's input is not an object",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([
+          reply([
+            { type: "thinking", text: "plan", signature: "sig-1" },
+            { type: "call", id: "call_1", name: "test_echo", input: [1, 2] },
+          ]),
+          reply([{ type: "text", text: "Done." }]),
+        ]);
+        const first = reply1(yield* models.reply(request(opusRef, [user("Add 1 and 2.")], tools)));
+        expect(first.content).toEqual([
+          { type: "thinking", text: "plan" },
+          { type: "call", id: "call_1", name: "test_echo", input: [1, 2] },
+        ]);
+        yield* models.reply(request(opusRef, afterCall(opusRef, first), tools));
+        expect(sent(fake.seen[1]?.body)).toMatchObject([
+          { role: "user" },
+          {
+            role: "assistant",
+            content: [
+              { type: "thinking", thinking: "plan", signature: "sig-1" },
+              { type: "tool_use", id: "call_1", name: "test_echo", input: [1, 2] },
+            ],
+          },
+          { role: "user", content: [{ type: "tool_result", tool_use_id: "call_1" }] },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect.each([
     ["anthropic-messages", opusRef],
     ["openai-responses", lunaRef],

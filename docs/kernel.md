@@ -999,7 +999,7 @@ Closing the scope of the kernel's layer runs these steps ([boot.ts](../packages/
         model-result. A run ends with one write, `[run-end]`, or `[run-end, run-start]` when an
         input is waiting.
       - `interrupt` writes `[run-end Interrupted]` and stops the run's fiber; it never starts the
-        next run. `delete` stops the run's fiber, then deletes the session.
+        next run. `delete` deletes the session, then stops the session's run fibers.
       - A run calls the model with the session's messages and `cacheKey` set to the session id.
         A `Transient` error waits its `after`, or 2 s doubling up to 30 s, and calls again; five
         stalls in a row, counting `Error` model-results and `resume` entries, end the run

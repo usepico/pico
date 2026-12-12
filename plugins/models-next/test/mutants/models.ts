@@ -31,15 +31,8 @@ export default [
   {
     id: "models-next: a tool name is not checked",
     file: "plugins/models-next/src/tool.ts",
-    find: "  Schema.isPattern(/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/u, {",
+    find: "  Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/u, {",
     replace: "  Schema.isPattern(/^/u, {",
-    catcher: { test: replyTest, title: invalidTool },
-  },
-  {
-    id: "models-next: a tool name may start with a digit or -",
-    file: "plugins/models-next/src/tool.ts",
-    find: "  Schema.isPattern(/^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/u, {",
-    replace: "  Schema.isPattern(/^[a-zA-Z0-9_-]{1,64}$/u, {",
     catcher: { test: replyTest, title: invalidTool },
   },
   {

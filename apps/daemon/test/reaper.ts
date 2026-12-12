@@ -44,11 +44,3 @@ export const ownedGroup = <S extends { readonly pid: number; readonly exited: Pr
         Effect.andThen(Effect.promise(() => exited)),
       ),
   );
-
-export const ownedGroupsIn = (dir: string) =>
-  Effect.acquireRelease(told(`+@${dir}`), () =>
-    Effect.promise(() => Array.fromAsync(new Bun.Glob("*").scan(dir))).pipe(
-      Effect.flatMap((names) => killed(names.map(Number))),
-      Effect.andThen(told(`-@${dir}`)),
-    ),
-  );

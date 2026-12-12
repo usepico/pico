@@ -7,6 +7,12 @@
 const state = Bun.env["FAKE_LAUNCHD"] ?? "";
 const [verb = "", target = "", file = ""] = Bun.argv.slice(2);
 
+// The CLI runs launchctl in a process group of its own, out of reach of a kill of the CLI's group,
+// so each call registers its group with the test's reaper until it exits.
+const registered = `${state}/pids/${process.pid}`;
+await Bun.write(registered, "");
+process.on("exit", () => Bun.spawnSync(["rm", "-f", registered]));
+
 interface Plist {
   readonly Label: string;
   readonly ProgramArguments: ReadonlyArray<string>;

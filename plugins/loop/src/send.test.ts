@@ -13,6 +13,7 @@ import {
   fable,
   I1,
   I2,
+  I3,
   nextRequest,
   readAll,
   reply,
@@ -228,5 +229,60 @@ describe("send", () => {
       ]);
       expect(kinds(seen.entries).slice(-2)).toStrictEqual(["model-result", "run-end"]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a run that ends with a waiting input starts the next run in the same write, so an input sent right after joins that run",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const gate = yield* Deferred.make<void>();
+        const leadsWithRunStart = Schema.is(
+          Schema.Struct({
+            entries: Schema.TupleWithRest(
+              Schema.Tuple([Schema.Struct({ kind: Schema.Literal("run-start") })]),
+              [Schema.Unknown],
+            ),
+          }),
+        );
+        const holdLoneRunStart = () =>
+          Hooks.on(KernelApi.hooks["action-call"], (value) =>
+            value.call.action === TranscriptApi.actions.write.name &&
+            value.decision._tag === "Continue" &&
+            leadsWithRunStart(value.decision.input)
+              ? Effect.as(Deferred.await(gate), value)
+              : Effect.succeed(value),
+          );
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            const first = yield* nextRequest(models);
+            yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
+            yield* reply(first, text("先看一下电源"));
+            yield* until(S1, runEnds(1));
+            const sent = yield* Actions.call(send, { session: S1, id: I3, text: "还是先看打印机" });
+            const entries = kinds(yield* readAll(S1));
+            yield* Deferred.succeed(gate, undefined);
+            return { sent: sent._tag, entries };
+          }),
+          holdLoneRunStart,
+        );
+        expect(seen).toStrictEqual({
+          sent: "Sent",
+          entries: [
+            "model",
+            "input",
+            "run-start",
+            "input",
+            "model-result",
+            "run-end",
+            "run-start",
+            "input",
+          ],
+        });
+      }).pipe(Effect.scoped),
   );
 });

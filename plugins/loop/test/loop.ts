@@ -48,10 +48,12 @@ export interface Request {
   readonly interrupted: Deferred.Deferred<void>;
 }
 
-// A pico/models double: each request waits until the test answers it.
+// A pico/models double: each request waits until the test answers it. A request whose cacheKey is
+// in `stubborn` keeps waiting through an interrupt.
 export const scriptedModels = Effect.gen(function* () {
   const requests = yield* Queue.unbounded<Request>();
   const seen: Array<ReplyInput> = [];
+  const stubborn = new Set<string>();
   const definition = Plugin.define(ModelsApi, {
     setup: () =>
       Effect.succeed({
@@ -62,14 +64,15 @@ export const scriptedModels = Effect.gen(function* () {
               const interrupted = yield* Deferred.make<void>();
               seen.push(input);
               yield* Queue.offer(requests, { input, answer, interrupted });
-              return yield* Effect.onInterrupt(Deferred.await(answer), () =>
-                Deferred.succeed(interrupted, undefined),
-              );
+              const waiting = Deferred.await(answer);
+              return yield* stubborn.has(input.cacheKey ?? "")
+                ? Effect.uninterruptible(waiting)
+                : Effect.onInterrupt(waiting, () => Deferred.succeed(interrupted, undefined));
             }),
         },
       }),
   });
-  return { definition, settings: {}, requests, seen };
+  return { definition, settings: {}, requests, seen, stubborn };
 });
 
 export type ScriptedModels = Effect.Success<typeof scriptedModels>;

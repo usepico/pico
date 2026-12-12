@@ -25,7 +25,7 @@ import {
   untilSleeping,
 } from "../test/loop.ts";
 
-const { create, send } = LoopApi.actions;
+const { create, interrupt, send } = LoopApi.actions;
 const started = Effect.gen(function* () {
   yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
   yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
@@ -211,6 +211,41 @@ describe("a run's model errors", () => {
         _tag: "Failed",
         error: "no tools were offered",
       });
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a run that cannot read its session", () => {
+  it.effect("ends Failed, so a later interrupt finds no open run", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(TranscriptApi.actions.write, {
+            session: S1,
+            entries: [{ kind: "input", key: "broken", data: { from: "test/ui" } }],
+          });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          const entries = yield* until(S1, runEnds(1));
+          return { entries, interrupted: yield* Actions.call(interrupt, { session: S1 }) };
+        }),
+      );
+      expect(shown(seen.entries).map(({ kind }) => kind)).toStrictEqual([
+        "model",
+        "input",
+        "input",
+        "run-start",
+        "run-end",
+      ]);
+      expect(seen.entries.at(-1)?.data).toStrictEqual({
+        _tag: "Failed",
+        error: expect.any(String),
+      });
+      expect(seen.interrupted).toStrictEqual({ _tag: "Idle" });
+      expect(models.seen).toHaveLength(0);
     }).pipe(Effect.scoped),
   );
 });

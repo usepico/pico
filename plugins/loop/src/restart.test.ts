@@ -1,17 +1,21 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
-import { Actions } from "@pico/kernel-api";
+import * as Schema from "effect/Schema";
+import { Actions, Decision, Hooks, KernelApi } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
+import { TranscriptApi } from "@pico/plugin-transcript/api";
 import {
   answer,
   asUi,
   dataDir,
   fable,
   I1,
+  I2,
   nextRequest,
   runEnds,
   S1,
+  S2,
   scriptedModels,
   shown,
   text,
@@ -136,5 +140,59 @@ describe("a restart on the same data dir", () => {
         ]);
         expect(models.seen).toStrictEqual([]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("resumes every other session when one session's open run cannot be read", () =>
+    Effect.gen(function* () {
+      const dir = yield* dataDir;
+      const models1 = yield* scriptedModels;
+      yield* asUi(
+        dir,
+        models1,
+        Effect.gen(function* () {
+          for (const [id, input] of [
+            [S1, I1],
+            [S2, I2],
+          ] as const) {
+            yield* Actions.call(create, { id, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: id, id: input, text: `hello ${id}` });
+          }
+          yield* nextRequest(models1);
+          yield* nextRequest(models1);
+        }),
+      );
+      const isS1 = Schema.is(Schema.Struct({ session: Schema.Literal(S1) }));
+      const denyLoopReadingS1 = () =>
+        Hooks.on(KernelApi.hooks["action-call"], (value) =>
+          Effect.succeed(
+            value.call.action === TranscriptApi.actions.read.name &&
+              value.call.by === LoopApi.name &&
+              value.decision._tag === "Continue" &&
+              isS1(value.decision.input)
+              ? { call: value.call, decision: Decision.block("S1 is unreadable") }
+              : value,
+          ),
+        );
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          const request = yield* answer(models, text("S2 done"));
+          return { request: request.input, entries: yield* until(S2, runEnds(1)) };
+        }),
+        denyLoopReadingS1,
+      );
+      expect(seen.request.cacheKey).toBe(S2);
+      expect(shown(seen.entries).slice(3)).toStrictEqual([
+        { kind: "resume", key: null, data: {} },
+        {
+          kind: "model-result",
+          key: null,
+          data: { ...text("S2 done"), seen: seen.entries[3]?.seq },
+        },
+        { kind: "run-end", key: null, data: { _tag: "Done" } },
+      ]);
+    }).pipe(Effect.scoped),
   );
 });

@@ -26,8 +26,16 @@ no hooks and has no settings; `docs/kernel.md`, step 5, item 3, says what comes 
 - An input is written before its run-start, in the same write.
 - A run's fiber starts from work forked in the `pico/kernel/started` handler, never from an action
   handler: a call made by work a handler forked becomes invalid once that handler's call ends.
-- A run's fiber never ends leaving its run open, except when the transcript refuses the run-end
-  write; a defect in the loop ends the run `Failed` and logs the cause.
+- A run that breaks, because an entry does not decode or the loop's own code fails, ends `Failed`
+  with the cause and logs it. That end is written from the run marks alone, so it works when the
+  rest of the session cannot be read, and it starts no next run.
+- A run's fiber ends leaving its run open in two cases only: the transcript refuses the run-end
+  write, or a call the run makes ends as interrupted, as calls do when pico shuts down. An
+  `interrupt` closes such a run, and a restart resumes it.
+- Each session has at most one run fiber. A new run's fiber waits for the session's old fiber to
+  stop; no other session waits for it.
+- After a restart, each session with an open run resumes on its own: a session whose open run
+  cannot be read is logged and skipped, and the others still resume.
 - `interrupt` never starts the next run, even with a waiting input.
 - After a restart, a run left on a `Transient` error calls the model again at once, without the
   wait. Its `resume` counts as a stall, so repeated restarts still end the run at the cap.

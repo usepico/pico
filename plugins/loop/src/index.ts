@@ -2,12 +2,12 @@ import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
 import { ModelsApi } from "@pico/plugin-models-next/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 import { LoopApi } from "./api.ts";
 import { newEntry } from "./entry.ts";
 import { driveRun } from "./run.ts";
 import { runFibers } from "./run-fibers.ts";
-import { openRunOf } from "./run-marks.ts";
+import { endOpenRun, openRunOf } from "./run-marks.ts";
 
 export const loop = Plugin.define(LoopApi, {
   requires: [TranscriptApi, ModelsApi],
@@ -15,14 +15,23 @@ export const loop = Plugin.define(LoopApi, {
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const fibers = yield* runFibers(driveRun);
-      const recover = Effect.gen(function* () {
-        for (const { id } of yield* Actions.call(TranscriptApi.actions.list, {})) {
-          const open = yield* openRunOf(id);
-          if (open.start !== undefined)
-            yield* fibers.offer({ session: id, start: open.start, resume: true });
-        }
-      }).pipe(
-        Effect.catchCause((cause) => Effect.logError("the loop could not resume open runs", cause)),
+      const resume = (session: SessionId) =>
+        Effect.flatMap(openRunOf(session), (open) =>
+          open.start === undefined
+            ? Effect.void
+            : fibers.offer({ session, start: open.start, resume: true }),
+        ).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logError("the loop could not resume the session's open run", cause),
+          ),
+          Effect.annotateLogs({ session }),
+        );
+      const recover = Effect.flatMap(Actions.call(TranscriptApi.actions.list, {}), (sessions) =>
+        Effect.forEach(sessions, ({ id }) => resume(id), { discard: true }),
+      ).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logError("the loop could not list sessions to resume", cause),
+        ),
       );
       yield* Hooks.on(KernelApi.hooks.started, () =>
         Effect.gen(function* () {
@@ -67,20 +76,10 @@ export const loop = Plugin.define(LoopApi, {
         interrupt: {
           run: ({ session }) =>
             Effect.gen(function* () {
-              while (true) {
-                const open = yield* openRunOf(session);
-                if (open.start === undefined) return { _tag: "Idle" } as const;
-                const answer = yield* Actions.call(TranscriptApi.actions.write, {
-                  session,
-                  entries: [newEntry.runEnd({ _tag: "Interrupted" })],
-                  expect: { last: open.last },
-                });
-                if (answer._tag === "Conflict") continue;
-                const [seq] = answer._tag === "Written" ? answer.seqs : [];
-                if (seq === undefined) return { _tag: "Idle" } as const;
-                yield* fibers.stop(session, open.start);
-                return { _tag: "Interrupted", seq } as const;
-              }
+              const ended = yield* endOpenRun(session, { _tag: "Interrupted" });
+              if (ended === undefined) return { _tag: "Idle" } as const;
+              yield* fibers.stop(session, ended.start);
+              return { _tag: "Interrupted", seq: ended.seq } as const;
             }),
         },
         delete: {

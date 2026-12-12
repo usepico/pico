@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { Actions } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import {
@@ -8,6 +9,7 @@ import {
   fable,
   I1,
   I2,
+  I3,
   nextRequest,
   readAll,
   reply,
@@ -19,7 +21,7 @@ import {
   until,
 } from "../test/loop.ts";
 
-const { create, send } = LoopApi.actions;
+const { create, interrupt, send } = LoopApi.actions;
 
 describe("two sessions", () => {
   it.effect("run at once, and each run ends on its own", () =>
@@ -57,5 +59,57 @@ describe("two sessions", () => {
           { _tag: "Done" },
         ]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a session whose interrupted request holds on does not hold up another session's run",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        models.stubborn.add(S1);
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            for (const id of [S1, S2])
+              yield* Actions.call(create, { id, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            const held = yield* nextRequest(models);
+            const interrupting = yield* Effect.forkChild(Actions.call(interrupt, { session: S1 }));
+            yield* until(S1, runEnds(1));
+            yield* Actions.call(send, { session: S1, id: I2, text: "算了，查下墨盒" });
+            yield* Actions.call(send, { session: S2, id: I3, text: "hello S2" });
+            const forS2 = yield* nextRequest(models);
+            const whileHeld = models.seen.map(({ cacheKey }) => cacheKey);
+            yield* reply(forS2, text("S2 done"));
+            const s2 = yield* until(S2, runEnds(1));
+            yield* reply(held, text("too late"));
+            const interrupted = yield* Fiber.join(interrupting);
+            const forS1 = yield* nextRequest(models);
+            yield* reply(forS1, text("好的"));
+            return {
+              whileHeld,
+              s2: s2.at(-1)?.data,
+              interrupted: interrupted._tag,
+              s1: (yield* until(S1, runEnds(2))).map(({ kind }) => kind),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          whileHeld: [S1, S2],
+          s2: { _tag: "Done" },
+          interrupted: "Interrupted",
+          s1: [
+            "model",
+            "input",
+            "run-start",
+            "run-end",
+            "input",
+            "run-start",
+            "model-result",
+            "run-end",
+          ],
+        });
+      }).pipe(Effect.scoped),
   );
 });

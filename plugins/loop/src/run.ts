@@ -7,6 +7,7 @@ import { TranscriptApi } from "@pico/plugin-transcript/api";
 import { newEntry, type RunEnd } from "./entry.ts";
 import { type Folded, hasWaitingInput, messagesOf, nothingFolded, type OpenRun } from "./fold.ts";
 import { nextStep } from "./next-step.ts";
+import { endOpenRun } from "./run-marks.ts";
 import type { Run } from "./run-fibers.ts";
 import { catchUp } from "./session-reader.ts";
 
@@ -87,21 +88,25 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
     }
   });
 
-  return Effect.gen(function* () {
-    const runEnd = yield* steps.pipe(
-      Effect.catchCauseIf(
-        (cause) => !quietly(cause),
-        (cause) =>
-          Effect.as(Effect.logError("the run stopped on an error", cause), {
+  const failed = (cause: Cause.Cause<unknown>) =>
+    Effect.andThen(
+      Effect.logError("the run stopped on an error; it ends Failed", cause),
+      Effect.asVoid(
+        endOpenRun(
+          session,
+          {
             _tag: "Failed",
             error: Cause.prettyErrors(cause)
               .map(({ message }) => message)
               .join("; "),
-          } satisfies RunEnd),
+          },
+          run.start,
+        ),
       ),
     );
-    yield* end(runEnd);
-  }).pipe(
+
+  return Effect.flatMap(steps, end).pipe(
+    Effect.catchCause((cause) => (quietly(cause) ? Effect.void : failed(cause))),
     Effect.catchCause((cause) =>
       quietly(cause)
         ? Effect.void

@@ -35,9 +35,9 @@ export const runFibers = <R>(drive: (run: Run, offer: Offer) => Effect.Effect<vo
         Effect.gen(function* () {
           const current = driving.get(run.session);
           if (current !== undefined && current.start >= run.start) return;
-          if (current !== undefined) yield* Fiber.interrupt(current.fiber);
+          const previous = current === undefined ? Effect.void : Fiber.interrupt(current.fiber);
           const fiber = yield* Effect.forkIn(
-            Effect.ensuring(drive(run, offer), forget(run)),
+            Effect.ensuring(Effect.andThen(previous, drive(run, offer)), forget(run)),
             scope,
           );
           driving.set(run.session, { start: run.start, fiber });

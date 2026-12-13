@@ -44,15 +44,26 @@ export const spawned = (options: {
   readonly args: ReadonlyArray<string>;
   readonly root: string;
   readonly env?: Readonly<Record<string, string>>;
+  readonly umask?: string;
 }) =>
   Effect.acquireRelease(
     Effect.sync(() =>
-      Bun.spawn([process.execPath, main, ...options.args], {
-        cwd: options.root,
-        stdout: "pipe",
-        stderr: "pipe",
-        env: { ...inherited(options.root), ...options.env },
-      }),
+      Bun.spawn(
+        [
+          ...(options.umask === undefined
+            ? []
+            : ["/bin/sh", "-c", `umask ${options.umask} && exec "$@"`, "sh"]),
+          process.execPath,
+          main,
+          ...options.args,
+        ],
+        {
+          cwd: options.root,
+          stdout: "pipe",
+          stderr: "pipe",
+          env: { ...inherited(options.root), ...options.env },
+        },
+      ),
     ),
     (child) =>
       Effect.promise(() => {
@@ -112,6 +123,11 @@ export const writeFile = (path: string, text: string) =>
     yield* fs.makeDirectory(path.slice(0, path.lastIndexOf("/")), { recursive: true });
     yield* fs.writeFileString(path, text);
   }).pipe(Effect.provide(BunFileSystem.layer));
+
+export const removed = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(path)).pipe(
+    Effect.provide(BunFileSystem.layer),
+  );
 
 export const exists = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)).pipe(

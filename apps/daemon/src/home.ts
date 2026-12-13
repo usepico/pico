@@ -30,6 +30,6 @@ export const homeOf = (args: ReadonlyArray<string>) =>
     const given = yield* homeArgument(args);
     if (Option.isSome(given)) return path.resolve(given.value);
     const env = yield* Config.option(Config.String("PICO_HOME"));
-    if (Option.isSome(env) && env.value !== "") return path.resolve(env.value);
+    if (Option.isSome(env)) return path.resolve(env.value);
     return path.join(yield* Config.String("HOME"), ".pico-next");
   });

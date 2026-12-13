@@ -36,7 +36,10 @@ export const writeDaemonFile = (home: string, contents: DaemonFile) =>
       flag: "wx",
       mode: 0o600,
     });
-    yield* fs.rename(temp, file).pipe(Effect.onError(() => Effect.ignore(fs.remove(temp))));
+    yield* fs.chmod(temp, 0o600).pipe(
+      Effect.andThen(fs.rename(temp, file)),
+      Effect.onError(() => Effect.ignore(fs.remove(temp))),
+    );
   });
 
 export const removeDaemonFile = (home: string, token: string) =>

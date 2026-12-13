@@ -7,6 +7,7 @@ import {
   modeOf,
   readDaemonFile,
   refused,
+  removed,
   spawned,
   statusOf,
   tempDir,
@@ -159,6 +160,76 @@ describe("pico-daemon", () => {
   );
 
   it.live(
+    "keeps a reason that spans lines on its one stderr line",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* writeFile(`${home}/user/pico.toml`, '[plugins]\n"line\\nbreak" = 1\n');
+        const daemon = yield* failed(root, ["--home", home]);
+        expect(daemon).toEqual({
+          code: 78,
+          stdout: "",
+          stderr: expect.stringMatching(/^pico-daemon: [^\n]*"line\\nbreak"[^\n]*\n$/u),
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "runs with a plugin its settings turn off, and the report says why",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          '[plugins."@pico/plugin-models"]\nauthFile = 3\n',
+        );
+        const daemon = yield* started(root, home);
+        expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(
+            /^@pico\/plugin-loop +pico\/loop +off +it requires pico\/models, which is not on$/u,
+          ),
+          expect.stringMatching(
+            /^@pico\/plugin-models +pico\/models +off +bad settings: authFile: Expected string/u,
+          ),
+          expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
+          expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
+          `pico-daemon ready 127.0.0.1:${daemon.port}`,
+          "",
+        ]);
+        const { token } = yield* readDaemonFile(home);
+        expect(yield* statusOf(daemon.port, `/?token=${token}`)).toBe(404);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "keeps daemon.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const lock = `${home}/state/daemon.lock`;
+        const first = yield* started(root, home);
+        yield* first.signal("SIGTERM");
+        expect(yield* first.exited).toBe(0);
+        yield* removed(lock);
+        for (const _ of [1, 2]) {
+          const daemon = yield* spawned({ args: ["--home", home], root, umask: "777" });
+          yield* daemon.ready;
+          expect(yield* modeOf(daemonFile(home))).toBe(0o600);
+          expect(yield* modeOf(lock)).toBe(0o600);
+          yield* daemon.signal("SIGTERM");
+          expect(yield* daemon.exited).toBe(0);
+          expect(yield* exists(daemonFile(home))).toBe(false);
+        }
+      }),
+    60_000,
+  );
+
+  it.live(
     "exits 64 on an argument it does not take and on --home without a value, before it touches a home",
     () =>
       Effect.gen(function* () {
@@ -201,7 +272,7 @@ describe("pico-daemon", () => {
   );
 
   it.live(
-    "runs on --home, else PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory",
+    "runs on --home, else a non-empty PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -215,6 +286,10 @@ describe("pico-daemon", () => {
         const user = { HOME: `${root}/user` };
         const fallback = yield* (yield* spawned({ args: [], root, env: user })).ready;
         expect((yield* readDaemonFile(`${root}/user/.pico-next`)).port).toBe(fallback);
+
+        const blank = { HOME: `${root}/blank`, PICO_HOME: "" };
+        const unset = yield* (yield* spawned({ args: [], root, env: blank })).ready;
+        expect((yield* readDaemonFile(`${root}/blank/.pico-next`)).port).toBe(unset);
       }),
     60_000,
   );

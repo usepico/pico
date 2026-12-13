@@ -46,8 +46,8 @@ catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty hom
 [[mutant]]
 id = 'daemon: daemon.json is readable by every user'
 file = 'apps/daemon/src/daemon-file.ts'
-find = 'mode: 0o600,'
-replace = 'mode: 0o644,'
+find = 'fs.chmod(temp, 0o600)'
+replace = 'fs.chmod(temp, 0o644)'
 catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
 
 [[mutant]]
@@ -225,9 +225,9 @@ catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'exits 1 with the r
 [[mutant]]
 id = 'daemon: PICO_HOME is ignored'
 file = 'apps/daemon/src/home.ts'
-find = 'if (Option.isSome(env) && env.value !== "") return path.resolve(env.value);'
+find = 'if (Option.isSome(env)) return path.resolve(env.value);'
 replace = ''
-catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else a non-empty PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
 
 [[mutant]]
 id = 'daemon: PICO_HOME wins over --home'
@@ -242,14 +242,14 @@ replace = '''
     if (Option.isSome(fromEnv)) return path.resolve(fromEnv.value);
     if (Option.isSome(given)) return path.resolve(given.value);
 '''
-catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else a non-empty PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
 
 [[mutant]]
 id = 'daemon: the default home is not under HOME'
 file = 'apps/daemon/src/home.ts'
 find = 'return path.join(yield* Config.String("HOME"), ".pico-next");'
 replace = 'return path.resolve(".pico-next");'
-catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else a non-empty PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
 
 [[mutant]]
 id = 'daemon: daemon.json is created in place, so a stale one stops the boot'
@@ -259,7 +259,10 @@ find = '''
       flag: "wx",
       mode: 0o600,
     });
-    yield* fs.rename(temp, file).pipe(Effect.onError(() => Effect.ignore(fs.remove(temp))));
+    yield* fs.chmod(temp, 0o600).pipe(
+      Effect.andThen(fs.rename(temp, file)),
+      Effect.onError(() => Effect.ignore(fs.remove(temp))),
+    );
 '''
 replace = '''
     yield* fs.writeFileString(file, yield* Schema.encodeEffect(json)(contents), {
@@ -268,3 +271,38 @@ replace = '''
     });
 '''
 catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'takes the home of a daemon killed with SIGKILL and overwrites the daemon.json it left' }
+
+[[mutant]]
+id = "daemon: daemon.json keeps the mode the umask leaves"
+file = 'apps/daemon/src/daemon-file.ts'
+find = '''
+    yield* fs.chmod(temp, 0o600).pipe(
+      Effect.andThen(fs.rename(temp, file)),
+'''
+replace = '''
+    yield* fs.rename(temp, file).pipe(
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "keeps daemon.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+
+[[mutant]]
+id = "daemon: daemon.lock keeps the mode the umask leaves"
+file = 'apps/daemon/src/home-lock.ts'
+find = '''
+    yield* fs.chmod(lock, 0o600);
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "keeps daemon.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+
+[[mutant]]
+id = 'daemon: a reason keeps its line breaks on stderr'
+file = 'apps/daemon/src/exit-code.ts'
+find = '${oneLine(reason(Cause.squash(cause)))}'
+replace = '${reason(Cause.squash(cause))}'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'keeps a reason that spans lines on its one stderr line' }
+
+[[mutant]]
+id = "daemon: a plugin its settings turn off stops the daemon's boot"
+file = 'packages/host/src/plan.ts'
+find = 'onFailure: (message) => off(`bad settings: ${message}`),'
+replace = 'onFailure: (message) => { throw new Error(message); },'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs with a plugin its settings turn off, and the report says why' }

@@ -23,6 +23,8 @@ const reason = (failure: unknown) =>
       ? failure.message
       : String(failure);
 
+const oneLine = (text: string) => text.replaceAll("\r", "\\r").replaceAll("\n", "\\n");
+
 export const teardown: Runtime.Teardown = (exit, onExit) =>
   onExit(
     Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
@@ -33,4 +35,4 @@ export const teardown: Runtime.Teardown = (exit, onExit) =>
 export const reported = (cause: Cause.Cause<unknown>) =>
   Cause.hasInterruptsOnly(cause)
     ? Effect.void
-    : Console.error(`pico-daemon: ${reason(Cause.squash(cause))}`);
+    : Console.error(`pico-daemon: ${oneLine(reason(Cause.squash(cause)))}`);

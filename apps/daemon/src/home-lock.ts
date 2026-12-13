@@ -53,8 +53,9 @@ export const holdHomeLock = (home: string) =>
     const path = yield* Path.Path;
     const state = path.join(home, "state");
     yield* fs.makeDirectory(state, { recursive: true });
+    const lock = path.join(state, "daemon.lock");
     yield* Effect.acquireRelease(
-      opened(path.join(state, "daemon.lock")).pipe(
+      opened(lock).pipe(
         Effect.catchIf(
           ({ busy }) => busy,
           () => Effect.flatMap(holder(home), (message) => Effect.fail(new HomeLocked({ message }))),
@@ -62,4 +63,5 @@ export const holdHomeLock = (home: string) =>
       ),
       (database) => Effect.sync(() => database.close()),
     );
+    yield* fs.chmod(lock, 0o600);
   });

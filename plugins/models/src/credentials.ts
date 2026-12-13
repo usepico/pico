@@ -7,7 +7,10 @@ import type * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import type { ApiKeyResolution, ApiKeyResolver, ResolvedApiKey } from "@oh-my-pi/pi-ai/auth-retry";
 import { AuthStorage, SqliteAuthCredentialStore } from "@oh-my-pi/pi-ai/auth-storage";
+import packageJson from "../package.json" with { type: "json" };
 import { clear, ownDir } from "./copy-dir.ts";
+
+export const settingsHint = `[plugins."${packageJson.name}"]`;
 
 export type Refusal = "NoCredentials" | "Sealed" | "Expired";
 
@@ -184,7 +187,7 @@ export const credentials = (
         Effect.gen(function* () {
           if (!(yield* fs.exists(file)))
             return yield* Effect.fail(
-              `the file does not exist; log in to ${provider} with omp, or set authFile in [plugins."pico/models"]`,
+              `the file does not exist; log in to ${provider} with omp, or set authFile in ${settingsHint}`,
             );
           const bytes = yield* consistentBytes(fs, file);
           const digest = digestOf(bytes);

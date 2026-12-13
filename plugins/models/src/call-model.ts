@@ -3,7 +3,7 @@ import { THINKING_EFFORTS } from "@oh-my-pi/pi-catalog/effort";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { extractProviderRetryHint } from "@oh-my-pi/pi-ai/utils/retry-after";
 import type { CatalogModel } from "./catalog.ts";
-import type { Credentials, Refusal } from "./credentials.ts";
+import { type Credentials, type Refusal, settingsHint } from "./credentials.ts";
 import type { ModelError, ModelRef } from "./model.ts";
 import { modelErrorOf, transientError } from "./model-error.ts";
 import { partsOf } from "./native.ts";
@@ -18,7 +18,7 @@ const reason = (cause: unknown): string => (cause instanceof Error ? cause.messa
 
 const refusalText: Record<Refusal, (provider: string, file: string) => string> = {
   NoCredentials: (provider, file) =>
-    `found no credentials for ${provider} in ${file}; log in to ${provider} with omp, or set authFile in [plugins."pico/models"]`,
+    `found no credentials for ${provider} in ${file}; log in to ${provider} with omp, or set authFile in ${settingsHint}`,
   Sealed: (provider, file) =>
     `the ${provider} login in ${file} is sealed with omp's key in the system keychain, which pico does not read; pico cannot use a sealed omp login until it has a login of its own`,
   Expired: (provider, file) =>

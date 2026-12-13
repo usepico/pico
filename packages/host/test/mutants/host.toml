@@ -213,3 +213,10 @@ file = 'packages/host/src/layer.ts'
 find = '(?:@[a-z0-9-][a-z0-9._-]*\/)?'
 replace = '@[a-z0-9-][a-z0-9._-]*\/'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'boots a plugin whose package is an unscoped npm name' }
+
+[[mutant]]
+id = 'host: home may be a relative path'
+file = 'packages/host/src/layer.ts'
+find = '!options.home.startsWith("/")'
+replace = 'false'
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'dies when home is a relative path, before any setup or data dir' }

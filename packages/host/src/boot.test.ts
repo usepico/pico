@@ -1,6 +1,8 @@
+import * as BunPath from "@effect/platform-bun/BunPath";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Path from "effect/Path";
 import { Actions } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
@@ -85,6 +87,19 @@ describe("Host.layer", () => {
         expect(yield* exists(`${home}/data`)).toBe(false);
         expect(yield* exists(`${home}/escaped`)).toBe(false);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("dies when home is a relative path, before any setup or data dir", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      const path = yield* Path.Path;
+      const relative = path.relative(path.resolve("."), `${home}/relative-home`);
+      const plugin = counted();
+      const exit = yield* Effect.exit(reportOf(relative, [plugin.plugin]));
+      expect(exit).toStrictEqual(Exit.die(`home "${relative}" is not an absolute path`));
+      expect(plugin.setups()).toBe(0);
+      expect(yield* exists(`${home}/relative-home`)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(BunPath.layer)),
   );
 
   it.effect("boots a plugin whose package is an unscoped npm name", () =>

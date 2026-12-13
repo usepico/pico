@@ -20,6 +20,8 @@ export const layer = (options: {
 > =>
   Layer.unwrap(
     Effect.gen(function* () {
+      if (!options.home.startsWith("/"))
+        return yield* Effect.die(`home "${options.home}" is not an absolute path`);
       const packages = options.plugins.map((plugin) => plugin.package);
       const invalid = packages.find((name) => name.length > 214 || !npmName.test(name));
       if (invalid !== undefined)

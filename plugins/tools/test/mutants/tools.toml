@@ -1,0 +1,230 @@
+select = ['plugins/tools/**', '!plugins/tools/test/mutants/**']
+
+[[mutant]]
+id = 'tools: a name two tools share stays with both'
+file = 'plugins/tools/src/registry.ts'
+find = 'isToolName(tool) && !reserved.has(tool) && used.get(tool) === 1;'
+replace = 'isToolName(tool) && !reserved.has(tool);'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'keeps a valid name one tool has, and renames after its action every tool of a clash, a tool with an invalid name and one named tool_search or tool_run, with a warning each' }
+
+[[mutant]]
+id = 'tools: a renamed tool may take back the name it clashed on'
+file = 'plugins/tools/src/registry.ts'
+find = 'const taken = new Set([...reserved, ...used.keys()]);'
+replace = 'const taken = new Set([...reserved, ...tools.filter(keeps).map(({ tool }) => tool)]);'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
+
+[[mutant]]
+id = 'tools: renamed tools are numbered in the order the groups come in'
+file = 'plugins/tools/src/registry.ts'
+find = 'for (const each of tools.filter((one) => !keeps(one)).toSorted(byAction)) {'
+replace = 'for (const each of tools.filter((one) => !keeps(one))) {'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry and warnings whatever order the groups and their tools come in' }
+
+[[mutant]]
+id = 'tools: a number makes a cut name longer than 64 characters'
+file = 'plugins/tools/src/registry.ts'
+find = 'return `${base.slice(0, maxName - suffix.length)}${suffix}`;'
+replace = 'return `${base.slice(0, maxName)}${suffix}`;'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
+
+[[mutant]]
+id = 'tools: same-name groups are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = '''
+  const ordered = [...shown].toSorted(
+    ([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),
+  );'''
+replace = '''
+  const ordered = [...shown];'''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, with a warning each" }
+
+[[mutant]]
+id = 'tools: a stream action becomes a tool'
+file = 'plugins/tools/src/registry.ts'
+find = 'else if (entry.stream)'
+replace = 'else if (false)'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'leaves out a tool whose action no plugin defines or is a stream, with a warning each, and keeps the rest of its group' }
+
+[[mutant]]
+id = 'tools: BM25 drops idf and counts terms'
+file = 'plugins/tools/src/search.ts'
+find = 'return sum + ((idf.get(term) ?? 0) * frequency * (k1 + 1)) / (frequency + norm);'
+replace = 'return sum + frequency + 0 * norm;'
+catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
+
+[[mutant]]
+id = 'tools: the tool the query names is not put first'
+file = 'plugins/tools/src/search.ts'
+find = '        Number(y.exact) - Number(x.exact) ||'
+replace = ''
+catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
+
+[[mutant]]
+id = 'tools: search answers more than 5 tools'
+file = 'plugins/tools/src/search.ts'
+find = 'const limit = 5;'
+replace = 'const limit = 6;'
+catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
+
+[[mutant]]
+id = 'tools: search ties are sorted by name backwards'
+file = 'plugins/tools/src/search.ts'
+find = '(x.tool.tool < y.tool.tool ? -1 : x.tool.tool > y.tool.tool ? 1 : 0),'
+replace = '(x.tool.tool < y.tool.tool ? 1 : x.tool.tool > y.tool.tool ? -1 : 0),'
+catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
+
+[[mutant]]
+id = 'tools: tool_search finds eager tools'
+file = 'plugins/tools/src/answer.ts'
+find = 'registry.tools.filter(({ mode }) => mode === "deferred"),'
+replace = 'registry.tools,'
+catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
+
+[[mutant]]
+id = 'tools: a call to a renamed tool is left to the loop'
+file = 'plugins/tools/src/answer.ts'
+find = 'Effect.succeed(renamed(name) ?? null)'
+replace = 'Effect.succeed(null)'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
+
+[[mutant]]
+id = 'tools: an unknown tool_run name gets 4 closest names'
+file = 'plugins/tools/src/closest.ts'
+find = '.slice(0, 3)'
+replace = '.slice(0, 4)'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'tool_run runs an eager or a deferred tool, a string output is answered as it is and any other as JSON, and an unknown name gets the 3 closest names' }
+
+[[mutant]]
+id = 'tools: a string output is answered as JSON'
+file = 'plugins/tools/src/model-text.ts'
+find = 'typeof output === "string" ? output : JSON.stringify(output);'
+replace = 'JSON.stringify(output);'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'tool_run runs an eager or a deferred tool, a string output is answered as it is and any other as JSON, and an unknown name gets the 3 closest names' }
+
+[[mutant]]
+id = 'tools: a failed call does not name its action'
+file = 'plugins/tools/src/model-text.ts'
+find = '`${tool} (${action}) ${code}: ${message}`;'
+replace = '`${tool} ${code}: ${message}`;'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "answers an action's failure as failed with the tool, the action, the code and the kernel's message: invalid input, a timeout, and a call the action-call hook blocks" }
+
+[[mutant]]
+id = 'tools: tool_run and tool_search are offered with no deferred tool'
+file = 'plugins/tools/src/index.ts'
+find = 'return deferred.length === 0'
+replace = 'return false'
+catcher = { test = 'plugins/tools/src/request.test.ts', title = 'adds neither tool_search, tool_run nor the part when no tool is deferred' }
+
+[[mutant]]
+id = 'tools: the request drops what earlier handlers added'
+file = 'plugins/tools/src/index.ts'
+find = 'tools: [...request.tools, ...eager, toolSearch, toolRun],'
+replace = 'tools: [...eager, toolSearch, toolRun],'
+catcher = { test = 'plugins/tools/src/request.test.ts', title = "adds each eager tool with its action's description and input schema, and tool_search, tool_run and a part listing the groups of deferred tools, after what an earlier handler added" }
+
+[[mutant]]
+id = 'tools: a result an earlier handler set is replaced'
+file = 'plugins/tools/src/index.ts'
+find = 'value.result !== null'
+replace = 'false'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'leaves a result an earlier handler set as it is, and runs no action' }
+
+[[mutant]]
+id = "tools: a tool call gets a hook handler's usual 10 seconds"
+file = 'plugins/tools/src/index.ts'
+find = '        { timeout: Duration.hours(1) },'
+replace = ''
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "waits for an action that runs longer than a hook handler's usual 10 seconds" }
+
+[[mutant]]
+id = 'tools: a warning is logged on every request'
+file = 'plugins/tools/src/index.ts'
+find = '          if (!warned.has(warning)) {'
+replace = '          if (true) {'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
+
+[[mutant]]
+id = 'tools: a group may hold only eager tools'
+file = 'plugins/tools/src/api.ts'
+find = 'mode: Schema.Literals(["eager", "deferred"]),'
+replace = 'mode: Schema.Literals(["eager"]),'
+catcher = { test = 'plugins/tools/src/request.test.ts', title = "adds each eager tool with its action's description and input schema, and tool_search, tool_run and a part listing the groups of deferred tools, after what an earlier handler added" }
+
+[[mutant]]
+id = 'tools: a malformed tool_run input folds the decode message onto one line'
+file = 'plugins/tools/src/model-text.ts'
+find = 'export const invalidText = (tool: string, message: string) => `${tool} invalid: ${message}`;'
+replace = 'export const invalidText = (tool: string, message: string) => `${tool} invalid: ${message.replaceAll("\n", " ")}`;'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'tool_run runs an eager or a deferred tool, a string output is answered as it is and any other as JSON, and an unknown name gets the 3 closest names' }
+
+[[mutant]]
+id = 'tools: same-name groups that share their smallest action are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = '''
+  byText(a.mode, b.mode) ||
+  byText(groupKey(a.group), groupKey(b.group));'''
+replace = '''
+  byText(a.mode, b.mode);'''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when they share their smallest action' }
+
+[[mutant]]
+id = 'tools: same-name groups that tie on their smallest action are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = '([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),'
+replace = '([, a], [, b]) => byText(a.action, b.action),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when they share their smallest action' }
+
+[[mutant]]
+id = 'tools: a group that comes in twice is one group'
+file = 'plugins/tools/src/registry.ts'
+find = '          at,'
+replace = '          at: groups.indexOf(group),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a group each time it comes in, even when the same group comes in twice' }
+
+[[mutant]]
+id = 'tools: the tie key of a group joins its parts with newlines'
+file = 'plugins/tools/src/registry.ts'
+find = '''
+  JSON.stringify([
+    group,
+    description,
+    tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+  ]);'''
+replace = '''
+  [
+    group,
+    description,
+    ...tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+  ].join("\n");'''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when a description holds what reads like a tool' }
+
+[[mutant]]
+id = 'tools: same-name groups are numbered by the smallest action of their tools that stay'
+file = 'plugins/tools/src/registry.ts'
+find = '(smallest, each) => (each.action < smallest ? each.action : smallest),'
+replace = '(smallest) => smallest,'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers same-name groups by the smallest action each one exposes, counting a tool that is left out' }
+
+[[mutant]]
+id = 'tools: a warning two groups share is logged twice'
+file = 'plugins/tools/src/index.ts'
+find = '''
+        for (const warning of warnings)
+          if (!warned.has(warning)) {
+            warned.add(warning);
+            yield* Effect.logWarning(warning);
+          }'''
+replace = '''
+        for (const warning of warnings.filter((each) => !warned.has(each))) {
+          warned.add(warning);
+          yield* Effect.logWarning(warning);
+        }'''
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'names tools and groups and logs warnings the same whichever plugin exposes its groups first, and logs a warning two groups share once' }
+
+[[mutant]]
+id = 'tools: a same-name group takes a number another group already has as its name'
+file = 'plugins/tools/src/registry.ts'
+find = '    while (taken.has(`${group.group}_${n}`)) n++;'
+replace = ''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "skips a number another group's name already has when it numbers same-name groups" }

@@ -9,3 +9,4 @@
 ./api RunEnd const+type
 ./api RunStart const
 ./api SessionModel const
+./api ToolResult const+type

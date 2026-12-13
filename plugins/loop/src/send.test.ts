@@ -73,7 +73,13 @@ describe("send", () => {
           { kind: "run-end", key: null, data: { _tag: "Done" } },
         ]);
         expect(models.seen).toStrictEqual([
-          { model: fable, messages: [user("打印机打印不了")], cacheKey: S1 },
+          {
+            model: fable,
+            system: [],
+            tools: [],
+            messages: [user("打印机打印不了")],
+            cacheKey: S1,
+          },
         ]);
         expect(seen.again).toStrictEqual({ _tag: "Duplicate", seq: input?.seq });
         expect(seen.after).toStrictEqual(seen.entries);

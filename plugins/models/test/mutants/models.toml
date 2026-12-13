@@ -90,9 +90,16 @@ catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a ant
 [[mutant]]
 id = 'models: a result names the first call with its id'
 file = 'plugins/models/src/request.ts'
-find = 'if (part.type === "call") names.set(part.id, part.name);'
-replace = 'if (part.type === "call" && !names.has(part.id)) names.set(part.id, part.name);'
+find = 'for (const [id, called] of own) names.set(id, called);'
+replace = 'for (const [id, called] of own) if (!names.has(id)) names.set(id, called);'
 catcher = { test = 'plugins/models/src/provider.test.ts', title = "names each result's tool after the latest call with its id" }
+
+[[mutant]]
+id = 'models: the results of calls that share an id all name the last call'
+file = 'plugins/models/src/request.ts'
+find = '(called !== undefined && called.length > 1 ? called.shift() : called?.[0])'
+replace = 'called?.at(-1)'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'names the results of calls that share an id after each call in order' }
 
 [[mutant]]
 id = 'models: settings take roles'
@@ -444,3 +451,12 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/models/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
+
+[[mutant]]
+id = 'models: a tool reaches pi-ai strict, so OpenAI makes its optional fields required'
+file = 'plugins/models/src/request.ts'
+find = '''
+  strict: false,
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'sends every tool to OpenAI with strict false, so an optional field stays optional and a free-form one stays free-form' }

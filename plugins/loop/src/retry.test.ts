@@ -5,7 +5,6 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { ActionFailed, Actions, Decision, Hooks, Invalid, KernelApi } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
-import { ToolCallId, ToolName } from "@pico/plugin-models/api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
 import {
   answer,
@@ -17,7 +16,6 @@ import {
   nextRequest,
   type ReplyOutput,
   reply,
-  replyWith,
   runEnds,
   S1,
   scriptedModels,
@@ -188,29 +186,6 @@ describe("a run's model errors", () => {
         _tag: "Failed",
         error: "messages: bad part",
       });
-    }).pipe(Effect.scoped),
-  );
-
-  it.effect("a Reply that calls a tool ends the run Failed, since the loop offers none", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const call = replyWith([
-        {
-          type: "call",
-          id: ToolCallId.make("call_1"),
-          name: ToolName.make("bash"),
-          input: { command: "lpstat -p" },
-        },
-      ]);
-      const entries = yield* asUi(
-        yield* dataDir,
-        models,
-        Effect.andThen(Effect.andThen(started, answer(models, call)), until(S1, runEnds(1))),
-      );
-      expect(results(entries)).toStrictEqual([
-        { ...call, seen: entries[2]?.seq },
-        { _tag: "Failed", error: "no tools were offered" },
-      ]);
     }).pipe(Effect.scoped),
   );
 });

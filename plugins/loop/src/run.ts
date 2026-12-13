@@ -1,11 +1,19 @@
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import { Actions } from "@pico/kernel-api";
+import { Actions, Hooks } from "@pico/kernel-api";
 import { ModelsApi } from "@pico/plugin-models/api";
 import { type Seq, TranscriptApi } from "@pico/plugin-transcript/api";
+import { LoopApi } from "./api.ts";
 import { newEntry, type RunEnd } from "./entry.ts";
-import { type Folded, hasWaitingInput, messagesOf, nothingFolded, type OpenRun } from "./fold.ts";
+import {
+  type CallPart,
+  type Folded,
+  hasWaitingInput,
+  messagesOf,
+  nothingFolded,
+  type OpenRun,
+} from "./fold.ts";
 import { nextStep } from "./next-step.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
 import type { Run } from "./run-fibers.ts";
@@ -60,6 +68,17 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       if (nextStart !== undefined) yield* next({ session, start: nextStart, resume: false });
     });
 
+  const answerCall = ({ id, name, input }: CallPart) =>
+    Effect.gen(function* () {
+      const { result } = yield* Hooks.run(LoopApi.hooks["tool-call"], {
+        session,
+        call: { id, name, input },
+        result: null,
+      });
+      const { failed, text } = result ?? { failed: true, text: `no plugin ran the tool ${name}` };
+      yield* write(() => [newEntry.toolResult({ call: id, failed, text })]);
+    });
+
   const steps = Effect.gen(function* () {
     if (run.resume) {
       yield* sync;
@@ -69,16 +88,29 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       const open = yield* sync;
       const step = nextStep(folded.model, open);
       if (step._tag === "End") return step.end;
+      if (step._tag === "Answer") {
+        yield* answerCall(step.call);
+        continue;
+      }
       if (step.after !== undefined) {
         yield* Effect.sleep(step.after);
         yield* sync;
       }
       const seen = folded.last;
       if (seen === null) return yield* new RunClosed();
+      const request = yield* Hooks.run(LoopApi.hooks.request, {
+        session,
+        model: step.model,
+        system: [],
+        tools: [],
+        messages: messagesOf(folded),
+      });
       const answer = yield* Effect.result(
         Actions.call(ModelsApi.actions.reply, {
-          model: step.model,
-          messages: messagesOf(folded),
+          model: request.model,
+          system: request.system,
+          tools: request.tools,
+          messages: request.messages,
           cacheKey: session,
         }),
       );

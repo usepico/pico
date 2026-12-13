@@ -101,6 +101,41 @@ const afterCall = (ref: ModelRef, first: ReplyOutput, edit = (m: Message) => m) 
   return [user("Echo 1."), edit(assistant), result];
 };
 
+const ollama: ModelRef = { provider: "ollama-cloud", model: "beam" };
+
+const shared = (name: string) =>
+  ({ type: "call", id: ToolCallId.make("call_0"), name: ToolName.make(name), input: {} }) as const;
+
+const sharedResult = (text: string): Message => ({
+  role: "result",
+  call: ToolCallId.make("call_0"),
+  failed: false,
+  parts: [{ type: "text", text }],
+});
+
+const toolResultNames = (body: unknown) =>
+  Schema.decodeUnknownSync(
+    Schema.Array(
+      Schema.Struct({ role: Schema.String, tool_name: Schema.optionalKey(Schema.String) }),
+    ),
+  )(sent(body))
+    .filter(({ role }) => role === "tool")
+    .map(({ tool_name }) => tool_name);
+
+// Ollama's request names the tool of each result, which Anthropic's and OpenAI's do not.
+const resultNames = (messages: ReadonlyArray<Message>) =>
+  Effect.gen(function* () {
+    const fake = yield* fakeModel;
+    const file = yield* authFile(yield* tempDir, {
+      "github-copilot": copilotKey,
+      "ollama-cloud": "ollama-key-1",
+    });
+    const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
+    fake.answer([status(400, {}, '{"error":"stop here"}')]);
+    yield* models.reply(request(ollama, [user("Go."), ...messages]));
+    return toolResultNames(fake.seen[0]?.body);
+  });
+
 describe("the pico/models provider", () => {
   it.effect.each([
     ["anthropic-messages", opusRef, "/v1/messages", 3],
@@ -130,40 +165,28 @@ describe("the pico/models provider", () => {
 
   it.effect("names each result's tool after the latest call with its id", () =>
     Effect.gen(function* () {
-      const fake = yield* fakeModel;
-      const ollama: ModelRef = { provider: "ollama-cloud", model: "beam" };
-      const file = yield* authFile(yield* tempDir, {
-        "github-copilot": copilotKey,
-        "ollama-cloud": "ollama-key-1",
-      });
-      const models = yield* startModels({ authFile: file }, { fakeUrl: fake.url });
-      fake.answer([status(400, {}, '{"error":"stop here"}')]);
       const turn = (name: string): ReadonlyArray<Message> => [
-        user("Go."),
-        {
-          role: "assistant",
-          model: ollama,
-          parts: [
-            { type: "call", id: ToolCallId.make("call_0"), name: ToolName.make(name), input: {} },
-          ],
-        },
-        {
-          role: "result",
-          call: ToolCallId.make("call_0"),
-          failed: false,
-          parts: [{ type: "text", text: name }],
-        },
+        { role: "assistant", model: ollama, parts: [shared(name)] },
+        sharedResult(name),
       ];
-      yield* models.reply(request(ollama, [...turn("test_echo"), ...turn("test_later")]));
-      const toolResults = (body: unknown) =>
-        Schema.decodeUnknownSync(
-          Schema.Array(
-            Schema.Struct({ role: Schema.String, tool_name: Schema.optionalKey(Schema.String) }),
-          ),
-        )(sent(body))
-          .filter(({ role }) => role === "tool")
-          .map(({ tool_name }) => tool_name);
-      expect(toolResults(fake.seen[0]?.body)).toEqual(["test_echo", "test_later"]);
+      expect(yield* resultNames([...turn("test_echo"), ...turn("test_later")])).toEqual([
+        "test_echo",
+        "test_later",
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("names the results of calls that share an id after each call in order", () =>
+    Effect.gen(function* () {
+      const both: Message = {
+        role: "assistant",
+        model: ollama,
+        parts: [shared("test_echo"), shared("test_later")],
+      };
+      expect(yield* resultNames([both, sharedResult("first"), sharedResult("second")])).toEqual([
+        "test_echo",
+        "test_later",
+      ]);
     }).pipe(Effect.scoped),
   );
 

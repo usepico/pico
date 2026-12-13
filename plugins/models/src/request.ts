@@ -31,20 +31,26 @@ const ownModel = ({ provider, model }: ModelRef): CatalogModel | undefined => {
   return typeof found === "string" ? undefined : found;
 };
 
-// A provider may reuse a call id in a later reply, so a result names the latest call before it.
+// A provider may reuse a call id in a later reply, so a result names the latest reply's call with
+// its id; the results of one reply's calls that share an id name them in order.
 const messagesOf = (target: CatalogModel, messages: ReadonlyArray<Message>): Array<PiMessage> => {
-  const names = new Map<string, string>();
+  const names = new Map<string, Array<string>>();
   return messages.map((message) => {
     if (message.role === "user")
       return { role: "user", content: contentOf(message.parts), timestamp: 0 };
     if (message.role === "assistant") {
-      for (const part of message.parts) if (part.type === "call") names.set(part.id, part.name);
+      const own = new Map<string, Array<string>>();
+      for (const part of message.parts)
+        if (part.type === "call") own.set(part.id, [...(own.get(part.id) ?? []), part.name]);
+      for (const [id, called] of own) names.set(id, called);
       return assistantOf(message, target, ownModel(message.model));
     }
+    const called = names.get(message.call);
     return {
       role: "toolResult",
       toolCallId: message.call,
-      toolName: names.get(message.call) ?? message.call,
+      toolName:
+        (called !== undefined && called.length > 1 ? called.shift() : called?.[0]) ?? message.call,
       content: contentOf(message.parts),
       isError: message.failed,
       timestamp: 0,
@@ -52,11 +58,13 @@ const messagesOf = (target: CatalogModel, messages: ReadonlyArray<Message>): Arr
   });
 };
 
-// pi-ai types a tool's parameters as a TypeBox schema; it sends any JSON Schema.
+// pi-ai types a tool's parameters as a TypeBox schema; it sends any JSON Schema. A strict tool
+// gets its optional fields rewritten to required and nullable for OpenAI, so a call may pass null.
 const toolOf = (tool: Tool): PiTool => ({
   name: tool.name,
   description: tool.description,
   parameters: tool.input as PiTool["parameters"],
+  strict: false,
 });
 
 export const requestOf = (request: ModelRequest, target: CatalogModel): PiContext => ({

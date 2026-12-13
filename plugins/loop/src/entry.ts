@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { PluginName } from "@pico/kernel-api";
-import { ModelRef, Reply, ReplyError } from "@pico/plugin-models/api";
+import { ModelRef, Reply, ReplyError, ToolCallId } from "@pico/plugin-models/api";
 import { Seq } from "@pico/plugin-transcript/api";
 import { InputId } from "./input-id.ts";
 
@@ -16,6 +16,13 @@ export const ModelResult = Schema.Union([
 ]);
 export type ModelResult = typeof ModelResult.Type;
 
+export const ToolResult = Schema.Struct({
+  call: ToolCallId,
+  failed: Schema.Boolean,
+  text: Schema.String,
+});
+export type ToolResult = typeof ToolResult.Type;
+
 export const Resume = Schema.Struct({});
 
 export const RunEnd = Schema.Union([
@@ -30,6 +37,7 @@ export const LoopEntry = Schema.Union([
   Schema.Struct({ seq: Seq, kind: Schema.Literal("input"), key: InputId, data: Input }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("run-start"), data: RunStart }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("model-result"), data: ModelResult }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("tool-result"), data: ToolResult }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("resume"), data: Resume }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("run-end"), data: RunEnd }),
 ]);
@@ -41,6 +49,7 @@ export const newEntry = {
     ({ kind: "input", key: id, data: { from, text } }) as const,
   runStart: { kind: "run-start", data: {} },
   modelResult: (result: ModelResult) => ({ kind: "model-result", data: result }) as const,
+  toolResult: (result: ToolResult) => ({ kind: "tool-result", data: result }) as const,
   resume: { kind: "resume", data: {} },
   runEnd: (end: RunEnd) => ({ kind: "run-end", data: end }) as const,
 } as const;

@@ -8,6 +8,8 @@ import { readPicoToml } from "./pico-toml.ts";
 import { planOf } from "./plan.ts";
 import { type Report, reportLayer } from "./report.ts";
 
+const npmName = /^(?:@[a-z0-9-][a-z0-9._-]*\/)?[a-z0-9-][a-z0-9._-]*$/;
+
 export const layer = (options: {
   readonly home: string;
   readonly plugins: ReadonlyArray<HostPlugin>;
@@ -19,6 +21,9 @@ export const layer = (options: {
   Layer.unwrap(
     Effect.gen(function* () {
       const packages = options.plugins.map((plugin) => plugin.package);
+      const invalid = packages.find((name) => name.length > 214 || !npmName.test(name));
+      if (invalid !== undefined)
+        return yield* Effect.die(`"${invalid}" is not a valid npm package name`);
       const twice = packages.find((name, index) => packages.indexOf(name) !== index);
       if (twice !== undefined) return yield* Effect.die(`two plugins have the package ${twice}`);
       const plan = yield* planOf(

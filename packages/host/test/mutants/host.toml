@@ -62,8 +62,8 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a p
 [[mutant]]
 id = 'host: settings decode synchronously'
 file = 'packages/host/src/plan.ts'
-find = 'const decoded = yield* Effect.result(SchemaParser.decodeUnknownEffect(codec, strict)(table));'
-replace = 'const decoded = SchemaParser.decodeUnknownResult(codec, strict)(table);'
+find = 'const decode = SchemaParser.decodeUnknownEffect(codec, strict);'
+replace = 'const decode = (input: unknown) => Effect.fromResult(SchemaParser.decodeUnknownResult(codec, strict)(input));'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'decodes settings through a codec whose transformation is an effect' }
 
 [[mutant]]
@@ -167,3 +167,49 @@ file = 'packages/host/src/bad-config.ts'
 find = '"BadConfig",'
 replace = '"ConfigError",'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig when pico.toml cannot be read' }
+
+[[mutant]]
+id = "host: the settings codec runs before an empty struct's excess keys are returned"
+file = 'packages/host/src/plan.ts'
+find = '''
+  if (excess.length > 0)
+    return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
+  const decode = SchemaParser.decodeUnknownEffect(codec, strict);
+  return decode(table).pipe('''
+replace = '''
+  const decode = SchemaParser.decodeUnknownEffect(codec, strict);
+  return decode(table).pipe(
+    Effect.andThen((decoded) =>
+      excess.length > 0
+        ? Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "))
+        : Effect.succeed(decoded),
+    ),'''
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose empty settings struct meets a key without running a codec that never ends' }
+
+[[mutant]]
+id = 'host: a settings codec that dies fails the boot'
+file = 'packages/host/src/plan.ts'
+find = '''
+    Effect.catchDefect((defect) =>
+      Effect.fail(
+        Cause.prettyErrors(Cause.die(defect))
+          .map((error) => error.message)
+          .join("; "),
+      ),
+    ),'''
+replace = ''
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose settings codec dies, naming the defect, and boots the others' }
+
+[[mutant]]
+id = 'host: a plugin package may be any path'
+file = 'packages/host/src/layer.ts'
+find = 'name.length > 214 || !npmName.test(name)'
+replace = 'false'
+catcher = { test = 'packages/host/src/boot.test.ts', title = "dies when a plugin's package is \"../escaped\", which is not a valid npm package name, before any setup or data dir" }
+
+[[mutant]]
+id = 'host: a plugin package must have a scope'
+file = 'packages/host/src/layer.ts'
+find = '(?:@[a-z0-9-][a-z0-9._-]*\/)?'
+replace = '@[a-z0-9-][a-z0-9._-]*\/'
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'boots a plugin whose package is an unscoped npm name' }

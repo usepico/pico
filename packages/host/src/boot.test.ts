@@ -12,6 +12,7 @@ import {
   readToml,
   reportOf,
   S1,
+  statuses,
   tempHome,
   tomlFile,
   writeToml,
@@ -67,6 +68,32 @@ describe("Host.layer", () => {
       const exit = yield* Effect.exit(reportOf(home, [plugin.plugin, plugin.plugin]));
       expect(exit).toStrictEqual(Exit.die("two plugins have the package @pico/test-counted"));
       expect(plugin.setups()).toBe(0);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each(["../escaped", "..", "a/b/c", "", "Upper", "_private", ".hidden", "@scope/.x"])(
+    "dies when a plugin's package is %j, which is not a valid npm package name, before any setup or data dir",
+    (name) =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const plugin = counted();
+        const exit = yield* Effect.exit(
+          reportOf(home, [plugin.plugin, { ...plugin.plugin, package: name }]),
+        );
+        expect(exit).toStrictEqual(Exit.die(`"${name}" is not a valid npm package name`));
+        expect(plugin.setups()).toBe(0);
+        expect(yield* exists(`${home}/data`)).toBe(false);
+        expect(yield* exists(`${home}/escaped`)).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("boots a plugin whose package is an unscoped npm name", () =>
+    Effect.gen(function* () {
+      const home = yield* tempHome;
+      const plugin = counted();
+      const report = yield* reportOf(home, [{ ...plugin.plugin, package: "left-pad.js_2" }]);
+      expect(statuses(report)).toStrictEqual({ "left-pad.js_2": on });
+      expect(yield* exists(`${home}/data/left-pad.js_2`)).toBe(true);
     }).pipe(Effect.scoped),
   );
 

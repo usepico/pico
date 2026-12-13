@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
@@ -55,17 +56,22 @@ const keysOfEmptyStructs = (
 const settingsOf = (
   codec: Schema.Codec<unknown, unknown>,
   table: Table,
-): Effect.Effect<unknown, string> =>
-  Effect.gen(function* () {
-    const excess = keysOfEmptyStructs(SchemaAST.toEncoded(codec.ast), table, []).map(
-      (key) => `${key}: Expected no excess property`,
-    );
-    const decoded = yield* Effect.result(SchemaParser.decodeUnknownEffect(codec, strict)(table));
-    if (Result.isFailure(decoded))
-      return yield* Effect.fail([...excess, messageOf(decoded.failure)].join("; "));
-    if (excess.length > 0) return yield* Effect.fail(excess.join("; "));
-    return decoded.success;
-  });
+): Effect.Effect<unknown, string> => {
+  const excess = keysOfEmptyStructs(SchemaAST.toEncoded(codec.ast), table, []);
+  if (excess.length > 0)
+    return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
+  const decode = SchemaParser.decodeUnknownEffect(codec, strict);
+  return decode(table).pipe(
+    Effect.mapError(messageOf),
+    Effect.catchDefect((defect) =>
+      Effect.fail(
+        Cause.prettyErrors(Cause.die(defect))
+          .map((error) => error.message)
+          .join("; "),
+      ),
+    ),
+  );
+};
 
 const decide = ({ definition }: HostPlugin, table: Table): Effect.Effect<Decision> => {
   const off = (reason: string): Decision => ({ _tag: "Off", reason });

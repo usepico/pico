@@ -52,11 +52,13 @@ const messagesOf = (target: CatalogModel, messages: ReadonlyArray<Message>): Arr
   });
 };
 
-// pi-ai types a tool's parameters as a TypeBox schema; it sends any JSON Schema.
+// pi-ai types a tool's parameters as a TypeBox schema; it sends any JSON Schema. A strict tool
+// gets its optional fields rewritten to required and nullable for OpenAI, so a call may pass null.
 const toolOf = (tool: Tool): PiTool => ({
   name: tool.name,
   description: tool.description,
   parameters: tool.input as PiTool["parameters"],
+  strict: false,
 });
 
 export const requestOf = (request: ModelRequest, target: CatalogModel): PiContext => ({

@@ -444,3 +444,12 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/models/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
+
+[[mutant]]
+id = 'models: a tool reaches pi-ai strict, so OpenAI makes its optional fields required'
+file = 'plugins/models/src/request.ts'
+find = '''
+  strict: false,
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'sends every tool to OpenAI with strict false, so an optional field stays optional and a free-form one stays free-form' }

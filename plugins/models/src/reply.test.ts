@@ -28,12 +28,14 @@ const field = (body: unknown, name: string): unknown =>
 const toolNames = (body: unknown) =>
   (field(body, "tools") as ReadonlyArray<{ readonly name: string }>).map(({ name }) => name);
 
-// A wire tool's name, description and schema, without the request options pi-ai adds beside them.
+// A wire tool's name, description, schema and strict flag, without the request options pi-ai adds
+// beside them.
 const wireTools = (body: unknown, schema: "input_schema" | "parameters") =>
   (field(body, "tools") as ReadonlyArray<Record<string, unknown>>).map((tool) => ({
     name: tool["name"],
     description: tool["description"],
     [schema]: tool[schema],
+    strict: tool["strict"],
   }));
 
 // The answer, or the reason the call failed, so an unexpected answer fails as an assertion.
@@ -131,18 +133,13 @@ describe("pico/models/reply", () => {
       // pi-ai keeps the id of OpenAI's output item with the call id, to replay the call.
       "call_1|fc_0",
       (body: unknown) => wireTools(body, "parameters"),
-      // enforceStrictSchema in pi-ai's utils/schema/normalize.ts closes the object, requires every
-      // property, and makes an optional one nullable.
+      // A strict tool would get every property required and an optional one made nullable.
       [
         {
           name: "acme_todo_add",
           description: "Add a todo",
-          parameters: {
-            type: "object",
-            properties: { title: { anyOf: [{ type: "string" }, { type: "null" }] } },
-            required: ["title"],
-            additionalProperties: false,
-          },
+          parameters: { type: "object", properties: { title: { type: "string" } } },
+          strict: false,
         },
       ],
       (body: unknown) => field(body, "input"),
@@ -368,6 +365,49 @@ describe("pico/models/reply", () => {
           error: { _tag: "Overflow" },
         });
         expect(fake.seen).toHaveLength(3);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "sends every tool to OpenAI with strict false, so an optional field stays optional and a free-form one stays free-form",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const runTool = {
+          name: ToolName.make("tool_run"),
+          description: "Run a tool by name.",
+          input: {
+            type: "object",
+            properties: {
+              name: { type: "string" },
+              args: { type: "object", additionalProperties: true },
+            },
+            required: ["name", "args"],
+          },
+        };
+        yield* models.reply({ model: gpt5, tools: [addTodo, runTool], messages: [user("Hi.")] });
+        expect(wireTools(fake.seen[0]?.body, "parameters")).toEqual([
+          {
+            name: "acme_todo_add",
+            description: "Add a todo",
+            parameters: { type: "object", properties: { title: { type: "string" } } },
+            strict: false,
+          },
+          {
+            name: "tool_run",
+            description: "Run a tool by name.",
+            parameters: {
+              type: "object",
+              properties: {
+                name: { type: "string" },
+                args: { type: "object", properties: {}, additionalProperties: true },
+              },
+              required: ["name", "args"],
+            },
+            strict: false,
+          },
+        ]);
       }).pipe(Effect.scoped),
   );
 

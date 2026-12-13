@@ -126,12 +126,12 @@ describe("pico.toml", () => {
     [
       "plugins that is not a table",
       "plugins = 3\n",
-      'plugins must be a table of one table per plugin package, such as [plugins."@pico/plugin-models"], but it is 3',
+      'plugins: invalid type: 3, expected a table of one table per plugin package, such as [plugins."@pico/plugin-models"]',
     ],
     [
       "a plugin's entry that is not a table",
       '[plugins]\n"@pico/plugin-models" = "on"\n',
-      '[plugins."@pico/plugin-models"] must be a table, but it is "on"',
+      '[plugins."@pico/plugin-models"]: invalid type: "on", expected a table',
     ],
   ] as const)("fails with BadConfig on %s, before any setup or data dir", ([, toml, message]) =>
     Effect.gen(function* () {

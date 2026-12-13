@@ -1,6 +1,7 @@
 import * as Toml from "effect/encoding/Toml";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Formatter from "effect/Formatter";
 import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import { BadConfig } from "./bad-config.ts";
@@ -15,9 +16,6 @@ export interface PicoToml {
 const isTable = (value: unknown): value is Table =>
   Predicate.isObject(value) && !Predicate.isDate(value);
 
-const shown = (value: unknown): string =>
-  Array.isArray(value) ? "an array" : Predicate.isDate(value) ? "a date" : JSON.stringify(value);
-
 export const parsedToml = (file: string, text: string): Result.Result<PicoToml, BadConfig> => {
   const bad = (message: string) => Result.fail(new BadConfig({ file, message }));
   const parsed = Toml.parse(text);
@@ -25,12 +23,12 @@ export const parsedToml = (file: string, text: string): Result.Result<PicoToml, 
   const { plugins = {}, ...rest } = parsed.success;
   if (!isTable(plugins))
     return bad(
-      `plugins must be a table of one table per plugin package, such as [plugins."@pico/plugin-models"], but it is ${shown(plugins)}`,
+      `plugins: invalid type: ${Formatter.format(plugins)}, expected a table of one table per plugin package, such as [plugins."@pico/plugin-models"]`,
     );
   const tables = new Map<string, Table>();
   for (const [name, table] of Object.entries(plugins)) {
     if (!isTable(table))
-      return bad(`[plugins."${name}"] must be a table, but it is ${shown(table)}`);
+      return bad(`[plugins."${name}"]: invalid type: ${Formatter.format(table)}, expected a table`);
     tables.set(name, table);
   }
   return Result.succeed({ plugins: tables, unknownKeys: Object.keys(rest) });

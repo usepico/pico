@@ -168,6 +168,43 @@ describe("layer table", () => {
     ]);
   });
 
+  it("passes the daemon importing host, kernel-api and plugins' main and /api entries, and fails it importing kernel, sqlite or a plugin's other files", () => {
+    expect(
+      check({
+        "plugins/loop/package.json": {
+          name: "@pico/plugin-loop",
+          exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
+        },
+        "apps/daemon/src/builtins.ts":
+          'import "@pico/host";\nimport "@pico/kernel-api";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "@pico/plugin-loop/src/run.ts";\n',
+      }),
+    ).toEqual([
+      layer("apps/daemon/src/builtins.ts", 5, "@pico/kernel"),
+      layer("apps/daemon/src/builtins.ts", 6, "@pico/sqlite"),
+      layer("apps/daemon/src/builtins.ts", 7, "@pico/plugin-loop/src/run.ts"),
+    ]);
+  });
+
+  it("fails every other package importing the daemon, its tests among them", () => {
+    expect(
+      check({
+        "packages/host/src/layer.ts": 'import "@pico/daemon";\n',
+        "packages/host/src/boot.test.ts": 'import "@pico/daemon";\n',
+        "plugins/loop/src/index.ts": 'import "../../../apps/daemon/src/daemon.ts";\n',
+      }),
+    ).toEqual([
+      layer("packages/host/src/boot.test.ts", 1, "@pico/daemon"),
+      {
+        kind: "testImport",
+        file: "packages/host/src/boot.test.ts",
+        line: 1,
+        specifier: "@pico/daemon",
+      },
+      layer("packages/host/src/layer.ts", 1, "@pico/daemon"),
+      layer("plugins/loop/src/index.ts", 1, "../../../apps/daemon/src/daemon.ts"),
+    ]);
+  });
+
   it("counts a relative import into another layer's directory as an import of that layer", () => {
     expect(
       check({

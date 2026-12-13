@@ -13,13 +13,14 @@ import {
   testImportProblem,
 } from "./test-import-rules.ts";
 
-type LayerName = "kernel-api" | "kernel" | "sqlite" | "plugin" | "host";
+type LayerName = "kernel-api" | "kernel" | "sqlite" | "plugin" | "host" | "daemon";
 
 interface Layer {
   readonly dir: string;
   readonly name?: string;
   readonly imports: ReadonlyArray<LayerName>;
   readonly testImports?: ReadonlyArray<LayerName>;
+  readonly pluginMains?: boolean;
 }
 
 const layers: Readonly<Record<LayerName, Layer>> = {
@@ -37,6 +38,12 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     name: "@pico/host",
     imports: ["kernel-api", "kernel"],
     testImports: ["plugin"],
+  },
+  daemon: {
+    dir: "apps/daemon",
+    name: "@pico/daemon",
+    imports: ["host", "kernel-api", "plugin"],
+    pluginMains: true,
   },
 };
 
@@ -98,7 +105,11 @@ const packageOfName = (name: string): Package | undefined => {
 
 const describeImports = (layer: LayerName): string => {
   const allowed = layers[layer].imports.map((each) =>
-    each !== "plugin" ? each : "other plugins' /api entries",
+    each !== "plugin"
+      ? each
+      : layers[layer].pluginMains === true
+        ? "plugins' main and /api entries"
+        : "other plugins' /api entries",
   );
   return allowed.length === 0
     ? `layer ${layer} imports no other pico package`
@@ -162,11 +173,14 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
         ? `it leaves ${own.root} for a path no layer owns (${layerRule})`
         : `${name} belongs to no layer (${layerRule})`;
     if (target.root === own.root) return undefined;
-    const { imports, testImports = [] } = layers[own.layer];
+    const { imports, testImports = [], pluginMains = false } = layers[own.layer];
     if (!imports.includes(target.layer) && !(testCode && testImports.includes(target.layer)))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
     if (target.layer !== "plugin") return undefined;
-    if (specifier !== `${target.name}/api` && !(testCode && specifier === target.name))
+    if (
+      specifier !== `${target.name}/api` &&
+      !((testCode || pluginMains) && specifier === target.name)
+    )
       return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
     return undefined;
   };

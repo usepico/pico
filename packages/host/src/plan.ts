@@ -56,13 +56,13 @@ const keysOfEmptyStructs = (
 const settingsOf = (
   codec: Schema.Codec<unknown, unknown>,
   table: Table,
-): Effect.Effect<unknown, string> => {
-  const excess = keysOfEmptyStructs(SchemaAST.toEncoded(codec.ast), table, []);
-  if (excess.length > 0)
-    return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
-  const decode = SchemaParser.decodeUnknownEffect(codec, strict);
-  return decode(table).pipe(
-    Effect.mapError(messageOf),
+): Effect.Effect<unknown, string> =>
+  Effect.suspend(() => {
+    const excess = keysOfEmptyStructs(SchemaAST.toEncoded(codec.ast), table, []);
+    if (excess.length > 0)
+      return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
+    return SchemaParser.decodeUnknownEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));
+  }).pipe(
     Effect.catchDefect((defect) =>
       Effect.fail(
         Cause.prettyErrors(Cause.die(defect))
@@ -71,7 +71,6 @@ const settingsOf = (
       ),
     ),
   );
-};
 
 const decide = ({ definition }: HostPlugin, table: Table): Effect.Effect<Decision> => {
   const off = (reason: string): Decision => ({ _tag: "Off", reason });

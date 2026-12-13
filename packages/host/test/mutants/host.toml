@@ -62,8 +62,8 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a p
 [[mutant]]
 id = 'host: settings decode synchronously'
 file = 'packages/host/src/plan.ts'
-find = 'const decode = SchemaParser.decodeUnknownEffect(codec, strict);'
-replace = 'const decode = (input: unknown) => Effect.fromResult(SchemaParser.decodeUnknownResult(codec, strict)(input));'
+find = 'return SchemaParser.decodeUnknownEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));'
+replace = 'return Effect.fromResult(SchemaParser.decodeUnknownResult(codec, strict)(table)).pipe(Effect.mapError(messageOf));'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'decodes settings through a codec whose transformation is an effect' }
 
 [[mutant]]
@@ -172,18 +172,18 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with Ba
 id = "host: the settings codec runs before an empty struct's excess keys are returned"
 file = 'packages/host/src/plan.ts'
 find = '''
-  if (excess.length > 0)
-    return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
-  const decode = SchemaParser.decodeUnknownEffect(codec, strict);
-  return decode(table).pipe('''
+    if (excess.length > 0)
+      return Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "));
+    return SchemaParser.decodeUnknownEffect(codec, strict)(table).pipe(Effect.mapError(messageOf));'''
 replace = '''
-  const decode = SchemaParser.decodeUnknownEffect(codec, strict);
-  return decode(table).pipe(
-    Effect.andThen((decoded) =>
-      excess.length > 0
-        ? Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "))
-        : Effect.succeed(decoded),
-    ),'''
+    return SchemaParser.decodeUnknownEffect(codec, strict)(table).pipe(
+      Effect.mapError(messageOf),
+      Effect.andThen((decoded) =>
+        excess.length > 0
+          ? Effect.fail(excess.map((key) => `${key}: Expected no excess property`).join("; "))
+          : Effect.succeed(decoded),
+      ),
+    );'''
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose empty settings struct meets a key without running a codec that never ends' }
 
 [[mutant]]
@@ -199,6 +199,13 @@ find = '''
     ),'''
 replace = ''
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose settings codec dies, naming the defect, and boots the others' }
+
+[[mutant]]
+id = 'host: a settings schema that throws while it is built fails the boot'
+file = 'packages/host/src/plan.ts'
+find = '  Effect.suspend(() => {'
+replace = '  ((body: () => Effect.Effect<unknown, string>) => body())(() => {'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose settings schema throws when it is built, and boots the others' }
 
 [[mutant]]
 id = 'host: a plugin package may be any path'

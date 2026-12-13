@@ -229,6 +229,29 @@ describe("pico.toml", () => {
   );
 
   it.effect(
+    "turns off a plugin whose settings schema throws when it is built, and boots the others",
+    () =>
+      Effect.gen(function* () {
+        const Throwing = Schema.suspend((): Schema.Codec<string> => {
+          throw new Error("schema thunk threw");
+        });
+        const plugin = counted({ settings: Schema.Struct({ greeting: Throwing }) });
+        const { report } = yield* reportFor('[plugins."@pico/test-counted"]\ngreeting = "hi"\n', [
+          ...builtins,
+          plugin.plugin,
+        ]);
+        expect(statuses(report)).toStrictEqual({
+          "@pico/plugin-loop": on,
+          "@pico/plugin-models": on,
+          "@pico/plugin-tools": on,
+          "@pico/plugin-transcript": on,
+          "@pico/test-counted": off("bad settings: schema thunk threw"),
+        });
+        expect(plugin.setups()).toBe(0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "warns about a table that matches no plugin and an unknown top-level key, and boots every plugin",
     () =>
       Effect.gen(function* () {

@@ -1,0 +1,308 @@
+select = ['apps/daemon/**', '!apps/daemon/test/mutants/**']
+
+[[mutant]]
+id = 'daemon: a builtin is missing from the list'
+file = 'apps/daemon/src/builtins.ts'
+find = '''
+  { package: "@pico/plugin-tools", definition: tools },
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: the report is not printed'
+file = 'apps/daemon/src/daemon.ts'
+find = '''
+  yield* Console.log(Host.reportText(Context.get(host, Host.Report)));
+'''
+replace = '''
+  Context.get(host, Host.Report);
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: the ready line goes to stderr'
+file = 'apps/daemon/src/daemon.ts'
+find = 'yield* Console.log(`pico-daemon ready'
+replace = 'yield* Console.error(`pico-daemon ready'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: logs go to stdout beside the report'
+file = 'apps/daemon/src/main.ts'
+find = '''
+    Effect.provideService(Logger.LogToStderr, true),
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: daemon.json names another process'
+file = 'apps/daemon/src/daemon.ts'
+find = 'pid: process.pid,'
+replace = 'pid: process.ppid,'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: daemon.json is readable by every user'
+file = 'apps/daemon/src/daemon-file.ts'
+find = 'fs.chmod(temp, 0o600)'
+replace = 'fs.chmod(temp, 0o644)'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: the token has 64 bits'
+file = 'apps/daemon/src/token.ts'
+find = 'const tokenBytes = 32;'
+replace = 'const tokenBytes = 8;'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: any token answers 404'
+file = 'apps/daemon/src/token.ts'
+find = 'given !== null && Mac.timingSafeEqual(encoder.encode(token), encoder.encode(given))'
+replace = 'given !== null'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: a request without a token answers 404'
+file = 'apps/daemon/src/token.ts'
+find = 'given !== null && Mac.timingSafeEqual'
+replace = 'given === null || Mac.timingSafeEqual'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: the right token answers 401'
+file = 'apps/daemon/src/listener.ts'
+find = 'tokenMatches(token, given) ? 404 : 401'
+replace = 'tokenMatches(token, given) ? 401 : 401'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token' }
+
+[[mutant]]
+id = 'daemon: the home lock is never taken'
+file = 'apps/daemon/src/home-lock.ts'
+find = '''
+        database.run("BEGIN EXCLUSIVE");
+        database.run("COMMIT");
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "exits 75 on a home another daemon holds, naming that daemon's pid, and leaves that daemon serving" }
+
+[[mutant]]
+id = 'daemon: a held home does not name the daemon that holds it'
+file = 'apps/daemon/src/home-lock.ts'
+find = '`another daemon holds ${home}; the last daemon.json there names pid ${pid}`'
+replace = '`another daemon holds ${home}`'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "exits 75 on a home another daemon holds, naming that daemon's pid, and leaves that daemon serving" }
+
+[[mutant]]
+id = 'daemon: a held home fails like any other lock error'
+file = 'apps/daemon/src/home-lock.ts'
+find = '          ({ busy }) => busy,'
+replace = '          () => false,'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "exits 75 on a home another daemon holds, naming that daemon's pid, and leaves that daemon serving" }
+
+[[mutant]]
+id = 'daemon: a held home exits 1'
+file = 'apps/daemon/src/exit-code.ts'
+find = '''
+    : failure instanceof HomeLocked
+      ? 75
+'''
+replace = '''
+    : failure instanceof HomeLocked
+      ? 1
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "exits 75 on a home another daemon holds, naming that daemon's pid, and leaves that daemon serving" }
+
+[[mutant]]
+id = 'daemon: a SIGTERM or SIGINT shutdown exits 130'
+file = 'apps/daemon/src/exit-code.ts'
+find = 'Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)'
+replace = 'Exit.isSuccess(exit)'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'shuts down on SIGTERM: exits 0, removes daemon.json, stops listening and frees the home for the next daemon' }
+
+[[mutant]]
+id = 'daemon: a clean shutdown prints its interrupt'
+file = 'apps/daemon/src/exit-code.ts'
+find = '''
+  Cause.hasInterruptsOnly(cause)
+    ? Effect.void
+    : Console.error'''
+replace = '''
+  Console.error'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'shuts down on SIGTERM: exits 0, removes daemon.json, stops listening and frees the home for the next daemon' }
+
+[[mutant]]
+id = 'daemon: daemon.json stays after a clean shutdown'
+file = 'apps/daemon/src/daemon.ts'
+find = '''
+  yield* Effect.addFinalizer(() => removeDaemonFile(home, token));
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'shuts down on SIGTERM: exits 0, removes daemon.json, stops listening and frees the home for the next daemon' }
+
+[[mutant]]
+id = "daemon: shutdown removes another daemon's daemon.json"
+file = 'apps/daemon/src/daemon-file.ts'
+find = '''
+    if (written.token !== token) return;
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "leaves daemon.json in place on shutdown when it holds another daemon's token" }
+
+[[mutant]]
+id = 'daemon: a broken pico.toml exits 1'
+file = 'apps/daemon/src/exit-code.ts'
+find = '''
+      : failure instanceof Host.BadConfig
+        ? 78
+'''
+replace = '''
+      : failure instanceof Host.BadConfig
+        ? 1
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'exits 78 naming pico.toml when it does not parse, before it writes daemon.json or listens' }
+
+[[mutant]]
+id = 'daemon: a broken pico.toml does not name the file'
+file = 'apps/daemon/src/exit-code.ts'
+find = '`${failure.file}: ${failure.message}`'
+replace = 'failure.message'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'exits 78 naming pico.toml when it does not parse, before it writes daemon.json or listens' }
+
+[[mutant]]
+id = 'daemon: a usage error exits 1'
+file = 'apps/daemon/src/exit-code.ts'
+find = '''
+  failure instanceof UsageError
+    ? 64
+'''
+replace = '''
+  failure instanceof UsageError
+    ? 1
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'exits 64 on an argument it does not take and on --home without a value, before it touches a home' }
+
+[[mutant]]
+id = 'daemon: a failure exits without a line on stderr'
+file = 'apps/daemon/src/main.ts'
+find = '''
+    Effect.onError(reported),
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'exits 64 on an argument it does not take and on --home without a value, before it touches a home' }
+
+[[mutant]]
+id = 'daemon: arguments after --home <dir> are ignored'
+file = 'apps/daemon/src/home.ts'
+find = '''
+  if (extra !== undefined) return unexpected(extra);
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'exits 64 on an argument it does not take and on --home without a value, before it touches a home' }
+
+[[mutant]]
+id = 'daemon: an empty --home is the working directory'
+file = 'apps/daemon/src/home.ts'
+find = 'if (value === undefined || value === "")'
+replace = 'if (value === undefined)'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'exits 64 on an argument it does not take and on --home without a value, before it touches a home' }
+
+[[mutant]]
+id = 'daemon: every other failure exits 78'
+file = 'apps/daemon/src/exit-code.ts'
+find = '''
+        ? 78
+        : 1;
+'''
+replace = '''
+        ? 78
+        : 78;
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'exits 1 with the reason when the home cannot be made' }
+
+[[mutant]]
+id = 'daemon: PICO_HOME is ignored'
+file = 'apps/daemon/src/home.ts'
+find = 'if (Option.isSome(env)) return path.resolve(env.value);'
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else a non-empty PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
+
+[[mutant]]
+id = 'daemon: PICO_HOME wins over --home'
+file = 'apps/daemon/src/home.ts'
+find = '''
+    const given = yield* homeArgument(args);
+    if (Option.isSome(given)) return path.resolve(given.value);
+'''
+replace = '''
+    const given = yield* homeArgument(args);
+    const fromEnv = yield* Config.option(Config.String("PICO_HOME"));
+    if (Option.isSome(fromEnv)) return path.resolve(fromEnv.value);
+    if (Option.isSome(given)) return path.resolve(given.value);
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else a non-empty PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
+
+[[mutant]]
+id = 'daemon: the default home is not under HOME'
+file = 'apps/daemon/src/home.ts'
+find = 'return path.join(yield* Config.String("HOME"), ".pico-next");'
+replace = 'return path.resolve(".pico-next");'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs on --home, else a non-empty PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory' }
+
+[[mutant]]
+id = 'daemon: daemon.json is created in place, so a stale one stops the boot'
+file = 'apps/daemon/src/daemon-file.ts'
+find = '''
+    yield* fs.writeFileString(temp, yield* Schema.encodeEffect(json)(contents), {
+      flag: "wx",
+      mode: 0o600,
+    });
+    yield* fs.chmod(temp, 0o600).pipe(
+      Effect.andThen(fs.rename(temp, file)),
+      Effect.onError(() => Effect.ignore(fs.remove(temp))),
+    );
+'''
+replace = '''
+    yield* fs.writeFileString(file, yield* Schema.encodeEffect(json)(contents), {
+      flag: "wx",
+      mode: 0o600,
+    });
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'takes the home of a daemon killed with SIGKILL and overwrites the daemon.json it left' }
+
+[[mutant]]
+id = "daemon: daemon.json keeps the mode the umask leaves"
+file = 'apps/daemon/src/daemon-file.ts'
+find = '''
+    yield* fs.chmod(temp, 0o600).pipe(
+      Effect.andThen(fs.rename(temp, file)),
+'''
+replace = '''
+    yield* fs.rename(temp, file).pipe(
+'''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "keeps daemon.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+
+[[mutant]]
+id = "daemon: daemon.lock keeps the mode the umask leaves"
+file = 'apps/daemon/src/home-lock.ts'
+find = '''
+    yield* fs.chmod(lock, 0o600);
+'''
+replace = ''
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = "keeps daemon.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home" }
+
+[[mutant]]
+id = 'daemon: a reason keeps its line breaks on stderr'
+file = 'apps/daemon/src/exit-code.ts'
+find = '${oneLine(reason(Cause.squash(cause)))}'
+replace = '${reason(Cause.squash(cause))}'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'keeps a reason that spans lines on its one stderr line' }
+
+[[mutant]]
+id = "daemon: a plugin its settings turn off stops the daemon's boot"
+file = 'packages/host/src/plan.ts'
+find = 'onFailure: (message) => off(`bad settings: ${message}`),'
+replace = 'onFailure: (message) => { throw new Error(message); },'
+catcher = { test = 'apps/daemon/src/daemon.test.ts', title = 'runs with a plugin its settings turn off, and the report says why' }

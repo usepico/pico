@@ -36,6 +36,19 @@ models-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
+# runs apps/daemon's main in bun processes of their own, with the packages and builtin plugins it loads
+daemon-process = [
+  "apps/daemon/**",
+  "packages/host/src/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "packages/sqlite/src/**",
+  "plugins/loop/src/**",
+  "plugins/models/src/**",
+  "plugins/tools/src/**",
+  "plugins/transcript/src/**",
+  "bun.lock",
+]
 
 [tests]
 "*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed {base}"]
@@ -45,6 +58,7 @@ typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = ["mutate run"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 models-process = ["test:all plugins/models/src/own-process.test.ts"]
+daemon-process = ["test:all apps/daemon/src/daemon.test.ts"]
 
 [groups]
 pr = { type = "touched" }

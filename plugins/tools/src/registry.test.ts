@@ -1,0 +1,193 @@
+import { describe, expect, it } from "@effect/vitest";
+import { ActionName, type CatalogEntry, PluginName } from "@pico/kernel-api";
+import type { ToolGroup } from "@pico/plugin-tools/api";
+import { registryOf } from "@pico/plugin-tools/registry";
+
+const entry = (name: string, stream = false): CatalogEntry => ({
+  name: ActionName.make(name),
+  plugin: PluginName.make(name.split("/").slice(0, 2).join("/")),
+  kind: "command",
+  description: `Runs ${name}.`,
+  input: { type: "object", properties: { path: { type: "string" } } },
+  stream,
+});
+
+const group = (
+  name: string,
+  tools: ReadonlyArray<readonly [tool: string, action: string]>,
+  mode: "eager" | "deferred" = "deferred",
+): ToolGroup => ({
+  group: name,
+  description: `The ${name} tools.`,
+  tools: tools.map(([tool, action]) => ({ tool, action: ActionName.make(action), mode })),
+});
+
+const catalogOf = (groups: ReadonlyArray<ToolGroup>) => [
+  ...new Map(
+    groups.flatMap(({ tools }) => tools.map(({ action }) => [action, entry(action)] as const)),
+  ).values(),
+];
+
+const namesOf = (groups: ReadonlyArray<ToolGroup>) =>
+  registryOf(groups, catalogOf(groups)).registry.tools.map(({ tool, action }) => [tool, action]);
+
+const renamedOf = (groups: ReadonlyArray<ToolGroup>) =>
+  Object.fromEntries(
+    [...registryOf(groups, catalogOf(groups)).registry.renamed].map(([old, now]) => [
+      old,
+      now.map(({ tool }) => tool),
+    ]),
+  );
+
+describe("the registry", () => {
+  it("takes each tool's description and input schema from its action's catalog entry", () => {
+    const groups = [group("fs", [["read", "acme/fs/read"]], "eager")];
+    expect(registryOf(groups, catalogOf(groups))).toStrictEqual({
+      registry: {
+        tools: [
+          {
+            tool: "read",
+            action: "acme/fs/read",
+            mode: "eager",
+            group: "fs",
+            description: "Runs acme/fs/read.",
+            input: { type: "object", properties: { path: { type: "string" } } },
+          },
+        ],
+        groups: [
+          {
+            group: "fs",
+            description: "The fs tools.",
+            tools: [expect.objectContaining({ tool: "read" })],
+          },
+        ],
+        renamed: new Map(),
+      },
+      warnings: [],
+    });
+  });
+
+  it("keeps a valid name one tool has, and renames after its action every tool of a clash, a tool with an invalid name and one named tool_search or tool_run, with a warning each", () => {
+    const groups = [
+      group("fs", [
+        ["read", "acme/fs/read"],
+        ["list files", "acme/fs/list"],
+        ["tool_run", "acme/fs/run"],
+        ["ls", "acme/fs/ls"],
+      ]),
+      group("other", [["read", "other/fs/read"]]),
+    ];
+    const { registry, warnings } = registryOf(groups, catalogOf(groups));
+    expect(registry.tools.map(({ tool, action }) => [tool, action])).toStrictEqual([
+      ["acme_fs_list", "acme/fs/list"],
+      ["acme_fs_read", "acme/fs/read"],
+      ["acme_fs_run", "acme/fs/run"],
+      ["ls", "acme/fs/ls"],
+      ["other_fs_read", "other/fs/read"],
+    ]);
+    expect(renamedOf(groups)).toStrictEqual({
+      read: ["acme_fs_read", "other_fs_read"],
+      "list files": ["acme_fs_list"],
+      tool_run: ["acme_fs_run"],
+    });
+    expect(warnings).toStrictEqual([
+      "the tool list files of acme/fs/list is renamed acme_fs_list: it is not a valid tool name",
+      "the tool read of acme/fs/read is renamed acme_fs_read: 2 tools have this name",
+      "the tool read of other/fs/read is renamed other_fs_read: 2 tools have this name",
+      "the tool tool_run of acme/fs/run is renamed acme_fs_run: pico/tools has a tool named tool_run",
+    ]);
+  });
+
+  it("numbers a new name that is still taken in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits", () => {
+    const long = `acme/${"a".repeat(40)}/${"b".repeat(30)}`;
+    const flat = long.replaceAll("/", "_");
+    expect(
+      namesOf([
+        group("one", [
+          ["other_fs_read", "acme/fs/read"],
+          ["read", "other/fs/read"],
+          ["x", long],
+          ["3d", "3d/print/run"],
+        ]),
+        group("two", [
+          ["read", "other/fs/read"],
+          ["x", long],
+          ["3d", "3d/print/run"],
+        ]),
+      ]),
+    ).toStrictEqual([
+      [`${flat.slice(0, 62)}_2`, long],
+      [flat.slice(0, 64), long],
+      ["other_fs_read", "acme/fs/read"],
+      ["other_fs_read_2", "other/fs/read"],
+      ["other_fs_read_3", "other/fs/read"],
+      ["t_3d_print_run", "3d/print/run"],
+      ["t_3d_print_run_2", "3d/print/run"],
+    ]);
+  });
+
+  it("numbers groups that share a name, in the order of each one's smallest action name, with a warning each", () => {
+    const groups = [
+      group("files", [["read", "other/fs/read"]]),
+      group("files", [
+        ["write", "acme/fs/write"],
+        ["cat", "zeta/fs/cat"],
+      ]),
+      group("mail", [["send", "acme/mail/send"]]),
+    ];
+    const { registry, warnings } = registryOf(groups, catalogOf(groups));
+    expect(
+      registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
+    ).toStrictEqual([
+      ["files_1", ["cat", "write"]],
+      ["files_2", ["read"]],
+      ["mail", ["send"]],
+    ]);
+    expect(warnings).toStrictEqual([
+      "the group files of acme/fs/write is renamed files_1: 2 groups have this name",
+      "the group files of other/fs/read is renamed files_2: 2 groups have this name",
+    ]);
+  });
+
+  it("leaves out a tool whose action no plugin defines or is a stream, with a warning each, and keeps the rest of its group", () => {
+    const groups = [
+      group("fs", [
+        ["read", "acme/fs/read"],
+        ["gone", "acme/fs/gone"],
+        ["watch", "acme/fs/watch"],
+      ]),
+    ];
+    const catalog = [entry("acme/fs/read"), entry("acme/fs/watch", true)];
+    const { registry, warnings } = registryOf(groups, catalog);
+    expect(registry.groups.map(({ tools }) => tools.map(({ tool }) => tool))).toStrictEqual([
+      ["read"],
+    ]);
+    expect(warnings).toStrictEqual([
+      "the tool gone of the group fs is left out: no plugin defines its action acme/fs/gone",
+      "the tool watch of the group fs is left out: its action acme/fs/watch is a stream, which a tool cannot call",
+    ]);
+  });
+
+  it("gives the same registry and warnings whatever order the groups and their tools come in", () => {
+    const groups = [
+      group("files", [
+        ["read", "other/fs/read"],
+        ["ls", "other/fs/ls"],
+      ]),
+      group("files", [
+        ["read", "acme/fs/read"],
+        ["bad name", "acme/fs/write"],
+      ]),
+      group("mail", [["read", "acme/mail/read"]]),
+      group("long", [
+        ["x", `acme/${"a".repeat(60)}/b`],
+        ["x", `acme/${"a".repeat(60)}/c`],
+      ]),
+    ];
+    const reversed = groups
+      .map((each) => ({ ...each, tools: each.tools.toReversed() }))
+      .toReversed();
+    const catalog = catalogOf(groups);
+    expect(registryOf(reversed, catalog.toReversed())).toStrictEqual(registryOf(groups, catalog));
+  });
+});

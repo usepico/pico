@@ -26,7 +26,7 @@ const settle = Effect.gen(function* () {
 });
 
 // Boots pico/models, which runs beforeLoad when it starts loading pi-ai, beside test/later, which
-// requires pico/models and calls pico/models/reply.
+// requires pico/models, yields in its started handler and calls pico/models/reply.
 const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
   Effect.gen(function* () {
     const fake = yield* fakeModel;
@@ -38,7 +38,7 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
       setup: () =>
         Hooks.on(KernelApi.hooks.started, () =>
           Effect.asVoid(
-            Effect.flatMap(Effect.context<Caller>(), (context) =>
+            Effect.flatMap(Effect.andThen(settle, Effect.context<Caller>()), (context) =>
               Deferred.succeed(caller, context),
             ),
           ),
@@ -83,6 +83,48 @@ describe("pico/models' pi-ai load", () => {
       expect(yield* Deferred.isDone(loading)).toBe(false);
       yield* Deferred.await(loading);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "starts at a call made before the boot started it, so a started handler gets its answer",
+    () =>
+      Effect.gen(function* () {
+        const fake = yield* fakeModel;
+        const dir = yield* tempDir;
+        const file = yield* authFile(dir, { openai: "sk-test-0123456789" });
+        const ask = Actions.call(ModelsApi.actions.reply, {
+          model: gpt5,
+          messages: [user("打印机打印不了")],
+        });
+        const answered = yield* Deferred.make<
+          Effect.Success<typeof ask>,
+          Effect.Error<typeof ask>
+        >();
+        const early = Plugin.define(LaterApi, {
+          requires: [ModelsApi, KernelApi],
+          setup: () =>
+            Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Deferred.into(ask, answered))),
+        });
+        fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);
+        yield* Layer.buildWithScope(
+          Kernel.layer({
+            plugins: [
+              {
+                definition: modelsPlugin({ fetch: redirectTo(fake.url) }),
+                settings: { authFile: file },
+                dataDir: `${dir}/models`,
+              },
+              { definition: early, settings: {}, dataDir: `${dir}/early` },
+            ],
+          }),
+          yield* Effect.scope,
+        );
+        expect(yield* Deferred.await(answered)).toMatchObject({
+          _tag: "Reply",
+          content: [{ type: "text", text: "先看一下电源" }],
+        });
+        expect(fake.seen).toHaveLength(1);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("holds a call made while it runs until it ends, then answers from it", () =>

@@ -9,6 +9,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
+import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
@@ -35,6 +36,9 @@ const A = Plugin.api("test/a", {});
 const B = Plugin.api("test/b", {});
 const C = Plugin.api("test/c", {});
 const D = Plugin.api("test/d", {});
+const E = Plugin.api("test/e", {});
+const F = Plugin.api("test/f", {});
+const Missing = Plugin.api("test/missing", {});
 class Secret extends Context.Service<Secret, string>()("test/Secret") {}
 
 const callerServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
@@ -160,7 +164,11 @@ describe("a setup", () => {
           ["finalizer", false],
         ]);
         expect(clocks).toStrictEqual([true]);
-        expect(logs).toStrictEqual(["logged in setup", "logged in started"]);
+        expect(logs).toStrictEqual([
+          "logged in setup",
+          "test/a set up in 0 ms",
+          "logged in started",
+        ]);
       }),
   );
 
@@ -236,6 +244,53 @@ describe("a setup", () => {
           "close test/a",
           "setup test/c",
           "close test/c",
+        ]);
+      }),
+  );
+
+  it.effect(
+    "that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time",
+    () =>
+      Effect.gen(function* () {
+        const logs: Array<readonly [string, string, unknown]> = [];
+        const capture = Logger.layer([
+          Logger.make<unknown, void>(({ logLevel, message, fiber }) => {
+            if (logLevel !== "Warn")
+              logs.push([
+                logLevel,
+                String(Array.isArray(message) ? message[0] : message),
+                fiber.getRef(References.CurrentLogAnnotations)["plugin"],
+              ]);
+          }),
+        ]);
+        const fiber = yield* Effect.forkChild(
+          statusesOf([
+            entry(Plugin.define(A, { setup: () => Effect.sleep("300 millis") })),
+            entry(Plugin.define(B, { setup: () => Effect.fail("broken") })),
+            entry(Plugin.define(C, { setup: () => Effect.sleep("1500 millis") })),
+            entry(requiring(Plugin.define(D, { setup: () => Effect.void }), C)),
+            entry(requiring(Plugin.define(E, { setup: () => Effect.void }), Missing)),
+            entry(Plugin.define(F, { setup: () => Effect.void })),
+            entry(Plugin.define(F, { setup: () => Effect.void })),
+          ]).pipe(Effect.provide(capture)),
+        );
+        yield* settle;
+        yield* TestClock.adjust("300 millis");
+        yield* settle;
+        yield* TestClock.adjust("1 second");
+        yield* settle;
+        expect(yield* Fiber.join(fiber)).toStrictEqual([
+          [A.name, on],
+          [B.name, off({ _tag: "SetupFailed", message: "broken" })],
+          [C.name, off({ _tag: "SetupTimedOut", after: Duration.seconds(1) })],
+          [D.name, off({ _tag: "Requires", plugins: [C.name] })],
+          [E.name, off({ _tag: "Requires", plugins: [Missing.name] })],
+          [F.name, off({ _tag: "DuplicateName", name: F.name })],
+          [F.name, off({ _tag: "DuplicateName", name: F.name })],
+        ]);
+        expect(logs).toStrictEqual([
+          ["Info", "test/a set up in 300 ms", A.name],
+          ["Info", "test/b set up in 0 ms", B.name],
         ]);
       }),
   );

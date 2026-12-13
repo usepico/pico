@@ -5,17 +5,16 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
-export const DaemonFile = Schema.Struct({
+const DaemonFile = Schema.Struct({
   pid: Schema.Int,
   port: Schema.Int,
   token: Schema.String,
 });
-export type DaemonFile = typeof DaemonFile.Type;
+type DaemonFile = typeof DaemonFile.Type;
 
 const json = Schema.fromJsonString(DaemonFile);
 
-export const daemonFileIn = (path: Path.Path, home: string) =>
-  path.join(home, "state", "daemon.json");
+const daemonFileIn = (path: Path.Path, home: string) => path.join(home, "state", "daemon.json");
 
 export const readDaemonFile = (home: string) =>
   Effect.gen(function* () {

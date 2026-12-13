@@ -10,7 +10,7 @@ export class HomeLocked extends Schema.TaggedError<HomeLocked, { readonly brand:
   { message: Schema.String },
 ) {}
 
-export class LockFailed extends Schema.TaggedError<LockFailed, { readonly brand: unique symbol }>()(
+class LockFailed extends Schema.TaggedError<LockFailed, { readonly brand: unique symbol }>()(
   "LockFailed",
   { message: Schema.String, busy: Schema.Boolean },
 ) {}

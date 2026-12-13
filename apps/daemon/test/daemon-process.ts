@@ -18,7 +18,7 @@ const collected = (stream: ReadableStream<Uint8Array>) => {
   return { text: () => text, done };
 };
 
-export const until = (check: Effect.Effect<boolean>, what: string) =>
+const until = (check: Effect.Effect<boolean>, what: string) =>
   Effect.gen(function* () {
     const deadline = (yield* Clock.currentTimeMillis) + 30_000;
     while (!(yield* check)) {

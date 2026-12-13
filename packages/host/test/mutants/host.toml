@@ -154,3 +154,10 @@ file = 'packages/host/src/report.ts'
 find = '${row.package.padEnd(packages)}'
 replace = '${row.package}'
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'prints one line per plugin sorted by package, then one line per warning' }
+
+[[mutant]]
+id = 'host: BadConfig has another tag'
+file = 'packages/host/src/bad-config.ts'
+find = '"BadConfig",'
+replace = '"ConfigError",'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig when pico.toml cannot be read' }

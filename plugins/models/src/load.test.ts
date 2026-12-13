@@ -26,7 +26,7 @@ const settle = Effect.gen(function* () {
 });
 
 // Boots pico/models, which runs beforeLoad when it starts loading pi-ai, beside test/later, which
-// requires pico/models, yields in its started handler and calls pico/models/reply.
+// requires pico/models and calls pico/models/reply.
 const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
   Effect.gen(function* () {
     const fake = yield* fakeModel;
@@ -38,7 +38,7 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
       setup: () =>
         Hooks.on(KernelApi.hooks.started, () =>
           Effect.asVoid(
-            Effect.flatMap(Effect.andThen(settle, Effect.context<Caller>()), (context) =>
+            Effect.flatMap(Effect.context<Caller>(), (context) =>
               Deferred.succeed(caller, context),
             ),
           ),

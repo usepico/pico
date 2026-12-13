@@ -43,9 +43,8 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
         const ready = yield* Deferred.make<Effect.Success<typeof loaded>, ActionFailed>();
         const load = yield* Effect.cached(Effect.forkIn(Deferred.into(loaded, ready), scope));
         // Importing pi-ai holds the thread for seconds, which would run past the setup deadline of
-        // the plugin set up next. Started comes after every setup, and after: "*" lets the other
-        // handlers run before the import holds the thread; a call made earlier starts the load.
-        yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(load), { after: "*" });
+        // the plugin set up next. Started comes after every setup; a call made earlier starts it.
+        yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(load));
         return {
           reply: {
             run: ({ model, system, tools, messages, cacheKey }) =>

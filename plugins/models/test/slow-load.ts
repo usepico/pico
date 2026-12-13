@@ -1,7 +1,7 @@
 // Boots pico/models beside test/later, which requires pico/models and so sets up after it. The
 // pi-ai load first holds the thread for 1.2 seconds, the way pi-ai's import does on a cold
-// checkout. Prints each plugin's status, whether the load had started when the boot ended, and
-// whether it started after.
+// checkout. Prints each plugin's status, whether the load had started when the boot ended, whether
+// it started after, and whether the block ran.
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -26,9 +26,12 @@ const later = Plugin.define(LaterApi, {
 
 const main = Effect.gen(function* () {
   const loading = yield* Deferred.make<void>();
+  const blocked = yield* Deferred.make<void>();
   const models = modelsPlugin({
     beforeLoad: Deferred.succeed(loading, undefined).pipe(
       Effect.andThen(Effect.sync(() => Bun.sleepSync(1200))),
+      Effect.andThen(Deferred.succeed(blocked, undefined)),
+      Effect.asVoid,
     ),
   });
   const context = yield* Layer.build(
@@ -43,6 +46,9 @@ const main = Effect.gen(function* () {
   const loadStarted = Option.isSome(
     yield* Effect.timeoutOption(Deferred.await(loading), "10 seconds"),
   );
+  const blockRan = Option.isSome(
+    yield* Effect.timeoutOption(Deferred.await(blocked), "10 seconds"),
+  );
   const statuses = Context.get(context, Kernel.PluginStatuses).map(({ plugin, status }) => ({
     plugin: plugin.definition.api.name,
     status: status._tag === "On" ? status._tag : status.reason._tag,
@@ -52,6 +58,7 @@ const main = Effect.gen(function* () {
       statuses,
       loadingAtBoot,
       loadStarted,
+      blocked: blockRan,
     }),
   );
 }).pipe(Effect.scoped);

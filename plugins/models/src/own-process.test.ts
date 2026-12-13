@@ -21,6 +21,7 @@ const SlowLoadPrinted = Schema.Struct({
   statuses: Schema.Array(Schema.Struct({ plugin: Schema.String, status: Schema.String })),
   loadingAtBoot: Schema.Boolean,
   loadStarted: Schema.Boolean,
+  blocked: Schema.Boolean,
 });
 
 // The variables that steer where pi-utils puts omp's files; the child gets only its own.
@@ -176,6 +177,7 @@ describe("pico/models in a process of its own", () => {
           ],
           loadingAtBoot: false,
           loadStarted: true,
+          blocked: true,
         });
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     60_000,

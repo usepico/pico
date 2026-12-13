@@ -124,13 +124,14 @@ const toolNames = (tools: ReadonlyArray<Callable>, warnings: Array<string>) => {
 const groupNames = (tools: ReadonlyArray<Callable>, warnings: Array<string>) => {
   const shown = new Map<number, { readonly group: ToolGroup; readonly action: ActionName }>();
   for (const { at, group, action } of tools)
-    shown.set(at, {
-      group,
-      action: group.tools.reduce(
-        (smallest, each) => (each.action < smallest ? each.action : smallest),
-        action,
-      ),
-    });
+    if (!shown.has(at))
+      shown.set(at, {
+        group,
+        action: group.tools.reduce(
+          (smallest, each) => (each.action < smallest ? each.action : smallest),
+          action,
+        ),
+      });
   const ordered = [...shown].toSorted(
     ([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),
   );

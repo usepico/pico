@@ -1,0 +1,156 @@
+select = ['packages/host/**', '!packages/host/test/mutants/**']
+
+[[mutant]]
+id = 'host: enabled = true does not start a plugin that is off by default'
+file = 'packages/host/src/plan.ts'
+find = 'if (enabled === undefined && !definition.defaultEnabled) return off("off by default");'
+replace = 'if (!definition.defaultEnabled) return off("off by default");'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
+
+[[mutant]]
+id = 'host: enabled = false is ignored'
+file = 'packages/host/src/plan.ts'
+find = '  if (enabled === false) return off("disabled in pico.toml");'
+replace = ''
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
+
+[[mutant]]
+id = 'host: a plugin that is off by default starts without a table'
+file = 'packages/host/src/plan.ts'
+find = 'if (enabled === undefined && !definition.defaultEnabled) return off("off by default");'
+replace = 'if (enabled === undefined && false) return off("off by default");'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts each plugin enabled by default with its settings decoded from an empty table when pico.toml is empty' }
+
+[[mutant]]
+id = 'host: a disabled plugin has its settings decoded first'
+file = 'packages/host/src/plan.ts'
+find = '''
+  if (enabled === false) return off("disabled in pico.toml");
+  if (enabled === undefined && !definition.defaultEnabled) return off("off by default");
+  const { enabled: _, ...settings } = table;
+  const decoded = settingsOf(definition.settings, settings);
+'''
+replace = '''
+  const { enabled: _, ...settings } = table;
+  const decoded = settingsOf(definition.settings, settings);
+  if (Result.isFailure(decoded)) return off(`bad settings: ${decoded.failure}`);
+  if (enabled === false) return off("disabled in pico.toml");
+  if (enabled === undefined && !definition.defaultEnabled) return off("off by default");
+'''
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'does not decode the settings of a plugin its table disables' }
+
+[[mutant]]
+id = 'host: a setting the schema does not know is dropped'
+file = 'packages/host/src/plan.ts'
+find = '{ onExcessProperty: "error", errors: "all" }'
+replace = '{ errors: "all" }'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
+
+[[mutant]]
+id = 'host: bad settings name only the first bad key'
+file = 'packages/host/src/plan.ts'
+find = '{ onExcessProperty: "error", errors: "all" }'
+replace = '{ onExcessProperty: "error" }'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose table fails its settings schema, naming every bad key' }
+
+[[mutant]]
+id = 'host: a plugin without settings accepts any key'
+file = 'packages/host/src/plan.ts'
+find = 'return keys.length === 0'
+replace = 'return true'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin without settings whose table sets any key besides enabled' }
+
+[[mutant]]
+id = 'host: enabled reaches the settings schema'
+file = 'packages/host/src/plan.ts'
+find = 'const decoded = settingsOf(definition.settings, settings);'
+replace = 'const decoded = settingsOf(definition.settings, table);'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts a plugin with the settings its table holds besides enabled' }
+
+[[mutant]]
+id = 'host: enabled may be any value'
+file = 'packages/host/src/plan.ts'
+find = 'Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) })'
+replace = 'Schema.Struct({ enabled: Schema.optionalKey(Schema.Unknown) })'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin whose enabled is not a boolean' }
+
+[[mutant]]
+id = 'host: no warning for a table that matches no plugin'
+file = 'packages/host/src/plan.ts'
+find = '.filter((name) => !packages.has(name))'
+replace = '.filter(() => false)'
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'warns about tables that match no plugin, then unknown top-level keys, each in the order pico.toml lists them' }
+
+[[mutant]]
+id = 'host: no warning for an unknown top-level key'
+file = 'packages/host/src/plan.ts'
+find = '      ...toml.unknownKeys.map((key) => `pico.toml: unknown key ${key}`),'
+replace = ''
+catcher = { test = 'packages/host/src/plan.test.ts', title = 'warns about tables that match no plugin, then unknown top-level keys, each in the order pico.toml lists them' }
+
+[[mutant]]
+id = 'host: a data dir for every plugin, on or off'
+file = 'packages/host/src/layer.ts'
+find = '''
+        started.values(),
+        ({ dataDir })'''
+replace = '''
+        options.plugins.map((plugin) => ({ dataDir: `${options.home}/data/${plugin.package}` })),
+        ({ dataDir })'''
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it' }
+
+[[mutant]]
+id = 'host: two plugins with one package boot'
+file = 'packages/host/src/layer.ts'
+find = 'if (twice !== undefined) return yield* Effect.die(`two plugins have the package ${twice}`);'
+replace = ''
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'dies when two plugins have the same package, before any setup' }
+
+[[mutant]]
+id = 'host: a missing pico.toml fails the boot'
+file = 'packages/host/src/pico-toml.ts'
+find = '(error) => error.reason._tag === "NotFound",'
+replace = '() => false,'
+catcher = { test = 'packages/host/src/boot.test.ts', title = "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml" }
+
+[[mutant]]
+id = 'host: an unreadable pico.toml fails with its platform error'
+file = 'packages/host/src/pico-toml.ts'
+find = 'Effect.mapError((error) => new BadConfig({ file, message: error.message })),'
+replace = ''
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig when pico.toml cannot be read' }
+
+[[mutant]]
+id = 'host: plugins may be any value'
+file = 'packages/host/src/pico-toml.ts'
+find = 'if (!isTable(plugins))'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'fails with BadConfig on plugins that is not a table, before any setup or data dir' }
+
+[[mutant]]
+id = "host: a plugin's entry may be any value"
+file = 'packages/host/src/pico-toml.ts'
+find = 'if (!isTable(table))'
+replace = 'if (false)'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = "fails with BadConfig on a plugin's entry that is not a table, before any setup or data dir" }
+
+[[mutant]]
+id = "host: the report shows the kernel's off reason by its tag"
+file = 'packages/host/src/report.ts'
+find = 'reason: Kernel.offMessage(status.reason)'
+replace = 'reason: status.reason._tag'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it' }
+
+[[mutant]]
+id = 'host: the report keeps the order the plugins came in'
+file = 'packages/host/src/report.ts'
+find = 'plugins: Arr.sort(rows, byPackage)'
+replace = 'plugins: rows'
+catcher = { test = 'packages/host/src/boot.test.ts', title = "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml" }
+
+[[mutant]]
+id = 'host: report text columns are not aligned'
+file = 'packages/host/src/report.ts'
+find = '${row.package.padEnd(packages)}'
+replace = '${row.package}'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'prints one line per plugin sorted by package, then one line per warning' }

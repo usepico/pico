@@ -13,7 +13,7 @@ import {
   testImportProblem,
 } from "./test-import-rules.ts";
 
-type LayerName = "kernel-api" | "kernel" | "sqlite" | "plugin";
+type LayerName = "kernel-api" | "kernel" | "sqlite" | "plugin" | "host";
 
 interface Layer {
   readonly dir: string;
@@ -31,6 +31,12 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     name: "@pico/plugin-*",
     imports: ["kernel-api", "sqlite", "plugin"],
     testImports: ["kernel"],
+  },
+  host: {
+    dir: "packages/host",
+    name: "@pico/host",
+    imports: ["kernel-api", "kernel"],
+    testImports: ["plugin"],
   },
 };
 

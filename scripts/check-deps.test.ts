@@ -149,6 +149,25 @@ describe("layer table", () => {
     ).toEqual([layer("plugins/title/src/index.ts", 1, "@pico/plugin-chat")]);
   });
 
+  it("passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin", () => {
+    expect(
+      check({
+        "plugins/loop/package.json": {
+          name: "@pico/plugin-loop",
+          exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
+        },
+        "packages/host/src/layer.ts":
+          'import "@pico/kernel";\nimport "@pico/kernel-api";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\n',
+        "packages/host/src/boot.test.ts":
+          'import "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\nimport "../test/host.ts";\n',
+        "packages/host/test/host.ts": 'import "@pico/plugin-loop";\n',
+      }),
+    ).toEqual([
+      layer("packages/host/src/layer.ts", 3, "@pico/plugin-loop"),
+      layer("packages/host/src/layer.ts", 4, "@pico/plugin-loop/api"),
+    ]);
+  });
+
   it("counts a relative import into another layer's directory as an import of that layer", () => {
     expect(
       check({

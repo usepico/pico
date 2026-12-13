@@ -1,0 +1,9 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. BadConfig class
+. HostPlugin interface
+. Report class
+. layer const
+. reportText const
+./plan Decision type
+./plan Plan interface
+./plan planOf const

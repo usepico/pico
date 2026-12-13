@@ -20,6 +20,21 @@
         "vitest": "catalog:",
       },
     },
+    "packages/host": {
+      "name": "@pico/host",
+      "dependencies": {
+        "@pico/kernel": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@pico/kernel-api": "workspace:*",
+        "@pico/plugin-loop": "workspace:*",
+        "@pico/plugin-models": "workspace:*",
+        "@pico/plugin-tools": "workspace:*",
+        "@pico/plugin-transcript": "workspace:*",
+      },
+    },
     "packages/kernel": {
       "name": "@pico/kernel",
       "dependencies": {
@@ -263,6 +278,8 @@
     "@oxlint/binding-win32-ia32-msvc": ["@oxlint/binding-win32-ia32-msvc@1.96.0", "", { "os": "win32", "cpu": "ia32" }, "sha512-Sl6tX5MdGZ886jSHmeg71ijhtsELauPl4ii4pfAtrQV3W7uj+v5QF1eAZB74KySWt6sdZuNDyjfhaKGaCf6NWA=="],
 
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.96.0", "", { "os": "win32", "cpu": "x64" }, "sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA=="],
+
+    "@pico/host": ["@pico/host@workspace:packages/host"],
 
     "@pico/kernel": ["@pico/kernel@workspace:packages/kernel"],
 

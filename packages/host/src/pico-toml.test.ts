@@ -4,6 +4,9 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
+import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Host from "@pico/host";
 import {
   builtins,
@@ -56,7 +59,7 @@ describe("pico.toml", () => {
       "a key a plugin without settings does not know",
       '[plugins."@pico/plugin-transcript"]\nextra = 1\n',
       "@pico/plugin-transcript",
-      "bad settings: it takes no settings, and its table sets extra",
+      "bad settings: extra: Expected no excess property",
     ],
     [
       "a key the settings schema does not know",
@@ -102,6 +105,67 @@ describe("pico.toml", () => {
         setupsBefore: 0,
         after: { "@pico/test-counted": on },
         setupsAfter: 1,
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    [
+      "is an empty struct",
+      Schema.Struct({}),
+      '[plugins."@pico/test-counted"]\nextra = 1\n',
+      "bad settings: extra: Expected no excess property",
+    ],
+    [
+      "holds an empty struct",
+      Schema.Struct({ nested: Schema.optionalKey(Schema.Struct({})) }),
+      '[plugins."@pico/test-counted".nested]\nextra = 1\n',
+      "bad settings: nested.extra: Expected no excess property",
+    ],
+  ] as const)(
+    "turns off a plugin whose settings schema %s when its table sets a key there",
+    ([, settings, toml, reason]) =>
+      Effect.gen(function* () {
+        const plugin = counted({ settings });
+        const { report } = yield* reportFor(toml, [plugin.plugin]);
+        expect(statuses(report)).toStrictEqual({ "@pico/test-counted": off(reason) });
+        expect(plugin.setups()).toBe(0);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("decodes settings through a codec whose transformation is an effect", () =>
+    Effect.gen(function* () {
+      const Loud = Schema.String.pipe(
+        Schema.decodeTo(
+          Schema.String,
+          SchemaTransformation.transformEffect({
+            decode: (text: string) =>
+              text === ""
+                ? Effect.fail(new SchemaIssue.InvalidValue({ message: "empty" }, text))
+                : Effect.promise(async () => text.toUpperCase()),
+            encode: (text: string) => Effect.succeed(text.toLowerCase()),
+          }),
+        ),
+      );
+      const settings = Schema.Struct({ greeting: Loud });
+      const good = counted({ settings });
+      const { report: goodReport } = yield* reportFor(
+        '[plugins."@pico/test-counted"]\ngreeting = "hi"\n',
+        [good.plugin],
+      );
+      const bad = counted({ settings });
+      const { report: badReport } = yield* reportFor(
+        '[plugins."@pico/test-counted"]\ngreeting = ""\n',
+        [bad.plugin],
+      );
+      expect({
+        good: statuses(goodReport),
+        received: good.received(),
+        bad: statuses(badReport),
+      }).toStrictEqual({
+        good: { "@pico/test-counted": on },
+        received: { greeting: "HI" },
+        bad: { "@pico/test-counted": off("bad settings: greeting: empty") },
       });
     }).pipe(Effect.scoped),
   );

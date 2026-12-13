@@ -1,9 +1,12 @@
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import * as SchemaAST from "effect/SchemaAST";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaParser from "effect/SchemaParser";
 import type { HostPlugin } from "./host-plugin.ts";
-import type { PicoToml, Table } from "./pico-toml.ts";
+import { isTable, type PicoToml, type Table } from "./pico-toml.ts";
 
 export type Decision =
   | { readonly _tag: "Start"; readonly settings: unknown }
@@ -27,47 +30,76 @@ const messageOf = (issue: SchemaIssue.Issue): string =>
     )
     .join("; ");
 
-const settingsOf = (
-  codec: HostPlugin["definition"]["settings"],
-  table: Table,
-): Result.Result<unknown, string> => {
-  if (codec !== undefined)
-    return Result.mapError(
-      SchemaParser.decodeUnknownResult(codec, { onExcessProperty: "error", errors: "all" })(table),
-      messageOf,
-    );
-  const keys = Object.keys(table);
-  return keys.length === 0
-    ? Result.succeed({})
-    : Result.fail(`it takes no settings, and its table sets ${keys.join(", ")}`);
+const NoSettings = Schema.Struct({});
+
+const strict = { onExcessProperty: "error", errors: "all" } as const;
+
+// Effect decodes an empty Struct as "anything but null or undefined" and ignores onExcessProperty,
+// so the host finds the keys an empty struct meets itself.
+const keysOfEmptyStructs = (
+  ast: SchemaAST.AST,
+  input: unknown,
+  path: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+  if (SchemaAST.isSuspend(ast)) return keysOfEmptyStructs(ast.thunk(), input, path);
+  if (!SchemaAST.isObjects(ast) || !isTable(input)) return [];
+  if (ast.propertySignatures.length === 0 && ast.indexSignatures.length === 0)
+    return Object.keys(input).map((key) => [...path, key].join("."));
+  return ast.propertySignatures.flatMap(({ name, type }) =>
+    Predicate.isString(name) && Object.hasOwn(input, name)
+      ? keysOfEmptyStructs(type, input[name], [...path, name])
+      : [],
+  );
 };
 
-const decide = ({ definition }: HostPlugin, table: Table): Decision => {
+const settingsOf = (
+  codec: Schema.Codec<unknown, unknown>,
+  table: Table,
+): Effect.Effect<unknown, string> =>
+  Effect.gen(function* () {
+    const excess = keysOfEmptyStructs(SchemaAST.toEncoded(codec.ast), table, []).map(
+      (key) => `${key}: Expected no excess property`,
+    );
+    const decoded = yield* Effect.result(SchemaParser.decodeUnknownEffect(codec, strict)(table));
+    if (Result.isFailure(decoded))
+      return yield* Effect.fail([...excess, messageOf(decoded.failure)].join("; "));
+    if (excess.length > 0) return yield* Effect.fail(excess.join("; "));
+    return decoded.success;
+  });
+
+const decide = ({ definition }: HostPlugin, table: Table): Effect.Effect<Decision> => {
   const off = (reason: string): Decision => ({ _tag: "Off", reason });
   const onOff = SchemaParser.decodeUnknownResult(Switch)(table);
-  if (Result.isFailure(onOff)) return off(`bad settings: ${messageOf(onOff.failure)}`);
+  if (Result.isFailure(onOff))
+    return Effect.succeed(off(`bad settings: ${messageOf(onOff.failure)}`));
   const { enabled } = onOff.success;
-  if (enabled === false) return off("disabled in pico.toml");
-  if (enabled === undefined && !definition.defaultEnabled) return off("off by default");
+  if (enabled === false) return Effect.succeed(off("disabled in pico.toml"));
+  if (enabled === undefined && !definition.defaultEnabled)
+    return Effect.succeed(off("off by default"));
   const { enabled: _, ...settings } = table;
-  const decoded = settingsOf(definition.settings, settings);
-  return Result.isFailure(decoded)
-    ? off(`bad settings: ${decoded.failure}`)
-    : { _tag: "Start", settings: decoded.success };
+  return settingsOf(definition.settings ?? NoSettings, settings).pipe(
+    Effect.match({
+      onFailure: (message) => off(`bad settings: ${message}`),
+      onSuccess: (decoded): Decision => ({ _tag: "Start", settings: decoded }),
+    }),
+  );
 };
 
-export const planOf = (toml: PicoToml, plugins: ReadonlyArray<HostPlugin>): Plan => {
-  const packages = new Set(plugins.map((plugin) => plugin.package));
-  return {
-    plugins: plugins.map((plugin) => ({
-      plugin,
-      decision: decide(plugin, toml.plugins.get(plugin.package) ?? {}),
-    })),
-    warnings: [
-      ...[...toml.plugins.keys()]
-        .filter((name) => !packages.has(name))
-        .map((name) => `[plugins."${name}"] matches no plugin`),
-      ...toml.unknownKeys.map((key) => `pico.toml: unknown key ${key}`),
-    ],
-  };
-};
+export const planOf = (toml: PicoToml, plugins: ReadonlyArray<HostPlugin>): Effect.Effect<Plan> =>
+  Effect.gen(function* () {
+    const packages = new Set(plugins.map((plugin) => plugin.package));
+    return {
+      plugins: yield* Effect.forEach(plugins, (plugin) =>
+        Effect.map(decide(plugin, toml.plugins.get(plugin.package) ?? {}), (decision) => ({
+          plugin,
+          decision,
+        })),
+      ),
+      warnings: [
+        ...[...toml.plugins.keys()]
+          .filter((name) => !packages.has(name))
+          .map((name) => `[plugins."${name}"] matches no plugin`),
+        ...toml.unknownKeys.map((key) => `pico.toml: unknown key ${key}`),
+      ],
+    };
+  });

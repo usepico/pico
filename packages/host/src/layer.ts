@@ -21,7 +21,10 @@ export const layer = (options: {
       const packages = options.plugins.map((plugin) => plugin.package);
       const twice = packages.find((name, index) => packages.indexOf(name) !== index);
       if (twice !== undefined) return yield* Effect.die(`two plugins have the package ${twice}`);
-      const plan = planOf(yield* readPicoToml(`${options.home}/user/pico.toml`), options.plugins);
+      const plan = yield* planOf(
+        yield* readPicoToml(`${options.home}/user/pico.toml`),
+        options.plugins,
+      );
       const started = new Map<HostPlugin, Kernel.Enabled>();
       for (const { plugin, decision } of plan.plugins)
         if (decision._tag === "Start")

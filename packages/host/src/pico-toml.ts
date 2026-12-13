@@ -13,7 +13,7 @@ export interface PicoToml {
   readonly unknownKeys: ReadonlyArray<string>;
 }
 
-const isTable = (value: unknown): value is Table =>
+export const isTable = (value: unknown): value is Table =>
   Predicate.isObject(value) && !Predicate.isDate(value);
 
 export const parsedToml = (file: string, text: string): Result.Result<PicoToml, BadConfig> => {

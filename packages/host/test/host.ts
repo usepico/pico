@@ -6,6 +6,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Host from "@pico/host";
 import {
@@ -59,17 +60,28 @@ export const readToml = (home: string) =>
 
 const CountedApi = Plugin.api("test/counted", {});
 
-// A plugin that counts its setups.
-export const counted = (options: { readonly defaultEnabled?: boolean } = {}) => {
+// A plugin that counts its setups and keeps the settings the last one received.
+export const counted = (
+  options: {
+    readonly defaultEnabled?: boolean;
+    readonly settings?: Schema.Codec<unknown, unknown>;
+  } = {},
+) => {
   let setups = 0;
+  let received: unknown;
   const definition = Plugin.define(CountedApi, {
     ...options,
-    setup: () =>
+    setup: (settings) =>
       Effect.sync(() => {
         setups++;
+        received = settings;
       }),
   });
-  return { plugin: { package: "@pico/test-counted", definition }, setups: () => setups };
+  return {
+    plugin: { package: "@pico/test-counted", definition },
+    setups: () => setups,
+    received: () => received,
+  };
 };
 
 export const statuses = (report: Host.Report["Service"]) =>

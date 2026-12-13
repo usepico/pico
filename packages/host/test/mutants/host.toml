@@ -3,40 +3,32 @@ select = ['packages/host/**', '!packages/host/test/mutants/**']
 [[mutant]]
 id = 'host: enabled = true does not start a plugin that is off by default'
 file = 'packages/host/src/plan.ts'
-find = 'if (enabled === undefined && !definition.defaultEnabled) return off("off by default");'
-replace = 'if (!definition.defaultEnabled) return off("off by default");'
+find = 'if (enabled === undefined && !definition.defaultEnabled)'
+replace = 'if (!definition.defaultEnabled)'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
 [[mutant]]
 id = 'host: enabled = false is ignored'
 file = 'packages/host/src/plan.ts'
-find = '  if (enabled === false) return off("disabled in pico.toml");'
+find = '  if (enabled === false) return Effect.succeed(off("disabled in pico.toml"));'
 replace = ''
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
 [[mutant]]
 id = 'host: a plugin that is off by default starts without a table'
 file = 'packages/host/src/plan.ts'
-find = 'if (enabled === undefined && !definition.defaultEnabled) return off("off by default");'
-replace = 'if (enabled === undefined && false) return off("off by default");'
+find = 'if (enabled === undefined && !definition.defaultEnabled)'
+replace = 'if (enabled === undefined && false)'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts each plugin enabled by default with its settings decoded from an empty table when pico.toml is empty' }
 
 [[mutant]]
 id = 'host: a disabled plugin has its settings decoded first'
 file = 'packages/host/src/plan.ts'
-find = '''
-  if (enabled === false) return off("disabled in pico.toml");
-  if (enabled === undefined && !definition.defaultEnabled) return off("off by default");
-  const { enabled: _, ...settings } = table;
-  const decoded = settingsOf(definition.settings, settings);
-'''
+find = '  if (enabled === false) return Effect.succeed(off("disabled in pico.toml"));'
 replace = '''
-  const { enabled: _, ...settings } = table;
-  const decoded = settingsOf(definition.settings, settings);
-  if (Result.isFailure(decoded)) return off(`bad settings: ${decoded.failure}`);
-  if (enabled === false) return off("disabled in pico.toml");
-  if (enabled === undefined && !definition.defaultEnabled) return off("off by default");
-'''
+  const { enabled: _enabled, ...rest } = table;
+  const valid = SchemaParser.decodeUnknownResult(definition.settings ?? NoSettings, strict)(rest);
+  if (enabled === false && Result.isSuccess(valid)) return Effect.succeed(off("disabled in pico.toml"));'''
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'does not decode the settings of a plugin its table disables' }
 
 [[mutant]]
@@ -56,15 +48,29 @@ catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin
 [[mutant]]
 id = 'host: a plugin without settings accepts any key'
 file = 'packages/host/src/plan.ts'
-find = 'return keys.length === 0'
-replace = 'return true'
+find = 'return Object.keys(input).map((key) => [...path, key].join("."));'
+replace = 'return [];'
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'turns off a plugin without settings whose table sets any key besides enabled' }
+
+[[mutant]]
+id = 'host: an empty struct inside the settings accepts any key'
+file = 'packages/host/src/plan.ts'
+find = '? keysOfEmptyStructs(type, input[name], [...path, name])'
+replace = '? []'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin whose settings schema holds an empty struct when its table sets a key there' }
+
+[[mutant]]
+id = 'host: settings decode synchronously'
+file = 'packages/host/src/plan.ts'
+find = 'const decoded = yield* Effect.result(SchemaParser.decodeUnknownEffect(codec, strict)(table));'
+replace = 'const decoded = SchemaParser.decodeUnknownResult(codec, strict)(table);'
+catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'decodes settings through a codec whose transformation is an effect' }
 
 [[mutant]]
 id = 'host: enabled reaches the settings schema'
 file = 'packages/host/src/plan.ts'
-find = 'const decoded = settingsOf(definition.settings, settings);'
-replace = 'const decoded = settingsOf(definition.settings, table);'
+find = 'return settingsOf(definition.settings ?? NoSettings, settings).pipe('
+replace = 'return settingsOf(definition.settings ?? NoSettings, table).pipe('
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts a plugin with the settings its table holds besides enabled' }
 
 [[mutant]]

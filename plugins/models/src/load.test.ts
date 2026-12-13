@@ -103,7 +103,9 @@ describe("pico/models' pi-ai load", () => {
         const early = Plugin.define(LaterApi, {
           requires: [ModelsApi, KernelApi],
           setup: () =>
-            Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Deferred.into(ask, answered))),
+            Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Deferred.into(ask, answered)), {
+              before: [ModelsApi.name],
+            }),
         });
         fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);
         yield* Layer.buildWithScope(

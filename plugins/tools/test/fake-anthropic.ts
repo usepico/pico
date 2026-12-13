@@ -1,6 +1,6 @@
 // A fetch double of Anthropic's Messages endpoint: it records each request body, which pi-ai gzips
-// when it is large, and answers with
-// the server-sent events of a scripted reply, so pi-ai's own request and parsing code runs.
+// when it is large, and answers with the server-sent events of a scripted reply, so pi-ai's own
+// request and parsing code runs.
 export type Block =
   | { readonly type: "text"; readonly text: string }
   | { readonly type: "call"; readonly id: string; readonly name: string; readonly input: unknown };

@@ -146,3 +146,20 @@ file = 'plugins/tools/src/api.ts'
 find = 'mode: Schema.Literals(["eager", "deferred"]),'
 replace = 'mode: Schema.Literals(["eager"]),'
 catcher = { test = 'plugins/tools/src/request.test.ts', title = "adds each eager tool with its action's description and input schema, and tool_search, tool_run and a part listing the groups of deferred tools, after what an earlier handler added" }
+
+[[mutant]]
+id = 'tools: a malformed tool_run input folds the decode message onto one line'
+file = 'plugins/tools/src/model-text.ts'
+find = 'export const invalidText = (tool: string, message: string) => `${tool} invalid: ${message}`;'
+replace = 'export const invalidText = (tool: string, message: string) => `${tool} invalid: ${message.replaceAll("\n", " ")}`;'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'tool_run runs an eager or a deferred tool, a string output is answered as it is and any other as JSON, and an unknown name gets the 3 closest names' }
+
+[[mutant]]
+id = 'tools: same-name groups that share their smallest action are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = '''
+  byText(a.mode, b.mode) ||
+  byText(groupKey(a.group), groupKey(b.group));'''
+replace = '''
+  byText(a.mode, b.mode);'''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when they share their smallest action' }

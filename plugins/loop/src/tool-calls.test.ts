@@ -130,6 +130,45 @@ describe("a Reply with tool calls", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("answers each call of a Reply even when two calls share an id", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const calls: Array<ToolCall> = [];
+      const twice = replyWith([
+        callOf("same", "lpstat", { printer: "hp" }),
+        callOf("same", "lpstat", { printer: "canon" }),
+      ]);
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* started;
+          yield* answer(models, twice);
+          const second = yield* answer(models, text("两台都好了"));
+          return { second: second.input, entries: yield* until(S1, runEnds(1)) };
+        }),
+        answering(calls),
+      );
+      expect(calls.map(({ call }) => call.input)).toStrictEqual([
+        { printer: "hp" },
+        { printer: "canon" },
+      ]);
+      expect(kinds(seen.entries).slice(3)).toStrictEqual([
+        "model-result",
+        "tool-result",
+        "tool-result",
+        "model-result",
+        "run-end",
+      ]);
+      expect(seen.second.messages).toStrictEqual([
+        user("打印机打印不了"),
+        assistant(twice.content),
+        result("same", false, "lpstat ran"),
+        result("same", false, "lpstat ran"),
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "answers a call no handler answers as failed, no plugin ran the tool, and calls the model again",
     () =>

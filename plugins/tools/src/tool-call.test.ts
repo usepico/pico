@@ -89,7 +89,7 @@ describe("a model call to a tool", () => {
         expect(invalid).toStrictEqual({
           call: "call_5",
           failed: true,
-          text: expect.stringMatching(/^tool_run invalid: \S/u),
+          text: 'tool_run invalid: Missing key\n  at ["name"]',
         });
         expect(entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
       }).pipe(Effect.scoped),
@@ -136,7 +136,7 @@ describe("a model call to a tool", () => {
         expect(invalid).toStrictEqual({
           call: "call_1",
           failed: true,
-          text: expect.stringMatching(/^todo_add \(acme\/todo\/add\) invalid: \S/u),
+          text: 'todo_add (acme/todo/add) invalid: invalid input for acme/todo/add: Missing key at ["title"]',
         });
         expect([timedOut, denied]).toStrictEqual([
           {

@@ -40,8 +40,18 @@ interface Callable {
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+const groupKey = ({ group, description, tools }: ToolGroup) =>
+  [
+    group,
+    description,
+    ...tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+  ].join("\n");
+
 const byAction = (a: Callable, b: Callable) =>
-  byText(a.action, b.action) || byText(a.tool, b.tool) || byText(a.mode, b.mode);
+  byText(a.action, b.action) ||
+  byText(a.tool, b.tool) ||
+  byText(a.mode, b.mode) ||
+  byText(groupKey(a.group), groupKey(b.group));
 
 const counts = (names: ReadonlyArray<string>) => {
   const counted = new Map<string, number>();

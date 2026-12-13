@@ -51,5 +51,4 @@ export const renamedText = (name: string, tools: ReadonlyArray<RegisteredTool>) 
 export const unknownText = (name: string, closest: ReadonlyArray<string>) =>
   closest.length === 0 ? `No tool ${name}.` : `No tool ${name}. Closest: ${closest.join(", ")}`;
 
-export const invalidText = (tool: string, message: string) =>
-  `${tool} invalid: ${message.replaceAll(/\s*\n\s*/gu, " ")}`;
+export const invalidText = (tool: string, message: string) => `${tool} invalid: ${message}`;

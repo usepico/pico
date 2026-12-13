@@ -83,6 +83,11 @@ const interrupted = (folded: Folded, seq: Seq, text: string): ReadonlyArray<Said
 const inRun = (folded: Folded, step: (run: OpenRun) => OpenRun): Folded =>
   folded.run === undefined ? folded : { ...folded, run: step(folded.run) };
 
+const withoutFirst = (calls: ReadonlyArray<CallPart>, call: ToolCallId) => {
+  const first = calls.findIndex(({ id }) => id === call);
+  return calls.filter((_, at) => at !== first);
+};
+
 export const fold = (folded: Folded, entry: LoopEntry): Folded => {
   const at = { ...folded, last: entry.seq };
   switch (entry.kind) {
@@ -116,8 +121,7 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
     case "tool-result":
       return inRun({ ...at, said: withResult(at.said, entry.seq, entry.data) }, (run) => ({
         ...run,
-        stalls: 0,
-        unanswered: run.unanswered.filter(({ id }) => id !== entry.data.call),
+        unanswered: withoutFirst(run.unanswered, entry.data.call),
       }));
     case "resume":
       return inRun(

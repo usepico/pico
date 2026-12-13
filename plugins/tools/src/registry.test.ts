@@ -194,4 +194,24 @@ describe("the registry", () => {
     const catalog = catalogOf(groups);
     expect(registryOf(reversed, catalog.toReversed())).toStrictEqual(registryOf(groups, catalog));
   });
+
+  it("gives the same registry whatever order same-name groups come in when they share their smallest action", () => {
+    const work = { ...group("todo", [["list", "acme/todo/list"]]), description: "Work todos." };
+    const home = { ...group("todo", [["list", "acme/todo/list"]]), description: "Home todos." };
+    const both = group("todo", [
+      ["list", "acme/todo/list"],
+      ["add", "acme/todo/add"],
+    ]);
+    const groups = [work, home, both];
+    const catalog = catalogOf(groups);
+    const forward = registryOf(groups, catalog);
+    expect(
+      forward.registry.groups.map(({ group, description }) => [group, description]),
+    ).toStrictEqual([
+      ["todo_1", "The todo tools."],
+      ["todo_2", "Home todos."],
+      ["todo_3", "Work todos."],
+    ]);
+    expect(registryOf(groups.toReversed(), catalog)).toStrictEqual(forward);
+  });
 });

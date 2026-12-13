@@ -12,6 +12,7 @@ import { Settings } from "./settings.ts";
 
 export interface ModelsOptions {
   readonly fetch?: Fetch;
+  readonly beforeLoad?: Effect.Effect<void>;
 }
 
 export const modelsPlugin = (options: ModelsOptions = {}) =>
@@ -28,6 +29,7 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
         );
         // Loading pi-ai takes longer than the kernel gives a setup, so the calls wait for it.
         const loaded = Effect.gen(function* () {
+          yield* options.beforeLoad ?? Effect.void;
           const { catalogModel, credentials, keepPiFilesOut, modelCaller } = yield* pi;
           yield* keepPiFilesOut(home);
           const call = modelCaller(yield* credentials(file, copies), options.fetch);

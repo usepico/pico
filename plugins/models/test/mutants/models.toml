@@ -486,3 +486,10 @@ replace = '''
                 const { catalogModel, call } = yield* Deferred.await(ready);
 '''
 catcher = { test = 'plugins/models/src/load.test.ts', title = 'starts at a call made before the boot started it, so a started handler gets its answer' }
+
+[[mutant]]
+id = 'models: every call and the boot start their own pi-ai load'
+file = 'plugins/models/src/index.ts'
+find = 'const load = yield* Effect.cached(Effect.forkIn(Deferred.into(loaded, ready), scope));'
+replace = 'const load = Effect.forkIn(Deferred.into(loaded, ready), scope);'
+catcher = { test = 'plugins/models/src/load.test.ts', title = 'runs once for the boot and every call made while it runs' }

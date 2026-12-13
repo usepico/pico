@@ -149,6 +149,32 @@ describe("pico/models' pi-ai load", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("runs once for the boot and every call made while it runs", () =>
+    Effect.gen(function* () {
+      const { loading, open, beforeLoad } = yield* gated;
+      let runs = 0;
+      const counted = Effect.andThen(
+        Effect.sync(() => runs++),
+        beforeLoad,
+      );
+      const { fake, call } = yield* boot(counted, yield* Effect.scope);
+      yield* Deferred.await(loading);
+      fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);
+      const answers = yield* Effect.forkChild(
+        Effect.all(
+          ["打印机打印不了", "还是不行"].map((text) =>
+            call({ model: gpt5, messages: [user(text)] }),
+          ),
+          { concurrency: "unbounded" },
+        ),
+      );
+      yield* settle;
+      yield* Deferred.succeed(open, undefined);
+      expect(yield* Fiber.join(answers)).toMatchObject([{ _tag: "Reply" }, { _tag: "Reply" }]);
+      expect(runs).toBe(1);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("fails every call with its message when it fails", () =>
     Effect.gen(function* () {
       const { loading, open, beforeLoad } = yield* gated;

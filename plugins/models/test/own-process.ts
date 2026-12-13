@@ -1,6 +1,6 @@
 // Runs pico/models on a real kernel in a process of its own, asks it for a Claude, a Codex and
 // another Claude reply from the HTTP double at PICO_TEST_MODEL_URL, and prints the answers and the
-// environment before and after. Imports nothing that loads pi-ai, so pico/models' setup is the first to load it.
+// environment before and after. Imports nothing that loads pi-ai, so pico/models is the first to load it.
 import type * as Context from "effect/Context";
 import * as Console from "effect/Console";
 import * as Deferred from "effect/Deferred";

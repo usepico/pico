@@ -460,3 +460,23 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/models/src/reply.test.ts', title = 'sends every tool to OpenAI with strict false, so an optional field stays optional and a free-form one stays free-form' }
+
+[[mutant]]
+id = 'models: setup starts loading pi-ai'
+file = 'plugins/models/src/index.ts'
+find = '''
+        yield* Hooks.on(KernelApi.hooks.started, () =>
+          Effect.asVoid(Effect.forkIn(Deferred.into(loaded, ready), scope)),
+        );
+'''
+replace = '''
+        yield* Effect.forkScoped(Deferred.into(loaded, ready));
+'''
+catcher = { test = 'plugins/models/src/load.test.ts', title = 'starts after the boot, without any call' }
+
+[[mutant]]
+id = 'models: the boot waits for pi-ai to load'
+file = 'plugins/models/src/index.ts'
+find = '          Effect.asVoid(Effect.forkIn(Deferred.into(loaded, ready), scope)),'
+replace = '          Effect.asVoid(Deferred.into(loaded, ready)),'
+catcher = { test = 'plugins/models/src/load.test.ts', title = 'starts after the boot, without any call' }

@@ -53,6 +53,19 @@ export const exists = (path: string) =>
     Effect.provide(BunFileSystem.layer),
   );
 
+export const modeOf = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
+    Effect.map((info) => info.mode & 0o777),
+    Effect.provide(BunFileSystem.layer),
+  );
+
+export const makeDirWithMode = (path: string, mode: number) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory(path, { recursive: true });
+    yield* fs.chmod(path, mode);
+  }).pipe(Effect.provide(BunFileSystem.layer));
+
 export const readToml = (home: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFile(tomlFile(home))).pipe(
     Effect.provide(BunFileSystem.layer),
@@ -129,7 +142,10 @@ export const asUi = <A>(home: string, script: Script<A>) =>
           ...builtins,
           { package: "@pico/test-ui", definition: ui },
         ]);
-        return { report: Context.get(context, Host.Report), result: yield* Deferred.await(done) };
+        const report = Context.get(context, Host.Report);
+        const status = report.plugins.find((row) => row.package === "@pico/test-ui")?.status;
+        if (status?._tag === "Off") return yield* Effect.die(`test/ui is off: ${status.reason}`);
+        return { report, result: yield* Deferred.await(done) };
       }),
     );
   });

@@ -227,3 +227,15 @@ file = 'packages/host/src/layer.ts'
 find = '!options.home.startsWith("/")'
 replace = 'false'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'dies when home is a relative path, before any setup or data dir' }
+
+[[mutant]]
+id = 'host: a data dir keeps the mode it was made with'
+file = 'packages/host/src/layer.ts'
+find = '''
+            Effect.andThen(
+              fs.makeDirectory(dataDir, { recursive: true }),
+              fs.chmod(dataDir, 0o700),
+            ),'''
+replace = '''
+            fs.makeDirectory(dataDir, { recursive: true }),'''
+catcher = { test = 'packages/host/src/boot.test.ts', title = "keeps each plugin's data dir readable only by its owner, tightening one that already exists" }

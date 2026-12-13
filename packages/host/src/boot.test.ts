@@ -11,6 +11,8 @@ import {
   counted,
   exists,
   fable,
+  makeDirWithMode,
+  modeOf,
   readToml,
   reportOf,
   S1,
@@ -110,6 +112,18 @@ describe("Host.layer", () => {
       expect(statuses(report)).toStrictEqual({ "left-pad.js_2": on });
       expect(yield* exists(`${home}/data/left-pad.js_2`)).toBe(true);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "keeps each plugin's data dir readable only by its owner, tightening one that already exists",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        yield* makeDirWithMode(`${home}/data/@pico/plugin-tools`, 0o755);
+        yield* reportOf(home);
+        expect(yield* modeOf(`${home}/data/@pico/plugin-transcript`)).toBe(0o700);
+        expect(yield* modeOf(`${home}/data/@pico/plugin-tools`)).toBe(0o700);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("leaves pico.toml byte for byte as it was", () =>

@@ -43,7 +43,13 @@ export const layer = (options: {
       const fs = yield* FileSystem.FileSystem;
       yield* Effect.forEach(
         started.values(),
-        ({ dataDir }) => Effect.orDie(fs.makeDirectory(dataDir, { recursive: true })),
+        ({ dataDir }) =>
+          Effect.orDie(
+            Effect.andThen(
+              fs.makeDirectory(dataDir, { recursive: true }),
+              fs.chmod(dataDir, 0o700),
+            ),
+          ),
         { discard: true },
       );
       return Layer.provideMerge(

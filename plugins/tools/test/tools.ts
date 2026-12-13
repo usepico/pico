@@ -18,6 +18,7 @@ import {
   type ActionFailed,
   Action,
   Actions,
+  type HandlerOptions,
   type HandlerServices,
   Hooks,
   KernelApi,
@@ -32,7 +33,7 @@ import { tools } from "@pico/plugin-tools";
 import { type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
 import { transcript } from "@pico/plugin-transcript";
 import { type Entry, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
-import { type Block, fakeAnthropic } from "./fake-anthropic.ts";
+import { fakeAnthropic, type Reply } from "./fake-anthropic.ts";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const I1 = InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK");
@@ -62,14 +63,20 @@ export const todoGroup: ToolGroup = {
   ],
 };
 
-// acme/todo keeps its todos in memory and exposes the groups it is given.
-export const todoPlugin = (groups: ReadonlyArray<ToolGroup> = [todoGroup]) => {
+// acme/todo keeps its todos in memory and exposes the groups it is given, its expose handler
+// placed by `place`.
+export const todoPlugin = (
+  groups: ReadonlyArray<ToolGroup> = [todoGroup],
+  place: HandlerOptions = {},
+) => {
   const titles: Array<string> = [];
   const definition = Plugin.define(TodoApi, {
     setup: () =>
       Effect.gen(function* () {
-        yield* Hooks.on(ToolsApi.hooks.expose, (exposed) =>
-          Effect.succeed([...exposed, ...groups]),
+        yield* Hooks.on(
+          ToolsApi.hooks.expose,
+          (exposed) => Effect.succeed([...exposed, ...groups]),
+          place,
         );
         return {
           add: { run: ({ title }) => Effect.sync(() => ({ id: titles.push(title) })) },
@@ -210,7 +217,7 @@ const authFile = (dir: string) =>
 // once every plugin is up, and stops the kernel when the script ends.
 export const withKernel = <A>(
   dir: string,
-  replies: ReadonlyArray<ReadonlyArray<Block>>,
+  replies: ReadonlyArray<Reply>,
   plugins: ReadonlyArray<Definition>,
   script: Script<A>,
   more: Effect.Effect<void, never, Hooks> = Effect.void,

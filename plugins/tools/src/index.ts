@@ -17,10 +17,11 @@ export const tools = Plugin.define(ToolsApi, {
       const current = Effect.gen(function* () {
         const groups = yield* Hooks.run(ToolsApi.hooks.expose, []);
         const { registry, warnings } = registryOf(groups, yield* Kernel.catalog);
-        for (const warning of warnings.filter((each) => !warned.has(each))) {
-          warned.add(warning);
-          yield* Effect.logWarning(warning);
-        }
+        for (const warning of warnings)
+          if (!warned.has(warning)) {
+            warned.add(warning);
+            yield* Effect.logWarning(warning);
+          }
         return registry;
       });
       yield* Hooks.on(LoopApi.hooks.request, (request) =>

@@ -33,6 +33,7 @@ interface Callable {
   readonly tool: string;
   readonly action: ActionName;
   readonly mode: ExposedTool["mode"];
+  readonly at: number;
   readonly group: ToolGroup;
   readonly description: string;
   readonly input: Tool["input"];
@@ -41,11 +42,11 @@ interface Callable {
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const groupKey = ({ group, description, tools }: ToolGroup) =>
-  [
+  JSON.stringify([
     group,
     description,
-    ...tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
-  ].join("\n");
+    tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+  ]);
 
 const byAction = (a: Callable, b: Callable) =>
   byText(a.action, b.action) ||
@@ -63,7 +64,7 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
   const actions = new Map(catalog.map((entry) => [entry.name, entry]));
   const warnings: Array<string> = [];
   const tools: Array<Callable> = [];
-  for (const group of groups)
+  for (const [at, group] of groups.entries())
     for (const { tool, action, mode } of group.tools) {
       const entry = actions.get(action);
       const left = `the tool ${tool} of the group ${group.group} is left out`;
@@ -76,6 +77,7 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
           tool,
           action,
           mode,
+          at,
           group,
           description: entry.description,
           input: entry.input as Tool["input"],
@@ -120,21 +122,30 @@ const toolNames = (tools: ReadonlyArray<Callable>, warnings: Array<string>) => {
 };
 
 const groupNames = (tools: ReadonlyArray<Callable>, warnings: Array<string>) => {
-  const smallest = new Map<ToolGroup, ActionName>();
-  for (const { group, action } of tools.toSorted(byAction))
-    if (!smallest.has(group)) smallest.set(group, action);
-  const used = counts([...smallest.keys()].map(({ group }) => group));
-  const names = new Map<ToolGroup, string>();
+  const shown = new Map<number, { readonly group: ToolGroup; readonly action: ActionName }>();
+  for (const { at, group, action } of tools)
+    shown.set(at, {
+      group,
+      action: group.tools.reduce(
+        (smallest, each) => (each.action < smallest ? each.action : smallest),
+        action,
+      ),
+    });
+  const ordered = [...shown].toSorted(
+    ([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),
+  );
+  const used = counts(ordered.map(([, { group }]) => group.group));
+  const names = new Map<number, { readonly group: ToolGroup; readonly name: string }>();
   const numbers = new Map<string, number>();
-  for (const [group, action] of smallest) {
+  for (const [at, { group, action }] of ordered) {
     if (used.get(group.group) === 1) {
-      names.set(group, group.group);
+      names.set(at, { group, name: group.group });
       continue;
     }
     const n = (numbers.get(group.group) ?? 0) + 1;
     numbers.set(group.group, n);
     const name = `${group.group}_${n}`;
-    names.set(group, name);
+    names.set(at, { group, name });
     warnings.push(
       `the group ${group.group} of ${action} is renamed ${name}: ${used.get(group.group)} groups have this name`,
     );
@@ -157,7 +168,7 @@ export const registryOf = (
         tool: toolName.get(each) ?? ToolName.make(each.tool),
         action: each.action,
         mode: each.mode,
-        group: groupName.get(each.group) ?? each.group.group,
+        group: groupName.get(each.at)?.name ?? each.group.group,
         description: each.description,
         input: each.input,
       },
@@ -171,11 +182,11 @@ export const registryOf = (
     registry: {
       tools: [...registered.values()].toSorted(byName),
       groups: [...groupName]
-        .map(([group, name]) => ({
+        .map(([at, { group, name }]) => ({
           group: name,
           description: group.description,
           tools: [...registered]
-            .filter(([each]) => each.group === group)
+            .filter(([each]) => each.at === at)
             .map(([, now]) => now)
             .toSorted(byName),
         }))

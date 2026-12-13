@@ -31,8 +31,12 @@ catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new 
 [[mutant]]
 id = 'tools: same-name groups are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
-find = 'for (const { group, action } of tools.toSorted(byAction))'
-replace = 'for (const { group, action } of tools)'
+find = '''
+  const ordered = [...shown].toSorted(
+    ([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),
+  );'''
+replace = '''
+  const ordered = [...shown];'''
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = "numbers groups that share a name, in the order of each one's smallest action name, with a warning each" }
 
 [[mutant]]
@@ -136,8 +140,8 @@ catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "waits for an 
 [[mutant]]
 id = 'tools: a warning is logged on every request'
 file = 'plugins/tools/src/index.ts'
-find = 'for (const warning of warnings.filter((each) => !warned.has(each))) {'
-replace = 'for (const warning of warnings) {'
+find = '          if (!warned.has(warning)) {'
+replace = '          if (true) {'
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
 
 [[mutant]]
@@ -163,3 +167,57 @@ find = '''
 replace = '''
   byText(a.mode, b.mode);'''
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when they share their smallest action' }
+
+[[mutant]]
+id = 'tools: same-name groups that tie on their smallest action are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = '([, a], [, b]) => byText(a.action, b.action) || byText(groupKey(a.group), groupKey(b.group)),'
+replace = '([, a], [, b]) => byText(a.action, b.action),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when they share their smallest action' }
+
+[[mutant]]
+id = 'tools: a group that comes in twice is one group'
+file = 'plugins/tools/src/registry.ts'
+find = '          at,'
+replace = '          at: groups.indexOf(group),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a group each time it comes in, even when the same group comes in twice' }
+
+[[mutant]]
+id = 'tools: the tie key of a group joins its parts with newlines'
+file = 'plugins/tools/src/registry.ts'
+find = '''
+  JSON.stringify([
+    group,
+    description,
+    tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+  ]);'''
+replace = '''
+  [
+    group,
+    description,
+    ...tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+  ].join("\n");'''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when a description holds what reads like a tool' }
+
+[[mutant]]
+id = 'tools: same-name groups are numbered by the smallest action of their tools that stay'
+file = 'plugins/tools/src/registry.ts'
+find = '(smallest, each) => (each.action < smallest ? each.action : smallest),'
+replace = '(smallest) => smallest,'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers same-name groups by the smallest action each one exposes, counting a tool that is left out' }
+
+[[mutant]]
+id = 'tools: a warning two groups share is logged twice'
+file = 'plugins/tools/src/index.ts'
+find = '''
+        for (const warning of warnings)
+          if (!warned.has(warning)) {
+            warned.add(warning);
+            yield* Effect.logWarning(warning);
+          }'''
+replace = '''
+        for (const warning of warnings.filter((each) => !warned.has(each))) {
+          warned.add(warning);
+          yield* Effect.logWarning(warning);
+        }'''
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'names tools and groups and logs warnings the same whichever plugin exposes its groups first, and logs a warning two groups share once' }

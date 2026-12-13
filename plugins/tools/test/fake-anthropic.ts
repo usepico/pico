@@ -74,17 +74,31 @@ export const called = (id: string, name: string, input: unknown): Block => ({
   input,
 });
 
+// An error status Anthropic answers instead of a reply, such as 529 when it is overloaded.
+export interface Refusal {
+  readonly status: number;
+}
+
+export type Reply = ReadonlyArray<Block> | Refusal;
+
+export const overloaded: Refusal = { status: 529 };
+
 // Each reply answers one request in turn; a request past the last reply waits until it is aborted.
-export const fakeAnthropic = (replies: ReadonlyArray<ReadonlyArray<Block>>) => {
+export const fakeAnthropic = (replies: ReadonlyArray<Reply>) => {
   const bodies: Array<unknown> = [];
   const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const request = input instanceof Request ? input : new Request(input.toString(), init);
     const raw = new Uint8Array(await request.arrayBuffer());
     const bytes = request.headers.get("content-encoding") === "gzip" ? Bun.gunzipSync(raw) : raw;
     bodies.push(JSON.parse(new TextDecoder().decode(bytes)));
-    const blocks = replies[bodies.length - 1];
-    if (blocks !== undefined)
-      return new Response(events(blocks), { headers: { "content-type": "text/event-stream" } });
+    const reply = replies[bodies.length - 1];
+    if (reply !== undefined && "status" in reply)
+      return Response.json(
+        { type: "error", error: { type: "overloaded_error", message: "Overloaded" } },
+        { status: reply.status },
+      );
+    if (reply !== undefined)
+      return new Response(events(reply), { headers: { "content-type": "text/event-stream" } });
     return new Promise((_, reject) =>
       init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
     );

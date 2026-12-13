@@ -4,8 +4,15 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { ActionName, Decision, Hooks, KernelApi } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
-import { ToolsApi } from "@pico/plugin-tools/api";
-import { called, resultsIn, said, systemIn } from "../test/fake-anthropic.ts";
+import { type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
+import {
+  called,
+  overloaded,
+  resultsIn,
+  said,
+  systemIn,
+  toolNamesIn,
+} from "../test/fake-anthropic.ts";
 import {
   ask,
   dataDir,
@@ -14,6 +21,7 @@ import {
   kinds,
   MailApi,
   mailPlugin,
+  readAll,
   runEnds,
   S1,
   TodoApi,
@@ -53,6 +61,79 @@ describe("a model call to a tool", () => {
           { call: "call_1", failed: false, text: '{"id":1}' },
         ]);
         expect(entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers the calls of one reply in their order and writes a tool-result for each before the next request",
+    () =>
+      Effect.gen(function* () {
+        const { result: entries, bodies } = yield* withKernel(
+          yield* dataDir,
+          [
+            [called("call_1", "todo_add", { title: "买墨盒" }), called("call_2", "todo_list", {})],
+            [said("加好了")],
+          ],
+          [todoPlugin().definition],
+          Effect.andThen(ask("加个待办：买墨盒，再列出来"), until(S1, runEnds(1))),
+        );
+        const answered = [
+          { call: "call_1", failed: false, text: '{"id":1}' },
+          { call: "call_2", failed: false, text: "1. 买墨盒" },
+        ];
+        expect(kinds(entries).slice(3)).toStrictEqual([
+          "model-result",
+          "tool-result",
+          "tool-result",
+          "model-result",
+          "run-end",
+        ]);
+        expect(toolResults(entries)).toStrictEqual(answered);
+        expect(bodies).toHaveLength(2);
+        expect(resultsIn(bodies[1])).toStrictEqual(answered);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "an overloaded endpoint after a tool-result waits 2 s, the first backoff, though two failures came before the reply",
+    () =>
+      Effect.gen(function* () {
+        const { result } = yield* withKernel(
+          yield* dataDir,
+          [
+            overloaded,
+            overloaded,
+            [called("call_1", "todo_add", { title: "买墨盒" })],
+            overloaded,
+            [said("加好了")],
+          ],
+          [todoPlugin().definition],
+          Effect.gen(function* () {
+            yield* ask("加个待办：买墨盒");
+            yield* untilSleeping(2000);
+            yield* TestClock.adjust(2000);
+            yield* untilSleeping(4000);
+            yield* TestClock.adjust(4000);
+            yield* untilSleeping(2000);
+            yield* TestClock.adjust(1999);
+            const waiting = kinds(yield* readAll(S1));
+            yield* TestClock.adjust(1);
+            return { waiting, entries: yield* until(S1, runEnds(1)) };
+          }),
+        );
+        expect(result.waiting.slice(3)).toStrictEqual([
+          "model-result",
+          "model-result",
+          "model-result",
+          "tool-result",
+          "model-result",
+        ]);
+        expect(
+          result.entries
+            .filter(({ kind }) => kind === "model-result")
+            .map(({ data }) => (data as { readonly _tag: string })._tag),
+        ).toStrictEqual(["Error", "Error", "Reply", "Error", "Reply"]);
+        expect(result.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
       }).pipe(Effect.scoped),
   );
 
@@ -271,12 +352,71 @@ describe("names that clash", () => {
         ]);
         expect(warnings.toSorted()).toStrictEqual([
           "the group inbox of acme/kit/count is renamed inbox_1: 2 groups have this name",
-          "the group inbox of acme/todo/list is renamed inbox_2: 2 groups have this name",
+          "the group inbox of acme/todo/gone is renamed inbox_2: 2 groups have this name",
           "the tool kit_watch of the group inbox is left out: its action acme/kit/watch is a stream, which a tool cannot call",
           "the tool list of acme/mail/list is renamed acme_mail_list: 2 tools have this name",
           "the tool list of acme/todo/list is renamed acme_todo_list: 2 tools have this name",
           "the tool todo_gone of the group inbox is left out: no plugin defines its action acme/todo/gone",
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "names tools and groups and logs warnings the same whichever plugin exposes its groups first, and logs a warning two groups share once",
+    () =>
+      Effect.gen(function* () {
+        const todoInbox: ToolGroup = {
+          group: "inbox",
+          description: "Tracks the user's todos.",
+          tools: [
+            { tool: "list", action: TodoApi.actions.list.name, mode: "deferred" },
+            { tool: "tool_search", action: TodoApi.actions.archive.name, mode: "deferred" },
+            { tool: "todo add", action: TodoApi.actions.add.name, mode: "eager" },
+            { tool: "gone", action: ActionName.make("acme/todo/gone"), mode: "deferred" },
+          ],
+        };
+        const mailInbox: ToolGroup = {
+          group: "inbox",
+          description: "Reads the user's mail.",
+          tools: [
+            { tool: "list", action: MailApi.actions.list.name, mode: "deferred" },
+            { tool: "mail_send", action: MailApi.actions.send.name, mode: "deferred" },
+            { tool: "gone", action: ActionName.make("acme/todo/gone"), mode: "deferred" },
+          ],
+        };
+        const seen = (todoFirst: boolean) =>
+          Effect.gen(function* () {
+            const warnings: Array<string> = [];
+            const todo = todoPlugin([todoInbox], todoFirst ? { before: "*" } : {});
+            const { bodies } = yield* withKernel(
+              yield* dataDir,
+              [[said("好")]],
+              [todo.definition, mailPlugin([mailInbox])],
+              Effect.andThen(ask("看看收件箱"), until(S1, runEnds(1))),
+            ).pipe(Effect.provide(warningsInto(warnings)));
+            return { tools: toolNamesIn(bodies[0]), system: systemIn(bodies[0]), warnings };
+          });
+        const todoFirst = yield* seen(true);
+        expect(todoFirst).toStrictEqual({
+          tools: ["acme_todo_add", "tool_search", "tool_run"],
+          system: [
+            [
+              "Deferred tools (tool_search finds, tool_run calls):",
+              "- inbox_1 (acme_mail_list, mail_send): Reads the user's mail.",
+              "- inbox_2 (acme_todo_archive, acme_todo_list): Tracks the user's todos.",
+            ].join("\n"),
+          ],
+          warnings: [
+            "the group inbox of acme/mail/list is renamed inbox_1: 2 groups have this name",
+            "the group inbox of acme/todo/add is renamed inbox_2: 2 groups have this name",
+            "the tool gone of the group inbox is left out: no plugin defines its action acme/todo/gone",
+            "the tool list of acme/mail/list is renamed acme_mail_list: 2 tools have this name",
+            "the tool list of acme/todo/list is renamed acme_todo_list: 2 tools have this name",
+            "the tool todo add of acme/todo/add is renamed acme_todo_add: it is not a valid tool name",
+            "the tool tool_search of acme/todo/archive is renamed acme_todo_archive: pico/tools has a tool named tool_search",
+          ],
+        });
+        expect(yield* seen(false)).toStrictEqual(todoFirst);
       }).pipe(Effect.scoped),
   );
 });

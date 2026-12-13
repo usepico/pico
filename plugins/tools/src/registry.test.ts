@@ -214,4 +214,59 @@ describe("the registry", () => {
     ]);
     expect(registryOf(groups.toReversed(), catalog)).toStrictEqual(forward);
   });
+
+  it("numbers a group each time it comes in, even when the same group comes in twice", () => {
+    const todo = group("todo", [["list", "acme/todo/list"]]);
+    const { registry, warnings } = registryOf([todo, todo], catalogOf([todo]));
+    expect(
+      registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
+    ).toStrictEqual([
+      ["todo_1", ["acme_todo_list"]],
+      ["todo_2", ["acme_todo_list_2"]],
+    ]);
+    expect(warnings).toStrictEqual([
+      "the group todo of acme/todo/list is renamed todo_1: 2 groups have this name",
+      "the group todo of acme/todo/list is renamed todo_2: 2 groups have this name",
+      "the tool list of acme/todo/list is renamed acme_todo_list: 2 tools have this name",
+      "the tool list of acme/todo/list is renamed acme_todo_list_2: 2 tools have this name",
+    ]);
+  });
+
+  it("gives the same registry whatever order same-name groups come in when a description holds what reads like a tool", () => {
+    const list = ["list", "acme/todo/list"] as const;
+    const one = {
+      ...group("todo", [list]),
+      description: 'D\n["acme/todo/list","list","deferred"]',
+    };
+    const two = { ...group("todo", [list, list]), description: "D" };
+    const catalog = catalogOf([one, two]);
+    const forward = registryOf([one, two], catalog);
+    expect(
+      forward.registry.groups.map(({ group, description }) => [group, description]),
+    ).toStrictEqual([
+      ["todo_1", "D"],
+      ["todo_2", 'D\n["acme/todo/list","list","deferred"]'],
+    ]);
+    expect(registryOf([two, one], catalog)).toStrictEqual(forward);
+  });
+
+  it("numbers same-name groups by the smallest action each one exposes, counting a tool that is left out", () => {
+    const a = group("files", [
+      ["gone", "acme/a/gone"],
+      ["read_z", "zeta/a/read"],
+    ]);
+    const b = group("files", [["read_b", "bravo/a/read"]]);
+    const catalog = [entry("zeta/a/read"), entry("bravo/a/read")];
+    const { registry, warnings } = registryOf([a, b], catalog);
+    expect(
+      registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
+    ).toStrictEqual([
+      ["files_1", ["read_z"]],
+      ["files_2", ["read_b"]],
+    ]);
+    expect(warnings).toContain(
+      "the group files of acme/a/gone is renamed files_1: 2 groups have this name",
+    );
+    expect(registryOf([b, a], catalog)).toStrictEqual(registryOf([a, b], catalog));
+  });
 });

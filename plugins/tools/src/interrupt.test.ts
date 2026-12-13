@@ -39,13 +39,14 @@ describe("a tool call the run does not finish", () => {
             yield* Deferred.await(kit.hanging);
             yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
             yield* Deferred.await(kit.stopped);
-            const interrupted = kinds(yield* readAll(S1));
+            const interrupted = yield* readAll(S1);
             yield* Actions.call(LoopApi.actions.send, { session: S1, id: I2, text: "怎么停了" });
             yield* until(S1, runEnds(2));
             return interrupted;
           }),
         );
-        expect(result.slice(3)).toStrictEqual(["model-result", "run-end"]);
+        expect(kinds(result).slice(3)).toStrictEqual(["model-result", "run-end"]);
+        expect(result.at(-1)?.data).toStrictEqual({ _tag: "Interrupted" });
         expect(resultsIn(bodies[1])).toStrictEqual([
           { call: "call_1", failed: true, text: "interrupted: the run ended" },
         ]);

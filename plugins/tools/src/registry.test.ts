@@ -98,12 +98,14 @@ describe("the registry", () => {
     ]);
   });
 
-  it("numbers a new name that is still taken in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits", () => {
+  it("numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits", () => {
     const long = `acme/${"a".repeat(40)}/${"b".repeat(30)}`;
     const flat = long.replaceAll("/", "_");
     expect(
       namesOf([
         group("one", [
+          ["acme_fs_ls", "acme/fs/ls"],
+          ["acme_fs_ls", "acme/fs/cat"],
           ["other_fs_read", "acme/fs/read"],
           ["read", "other/fs/read"],
           ["x", long],
@@ -118,6 +120,8 @@ describe("the registry", () => {
     ).toStrictEqual([
       [`${flat.slice(0, 62)}_2`, long],
       [flat.slice(0, 64), long],
+      ["acme_fs_cat", "acme/fs/cat"],
+      ["acme_fs_ls_2", "acme/fs/ls"],
       ["other_fs_read", "acme/fs/read"],
       ["other_fs_read_2", "other/fs/read"],
       ["other_fs_read_3", "other/fs/read"],

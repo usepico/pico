@@ -12,7 +12,7 @@ id = 'tools: a renamed tool may take back the name it clashed on'
 file = 'plugins/tools/src/registry.ts'
 find = 'const taken = new Set([...reserved, ...used.keys()]);'
 replace = 'const taken = new Set([...reserved, ...tools.filter(keeps).map(({ tool }) => tool)]);'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
 
 [[mutant]]
 id = 'tools: renamed tools are numbered in the order the groups come in'
@@ -25,8 +25,8 @@ catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same
 id = 'tools: a number makes a cut name longer than 64 characters'
 file = 'plugins/tools/src/registry.ts'
 find = 'return `${base.slice(0, maxName - suffix.length)}${suffix}`;'
-replace = 'return `${base.slice(0, maxName)}${suffix}`.slice(0, maxName);'
-catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
+replace = 'return `${base.slice(0, maxName)}${suffix}`;'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers a new name that is still taken, or that a clash took from every tool, in action-name order, starts one that would start with a digit with t_, and cuts one over 64 characters so its number fits' }
 
 [[mutant]]
 id = 'tools: same-name groups are numbered in the order they come in'
@@ -64,10 +64,10 @@ replace = 'const limit = 6;'
 catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
 
 [[mutant]]
-id = 'tools: search ties are not sorted by name'
+id = 'tools: search ties are sorted by name backwards'
 file = 'plugins/tools/src/search.ts'
 find = '(x.tool.tool < y.tool.tool ? -1 : x.tool.tool > y.tool.tool ? 1 : 0),'
-replace = '0,'
+replace = '(x.tool.tool < y.tool.tool ? 1 : x.tool.tool > y.tool.tool ? -1 : 0),'
 catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
 
 [[mutant]]

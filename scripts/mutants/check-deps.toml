@@ -124,3 +124,17 @@ file = 'scripts/check-deps.ts'
 find = '!(testCode && specifier === target.name)'
 replace = 'true'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing another plugin's main entry, which the plugin's code may not" }
+
+[[mutant]]
+id = 'layer table: host code imports plugins'
+file = 'scripts/check-deps.ts'
+find = 'imports: ["kernel-api", "kernel"],'
+replace = 'imports: ["kernel-api", "kernel", "plugin"],'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin' }
+
+[[mutant]]
+id = 'layer table: host tests may not import plugins'
+file = 'scripts/check-deps.ts'
+find = 'testImports: ["plugin"],'
+replace = 'testImports: [],'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin' }

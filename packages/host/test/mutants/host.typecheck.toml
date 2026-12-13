@@ -1,0 +1,19 @@
+select = ['packages/host/**', '!packages/host/test/mutants/**']
+
+[[mutant]]
+id = 'host: a plugin definition may lack defaultEnabled'
+file = 'packages/host/src/host-plugin.ts'
+find = 'readonly defaultEnabled: boolean;'
+replace = 'readonly defaultEnabled?: boolean;'
+catcher = { test = 'packages/host/test/types/host-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a definition without defaultEnabled',
+] }
+
+[[mutant]]
+id = 'host: a plugin definition may lack its settings codec'
+file = 'packages/host/src/host-plugin.ts'
+find = 'readonly settings: Schema.Codec<unknown, unknown> | undefined;'
+replace = 'readonly settings?: Schema.Codec<unknown, unknown> | undefined;'
+catcher = { test = 'packages/host/test/types/host-plugin.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error a definition without its settings codec',
+] }

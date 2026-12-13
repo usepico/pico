@@ -1,4 +1,5 @@
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -125,6 +126,7 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       const own: Opened = { plugin, scope, services };
       opened.push(own);
       yield* registry.open(plugin.name);
+      const since = yield* Clock.currentTimeMillis;
       const { fiber, ended } = yield* Effect.acquireUseRelease(
         FiberSet.run(
           lingering,
@@ -157,6 +159,9 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
         );
         continue;
       }
+      yield* Effect.logInfo(
+        `${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`,
+      ).pipe(Effect.annotateLogs({ plugin: plugin.name }));
       const exit = ended.value;
       if (Exit.isFailure(exit)) {
         yield* stop(own, exit, { _tag: "SetupFailed", message: messageOf(exit.cause) });

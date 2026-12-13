@@ -370,3 +370,46 @@ replace = '''
       ? `its handlers`
 '''
 catcher = { test = 'packages/kernel/src/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins and the hook involved' }
+
+[[mutant]]
+id = 'kernel: a setup logs no setup time'
+file = 'packages/kernel/src/boot.ts'
+find = '''
+      yield* Effect.logInfo(
+        `${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`,
+      ).pipe(Effect.annotateLogs({ plugin: plugin.name }));
+'''
+replace = ''
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
+
+[[mutant]]
+id = 'kernel: a setup time counts from the end of the setup'
+file = 'packages/kernel/src/boot.ts'
+find = '(yield* Clock.currentTimeMillis) - since} ms`'
+replace = '(yield* Clock.currentTimeMillis) - (yield* Clock.currentTimeMillis)} ms`'
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
+
+[[mutant]]
+id = 'kernel: a setup time names no plugin'
+file = 'packages/kernel/src/boot.ts'
+find = '''
+        `${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`,
+      ).pipe(Effect.annotateLogs({ plugin: plugin.name }));
+'''
+replace = '''
+        `${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`,
+      );
+'''
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }
+
+[[mutant]]
+id = 'kernel: a setup past its deadline logs a setup time'
+file = 'packages/kernel/src/boot.ts'
+find = '''
+      if (Option.isNone(ended)) {
+'''
+replace = '''
+      if (Option.isNone(ended)) {
+        yield* Effect.logInfo(`${plugin.name} set up in ${(yield* Clock.currentTimeMillis) - since} ms`);
+'''
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that ends, on or failed, logs once at Info how long it took, naming its plugin; a setup past its deadline or a plugin turned off before its setup logs no time' }

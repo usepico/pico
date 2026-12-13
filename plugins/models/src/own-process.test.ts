@@ -9,11 +9,19 @@ import { recordingProxy } from "../test/recording-proxy.ts";
 import { treeOf } from "../test/tree.ts";
 
 const script = new URL("../test/own-process.ts", import.meta.url).pathname;
+const slowLoad = new URL("../test/slow-load.ts", import.meta.url).pathname;
 
 const Printed = Schema.Struct({
   replies: Schema.Array(Schema.Struct({ _tag: Schema.String })),
   before: Schema.Record(Schema.String, Schema.String),
   after: Schema.Record(Schema.String, Schema.String),
+});
+
+const SlowLoadPrinted = Schema.Struct({
+  statuses: Schema.Array(Schema.Struct({ plugin: Schema.String, status: Schema.String })),
+  loadingAtBoot: Schema.Boolean,
+  loadStarted: Schema.Boolean,
+  blocked: Schema.Boolean,
 });
 
 // The variables that steer where pi-utils puts omp's files; the child gets only its own.
@@ -117,6 +125,60 @@ describe("pico/models in a process of its own", () => {
         expect(printed.after.PICO_OMP_DOTENV).toBeUndefined();
         expect(yield* treeOf(home)).toEqual(homeBefore);
         expect(yield* treeOf(cwd)).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    60_000,
+  );
+
+  it.live(
+    "loads pi-ai after the boot, so a load that holds the thread past a setup's deadline leaves the plugin set up next on, and starts it without any call",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* fs.makeTempDirectoryScoped();
+        const data = yield* fs.makeTempDirectoryScoped();
+        const child = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.spawn([process.execPath, slowLoad], {
+              cwd: home,
+              stdout: "pipe",
+              stderr: "pipe",
+              env: {
+                ...Object.fromEntries(
+                  Object.entries(Bun.env).filter(([name]) => !steering.includes(name)),
+                ),
+                HOME: home,
+                BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+                PICO_TEST_DATA_DIR: data,
+              },
+            }),
+          ),
+          (child) =>
+            Effect.promise(() => {
+              child.kill("SIGKILL");
+              return child.exited;
+            }),
+        );
+        const [out, err, code] = yield* Effect.promise(() =>
+          Promise.all([
+            new Response(child.stdout).text(),
+            new Response(child.stderr).text(),
+            child.exited,
+          ]),
+        );
+        expect({ code, err }).toMatchObject({ code: 0 });
+        expect(
+          yield* Schema.decodeUnknownEffect(Schema.fromJsonString(SlowLoadPrinted))(
+            out.trim().split("\n").at(-1),
+          ),
+        ).toEqual({
+          statuses: [
+            { plugin: "pico/models", status: "On" },
+            { plugin: "test/later", status: "On" },
+          ],
+          loadingAtBoot: false,
+          loadStarted: true,
+          blocked: true,
+        });
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     60_000,
   );

@@ -136,15 +136,18 @@ const groupNames = (tools: ReadonlyArray<Callable>, warnings: Array<string>) => 
   );
   const used = counts(ordered.map(([, { group }]) => group.group));
   const names = new Map<number, { readonly group: ToolGroup; readonly name: string }>();
+  const taken = new Set(used.keys());
   const numbers = new Map<string, number>();
   for (const [at, { group, action }] of ordered) {
     if (used.get(group.group) === 1) {
       names.set(at, { group, name: group.group });
       continue;
     }
-    const n = (numbers.get(group.group) ?? 0) + 1;
+    let n = (numbers.get(group.group) ?? 0) + 1;
+    while (taken.has(`${group.group}_${n}`)) n++;
     numbers.set(group.group, n);
     const name = `${group.group}_${n}`;
+    taken.add(name);
     names.set(at, { group, name });
     warnings.push(
       `the group ${group.group} of ${action} is renamed ${name}: ${used.get(group.group)} groups have this name`,

@@ -90,9 +90,16 @@ catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a ant
 [[mutant]]
 id = 'models: a result names the first call with its id'
 file = 'plugins/models/src/request.ts'
-find = 'if (part.type === "call") names.set(part.id, part.name);'
-replace = 'if (part.type === "call" && !names.has(part.id)) names.set(part.id, part.name);'
+find = 'for (const [id, called] of own) names.set(id, called);'
+replace = 'for (const [id, called] of own) if (!names.has(id)) names.set(id, called);'
 catcher = { test = 'plugins/models/src/provider.test.ts', title = "names each result's tool after the latest call with its id" }
+
+[[mutant]]
+id = 'models: the results of calls that share an id all name the last call'
+file = 'plugins/models/src/request.ts'
+find = '(called !== undefined && called.length > 1 ? called.shift() : called?.[0])'
+replace = 'called?.at(-1)'
+catcher = { test = 'plugins/models/src/provider.test.ts', title = 'names the results of calls that share an id after each call in order' }
 
 [[mutant]]
 id = 'models: settings take roles'

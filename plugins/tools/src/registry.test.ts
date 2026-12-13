@@ -269,4 +269,24 @@ describe("the registry", () => {
     );
     expect(registryOf([b, a], catalog)).toStrictEqual(registryOf([a, b], catalog));
   });
+
+  it("skips a number another group's name already has when it numbers same-name groups", () => {
+    const groups = [
+      group("files", [["read", "acme/fs/read"]]),
+      group("files", [["write", "bravo/fs/write"]]),
+      group("files_1", [["cat", "zeta/fs/cat"]]),
+    ];
+    const { registry, warnings } = registryOf(groups, catalogOf(groups));
+    expect(
+      registry.groups.map(({ group, tools }) => [group, tools.map(({ tool }) => tool)]),
+    ).toStrictEqual([
+      ["files_1", ["cat"]],
+      ["files_2", ["read"]],
+      ["files_3", ["write"]],
+    ]);
+    expect(warnings).toStrictEqual([
+      "the group files of acme/fs/read is renamed files_2: 2 groups have this name",
+      "the group files of bravo/fs/write is renamed files_3: 2 groups have this name",
+    ]);
+  });
 });

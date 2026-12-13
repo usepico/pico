@@ -221,3 +221,10 @@ replace = '''
           yield* Effect.logWarning(warning);
         }'''
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'names tools and groups and logs warnings the same whichever plugin exposes its groups first, and logs a warning two groups share once' }
+
+[[mutant]]
+id = 'tools: a same-name group takes a number another group already has as its name'
+file = 'plugins/tools/src/registry.ts'
+find = '    while (taken.has(`${group.group}_${n}`)) n++;'
+replace = ''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "skips a number another group's name already has when it numbers same-name groups" }

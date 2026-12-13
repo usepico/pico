@@ -1,0 +1,17 @@
+{
+  "name": "@pico/daemon",
+  "private": true,
+  "bin": {
+    "pico-daemon": "./src/main.ts"
+  },
+  "type": "module",
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@pico/host": "workspace:*",
+    "@pico/plugin-loop": "workspace:*",
+    "@pico/plugin-models": "workspace:*",
+    "@pico/plugin-tools": "workspace:*",
+    "@pico/plugin-transcript": "workspace:*",
+    "effect": "catalog:"
+  }
+}

@@ -281,8 +281,8 @@ catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin 
 [[mutant]]
 id = 'daemon: an inherited PICO_LAUNCHER_PID makes the end of stdin stop the daemon'
 file = 'packages/daemon/src/daemon.ts'
-find = ': zombie(launcher);'
-replace = ': Effect.succeed(true);'
+find = 'Effect.map(zombie(launcher), (gone) => gone || !alive(Number(launcher)))'
+replace = 'Effect.succeed(true)'
 catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
 [[mutant]]
@@ -297,8 +297,8 @@ catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the en
 [[mutant]]
 id = 'daemon: a launcher that died before the daemon started leaves the daemon running'
 file = 'packages/daemon/src/daemon.ts'
-find = 'launcher === String(process.ppid) || !alive(Number(launcher))'
-replace = 'launcher === String(process.ppid)'
+find = '(gone) => gone || !alive(Number(launcher))'
+replace = '(gone) => gone'
 catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started and its stdin ends: shuts down as on SIGTERM and exits 0' }
 
 [[mutant]]

@@ -38,13 +38,14 @@ const zombie = (pid: string) =>
 
 // pico-launcher names itself in PICO_LAUNCHER_PID and holds the daemon's stdin open while it lives.
 // A process the daemon starts inherits the variable, but its parent is not that live launcher.
-// A launcher killed before this check has already handed the daemon to init, so its pid is dead.
+// A launcher killed before this check has already handed the daemon to init. ps runs before
+// kill(pid, 0), so a launcher reaped between the two still counts as dead.
 const startedByLauncher = (launcher: string | undefined) =>
   launcher === undefined
     ? Effect.succeed(false)
-    : launcher === String(process.ppid) || !alive(Number(launcher))
+    : launcher === String(process.ppid)
       ? Effect.succeed(true)
-      : zombie(launcher);
+      : Effect.map(zombie(launcher), (gone) => gone || !alive(Number(launcher)));
 
 const launcherGone = Effect.gen(function* () {
   if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;

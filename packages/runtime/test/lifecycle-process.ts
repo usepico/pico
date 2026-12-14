@@ -9,7 +9,8 @@ interface Built {
   readonly launcher: string;
 }
 
-// Cargo names each binary it builds, wherever CARGO_TARGET_DIR puts it.
+// Cargo names each binary it builds. The build has a target directory of its own: on an ovnfs
+// checkout, cargo test fails to relink a build script that another cargo command built into target/.
 export const built = Effect.sync((): Built => {
   const build = Bun.spawnSync(
     [
@@ -22,7 +23,12 @@ export const built = Effect.sync((): Built => {
       "pico-launcher",
       "--message-format=json-render-diagnostics",
     ],
-    { cwd: repo, stderr: "inherit", timeout: 600_000 },
+    {
+      cwd: repo,
+      env: { ...Bun.env, CARGO_TARGET_DIR: `${repo}/target/lifecycle-test` },
+      stderr: "inherit",
+      timeout: 600_000,
+    },
   );
   if (build.exitCode !== 0) throw new Error(`cargo build exited ${build.exitCode}`);
   const executables = new Map(

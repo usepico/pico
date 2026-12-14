@@ -36,8 +36,25 @@ models-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
-# runs packages/daemon's main in bun processes of their own, with the packages and builtin plugins it loads
-daemon-process = [
+# runs packages/runtime's main from source in bun processes of their own, with the daemon, packages and builtin plugins it loads
+runtime-process = [
+  "packages/runtime/**",
+  "packages/daemon/**",
+  "packages/host/src/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "packages/sqlite/src/**",
+  "plugins/loop/src/**",
+  "plugins/models/src/**",
+  "plugins/server/src/**",
+  "plugins/tools/src/**",
+  "plugins/transcript/src/**",
+  "bun.lock",
+]
+# runs git and bun build --compile through scripts/build-runtime.ts, then the binary it builds from the same code
+runtime-build = [
+  "scripts/build-runtime.ts",
+  "packages/runtime/**",
   "packages/daemon/**",
   "packages/host/src/**",
   "packages/kernel/src/**",
@@ -59,7 +76,8 @@ typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = ["mutate run"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 models-process = ["test:all plugins/models/src/own-process.test.ts"]
-daemon-process = ["test:all packages/daemon/src/daemon.test.ts"]
+runtime-process = ["test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts"]
+runtime-build = ["test:all packages/runtime/src/compiled.test.ts scripts/build-runtime.test.ts"]
 
 [groups]
 pr = { type = "touched" }

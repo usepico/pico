@@ -4,17 +4,20 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Runtime from "effect/Runtime";
 import * as Host from "@pico/host";
-import { UsageError } from "./home.ts";
 import { HomeLocked } from "./home-lock.ts";
 
+export const ExitCode = {
+  usage: 64,
+  homeLocked: 75,
+  badConfig: 78,
+} as const;
+
 const failureCode = (failure: unknown) =>
-  failure instanceof UsageError
-    ? 64
-    : failure instanceof HomeLocked
-      ? 75
-      : failure instanceof Host.BadConfig
-        ? 78
-        : 1;
+  failure instanceof HomeLocked
+    ? ExitCode.homeLocked
+    : failure instanceof Host.BadConfig
+      ? ExitCode.badConfig
+      : 1;
 
 const reason = (failure: unknown) =>
   failure instanceof Host.BadConfig

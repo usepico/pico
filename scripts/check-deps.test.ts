@@ -233,6 +233,51 @@ describe("layer table", () => {
     ]);
   });
 
+  it("passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin", () => {
+    expect(
+      check({
+        "plugins/server/package.json": {
+          name: "@pico/plugin-server",
+          exports: { ".": "./src/index.ts", "./client": "./src/client.ts" },
+        },
+        "packages/daemon/package.json": {
+          name: "@pico/daemon",
+          exports: { ".": "./src/index.ts" },
+        },
+        "packages/host/package.json": { name: "@pico/host", exports: { ".": "./src/index.ts" } },
+        "packages/runtime/src/main.ts":
+          'import "@pico/daemon";\nimport "@pico/host";\nimport "@pico/kernel";\nimport "@pico/plugin-server/client";\n',
+        "packages/runtime/src/daemon.test.ts":
+          'import "@pico/daemon";\nimport "../test/runtime-process.ts";\n',
+        "packages/runtime/test/runtime-process.ts":
+          'import "@pico/host";\nimport "@pico/plugin-server/client";\n',
+      }),
+    ).toEqual([
+      layer("packages/runtime/src/main.ts", 2, "@pico/host"),
+      layer("packages/runtime/src/main.ts", 3, "@pico/kernel"),
+      layer("packages/runtime/src/main.ts", 4, "@pico/plugin-server/client"),
+    ]);
+  });
+
+  it("fails every other package importing the runtime, the daemon among them", () => {
+    const files = {
+      "packages/daemon/src/daemon.ts": 'import "@pico/runtime";\n',
+      "packages/daemon/src/exit-code.ts": 'import "../../runtime/src/main.ts";\n',
+      "packages/host/src/layer.ts": 'import "@pico/runtime";\n',
+    };
+    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+    roots.push(root);
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), content);
+    }
+    expect(checkDeps(root, Object.keys(files)).map(({ message }) => message)).toEqual([
+      "packages/daemon/src/daemon.ts:1 imports @pico/runtime: it is layer runtime, and layer daemon imports only host, kernel-api, plugins' exported entries (the layer table in scripts/check-deps.ts)",
+      "packages/daemon/src/exit-code.ts:1 imports ../../runtime/src/main.ts: it is layer runtime, and layer daemon imports only host, kernel-api, plugins' exported entries (the layer table in scripts/check-deps.ts)",
+      "packages/host/src/layer.ts:1 imports @pico/runtime: it is layer runtime, and layer host imports only kernel-api, kernel (the layer table in scripts/check-deps.ts)",
+    ]);
+  });
+
   it("counts a relative import into another layer's directory as an import of that layer", () => {
     expect(
       check({

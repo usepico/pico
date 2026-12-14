@@ -253,24 +253,3 @@ file = 'packages/host/src/home.ts'
 find = 'export const dataDir = (home: string, pkg: string) => `${home}/data/${pkg}`;'
 replace = 'export const dataDir = (home: string, pkg: string) => `${home}/${pkg}`;'
 catcher = { test = 'packages/host/src/home.test.ts', title = 'is data/<package> under the home' }
-
-[[mutant]]
-id = 'host: PICO_HOME is ignored'
-file = 'packages/host/src/home.ts'
-find = '  if (Option.isSome(env)) return path.resolve(env.value);'
-replace = ''
-catcher = { test = 'packages/host/src/home.test.ts', title = 'is a non-empty PICO_HOME resolved against the working directory, else ~/.pico-next' }
-
-[[mutant]]
-id = 'host: a relative PICO_HOME stays relative'
-file = 'packages/host/src/home.ts'
-find = 'return path.resolve(env.value);'
-replace = 'return env.value;'
-catcher = { test = 'packages/host/src/home.test.ts', title = 'is a non-empty PICO_HOME resolved against the working directory, else ~/.pico-next' }
-
-[[mutant]]
-id = 'host: the default home is not under HOME'
-file = 'packages/host/src/home.ts'
-find = 'return path.join(yield* Config.String("HOME"), ".pico-next");'
-replace = 'return path.resolve(".pico-next");'
-catcher = { test = 'packages/host/src/home.test.ts', title = 'is a non-empty PICO_HOME resolved against the working directory, else ~/.pico-next' }

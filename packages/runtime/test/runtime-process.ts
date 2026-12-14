@@ -26,21 +26,27 @@ const until = (check: Effect.Effect<boolean>, what: string) =>
     }
   });
 
+// The real path, because a child's working directory is its real path and a relative --home resolves
+// against it, while the temp dir may sit behind a symlink such as macOS's /var.
 export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
-  fs.makeTempDirectoryScoped({ prefix: "pico-daemon-" }),
+  Effect.flatMap(fs.makeTempDirectoryScoped({ prefix: "pico-runtime-" }), fs.realPath),
 ).pipe(Effect.provide(BunFileSystem.layer));
 
-// HOME is the test's own directory, so a daemon a test starts never reaches the user's ~/.pico-next.
+// HOME is the test's own directory, so a test sees anything the runtime would make under HOME, and the
+// colour variables are unset, so help output is plain text unless the runtime picks one up elsewhere.
 const inherited = (root: string) => {
-  const { PICO_HOME: _pico, ...rest } = Bun.env;
+  const { PICO_HOME: _pico, NO_COLOR: _noColor, FORCE_COLOR: _forceColor, ...rest } = Bun.env;
   return { ...rest, HOME: root };
 };
 
 const readyLine = /^pico-daemon ready$/mu;
 
+const fromSource = [process.execPath, main];
+
 export const spawned = (options: {
   readonly args: ReadonlyArray<string>;
   readonly root: string;
+  readonly runtime?: ReadonlyArray<string>;
   readonly env?: Readonly<Record<string, string>>;
   readonly umask?: string;
 }) =>
@@ -51,8 +57,7 @@ export const spawned = (options: {
           ...(options.umask === undefined
             ? []
             : ["/bin/sh", "-c", `umask ${options.umask} && exec "$@"`, "sh"]),
-          process.execPath,
-          main,
+          ...(options.runtime ?? fromSource),
           ...options.args,
         ],
         {
@@ -95,6 +100,43 @@ export const spawned = (options: {
       };
     }),
   );
+
+export const finished = (options: Parameters<typeof spawned>[0]) =>
+  Effect.gen(function* () {
+    const child = yield* spawned(options);
+    const code = yield* Effect.timeout(child.exited, "20 seconds");
+    return { code, stdout: child.stdout(), stderr: child.stderr() };
+  });
+
+// Each usage error with the text stderr names it by; --help beside an error must not hide it.
+export const usageErrors = (root: string) => {
+  const home = `${root}/home`;
+  return [
+    [["daemon"], "Missing required flag: --home"],
+    [["version"], "Missing required flag: --home"],
+    [[], "Missing required flag: --home"],
+    [["--home"], "Missing value for flag --home"],
+    [["version", "--home", ""], "Missing value for flag --home"],
+    [["--help", "--home", ""], "Missing value for flag --home"],
+    [["--home", home, "--home", `${root}/other`, "daemon"], "Expected: at most 1 value"],
+    [["--home", home, "bogus"], 'Unknown subcommand "bogus"'],
+    [["--help", "bogus"], 'Unknown subcommand "bogus"'],
+    [["--home", home, "daemon", "--nope"], "Unrecognized flag: --nope"],
+    [["daemon", "--help", "--nope"], "Unrecognized flag: --nope"],
+    [["--nope", "-h"], "Unrecognized flag: --nope"],
+    [["--home", home, "daemon", "extra"], 'Unexpected positional argument: "extra"'],
+    [["-h", "version", "extra"], 'Unexpected positional argument: "extra"'],
+    [["--home", home, "--version"], "Unrecognized flag: --version"],
+    [["--home", home], ""],
+  ] as const;
+};
+
+// How many times a finished run printed the help, in place of the help text itself.
+export const shown = (run: { code: number; stdout: string; stderr: string }) => ({
+  code: run.code,
+  helps: run.stdout.split("USAGE").length - 1,
+  stderr: run.stderr,
+});
 
 export const serverDir = (home: string) => Host.dataDir(home, "@pico/plugin-server");
 

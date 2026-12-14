@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { connect } from "@pico/plugin-server/client";
+import { connect, readEndpoint } from "@pico/plugin-server/client";
 import {
   clientOf,
   endpointOf,
@@ -231,6 +231,31 @@ describe("pico-daemon", () => {
           _tag: "NoServerFile",
           file: serverFile(home),
         });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "leaves the server.json of a daemon killed with SIGKILL when the next one runs with pico/server disabled, and a client reading it finds pico/server not running",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const killed = yield* started(root, home);
+        const stale = yield* endpointOf(home);
+        yield* killed.signal("SIGKILL");
+        yield* killed.exited;
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          '[plugins."@pico/plugin-server"]\nenabled = false\n',
+        );
+        const daemon = yield* started(root, home);
+        expect(daemon.stdout()).toMatch(
+          /^@pico\/plugin-server +pico\/server +off +disabled in pico\.toml$/mu,
+        );
+        expect(yield* readEndpoint(serverDir(home))).toStrictEqual(stale);
+        // Another process may have taken the port since the kill.
+        expect(["NothingListens", "TokenRefused"]).toContain((yield* notRunning(home)).reason._tag);
       }),
     60_000,
   );

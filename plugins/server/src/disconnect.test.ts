@@ -1,40 +1,41 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
-import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { connect } from "@pico/plugin-server/client";
-import { withLoop, withProbe } from "../test/server.ts";
+import { rawSocket, withLoop, withProbe } from "../test/server.ts";
 
 const S1 = "01KDVDNA006WS0A7AS7VS1T4TR";
 const I1 = "01KDVDNAZ9GMVY4WD7SY5WWXHK";
 
+const request = (id: string, tag: string, payload: Record<string, unknown>) => ({
+  _tag: "Request",
+  id,
+  tag,
+  payload,
+  headers: [],
+});
+
 describe("pico/server on a client disconnect", () => {
   it.effect(
-    "interrupts that client's calls and closes its subscriptions, and leaves the other clients served",
+    "interrupts the calls and closes the subscriptions of a client whose socket drops, and leaves the other clients served",
     () =>
       Effect.gen(function* () {
         const { endpoint, state } = yield* withProbe;
         yield* Deferred.succeed(state.gate, undefined);
-        const leaving = yield* Scope.make();
-        const first = yield* Scope.provide(connect(endpoint), leaving);
-        yield* Effect.forkIn(first.call("test/probe/slow", {}), leaving);
+        const leaving = yield* rawSocket(endpoint, [
+          request("1", "Call", { action: "test/probe/slow", input: {} }),
+          request("2", "Subscribe", { action: "test/probe/feed", input: { name: "first" } }),
+        ]);
         yield* Deferred.await(state.slowStarted);
-        const _firstItems = yield* Scope.provide(
-          first.subscribe("test/probe/feed", { name: "first" }),
-          leaving,
-        );
+        expect(yield* Queue.take(state.feedSetUp)).toBe("first");
         const second = yield* connect(endpoint);
         const items = yield* second.subscribe("test/probe/feed", { name: "second" });
-        expect([
-          yield* Queue.take(state.feedSetUp),
-          yield* Queue.take(state.feedSetUp),
-        ]).toStrictEqual(["first", "second"]);
+        expect(yield* Queue.take(state.feedSetUp)).toBe("second");
 
-        yield* Scope.close(leaving, Exit.void);
+        yield* leaving.drop;
         yield* Deferred.await(state.slowInterrupted);
         expect(yield* Queue.take(state.feedClosed)).toBe("first");
 
@@ -55,7 +56,7 @@ describe("pico/server on a client disconnect", () => {
 
   it.effect("lets a loop run that a client started end after the client has gone", () =>
     Effect.gen(function* () {
-      const { endpoint, gate } = yield* withLoop;
+      const { endpoint, asked, open } = yield* withLoop;
       yield* Effect.scoped(
         Effect.gen(function* () {
           const sender = yield* connect(endpoint);
@@ -68,10 +69,11 @@ describe("pico/server on a client disconnect", () => {
           ).toMatchObject({ _tag: "Success", output: { _tag: "Sent" } });
         }),
       );
+      yield* asked;
 
       const reader = yield* connect(endpoint);
       const tail = yield* reader.subscribe("pico/transcript/tail", {});
-      yield* Deferred.succeed(gate, undefined);
+      yield* open;
       const ended = yield* Stream.runHead(
         Stream.filter(
           tail,
@@ -82,7 +84,10 @@ describe("pico/server on a client disconnect", () => {
             entry.kind === "run-end",
         ),
       );
-      expect(ended).toMatchObject({ _tag: "Some", value: { session: S1, kind: "run-end" } });
+      expect(ended).toMatchObject({
+        _tag: "Some",
+        value: { session: S1, kind: "run-end", data: { _tag: "Done" } },
+      });
     }).pipe(Effect.scoped),
   );
 });

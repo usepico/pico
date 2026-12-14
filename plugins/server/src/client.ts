@@ -155,13 +155,15 @@ const opened = (endpoint: Endpoint) =>
       }).pipe(Layer.provide(webSocket(url)), Layer.provide(RpcSerialization.layerNdjson)),
     );
     const rpc = yield* Effect.provideContext(RpcClient.make(ServerRpcs), protocol);
-    const answer = yield* rpc
-      .Initialize({ protocolVersion })
-      .pipe(
-        Effect.catch((error) =>
-          Effect.flatMap(Ref.get(pingTimedOut), (silent) => unreachable(endpoint, error, silent)),
-        ),
-      );
+    const answer = yield* rpc.Initialize({ protocolVersion }).pipe(
+      Effect.catch((error) =>
+        Effect.flatMap(Ref.get(pingTimedOut), (silent) => unreachable(endpoint, error, silent)),
+      ),
+      Effect.timeoutOrElse({
+        duration: answerWithin,
+        orElse: () => Effect.fail(new NotRunning({ reason: noAnswer(endpoint) })),
+      }),
+    );
     if (answer.protocolVersion !== protocolVersion)
       return yield* new ProtocolMismatch({
         server: answer.protocolVersion,

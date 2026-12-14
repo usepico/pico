@@ -12,6 +12,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@oh-my-pi/pi-ai": "catalog:",
     "@pico/kernel": "workspace:*",
     "@pico/plugin-loop": "workspace:*",
     "@pico/plugin-models": "workspace:*",

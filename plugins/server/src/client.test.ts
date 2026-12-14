@@ -1,8 +1,11 @@
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import { describe, expect, it } from "@effect/vitest";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import { connect, NotRunning, readEndpoint } from "@pico/plugin-server/client";
-import { tempDir, withProbe, writeFile } from "../test/server.ts";
+import { silentDouble, tempDir, withProbe, writeFile } from "../test/server.ts";
 
 const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
 
@@ -71,6 +74,29 @@ describe("readEndpoint and connect", () => {
         expect(error.reason).toStrictEqual({ _tag: "TokenRefused", port: endpoint.port });
         expect(error.message).toBe(
           `pico/server is not running: the process on port ${endpoint.port} refused the token in server.json (another process now holds the port)`,
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fail with NotRunning, NoAnswer, when the server keeps answering pings but never answers Initialize",
+    () =>
+      Effect.gen(function* () {
+        const endpoint = yield* silentDouble;
+        const connecting = yield* Effect.forkChild(Effect.scoped(Effect.flip(connect(endpoint))));
+        // Small steps let the double's answers to the client's pings arrive between ticks, so
+        // that only a bound on Initialize can end the wait.
+        for (let elapsed = 0; elapsed < 10_000; elapsed += 10) yield* TestClock.adjust("10 millis");
+        const error = yield* Fiber.join(connecting);
+        expect(error).toBeInstanceOf(NotRunning);
+        if (!(error instanceof NotRunning)) return;
+        expect(error.reason).toStrictEqual({
+          _tag: "NoAnswer",
+          port: endpoint.port,
+          after: Duration.seconds(10),
+        });
+        expect(error.message).toBe(
+          `pico/server did not answer within 10s: port ${endpoint.port} took the connection but never answered; it may be frozen`,
         );
       }).pipe(Effect.scoped),
   );

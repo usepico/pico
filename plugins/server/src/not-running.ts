@@ -25,7 +25,7 @@ const reasonText = (reason: NotRunningReason): string => {
     case "TokenRefused":
       return `pico/server is not running: the process on port ${reason.port} refused the token in server.json (another process now holds the port)`;
     case "NoAnswer":
-      return `pico/server did not answer within ${Duration.format(reason.after)}: port ${reason.port} took the connection but sent nothing; it may be frozen`;
+      return `pico/server did not answer within ${Duration.format(reason.after)}: port ${reason.port} took the connection but never answered; it may be frozen`;
     case "Other":
       return `cannot reach pico/server on port ${reason.port}: ${reason.detail}`;
   }

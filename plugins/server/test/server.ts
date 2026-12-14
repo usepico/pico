@@ -2,6 +2,7 @@
 // show what each client request reached, and reaches it with the client library.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
+import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -20,7 +21,7 @@ import * as Stream from "effect/Stream";
 import * as Kernel from "@pico/kernel";
 import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
 import loop from "@pico/plugin-loop";
-import { ModelsApi } from "@pico/plugin-models/api";
+import { modelsPlugin } from "@pico/plugin-models";
 import server from "@pico/plugin-server";
 import { type Endpoint, readEndpoint, ServerRpcs } from "@pico/plugin-server/client";
 import transcript from "@pico/plugin-transcript";
@@ -216,30 +217,119 @@ export const versionDouble = (version: number) =>
     return { port: http.address.port, token: "a".repeat(43) };
   });
 
-// A pico/models double whose replies wait until the test opens the gate.
-export const modelsDouble = (gate: Deferred.Deferred<void>) =>
-  Plugin.define(ModelsApi, {
-    setup: () =>
-      Effect.succeed({
-        reply: {
-          run: ({ model }) =>
-            Effect.as(Deferred.await(gate), {
-              _tag: "Reply" as const,
-              model,
-              content: [{ type: "text" as const, text: "done" }],
-              stop: "end" as const,
-              usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
-            }),
-        },
-      }),
+// Opens a websocket, sends each request as one frame, and answers once they are sent. Dropping it
+// terminates the socket, so the server sees the connection end with no Interrupt frame before it.
+export const rawSocket = (endpoint: Endpoint, requests: ReadonlyArray<Record<string, unknown>>) =>
+  Effect.acquireRelease(
+    Effect.callback<WebSocket>((resume) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${endpoint.port}/rpc?token=${endpoint.token}`);
+      ws.onopen = () => {
+        for (const request of requests) ws.send(`${JSON.stringify(request)}\n`);
+        resume(Effect.succeed(ws));
+      };
+      ws.onerror = () => resume(Effect.die("the raw websocket did not open"));
+      return Effect.sync(() => ws.terminate());
+    }),
+    (ws) => Effect.sync(() => ws.terminate()),
+  ).pipe(Effect.map((ws) => ({ drop: Effect.sync(() => ws.terminate()) })));
+
+// A server that answers pings but never answers Initialize.
+export const silentDouble = Effect.gen(function* () {
+  const http = yield* BunHttpServer.make({ hostname: "127.0.0.1", port: 0 });
+  if (http.address._tag === "UnixPathAddress") return yield* Effect.die("not TCP");
+  const handlers = ServerRpcs.toLayer({
+    Initialize: () => Effect.never,
+    Call: () => Effect.die("the double answers nothing"),
+    Subscribe: () => Stream.die("the double answers nothing"),
+  });
+  const served = yield* Layer.build(Layer.merge(handlers, RpcSerialization.layerNdjson));
+  yield* http.serve(
+    yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(ServerRpcs), served),
+  );
+  return { port: http.address.port, token: "a".repeat(43) };
+});
+
+const sse = (events: ReadonlyArray<Record<string, unknown> & { readonly type: string }>) =>
+  events.map((data) => `event: ${data.type}\ndata: ${JSON.stringify(data)}\n\n`).join("");
+
+// What Anthropic's Messages endpoint streams for a reply of one text block.
+const anthropicReply = (text: string) =>
+  sse([
+    {
+      type: "message_start",
+      message: {
+        id: "msg_fake",
+        type: "message",
+        role: "assistant",
+        model: "fake",
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: 1, output_tokens: 1 },
+      },
+    },
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text } },
+    { type: "content_block_stop", index: 0 },
+    {
+      type: "message_delta",
+      delta: { stop_reason: "end_turn", stop_sequence: null },
+      usage: { output_tokens: 1 },
+    },
+    { type: "message_stop" },
+  ]);
+
+// The real pico/models plugin, whose requests to the model provider wait until the test opens the
+// gate and are then answered with one text reply.
+const gatedModels = (root: string) =>
+  Effect.gen(function* () {
+    const asked = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    const authFile = `${root}/agent.db`;
+    yield* Effect.promise(async () => {
+      const auth = await AuthStorage.create(authFile, { copilotBillingProbe: false });
+      await auth.credentials.set("anthropic", { type: "api_key", key: "key-1" });
+      auth.close();
+    });
+    const definition = modelsPlugin({
+      fetch: async () => {
+        asked.resolve();
+        await gate.promise;
+        return new Response(anthropicReply("done"), {
+          headers: { "content-type": "text/event-stream" },
+        });
+      },
+    });
+    return {
+      models: { definition, settings: { authFile }, dir: "models" },
+      asked: Effect.promise(() => asked.promise),
+      open: Effect.sync(() => gate.resolve()),
+    };
   });
 
+// pico/models reads HOME from the environment, so the test's own directory stands in for it.
+const homeIn = (dir: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const before = Bun.env.HOME;
+      Bun.env.HOME = dir;
+      return before;
+    }),
+    (before) =>
+      Effect.sync(() => {
+        if (before === undefined) delete Bun.env.HOME;
+        else Bun.env.HOME = before;
+      }),
+  );
+
 export const withLoop = Effect.gen(function* () {
-  const gate = yield* Deferred.make<void>();
-  const boot = yield* booted([
+  const root = yield* tempDir;
+  yield* homeIn(root);
+  const { models, asked, open } = yield* gatedModels(root);
+  const boot = yield* bootIn(yield* Effect.scope, root, [
     { definition: transcript, settings: {}, dir: "transcript" },
-    { definition: modelsDouble(gate), settings: {}, dir: "models" },
+    models,
     { definition: loop, settings: {}, dir: "loop" },
   ]);
-  return { ...boot, gate };
+  return { ...boot, asked, open };
 });

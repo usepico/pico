@@ -11,7 +11,7 @@ catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title =
 [[mutant]]
 id = 'an empty --home is accepted'
 file = 'packages/launcher/src/args.rs'
-find = '.filter(|value| !value.is_empty())'
+find = '!value.is_empty() && '
 replace = ''
 catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::usage_errors_name_the_argument' }
 

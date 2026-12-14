@@ -45,7 +45,17 @@ const commands = <A, E, R>(
 
 const Home = GlobalFlag.Setting("home")({ flag: homeFlag });
 
-const runtime = commands(Home, { daemon: Daemon.daemon, version: Console.log(version) }).pipe(
+// pi-natives extracts the addon a compiled binary carries under PI_NATIVES_DIR, else under ~/.omp, and
+// reads the variable when it first loads, which only a dynamic import in a plugin reaches.
+const daemon = (home: string) =>
+  Effect.andThen(
+    Effect.sync(() => {
+      Bun.env.PI_NATIVES_DIR = `${home}/cache/natives`;
+    }),
+    Daemon.daemon(home),
+  );
+
+const runtime = commands(Home, { daemon, version: Console.log(version) }).pipe(
   Command.withGlobalFlags([Home]),
 );
 

@@ -188,15 +188,15 @@ describe("layer table", () => {
             "./client": "./src/client.ts",
           },
         },
-        "apps/daemon/src/builtins.ts":
+        "packages/daemon/src/builtins.ts":
           'import "@pico/host";\nimport "@pico/kernel-api";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\nimport "@pico/plugin-loop/client";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "@pico/plugin-loop/src/run.ts";\nimport "@pico/plugin-loop/registry";\nimport "../../../plugins/loop/src/client.ts";\n',
       }),
     ).toEqual([
-      layer("apps/daemon/src/builtins.ts", 6, "@pico/kernel"),
-      layer("apps/daemon/src/builtins.ts", 7, "@pico/sqlite"),
-      layer("apps/daemon/src/builtins.ts", 8, "@pico/plugin-loop/src/run.ts"),
-      layer("apps/daemon/src/builtins.ts", 9, "@pico/plugin-loop/registry"),
-      layer("apps/daemon/src/builtins.ts", 10, "../../../plugins/loop/src/client.ts"),
+      layer("packages/daemon/src/builtins.ts", 6, "@pico/kernel"),
+      layer("packages/daemon/src/builtins.ts", 7, "@pico/sqlite"),
+      layer("packages/daemon/src/builtins.ts", 8, "@pico/plugin-loop/src/run.ts"),
+      layer("packages/daemon/src/builtins.ts", 9, "@pico/plugin-loop/registry"),
+      layer("packages/daemon/src/builtins.ts", 10, "../../../plugins/loop/src/client.ts"),
     ]);
   });
 
@@ -207,10 +207,10 @@ describe("layer table", () => {
           name: "@pico/plugin-server",
           exports: { "./client": "./src/client.ts" },
         },
-        "apps/daemon/src/builtins.ts":
+        "packages/daemon/src/builtins.ts":
           'import "@pico/plugin-server/client";\nimport "@pico/plugin-server/api";\n',
       }),
-    ).toEqual([layer("apps/daemon/src/builtins.ts", 2, "@pico/plugin-server/api")]);
+    ).toEqual([layer("packages/daemon/src/builtins.ts", 2, "@pico/plugin-server/api")]);
   });
 
   it("fails every other package importing the daemon, its tests among them", () => {
@@ -218,7 +218,7 @@ describe("layer table", () => {
       check({
         "packages/host/src/layer.ts": 'import "@pico/daemon";\n',
         "packages/host/src/boot.test.ts": 'import "@pico/daemon";\n',
-        "plugins/loop/src/index.ts": 'import "../../../apps/daemon/src/daemon.ts";\n',
+        "plugins/loop/src/index.ts": 'import "../../../packages/daemon/src/daemon.ts";\n',
       }),
     ).toEqual([
       layer("packages/host/src/boot.test.ts", 1, "@pico/daemon"),
@@ -229,7 +229,7 @@ describe("layer table", () => {
         specifier: "@pico/daemon",
       },
       layer("packages/host/src/layer.ts", 1, "@pico/daemon"),
-      layer("plugins/loop/src/index.ts", 1, "../../../apps/daemon/src/daemon.ts"),
+      layer("plugins/loop/src/index.ts", 1, "../../../packages/daemon/src/daemon.ts"),
     ]);
   });
 

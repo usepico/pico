@@ -20,7 +20,7 @@
         "vitest": "catalog:",
       },
     },
-    "apps/daemon": {
+    "packages/daemon": {
       "name": "@pico/daemon",
       "bin": {
         "pico-daemon": "./src/main.ts",
@@ -310,7 +310,7 @@
 
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.96.0", "", { "os": "win32", "cpu": "x64" }, "sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA=="],
 
-    "@pico/daemon": ["@pico/daemon@workspace:apps/daemon"],
+    "@pico/daemon": ["@pico/daemon@workspace:packages/daemon"],
 
     "@pico/host": ["@pico/host@workspace:packages/host"],
 

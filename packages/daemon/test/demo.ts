@@ -16,7 +16,7 @@ const main = Effect.gen(function* () {
   const root = yield* tempDir;
   const home = `${root}/home`;
   const shown = (text: string) => text.replaceAll(root, "<tmp>");
-  yield* Console.log(`$ HOME=<tmp> bun apps/daemon/src/main.ts --home <tmp>/home`);
+  yield* Console.log(`$ HOME=<tmp> bun packages/daemon/src/main.ts --home <tmp>/home`);
   const daemon = yield* spawned({ args: ["--home", home], root });
   yield* daemon.ready;
   yield* Console.log(daemon.stdout().trimEnd());

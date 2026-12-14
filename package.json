@@ -23,6 +23,7 @@
   },
   "type": "module",
   "scripts": {
+    "build:runtime": "bun scripts/build-runtime.ts",
     "exports": "bun scripts/export-lists.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",

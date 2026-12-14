@@ -1,4 +1,4 @@
-select = ['packages/runtime/**', '!packages/runtime/test/mutants/**']
+select = ['packages/runtime/**', 'scripts/build-runtime.ts', '!packages/runtime/test/mutants/**']
 
 [[mutant]]
 id = 'runtime: a usage error exits 1'
@@ -80,3 +80,63 @@ file = 'packages/runtime/src/version.ts'
 find = ': "dev";'
 replace = ': "unknown";'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints dev as its version when it runs from source, and makes no home' }
+
+[[mutant]]
+id = 'runtime: the build stamps a name the runtime does not read'
+file = 'scripts/build-runtime.ts'
+find = '`--define=PICO_RUNTIME_VERSION=${'
+replace = '`--define=PICO_VERSION=${'
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'builds into one executable that prints the commit it was built from, ignores a .env and a bunfig.toml in its working directory, and boots a daemon to ready that exits 0 on SIGTERM' }
+
+[[mutant]]
+id = 'runtime: the binary loads a .env from its working directory'
+file = 'scripts/build-runtime.ts'
+find = '''
+      "--no-compile-autoload-dotenv",
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'builds into one executable that prints the commit it was built from, ignores a .env and a bunfig.toml in its working directory, and boots a daemon to ready that exits 0 on SIGTERM' }
+
+[[mutant]]
+id = 'runtime: the binary loads a bunfig.toml from its working directory'
+file = 'scripts/build-runtime.ts'
+find = '''
+      "--no-compile-autoload-bunfig",
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'builds into one executable that prints the commit it was built from, ignores a .env and a bunfig.toml in its working directory, and boots a daemon to ready that exits 0 on SIGTERM' }
+
+[[mutant]]
+id = 'runtime: --outfile is ignored'
+file = 'scripts/build-runtime.ts'
+find = '`--outfile=${resolve(values.outfile)}`'
+replace = '`--outfile=${join(repoRoot, "dist", "pico-runtime")}`'
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'builds into one executable that prints the commit it was built from, ignores a .env and a bunfig.toml in its working directory, and boots a daemon to ready that exits 0 on SIGTERM' }
+
+[[mutant]]
+id = 'runtime: the version is a 7-character sha'
+file = 'scripts/build-runtime.ts'
+find = '.slice(0, 12)'
+replace = '.slice(0, 7)'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'is the first 12 characters of the commit on a clean checkout' }
+
+[[mutant]]
+id = 'runtime: a dirty tree is not marked'
+file = 'scripts/build-runtime.ts'
+find = '? sha : `${sha}-dirty`'
+replace = '? sha : sha'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists' }
+
+[[mutant]]
+id = 'runtime: untracked files leave the tree clean'
+file = 'scripts/build-runtime.ts'
+find = '["status", "--porcelain"]'
+replace = '["status", "--porcelain", "--untracked-files=no"]'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists' }
+
+[[mutant]]
+id = 'runtime: a failed git command is ignored'
+file = 'scripts/build-runtime.ts'
+find = '  if (run.status !== 0) throw'
+replace = '  if (false) throw'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'fails outside a git checkout' }

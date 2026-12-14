@@ -1739,6 +1739,9 @@ fn a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_i
     wait_for("the ready daemon in the record", WAIT, || {
         Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
     });
+    wait_for("the daemon's grandchild", WAIT, || {
+        Some(()).filter(|()| sandbox.events("v1").contains("grandchild pid="))
+    });
 
     launcher.signal(libc::SIGTERM);
     wait_for("the stopping launcher in the record", WAIT, || {

@@ -200,6 +200,19 @@ describe("layer table", () => {
     ]);
   });
 
+  it("fails the daemon importing a plugin's /api entry when the plugin's package.json does not export it", () => {
+    expect(
+      check({
+        "plugins/server/package.json": {
+          name: "@pico/plugin-server",
+          exports: { "./client": "./src/client.ts" },
+        },
+        "apps/daemon/src/builtins.ts":
+          'import "@pico/plugin-server/client";\nimport "@pico/plugin-server/api";\n',
+      }),
+    ).toEqual([layer("apps/daemon/src/builtins.ts", 2, "@pico/plugin-server/api")]);
+  });
+
   it("fails every other package importing the daemon, its tests among them", () => {
     expect(
       check({

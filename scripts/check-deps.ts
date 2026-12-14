@@ -177,7 +177,10 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     if (!imports.includes(target.layer) && !(testCode && testImports.includes(target.layer)))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
     if (target.layer !== "plugin") return undefined;
-    if (specifier === `${target.name}/api` || (testCode && specifier === target.name))
+    if (
+      !pluginEntries &&
+      (specifier === `${target.name}/api` || (testCode && specifier === target.name))
+    )
       return undefined;
     if (!pluginEntries)
       return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;

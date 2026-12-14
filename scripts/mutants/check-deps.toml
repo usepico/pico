@@ -177,3 +177,12 @@ file = 'scripts/check-deps.ts'
 find = '    if (!pluginEntries)'
 replace = '    if (false)'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a plugin reaching another plugin anywhere but its /api entry, another exported entry among them' }
+
+[[mutant]]
+id = "layer table: the daemon imports a plugin's /api entry the plugin does not export"
+file = 'scripts/check-deps.ts'
+find = '''
+      !pluginEntries &&
+'''
+replace = ''
+catcher = { test = 'scripts/check-deps.test.ts', title = "fails the daemon importing a plugin's /api entry when the plugin's package.json does not export it" }

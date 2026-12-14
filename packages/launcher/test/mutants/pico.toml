@@ -169,7 +169,7 @@ id = 'pico reports a missing runtime file as an execution failure'
 file = 'packages/launcher/src/bin/pico.rs'
 find = 'if matches!('
 replace = 'if false && matches!('
-catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_whose_runtime_file_is_missing_exits_78_and_names_the_file' }
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_whose_runtime_file_is_missing_exits_78_names_the_file_and_creates_nothing' }
 
 [[mutant]]
 id = 'pico reports a runtime it cannot reach as not installed'

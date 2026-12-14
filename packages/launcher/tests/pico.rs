@@ -369,11 +369,20 @@ fn a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing(
     sandbox.install(&no_launch_json, "v1", 0);
     fs::create_dir(no_launch_json.join("state")).unwrap();
     File::create(no_launch_json.join("state/launcher.lock")).unwrap();
-    let before = listing(&no_launch_json);
     let no_current = sandbox.path("no-current");
     sandbox.install(&no_current, "v1", 0);
     sandbox.launch_json(&no_current, r#"{"previous":"v1"}"#);
-    for home in [&missing, &empty, &no_launch_json, &no_current] {
+    let null_current = sandbox.path("null-current");
+    sandbox.install(&null_current, "v1", 0);
+    sandbox.launch_json(&null_current, r#"{"current":null}"#);
+    let before = [&no_launch_json, &no_current, &null_current].map(|home| listing(home));
+    for home in [
+        &missing,
+        &empty,
+        &no_launch_json,
+        &no_current,
+        &null_current,
+    ] {
         let output = sandbox
             .pico()
             .arg("--home")
@@ -390,15 +399,18 @@ fn a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing(
     }
     assert!(!missing.exists());
     assert_eq!(fs::read_dir(&empty).unwrap().count(), 0);
-    assert_eq!(listing(&no_launch_json), before);
-    assert_eq!(argv(&no_current, "v1"), None);
+    assert_eq!(
+        [&no_launch_json, &no_current, &null_current].map(|home| listing(home)),
+        before
+    );
 }
 
 #[test]
-fn a_version_whose_runtime_file_is_missing_exits_78_and_names_the_file() {
+fn a_version_whose_runtime_file_is_missing_exits_78_names_the_file_and_creates_nothing() {
     let sandbox = Sandbox::new("no-file");
     let home = sandbox.path("h");
     sandbox.launch_json(&home, r#"{"current":"v1"}"#);
+    let before = listing(&home);
     let output = sandbox
         .pico()
         .arg("--home")
@@ -415,6 +427,7 @@ fn a_version_whose_runtime_file_is_missing_exits_78_and_names_the_file() {
             home.join("versions/v1/pico-runtime").display()
         )
     );
+    assert_eq!(listing(&home), before);
 }
 
 #[test]

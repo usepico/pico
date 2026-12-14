@@ -1,0 +1,15 @@
+[[mutant]]
+id = 'status shows the running version of a dead launcher'
+file = 'packages/launcher/src/status.rs'
+find = '''
+        state.running = None;
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_the_trial' }
+
+[[mutant]]
+id = 'status fails on a home with nothing installed'
+file = 'packages/launcher/src/status.rs'
+find = 'Ok(state) => state.unwrap_or_default(),'
+replace = 'Ok(state) => state.expect("launch.json"),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }

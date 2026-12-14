@@ -1,0 +1,108 @@
+[[mutant]]
+id = 'a self-check that exits non-zero passes'
+file = 'packages/launcher/src/stage.rs'
+find = 'ended => return Err(fail(format!("the version check {}", ended.text()))),'
+replace = '_ => {}'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self_check_leaves_the_home_untouched_and_says_why' }
+
+[[mutant]]
+id = 'a hung self-check is not killed'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+                let _ = child.kill();
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self_check_leaves_the_home_untouched_and_says_why' }
+
+[[mutant]]
+id = 'an empty self-check answer is reported as a bad name'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    if line.is_empty() {
+        return Err(fail("the version check printed no version".into()));
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self_check_leaves_the_home_untouched_and_says_why' }
+
+[[mutant]]
+id = 'the self-check runs without the home'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        .arg("--home")
+        .arg(home)
+        .arg("version")'''
+replace = '        .arg("version")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+
+[[mutant]]
+id = 'different bytes replace the current version'
+file = 'packages/launcher/src/stage.rs'
+find = 'Decision::Refuse("current")'
+replace = 'Decision::Install'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_of_the_current_version_is_a_no_op_and_different_bytes_under_its_name_are_refused' }
+
+[[mutant]]
+id = 'stage of the current version stages it'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        return if same_bytes {
+            Decision::AlreadyCurrent'''
+replace = '''
+        return if same_bytes {
+            Decision::Install'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_of_the_current_version_is_a_no_op_and_different_bytes_under_its_name_are_refused' }
+
+[[mutant]]
+id = 'different bytes replace the running version'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    if is(state.running.as_ref()) && !same_bytes {
+        return Decision::Refuse("running");
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'different_bytes_under_the_running_version_s_name_are_refused' }
+
+[[mutant]]
+id = 'restaging the staged bytes starts the trial over'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    if is(state.staged.as_ref().map(|staged| &staged.version)) && same_bytes {
+        return Decision::AlreadyStaged;
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'restaging_the_staged_bytes_keeps_the_attempts_and_new_bytes_start_the_trial_over' }
+
+[[mutant]]
+id = 'new bytes under the staged name keep its attempts'
+file = 'packages/launcher/src/stage.rs'
+find = 'Some(copy) => copy.rename_to(&target)?,'
+replace = 'Some(_) => {}'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'restaging_the_staged_bytes_keeps_the_attempts_and_new_bytes_start_the_trial_over' }
+
+[[mutant]]
+id = 'the replaced staged version keeps its directory'
+file = 'packages/launcher/src/stage.rs'
+find = '&& let Err(error) = versions::remove(&home, &replaced.version)'
+replace = '&& let Err(error) = Ok::<(), String>(())'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_slot_holds_it' }
+
+[[mutant]]
+id = 'the replaced staged version is removed though a slot holds it'
+file = 'packages/launcher/src/stage.rs'
+find = '&& !state.holds(&replaced.version)'
+replace = '&& true'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_slot_holds_it' }
+
+[[mutant]]
+id = 'the first version is staged with no current to fall back to'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    if state.current.is_none() {
+        state.current = Some(version.clone());'''
+replace = '''
+    if false {
+        state.current = Some(version.clone());'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }

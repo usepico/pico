@@ -1,0 +1,20 @@
+[[mutant]]
+id = 'a second launcher runs beside the first'
+file = 'packages/launcher/src/lock.rs'
+find = 'match file.try_lock() {'
+replace = 'match Ok::<(), TryLockError>(()) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_launcher_on_the_home_is_refused_and_the_first_keeps_running' }
+
+[[mutant]]
+id = 'status reports a held lock as free'
+file = 'packages/launcher/src/lock.rs'
+find = 'Err(TryLockError::WouldBlock) => Ok(true),'
+replace = 'Err(TryLockError::WouldBlock) => Ok(false),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+
+[[mutant]]
+id = 'a held lock is not waited for'
+file = 'packages/launcher/src/lock.rs'
+find = 'Err(TryLockError::WouldBlock) if Instant::now() < until => thread::sleep(POLL),'
+replace = 'Err(TryLockError::WouldBlock) if false => thread::sleep(POLL),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_that_starts_while_status_probes_the_lock_still_starts' }

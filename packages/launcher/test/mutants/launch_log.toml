@@ -18,3 +18,10 @@ file = 'packages/launcher/src/launch_log.rs'
 find = '.and_then(|mut file| file.write_all(line.as_bytes()))'
 replace = '.and_then(|mut file| file.write_all(line.as_bytes())).or(Ok(()))'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launch_log_that_cannot_be_written_is_reported_on_stderr' }
+
+[[mutant]]
+id = 'a trial spawn is logged without its attempt'
+file = 'packages/launcher/src/launch_log.rs'
+find = '.map(|attempt| format!(" attempt={attempt}"))'
+replace = '.map(|_| String::new())'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts' }

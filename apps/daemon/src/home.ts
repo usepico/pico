@@ -1,8 +1,8 @@
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
+import * as Host from "@pico/host";
 
 export class UsageError extends Schema.TaggedError<UsageError, { readonly brand: unique symbol }>()(
   "UsageError",
@@ -29,7 +29,5 @@ export const homeOf = (args: ReadonlyArray<string>) =>
     const path = yield* Path.Path;
     const given = yield* homeArgument(args);
     if (Option.isSome(given)) return path.resolve(given.value);
-    const env = yield* Config.option(Config.String("PICO_HOME"));
-    if (Option.isSome(env)) return path.resolve(env.value);
-    return path.join(yield* Config.String("HOME"), ".pico-next");
+    return yield* Host.defaultHome;
   });

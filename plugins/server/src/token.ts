@@ -8,7 +8,7 @@ const tokenBytes = 32;
 export const makeToken = Effect.map(
   SecureRandom.SecureRandom.use((random) => random.randomBytes(tokenBytes)),
   Base64Url.encode,
-);
+).pipe(Effect.provide(SecureRandom.layerWebCrypto));
 
 const encoder = new TextEncoder();
 

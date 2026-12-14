@@ -3,6 +3,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Kernel from "@pico/kernel";
 import type { BadConfig } from "./bad-config.ts";
+import { dataDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
 import { readPicoToml } from "./pico-toml.ts";
 import { planOf } from "./plan.ts";
@@ -38,7 +39,7 @@ export const layer = (options: {
           started.set(plugin, {
             definition: plugin.definition,
             settings: decision.settings,
-            dataDir: `${options.home}/data/${plugin.package}`,
+            dataDir: dataDir(options.home, plugin.package),
           });
       const fs = yield* FileSystem.FileSystem;
       yield* Effect.forEach(

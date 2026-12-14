@@ -2,6 +2,8 @@
 . BadConfig class
 . HostPlugin interface
 . Report class
+. dataDir const
+. defaultHome const
 . layer const
 . reportText const
 ./plan Decision type

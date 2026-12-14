@@ -3,7 +3,6 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { readDaemonFile } from "./daemon-file.ts";
 
 export class HomeLocked extends Schema.TaggedError<HomeLocked, { readonly brand: unique symbol }>()(
   "HomeLocked",
@@ -14,14 +13,6 @@ class LockFailed extends Schema.TaggedError<LockFailed, { readonly brand: unique
   "LockFailed",
   { message: Schema.String, busy: Schema.Boolean },
 ) {}
-
-const holder = (home: string) =>
-  readDaemonFile(home).pipe(
-    Effect.map(
-      ({ pid }) => `another daemon holds ${home}; the last daemon.json there names pid ${pid}`,
-    ),
-    Effect.orElseSucceed(() => `another daemon holds ${home}`),
-  );
 
 const lockFailed = (error: unknown) =>
   new LockFailed({
@@ -58,7 +49,7 @@ export const holdHomeLock = (home: string) =>
       opened(lock).pipe(
         Effect.catchIf(
           ({ busy }) => busy,
-          () => Effect.flatMap(holder(home), (message) => Effect.fail(new HomeLocked({ message }))),
+          () => Effect.fail(new HomeLocked({ message: `another daemon holds ${home}` })),
         ),
       ),
       (database) => Effect.sync(() => database.close()),

@@ -45,6 +45,7 @@ daemon-process = [
   "packages/sqlite/src/**",
   "plugins/loop/src/**",
   "plugins/models/src/**",
+  "plugins/server/src/**",
   "plugins/tools/src/**",
   "plugins/transcript/src/**",
   "bun.lock",

@@ -1,0 +1,320 @@
+select = ['plugins/server/**', '!plugins/server/test/mutants/**']
+
+[[mutant]]
+id = 'server: the token has 64 bits'
+file = 'plugins/server/src/token.ts'
+find = 'const tokenBytes = 32;'
+replace = 'const tokenBytes = 8;'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
+
+[[mutant]]
+id = 'server: server.json is readable by every user'
+file = 'plugins/server/src/server-file.ts'
+find = 'fs.chmod(temp, 0o600)'
+replace = 'fs.chmod(temp, 0o644)'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
+
+[[mutant]]
+id = 'server: Initialize answers another version'
+file = 'plugins/server/src/serve.ts'
+find = 'Initialize: () => Effect.succeed({ protocolVersion }),'
+replace = 'Initialize: () => Effect.succeed({ protocolVersion: protocolVersion + 1 }),'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
+
+[[mutant]]
+id = 'server: the serving work ends once server.json is written'
+file = 'plugins/server/src/index.ts'
+find = 'Effect.scoped(Effect.andThen(serve(token, dataDir), Effect.never))'
+replace = 'Effect.scoped(serve(token, dataDir))'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
+
+[[mutant]]
+id = 'server: any token is accepted'
+file = 'plugins/server/src/token.ts'
+find = 'given !== null && Mac.timingSafeEqual(encoder.encode(token), encoder.encode(given))'
+replace = 'given !== null'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers 401 to a request without its token or with another, and 404 to its token on a path other than /rpc' }
+
+[[mutant]]
+id = 'server: a request without a token is accepted'
+file = 'plugins/server/src/token.ts'
+find = 'given !== null && Mac.timingSafeEqual'
+replace = 'given === null || Mac.timingSafeEqual'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers 401 to a request without its token or with another, and 404 to its token on a path other than /rpc' }
+
+[[mutant]]
+id = 'server: every path upgrades to the websocket'
+file = 'plugins/server/src/serve.ts'
+find = '    if (url.pathname !== "/rpc") return HttpServerResponse.empty({ status: 404 });'
+replace = ''
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers 401 to a request without its token or with another, and 404 to its token on a path other than /rpc' }
+
+[[mutant]]
+id = 'server: an unknown path answers 404 before the token is checked'
+file = 'plugins/server/src/serve.ts'
+find = '''
+    if (!tokenMatches(token, url.searchParams.get("token")))
+      return HttpServerResponse.empty({ status: 401 });
+    if (url.pathname !== "/rpc") return HttpServerResponse.empty({ status: 404 });
+'''
+replace = '''
+    if (url.pathname !== "/rpc") return HttpServerResponse.empty({ status: 404 });
+    if (!tokenMatches(token, url.searchParams.get("token")))
+      return HttpServerResponse.empty({ status: 401 });
+'''
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers 401 to a request without its token or with another, and 404 to its token on a path other than /rpc' }
+
+[[mutant]]
+id = 'server: a Call ignores its timeout'
+file = 'plugins/server/src/serve.ts'
+find = 'Kernel.call(action, input, timeout === undefined ? {} : { timeout }),'
+replace = 'Kernel.call(action, input, {}),'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call with the kernel's outcome: the output, invalid input, an unknown action, and a timeout" }
+
+[[mutant]]
+id = 'server: the client drops the timeout of a call'
+file = 'plugins/server/src/client.ts'
+find = '.Call({ action, input, timeout: Duration.millis(millis) })'
+replace = '.Call({ action, input })'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call with the kernel's outcome: the output, invalid input, an unknown action, and a timeout" }
+
+[[mutant]]
+id = 'server: server.json stays after its scope closes'
+file = 'plugins/server/src/serve.ts'
+find = '''
+    yield* Effect.addFinalizer(() => removeServerFile(dataDir, token));
+'''
+replace = ''
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.json, closes every connection and stops listening when its scope closes' }
+
+[[mutant]]
+id = 'server: a lost connection is a defect'
+file = 'plugins/server/src/client.ts'
+find = '''
+  error.reason._tag === "RpcClientDefect"
+    ? Effect.die(error)
+'''
+replace = '''
+  error.reason._tag !== "RpcClientDefect"
+    ? Effect.die(error)
+'''
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.json, closes every connection and stops listening when its scope closes' }
+
+[[mutant]]
+id = "server: shutdown removes a server.json with another token"
+file = 'plugins/server/src/server-file.ts'
+find = '''
+    if (written.token !== token) return;
+'''
+replace = ''
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'leaves a server.json that holds another token in place when its scope closes' }
+
+[[mutant]]
+id = 'server: Ready goes out before the action is subscribed'
+file = 'plugins/server/src/serve.ts'
+find = '''
+    Stream.unwrap(
+      Effect.map(Kernel.subscribe(action, input), (items) =>
+        Stream.concat(
+          Stream.succeed({ _tag: "Ready" } as const),
+          Stream.map(items, (value) => ({ _tag: "Item", value }) as const),
+        ),
+      ),
+    ),
+'''
+replace = '''
+    Stream.concat(
+      Stream.succeed({ _tag: "Ready" } as const),
+      Stream.unwrap(
+        Effect.map(Kernel.subscribe(action, input), (items) =>
+          Stream.map(items, (value) => ({ _tag: "Item", value }) as const),
+        ),
+      ),
+    ),
+'''
+catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "answers Ready only once the action's setup has finished, and then every item published after subscribe returns" }
+
+[[mutant]]
+id = 'server: the client returns a subscription before Ready'
+file = 'plugins/server/src/client.ts'
+find = '''
+            const first = yield* Queue.take(frames);
+            if (first._tag !== "Ready")
+              return yield* Effect.die("pico/server sent an item before Ready");
+'''
+replace = ''
+catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "answers Ready only once the action's setup has finished, and then every item published after subscribe returns" }
+
+[[mutant]]
+id = 'server: a client disconnect leaves its calls running'
+file = 'plugins/server/src/serve.ts'
+find = 'Kernel.call(action, input, timeout === undefined ? {} : { timeout }),'
+replace = '''
+Effect.flatMap(
+      Effect.forkDetach(Kernel.call(action, input, timeout === undefined ? {} : { timeout })),
+      (fiber) => Effect.callback((resume) => void fiber.addObserver(resume)),
+    ),'''
+catcher = { test = 'plugins/server/src/disconnect.test.ts', title = 'interrupts the calls and closes the subscriptions of a client whose socket drops, and leaves the other clients served' }
+
+[[mutant]]
+id = 'server: a client disconnect leaves its subscriptions open'
+file = 'plugins/server/src/serve.ts'
+find = 'Effect.map(Kernel.subscribe(action, input), (items) =>'
+replace = '''Effect.map(
+        Effect.flatMap(Scope.make(), (scope) => Scope.provide(Kernel.subscribe(action, input), scope)),
+        (items) =>'''
+catcher = { test = 'plugins/server/src/disconnect.test.ts', title = 'interrupts the calls and closes the subscriptions of a client whose socket drops, and leaves the other clients served' }
+
+[[mutant.also]]
+file = 'plugins/server/src/serve.ts'
+find = 'import type * as Scope from "effect/Scope";'
+replace = 'import * as Scope from "effect/Scope";'
+
+[[mutant]]
+id = 'server: a Call accepts keys the protocol does not define'
+file = 'plugins/server/src/protocol.ts'
+find = '''
+  success: Outcome,
+}).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });
+'''
+replace = '''
+  success: Outcome,
+});
+'''
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'refuses a request whose payload has a key the protocol does not define' }
+
+[[mutant]]
+id = 'server: a Subscribe accepts keys the protocol does not define'
+file = 'plugins/server/src/protocol.ts'
+find = '''
+  stream: true,
+}).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });
+'''
+replace = '''
+  stream: true,
+});
+'''
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'refuses a request whose payload has a key the protocol does not define' }
+
+[[mutant]]
+id = 'server: an Initialize accepts keys the protocol does not define'
+file = 'plugins/server/src/protocol.ts'
+find = '''
+const Initialize = Rpc.make("Initialize", { payload: Version, success: Version }).annotate(
+  Rpc.ParseOptions,
+  { onExcessProperty: "error" },
+);
+'''
+replace = '''
+const Initialize = Rpc.make("Initialize", { payload: Version, success: Version });
+'''
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'refuses a request whose payload has a key the protocol does not define' }
+
+[[mutant]]
+id = 'server: connect takes any protocol version'
+file = 'plugins/server/src/client.ts'
+find = 'if (answer.protocolVersion !== protocolVersion)'
+replace = 'if (false)'
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'fails connect with ProtocolMismatch naming both versions when the server speaks another' }
+
+[[mutant]]
+id = 'server: ProtocolMismatch names one version'
+file = 'plugins/server/src/protocol-mismatch.ts'
+find = ', and this client speaks version ${this.client}'
+replace = ''
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'fails connect with ProtocolMismatch naming both versions when the server speaks another' }
+
+[[mutant]]
+id = 'server: a missing server.json is unreadable'
+file = 'plugins/server/src/server-file.ts'
+find = 'error.reason._tag === "NotFound"'
+replace = 'false'
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json' }
+
+[[mutant]]
+id = 'server: NotRunning for a missing server.json does not name the file'
+file = 'plugins/server/src/not-running.ts'
+find = 'return `pico/server is not running: ${reason.file} does not exist`;'
+replace = 'return "pico/server is not running";'
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json' }
+
+[[mutant]]
+id = 'server: a server.json with port 0 is read'
+file = 'plugins/server/src/server-file.ts'
+find = 'Schema.isBetween({ minimum: 1, maximum: 65_535 })'
+replace = 'Schema.isBetween({ minimum: 0, maximum: 65_535 })'
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning naming the problem when server.json is damaged' }
+
+[[mutant]]
+id = 'server: a refused connection is not told apart'
+file = 'plugins/server/src/client.ts'
+find = 'isRefused(error.reason.cause)'
+replace = 'false'
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NothingListens, when nothing listens on the port in server.json' }
+
+[[mutant]]
+id = 'server: a 401 is not told apart'
+file = 'plugins/server/src/client.ts'
+find = 'status === 401'
+replace = 'false'
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, TokenRefused, when the process on the port answers 401 to the token in server.json' }
+
+[[mutant]]
+id = 'server: TokenRefused does not say another process holds the port'
+file = 'plugins/server/src/not-running.ts'
+find = ' (another process now holds the port)'
+replace = ''
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, TokenRefused, when the process on the port answers 401 to the token in server.json' }
+
+[[mutant]]
+id = 'server: Disconnected does not say what it lost'
+file = 'plugins/server/src/disconnected.ts'
+find = 'return `lost the connection to pico/server: ${this.detail}`;'
+replace = 'return this.detail;'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.json, closes every connection and stops listening when its scope closes' }
+
+[[mutant]]
+id = 'server: connect waits for the answer to Initialize without a bound'
+file = 'plugins/server/src/client.ts'
+find = '''
+      Effect.timeoutOrElse({
+        duration: answerWithin,
+        orElse: () => Effect.fail(new NotRunning({ reason: noAnswer(endpoint) })),
+      }),
+'''
+replace = ''
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NoAnswer, when the server keeps answering pings but never answers Initialize' }
+
+[[mutant]]
+id = 'server: NoAnswer does not say how long the client waited'
+file = 'plugins/server/src/not-running.ts'
+find = 'did not answer within ${Duration.format(reason.after)}:'
+replace = 'did not answer:'
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NoAnswer, when the server keeps answering pings but never answers Initialize' }
+
+[[mutant]]
+id = 'server: the client sends a zero or infinite timeout'
+file = 'plugins/server/src/client.ts'
+find = 'if (!Number.isFinite(millis) || millis <= 0)'
+replace = 'if (false)'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one' }
+
+[[mutant]]
+id = 'server: the client sends a fraction of a millisecond as is'
+file = 'plugins/server/src/client.ts'
+find = 'Math.ceil(Duration.toMillis(timeout))'
+replace = 'Duration.toMillis(timeout)'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one' }
+
+[[mutant]]
+id = "server: a subscribe interrupted before Ready leaves its subscription in the caller's scope"
+file = 'plugins/server/src/client.ts'
+find = """
+      subscribe: (action, input) =>
+        inChildScope(
+"""
+replace = """
+      subscribe: (action, input) =>
+        Effect.map((stream: Stream.Stream<Schema.Json, ActionFailed | Disconnected>) => stream)(
+"""
+catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "ends the server's side of a subscription that is interrupted before Ready, while the caller's scope stays open" }

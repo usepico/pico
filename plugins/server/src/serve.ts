@@ -1,0 +1,61 @@
+import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
+import * as Effect from "effect/Effect";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Layer from "effect/Layer";
+import * as RpcSerialization from "effect/rpc/RpcSerialization";
+import * as RpcServer from "effect/rpc/RpcServer";
+import type * as Scope from "effect/Scope";
+import * as Stream from "effect/Stream";
+import { Kernel } from "@pico/kernel-api";
+import { protocolVersion, ServerRpcs } from "./protocol.ts";
+import { removeServerFile, writeServerFile } from "./server-file.ts";
+import { tokenMatches } from "./token.ts";
+
+const handlers = ServerRpcs.toLayer({
+  Initialize: () => Effect.succeed({ protocolVersion }),
+  Call: ({ action, input, timeout }) =>
+    Kernel.call(action, input, timeout === undefined ? {} : { timeout }),
+  Subscribe: ({ action, input }) =>
+    Stream.unwrap(
+      Effect.map(Kernel.subscribe(action, input), (items) =>
+        Stream.concat(
+          Stream.succeed({ _tag: "Ready" } as const),
+          Stream.map(items, (value) => ({ _tag: "Item", value }) as const),
+        ),
+      ),
+    ),
+});
+
+const route = (
+  rpc: Effect.Effect<
+    HttpServerResponse.HttpServerResponse,
+    never,
+    HttpServerRequest.HttpServerRequest | Scope.Scope
+  >,
+  token: string,
+) =>
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const url = new URL(request.url, "http://127.0.0.1");
+    if (!tokenMatches(token, url.searchParams.get("token")))
+      return HttpServerResponse.empty({ status: 401 });
+    if (url.pathname !== "/rpc") return HttpServerResponse.empty({ status: 404 });
+    return yield* rpc;
+  }).pipe(Effect.interruptible);
+
+export const serve = (token: string, dataDir: string) =>
+  Effect.gen(function* () {
+    const server = yield* BunHttpServer.make({
+      hostname: "127.0.0.1",
+      port: 0,
+      disablePreemptiveShutdown: true,
+    });
+    if (server.address._tag === "UnixPathAddress")
+      return yield* Effect.die("pico/server listens on TCP, not on a Unix socket");
+    const served = yield* Layer.build(Layer.merge(handlers, RpcSerialization.layerNdjson));
+    const rpc = yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(ServerRpcs), served);
+    yield* server.serve(route(rpc, token));
+    yield* Effect.addFinalizer(() => removeServerFile(dataDir, token));
+    yield* writeServerFile(dataDir, { port: server.address.port, token });
+  });

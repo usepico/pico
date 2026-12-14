@@ -89,7 +89,9 @@ export const probe = (state: ProbeState) =>
             run: ({ name }) =>
               Effect.gen(function* () {
                 yield* Queue.offer(state.feedStarted, name);
-                yield* Deferred.await(state.gate);
+                yield* Deferred.await(state.gate).pipe(
+                  Effect.onInterrupt(() => Queue.offer(state.feedClosed, name)),
+                );
                 const items = yield* PubSub.subscribe(state.published);
                 yield* Effect.addFinalizer(() => Queue.offer(state.feedClosed, name));
                 yield* Queue.offer(state.feedSetUp, name);

@@ -139,6 +139,15 @@ const unreachable = (
   }
 };
 
+const inChildScope = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.fork(yield* Effect.scope, "sequential");
+    return yield* effect.pipe(
+      Scope.provide(scope),
+      Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
+    );
+  });
+
 const disconnected = (error: RpcClientError.RpcClientError) =>
   error.reason._tag === "RpcClientDefect"
     ? Effect.die(error)
@@ -170,33 +179,41 @@ const opened = (endpoint: Endpoint) =>
         client: protocolVersion,
       });
     const client: Client = {
-      call: (action, input, options = {}) =>
-        rpc
-          .Call({
-            action,
-            input,
-            ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
-          })
-          .pipe(Effect.catch(disconnected)),
+      call: (action, input, { timeout } = {}) => {
+        if (timeout === undefined)
+          return rpc.Call({ action, input }).pipe(Effect.catch(disconnected));
+        const millis = Math.ceil(Duration.toMillis(timeout));
+        if (!Number.isFinite(millis) || millis <= 0)
+          return Effect.succeed<Outcome>({
+            _tag: "Failure",
+            code: "invalid",
+            message: `invalid timeout for ${action}: pico/server needs a finite timeout above zero, not ${Duration.format(timeout)}`,
+          });
+        return rpc
+          .Call({ action, input, timeout: Duration.millis(millis) })
+          .pipe(Effect.catch(disconnected));
+      },
       subscribe: (action, input) =>
-        Effect.gen(function* () {
-          const frames = yield* rpc.Subscribe({ action, input }, { asQueue: true });
-          const first = yield* Queue.take(frames);
-          if (first._tag !== "Ready")
-            return yield* Effect.die("pico/server sent an item before Ready");
-          return Stream.fromQueue(frames).pipe(
-            Stream.mapEffect((frame) =>
-              frame._tag === "Item"
-                ? Effect.succeed(frame.value)
-                : Effect.die("pico/server sent Ready twice"),
-            ),
-            Stream.catchTag("RpcClientError", (error) => Stream.fromEffect(disconnected(error))),
-          );
-        }).pipe(
-          Effect.catchTags({
-            RpcClientError: disconnected,
-            Done: () => Effect.die("pico/server ended a subscription before Ready"),
-          }),
+        inChildScope(
+          Effect.gen(function* () {
+            const frames = yield* rpc.Subscribe({ action, input }, { asQueue: true });
+            const first = yield* Queue.take(frames);
+            if (first._tag !== "Ready")
+              return yield* Effect.die("pico/server sent an item before Ready");
+            return Stream.fromQueue(frames).pipe(
+              Stream.mapEffect((frame) =>
+                frame._tag === "Item"
+                  ? Effect.succeed(frame.value)
+                  : Effect.die("pico/server sent Ready twice"),
+              ),
+              Stream.catchTag("RpcClientError", (error) => Stream.fromEffect(disconnected(error))),
+            );
+          }).pipe(
+            Effect.catchTags({
+              RpcClientError: disconnected,
+              Done: () => Effect.die("pico/server ended a subscription before Ready"),
+            }),
+          ),
         ),
     };
     return client;
@@ -205,10 +222,4 @@ const opened = (endpoint: Endpoint) =>
 export const connect = (
   endpoint: Endpoint,
 ): Effect.Effect<Client, NotRunning | ProtocolMismatch, Scope.Scope> =>
-  Effect.gen(function* () {
-    const scope = yield* Scope.fork(yield* Effect.scope, "sequential");
-    return yield* opened(endpoint).pipe(
-      Scope.provide(scope),
-      Effect.onError((cause) => Scope.close(scope, Exit.failCause(cause))),
-    );
-  });
+  inChildScope(opened(endpoint));

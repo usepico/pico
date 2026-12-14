@@ -33,6 +33,21 @@ describe("pico/server Subscribe", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "ends the server's side of a subscription that is interrupted before Ready, while the caller's scope stays open",
+    () =>
+      Effect.gen(function* () {
+        const { endpoint, state } = yield* withProbe;
+        const client = yield* connect(endpoint);
+        const subscribing = yield* Effect.forkChild(
+          client.subscribe("test/probe/feed", { name: "abandoned" }),
+        );
+        expect(yield* Queue.take(state.feedStarted)).toBe("abandoned");
+        yield* Fiber.interrupt(subscribing);
+        expect(yield* Queue.take(state.feedClosed)).toBe("abandoned");
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("fails a denied or invalid subscription with the kernel's reason and no stream", () =>
     Effect.gen(function* () {
       const { endpoint } = yield* withProbe;

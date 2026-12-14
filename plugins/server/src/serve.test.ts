@@ -79,6 +79,38 @@ describe("pico/server", () => {
         });
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one",
+    () =>
+      Effect.gen(function* () {
+        const { endpoint, state } = yield* withProbe;
+        const client = yield* connect(endpoint);
+        const echo = { text: "hi" };
+        expect(
+          yield* client.call("test/probe/echo", echo, { timeout: Duration.zero }),
+        ).toStrictEqual({
+          _tag: "Failure",
+          code: "invalid",
+          message:
+            "invalid timeout for test/probe/echo: pico/server needs a finite timeout above zero, not 0",
+        });
+        expect(
+          yield* client.call("test/probe/echo", echo, { timeout: Duration.infinity }),
+        ).toStrictEqual({
+          _tag: "Failure",
+          code: "invalid",
+          message:
+            "invalid timeout for test/probe/echo: pico/server needs a finite timeout above zero, not Infinity",
+        });
+        const slow = yield* Effect.forkChild(
+          client.call("test/probe/slow", {}, { timeout: Duration.micros(500n) }),
+        );
+        yield* Deferred.await(state.slowStarted);
+        yield* TestClock.adjust("1 millis");
+        expect(yield* Fiber.join(slow)).toMatchObject({ _tag: "Failure", code: "timeout" });
+      }).pipe(Effect.scoped),
+  );
 });
 
 describe("pico/server shutdown", () => {

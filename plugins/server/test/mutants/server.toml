@@ -74,8 +74,8 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call w
 [[mutant]]
 id = 'server: the client drops the timeout of a call'
 file = 'plugins/server/src/client.ts'
-find = '...(options.timeout === undefined ? {} : { timeout: options.timeout }),'
-replace = ''
+find = '.Call({ action, input, timeout: Duration.millis(millis) })'
+replace = '.Call({ action, input })'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call with the kernel's outcome: the output, invalid input, an unknown action, and a timeout" }
 
 [[mutant]]
@@ -138,9 +138,9 @@ catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "answers Read
 id = 'server: the client returns a subscription before Ready'
 file = 'plugins/server/src/client.ts'
 find = '''
-          const first = yield* Queue.take(frames);
-          if (first._tag !== "Ready")
-            return yield* Effect.die("pico/server sent an item before Ready");
+            const first = yield* Queue.take(frames);
+            if (first._tag !== "Ready")
+              return yield* Effect.die("pico/server sent an item before Ready");
 '''
 replace = ''
 catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "answers Ready only once the action's setup has finished, and then every item published after subscribe returns" }
@@ -291,3 +291,30 @@ file = 'plugins/server/src/not-running.ts'
 find = 'did not answer within ${Duration.format(reason.after)}:'
 replace = 'did not answer:'
 catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NoAnswer, when the server keeps answering pings but never answers Initialize' }
+
+[[mutant]]
+id = 'server: the client sends a zero or infinite timeout'
+file = 'plugins/server/src/client.ts'
+find = 'if (!Number.isFinite(millis) || millis <= 0)'
+replace = 'if (false)'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one' }
+
+[[mutant]]
+id = 'server: the client sends a fraction of a millisecond as is'
+file = 'plugins/server/src/client.ts'
+find = 'Math.ceil(Duration.toMillis(timeout))'
+replace = 'Duration.toMillis(timeout)'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one' }
+
+[[mutant]]
+id = "server: a subscribe interrupted before Ready leaves its subscription in the caller's scope"
+file = 'plugins/server/src/client.ts'
+find = """
+      subscribe: (action, input) =>
+        inChildScope(
+"""
+replace = """
+      subscribe: (action, input) =>
+        Effect.map((stream: Stream.Stream<Schema.Json, ActionFailed | Disconnected>) => stream)(
+"""
+catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "ends the server's side of a subscription that is interrupted before Ready, while the caller's scope stays open" }

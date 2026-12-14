@@ -66,9 +66,22 @@ pub fn run(home: PathBuf) -> u8 {
 // A launcher writes its first record while it holds launch.json's lock, so a reader holding that
 // lock never pairs one launcher's lock with another launcher's record.
 pub fn status(home: &Home) -> Result<Status, Error> {
-    let _lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;
+    let lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;
+    let held = held(home)?;
+    if held && lock.is_none() {
+        // The launcher created launch.json's lock before it took its own, so this one waits for it.
+        let _lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;
+        return snapshot(home, self::held(home)?);
+    }
+    snapshot(home, held)
+}
+
+fn held(home: &Home) -> Result<bool, Error> {
+    lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))
+}
+
+fn snapshot(home: &Home, held: bool) -> Result<Status, Error> {
     let mut state = launch_json::read(home)?.unwrap_or_default();
-    let held = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
     let (launcher, exited) = match (held, record::read(home)?) {
         (true, Some(Record::Running { pid, daemon })) => (Some(Launcher { pid, daemon }), None),
         (true, Some(Record::Exited { pid, .. })) => (Some(Launcher { pid, daemon: None }), None),

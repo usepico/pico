@@ -10,15 +10,15 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_killed_laun
 [[mutant]]
 id = 'status creates the launch.json lock'
 file = 'packages/launcher/src/status.rs'
-find = 'let _lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;'
-replace = 'let _lock = Some(launch_json::lock(home, launch_json::LOCK_WAIT)?);'
+find = 'let lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;'
+replace = 'let lock = Some(launch_json::lock(home, launch_json::LOCK_WAIT)?);'
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing' }
 
 [[mutant]]
 id = 'status probes the launcher without the launch.json lock'
 file = 'packages/launcher/src/status.rs'
-find = 'let _lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;'
-replace = ''
+find = 'let lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;'
+replace = 'let lock: Option<std::fs::File> = None;'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_waits_while_another_process_holds_launch_json' }
 
 [[mutant]]

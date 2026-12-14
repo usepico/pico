@@ -1,5 +1,6 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Host from "@pico/host";
@@ -32,11 +33,13 @@ export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
   Effect.flatMap(fs.makeTempDirectoryScoped({ prefix: "pico-runtime-" }), fs.realPath),
 ).pipe(Effect.provide(BunFileSystem.layer));
 
-// HOME is the test's own directory, so a test sees anything the runtime would make under HOME, and the
-// colour variables are unset, so help output is plain text unless the runtime picks one up elsewhere.
+// HOME is the test's own directory and the variables that move omp's directories off HOME are unset,
+// so a test sees anything the runtime would make under HOME. The colour variables are unset, so help
+// output is plain text unless the runtime picks one up elsewhere.
 const inherited = (root: string) => {
   const { PICO_HOME: _pico, NO_COLOR: _noColor, FORCE_COLOR: _forceColor, ...rest } = Bun.env;
-  return { ...rest, HOME: root };
+  const kept = Object.entries(rest).filter(([name]) => !/^(XDG_|PI_|OMP_)/u.test(name));
+  return { ...Object.fromEntries(kept), HOME: root };
 };
 
 const readyLine = /^pico-daemon ready$/mu;
@@ -157,6 +160,18 @@ export const endpointOf = (home: string, unlike?: string) =>
 
 export const clientOf = (home: string) => Effect.flatMap(endpointOf(home), connect);
 
+export const createdOutcome = { _tag: "Success", output: { _tag: "Created" } };
+
+// Creating a session loads pi-ai and pi-natives, which a compiled binary extracts on the first create.
+export const created = (home: string, id: string, cwd: string) =>
+  Effect.flatMap(clientOf(home), (client) =>
+    client.call(
+      "pico/loop/create",
+      { id, cwd, model: { provider: "anthropic", model: "claude-fable-5" } },
+      { timeout: Duration.seconds(60) },
+    ),
+  ).pipe(Effect.scoped);
+
 export const notRunning = (home: string) =>
   Effect.flip(
     Effect.asVoid(Effect.flatMap(readEndpoint(serverDir(home)), connect)).pipe(
@@ -189,5 +204,11 @@ export const exists = (path: string) =>
 export const modeOf = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
     Effect.map((info) => info.mode & 0o777),
+    Effect.provide(BunFileSystem.layer),
+  );
+
+export const entries = (dir: string, options?: { readonly recursive: boolean }) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readDirectory(dir, options)).pipe(
+    Effect.map((names) => names.toSorted()),
     Effect.provide(BunFileSystem.layer),
   );

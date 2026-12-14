@@ -13,7 +13,7 @@ import * as Exit from "effect/Exit";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import type * as Runtime from "effect/Runtime";
-import * as Daemon from "@pico/daemon";
+import { ExitCode, reported, teardown as daemonTeardown } from "@pico/daemon/exit-code";
 import { version } from "./version.ts";
 
 const homeFlag = Flag.String("home").pipe(
@@ -45,7 +45,19 @@ const commands = <A, E, R>(
 
 const Home = GlobalFlag.Setting("home")({ flag: homeFlag });
 
-const runtime = commands(Home, { daemon: Daemon.daemon, version: Console.log(version) }).pipe(
+// pi-natives reads PI_NATIVES_DIR when its module evaluates, and a compiled binary extracts the addon
+// it carries there, else under ~/.omp. The entry sets the variable from --home before it loads the
+// daemon, so no module the daemon reaches can evaluate pi-natives first.
+const daemon = (home: string) =>
+  Effect.sync(() => {
+    Bun.env.PI_NATIVES_DIR = `${home}/cache/natives`;
+  }).pipe(
+    Effect.andThen(Effect.promise(() => import("@pico/daemon"))),
+    Effect.onError(reported),
+    Effect.flatMap((Daemon) => Daemon.daemon(home)),
+  );
+
+const runtime = commands(Home, { daemon, version: Console.log(version) }).pipe(
   Command.withGlobalFlags([Home]),
 );
 
@@ -76,8 +88,8 @@ const run = Command.run(runtime, { version }).pipe(
 
 const teardown: Runtime.Teardown = (exit, onExit) =>
   Exit.isFailure(exit) && CliError.isCliError(Cause.squash(exit.cause))
-    ? onExit(Daemon.ExitCode.usage)
-    : Daemon.teardown(exit, onExit);
+    ? onExit(ExitCode.usage)
+    : daemonTeardown(exit, onExit);
 
 BunRuntime.runMain(
   Effect.andThen(usageErrors, run).pipe(

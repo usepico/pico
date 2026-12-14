@@ -3,6 +3,9 @@ import * as Effect from "effect/Effect";
 import { connect, readEndpoint } from "@pico/plugin-server/client";
 import {
   clientOf,
+  created,
+  createdOutcome,
+  entries,
   endpointOf,
   exists,
   fileText,
@@ -30,7 +33,7 @@ const listed = { _tag: "Success", output: [] };
 
 describe("pico-runtime daemon", () => {
   it.live(
-    "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, and a client finds pico/server through the home's data dir",
+    "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -49,6 +52,13 @@ describe("pico-runtime daemon", () => {
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
         expect(yield* exists(`${home}/state/daemon.json`)).toBe(false);
+        expect(yield* created(home, "01KDVDNA006WS0A7AS7VS1T4TR", root)).toStrictEqual(
+          createdOutcome,
+        );
+        expect(yield* exists(`${root}/.omp`)).toBe(false);
+        expect(
+          (yield* entries(home, { recursive: true })).filter((path) => path.endsWith(".node")),
+        ).toEqual([]);
       }),
     60_000,
   );
@@ -149,6 +159,31 @@ describe("pico-runtime daemon", () => {
           ),
         });
         expect(yield* exists(serverFile(home))).toBe(false);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "exits 1 with one stderr line when the daemon module fails to load",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* finished({
+          args: ["--home", home, "daemon"],
+          root,
+          runtime: [
+            process.execPath,
+            "--preload",
+            `${import.meta.dirname}/../test/daemon-fails-to-load.ts`,
+            `${import.meta.dirname}/main.ts`,
+          ],
+        });
+        expect(daemon).toEqual({
+          code: 1,
+          stdout: "",
+          stderr: "pico-daemon: the daemon module failed to load\n",
+        });
       }),
     60_000,
   );

@@ -1,4 +1,5 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
-. ExitCode const
 . daemon const
-. teardown const
+./exit-code ExitCode const
+./exit-code reported const
+./exit-code teardown const

@@ -30,6 +30,7 @@
         "@pico/host": "workspace:*",
         "@pico/plugin-loop": "workspace:*",
         "@pico/plugin-models": "workspace:*",
+        "@pico/plugin-server": "workspace:*",
         "@pico/plugin-tools": "workspace:*",
         "@pico/plugin-transcript": "workspace:*",
         "effect": "catalog:",
@@ -97,6 +98,20 @@
       },
       "devDependencies": {
         "@pico/kernel": "workspace:*",
+      },
+    },
+    "plugins/server": {
+      "name": "@pico/plugin-server",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@pico/kernel-api": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@pico/kernel": "workspace:*",
+        "@pico/plugin-loop": "workspace:*",
+        "@pico/plugin-models": "workspace:*",
+        "@pico/plugin-transcript": "workspace:*",
       },
     },
     "plugins/tools": {
@@ -305,6 +320,8 @@
     "@pico/plugin-loop": ["@pico/plugin-loop@workspace:plugins/loop"],
 
     "@pico/plugin-models": ["@pico/plugin-models@workspace:plugins/models"],
+
+    "@pico/plugin-server": ["@pico/plugin-server@workspace:plugins/server"],
 
     "@pico/plugin-tools": ["@pico/plugin-tools@workspace:plugins/tools"],
 

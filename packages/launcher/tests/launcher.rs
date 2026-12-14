@@ -1602,16 +1602,17 @@ fn launcher_status(sandbox: &Sandbox) -> (Value, Value) {
 #[test]
 fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit() {
     let sandbox = Sandbox::new("record");
-    sandbox.install("v1", &["await=go ready exit=1", "ready"]);
+    sandbox.install("v1", &["await=go ready await=crash exit=1", "ready"]);
     sandbox.set_current("v1");
     let mut launcher = sandbox.launch(&["--backoff-ms", "1500"]);
     let pid = launcher.child.id();
 
-    let first = sandbox.wait_log("the spawn", |log| !log.is_empty())[0]
-        .pid
-        .unwrap();
+    let booting = wait_for("the daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| !launcher["daemon"].is_null())
+    });
+    let first = sandbox.log()[0].pid.unwrap();
     assert_eq!(
-        launcher_status(&sandbox),
+        booting,
         (
             json!({"pid": pid, "daemon": {"pid": first, "ready": false}}),
             Value::Null
@@ -1619,6 +1620,17 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
     );
 
     fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
+    let ready = wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    assert_eq!(
+        ready,
+        (
+            json!({"pid": pid, "daemon": {"pid": first, "ready": true}}),
+            Value::Null
+        )
+    );
+    fs::write(sandbox.version_dir("v1").join("crash"), "").unwrap();
     wait_for("the daemon between launches", WAIT, || {
         Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"].is_null())
     });

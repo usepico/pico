@@ -3,6 +3,7 @@
 use std::{
     collections::HashMap,
     fs::{self, File},
+    io::Read,
     os::unix::fs::symlink,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -143,6 +144,20 @@ impl Sandbox {
 
 impl Drop for Sandbox {
     fn drop(&mut self) {
+        for entry in fs::read_dir(self.home.join("versions"))
+            .into_iter()
+            .flatten()
+        {
+            let events =
+                fs::read_to_string(entry.unwrap().path().join("events")).unwrap_or_default();
+            for pid in events
+                .lines()
+                .filter_map(|line| line.strip_prefix("grandchild pid="))
+            {
+                // SAFETY: the pid is a sleep that the fake daemon started for this test.
+                unsafe { libc::kill(pid.parse().unwrap(), libc::SIGKILL) };
+            }
+        }
         let _ = fs::remove_dir_all(&self.root);
     }
 }
@@ -365,8 +380,11 @@ fn exit_0_64_and_78_end_the_launcher_with_the_same_code() {
         let mut launcher = sandbox.launch(&["--backoff-ms", "50"]);
 
         assert_eq!(launcher.exit_code(), code);
-        let events: Vec<_> = sandbox
-            .log()
+        let exited = SystemTime::now();
+        let log = sandbox.log();
+        let lingered = exited.duration_since(log[1].at).unwrap();
+        assert!(lingered < Duration::from_millis(700), "{lingered:?}");
+        let events: Vec<_> = log
             .iter()
             .map(|line| (line.event.clone(), line.ended.clone()))
             .collect();
@@ -452,26 +470,71 @@ fn a_grandchild_holding_the_daemon_s_output_does_not_hold_the_launcher() {
     sandbox.set_current("v1");
     let started = Instant::now();
     let mut launcher = sandbox.launch(&[]);
-    let _grandchild = KillOnDrop(wait_for("the grandchild", WAIT, || {
-        sandbox
-            .events("v1")
-            .lines()
-            .find_map(|line| line.strip_prefix("grandchild pid="))
-            .map(|pid| pid.parse().unwrap())
-    }));
 
     assert_eq!(launcher.exit_code(), 0);
     let took = started.elapsed();
+    assert!(sandbox.events("v1").contains("grandchild pid="));
     assert!(took < Duration::from_secs(5), "{took:?}");
 }
 
-struct KillOnDrop(u32);
+#[test]
+fn exit_3_respawns_at_once_while_a_grandchild_holds_the_old_output() {
+    let sandbox = Sandbox::new("restart-grandchild");
+    sandbox.install("v1", &["ready orphan exit=3", "ready"]);
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&[]);
 
-impl Drop for KillOnDrop {
-    fn drop(&mut self) {
-        // SAFETY: the pid is the fake daemon's sleep, which this test started through the fake.
-        unsafe { libc::kill(self.0 as libc::pid_t, libc::SIGKILL) };
+    let log = sandbox.wait_log("the respawn", |log| Sandbox::spawns(log).len() == 2);
+    assert!(sandbox.events("v1").contains("grandchild pid="));
+    assert!(millis_between(&log[0], &log[2]) < 300, "{log:?}");
+}
+
+#[test]
+fn a_grandchild_holding_the_old_output_adds_nothing_to_the_uptime() {
+    let sandbox = Sandbox::new("uptime-grandchild");
+    sandbox.install(
+        "v1",
+        &["exit=1", "exit=1", "ready sleep=100 orphan exit=1", "ready"],
+    );
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "500"]);
+
+    let log = sandbox.wait_log("four spawns", |log| Sandbox::spawns(log).len() == 4);
+    assert!(sandbox.events("v1").contains("grandchild pid="));
+    assert_delays(&restart_delays(&log), &[200, 400, 800]);
+}
+
+#[test]
+fn a_slow_reader_of_the_launcher_s_output_gets_all_of_it() {
+    let sandbox = Sandbox::new("slow-reader");
+    sandbox.install("v1", &["ready bytes=120000 exit=0"]);
+    sandbox.set_current("v1");
+    let stderr = sandbox.root.join("launcher.stderr");
+    let mut launcher = Launcher {
+        child: sandbox
+            .command(&[])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(File::create(&stderr).unwrap())
+            .spawn()
+            .unwrap(),
+        stdout: PathBuf::new(),
+        stderr,
+    };
+    let mut stdout = launcher.child.stdout.take().unwrap();
+
+    let mut received = 0;
+    let mut buffer = [0; 4096];
+    loop {
+        let read = stdout.read(&mut buffer).unwrap();
+        if read == 0 {
+            break;
+        }
+        received += buffer[..read].iter().filter(|byte| **byte == b'x').count();
+        sleep(Duration::from_millis(150));
     }
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(received, 120_000, "{}", launcher.stderr());
 }
 
 #[test]

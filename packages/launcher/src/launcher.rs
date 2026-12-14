@@ -3,13 +3,13 @@ use std::{
     io,
     ops::ControlFlow::{self, Break, Continue},
     path::Path,
-    sync::mpsc::{self, Sender},
+    sync::mpsc::{self, Receiver, Sender},
     time::Instant,
 };
 
 use crate::{
     args::Args,
-    daemon::Daemon,
+    daemon::{Daemon, Output},
     exit::{self, Ended, Next},
     home::Home,
     launch_json,
@@ -20,7 +20,7 @@ use crate::{
 
 pub enum Event {
     Ready { launch: u64, at: Instant },
-    Exited { launch: u64 },
+    Exited { launch: u64, at: Instant },
     Stop,
 }
 
@@ -60,6 +60,7 @@ struct Launcher {
     home: Home,
     timing: Timing,
     events: Sender<Event>,
+    output: Output,
     backoff: Backoff,
     launches: u64,
 }
@@ -94,25 +95,13 @@ pub fn run(args: Args) -> u8 {
         home,
         timing: args.timing,
         events: sender,
+        output: Output::new(),
         backoff: Backoff::default(),
         launches: 0,
     };
-    let mut phase = match launcher.spawn() {
-        Continue(phase) => phase,
-        Break(code) => return code,
-    };
-    loop {
-        let event = match phase.deadline() {
-            Some(deadline) => events
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                .ok(),
-            None => events.recv().ok(),
-        };
-        phase = match launcher.step(phase, event) {
-            Continue(phase) => phase,
-            Break(code) => return code,
-        };
-    }
+    let code = launcher.supervise(&events);
+    launcher.output.drain();
+    code
 }
 
 fn lock(path: &Path) -> io::Result<Option<File>> {
@@ -130,6 +119,25 @@ fn lock(path: &Path) -> io::Result<Option<File>> {
 }
 
 impl Launcher {
+    fn supervise(&mut self, events: &Receiver<Event>) -> u8 {
+        let mut phase = match self.spawn() {
+            Continue(phase) => phase,
+            Break(code) => return code,
+        };
+        loop {
+            let event = match phase.deadline() {
+                Some(deadline) => events
+                    .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                    .ok(),
+                None => events.recv().ok(),
+            };
+            phase = match self.step(phase, event) {
+                Continue(phase) => phase,
+                Break(code) => return code,
+            };
+        }
+    }
+
     fn spawn(&mut self) -> ControlFlow<u8, Phase> {
         let version = match launch_json::current_version(&self.home) {
             Ok(version) => version,
@@ -141,7 +149,13 @@ impl Launcher {
         self.launches += 1;
         let program = self.home.runtime(&version);
         let log = self.home.launch_log();
-        match Daemon::spawn(&program, self.home.root(), self.launches, &self.events) {
+        match Daemon::spawn(
+            &program,
+            self.home.root(),
+            self.launches,
+            &self.events,
+            &self.output,
+        ) {
             Ok(daemon) => {
                 launch_log::append(&log, &version, &Entry::Spawn { pid: daemon.pid() });
                 Continue(Phase::Running(Running {
@@ -173,10 +187,10 @@ impl Launcher {
         match (phase, event) {
             (Phase::Waiting { .. }, Some(Event::Stop)) => Break(exit::OK),
             (Phase::Waiting { until }, None) if Instant::now() >= until => self.spawn(),
-            (Phase::Running(running), Some(Event::Exited { launch }))
+            (Phase::Running(running), Some(Event::Exited { launch, at }))
                 if launch == running.launch =>
             {
-                self.on_exit(running)
+                self.on_exit(running, at)
             }
             (Phase::Running(running), event) => Continue(Phase::Running(self.on(running, event))),
             (phase, _) => Continue(phase),
@@ -217,7 +231,7 @@ impl Launcher {
         running
     }
 
-    fn on_exit(&mut self, running: Running) -> ControlFlow<u8, Phase> {
+    fn on_exit(&mut self, running: Running, at: Instant) -> ControlFlow<u8, Phase> {
         let Running {
             daemon,
             version,
@@ -241,7 +255,7 @@ impl Launcher {
             return Break(exit::OK);
         }
         let up_for = match life {
-            Life::Up { since } => Some(since.elapsed()),
+            Life::Up { since } => Some(at.saturating_duration_since(since)),
             Life::Booting { .. } | Life::TimedOut | Life::Stopping { .. } => None,
         };
         self.backoff.ran_for(up_for, &self.timing);

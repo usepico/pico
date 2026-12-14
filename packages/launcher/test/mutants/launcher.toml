@@ -101,7 +101,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stable_run_
 [[mutant]]
 id = 'a long run never starts the delays over'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Life::Up { since } => Some(since.elapsed()),'
+find = 'Life::Up { since } => Some(at.saturating_duration_since(since)),'
 replace = 'Life::Up { .. } => None,'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over' }
 
@@ -126,3 +126,33 @@ replace = '''
 
     fn step'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
+
+[[mutant]]
+id = 'the launcher exits before the daemon output is forwarded'
+file = 'packages/launcher/src/launcher.rs'
+find = 'launcher.output.drain();'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'output_written_just_before_an_exit_reaches_the_launcher' }
+
+[[mutant]]
+id = 'a restart waits for the old daemon output'
+file = 'packages/launcher/src/launcher.rs'
+find = 'Next::RespawnNow => self.spawn(),'
+replace = '''
+            Next::RespawnNow => {
+                self.output.drain();
+                self.spawn()
+            }'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_respawns_at_once_while_a_grandchild_holds_the_old_output' }
+
+[[mutant]]
+id = 'the time spent on the old daemon output counts as uptime'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        let up_for = match life {
+            Life::Up { since } => Some(at.saturating_duration_since(since)),'''
+replace = '''
+        self.output.drain();
+        let up_for = match life {
+            Life::Up { since } => Some(since.elapsed()),'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_grandchild_holding_the_old_output_adds_nothing_to_the_uptime' }

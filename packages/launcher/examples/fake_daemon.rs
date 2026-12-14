@@ -95,6 +95,11 @@ mod fake {
                         let _ = writeln!(out, "line {line}");
                     }
                 }
+                Some(("bytes", count)) => {
+                    let mut line = vec![b'x'; count.parse().unwrap()];
+                    line.push(b'\n');
+                    let _ = std::io::stdout().write_all(&line);
+                }
                 Some(("long-ready", width)) => {
                     let _ = writeln!(
                         std::io::stdout(),

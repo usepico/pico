@@ -2,7 +2,11 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     path::Path,
     process::{Child, ChildStdin, Command, ExitStatus, Stdio},
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+        mpsc::{self, Receiver, Sender, SyncSender},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -10,13 +14,75 @@ use std::{
 use crate::launcher::Event;
 
 const READY_LINE: &[u8] = b"pico-daemon ready";
-const PIECE_BYTES: u64 = 64 * 1024;
-const DRAIN_LIMIT: Duration = Duration::from_secs(1);
+const READ_BYTES: u64 = 64 * 1024;
+const WRITE_BYTES: usize = 1024;
+const DRAIN_IDLE: Duration = Duration::from_secs(1);
+
+pub struct Output {
+    open: Arc<AtomicUsize>,
+    moved: SyncSender<()>,
+    progress: Receiver<()>,
+}
+
+struct Forwarder {
+    open: Arc<AtomicUsize>,
+    moved: SyncSender<()>,
+}
+
+impl Output {
+    pub fn new() -> Self {
+        let (moved, progress) = mpsc::sync_channel(1);
+        Self {
+            open: Arc::new(AtomicUsize::new(0)),
+            moved,
+            progress,
+        }
+    }
+
+    fn forwarder(&self) -> Forwarder {
+        self.open.fetch_add(1, Ordering::SeqCst);
+        Forwarder {
+            open: Arc::clone(&self.open),
+            moved: self.moved.clone(),
+        }
+    }
+
+    // A grandchild that inherited a daemon's stdout or stderr can hold them open for good.
+    pub fn drain(&self) {
+        while self.open.load(Ordering::SeqCst) > 0 {
+            if self.progress.recv_timeout(DRAIN_IDLE).is_err() {
+                return;
+            }
+        }
+    }
+}
+
+impl Forwarder {
+    fn moved(&self) {
+        let _ = self.moved.try_send(());
+    }
+
+    fn write(&self, mut out: impl Write, piece: &[u8]) {
+        self.moved();
+        for slice in piece.chunks(WRITE_BYTES) {
+            if out.write_all(slice).and_then(|()| out.flush()).is_err() {
+                return;
+            }
+            self.moved();
+        }
+    }
+}
+
+impl Drop for Forwarder {
+    fn drop(&mut self) {
+        self.open.fetch_sub(1, Ordering::SeqCst);
+        self.moved();
+    }
+}
 
 pub struct Daemon {
     child: Child,
     stdin: Option<ChildStdin>,
-    output_open: Receiver<()>,
 }
 
 impl Daemon {
@@ -25,6 +91,7 @@ impl Daemon {
         home: &Path,
         launch: u64,
         events: &Sender<Event>,
+        output: &Output,
     ) -> io::Result<Self> {
         let mut child = Command::new(program)
             .arg("--home")
@@ -40,41 +107,41 @@ impl Daemon {
             return Err(error);
         }
         let stdin = child.stdin.take();
-        let (forwarding, output_open) = mpsc::channel();
         if let Some(stdout) = child.stdout.take() {
             let events = events.clone();
-            let forwarding = forwarding.clone();
+            let forwarder = output.forwarder();
             thread::spawn(move || {
-                let _forwarding = forwarding;
                 let mut ready = false;
-                forward(stdout, io::stdout(), |line| {
-                    if !ready && is_ready_line(line) {
+                forward(stdout, |piece, line_start| {
+                    if line_start && !ready && is_ready_line(piece) {
                         ready = true;
                         let _ = events.send(Event::Ready {
                             launch,
                             at: Instant::now(),
                         });
                     }
+                    forwarder.write(io::stdout().lock(), piece);
                 });
             });
         }
         if let Some(stderr) = child.stderr.take() {
+            let forwarder = output.forwarder();
             thread::spawn(move || {
-                let _forwarding = forwarding;
-                forward(stderr, io::stderr(), |_| {});
+                forward(stderr, |piece, _| {
+                    forwarder.write(io::stderr().lock(), piece)
+                });
             });
         }
         let wait = platform::exit_waiter(&child);
         let events = events.clone();
         thread::spawn(move || {
             wait();
-            let _ = events.send(Event::Exited { launch });
+            let _ = events.send(Event::Exited {
+                launch,
+                at: Instant::now(),
+            });
         });
-        Ok(Self {
-            child,
-            stdin,
-            output_open,
-        })
+        Ok(Self { child, stdin })
     }
 
     pub fn pid(&self) -> u32 {
@@ -89,11 +156,8 @@ impl Daemon {
         let _ = self.child.kill();
     }
 
-    // A grandchild that inherited the daemon's stdout or stderr can hold them open for good.
     pub fn reap(mut self) -> io::Result<ExitStatus> {
-        let status = self.child.wait();
-        let _ = self.output_open.recv_timeout(DRAIN_LIMIT);
-        status
+        self.child.wait()
     }
 }
 
@@ -104,21 +168,17 @@ fn is_ready_line(piece: &[u8]) -> bool {
         == Some(READY_LINE)
 }
 
-fn forward(pipe: impl Read, out: impl Write, mut on_line: impl FnMut(&[u8])) {
+fn forward(pipe: impl Read, mut on_piece: impl FnMut(&[u8], bool)) {
     let mut reader = BufReader::new(pipe);
-    let mut out = out;
     let mut piece = Vec::new();
     let mut line_start = true;
     while (&mut reader)
-        .take(PIECE_BYTES)
+        .take(READ_BYTES)
         .read_until(b'\n', &mut piece)
         .is_ok_and(|read| read > 0)
     {
-        if line_start {
-            on_line(&piece);
-        }
+        on_piece(&piece, line_start);
         line_start = piece.ends_with(b"\n");
-        let _ = out.write_all(&piece).and_then(|()| out.flush());
         piece.clear();
     }
 }
@@ -262,31 +322,35 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_pieces_that_start_a_line_are_seen() {
-        let long = "x".repeat(usize::try_from(PIECE_BYTES).unwrap());
-        let output = format!("{long}pico-daemon ready\npico-daemon ready\n");
+    fn pieces(output: &str) -> Vec<(String, bool)> {
         let mut seen = Vec::new();
-        let mut out = Vec::new();
-        forward(output.as_bytes(), &mut out, |piece| {
-            seen.push(String::from_utf8_lossy(piece).into_owned());
+        forward(output.as_bytes(), |piece, line_start| {
+            seen.push((String::from_utf8_lossy(piece).into_owned(), line_start));
         });
-        assert_eq!(out, output.as_bytes());
-        assert_eq!(seen, [long, "pico-daemon ready\n".to_owned()]);
+        seen
     }
 
     #[test]
-    fn output_is_forwarded_whole_and_each_piece_seen_once() {
-        let output = "one\npico-daemon ready\ntail without newline";
-        let mut seen = Vec::new();
-        let mut out = Vec::new();
-        forward(output.as_bytes(), &mut out, |piece| {
-            seen.push(String::from_utf8_lossy(piece).into_owned());
-        });
-        assert_eq!(out, output.as_bytes());
+    fn a_piece_knows_whether_it_starts_a_line() {
+        let long = "x".repeat(usize::try_from(READ_BYTES).unwrap());
+        let output = format!("{long}pico-daemon ready\npico-daemon ready\ntail");
         assert_eq!(
-            seen,
-            ["one\n", "pico-daemon ready\n", "tail without newline"]
+            pieces(&output),
+            [
+                (long, true),
+                ("pico-daemon ready\n".to_owned(), false),
+                ("pico-daemon ready\n".to_owned(), true),
+                ("tail".to_owned(), true),
+            ]
         );
+    }
+
+    #[test]
+    fn a_forwarder_writes_the_whole_piece() {
+        let output = Output::new();
+        let piece = "y".repeat(WRITE_BYTES * 3 + 5);
+        let mut out = Vec::new();
+        output.forwarder().write(&mut out, piece.as_bytes());
+        assert_eq!(out, piece.as_bytes());
     }
 }

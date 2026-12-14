@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -7,10 +8,12 @@ import {
   realpathSync,
   rmSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { runtimeVersion } from "./build-runtime.ts";
 
@@ -31,16 +34,18 @@ const tempRoot = () => {
 // HOME is the test's own directory, so a shell rc file the script wrote would show up there; cargo and
 // rustup keep their own homes. The cargo build has a target directory of its own, like the lifecycle
 // tests'.
+const installEnv = (root: string) => ({
+  ...process.env,
+  HOME: root,
+  CARGO_HOME: process.env.CARGO_HOME ?? join(homedir(), ".cargo"),
+  RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(homedir(), ".rustup"),
+  CARGO_TARGET_DIR: join(repo, "target", "install-test"),
+});
+
 const install = (root: string, args: ReadonlyArray<string>) => {
   const run = spawnSync(process.execPath, [script, ...args], {
     cwd: root,
-    env: {
-      ...process.env,
-      HOME: root,
-      CARGO_HOME: process.env.CARGO_HOME ?? join(homedir(), ".cargo"),
-      RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(homedir(), ".rustup"),
-      CARGO_TARGET_DIR: join(repo, "target", "install-test"),
-    },
+    env: installEnv(root),
     encoding: "utf8",
     timeout: 600_000,
   });
@@ -102,7 +107,7 @@ describe("install:home", () => {
     expect(existsSync(join(root, "home"))).toBe(false);
   });
 
-  it("installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's", () => {
+  it("installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's", () => {
     const root = tempRoot();
     const home = join(root, "home");
     const bin = join(home, "bin");
@@ -142,6 +147,12 @@ describe("install:home", () => {
     cleanups.push(() => process.kill(live, "SIGKILL"));
     writeFileSync(join(bin, `.install-${live}-pico`), "another install's copy");
     mkdirSync(join(home, "cache", "build", String(live)));
+    // This test's own pid is alive, so only their age marks these as a killed run's leftovers.
+    const old = statSync(join(bin, "pico")).mtimeMs / 1000 - 7 * 60 * 60;
+    writeFileSync(join(bin, `.install-${process.pid}-pico-launcher`), "an old copy");
+    utimesSync(join(bin, `.install-${process.pid}-pico-launcher`), old, old);
+    mkdirSync(join(home, "cache", "build", String(process.pid)));
+    utimesSync(join(home, "cache", "build", String(process.pid)), old, old);
     const inodes = ["pico", "pico-launcher"].map((name) => statSync(join(bin, name)).ino);
     const again = install(root, ["--home", home]);
     expect(again.code).toBe(0);
@@ -154,5 +165,79 @@ describe("install:home", () => {
     expect(after).toEqual(running);
     expect(isAlive(running.launcher?.pid ?? 0)).toBe(true);
     expect(isAlive(running.launcher?.daemon?.pid ?? 0)).toBe(true);
+  }, 600_000);
+
+  it("run again while another version is staged, says this checkout's version is already current and that pico runs the staged one when it next starts, and leaves it staged", () => {
+    const root = tempRoot();
+    const home = join(root, "home");
+    const version = runtimeVersion(repo);
+    expect(install(root, ["--home", home]).code).toBe(0);
+    const other = join(root, "other");
+    writeFileSync(
+      other,
+      '#!/bin/sh\nfor arg; do [ "$arg" = version ] && echo other && exit 0; done\nexit 1\n',
+    );
+    chmodSync(other, 0o755);
+    const staged = spawnSync(join(home, "bin", "pico-launcher"), ["stage", "--home", home, other], {
+      encoding: "utf8",
+    });
+    expect(staged.status).toBe(0);
+    const again = install(root, ["--home", home]);
+    expect(again.code).toBe(0);
+    expect(again.stdout).toContain(
+      `${version} is already current, but other is staged, so pico runs other when it next starts\n`,
+    );
+    expect(statusOf(home)).toMatchObject({ current: version, staged: { version: "other" } });
+  }, 600_000);
+
+  it("killed during its build, its build stops before writing the runtime and the next install removes the build directory; the lines it prints keep a home with a space and a $ whole in a shell", async () => {
+    const root = tempRoot();
+    const home = join(root, "a $HOME b");
+    const builds = join(home, "cache", "build");
+    const killed = spawn(process.execPath, [script, "--home", home], {
+      cwd: root,
+      env: installEnv(root),
+      stdio: "ignore",
+    });
+    const pid = killed.pid ?? 0;
+    let builder = "";
+    while (builder === "") {
+      await sleep(50);
+      if (existsSync(join(builds, String(pid))))
+        builder = spawnSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).stdout.trim();
+    }
+    killed.kill("SIGKILL");
+    await new Promise((resolve) => killed.once("exit", resolve));
+    cleanups.push(() => {
+      if (isAlive(Number(builder))) process.kill(Number(builder), "SIGKILL");
+    });
+    while (isAlive(Number(builder))) await sleep(50);
+    expect(readdirSync(builds)).toEqual([String(pid)]);
+    expect(readdirSync(join(builds, String(pid)))).toEqual([]);
+
+    const next = install(root, ["--home", home]);
+    expect(next.stderr).not.toMatch(/install-home:/u);
+    expect(next.code).toBe(0);
+    expect(readdirSync(builds)).toEqual([]);
+    expect(readdirSync(join(home, "bin")).toSorted()).toEqual(["pico", "pico-launcher"]);
+
+    const lines = next.stdout.split("\n");
+    const exported = lines[lines.findIndex((line) => line.startsWith("Add ")) + 1] ?? "";
+    const start = (lines.find((line) => line.startsWith("Then start pico with: ")) ?? "").slice(
+      "Then start pico with: ".length,
+    );
+    const shell = spawnSync(
+      "sh",
+      ["-c", `${exported}\nprintf '%s\\n' "\${PATH%%:*}"\nset -- ${start}\nprintf '%s\\n' "$@"`],
+      { encoding: "utf8", env: { PATH: "/usr/bin:/bin", HOME: "/nowhere" } },
+    );
+    expect(shell.stdout.split("\n")).toEqual([
+      join(home, "bin"),
+      "pico",
+      "--home",
+      home,
+      "start",
+      "",
+    ]);
   }, 600_000);
 });

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { lifecycle } from "../lifecycle/commands.ts";
-import { launcherStatus } from "../lifecycle/launcher.ts";
+import { type LauncherStatus, launcherStatus } from "../lifecycle/launcher.ts";
 import { logOf } from "../lifecycle/start.ts";
 import { ExitCode, failWith, type Target } from "../lifecycle/target.ts";
 import { type Built, builtFrom } from "./checkout.ts";
@@ -25,13 +25,21 @@ const staged = (target: Target, file: string) =>
     Effect.flatMap((code) => (code === 0 ? Effect.void : failWith(code))),
   );
 
-// Stages a built pico-runtime and, when pico runs for the home, restarts it so the build goes on trial.
+const alreadyAt = (version: string, status: LauncherStatus) => {
+  if (version !== status.running && version !== status.current) return undefined;
+  const staged = status.staged?.version;
+  if (staged === undefined || staged === version) return `pico is already at ${version}`;
+  return status.running === staged
+    ? `${version} is already current, but pico runs ${staged} on trial`
+    : `${version} is already current, but ${staged} is staged, so pico runs ${staged} when it next starts`;
+};
+
 export const installed = (target: Target, built: Built) =>
   Effect.gen(function* () {
     const status = yield* launcherStatus(target);
     const old = status.running ?? status.current ?? "none";
-    if (built.version === status.running || built.version === status.current)
-      return yield* Console.log(`pico is already at ${built.version}`);
+    const already = alreadyAt(built.version, status);
+    if (already !== undefined) return yield* Console.log(already);
     yield* staged(target, built.file);
     if (status.launcher === null)
       return yield* Console.log(

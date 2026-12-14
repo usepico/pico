@@ -10,6 +10,7 @@ import {
   processesOf,
 } from "../../test/lifecycle-process.ts";
 import {
+  agedHours,
   entries,
   exists,
   finished,
@@ -26,11 +27,20 @@ const untilFile = (path: string) =>
 
 const built = builtInto("update-test");
 
+const isAlive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const lines = (text: string) => text.split("\n").filter((line) => line !== "");
 
 describe("pico update --checkout", () => {
   it.live(
-    "installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing",
+    "installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -83,14 +93,20 @@ describe("pico update --checkout", () => {
         const again = yield* update;
         expect(again.code).toBe(0);
         expect(lines(again.stdout).at(-1)).toBe("pico is already at v2");
-        expect(launcherStatus(binaries, home).launcher).toEqual(trial.launcher);
+        yield* willBuild(checkout, { version: "dev" });
+        const current = yield* update;
+        expect(current.code).toBe(0);
+        expect(lines(current.stdout).at(-1)).toBe(
+          "dev is already current, but pico runs v2 on trial",
+        );
+        expect(launcherStatus(binaries, home)).toEqual(trial);
         expect((yield* launchLog(home)).length).toBe(8);
       }).pipe(Effect.scoped),
     120_000,
   );
 
   it.live(
-    "when pico is not running, says it is already at the current version, else stages the build and starts nothing, and the next start runs it; a relative --checkout is the working directory's",
+    "when pico is not running, says it is already at the current version, else stages the build and starts nothing, says which staged version runs next when the build is the current one, and the next start runs the staged one; a relative --checkout is the working directory's",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -114,6 +130,16 @@ describe("pico update --checkout", () => {
         ]);
         expect(processesOf(home)).toEqual([]);
         expect(launcherStatus(binaries, home)).toMatchObject({ launcher: null, running: null });
+        yield* willBuild(checkout, { version: "dev" });
+        const staged = yield* update;
+        expect(staged.code).toBe(0);
+        expect(lines(staged.stdout).at(-1)).toBe(
+          "dev is already current, but v1 is staged, so pico runs v1 when it next starts",
+        );
+        expect(launcherStatus(binaries, home)).toMatchObject({
+          current: "dev",
+          staged: { version: "v1" },
+        });
         expect(yield* exists(`${home}/state/launch.log`)).toBe(false);
         expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
         expect(launcherStatus(binaries, home).running).toBe("v1");
@@ -122,7 +148,38 @@ describe("pico update --checkout", () => {
   );
 
   it.live(
-    "fails on a missing directory, on one without the build script and on one that is not a git checkout, and leaves the home as it was",
+    "two different uncommitted edits of one commit build under two names, and pico runs each in turn",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries);
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        const checkout = yield* fakeCheckout(root);
+        yield* willBuild(checkout, { named: true });
+        expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
+        const update = pico(binaries, root, ["--home", home, "update", "--checkout", checkout]);
+        const sha = Bun.spawnSync(["git", "rev-parse", "HEAD"], { cwd: checkout })
+          .stdout.toString()
+          .slice(0, 12);
+        const dirty = new RegExp(`^${sha}-dirty-[0-9a-f]{12}$`, "u");
+        const runs: Array<string | null> = [];
+        for (const edit of ["one", "two"]) {
+          yield* writeFile(`${checkout}/edit.txt`, edit);
+          const updated = yield* update;
+          expect(updated.stderr).toBe("");
+          expect(updated.code).toBe(0);
+          runs.push(launcherStatus(binaries, home).running);
+        }
+        expect(runs[0]).toMatch(dirty);
+        expect(runs[1]).toMatch(dirty);
+        expect(runs[1]).not.toBe(runs[0]);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "fails on a missing directory, on one without the build script, on a git checkout of another package and on one that is not a git checkout, and leaves the home as it was",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -132,6 +189,10 @@ describe("pico update --checkout", () => {
         yield* writeFile(`${plain}/notes.txt`, "");
         const copied = `${root}/copied`;
         yield* writeFile(`${copied}/scripts/build-runtime.ts`, "");
+        yield* writeFile(`${copied}/package.json`, '{"name":"pico"}');
+        const probe = `${root}/probe`;
+        yield* writeFile(`${probe}/scripts/build-runtime.ts`, "");
+        Bun.spawnSync(["git", "init", "--quiet"], { cwd: probe });
         const files = yield* entries(home, { recursive: true });
         const update = (checkout: string) =>
           pico(binaries, root, ["--home", home, "update", "--checkout", checkout]);
@@ -145,6 +206,13 @@ describe("pico update --checkout", () => {
           stdout: "",
           stderr: `pico: ${plain} does not contain scripts/build-runtime.ts; --checkout takes the root of a usepico/pico checkout\n`,
         });
+        expect(yield* update(probe)).toEqual({
+          code: 1,
+          stdout: "",
+          stderr: `pico: ${probe} is not a usepico/pico checkout: its package.json does not name the package "pico"\n`,
+        });
+        yield* writeFile(`${probe}/package.json`, '{"name":"probe"}');
+        expect((yield* update(probe)).stderr).toContain("does not name the package");
         const notGit = yield* update(copied);
         expect(notGit.code).toBe(1);
         expect(notGit.stderr).toMatch(
@@ -246,7 +314,7 @@ describe("pico update --checkout", () => {
   );
 
   it.live(
-    "an update killed during its build leaves a build directory that the next update removes, keeping a running build's directory and anything else",
+    "an update killed during its build leaves a build directory that the next update removes while the killed build still runs, so nothing is left once that build ends; it keeps a running build's directory unless it is older than six hours, and anything else",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -260,9 +328,18 @@ describe("pico update --checkout", () => {
           root,
         });
         yield* untilFile(`${root}/building`);
+        const [builder = 0, parent = 0] = (yield* Effect.promise(() =>
+          Bun.file(`${root}/building`).text(),
+        ))
+          .split(" ")
+          .map(Number);
+        expect(parent).toBe(killed.pid);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            if (isAlive(builder)) process.kill(builder, "SIGKILL");
+          }),
+        );
         yield* killed.signal("SIGKILL");
-        const builder = Number(yield* Effect.promise(() => Bun.file(`${root}/building`).text()));
-        process.kill(builder, "SIGKILL");
         const leftover = yield* entries(`${home}/cache/build`);
         expect(leftover).toHaveLength(1);
         expect(yield* entries(`${home}/cache/build/${leftover[0]}`)).toContain("pico-runtime");
@@ -271,6 +348,10 @@ describe("pico update --checkout", () => {
         yield* Effect.addFinalizer(() => Effect.sync(() => other.kill("SIGKILL")));
         yield* writeFile(`${home}/cache/build/${other.pid}/pico-runtime`, "");
         yield* writeFile(`${home}/cache/build/notes/kept`, "");
+        yield* writeFile(`${home}/cache/build/1/pico-runtime`, "");
+        const reused = `${home}/cache/build/${process.pid}`;
+        yield* writeFile(`${reused}/pico-runtime`, "");
+        for (const dir of [reused, `${home}/cache/build/notes`]) yield* agedHours(dir, 7);
         yield* willBuild(checkout, { version: "v1" });
         const next = yield* pico(binaries, root, [
           "--home",
@@ -280,9 +361,12 @@ describe("pico update --checkout", () => {
           checkout,
         ]);
         expect(next.code).toBe(0);
-        expect(yield* entries(`${home}/cache/build`)).toEqual(
-          [String(other.pid), "notes"].toSorted(),
-        );
+        const kept = ["1", String(other.pid), "notes"].toSorted();
+        expect(yield* entries(`${home}/cache/build`)).toEqual(kept);
+        expect(isAlive(builder)).toBe(true);
+        yield* writeFile(`${root}/building.done`, "");
+        while (isAlive(builder)) yield* Effect.sleep("20 millis");
+        expect(yield* entries(`${home}/cache/build`)).toEqual(kept);
       }).pipe(Effect.scoped),
     120_000,
   );

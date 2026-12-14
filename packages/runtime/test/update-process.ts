@@ -4,10 +4,13 @@ import { writeFile } from "./runtime-process.ts";
 const main = `${import.meta.dirname}/../src/main.ts`;
 
 // What the fake checkout's build script does: build a pico-runtime that answers `version` with
-// `version`, or fails it without one, fail with `fail` on stderr, build one whose daemon exits 1, or write part of its output,
-// record its pid in `hang` and wait to be killed.
+// `version`, or with the checkout's name from the real build script when `named`, or fails it
+// without either, fail with `fail` on stderr, build one whose daemon exits 1, or write part of its
+// output, record its pid and PICO_BUILD_PARENT in `hang` and wait for a file named `hang` plus
+// `.done` before it finishes.
 export interface FakeBuild {
   readonly version?: string;
+  readonly named?: true;
   readonly fail?: string;
   readonly daemon?: "crashes";
   readonly hang?: string;
@@ -15,21 +18,24 @@ export interface FakeBuild {
 
 // The build script imports a package that only `bun install` puts in node_modules, by its path, since
 // bun would install a missing package by name itself.
-const buildScript = `import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+const buildScript = `import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { runtimeScript } from "../node_modules/fake-runtime/index.js";
+import { runtimeVersion } from ${JSON.stringify(`${import.meta.dirname}/../../../scripts/build-runtime.ts`)};
 
 const { values } = parseArgs({ options: { outfile: { type: "string" } } });
 const outfile = values.outfile;
 const build = JSON.parse(readFileSync(\`\${import.meta.dirname}/../build.json\`, "utf8"));
+if (build.named) build.version = runtimeVersion(\`\${import.meta.dirname}/..\`);
 if (build.fail !== undefined) {
   console.error(build.fail);
   process.exit(1);
 }
 if (build.hang !== undefined) {
   writeFileSync(outfile, "#!/bin/sh\\n");
-  writeFileSync(build.hang, String(process.pid));
-  setInterval(() => {}, 1000);
+  writeFileSync(build.hang, \`\${process.pid} \${process.env.PICO_BUILD_PARENT}\`);
+  while (!existsSync(\`\${build.hang}.done\`)) await Bun.sleep(20);
+  writeFileSync(outfile, runtimeScript(build));
 } else {
   writeFileSync(outfile, runtimeScript(build));
   chmodSync(outfile, 0o755);
@@ -56,7 +62,7 @@ const git = (cwd: string, ...args: ReadonlyArray<string>) => {
 };
 
 const packageJson = JSON.stringify({
-  name: "fake-pico",
+  name: "pico",
   private: true,
   dependencies: { "fake-runtime": "file:./fake-runtime" },
 });
@@ -86,7 +92,7 @@ export const fakeCheckout = (root: string) =>
 
 // A package.json whose dependencies no longer match the checkout's bun.lock.
 export const withoutDependencies = (checkout: string) =>
-  writeFile(`${checkout}/package.json`, JSON.stringify({ name: "fake-pico", private: true }));
+  writeFile(`${checkout}/package.json`, JSON.stringify({ name: "pico", private: true }));
 
 export const willBuild = (checkout: string, build: FakeBuild) =>
   writeFile(`${checkout}/build.json`, JSON.stringify(build));

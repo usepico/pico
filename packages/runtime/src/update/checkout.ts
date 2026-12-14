@@ -1,9 +1,13 @@
+import * as Clock from "effect/Clock";
 import * as Console from "effect/Console";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Schema from "effect/Schema";
 import { ran } from "../lifecycle/launcher.ts";
 import { ExitCode, failWith } from "../lifecycle/target.ts";
 
@@ -14,6 +18,10 @@ export interface Built {
 
 const buildScript = "scripts/build-runtime.ts";
 
+const decodePackage = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ name: Schema.Literal("pico") })),
+);
+
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -23,8 +31,12 @@ const alive = (pid: number) => {
   }
 };
 
-// Each build has a directory named by its pid. A directory whose process is gone is a killed build's;
-// this build's own pid may name one too, which it reuses.
+// No build runs this long.
+const leftoverAge = Duration.hours(6);
+
+// Each build has a directory named by its pid. A directory whose process is gone, or that is older
+// than any build runs because another process took its pid, is a killed build's; this build's own pid
+// may name one too, which it reuses.
 const buildDir = (home: string) =>
   Effect.acquireRelease(
     Effect.gen(function* () {
@@ -33,8 +45,16 @@ const buildDir = (home: string) =>
       const builds = path.join(home, "cache", "build");
       const own = path.join(builds, String(process.pid));
       const names = yield* fs.readDirectory(builds).pipe(Effect.orElseSucceed(() => []));
-      for (const name of names)
-        if (!alive(Number(name))) yield* fs.remove(path.join(builds, name), { recursive: true });
+      const oldest = (yield* Clock.currentTimeMillis) - Duration.toMillis(leftoverAge);
+      for (const name of names) {
+        if (!/^\d+$/u.test(name)) continue;
+        const dir = path.join(builds, name);
+        const old = yield* fs.stat(dir).pipe(
+          Effect.map((info) => Option.exists(info.mtime, (time) => time.getTime() < oldest)),
+          Effect.orElseSucceed(() => false),
+        );
+        if (old || !alive(Number(name))) yield* fs.remove(dir, { recursive: true });
+      }
       yield* fs.makeDirectory(own, { recursive: true });
       return own;
     }).pipe(Effect.catchTag("PlatformError", (error) => failWith(ExitCode.failure, error.message))),
@@ -44,12 +64,13 @@ const buildDir = (home: string) =>
       ),
   );
 
-// The checkout's tools write their progress and errors straight to this command's output.
 const step = (command: string, args: ReadonlyArray<string>, cwd: string, failed: string) =>
   ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
     spawner.exitCode(
       ChildProcess.make(command, args, {
         cwd,
+        env: { PICO_BUILD_PARENT: String(process.pid) },
+        extendEnv: true,
         detached: false,
         stdin: "ignore",
         stdout: "inherit",
@@ -90,6 +111,16 @@ const checked = (checkout: string) =>
         ExitCode.failure,
         `${checkout} does not contain ${buildScript}; --checkout takes the root of a usepico/pico checkout`,
       );
+    const isPico = yield* fs.readFileString(path.join(checkout, "package.json")).pipe(
+      Effect.flatMap(decodePackage),
+      Effect.as(true),
+      Effect.orElseSucceed(() => false),
+    );
+    if (!isPico)
+      return yield* failWith(
+        ExitCode.failure,
+        `${checkout} is not a usepico/pico checkout: its package.json does not name the package "pico"`,
+      );
     const git = yield* ran(
       ChildProcess.make("git", ["rev-parse", "HEAD"], { cwd: checkout, stdin: "ignore" }),
     ).pipe(
@@ -118,8 +149,6 @@ const versionOf = (file: string, home: string) =>
     return run.stdout.trim();
   });
 
-// Builds pico-runtime from a usepico/pico checkout the way its own build script does, into a
-// directory under the home that the scope removes.
 export const builtFrom = (checkout: string, home: string) =>
   Effect.gen(function* () {
     yield* checked(checkout);

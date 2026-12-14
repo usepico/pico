@@ -81,6 +81,20 @@ describe("runtimeVersion", () => {
     expect(runtimeVersion(untracked.root)).not.toBe(added);
   });
 
+  it("hashes an untracked nested git repository by its files, leaving out its .git", () => {
+    const { root, head } = committed();
+    const nested = join(root, "nested");
+    mkdirSync(nested);
+    git(nested, "init", "--quiet");
+    writeFileSync(join(nested, "n.txt"), "n\n");
+    const added = runtimeVersion(root);
+    expect(added).toMatch(new RegExp(`^${head.slice(0, 12)}-dirty-[0-9a-f]{12}$`, "u"));
+    git(nested, "add", "n.txt");
+    expect(runtimeVersion(root)).toBe(added);
+    writeFileSync(join(nested, "n.txt"), "m\n");
+    expect(runtimeVersion(root)).not.toBe(added);
+  });
+
   it("names the same changes the same in two checkouts of one commit, and leaves the index as it was", () => {
     const first = committed();
     writeFileSync(join(first.root, "kept.txt"), "kept\n");

@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, readlinkSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { dirname, join, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 
 const repoRoot = dirname(import.meta.dirname);
 
@@ -15,6 +17,14 @@ const git = (root: string, args: ReadonlyArray<string>): Buffer => {
   return run.stdout;
 };
 
+// git lists an untracked nested repository as its directory, whose files it does not look into.
+const nestedFiles = (top: string, dir: string) =>
+  readdirSync(join(top, dir), { recursive: true, encoding: "utf8" })
+    .map((path) => `${dir}${path.replaceAll(sep, "/")}`)
+    .filter(
+      (path) => !path.split("/").includes(".git") && !lstatSync(join(top, path)).isDirectory(),
+    );
+
 // A dirty build is named by a hash of its changes, so the same changes always build the same name and
 // different changes never share one. diff-index is plumbing: unlike git diff and git status, it never
 // rewrites the index.
@@ -25,6 +35,7 @@ const changesOf = (root: string) => {
     .toString()
     .split("\0")
     .filter((path) => path !== "")
+    .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]))
     .toSorted();
   if (tracked.length === 0 && untracked.length === 0) return undefined;
   const hash = createHash("sha256").update(tracked);
@@ -88,7 +99,28 @@ const embedNativeAddon = (platform: string, arch: string): Bun.BunPlugin => ({
   },
 });
 
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as { code?: unknown }).code !== "ESRCH";
+  }
+};
+
+// A caller that names itself in PICO_BUILD_PARENT removes its build directory, and its next run
+// removes a killed run's; a build that outlives its caller stops before it writes into one again.
+const stopWithParent = (parent: number) =>
+  Effect.gen(function* () {
+    while (alive(parent)) yield* Effect.sleep("200 millis");
+    process.exit(1);
+  });
+
 if (import.meta.main) {
+  const parent = Number(process.env.PICO_BUILD_PARENT);
+  const watch = Number.isInteger(parent) && parent > 0;
+  if (watch && !alive(parent)) process.exit(1);
+  const watcher = watch ? Effect.runFork(stopWithParent(parent)) : undefined;
   const { values } = parseArgs({
     options: { outfile: { type: "string", default: join(repoRoot, "dist", "pico-runtime") } },
   });
@@ -101,5 +133,7 @@ if (import.meta.main) {
     compile: { outfile, autoloadDotenv: false, autoloadBunfig: false },
     define: { PICO_RUNTIME_VERSION: JSON.stringify(runtimeVersion(repoRoot)) },
     plugins: [embedNativeAddon(process.platform, process.arch)],
-  });
+  }).finally(() =>
+    watcher === undefined ? undefined : Effect.runPromise(Fiber.interrupt(watcher)),
+  );
 }

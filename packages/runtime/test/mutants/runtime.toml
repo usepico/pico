@@ -492,3 +492,17 @@ file = 'scripts/build-runtime.ts'
 find = 'JSON.stringify(runtimeVersion(repoRoot))'
 replace = 'JSON.stringify(runtimeVersion(repoRoot).replace(/-dirty-.*/u, ""))'
 catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+
+[[mutant]]
+id = 'runtime: the version reads an untracked nested repository as a file'
+file = 'scripts/build-runtime.ts'
+find = '.flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]))'
+replace = ''
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'hashes an untracked nested git repository by its files, leaving out its .git' }
+
+[[mutant]]
+id = "runtime: a nested repository's .git changes the version"
+file = 'scripts/build-runtime.ts'
+find = '!path.split("/").includes(".git") && '
+replace = ''
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'hashes an untracked nested git repository by its files, leaving out its .git' }

@@ -196,6 +196,13 @@ export const removed = (path: string) =>
     Effect.provide(BunFileSystem.layer),
   );
 
+export const agedHours = (path: string, hours: number) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const time = (yield* Clock.currentTimeMillis) / 1000 - hours * 60 * 60;
+    yield* fs.utimes(path, time, time);
+  }).pipe(Effect.provide(BunFileSystem.layer));
+
 export const exists = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)).pipe(
     Effect.provide(BunFileSystem.layer),

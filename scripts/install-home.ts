@@ -1,7 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
 
 const repoRoot = dirname(import.meta.dirname);
 const usage = "usage: bun run install:home --home <dir>";
@@ -26,7 +28,11 @@ const alive = (pid: number) => {
 };
 
 const run = (command: string, args: ReadonlyArray<string>, cwd: string, failed: string) => {
-  const result = spawnSync(command, args, { cwd, stdio: ["ignore", "inherit", "inherit"] });
+  const result = spawnSync(command, args, {
+    cwd,
+    env: { ...process.env, PICO_BUILD_PARENT: String(process.pid) },
+    stdio: ["ignore", "inherit", "inherit"],
+  });
   if (result.error !== undefined)
     throw new Failed(
       `could not run ${command}, which install needs on PATH: ${result.error.message}`,
@@ -73,8 +79,11 @@ const builtBinaries = () => {
   });
 };
 
-// A temporary file or build directory carries its writer's pid; one whose writer is gone is a
-// killed run's leftover.
+// No install runs this long.
+const leftoverAge = 6 * 60 * 60 * 1000;
+
+// A temporary file or build directory carries its writer's pid; one whose writer is gone, or that is
+// older than any install runs because another process took its pid, is a killed run's leftover.
 const leftovers = (dir: string, pattern: RegExp) => {
   let names: string[];
   try {
@@ -82,10 +91,13 @@ const leftovers = (dir: string, pattern: RegExp) => {
   } catch {
     return;
   }
+  const oldest = Effect.runSync(Clock.currentTimeMillis) - leftoverAge;
   for (const name of names) {
     const pid = pattern.exec(name)?.[1];
-    if (pid !== undefined && !alive(Number(pid)))
-      rmSync(join(dir, name), { recursive: true, force: true });
+    if (pid === undefined) continue;
+    const path = join(dir, name);
+    if (statSync(path).mtimeMs < oldest || !alive(Number(pid)))
+      rmSync(path, { recursive: true, force: true });
   }
 };
 
@@ -107,7 +119,17 @@ const placed = (home: string, built: ReadonlyArray<{ name: string; file: string 
 interface LauncherStatus {
   readonly current: string | null;
   readonly running: string | null;
+  readonly staged: { readonly version: string } | null;
 }
+
+const alreadyAt = (version: string, status: LauncherStatus) => {
+  if (version !== status.running && version !== status.current) return undefined;
+  const staged = status.staged?.version;
+  if (staged === undefined || staged === version) return `pico is already at ${version}`;
+  return status.running === staged
+    ? `${version} is already current, but pico runs ${staged} on trial`
+    : `${version} is already current, but ${staged} is staged, so pico runs ${staged} when it next starts`;
+};
 
 const runtimeStaged = (home: string, launcher: string) => {
   const builds = join(home, "cache", "build");
@@ -124,21 +146,32 @@ const runtimeStaged = (home: string, launcher: string) => {
     );
     const version = output(runtime, ["--home", home, "version"]).trim();
     const status = JSON.parse(output(launcher, ["status", "--home", home])) as LauncherStatus;
-    if (version === status.current || version === status.running)
-      return console.log(`pico is already at ${version}`);
+    const already = alreadyAt(version, status);
+    if (already !== undefined) return console.log(already);
     run(launcher, ["stage", "--home", home, runtime], repoRoot, `could not stage ${version}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 };
 
+const shellWord = (text: string) =>
+  /^[\w@%+=:,./-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`;
+
+// A path a shell would expand inside double quotes goes in single quotes, apart from the PATH it adds to.
 const pathHint = (bin: string) =>
   process.platform === "win32"
     ? [
         `Add ${bin} to PATH, for example in your PowerShell profile:`,
-        `  $env:Path = "${bin};$env:Path"`,
+        /[$`"]/u.test(bin)
+          ? `  $env:Path = '${bin.replaceAll("'", "''")};' + $env:Path`
+          : `  $env:Path = "${bin};$env:Path"`,
       ]
-    : [`Add ${bin} to PATH, for example in ~/.zshrc or ~/.bashrc:`, `  export PATH="${bin}:$PATH"`];
+    : [
+        `Add ${bin} to PATH, for example in ~/.zshrc or ~/.bashrc:`,
+        /[$`"\\!]/u.test(bin)
+          ? `  export PATH=${shellWord(bin)}:"$PATH"`
+          : `  export PATH="${bin}:$PATH"`,
+      ];
 
 const install = (args: ReadonlyArray<string>) => {
   let home: string | undefined;
@@ -153,7 +186,9 @@ const install = (args: ReadonlyArray<string>) => {
   const bin = placed(root, builtBinaries());
   runtimeStaged(root, join(bin, `pico-launcher${exe}`));
   console.log(
-    ["", ...pathHint(bin), "", `Then start pico with: pico --home ${root} start`].join("\n"),
+    ["", ...pathHint(bin), "", `Then start pico with: pico --home ${shellWord(root)} start`].join(
+      "\n",
+    ),
   );
 };
 

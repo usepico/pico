@@ -1,32 +1,32 @@
 select = ['packages/runtime/src/update/**', 'packages/runtime/test/update-process.ts']
 
 [[mutant]]
-id = 'update: a build directory with a live pid counts as a leftover'
+id = 'update: a build directory whose live pid another user owns counts as a leftover'
 file = 'packages/runtime/src/update/checkout.ts'
 find = '    return !(error instanceof Error && "code" in error && error.code === "ESRCH");'
 replace = '    return false;'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes, keeping a running build's directory and anything else" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes while the killed build still runs, so nothing is left once that build ends; it keeps a running build's directory unless it is older than six hours, and anything else" }
 
 [[mutant]]
 id = 'update: a build directory with a dead pid counts as a running build'
 file = 'packages/runtime/src/update/checkout.ts'
 find = '    return !(error instanceof Error && "code" in error && error.code === "ESRCH");'
 replace = '    return true;'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes, keeping a running build's directory and anything else" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes while the killed build still runs, so nothing is left once that build ends; it keeps a running build's directory unless it is older than six hours, and anything else" }
 
 [[mutant]]
 id = "update: a killed build's directory stays"
 file = 'packages/runtime/src/update/checkout.ts'
-find = 'if (!alive(Number(name))) yield* fs.remove'
+find = 'if (old || !alive(Number(name))) yield* fs.remove'
 replace = 'if (false) yield* fs.remove'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes, keeping a running build's directory and anything else" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes while the killed build still runs, so nothing is left once that build ends; it keeps a running build's directory unless it is older than six hours, and anything else" }
 
 [[mutant]]
 id = 'update: the build stays in the home'
 file = 'packages/runtime/src/update/checkout.ts'
 find = 'Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(dir, { recursive: true })).pipe('
 replace = 'Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(dir)).pipe('
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing" }
 
 [[mutant]]
 id = "update: the checkout's dependencies are not installed"
@@ -40,7 +40,7 @@ find = '''
     );
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing" }
 
 [[mutant]]
 id = "update: installing rewrites the checkout's lockfile"
@@ -97,7 +97,7 @@ id = 'update: a missing checkout reaches the build script check'
 file = 'packages/runtime/src/update/checkout.ts'
 find = 'if (!isDirectory)'
 replace = 'if (false)'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script and on one that is not a git checkout, and leaves the home as it was' }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script, on a git checkout of another package and on one that is not a git checkout, and leaves the home as it was' }
 
 [[mutant]]
 id = 'update: a directory without the build script reaches git'
@@ -110,14 +110,14 @@ find = '''
 replace = '''
     if (false)
 '''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script and on one that is not a git checkout, and leaves the home as it was' }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script, on a git checkout of another package and on one that is not a git checkout, and leaves the home as it was' }
 
 [[mutant]]
 id = 'update: a directory outside git gets built'
 file = 'packages/runtime/src/update/checkout.ts'
 find = 'if (git.code !== 0)'
 replace = 'if (false)'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script and on one that is not a git checkout, and leaves the home as it was' }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script, on a git checkout of another package and on one that is not a git checkout, and leaves the home as it was' }
 
 [[mutant]]
 id = 'update: a missing git is reported without saying update needs it'
@@ -144,16 +144,16 @@ catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico u
 [[mutant]]
 id = 'update: a running build is staged again and restarted'
 file = 'packages/runtime/src/update/update.ts'
-find = 'if (built.version === status.running || built.version === status.current)'
-replace = 'if (built.version === status.current)'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+find = 'if (version !== status.running && version !== status.current) return undefined;'
+replace = 'if (version !== status.current) return undefined;'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing" }
 
 [[mutant]]
 id = 'update: a build of the current version is staged again'
 file = 'packages/runtime/src/update/update.ts'
-find = 'if (built.version === status.running || built.version === status.current)'
-replace = 'if (built.version === status.running)'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, and the next start runs it; a relative --checkout is the working directory's" }
+find = 'if (version !== status.running && version !== status.current) return undefined;'
+replace = 'if (version !== status.running) return undefined;'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, says which staged version runs next when the build is the current one, and the next start runs the staged one; a relative --checkout is the working directory's" }
 
 [[mutant]]
 id = 'update: a refused stage restarts pico anyway'
@@ -174,14 +174,14 @@ id = 'update: pico that is not running gets started'
 file = 'packages/runtime/src/update/update.ts'
 find = 'if (status.launcher === null)'
 replace = 'if (false)'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, and the next start runs it; a relative --checkout is the working directory's" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, says which staged version runs next when the build is the current one, and the next start runs the staged one; a relative --checkout is the working directory's" }
 
 [[mutant]]
 id = 'update: running pico is not restarted'
 file = 'packages/runtime/src/update/update.ts'
 find = '    yield* lifecycle.restart.run(target);'
 replace = ''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing" }
 
 [[mutant]]
 id = 'update: a rollback counts as an update'
@@ -195,7 +195,7 @@ id = 'update: the old version is the current one, not the one that ran'
 file = 'packages/runtime/src/update/update.ts'
 find = 'const old = status.running ?? status.current ?? "none";'
 replace = 'const old = status.current ?? "none";'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing" }
 
 [[mutant]]
 id = 'update: the update command is missing'
@@ -230,3 +230,52 @@ file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'path.join(home, "logs", "launcher.log")'
 replace = 'path.join(home, "launcher.log")'
 catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
+
+[[mutant]]
+id = 'update: an old build directory whose pid another process took stays'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'if (old || !alive(Number(name)))'
+replace = 'if (!alive(Number(name)))'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes while the killed build still runs, so nothing is left once that build ends; it keeps a running build's directory unless it is older than six hours, and anything else" }
+
+[[mutant]]
+id = "update: an old directory that no build's pid names is removed"
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'if (!/^\d+$/u.test(name)) continue;'
+replace = ''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes while the killed build still runs, so nothing is left once that build ends; it keeps a running build's directory unless it is older than six hours, and anything else" }
+
+[[mutant]]
+id = 'update: the build is not told which process to outlive'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'env: { PICO_BUILD_PARENT: String(process.pid) },'
+replace = 'env: {},'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes while the killed build still runs, so nothing is left once that build ends; it keeps a running build's directory unless it is older than six hours, and anything else" }
+
+[[mutant]]
+id = 'update: a git checkout of another package builds'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'if (!isPico)'
+replace = 'if (false)'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > fails on a missing directory, on one without the build script, on a git checkout of another package and on one that is not a git checkout, and leaves the home as it was" }
+
+[[mutant]]
+id = 'update: a build that is current says pico is at it while another version is staged'
+file = 'packages/runtime/src/update/update.ts'
+find = 'if (staged === undefined || staged === version) return'
+replace = 'if (true) return'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, says which staged version runs next when the build is the current one, and the next start runs the staged one; a relative --checkout is the working directory's" }
+
+[[mutant]]
+id = 'update: a build that is current says a staged version runs next while that version runs on trial'
+file = 'packages/runtime/src/update/update.ts'
+find = 'return status.running === staged'
+replace = 'return false'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build or of the current one during a trial restarts nothing" }
+
+[[mutant]]
+id = 'update: two edits of one commit build under one name'
+file = 'scripts/build-runtime.ts'
+find = '`${sha}-dirty-${changes}`'
+replace = '`${sha}-dirty`'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > two different uncommitted edits of one commit build under two names, and pico runs each in turn" }

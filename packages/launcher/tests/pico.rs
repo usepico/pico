@@ -45,7 +45,7 @@ impl Sandbox {
             &file,
             format!(
                 "#!/bin/sh\nprintf '%s' \"$$\" > '{dir}/pid'\nprintf '%s\\0' \"$@\" > '{dir}/argv'\n\
-                 printf '%s\\0' \"${{PICO_LAUNCHER-unset}}\" \"${{PICO_DEFAULT_HOME-unset}}\" > '{dir}/env'\n\
+                 printf '%s' \"${{PICO_LAUNCHER-unset}}\" > '{dir}/launcher'\n\
                  echo 'fake stdout'\necho 'fake stderr' >&2\nexit {code}\n",
                 dir = dir.display()
             ),
@@ -97,11 +97,9 @@ fn argv(home: &Path, version: &str) -> Option<Vec<OsString>> {
     )
 }
 
-// What the runtime got in PICO_LAUNCHER and PICO_DEFAULT_HOME, "unset" for a variable it did not get.
-fn handoff(home: &Path, version: &str) -> (String, String) {
-    let text = fs::read_to_string(home.join("versions").join(version).join("env")).unwrap();
-    let values: Vec<&str> = text.strip_suffix('\0').unwrap().split('\0').collect();
-    (values[0].to_owned(), values[1].to_owned())
+// What the runtime got in PICO_LAUNCHER, "unset" when it got no such variable.
+fn launcher_handed(home: &Path, version: &str) -> String {
+    fs::read_to_string(home.join("versions").join(version).join("launcher")).unwrap()
 }
 
 fn launcher_beside_pico() -> String {
@@ -619,40 +617,26 @@ fn pico_usage_errors_exit_64_and_name_the_problem() {
 }
 
 #[test]
-fn the_runtime_gets_the_launcher_beside_pico_and_whether_the_home_is_the_default_one() {
+fn the_runtime_gets_the_launcher_beside_pico_in_pico_launcher_whatever_the_caller_set() {
     let sandbox = Sandbox::new("handoff");
-    let default = sandbox.installed("u/.pico-next", "v1");
-    let other = sandbox.installed("other", "v1");
+    let home = sandbox.installed("h", "v1");
     fs::create_dir_all(sandbox.path("bin")).unwrap();
     std::os::unix::fs::symlink(PICO, sandbox.path("bin/pico")).unwrap();
-    let launcher = launcher_beside_pico();
-    let cases: [(&[&str], Option<&str>, &Path, &str); 5] = [
-        (&[], None, &default, "1"),
-        (&["--home", "u/x/../.pico-next/."], None, &default, "1"),
-        (&[], Some("u/./.pico-next"), &default, "1"),
-        (&["--home", "other"], None, &other, "unset"),
-        (&[], Some("other"), &other, "unset"),
-    ];
-    for (args, pico_home, home, is_default) in cases {
-        for pico in [PathBuf::from(PICO), sandbox.path("bin/pico")] {
-            let mut command = sandbox.pico_at(&pico);
-            command
-                .env("HOME", sandbox.path("u"))
-                .env("PICO_LAUNCHER", "/inherited/pico-launcher")
-                .env("PICO_DEFAULT_HOME", "inherited")
-                .args(args)
-                .arg("version");
-            if let Some(pico_home) = pico_home {
-                command.env("PICO_HOME", pico_home);
-            }
-            let output = command.output().unwrap();
-            assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-            assert_eq!(
-                handoff(home, "v1"),
-                (launcher.clone(), is_default.to_owned()),
-                "{args:?} {pico_home:?} {}",
-                pico.display()
-            );
-        }
+    for pico in [PathBuf::from(PICO), sandbox.path("bin/pico")] {
+        let output = sandbox
+            .pico_at(&pico)
+            .env("PICO_LAUNCHER", "/inherited/pico-launcher")
+            .arg("--home")
+            .arg(&home)
+            .arg("version")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+        assert_eq!(
+            launcher_handed(&home, "v1"),
+            launcher_beside_pico(),
+            "{}",
+            pico.display()
+        );
     }
 }

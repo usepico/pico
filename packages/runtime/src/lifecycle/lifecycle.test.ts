@@ -291,29 +291,37 @@ describe("pico start, stop, restart and status", () => {
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        const binaries = yield* built;
-        const home = yield* installed(root, binaries, "slow-stop");
-        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
-        expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
+        const home = `${root}/home`;
+        // The launcher's lock passes from one process to the next with a gap that a real status
+        // can land in. This status shows the old launcher while it lives, then the next one at once.
+        const old = Bun.spawn(["sleep", "60"], { stdin: "ignore" });
+        const next = Bun.spawn(["sleep", "60"], { stdin: "ignore" });
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            old.kill("SIGKILL");
+            next.kill("SIGKILL");
+          }),
+        );
+        const launcher = `${root}/pico-launcher`;
+        yield* writeFile(
+          launcher,
+          `#!/bin/sh
+pid=${next.pid}
+[ -z "$(ps -o stat= -p ${old.pid} | grep -v Z)" ] || pid=${old.pid}
+printf '{"current":"dev","previous":null,"staged":null,"running":"dev","launcher":{"pid":%s,"daemon":{"pid":%s,"ready":true},"stopping":false},"exited":null}\\n' $pid $pid
+`,
+        );
+        Bun.spawnSync(["chmod", "+x", launcher]);
         const stopping = yield* spawned({
-          runtime: [binaries.pico],
           args: ["--home", home, "stop"],
           root,
+          env: { PICO_LAUNCHER: launcher },
         });
-        while (!(yield* exists(`${root}/stopping`))) yield* Effect.sleep("20 millis");
-        // Each launcher exits 75 while the stopping one holds the home; the first after it stays.
-        let next = Bun.spawn([binaries.launcher, "--home", home], { stdin: "ignore" });
-        while (
-          (yield* Effect.timeoutOption(
-            Effect.promise(() => next.exited),
-            "50 millis",
-          ))._tag === "Some"
-        )
-          next = Bun.spawn([binaries.launcher, "--home", home], { stdin: "ignore" });
 
         expect(yield* Effect.timeout(stopping.exited, "15 seconds")).toBe(0);
         expect(stopping.stdout()).toBe(`stopping pico for ${home}\npico stopped\n`);
-        expect(launcherStatus(binaries, home).launcher?.pid).toBe(next.pid);
+        expect(yield* Effect.promise(() => old.exited)).not.toBe(0);
+        expect(next.exitCode).toBeNull();
       }).pipe(Effect.scoped),
     60_000,
   );

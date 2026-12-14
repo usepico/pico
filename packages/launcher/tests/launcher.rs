@@ -788,6 +788,50 @@ fn a_launcher_whose_stderr_nobody_reads_still_kills_a_silent_daemon_and_stops() 
 }
 
 #[test]
+fn a_launch_log_that_cannot_be_written_is_reported_on_stderr() {
+    let sandbox = Sandbox::new("no-log");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    fs::create_dir(sandbox.home.join("state/launch.log")).unwrap();
+    let launcher = sandbox.launch(&[]);
+
+    let failed = format!(
+        "pico-launcher: {}: ",
+        sandbox.home.join("state/launch.log").display()
+    );
+    wait_for("the failed launch.log write", WAIT, || {
+        Some(launcher.stderr()).filter(|err| err.contains(&failed))
+    });
+}
+
+#[test]
+fn a_launch_log_that_cannot_be_written_does_not_stop_supervision_while_nobody_reads_stderr() {
+    let sandbox = Sandbox::new("stalled-stderr-no-log");
+    sandbox.install("v1", &["errbytes=1000000 ready"]);
+    sandbox.set_current("v1");
+    fs::create_dir(sandbox.home.join("state/launch.log")).unwrap();
+    let (unread, stderr) = std::io::pipe().unwrap();
+    let mut launcher = Launcher {
+        child: sandbox
+            .command(&["--ready-timeout-ms", "500", "--backoff-ms", "200"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(stderr)
+            .spawn()
+            .unwrap(),
+        stdout: PathBuf::new(),
+        stderr: PathBuf::new(),
+    };
+
+    wait_for("the silent daemon's restart", WAIT, || {
+        Some(sandbox.events("v1")).filter(|events| events.matches("start pid=").count() >= 2)
+    });
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    drop(unread);
+}
+
+#[test]
 fn a_stop_during_the_backoff_exits_at_once() {
     let sandbox = Sandbox::new("stop-backoff");
     sandbox.install("v1", &["exit=1"]);

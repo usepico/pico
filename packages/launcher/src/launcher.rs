@@ -148,7 +148,6 @@ impl Launcher {
         };
         self.launches += 1;
         let program = self.home.runtime(&version);
-        let log = self.home.launch_log();
         match Daemon::spawn(
             &program,
             self.home.root(),
@@ -157,7 +156,7 @@ impl Launcher {
             &self.output,
         ) {
             Ok(daemon) => {
-                launch_log::append(&log, &version, &Entry::Spawn { pid: daemon.pid() });
+                self.log(&version, &Entry::Spawn { pid: daemon.pid() });
                 Continue(Phase::Running(Running {
                     daemon,
                     version,
@@ -168,7 +167,7 @@ impl Launcher {
                 }))
             }
             Err(error) => {
-                launch_log::append(&log, &version, &Entry::SpawnFailed);
+                self.log(&version, &Entry::SpawnFailed);
                 self.backoff.ran_for(None, &self.timing);
                 let delay = self.backoff.next_delay(&self.timing);
                 self.output.note(format!(
@@ -180,6 +179,14 @@ impl Launcher {
                     until: Instant::now() + delay,
                 })
             }
+        }
+    }
+
+    fn log(&self, version: &str, entry: &Entry) {
+        let path = self.home.launch_log();
+        if let Err(error) = launch_log::append(&path, version, entry) {
+            self.output
+                .note(format!("pico-launcher: {}: {error}", path.display()));
         }
     }
 
@@ -247,11 +254,7 @@ impl Launcher {
                 Ended::Code(-1)
             }
         };
-        launch_log::append(
-            &self.home.launch_log(),
-            &version,
-            &Entry::Exit { pid, ended },
-        );
+        self.log(&version, &Entry::Exit { pid, ended });
         if signals::stop_requested() {
             return Break(exit::OK);
         }

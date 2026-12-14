@@ -107,7 +107,7 @@ mod tests {
         ] {
             assert_eq!(
                 parsed(&["--home", given]).unwrap().home,
-                PathBuf::from(home)
+                std::path::absolute(home).unwrap()
             );
         }
     }

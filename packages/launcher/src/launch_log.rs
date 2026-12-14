@@ -1,4 +1,9 @@
-use std::{fs, io::Write, path::Path, time::SystemTime};
+use std::{
+    fs,
+    io::{self, Write},
+    path::Path,
+    time::SystemTime,
+};
 
 use crate::exit::Ended;
 
@@ -19,16 +24,13 @@ pub fn line(at: SystemTime, version: &str, entry: &Entry) -> String {
     }
 }
 
-pub fn append(path: &Path, version: &str, entry: &Entry) {
+pub fn append(path: &Path, version: &str, entry: &Entry) -> io::Result<()> {
     let line = line(SystemTime::now(), version, entry);
-    let written = fs::File::options()
+    fs::File::options()
         .create(true)
         .append(true)
         .open(path)
-        .and_then(|mut file| file.write_all(line.as_bytes()));
-    if let Err(error) = written {
-        eprintln!("pico-launcher: {}: {error}", path.display());
-    }
+        .and_then(|mut file| file.write_all(line.as_bytes()))
 }
 
 #[cfg(test)]

@@ -11,3 +11,10 @@ file = 'packages/launcher/src/launch_log.rs'
 find = 'humantime::format_rfc3339_millis(at)'
 replace = 'humantime::format_rfc3339_seconds(at)'
 catcher = { test = 'packages/launcher/src/launch_log.rs', harness = 'nextest', title = 'launch_log::tests::each_entry_is_one_line_with_a_utc_millisecond_timestamp' }
+
+[[mutant]]
+id = 'a failed launch.log write goes unreported'
+file = 'packages/launcher/src/launch_log.rs'
+find = '.and_then(|mut file| file.write_all(line.as_bytes()))'
+replace = '.and_then(|mut file| file.write_all(line.as_bytes())).or(Ok(()))'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launch_log_that_cannot_be_written_is_reported_on_stderr' }

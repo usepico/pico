@@ -1,7 +1,7 @@
 [[mutant]]
 id = 'a failed spawn leaves no line in launch.log'
 file = 'packages/launcher/src/launcher.rs'
-find = 'launch_log::append(&log, &version, &Entry::SpawnFailed);'
+find = 'self.log(&version, &Entry::SpawnFailed);'
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
 
@@ -116,7 +116,7 @@ find = '''
         }
     }
 
-    fn step'''
+    fn log'''
 replace = '''
                 let _ = delay;
                 Break(exit::FAILURE)
@@ -124,7 +124,7 @@ replace = '''
         }
     }
 
-    fn step'''
+    fn log'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
 
 [[mutant]]
@@ -167,3 +167,13 @@ replace = '''
                 eprintln!("{}", format!(
                     "pico-launcher: {} (pid {}) printed no ready line within {}; killing it",'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_whose_stderr_nobody_reads_still_kills_a_silent_daemon_and_stops' }
+
+[[mutant]]
+id = 'a failed launch.log write waits for the launcher stderr'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+            self.output
+                .note(format!("pico-launcher: {}: {error}", path.display()));'''
+replace = '''
+            eprintln!("pico-launcher: {}: {error}", path.display());'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launch_log_that_cannot_be_written_does_not_stop_supervision_while_nobody_reads_stderr' }

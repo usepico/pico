@@ -257,3 +257,140 @@ file = 'packages/runtime/src/main.ts'
 find = 'Bun.env.PI_NATIVES_DIR = '
 replace = 'Bun.env.PI_NATIVES_DIR ??= '
 catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+
+[[mutant]]
+id = "runtime: a lifecycle failure exits as a daemon failure"
+file = 'packages/runtime/src/main.ts'
+find = '? onExit(failure.code)'
+replace = '? daemonTeardown(exit, onExit)'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
+
+[[mutant]]
+id = "runtime: the lifecycle commands are missing"
+file = 'packages/runtime/src/main.ts'
+find = '...lifecycleCommands.map((command) =>'
+replace = '...[].map((command: Lifecycle) =>'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+
+[[mutant]]
+id = "runtime: a lifecycle command runs without PICO_LAUNCHER"
+file = 'packages/runtime/src/lifecycle/target.ts'
+find = 'if (launcher === "")'
+replace = 'if (false)'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
+
+[[mutant]]
+id = "runtime: a missing PICO_LAUNCHER exits 1"
+file = 'packages/runtime/src/lifecycle/target.ts'
+find = '''
+
+        ExitCode.usage,
+'''
+replace = '''
+
+        ExitCode.failure,
+'''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing" }
+
+[[mutant]]
+id = "runtime: a pico-launcher status failure is ignored"
+file = 'packages/runtime/src/lifecycle/launcher.ts'
+find = 'if (run.code !== 0) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a pico-launcher status failure ends each command with its code and its message" }
+
+[[mutant]]
+id = "runtime: a pico-launcher status failure leaves its message out"
+file = 'packages/runtime/src/lifecycle/launcher.ts'
+find = 'if (run.stderr !== "") yield* Console.error(run.stderr.trimEnd());'
+replace = ''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a pico-launcher status failure ends each command with its code and its message" }
+
+[[mutant]]
+id = "runtime: the background launcher stays in the caller's process group"
+file = 'packages/runtime/src/lifecycle/launcher.ts'
+find = 'detached: true,'
+replace = 'detached: false,'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "the launcher start leaves behind is in no process of the caller's group, so a signal to that group cannot reach it" }
+
+[[mutant]]
+id = "runtime: the background launcher's output is lost"
+file = 'packages/runtime/src/lifecycle/launcher.ts'
+find = ''''exec "$0" --home "$1" >>"$2" 2>&1''''
+replace = ''''exec "$0" --home "$1" >/dev/null 2>&1''''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, and leaves nothing running" }
+
+[[mutant]]
+id = "runtime: start returns before the daemon is ready"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (status.launcher?.daemon?.ready === true) return status;'
+replace = 'if (status.launcher !== null) return status;'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+
+[[mutant]]
+id = "runtime: start misses a running launcher that quits"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'exited !== null && exited.pid !== before.exited?.pid'
+replace = 'false'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start on a launcher that is still booting reports it starting, waits on it, and exits with the code it quits with" }
+
+[[mutant]]
+id = "runtime: start misses a launcher that fails before it takes the home"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'child !== undefined && !(yield* Effect.orDie(child.isRunning))'
+replace = 'false'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits with the code of a launcher that fails before it takes the home, and prints what it said" }
+
+[[mutant]]
+id = "runtime: start spawns a second launcher beside a running one"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (before.launcher !== null) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+
+[[mutant]]
+id = "runtime: start prints the whole log on failure"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'bytes.subarray(offset)'
+replace = 'bytes'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, and leaves nothing running" }
+
+[[mutant]]
+id = "runtime: stop sends no signal"
+file = 'packages/runtime/src/lifecycle/stop.ts'
+find = '''
+
+      process.kill(pid, "SIGTERM");
+'''
+replace = '''
+
+'''
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+
+[[mutant]]
+id = "runtime: stop returns before the launcher exits"
+file = 'packages/runtime/src/lifecycle/stop.ts'
+find = 'while (status.launcher !== null) {'
+replace = 'while (false) {'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+
+[[mutant]]
+id = "runtime: status of a stopped home exits 1"
+file = 'packages/runtime/src/lifecycle/status.ts'
+find = 'code: ExitCode.notRunning'
+replace = 'code: ExitCode.failure'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+
+[[mutant]]
+id = "runtime: status shows a booting daemon as ready"
+file = 'packages/runtime/src/lifecycle/status.ts'
+find = 'daemon.ready ? "ready" : "starting"'
+replace = '"ready"'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start on a launcher that is still booting reports it starting, waits on it, and exits with the code it quits with" }
+
+[[mutant]]
+id = "runtime: restart only starts"
+file = 'packages/runtime/src/lifecycle/commands.ts'
+find = 'run: (target: Target) => Effect.andThen(stop(target), start(target)),'
+replace = 'run: start,'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }

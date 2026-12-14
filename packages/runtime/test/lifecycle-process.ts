@@ -1,0 +1,116 @@
+import * as Effect from "effect/Effect";
+import { finished, writeFile } from "./runtime-process.ts";
+
+const repo = `${import.meta.dirname}/../../..`;
+const main = `${import.meta.dirname}/../src/main.ts`;
+
+interface Built {
+  readonly pico: string;
+  readonly launcher: string;
+}
+
+// Cargo names each binary it builds, wherever CARGO_TARGET_DIR puts it.
+export const built = Effect.sync((): Built => {
+  const build = Bun.spawnSync(
+    [
+      "cargo",
+      "build",
+      "--locked",
+      "--bin",
+      "pico",
+      "--bin",
+      "pico-launcher",
+      "--message-format=json-render-diagnostics",
+    ],
+    { cwd: repo, stderr: "inherit", timeout: 600_000 },
+  );
+  if (build.exitCode !== 0) throw new Error(`cargo build exited ${build.exitCode}`);
+  const executables = new Map(
+    build.stdout
+      .toString()
+      .split("\n")
+      .filter((line) => line.startsWith("{"))
+      .map((line) => JSON.parse(line) as { target?: { name?: string }; executable?: string })
+      .flatMap(({ target, executable }) =>
+        typeof executable === "string" ? [[target?.name, executable] as const] : [],
+      ),
+  );
+  const pico = executables.get("pico");
+  const launcher = executables.get("pico-launcher");
+  if (pico === undefined || launcher === undefined) throw new Error("cargo built no pico");
+  return { pico, launcher };
+});
+
+// A source build named dev: the launcher runs it as a home's pico-runtime, as it would a compiled one.
+// A booting daemon waits a second first, so a test can see it before it is ready.
+export const installed = (root: string, binaries: Built, booting: "slow" | "fast" = "fast") =>
+  Effect.gen(function* () {
+    const home = `${root}/home`;
+    const runtime = `${root}/build/pico-runtime`;
+    const wait = booting === "slow" ? 'for arg; do [ "$arg" = daemon ] && sleep 1; done\n' : "";
+    yield* writeFile(runtime, `#!/bin/sh\n${wait}exec "${process.execPath}" "${main}" "$@"\n`);
+    Bun.spawnSync(["chmod", "+x", runtime]);
+    const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, runtime]);
+    if (stage.exitCode !== 0) throw new Error(`stage failed: ${stage.stderr.toString()}`);
+    return home;
+  });
+
+// Any of these on PATH records its call, so a test sees a lifecycle command reach a service manager.
+const serviceManagers = ["launchctl", "systemctl", "reg"];
+
+export const pathWithServiceManagers = (root: string) =>
+  Effect.gen(function* () {
+    for (const name of serviceManagers)
+      yield* writeFile(
+        `${root}/fake-bin/${name}`,
+        `#!/bin/sh\necho "${name} $*" >> "${root}/service-calls"\n`,
+      );
+    Bun.spawnSync(["chmod", "+x", ...serviceManagers.map((name) => `${root}/fake-bin/${name}`)]);
+    return `${root}/fake-bin:${Bun.env.PATH ?? ""}`;
+  });
+
+export const pico = (
+  binaries: Built,
+  root: string,
+  args: ReadonlyArray<string>,
+  env: Readonly<Record<string, string>> = {},
+) => finished({ runtime: [binaries.pico], args, root, env });
+
+export const launcherStatus = (binaries: Built, home: string) => {
+  const run = Bun.spawnSync([binaries.launcher, "status", "--home", home]);
+  return JSON.parse(run.stdout.toString()) as {
+    readonly running: string | null;
+    readonly launcher: {
+      readonly pid: number;
+      readonly daemon: { readonly pid: number; readonly ready: boolean } | null;
+    } | null;
+    readonly exited: { readonly pid: number; readonly code: number } | null;
+  };
+};
+
+export const launchLog = (home: string) =>
+  Effect.promise(() => Bun.file(`${home}/state/launch.log`).text()).pipe(
+    Effect.map((text) =>
+      text
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => line.replace(/^\S+ /u, "")),
+    ),
+  );
+
+export const processesOf = (home: string) =>
+  Bun.spawnSync(["ps", "-axo", "pid=,command="])
+    .stdout.toString()
+    .split("\n")
+    .filter((line) => line.includes(home));
+
+// Stops what a test left running for the home, the launcher first so it does not restart its daemon.
+export const leftRunning = (binaries: Built, home: string) =>
+  Effect.sync(() => {
+    const launcher = launcherStatus(binaries, home).launcher;
+    if (launcher !== null) process.kill(launcher.pid, "SIGKILL");
+    for (const line of processesOf(home)) process.kill(Number.parseInt(line, 10), "SIGKILL");
+  });
+
+export const withoutPids = (text: string, home: string) =>
+  text.replaceAll(home, "<home>").replaceAll(/pid \d+/gu, "pid <pid>");

@@ -1,0 +1,83 @@
+select = ['scripts/install-home.ts', 'scripts/build-runtime.ts']
+
+[[mutant]]
+id = 'install-home: a binary is written in place'
+file = 'scripts/install-home.ts'
+find = '''
+    copyFileSync(file, temp);
+    renameSync(temp, join(bin, `${name}${exe}`));
+'''
+replace = '''
+    require("node:fs").writeFileSync(join(bin, `${name}${exe}`), require("node:fs").readFileSync(file));
+'''
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's" }
+
+[[mutant]]
+id = "install-home: a killed run's copy stays in bin"
+file = 'scripts/install-home.ts'
+find = '  leftovers(bin, /^\.install-(\d+)-/u);'
+replace = ''
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's" }
+
+[[mutant]]
+id = "install-home: a killed run's build stays in the home"
+file = 'scripts/install-home.ts'
+find = '  leftovers(builds, /^(\d+)$/u);'
+replace = ''
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's" }
+
+[[mutant]]
+id = "install-home: a running install's files count as leftovers"
+file = 'scripts/install-home.ts'
+find = 'if (pid !== undefined && !alive(Number(pid)))'
+replace = 'if (pid !== undefined)'
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's" }
+
+[[mutant]]
+id = 'install-home: the build stays in the home'
+file = 'scripts/install-home.ts'
+find = '''
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+'''
+replace = '''
+  } finally {
+  }
+'''
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's" }
+
+[[mutant]]
+id = 'install-home: an installed version is staged again'
+file = 'scripts/install-home.ts'
+find = 'if (version === status.current || version === status.running)'
+replace = 'if (false)'
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's" }
+
+[[mutant]]
+id = 'install-home: the build is not staged'
+file = 'scripts/install-home.ts'
+find = '    run(launcher, ["stage", "--home", home, runtime], repoRoot, `could not stage ${version}`);'
+replace = ''
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's" }
+
+[[mutant]]
+id = 'install-home: no PATH line'
+file = 'scripts/install-home.ts'
+find = ', `  export PATH="${bin}:$PATH"`]'
+replace = ']'
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers but not a running one's" }
+
+[[mutant]]
+id = 'install-home: a missing --home installs into the working directory'
+file = 'scripts/install-home.ts'
+find = 'if (home === undefined || home === "")'
+replace = 'if (false)'
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > exits 64 naming --home when it is missing or empty, and makes no home" }
+
+[[mutant]]
+id = 'install-home: a usage error exits 1'
+file = 'scripts/install-home.ts'
+find = 'throw new Failed(`Missing required flag: --home\n${usage}`, 64);'
+replace = 'throw new Failed(`Missing required flag: --home\n${usage}`);'
+catcher = { test = 'scripts/install-home.test.ts', title = "install:home > exits 64 naming --home when it is missing or empty, and makes no home" }

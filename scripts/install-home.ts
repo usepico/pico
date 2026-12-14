@@ -1,0 +1,168 @@
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+const repoRoot = dirname(import.meta.dirname);
+const usage = "usage: bun run install:home --home <dir>";
+const exe = process.platform === "win32" ? ".exe" : "";
+const binaries = ["pico", "pico-launcher"];
+
+class Failed extends Error {
+  readonly code: number;
+  constructor(message: string, code = 1) {
+    super(message);
+    this.code = code;
+  }
+}
+
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as { code?: unknown }).code !== "ESRCH";
+  }
+};
+
+const run = (command: string, args: ReadonlyArray<string>, cwd: string, failed: string) => {
+  const result = spawnSync(command, args, { cwd, stdio: ["ignore", "inherit", "inherit"] });
+  if (result.error !== undefined)
+    throw new Failed(
+      `could not run ${command}, which install needs on PATH: ${result.error.message}`,
+    );
+  if (result.status !== 0)
+    throw new Failed(`${failed} (${command} exited with code ${result.status})`);
+};
+
+const output = (command: string, args: ReadonlyArray<string>) => {
+  const result = spawnSync(command, args, {
+    stdio: ["ignore", "pipe", "inherit"],
+    maxBuffer: 1024 ** 3,
+    encoding: "utf8",
+  });
+  if (result.error !== undefined)
+    throw new Failed(`could not run ${command}: ${result.error.message}`);
+  if (result.status !== 0)
+    throw new Failed(`${command} ${args.join(" ")} exited with code ${result.status}`);
+  return result.stdout;
+};
+
+// Cargo prints each binary it builds as a JSON line, wherever CARGO_TARGET_DIR puts it.
+const builtBinaries = () => {
+  const lines = output("cargo", [
+    "build",
+    "--release",
+    "--locked",
+    "--manifest-path",
+    join(repoRoot, "Cargo.toml"),
+    ...binaries.flatMap((name) => ["--bin", name]),
+    "--message-format=json-render-diagnostics",
+  ]);
+  const built = new Map<string, string>();
+  for (const line of lines.split("\n")) {
+    if (!line.startsWith("{")) continue;
+    const message = JSON.parse(line) as { target?: { name?: string }; executable?: string | null };
+    if (typeof message.executable === "string" && message.target?.name !== undefined)
+      built.set(message.target.name, message.executable);
+  }
+  return binaries.map((name) => {
+    const file = built.get(name);
+    if (file === undefined) throw new Failed(`cargo build printed no ${name} binary`);
+    return { name, file };
+  });
+};
+
+// A temporary file or build directory carries its writer's pid; one whose writer is gone is a
+// killed run's leftover.
+const leftovers = (dir: string, pattern: RegExp) => {
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    const pid = pattern.exec(name)?.[1];
+    if (pid !== undefined && !alive(Number(pid)))
+      rmSync(join(dir, name), { recursive: true, force: true });
+  }
+};
+
+// A binary is copied beside its place and renamed over it, so a running pico keeps the file it
+// started from and no reader ever sees a half-written one.
+const placed = (home: string, built: ReadonlyArray<{ name: string; file: string }>) => {
+  const bin = join(home, "bin");
+  mkdirSync(bin, { recursive: true });
+  leftovers(bin, /^\.install-(\d+)-/u);
+  for (const { name, file } of built) {
+    const temp = join(bin, `.install-${process.pid}-${name}${exe}`);
+    copyFileSync(file, temp);
+    renameSync(temp, join(bin, `${name}${exe}`));
+    console.log(`installed ${join(bin, `${name}${exe}`)}`);
+  }
+  return bin;
+};
+
+interface LauncherStatus {
+  readonly current: string | null;
+  readonly running: string | null;
+}
+
+const runtimeStaged = (home: string, launcher: string) => {
+  const builds = join(home, "cache", "build");
+  leftovers(builds, /^(\d+)$/u);
+  const dir = join(builds, String(process.pid));
+  mkdirSync(dir, { recursive: true });
+  try {
+    const runtime = join(dir, `pico-runtime${exe}`);
+    run(
+      process.execPath,
+      [join(repoRoot, "scripts", "build-runtime.ts"), "--outfile", runtime],
+      repoRoot,
+      "could not build pico-runtime",
+    );
+    const version = output(runtime, ["--home", home, "version"]).trim();
+    const status = JSON.parse(output(launcher, ["status", "--home", home])) as LauncherStatus;
+    if (version === status.current || version === status.running)
+      return console.log(`pico is already at ${version}`);
+    run(launcher, ["stage", "--home", home, runtime], repoRoot, `could not stage ${version}`);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+const pathHint = (bin: string) =>
+  process.platform === "win32"
+    ? [
+        `Add ${bin} to PATH, for example in your PowerShell profile:`,
+        `  $env:Path = "${bin};$env:Path"`,
+      ]
+    : [`Add ${bin} to PATH, for example in ~/.zshrc or ~/.bashrc:`, `  export PATH="${bin}:$PATH"`];
+
+const install = (args: ReadonlyArray<string>) => {
+  let home: string | undefined;
+  try {
+    home = parseArgs({ args: [...args], options: { home: { type: "string" } } }).values.home;
+  } catch (error) {
+    throw new Failed(`${(error as Error).message}\n${usage}`, 64);
+  }
+  if (home === undefined || home === "")
+    throw new Failed(`Missing required flag: --home\n${usage}`, 64);
+  const root = resolve(home);
+  const bin = placed(root, builtBinaries());
+  runtimeStaged(root, join(bin, `pico-launcher${exe}`));
+  console.log(
+    ["", ...pathHint(bin), "", `Then start pico with: pico --home ${root} start`].join("\n"),
+  );
+};
+
+if (import.meta.main) {
+  try {
+    install(process.argv.slice(2));
+  } catch (error) {
+    if (!(error instanceof Failed)) throw error;
+    console.error(`install-home: ${error.message}`);
+    process.exit(error.code);
+  }
+}

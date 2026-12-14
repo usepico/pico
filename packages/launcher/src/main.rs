@@ -1,20 +1,16 @@
 mod args;
 mod daemon;
-mod exit;
-mod home;
-mod launch_json;
 mod launch_log;
 mod launcher;
-mod lock;
 mod policy;
 mod signals;
 mod stage;
-mod status;
 mod versions;
 
 use std::process::ExitCode;
 
 use args::Command;
+use pico_launcher::{exit, home, launch_json, lock, status};
 
 fn main() -> ExitCode {
     let code = match args::parse(std::env::args_os().skip(1)) {

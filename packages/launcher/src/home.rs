@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use crate::launch_json::Version;
 
@@ -56,4 +56,19 @@ impl Home {
     pub fn runtime(&self, version: &Version) -> PathBuf {
         self.version(version).join(RUNTIME)
     }
+}
+
+// The runtime resolves `..` against the path's text, not through symlinks, so its callers must too.
+pub fn lexically_normal(path: PathBuf) -> PathBuf {
+    let mut normal = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normal.pop();
+            }
+            other => normal.push(other),
+        }
+    }
+    normal
 }

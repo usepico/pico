@@ -20,7 +20,7 @@ pub fn run(home: PathBuf) -> u8 {
     }
 }
 
-fn status(home: &Home) -> Result<(State, bool), Error> {
+pub fn status(home: &Home) -> Result<(State, bool), Error> {
     if !home.state().is_dir() {
         return Ok((State::default(), false));
     }

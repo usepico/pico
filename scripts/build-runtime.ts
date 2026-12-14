@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
-import { dirname, join, resolve, sep } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -18,12 +18,14 @@ const git = (root: string, args: ReadonlyArray<string>): Buffer => {
 };
 
 // git lists an untracked nested repository as its directory, whose files it does not look into.
-const nestedFiles = (top: string, dir: string) =>
-  readdirSync(join(top, dir), { recursive: true, encoding: "utf8" })
-    .map((path) => `${dir}${path.replaceAll(sep, "/")}`)
-    .filter(
-      (path) => !path.split("/").includes(".git") && !lstatSync(join(top, path)).isDirectory(),
-    );
+const nestedFiles = (top: string, dir: string): ReadonlyArray<string> =>
+  readdirSync(join(top, dir), { withFileTypes: true }).flatMap((entry) =>
+    entry.name === ".git"
+      ? []
+      : entry.isDirectory()
+        ? nestedFiles(top, `${dir}${entry.name}/`)
+        : [`${dir}${entry.name}`],
+  );
 
 // A dirty build is named by a hash of its changes, so the same changes always build the same name and
 // different changes never share one. diff-index is plumbing: unlike git diff and git status, it never

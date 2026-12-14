@@ -503,6 +503,13 @@ catcher = { test = 'scripts/build-runtime.test.ts', title = 'hashes an untracked
 [[mutant]]
 id = "runtime: a nested repository's .git changes the version"
 file = 'scripts/build-runtime.ts'
-find = '!path.split("/").includes(".git") && '
-replace = ''
+find = 'entry.name === ".git"'
+replace = 'false'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'hashes an untracked nested git repository by its files, leaving out its .git' }
+
+[[mutant]]
+id = 'runtime: the version follows a symlink in an untracked nested repository'
+file = 'scripts/build-runtime.ts'
+find = '      : entry.isDirectory()'
+replace = '      : require("node:fs").statSync(join(top, dir, entry.name)).isDirectory()'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'hashes a symlink in an untracked nested git repository by its target, without following it, even when it loops' }

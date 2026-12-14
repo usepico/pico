@@ -29,7 +29,7 @@ catcher = { test = 'scripts/install-home.test.ts', title = "install:home > insta
 [[mutant]]
 id = "install-home: a running install's files count as leftovers"
 file = 'scripts/install-home.ts'
-find = 'if (statSync(path).mtimeMs < oldest || !alive(Number(pid)))'
+find = 'if (time !== undefined && (time < oldest || !alive(Number(pid))))'
 replace = 'if (true)'
 catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's" }
 
@@ -85,8 +85,8 @@ catcher = { test = 'scripts/install-home.test.ts', title = "install:home > exits
 [[mutant]]
 id = 'install-home: an old leftover whose pid another process took stays'
 file = 'scripts/install-home.ts'
-find = 'if (statSync(path).mtimeMs < oldest || !alive(Number(pid)))'
-replace = 'if (!alive(Number(pid)))'
+find = 'if (time !== undefined && (time < oldest || !alive(Number(pid))))'
+replace = 'if (time !== undefined && !alive(Number(pid)))'
 catcher = { test = 'scripts/install-home.test.ts', title = "install:home > installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's" }
 
 [[mutant]]
@@ -117,8 +117,8 @@ catcher = { test = 'scripts/install-home.test.ts', title = 'install:home > kille
 [[mutant]]
 id = 'install-home: the start line leaves the home unquoted'
 file = 'scripts/install-home.ts'
-find = 'pico --home ${shellWord(root)} start'
-replace = 'pico --home ${root} start'
+find = 'pico --home ${posixWord(home)} start'
+replace = 'pico --home ${home} start'
 catcher = { test = 'scripts/install-home.test.ts', title = 'install:home > killed during its build, its build stops before writing the runtime and the next install removes the build directory; the lines it prints keep a home with a space and a $ whole in a shell' }
 
 [[mutant]]
@@ -127,3 +127,24 @@ file = 'scripts/install-home.ts'
 find = 'if (staged === undefined || staged === version) return'
 replace = 'if (true) return'
 catcher = { test = 'scripts/install-home.test.ts', title = "install:home > run again while another version is staged, says this checkout's version is already current and that pico runs the staged one when it next starts, and leaves it staged" }
+
+[[mutant]]
+id = 'install-home: the Windows start line quotes the home the POSIX way'
+file = 'scripts/install-home.ts'
+find = 'pico --home ${powershellWord(home)} start'
+replace = 'pico --home ${posixWord(home)} start'
+catcher = { test = 'scripts/install-home.test.ts', title = 'install:home hints > quote a home with an apostrophe the PowerShell way on Windows, doubling the quote, and a $ keeps the PATH line in single quotes' }
+
+[[mutant]]
+id = 'install-home: PowerShell quoting leaves an apostrophe single'
+file = 'scripts/install-home.ts'
+find = '"$&$&"'
+replace = '"$&"'
+catcher = { test = 'scripts/install-home.test.ts', title = 'install:home hints > quote a home with an apostrophe the PowerShell way on Windows, doubling the quote, and a $ keeps the PATH line in single quotes' }
+
+[[mutant]]
+id = 'install-home: the Windows PATH line leaves a $ in the home to PowerShell'
+file = 'scripts/install-home.ts'
+find = '/[$`"\u201c-\u201e]/u.test(bin)'
+replace = 'false'
+catcher = { test = 'scripts/install-home.test.ts', title = 'install:home hints > quote a home with an apostrophe the PowerShell way on Windows, doubling the quote, and a $ keeps the PATH line in single quotes' }

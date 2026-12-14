@@ -79,11 +79,9 @@ const builtBinaries = () => {
   });
 };
 
-// No install runs this long.
+// A killed run's leftover whose pid another process took is removed once it is this old.
 const leftoverAge = 6 * 60 * 60 * 1000;
 
-// A temporary file or build directory carries its writer's pid; one whose writer is gone, or that is
-// older than any install runs because another process took its pid, is a killed run's leftover.
 const leftovers = (dir: string, pattern: RegExp) => {
   let names: string[];
   try {
@@ -96,7 +94,8 @@ const leftovers = (dir: string, pattern: RegExp) => {
     const pid = pattern.exec(name)?.[1];
     if (pid === undefined) continue;
     const path = join(dir, name);
-    if (statSync(path).mtimeMs < oldest || !alive(Number(pid)))
+    const time = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+    if (time !== undefined && (time < oldest || !alive(Number(pid))))
       rmSync(path, { recursive: true, force: true });
   }
 };
@@ -154,23 +153,31 @@ const runtimeStaged = (home: string, launcher: string) => {
   }
 };
 
-const shellWord = (text: string) =>
+const posixWord = (text: string) =>
   /^[\w@%+=:,./-]+$/u.test(text) ? text : `'${text.replaceAll("'", `'\\''`)}'`;
 
+// PowerShell reads the typographic single quotes as quotes too.
+const powershellWord = (text: string) =>
+  /^[\w%+=:,.\\/-]+$/u.test(text) ? text : `'${text.replaceAll(/['\u2018-\u201b]/gu, "$&$&")}'`;
+
 // A path a shell would expand inside double quotes goes in single quotes, apart from the PATH it adds to.
-const pathHint = (bin: string) =>
-  process.platform === "win32"
+export const hints = (home: string, bin: string, platform: NodeJS.Platform) =>
+  platform === "win32"
     ? [
         `Add ${bin} to PATH, for example in your PowerShell profile:`,
-        /[$`"]/u.test(bin)
-          ? `  $env:Path = '${bin.replaceAll("'", "''")};' + $env:Path`
+        /[$`"\u201c-\u201e]/u.test(bin)
+          ? `  $env:Path = ${powershellWord(`${bin};`)} + $env:Path`
           : `  $env:Path = "${bin};$env:Path"`,
+        "",
+        `Then start pico with: pico --home ${powershellWord(home)} start`,
       ]
     : [
         `Add ${bin} to PATH, for example in ~/.zshrc or ~/.bashrc:`,
         /[$`"\\!]/u.test(bin)
-          ? `  export PATH=${shellWord(bin)}:"$PATH"`
+          ? `  export PATH=${posixWord(bin)}:"$PATH"`
           : `  export PATH="${bin}:$PATH"`,
+        "",
+        `Then start pico with: pico --home ${posixWord(home)} start`,
       ];
 
 const install = (args: ReadonlyArray<string>) => {
@@ -185,11 +192,7 @@ const install = (args: ReadonlyArray<string>) => {
   const root = resolve(home);
   const bin = placed(root, builtBinaries());
   runtimeStaged(root, join(bin, `pico-launcher${exe}`));
-  console.log(
-    ["", ...pathHint(bin), "", `Then start pico with: pico --home ${shellWord(root)} start`].join(
-      "\n",
-    ),
-  );
+  console.log(["", ...hints(root, bin, process.platform)].join("\n"));
 };
 
 if (import.meta.main) {

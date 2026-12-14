@@ -5,6 +5,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -93,6 +94,20 @@ describe("runtimeVersion", () => {
     expect(runtimeVersion(root)).toBe(added);
     writeFileSync(join(nested, "n.txt"), "m\n");
     expect(runtimeVersion(root)).not.toBe(added);
+  });
+
+  it("hashes a symlink in an untracked nested git repository by its target, without following it, even when it loops", () => {
+    const { root } = committed();
+    const nested = join(root, "nested");
+    mkdirSync(join(nested, "deep"), { recursive: true });
+    git(nested, "init", "--quiet");
+    writeFileSync(join(nested, "deep", "n.txt"), "n\n");
+    symlinkSync("..", join(nested, "deep", "loop"));
+    const looped = runtimeVersion(root);
+    expect(runtimeVersion(root)).toBe(looped);
+    rmSync(join(nested, "deep", "loop"));
+    symlinkSync(".", join(nested, "deep", "loop"));
+    expect(runtimeVersion(root)).not.toBe(looped);
   });
 
   it("names the same changes the same in two checkouts of one commit, and leaves the index as it was", () => {

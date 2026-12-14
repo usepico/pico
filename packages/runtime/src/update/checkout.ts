@@ -31,12 +31,9 @@ const alive = (pid: number) => {
   }
 };
 
-// No build runs this long.
+// A killed build's directory whose pid another process took is removed once it is this old.
 const leftoverAge = Duration.hours(6);
 
-// Each build has a directory named by its pid. A directory whose process is gone, or that is older
-// than any build runs because another process took its pid, is a killed build's; this build's own pid
-// may name one too, which it reuses.
 const buildDir = (home: string) =>
   Effect.acquireRelease(
     Effect.gen(function* () {
@@ -49,11 +46,10 @@ const buildDir = (home: string) =>
       for (const name of names) {
         if (!/^\d+$/u.test(name)) continue;
         const dir = path.join(builds, name);
-        const old = yield* fs.stat(dir).pipe(
-          Effect.map((info) => Option.exists(info.mtime, (time) => time.getTime() < oldest)),
-          Effect.orElseSucceed(() => false),
-        );
-        if (old || !alive(Number(name))) yield* fs.remove(dir, { recursive: true });
+        const info = yield* fs.stat(dir).pipe(Effect.option);
+        if (Option.isNone(info)) continue;
+        const old = Option.exists(info.value.mtime, (time) => time.getTime() < oldest);
+        if (old || !alive(Number(name))) yield* fs.remove(dir, { recursive: true, force: true });
       }
       yield* fs.makeDirectory(own, { recursive: true });
       return own;

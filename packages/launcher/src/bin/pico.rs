@@ -54,7 +54,12 @@ fn prepare(args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Command), F
     let runtime = home.runtime(&version);
     match fs::metadata(&runtime) {
         Ok(_) => {}
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+            ) =>
+        {
             return Err(Failure::new(
                 exit::CONFIG,
                 format!(

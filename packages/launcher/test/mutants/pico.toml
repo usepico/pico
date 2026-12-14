@@ -167,8 +167,8 @@ catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_home_with_no_ve
 [[mutant]]
 id = 'pico reports a missing runtime file as an execution failure'
 file = 'packages/launcher/src/bin/pico.rs'
-find = 'Err(error) if error.kind() == io::ErrorKind::NotFound => {'
-replace = 'Err(error) if false => {'
+find = 'if matches!('
+replace = 'if false && matches!('
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_whose_runtime_file_is_missing_exits_78_and_names_the_file' }
 
 [[mutant]]
@@ -208,3 +208,10 @@ replace = '''
         exit::CONFIG,
         format!("could not execute'''
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_runtime_that_cannot_be_executed_exits_1_with_the_os_error' }
+
+[[mutant]]
+id = 'pico reports a version that is a file as an execution failure'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'io::ErrorKind::NotFound | io::ErrorKind::NotADirectory'
+replace = 'io::ErrorKind::NotFound'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_that_is_a_file_instead_of_a_folder_exits_78_and_names_the_runtime_file' }

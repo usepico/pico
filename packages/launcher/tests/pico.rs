@@ -418,6 +418,31 @@ fn a_version_whose_runtime_file_is_missing_exits_78_and_names_the_file() {
 }
 
 #[test]
+fn a_version_that_is_a_file_instead_of_a_folder_exits_78_and_names_the_runtime_file() {
+    let sandbox = Sandbox::new("version-file");
+    let home = sandbox.path("h");
+    sandbox.launch_json(&home, r#"{"current":"v1"}"#);
+    fs::create_dir(home.join("versions")).unwrap();
+    File::create(home.join("versions/v1")).unwrap();
+    let output = sandbox
+        .pico()
+        .arg("--home")
+        .arg(&home)
+        .arg("version")
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(78));
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "pico: version 'v1' is not installed in {}: {} does not exist\n",
+            home.display(),
+            home.join("versions/v1/pico-runtime").display()
+        )
+    );
+}
+
+#[test]
 fn a_version_folder_that_cannot_be_searched_exits_1_with_the_os_error() {
     let sandbox = Sandbox::new("unsearchable");
     let home = sandbox.installed("h", "v1");

@@ -12,7 +12,7 @@ id = 'status creates the launch.json lock in a home without launch.json'
 file = 'packages/launcher/src/status.rs'
 find = '''
     if !json.try_exists().map_err(launch_json::io_error(&json))? {
-        return Ok((State::default(), false));
+        return Ok((State::default(), launcher_held()?));
     }
 '''
 replace = ''
@@ -42,3 +42,10 @@ file = 'packages/launcher/src/status.rs'
 find = 'if !json.try_exists().map_err(launch_json::io_error(&json))? {'
 replace = 'if !home.state().is_dir() {'
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing' }
+
+[[mutant]]
+id = 'status reports no launcher in a home without launch.json'
+file = 'packages/launcher/src/status.rs'
+find = 'return Ok((State::default(), launcher_held()?));'
+replace = 'return Ok((State::default(), false));'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_without_launch_json_reports_a_held_launcher_lock_and_creates_nothing' }

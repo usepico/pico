@@ -1,0 +1,55 @@
+[[mutant]]
+id = 'the restart delay grows by one base per failure instead of doubling'
+file = 'packages/launcher/src/policy.rs'
+find = '.saturating_mul(1 << doublings)'
+replace = '.saturating_mul(1 + doublings)'
+catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::the_delay_doubles_from_one_second_per_consecutive_failure_up_to_a_minute' }
+
+[[mutant]]
+id = 'the restart delay has no cap'
+file = 'packages/launcher/src/policy.rs'
+find = '''
+            .saturating_mul(1 << doublings)
+            .min(timing.backoff_max)'''
+replace = '''
+            .saturating_mul(1 << doublings)'''
+catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::the_delay_doubles_from_one_second_per_consecutive_failure_up_to_a_minute' }
+
+[[mutant]]
+id = 'a run up exactly the stable time keeps the delays growing'
+file = 'packages/launcher/src/policy.rs'
+find = 'if up_for.is_some_and(|up| up >= timing.stable_after) {'
+replace = 'if up_for.is_some_and(|up| up > timing.stable_after) {'
+catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::a_failure_after_a_minute_up_starts_the_delays_over' }
+
+[[mutant]]
+id = 'a reset keeps the delays growing'
+file = 'packages/launcher/src/policy.rs'
+find = '''
+    pub fn reset(&mut self) {
+        self.consecutive = 0;
+    }'''
+replace = '''
+    pub fn reset(&mut self) {}'''
+catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::a_reset_starts_the_delays_over' }
+
+[[mutant]]
+id = 'the default ready timeout is 91 seconds'
+file = 'packages/launcher/src/policy.rs'
+find = 'ready_timeout: Duration::from_secs(90),'
+replace = 'ready_timeout: Duration::from_secs(91),'
+catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::the_default_limits_are_the_agreed_ones' }
+
+[[mutant]]
+id = 'the default stop grace is 11 seconds'
+file = 'packages/launcher/src/policy.rs'
+find = 'stop_grace: Duration::from_secs(10),'
+replace = 'stop_grace: Duration::from_secs(11),'
+catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::the_default_limits_are_the_agreed_ones' }
+
+[[mutant]]
+id = 'the default stable time is 61 seconds'
+file = 'packages/launcher/src/policy.rs'
+find = 'stable_after: Duration::from_secs(60),'
+replace = 'stable_after: Duration::from_secs(61),'
+catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::the_default_limits_are_the_agreed_ones' }

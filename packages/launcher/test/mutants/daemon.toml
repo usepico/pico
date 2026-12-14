@@ -1,0 +1,55 @@
+[[mutant]]
+id = 'the daemon starts without its subcommand'
+file = 'packages/launcher/src/daemon.rs'
+find = '.arg("daemon")'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
+
+[[mutant]]
+id = 'the daemon stdout is dropped'
+file = 'packages/launcher/src/daemon.rs'
+find = 'forward(stdout, io::stdout(), |line| {'
+replace = 'forward(stdout, io::sink(), |line| {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
+
+[[mutant]]
+id = 'the daemon stderr is dropped'
+file = 'packages/launcher/src/daemon.rs'
+find = 'forward(stderr, io::stderr(), |_| {})'
+replace = 'forward(stderr, io::sink(), |_| {})'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
+
+[[mutant]]
+id = 'the launcher closes the daemon stdin at once'
+file = 'packages/launcher/src/daemon.rs'
+find = 'let stdin = child.stdin.take();'
+replace = 'let stdin: Option<ChildStdin> = { drop(child.stdin.take()); None };'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_launcher_on_the_home_is_refused_and_the_first_keeps_running' }
+
+[[mutant]]
+id = 'a ready line with a carriage return does not count'
+file = 'packages/launcher/src/daemon.rs'
+find = '.map(|line| line.strip_suffix(b"\r").unwrap_or(line))'
+replace = ''
+catcher = { test = 'packages/launcher/src/daemon.rs', harness = 'nextest', title = 'daemon::tests::only_the_exact_ready_line_counts' }
+
+[[mutant]]
+id = 'the ready line never reaches the launcher'
+file = 'packages/launcher/src/daemon.rs'
+find = 'if !ready && is_ready_line(line) {'
+replace = 'if false && is_ready_line(line) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over' }
+
+[[mutant]]
+id = 'a stop kills the daemon instead of asking it to stop'
+file = 'packages/launcher/src/daemon.rs'
+find = 'libc::kill(pid, libc::SIGTERM);'
+replace = 'libc::kill(pid, libc::SIGKILL);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'sigterm_and_sigint_stop_the_daemon_and_the_launcher_exits_0' }
+
+[[mutant]]
+id = 'the exit waiter reaps the daemon before the launcher reads its status'
+file = 'packages/launcher/src/daemon.rs'
+find = 'libc::WEXITED | libc::WNOWAIT'
+replace = 'libc::WEXITED'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_0_64_and_78_end_the_launcher_with_the_same_code' }

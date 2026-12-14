@@ -1,0 +1,23 @@
+[[mutant]]
+id = 'a second --home replaces the first'
+file = 'packages/launcher/src/args.rs'
+find = '''
+            "--home" if home.is_some() => {
+                return Err("option '--home' cannot be given twice".into());
+            }'''
+replace = ''
+catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::usage_errors_name_the_argument' }
+
+[[mutant]]
+id = 'an empty --home is accepted'
+file = 'packages/launcher/src/args.rs'
+find = '.filter(|value| !value.is_empty())'
+replace = ''
+catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::usage_errors_name_the_argument' }
+
+[[mutant]]
+id = 'a relative --home is passed on as given'
+file = 'packages/launcher/src/args.rs'
+find = 'let path = std::path::absolute(&value).map_err(|error| {'
+replace = 'let path = Ok::<_, std::io::Error>(PathBuf::from(&value)).map_err(|error| {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }

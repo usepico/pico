@@ -1,4 +1,4 @@
-catalogs = ["{apps,packages,plugins}/*/test/mutants/*.toml", "scripts/mutants/*.toml"]
+catalogs = ["{packages,plugins}/*/test/mutants/*.toml", "scripts/mutants/*.toml"]
 
 [harness.vitest]
 tests = ["**/*.test.ts", "**/*.test.tsx"]
@@ -14,7 +14,7 @@ open = ["ovnfs", "new", "--name", "{name}"]
 close = ["ovnfs", "rm", "--force", "{name}"]
 
 [changed]
-source = ["{apps,packages,plugins}/*/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"]
+source = ["{packages,plugins}/*/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"]
 exclude = ["**/test/**"]
 ignore = [
   '^\s*//',

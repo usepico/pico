@@ -40,7 +40,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     testImports: ["plugin"],
   },
   daemon: {
-    dir: "apps/daemon",
+    dir: "packages/daemon",
     name: "@pico/daemon",
     imports: ["host", "kernel-api", "plugin"],
     pluginEntries: true,

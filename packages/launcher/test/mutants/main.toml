@@ -20,5 +20,5 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'with_a_log_fi
 id = 'a log file that cannot be opened is ignored'
 file = 'packages/launcher/src/main.rs'
 find = '.map_or(Ok(()), log_file::append_output_to)'
-replace = '.map_or(Ok(()), |file| { let _ = log_file::append_output_to(file); Ok(()) })'
+replace = '.map_or(Ok::<(), String>(()), |file| { let _ = log_file::append_output_to(file); Ok(()) })'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_log_file_that_cannot_be_opened_ends_the_launcher_with_1_before_it_starts_a_daemon' }

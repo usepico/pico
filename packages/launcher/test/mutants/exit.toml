@@ -39,3 +39,19 @@ file = 'packages/launcher/src/exit.rs'
 find = 'pub const LOCKED: u8 = 75;'
 replace = 'pub const LOCKED: u8 = 1;'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_launcher_on_the_home_is_refused_and_the_first_keeps_running' }
+
+[[mutant]]
+id = 'a trial that exits 0 ends the launcher'
+file = 'packages/launcher/src/exit.rs'
+find = '''
+            Ok(OK | USAGE | CONFIG) if on_trial => Next::Backoff,
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending_the_launcher' }
+
+[[mutant]]
+id = 'a trial that exits 78 ends the launcher'
+file = 'packages/launcher/src/exit.rs'
+find = 'Ok(OK | USAGE | CONFIG) if on_trial => Next::Backoff,'
+replace = 'Ok(OK | USAGE) if on_trial => Next::Backoff,'
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::on_trial_only_exit_3_respawns_at_once_and_nothing_quits' }

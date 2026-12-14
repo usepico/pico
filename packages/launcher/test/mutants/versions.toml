@@ -1,0 +1,8 @@
+[[mutant]]
+id = 'a promotion removes the versions it keeps'
+file = 'packages/launcher/src/versions.rs'
+find = '''
+        .filter(|version| !keep.holds(version))
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }

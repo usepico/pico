@@ -1,6 +1,10 @@
 [[mutant]]
 id = 'a usage error exits 1'
 file = 'packages/launcher/src/main.rs'
-find = 'ExitCode::from(exit::USAGE)'
-replace = 'ExitCode::from(exit::FAILURE)'
+find = '''
+            eprintln!("pico-launcher: {error}\n{}", args::USAGE);
+            exit::USAGE'''
+replace = '''
+            eprintln!("pico-launcher: {error}\n{}", args::USAGE);
+            exit::FAILURE'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'usage_errors_exit_64' }

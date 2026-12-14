@@ -2,17 +2,23 @@
 
 use std::{
     collections::HashMap,
+    ffi::OsStr,
     fs::{self, File},
     io::Read,
-    os::unix::fs::symlink,
+    os::unix::fs::{PermissionsExt, symlink},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Command, Output, Stdio},
     sync::atomic::{AtomicU32, Ordering},
     thread::sleep,
     time::{Duration, Instant, SystemTime},
 };
 
+use serde_json::{Value, json};
+
 const LAUNCHER: &str = env!("CARGO_BIN_EXE_pico-launcher");
+const USAGE: &str = "usage: pico-launcher --home <dir>
+   or: pico-launcher stage --home <dir> <file>
+   or: pico-launcher status --home <dir>";
 
 fn fake_daemon() -> PathBuf {
     let fake = Path::new(LAUNCHER)
@@ -43,6 +49,7 @@ struct LogLine {
     pid: Option<u32>,
     event: String,
     ended: Option<String>,
+    attempt: Option<u32>,
 }
 
 struct Sandbox {
@@ -87,6 +94,88 @@ impl Sandbox {
         self.write_launch_json(&format!(r#"{{"current":"{version}"}}"#));
     }
 
+    fn candidate(&self, name: &str, answer: &str) -> PathBuf {
+        let dir = self.root.join("candidates").join(name);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("version"), answer).unwrap();
+        let file = dir.join("pico-runtime");
+        if !file.exists() {
+            symlink(fake_daemon(), &file).unwrap();
+        }
+        file
+    }
+
+    fn script(&self, name: &str, version: &str) -> PathBuf {
+        let file = self.root.join(format!("{name}.sh"));
+        fs::write(&file, format!("#!/bin/sh\necho {version}\n")).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        file
+    }
+
+    fn plan(&self, version: &str, plan: &[&str]) {
+        fs::write(self.version_dir(version).join("plan"), plan.join("\n")).unwrap();
+    }
+
+    fn cli_command(&self, subcommand: &str, args: &[&OsStr]) -> Command {
+        let mut command = Command::new(LAUNCHER);
+        command
+            .arg(subcommand)
+            .arg("--home")
+            .arg(&self.home)
+            .args(args)
+            .stdin(Stdio::null());
+        command
+    }
+
+    fn cli(&self, subcommand: &str, args: &[&OsStr]) -> Output {
+        self.cli_command(subcommand, args).output().unwrap()
+    }
+
+    // Stage runs its version check on a copy, so a fake candidate is told where its answer is.
+    fn stage_command(&self, file: &Path, flags: &[&str]) -> Command {
+        let args: Vec<&OsStr> = flags
+            .iter()
+            .map(OsStr::new)
+            .chain([file.as_os_str()])
+            .collect();
+        let mut command = self.cli_command("stage", &args);
+        let dir = file.parent().unwrap();
+        if dir.join("version").exists() {
+            command.env("FAKE_DAEMON_DIR", dir);
+        }
+        command
+    }
+
+    fn stage(&self, file: &Path, flags: &[&str]) -> (i32, String, String) {
+        let output = self.stage_command(file, flags).output().unwrap();
+        (
+            output.status.code().unwrap(),
+            String::from_utf8(output.stdout).unwrap(),
+            String::from_utf8(output.stderr).unwrap(),
+        )
+    }
+
+    fn status(&self) -> Value {
+        let output = self.cli("status", &[]);
+        assert_eq!(output.status.code(), Some(0), "{output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(stdout.lines().count(), 1, "{stdout}");
+        serde_json::from_str(&stdout).unwrap()
+    }
+
+    fn launch_json(&self) -> String {
+        fs::read_to_string(self.home.join("state/launch.json")).unwrap()
+    }
+
+    fn versions(&self) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(self.home.join("versions"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
     fn command(&self, flags: &[&str]) -> Command {
         let mut command = Command::new(LAUNCHER);
         command.arg("--home").arg(&self.home).args(flags);
@@ -119,6 +208,10 @@ impl Sandbox {
                     at: humantime::parse_rfc3339(at).unwrap(),
                     version: fields["version"].to_owned(),
                     pid: fields.get("pid").map(|pid| pid.parse().unwrap()),
+                    attempt: fields
+                        .get("attempt")
+                        .or(fields.get("attempts"))
+                        .map(|attempt| attempt.parse().unwrap()),
                     event: fields["event"].to_owned(),
                     ended: fields
                         .get("code")
@@ -346,7 +439,7 @@ fn exit_3_respawns_at_once_with_the_current_version_read_again() {
     let sandbox = Sandbox::new("restart");
     sandbox.install("v1", &["ready sleep=700 exit=3"]);
     sandbox.install("v2", &["ready"]);
-    sandbox.set_current("v1");
+    sandbox.write_launch_json(r#"{"current":"v1","previous":"v2"}"#);
     let _launcher = sandbox.launch(&[]);
 
     sandbox.wait_log("the v1 spawn", |log| !log.is_empty());
@@ -647,19 +740,25 @@ fn without_a_usable_launch_json_the_launcher_exits_78_and_says_why() {
         ),
         (
             r#"{"current":"../v1"}"#,
-            format!(r#"{file}: current "../v1" is not a version name"#),
+            format!(
+                r#"{file}: current "../v1" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#
+            ),
         ),
         (
             r#"{"current":""}"#,
-            format!(r#"{file}: current "" is not a version name"#),
+            format!(r#"{file}: current "" is not a version name: it is empty"#),
         ),
         (
             r#"{"current":"C:evil"}"#,
-            format!(r#"{file}: current "C:evil" is not a version name"#),
+            format!(
+                r#"{file}: current "C:evil" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#
+            ),
         ),
         (
             r#"{"current":"v1\nevent=exit code=0"}"#,
-            format!(r#"{file}: current "v1\nevent=exit code=0" is not a version name"#),
+            format!(
+                r#"{file}: current "v1\nevent=exit code=0" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#
+            ),
         ),
         (
             r#"{"current":1}"#,
@@ -685,15 +784,14 @@ fn usage_errors_exit_64() {
         &["--home", "/h", "extra"],
         &["--home", "--verbose"],
         &["--version"],
+        &["stage", "--home", "/h"],
+        &["status", "--home", "/h", "extra"],
     ] {
         let mut command = Command::new(LAUNCHER);
         command.current_dir(&sandbox.root).args(args);
         let (code, stderr) = run(command, &sandbox.root);
         assert_eq!(code, 64, "{args:?}");
-        assert!(
-            stderr.ends_with("\nusage: pico-launcher --home <dir>\n"),
-            "{stderr}"
-        );
+        assert!(stderr.ends_with(&format!("\n{USAGE}\n")), "{stderr}");
     }
 }
 
@@ -886,4 +984,1196 @@ fn a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff() {
     sandbox.install("v1", &["ready"]);
     let log = sandbox.wait_log("the spawn", |log| Sandbox::spawns(log).len() == 1);
     assert_eq!(log.last().unwrap().event, "spawn");
+}
+
+fn trail(log: &[LogLine]) -> Vec<(&str, &str, Option<u32>)> {
+    log.iter()
+        .map(|line| (line.version.as_str(), line.event.as_str(), line.attempt))
+        .collect()
+}
+
+fn mode(path: &Path) -> u32 {
+    fs::metadata(path).unwrap().permissions().mode() & 0o777
+}
+
+#[test]
+fn stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it() {
+    let sandbox = Sandbox::new("first-stage");
+    let candidate = sandbox.candidate("v1", "print=v1");
+
+    let (code, stdout, stderr) = sandbox.stage(&candidate, &[]);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (0, "installed v1 as current\n"),
+        "{stderr}"
+    );
+    let installed = sandbox.version_dir("v1").join("pico-runtime");
+    assert_eq!(
+        fs::read(&installed).unwrap(),
+        fs::read(fake_daemon()).unwrap()
+    );
+    assert!(!installed.is_symlink());
+    assert_eq!(mode(&installed), 0o755);
+    assert_eq!(
+        sandbox.launch_json(),
+        "{\"current\":\"v1\",\"previous\":null,\"staged\":null,\"running\":null}\n"
+    );
+    assert_eq!(sandbox.versions(), ["v1"]);
+    let checked = fs::read_to_string(candidate.with_file_name("events")).unwrap();
+    assert!(
+        checked.ends_with(&format!(
+            " argv=--home {} version\n",
+            sandbox.home.display()
+        )),
+        "{checked}"
+    );
+
+    sandbox.plan("v1", &["ready"]);
+    let launcher = sandbox.launch(&[]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v1", "previous": null, "staged": null, "running": "v1", "launcher": true})
+    );
+}
+
+#[test]
+fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run() {
+    let sandbox = Sandbox::new("promote");
+    sandbox.install("v0", &["ready"]);
+    sandbox.install("v1", &["ready await=go exit=3", "ready"]);
+    sandbox.install("stray", &["ready"]);
+    sandbox.write_launch_json(r#"{"current":"v1","previous":"v0"}"#);
+    let mut launcher = sandbox.launch(&["--stable-ms", "500"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+
+    let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
+    sandbox.plan("v2", &["ready"]);
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 0}, "running": "v1", "launcher": true})
+    );
+    sleep(Duration::from_millis(200));
+    assert_eq!(trail(&sandbox.log()), [("v1", "spawn", None)]);
+
+    fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
+    let log = sandbox.wait_log("the v2 spawn", |log| log.len() == 3);
+    assert_eq!(
+        trail(&log)[1..],
+        [("v1", "exit", None), ("v2", "spawn", Some(1))]
+    );
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 1}, "running": "v2", "launcher": true})
+    );
+
+    let log = sandbox.wait_log("the promotion", |log| log.len() == 4);
+    assert_eq!(trail(&log)[3], ("v2", "promoted", None));
+    let trial = millis_between(&log[2], &log[3]);
+    assert!((500..1500).contains(&trial), "promoted after {trial} ms");
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
+    );
+    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+    assert!(launcher.running());
+    assert_eq!(sandbox.log().len(), 4);
+}
+
+#[test]
+fn a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn() {
+    let sandbox = Sandbox::new("newer-stage");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready await=go exit=3"]);
+    let launcher = sandbox.launch(&["--stable-ms", "500"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["ready"]);
+    sleep(Duration::from_millis(800));
+    assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v1", "previous": null, "staged": {"version": "v3", "attempts": 0}, "running": "v2", "launcher": true})
+    );
+    assert_eq!(sandbox.versions(), ["v1", "v2", "v3"]);
+
+    fs::write(sandbox.version_dir("v2").join("go"), "").unwrap();
+    let log = sandbox.wait_log("the v3 spawn", |log| log.len() == 3);
+    assert_eq!(trail(&log)[2], ("v3", "spawn", Some(1)));
+}
+
+#[test]
+fn a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_trial() {
+    let sandbox = Sandbox::new("superseded-78");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready await=go exit=78"]);
+    let mut launcher = sandbox.launch(&["--stable-ms", "300", "--backoff-ms", "100"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["ready"]);
+    sleep(Duration::from_millis(600));
+
+    fs::write(sandbox.version_dir("v2").join("go"), "").unwrap();
+    let log = sandbox.wait_log("the v3 spawn", |log| log.len() == 3);
+    assert_eq!(trail(&log)[2], ("v3", "spawn", Some(1)));
+    assert_eq!(launcher.child.try_wait().unwrap(), None);
+}
+
+#[test]
+fn a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts() {
+    let sandbox = Sandbox::new("roll-back");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["exit=1"]);
+    let mut launcher = sandbox.launch(&["--backoff-ms", "50"]);
+
+    let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
+    assert_eq!(
+        trail(&log),
+        [
+            ("v3", "spawn", Some(1)),
+            ("v3", "exit", None),
+            ("v3", "spawn", Some(2)),
+            ("v3", "exit", None),
+            ("v3", "spawn", Some(3)),
+            ("v3", "exit", None),
+            ("v3", "rolled-back", Some(3)),
+            ("v1", "spawn", None),
+        ]
+    );
+    assert!(
+        log.iter()
+            .filter(|line| line.event == "exit")
+            .all(|line| line.ended.as_deref() == Some("code=1"))
+    );
+    assert_eq!(sandbox.versions(), ["v1"]);
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v1", "previous": null, "staged": null, "running": "v1", "launcher": true})
+    );
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    assert!(launcher.running());
+}
+
+#[test]
+fn on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending_the_launcher() {
+    let sandbox = Sandbox::new("trial-exits");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["exit=3", "ready exit=0", "exit=64"]);
+    let mut launcher = sandbox.launch(&["--backoff-ms", "300"]);
+
+    let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 8);
+    let ended: Vec<_> = log
+        .iter()
+        .filter_map(|line| line.ended.as_deref())
+        .collect();
+    assert_eq!(ended, ["code=3", "code=0", "code=64"]);
+    assert_eq!(
+        trail(&log)[6..],
+        [("v3", "rolled-back", Some(3)), ("v1", "spawn", None)]
+    );
+    let delays = restart_delays(&log);
+    assert!(delays[0] < 200, "{delays:?}");
+    assert!(delays[1] >= 298, "{delays:?}");
+    assert!(launcher.running());
+}
+
+#[test]
+fn a_trial_with_no_attempts_left_is_rolled_back_when_the_launcher_starts() {
+    let sandbox = Sandbox::new("roll-back-at-start");
+    sandbox.install("v1", &["ready"]);
+    sandbox.install("v3", &["ready"]);
+    sandbox.write_launch_json(
+        r#"{"current":"v1","previous":null,"staged":{"version":"v3","attempts":3},"running":"v3"}"#,
+    );
+    let _launcher = sandbox.launch(&[]);
+
+    let log = sandbox.wait_log("the v1 spawn", |log| log.len() == 2);
+    assert_eq!(
+        trail(&log),
+        [("v3", "rolled-back", Some(3)), ("v1", "spawn", None)]
+    );
+    assert_eq!(sandbox.versions(), ["v1"]);
+}
+
+#[test]
+fn a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_the_trial() {
+    let sandbox = Sandbox::new("killed-trial");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready"]);
+    let mut first = sandbox.launch(&[]);
+    sandbox.wait_log("the v2 spawn", |log| !log.is_empty());
+    assert_eq!(sandbox.status()["running"], "v2");
+
+    first.signal(libc::SIGKILL);
+    wait_for("the launcher to die", WAIT, || {
+        first.child.try_wait().unwrap()
+    });
+    assert!(sandbox.launch_json().contains(r#""running":"v2""#));
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v1", "previous": null, "staged": {"version": "v2", "attempts": 1}, "running": null, "launcher": false})
+    );
+
+    let _second = sandbox.launch(&[]);
+    let log = sandbox.wait_log("the second v2 spawn", |log| Sandbox::spawns(log).len() == 2);
+    let spawns: Vec<_> = trail(&log)
+        .into_iter()
+        .filter(|(_, event, _)| *event == "spawn")
+        .collect();
+    assert_eq!(spawns, [("v2", "spawn", Some(1)), ("v2", "spawn", Some(2))]);
+}
+
+#[test]
+fn a_stopped_launcher_clears_the_running_version() {
+    let sandbox = Sandbox::new("stop-clears");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&[]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    assert!(sandbox.launch_json().contains(r#""running":"v1""#));
+
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        sandbox.launch_json(),
+        "{\"current\":\"v1\",\"previous\":null,\"staged\":null,\"running\":null}\n"
+    );
+}
+
+#[test]
+fn a_failed_self_check_leaves_the_home_untouched_and_says_why() {
+    let sandbox = Sandbox::new("self-check");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let before = (sandbox.launch_json(), sandbox.versions());
+    let cases = [
+        ("exit=1", "the version check exited with code 1"),
+        ("", "the version check printed no version"),
+        (
+            "print=../x",
+            r#"the version check printed "../x", which is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#,
+        ),
+        (
+            "print=v2 print=v3",
+            r#"the version check printed "v2\nv3", which is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#,
+        ),
+        (
+            "print=v2 sleep=5000",
+            "the version check printed no version within 300ms; killed it",
+        ),
+    ];
+    for (answer, why) in cases {
+        let candidate = sandbox.candidate("bad", answer);
+        let started = Instant::now();
+        let (code, stdout, stderr) = sandbox.stage(&candidate, &["--self-check-timeout-ms", "300"]);
+        assert!(started.elapsed() < Duration::from_secs(3), "{answer}");
+        assert_eq!(
+            (code, stdout.as_str(), stderr),
+            (
+                65,
+                "",
+                format!("pico-launcher: {}: {why}\n", candidate.display())
+            ),
+            "{answer}"
+        );
+        assert_eq!((sandbox.launch_json(), sandbox.versions()), before);
+    }
+    let events = fs::read_to_string(sandbox.root.join("candidates/bad/events")).unwrap();
+    let hung: u32 = events
+        .lines()
+        .last()
+        .unwrap()
+        .strip_prefix("version pid=")
+        .unwrap()
+        .split(' ')
+        .next()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!(!alive(hung));
+    assert!(sandbox.home.join("state").read_dir().unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with('.')
+    }));
+}
+
+#[test]
+fn stage_of_the_current_version_is_a_no_op_and_different_bytes_under_its_name_are_refused() {
+    let sandbox = Sandbox::new("stage-current");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let before = sandbox.launch_json();
+
+    let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v1", "print=v1"), &[]);
+    assert_eq!((code, stdout.as_str()), (0, "v1 is already current\n"));
+    assert_eq!(sandbox.launch_json(), before);
+
+    let (code, _, stderr) = sandbox.stage(&sandbox.script("other-v1", "v1"), &[]);
+    let installed = sandbox.version_dir("v1").join("pico-runtime");
+    assert_eq!(
+        (code, stderr),
+        (
+            65,
+            format!(
+                "pico-launcher: v1 is the current version and {} holds different bytes; not replacing it\n",
+                installed.display()
+            )
+        )
+    );
+    assert_eq!(
+        fs::read(&installed).unwrap(),
+        fs::read(fake_daemon()).unwrap()
+    );
+    assert_eq!(sandbox.launch_json(), before);
+}
+
+#[test]
+fn different_bytes_under_the_running_version_s_name_are_refused_only_while_a_launcher_runs_it() {
+    let sandbox = Sandbox::new("stage-running");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready"]);
+    let mut launcher = sandbox.launch(&[]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    let state = sandbox.launch_json();
+    let installed = sandbox.version_dir("v2").join("pico-runtime");
+
+    let script = sandbox.script("other-v2", "v2");
+    let (code, _, stderr) = sandbox.stage(&script, &[]);
+    assert_eq!(
+        (code, stderr),
+        (
+            65,
+            format!(
+                "pico-launcher: v2 is the running version and {} holds different bytes; not replacing it\n",
+                installed.display()
+            )
+        )
+    );
+    assert_eq!(
+        fs::read(&installed).unwrap(),
+        fs::read(fake_daemon()).unwrap()
+    );
+    assert_eq!(sandbox.launch_json(), state);
+
+    launcher.signal(libc::SIGKILL);
+    wait_for("the launcher to die", WAIT, || {
+        launcher.child.try_wait().unwrap()
+    });
+    assert!(sandbox.launch_json().contains(r#""running":"v2""#));
+    let (code, stdout, stderr) = sandbox.stage(&script, &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v2\n"), "{stderr}");
+    assert_eq!(fs::read(&installed).unwrap(), fs::read(&script).unwrap());
+    assert_eq!(
+        sandbox.status()["staged"],
+        json!({"version": "v2", "attempts": 0})
+    );
+}
+
+#[test]
+fn restaging_the_staged_bytes_keeps_the_attempts_and_new_bytes_start_the_trial_over() {
+    let sandbox = Sandbox::new("restage");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let candidate = sandbox.candidate("v2", "print=v2");
+    sandbox.stage(&candidate, &[]);
+    sandbox.write_launch_json(
+        r#"{"current":"v1","previous":null,"staged":{"version":"v2","attempts":2},"running":"v1"}"#,
+    );
+
+    let (code, stdout, _) = sandbox.stage(&candidate, &[]);
+    assert_eq!((code, stdout.as_str()), (0, "v2 is already staged\n"));
+    assert_eq!(
+        sandbox.status()["staged"],
+        json!({"version": "v2", "attempts": 2})
+    );
+
+    let script = sandbox.script("other-v2", "v2");
+    let (code, stdout, _) = sandbox.stage(&script, &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
+    assert_eq!(
+        sandbox.status()["staged"],
+        json!({"version": "v2", "attempts": 0})
+    );
+    let installed = sandbox.version_dir("v2").join("pico-runtime");
+    assert_eq!(fs::read(&installed).unwrap(), fs::read(&script).unwrap());
+    assert_eq!(mode(&installed), 0o755);
+}
+
+#[test]
+fn a_leftover_directory_under_the_staged_name_is_replaced() {
+    let sandbox = Sandbox::new("leftover");
+    sandbox.install("v1", &["ready"]);
+    sandbox.install("v2", &["ready"]);
+    sandbox.set_current("v1");
+
+    let script = sandbox.script("new-v2", "v2");
+    let (code, stdout, _) = sandbox.stage(&script, &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
+    assert_eq!(
+        fs::read(sandbox.version_dir("v2").join("pico-runtime")).unwrap(),
+        fs::read(&script).unwrap()
+    );
+    assert_eq!(
+        sandbox.status()["staged"],
+        json!({"version": "v2", "attempts": 0})
+    );
+}
+
+#[test]
+fn a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_slot_holds_it() {
+    let sandbox = Sandbox::new("replace-staged");
+    sandbox.install("v0", &["ready"]);
+    sandbox.install("v1", &["ready"]);
+    sandbox.write_launch_json(r#"{"current":"v1","previous":"v0"}"#);
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+
+    let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v3\n"));
+    assert_eq!(
+        sandbox.status()["staged"],
+        json!({"version": "v3", "attempts": 0})
+    );
+    assert_eq!(sandbox.versions(), ["v0", "v1", "v3"]);
+
+    sandbox.stage(&sandbox.candidate("v0", "print=v0"), &[]);
+    assert_eq!(
+        sandbox.status()["staged"],
+        json!({"version": "v0", "attempts": 0})
+    );
+    sandbox.stage(&sandbox.candidate("v4", "print=v4"), &[]);
+    assert_eq!(sandbox.versions(), ["v0", "v1", "v4"]);
+}
+
+#[test]
+fn status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing() {
+    let sandbox = Sandbox::new("status-empty");
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": false})
+    );
+    assert_eq!(fs::read_dir(&sandbox.home).unwrap().count(), 0);
+    fs::create_dir(sandbox.home.join("state")).unwrap();
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": false})
+    );
+    assert!(!sandbox.home.join("state/launch.json").exists());
+
+    sandbox.write_launch_json(r#"{"current":"../v1"}"#);
+    let output = sandbox.cli("status", &[]);
+    assert_eq!(output.status.code(), Some(78));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!(
+            "pico-launcher: {}: current \"../v1\" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'\n",
+            sandbox.home.join("state/launch.json").display()
+        )
+    );
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn a_launcher_that_starts_while_status_probes_the_lock_still_starts() {
+    let sandbox = Sandbox::new("probe");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let state = sandbox.home.join("state");
+    let json = File::create(state.join("launch.json.lock")).unwrap();
+    json.lock().unwrap();
+    let probe = File::create(state.join("launcher.lock")).unwrap();
+    probe.try_lock_shared().unwrap();
+    let mut launcher = sandbox.launch(&[]);
+    sleep(Duration::from_millis(1500));
+    assert!(launcher.running(), "{}", launcher.stderr());
+    drop(probe);
+    drop(json);
+
+    sandbox.wait_log("the spawn", |log| !log.is_empty());
+    assert!(launcher.running());
+}
+
+#[test]
+fn stage_gives_up_with_75_while_another_process_holds_launch_json() {
+    let sandbox = Sandbox::new("stage-locked");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let lock_path = sandbox.home.join("state/launch.json.lock");
+    let held = File::create(&lock_path).unwrap();
+    held.lock().unwrap();
+
+    let started = Instant::now();
+    let (code, _, stderr) = sandbox.stage(
+        &sandbox.candidate("v2", "print=v2"),
+        &["--lock-timeout-ms", "300"],
+    );
+    assert!(started.elapsed() >= Duration::from_millis(300));
+    assert_eq!(
+        (code, stderr),
+        (
+            75,
+            format!(
+                "pico-launcher: {} is still locked after 300ms\n",
+                lock_path.display()
+            )
+        )
+    );
+    assert_eq!(sandbox.versions(), ["v1"]);
+    assert_eq!(sandbox.launch_json(), r#"{"current":"v1"}"#);
+}
+
+#[test]
+fn the_launcher_counts_an_attempt_only_once_it_holds_launch_json() {
+    let sandbox = Sandbox::new("launcher-locked");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready"]);
+    let held = File::create(sandbox.home.join("state/launch.json.lock")).unwrap();
+    held.lock().unwrap();
+    let _launcher = sandbox.launch(&[]);
+    sleep(Duration::from_millis(300));
+    assert!(sandbox.log().is_empty());
+    assert!(sandbox.launch_json().contains(r#""attempts":0"#));
+
+    let released = SystemTime::now();
+    drop(held);
+    let log = sandbox.wait_log("the spawn", |log| !log.is_empty());
+    assert!(log[0].at >= released - Duration::from_millis(5), "{log:?}");
+    assert_eq!(sandbox.status()["staged"]["attempts"], 1);
+}
+
+#[test]
+fn stage_racing_a_launcher_that_counts_attempts_loses_no_write() {
+    let sandbox = Sandbox::new("race");
+    sandbox.install("v1", &["exit=3"]);
+    sandbox.set_current("v1");
+    let mut command = sandbox.command(&[]);
+    command.env("FAKE_DAEMON_PLAN", "exit=3");
+    let _launcher = Launcher::start(command, &sandbox.root);
+    let reading = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let reader = std::thread::spawn({
+        let reading = reading.clone();
+        let file = sandbox.home.join("state/launch.json");
+        move || {
+            let mut reads = 0;
+            while reading.load(Ordering::SeqCst) {
+                let text = fs::read(&file).unwrap();
+                serde_json::from_slice::<Value>(&text)
+                    .unwrap_or_else(|error| panic!("{error}: {text:?}"));
+                reads += 1;
+            }
+            reads
+        }
+    });
+
+    let names: Vec<String> = (0..50).map(|n| format!("s{n}")).collect();
+    for name in &names {
+        let (code, stdout, stderr) =
+            sandbox.stage(&sandbox.candidate("race", &format!("print={name}")), &[]);
+        assert_eq!((code, stdout), (0, format!("staged {name}\n")), "{stderr}");
+        sandbox.wait_log("the staged version's first attempt", |log| {
+            log.iter().any(|line| {
+                line.version == *name && line.event == "spawn" && line.attempt == Some(1)
+            })
+        });
+    }
+    reading.store(false, Ordering::SeqCst);
+    assert!(reader.join().unwrap() > 0);
+
+    let last = names.last().unwrap();
+    let log = sandbox.wait_log("the last rollback", |log| {
+        log.iter()
+            .any(|line| line.version == *last && line.event == "rolled-back")
+    });
+    for name in &names {
+        let attempts: Vec<_> = log
+            .iter()
+            .filter(|line| line.version == *name && line.event == "spawn")
+            .map(|line| line.attempt.unwrap())
+            .collect();
+        let rolled_back = log
+            .iter()
+            .any(|line| line.version == *name && line.event == "rolled-back");
+        let expected: Vec<u32> = (1..=u32::try_from(attempts.len()).unwrap()).collect();
+        assert_eq!(attempts, expected, "{name}");
+        assert!(attempts.len() <= 3, "{name}");
+        assert!(!rolled_back || attempts.len() == 3, "{name}: {attempts:?}");
+    }
+    assert_eq!(sandbox.status()["staged"], Value::Null);
+}
+
+#[test]
+fn a_version_name_that_could_alias_another_directory_is_rejected_by_the_self_check() {
+    let sandbox = Sandbox::new("alias");
+    let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v1", "print=v1"), &[]);
+    assert_eq!((code, stdout.as_str()), (0, "installed v1 as current\n"));
+    let before = (sandbox.launch_json(), sandbox.versions());
+
+    for (name, why) in [
+        ("V1", "it may use only a-z, 0-9, '.', '_', '+' and '-'"),
+        ("v1.", "it may not end with '.'"),
+        ("nul.v1", "nul is a Windows device name"),
+    ] {
+        let script = sandbox.script("alias", name);
+        let (code, stdout, stderr) = sandbox.stage(&script, &[]);
+        assert_eq!(
+            (code, stdout.as_str(), stderr),
+            (
+                65,
+                "",
+                format!(
+                    "pico-launcher: {}: the version check printed {name:?}, which is not a version name: {why}\n",
+                    script.display()
+                )
+            )
+        );
+        assert_eq!((sandbox.launch_json(), sandbox.versions()), before);
+    }
+    assert_eq!(
+        fs::read(sandbox.version_dir("v1").join("pico-runtime")).unwrap(),
+        fs::read(fake_daemon()).unwrap()
+    );
+}
+
+#[test]
+fn a_stage_that_cannot_write_launch_json_leaves_no_slot_naming_bytes_it_did_not_record() {
+    let sandbox = Sandbox::new("stage-write-fails");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    let installed = sandbox.version_dir("v2").join("pico-runtime");
+    let temp = sandbox.home.join("state/launch.json.tmp");
+    fs::create_dir(&temp).unwrap();
+
+    let script = sandbox.script("other-v2", "v2");
+    let (code, _, stderr) = sandbox.stage(&script, &[]);
+    assert_eq!(code, 1, "{stderr}");
+    assert!(
+        sandbox
+            .launch_json()
+            .contains(r#""staged":{"version":"v2","attempts":0}"#)
+    );
+    assert_eq!(
+        fs::read(&installed).unwrap(),
+        fs::read(fake_daemon()).unwrap()
+    );
+
+    fs::remove_dir(&temp).unwrap();
+    let (code, stdout, _) = sandbox.stage(&script, &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
+    assert_eq!(fs::read(&installed).unwrap(), fs::read(&script).unwrap());
+}
+
+#[test]
+fn stage_compares_bytes_with_the_installed_ones_while_it_holds_launch_json() {
+    let sandbox = Sandbox::new("compare-locked");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let candidate = sandbox.candidate("v2", "print=v2");
+    sandbox.stage(&candidate, &[]);
+    let held = File::create(sandbox.home.join("state/launch.json.lock")).unwrap();
+    held.lock().unwrap();
+    let stage = sandbox
+        .stage_command(&candidate, &[])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_for("the second version check", WAIT, || {
+        let events = fs::read_to_string(candidate.with_file_name("events")).ok()?;
+        (events.matches("version pid=").count() == 2).then_some(())
+    });
+    sleep(Duration::from_millis(200));
+
+    let installed = sandbox.version_dir("v2").join("pico-runtime");
+    let other = sandbox.script("other-v2", "v2");
+    fs::remove_file(&installed).unwrap();
+    fs::copy(&other, &installed).unwrap();
+    drop(held);
+    let output = stage.wait_with_output().unwrap();
+    assert_eq!(
+        (
+            output.status.code(),
+            String::from_utf8(output.stdout).unwrap()
+        ),
+        (Some(0), "staged v2\n".to_owned()),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        fs::read(&installed).unwrap(),
+        fs::read(fake_daemon()).unwrap()
+    );
+}
+
+#[test]
+fn stage_installs_the_bytes_it_checked_even_when_the_file_changes_during_the_check() {
+    let sandbox = Sandbox::new("checked-bytes");
+    let file = sandbox.root.join("changing.sh");
+    let original = format!(
+        "#!/bin/sh\necho v1\nprintf '#!/bin/sh\\necho v1\\nexit 1\\n' > {}\n",
+        file.display()
+    );
+    fs::write(&file, &original).unwrap();
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let (code, stdout, stderr) = sandbox.stage(&file, &[]);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (0, "installed v1 as current\n"),
+        "{stderr}"
+    );
+    assert_ne!(fs::read_to_string(&file).unwrap(), original);
+    assert_eq!(
+        fs::read_to_string(sandbox.version_dir("v1").join("pico-runtime")).unwrap(),
+        original
+    );
+}
+
+#[test]
+fn a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted() {
+    let sandbox = Sandbox::new("restaged-trial");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let v2 = sandbox.candidate("v2", "print=v2");
+    sandbox.stage(&v2, &[]);
+    sandbox.plan("v2", &["ready"]);
+    let launcher = sandbox.launch(&["--stable-ms", "1000"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    let (code, stdout, _) = sandbox.stage(&v2, &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
+    sleep(Duration::from_millis(1200));
+    assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v1", "previous": null, "staged": {"version": "v2", "attempts": 0}, "running": "v2", "launcher": true})
+    );
+}
+
+#[test]
+fn a_promotion_that_cannot_be_written_is_retried() {
+    let sandbox = Sandbox::new("promote-retry");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready"]);
+    let launcher = sandbox.launch(&["--stable-ms", "500", "--backoff-ms", "200"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    let temp = sandbox.home.join("state/launch.json.tmp");
+    fs::create_dir(&temp).unwrap();
+
+    wait_for("the failed promotion", WAIT, || {
+        Some(launcher.stderr()).filter(|err| err.contains("could not promote v2: "))
+    });
+    assert!(
+        launcher.stderr().contains("; retrying in 200ms\n"),
+        "{}",
+        launcher.stderr()
+    );
+    fs::remove_dir(&temp).unwrap();
+    let log = sandbox.wait_log("the promotion", |log| {
+        log.iter().any(|line| line.event == "promoted")
+    });
+    assert_eq!(
+        trail(&log),
+        [("v2", "spawn", Some(1)), ("v2", "promoted", None)]
+    );
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
+    );
+}
+
+#[test]
+fn status_never_shows_a_killed_launcher_s_running_version_as_the_new_launcher_s() {
+    let sandbox = Sandbox::new("status-coherent");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready"]);
+    let mut first = sandbox.launch(&[]);
+    sandbox.wait_log("the v2 spawn", |log| !log.is_empty());
+    first.signal(libc::SIGKILL);
+    wait_for("the launcher to die", WAIT, || {
+        first.child.try_wait().unwrap()
+    });
+
+    let held = File::create(sandbox.home.join("state/launch.json.lock")).unwrap();
+    held.lock().unwrap();
+    let _second = sandbox.launch(&[]);
+    sleep(Duration::from_millis(300));
+    let status = sandbox
+        .cli_command("status", &[])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    sleep(Duration::from_millis(300));
+    drop(held);
+    let output = status.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    let status: Value = serde_json::from_slice(&output.stdout).unwrap();
+    if status["launcher"] == true {
+        assert_eq!(status["running"], "v2", "{status}");
+        assert_eq!(status["staged"]["attempts"], 2, "{status}");
+    } else {
+        assert_eq!(status["running"], Value::Null, "{status}");
+    }
+    sandbox.wait_log("the second v2 spawn", |log| Sandbox::spawns(log).len() == 2);
+}
+
+#[test]
+fn version_directories_no_slot_names_are_removed_when_the_launcher_starts() {
+    let sandbox = Sandbox::new("sweep-at-start");
+    for version in ["v0", "v1", "v2", "v3"] {
+        sandbox.install(version, &["ready"]);
+    }
+    sandbox.write_launch_json(r#"{"current":"v2","previous":"v1"}"#);
+    let _launcher = sandbox.launch(&[]);
+
+    sandbox.wait_log("the spawn", |log| !log.is_empty());
+    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+}
+
+#[test]
+fn after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff() {
+    let sandbox = Sandbox::new("roll-back-now");
+    sandbox.install("v1", &["exit=1", "ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["exit=1"]);
+    let _launcher = sandbox.launch(&["--backoff-ms", "200"]);
+
+    let log = sandbox.wait_log("the second v1 spawn", |log| log.len() == 10);
+    assert_eq!(
+        trail(&log)[5..],
+        [
+            ("v3", "exit", None),
+            ("v3", "rolled-back", Some(3)),
+            ("v1", "spawn", None),
+            ("v1", "exit", None),
+            ("v1", "spawn", None),
+        ]
+    );
+    let rolled_back_after = millis_between(&log[5], &log[7]);
+    assert!(
+        rolled_back_after < 100,
+        "current started after {rolled_back_after} ms"
+    );
+    assert_delays(&restart_delays(&log), &[200, 400, 200]);
+}
+
+#[test]
+fn status_waits_while_another_process_holds_launch_json() {
+    let sandbox = Sandbox::new("status-locked");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let held = File::create(sandbox.home.join("state/launch.json.lock")).unwrap();
+    held.lock().unwrap();
+    let mut status = sandbox
+        .cli_command("status", &[])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    sleep(Duration::from_millis(300));
+    assert!(status.try_wait().unwrap().is_none());
+
+    drop(held);
+    let output = status.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["current"],
+        "v1"
+    );
+}
+
+#[test]
+fn a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace() {
+    let sandbox = Sandbox::new("stop-trial");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready ignore-term"]);
+    let mut launcher = sandbox.launch(&["--stable-ms", "300", "--stop-grace-ms", "800"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        trail(&sandbox.log()),
+        [("v2", "spawn", Some(1)), ("v2", "exit", None)]
+    );
+    assert_eq!(
+        sandbox.launch_json(),
+        "{\"current\":\"v1\",\"previous\":null,\"staged\":{\"version\":\"v2\",\"attempts\":1},\"running\":null}\n"
+    );
+}
+
+#[test]
+fn a_sweep_cut_short_by_a_crash_is_finished_when_the_next_launcher_starts() {
+    let sandbox = Sandbox::new("sweep-after-crash");
+    for version in ["v1", "v2", "orphan"] {
+        sandbox.install(version, &["ready"]);
+    }
+    sandbox.write_launch_json(r#"{"current":"v2","previous":"v1","staged":null,"running":"v2"}"#);
+    let _launcher = sandbox.launch(&[]);
+
+    sandbox.wait_log("the spawn", |log| !log.is_empty());
+    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+}
+
+#[test]
+fn a_third_attempt_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff() {
+    let sandbox = Sandbox::new("spawn-fail-roll-back");
+    sandbox.install("v1", &["exit=1", "ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    let runtime = sandbox.version_dir("v3").join("pico-runtime");
+    fs::set_permissions(&runtime, fs::Permissions::from_mode(0o644)).unwrap();
+    let _launcher = sandbox.launch(&["--backoff-ms", "200"]);
+
+    let log = sandbox.wait_log("the second v1 spawn", |log| Sandbox::spawns(log).len() == 2);
+    assert_eq!(
+        trail(&log),
+        [
+            ("v3", "spawn-failed", Some(1)),
+            ("v3", "spawn-failed", Some(2)),
+            ("v3", "spawn-failed", Some(3)),
+            ("v3", "rolled-back", Some(3)),
+            ("v1", "spawn", None),
+            ("v1", "exit", None),
+            ("v1", "spawn", None),
+        ]
+    );
+    let rolled_back_after = millis_between(&log[2], &log[4]);
+    assert!(
+        rolled_back_after < 100,
+        "current started after {rolled_back_after} ms"
+    );
+    assert_delays(&restart_delays(&log), &[200]);
+}
+
+#[test]
+fn a_version_check_past_its_timeout_is_killed_with_the_processes_it_started() {
+    let sandbox = Sandbox::new("self-check-tree");
+    let pid_file = sandbox.root.join("grandchild");
+    let script = sandbox.root.join("hangs.sh");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nexec 2>/dev/null\nsleep 60 &\necho $! > {}\nexec sleep 30\n",
+            pid_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let started = Instant::now();
+    let (code, _, stderr) = sandbox.stage(&script, &["--self-check-timeout-ms", "300"]);
+    assert_eq!(code, 65, "{stderr}");
+    assert!(started.elapsed() < Duration::from_secs(3));
+    let grandchild: u32 = fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(2);
+    while alive(grandchild) && Instant::now() < until {
+        sleep(Duration::from_millis(10));
+    }
+    let survived = alive(grandchild);
+    if survived {
+        // SAFETY: the pid is the sleep that this test's script started.
+        unsafe { libc::kill(grandchild as libc::pid_t, libc::SIGKILL) };
+    }
+    assert!(
+        !survived,
+        "the version check's child {grandchild} outlived stage"
+    );
+}
+
+fn stage_temps(sandbox: &Sandbox) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(sandbox.home.join("state"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.starts_with(".stage-"))
+        .collect();
+    names.sort();
+    names
+}
+
+fn version_check_pid(candidate: &Path) -> Option<u32> {
+    let events = fs::read_to_string(candidate.with_file_name("events")).ok()?;
+    events.lines().find_map(|line| {
+        line.strip_prefix("version pid=")?
+            .split(' ')
+            .next()?
+            .parse()
+            .ok()
+    })
+}
+
+#[test]
+fn stage_removes_the_temps_that_earlier_stages_left_behind() {
+    let sandbox = Sandbox::new("stage-leftovers");
+    let state = sandbox.home.join("state");
+    fs::create_dir_all(state.join(".stage-7.pico-runtime/inside")).unwrap();
+    for pid in [99999, 12345] {
+        fs::write(state.join(format!(".stage-{pid}.pico-runtime")), "partial").unwrap();
+    }
+
+    let (code, stdout, stderr) = sandbox.stage(&sandbox.candidate("v1", "print=v1"), &[]);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (0, "installed v1 as current\n"),
+        "{stderr}"
+    );
+    assert_eq!(stage_temps(&sandbox), [".stage-7.pico-runtime"]);
+    assert!(
+        stderr.starts_with(&format!(
+            "pico-launcher: could not remove {}: ",
+            state.join(".stage-7.pico-runtime").display()
+        )),
+        "{stderr}"
+    );
+    assert_eq!(
+        fs::read(sandbox.version_dir("v1").join("pico-runtime")).unwrap(),
+        fs::read(fake_daemon()).unwrap()
+    );
+}
+
+#[test]
+fn the_temp_of_a_killed_stage_is_removed_by_the_next_stage() {
+    let sandbox = Sandbox::new("stage-killed");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let slow = sandbox.candidate("slow", "sleep=5000 print=v3");
+    let mut killed = sandbox
+        .stage_command(&slow, &[])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let check = wait_for("the version check", WAIT, || version_check_pid(&slow));
+    killed.kill().unwrap();
+    killed.wait().unwrap();
+    // SAFETY: the pid is the fake's version check that the killed stage started for this test.
+    unsafe { libc::kill(check as libc::pid_t, libc::SIGKILL) };
+    assert_eq!(
+        stage_temps(&sandbox),
+        [format!(".stage-{}.pico-runtime", killed.id())]
+    );
+
+    let (code, stdout, stderr) = sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v2\n"), "{stderr}");
+    assert_eq!(stage_temps(&sandbox), Vec::<String>::new());
+    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+}
+
+#[test]
+fn a_second_stage_waits_for_the_first_and_never_removes_its_temp() {
+    let sandbox = Sandbox::new("stage-twice");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let first = sandbox.candidate("v2", "sleep=1000 print=v2");
+    let started = Instant::now();
+    let running = sandbox
+        .stage_command(&first, &[])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_for("the first version check", WAIT, || {
+        version_check_pid(&first)
+    });
+    let temp = sandbox
+        .home
+        .join(format!("state/.stage-{}.pico-runtime", running.id()));
+
+    let second = sandbox.candidate("v3", "print=v3");
+    let (code, _, stderr) = sandbox.stage(&second, &["--stage-lock-timeout-ms", "100"]);
+    assert_eq!(
+        (code, stderr),
+        (
+            75,
+            format!(
+                "pico-launcher: another stage is running: {} is still locked after 100ms\n",
+                sandbox.home.join("state/stage.lock").display()
+            )
+        )
+    );
+    assert!(temp.exists());
+    assert_eq!(version_check_pid(&second), None);
+
+    let waiting = sandbox
+        .stage_command(&second, &[])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let first_out = running.wait_with_output().unwrap();
+    assert_eq!(
+        (
+            first_out.status.code(),
+            String::from_utf8(first_out.stdout).unwrap()
+        ),
+        (Some(0), "staged v2\n".to_owned()),
+        "{}",
+        String::from_utf8_lossy(&first_out.stderr)
+    );
+    let first_done = started.elapsed();
+    let second_out = waiting.wait_with_output().unwrap();
+    assert_eq!(
+        (
+            second_out.status.code(),
+            String::from_utf8(second_out.stdout).unwrap()
+        ),
+        (Some(0), "staged v3\n".to_owned()),
+        "{}",
+        String::from_utf8_lossy(&second_out.stderr)
+    );
+    assert!(first_done >= Duration::from_millis(1000));
+    assert!(
+        sandbox
+            .launch_json()
+            .contains(r#""staged":{"version":"v3","attempts":0}"#)
+    );
 }

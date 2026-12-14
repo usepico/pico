@@ -4,6 +4,7 @@ pub const OK: u8 = 0;
 pub const FAILURE: u8 = 1;
 pub const RESTART: u8 = 3;
 pub const USAGE: u8 = 64;
+pub const REJECTED: u8 = 65;
 pub const LOCKED: u8 = 75;
 pub const CONFIG: u8 = 78;
 
@@ -50,9 +51,10 @@ pub enum Next {
     Backoff,
 }
 
-pub fn after(ended: Ended) -> Next {
+pub fn after(ended: Ended, on_trial: bool) -> Next {
     match ended {
         Ended::Code(code) => match u8::try_from(code) {
+            Ok(OK | USAGE | CONFIG) if on_trial => Next::Backoff,
             Ok(code @ (OK | USAGE | CONFIG)) => Next::Quit(code),
             Ok(RESTART) => Next::RespawnNow,
             _ => Next::Backoff,
@@ -81,7 +83,23 @@ mod tests {
             (Ended::Signal(15), Next::Backoff),
         ];
         for (ended, next) in cases {
-            assert_eq!(after(ended), next, "{ended}");
+            assert_eq!(after(ended, false), next, "{ended}");
+        }
+    }
+
+    #[test]
+    fn on_trial_only_exit_3_respawns_at_once_and_nothing_quits() {
+        let cases = [
+            (Ended::Code(0), Next::Backoff),
+            (Ended::Code(64), Next::Backoff),
+            (Ended::Code(78), Next::Backoff),
+            (Ended::Code(3), Next::RespawnNow),
+            (Ended::Code(75), Next::Backoff),
+            (Ended::Code(1), Next::Backoff),
+            (Ended::Signal(9), Next::Backoff),
+        ];
+        for (ended, next) in cases {
+            assert_eq!(after(ended, true), next, "{ended}");
         }
     }
 }

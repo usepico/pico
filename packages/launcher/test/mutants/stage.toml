@@ -1,0 +1,242 @@
+[[mutant]]
+id = 'a self-check that exits non-zero passes'
+file = 'packages/launcher/src/stage.rs'
+find = 'ended => return Err(fail(format!("the version check {}", ended.text()))),'
+replace = '_ => {}'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self_check_leaves_the_home_untouched_and_says_why' }
+
+[[mutant]]
+id = 'a hung self-check is not killed'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        unsafe {
+            libc::kill(-pid, libc::SIGKILL);
+        }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self_check_leaves_the_home_untouched_and_says_why' }
+
+[[mutant]]
+id = 'a timed-out self-check leaves the processes it started running'
+file = 'packages/launcher/src/stage.rs'
+find = 'libc::kill(-pid, libc::SIGKILL);'
+replace = 'libc::kill(pid, libc::SIGKILL);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_check_past_its_timeout_is_killed_with_the_processes_it_started' }
+
+[[mutant]]
+id = 'the self-check shares the group of stage'
+file = 'packages/launcher/src/stage.rs'
+find = 'std::os::unix::process::CommandExt::process_group(&mut command, 0);'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_check_past_its_timeout_is_killed_with_the_processes_it_started' }
+
+[[mutant]]
+id = 'an empty self-check answer is reported as a bad name'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    if line.is_empty() {
+        return Err(fail("the version check printed no version".into()));
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self_check_leaves_the_home_untouched_and_says_why' }
+
+[[mutant]]
+id = 'the self-check runs without the home'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        .arg("--home")
+        .arg(home)
+        .arg("version")'''
+replace = '        .arg("version")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+
+[[mutant]]
+id = 'different bytes replace the current version'
+file = 'packages/launcher/src/stage.rs'
+find = 'Decision::Refuse("current")'
+replace = 'Decision::Install'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_of_the_current_version_is_a_no_op_and_different_bytes_under_its_name_are_refused' }
+
+[[mutant]]
+id = 'stage of the current version stages it'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        return if same_bytes {
+            Decision::AlreadyCurrent'''
+replace = '''
+        return if same_bytes {
+            Decision::Install'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_of_the_current_version_is_a_no_op_and_different_bytes_under_its_name_are_refused' }
+
+[[mutant]]
+id = 'different bytes replace the running version'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    if is(state.running.as_ref()) && !same_bytes {
+        return Decision::Refuse("running");
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'different_bytes_under_the_running_version_s_name_are_refused' }
+
+[[mutant]]
+id = 'restaging the staged bytes starts the trial over'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    if is(state.staged.as_ref().map(|staged| &staged.version)) && same_bytes {
+        return Decision::AlreadyStaged;
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'restaging_the_staged_bytes_keeps_the_attempts_and_new_bytes_start_the_trial_over' }
+
+[[mutant]]
+id = 'new bytes under a taken name are not installed'
+file = 'packages/launcher/src/stage.rs'
+find = '        copy.rename_to(&target)?;'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'restaging_the_staged_bytes_keeps_the_attempts_and_new_bytes_start_the_trial_over' }
+
+[[mutant]]
+id = 'the replaced staged version keeps its directory'
+file = 'packages/launcher/src/stage.rs'
+find = '&& let Err(error) = versions::remove(&home, &replaced.version)'
+replace = '&& let Err(error) = Ok::<(), String>(())'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_slot_holds_it' }
+
+[[mutant]]
+id = 'the replaced staged version is removed though a slot holds it'
+file = 'packages/launcher/src/stage.rs'
+find = '&& !state.holds(&replaced.version)'
+replace = '&& true'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_slot_holds_it' }
+
+[[mutant]]
+id = 'the first version is staged with no current to fall back to'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    if state.current.is_none() {
+        state.current = Some(version.clone());'''
+replace = '''
+    if false {
+        state.current = Some(version.clone());'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+
+[[mutant]]
+id = 'new bytes replace a staged binary before its slot is cleared'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        if unnamed != state {
+            lock.write(&unnamed)?;
+            state = unnamed;
+        }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stage_that_cannot_write_launch_json_leaves_no_slot_naming_bytes_it_did_not_record' }
+
+[[mutant]]
+id = 'stage trusts the running version of a dead launcher'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        state.running = None;
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'different_bytes_under_the_running_version_s_name_are_refused_only_while_a_launcher_runs_it' }
+
+[[mutant]]
+id = 'stage compares bytes before it holds launch.json'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    let lock = launch_json::lock(&home, stage.lock_wait)?;
+    let mut state = launch_json::read(&home)?.unwrap_or_default();
+    let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
+    if !launcher {
+        state.running = None;
+    }
+    let same_bytes = same_bytes(&copy.path, &target).map_err(launch_json::io_error(&target))?;
+'''
+replace = '''
+    let same_bytes = same_bytes(&copy.path, &target).map_err(launch_json::io_error(&target))?;
+    let lock = launch_json::lock(&home, stage.lock_wait)?;
+    let mut state = launch_json::read(&home)?.unwrap_or_default();
+    let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
+    if !launcher {
+        state.running = None;
+    }
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_compares_bytes_with_the_installed_ones_while_it_holds_launch_json' }
+
+[[mutant]]
+id = 'the file is checked before it is copied'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    let copy = Temp::copy(&stage.file, &state_dir)?;
+    let version = self_check(
+        &copy.path,
+        &stage.file,
+        home.root(),
+        stage.self_check_timeout,
+    )?;'''
+replace = '''
+    let version = self_check(
+        &stage.file,
+        &stage.file,
+        home.root(),
+        stage.self_check_timeout,
+    )?;
+    let copy = Temp::copy(&stage.file, &state_dir)?;'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_installs_the_bytes_it_checked_even_when_the_file_changes_during_the_check' }
+
+[[mutant]]
+id = 'the installed copy loses the candidate permissions'
+file = 'packages/launcher/src/stage.rs'
+find = 'copy.set_permissions(source.metadata()?.permissions())?;'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+
+[[mutant]]
+id = 'stage leaves the temps of earlier stages in place'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    remove_leftovers(&state_dir);
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_removes_the_temps_that_earlier_stages_left_behind' }
+
+[[mutant]]
+id = 'a leftover temp that cannot be removed fails the stage'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+                eprintln!(
+                    "pico-launcher: could not remove {}: {error}",
+                    path.display()
+                );
+'''
+replace = '''
+                panic!("could not remove {}: {error}", path.display());
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_removes_the_temps_that_earlier_stages_left_behind' }
+
+[[mutant]]
+id = 'two stages run at once'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    let _one_stage = one_stage(&home, stage.stage_wait)?;
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_stage_waits_for_the_first_and_never_removes_its_temp' }
+
+[[mutant]]
+id = 'stage releases stage.lock before its copy'
+file = 'packages/launcher/src/stage.rs'
+find = 'let _one_stage = one_stage(&home, stage.stage_wait)?;'
+replace = 'let _ = one_stage(&home, stage.stage_wait)?;'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_stage_waits_for_the_first_and_never_removes_its_temp' }
+
+[[mutant]]
+id = 'a second stage gives up without waiting'
+file = 'packages/launcher/src/args.rs'
+find = '(Mode::Stage, "--stage-lock-timeout-ms") => Some(&mut stage_wait),'
+replace = '(Mode::Stage, "--stage-lock-timeout-ms") => Some(&mut lock_wait),'
+catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::stage_takes_a_file_relative_to_the_working_directory_and_its_own_timing_flags' }

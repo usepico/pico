@@ -26,15 +26,23 @@ mod fake {
 
     pub fn main() {
         let argv: Vec<String> = std::env::args().collect();
-        let dir = Path::new(&argv[0]).parent().unwrap().to_path_buf();
+        let dir = std::env::var_os("FAKE_DAEMON_DIR").map_or_else(
+            || Path::new(&argv[0]).parent().unwrap().to_path_buf(),
+            Into::into,
+        );
         let pid = std::process::id();
+        if argv.last().map(String::as_str) == Some("version") {
+            version(&dir, pid, &argv);
+        }
         let launches = dir.join("launches");
         let launch: usize = fs::read_to_string(&launches)
             .ok()
             .and_then(|text| text.trim().parse().ok())
             .unwrap_or(0);
         fs::write(&launches, (launch + 1).to_string()).unwrap();
-        let plan = fs::read_to_string(dir.join("plan")).unwrap_or_default();
+        let plan = fs::read_to_string(dir.join("plan"))
+            .or_else(|_| std::env::var("FAKE_DAEMON_PLAN"))
+            .unwrap_or_default();
         let lines: Vec<&str> = plan.lines().collect();
         let steps: Vec<&str> = lines
             .get(launch.min(lines.len().saturating_sub(1)))
@@ -79,6 +87,11 @@ mod fake {
                 None if step == "ignore-term" => {}
                 Some(("sleep", millis)) => {
                     std::thread::sleep(Duration::from_millis(millis.parse().unwrap()));
+                }
+                Some(("await", name)) => {
+                    while !dir.join(name).exists() {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
                 }
                 None if step == "orphan" => {
                     let grandchild = std::process::Command::new("sleep")
@@ -131,6 +144,25 @@ mod fake {
         loop {
             std::thread::sleep(Duration::from_secs(3600));
         }
+    }
+
+    fn version(dir: &Path, pid: u32, argv: &[String]) -> ! {
+        event(
+            dir,
+            &format!("version pid={pid} argv={}", argv[1..].join(" ")),
+        );
+        let answer = fs::read_to_string(dir.join("version")).unwrap_or_default();
+        for step in answer.split_whitespace() {
+            match step.split_once('=') {
+                Some(("print", line)) => println!("{line}"),
+                Some(("sleep", millis)) => {
+                    std::thread::sleep(Duration::from_millis(millis.parse().unwrap()));
+                }
+                Some(("exit", code)) => std::process::exit(code.parse().unwrap()),
+                _ => panic!("unknown version step {step}"),
+            }
+        }
+        std::process::exit(0);
     }
 
     // A finished test removes this dir before stdin reaches EOF; a panic here would leave the fake running.

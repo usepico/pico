@@ -1,22 +1,23 @@
 use std::{
-    fs::{self, File, TryLockError},
-    io,
+    fs,
     ops::ControlFlow::{self, Break, Continue},
-    path::Path,
+    path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use crate::{
-    args::Args,
     daemon::{Daemon, Output},
     exit::{self, Ended, Next},
     home::Home,
-    launch_json,
+    launch_json::{self, Error, Staged, State, Version},
     launch_log::{self, Entry},
+    lock,
     policy::{Backoff, Timing},
-    signals,
+    signals, versions,
 };
+
+const MAX_ATTEMPTS: u32 = 3;
 
 pub enum Event {
     Ready { launch: u64, at: Instant },
@@ -33,9 +34,11 @@ enum Life {
 
 struct Running {
     daemon: Daemon,
-    version: String,
+    version: Version,
     launch: u64,
     life: Life,
+    attempt: Option<u32>,
+    promote_at: Option<Instant>,
 }
 
 enum Phase {
@@ -50,10 +53,16 @@ impl Phase {
             Self::Running(running) => match running.life {
                 Life::Booting { deadline } => Some(deadline),
                 Life::Stopping { kill_at } => kill_at,
-                Life::Up { .. } | Life::TimedOut => None,
+                Life::Up { .. } => running.promote_at,
+                Life::TimedOut => None,
             },
         }
     }
+}
+
+struct Pick {
+    version: Version,
+    attempt: Option<u32>,
 }
 
 struct Launcher {
@@ -65,19 +74,26 @@ struct Launcher {
     launches: u64,
 }
 
-pub fn run(args: Args) -> u8 {
+pub fn run(home: PathBuf, timing: Timing) -> u8 {
     let (sender, events) = mpsc::channel();
     if let Err(error) = signals::forward_stops(sender.clone()) {
         eprintln!("pico-launcher: could not handle stop signals: {error}");
         return exit::FAILURE;
     }
-    let home = Home::new(args.home);
+    let home = Home::new(home);
     let state = home.state();
     if let Err(error) = fs::create_dir_all(&state) {
         eprintln!("pico-launcher: {}: {error}", state.display());
         return exit::FAILURE;
     }
-    let _lock = match lock(&home.lock()) {
+    let json = match launch_json::lock(&home, launch_json::LOCK_WAIT) {
+        Ok(json) => json,
+        Err(error) => {
+            eprintln!("pico-launcher: {error}");
+            return error.exit_code();
+        }
+    };
+    let _lock = match lock::exclusive(&home.lock(), Duration::ZERO) {
         Ok(Some(lock)) => lock,
         Ok(None) => {
             eprintln!(
@@ -93,34 +109,49 @@ pub fn run(args: Args) -> u8 {
     };
     let mut launcher = Launcher {
         home,
-        timing: args.timing,
+        timing,
         events: sender,
         output: Output::new(),
         backoff: Backoff::default(),
         launches: 0,
     };
-    let code = launcher.supervise(&events);
+    let first = launcher.pick(&json);
+    drop(json);
+    let code = launcher.supervise(first, &events);
+    launcher.clear_running();
     launcher.output.drain(launcher.timing.stop_grace);
     code
 }
 
-fn lock(path: &Path) -> io::Result<Option<File>> {
-    let file = File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(path)?;
-    match file.try_lock() {
-        Ok(()) => Ok(Some(file)),
-        Err(TryLockError::WouldBlock) => Ok(None),
-        Err(TryLockError::Error(error)) => Err(error),
-    }
+fn choose(state: &mut State) -> Option<(Pick, Option<Staged>)> {
+    let current = state.current.clone()?;
+    let rolled_back = state
+        .staged
+        .take_if(|staged| staged.attempts >= MAX_ATTEMPTS);
+    let pick = match &mut state.staged {
+        Some(staged) => {
+            staged.attempts += 1;
+            Pick {
+                version: staged.version.clone(),
+                attempt: Some(staged.attempts),
+            }
+        }
+        None => Pick {
+            version: current,
+            attempt: None,
+        },
+    };
+    state.running = Some(pick.version.clone());
+    Some((pick, rolled_back))
+}
+
+fn is_last(attempt: Option<u32>) -> bool {
+    attempt.is_some_and(|attempt| attempt >= MAX_ATTEMPTS)
 }
 
 impl Launcher {
-    fn supervise(&mut self, events: &Receiver<Event>) -> u8 {
-        let mut phase = match self.spawn() {
+    fn supervise(&mut self, first: Result<Pick, Error>, events: &Receiver<Event>) -> u8 {
+        let mut phase = match self.start(first) {
             Continue(phase) => phase,
             Break(code) => return code,
         };
@@ -138,13 +169,53 @@ impl Launcher {
         }
     }
 
+    fn pick(&self, lock: &launch_json::Lock) -> Result<Pick, Error> {
+        let not_installed = |why: &str| {
+            Error::Invalid(format!(
+                "no version is installed in {}: {} {why}",
+                self.home.root().display(),
+                self.home.launch_json().display()
+            ))
+        };
+        let read = launch_json::read(&self.home)?.ok_or_else(|| not_installed("does not exist"))?;
+        let mut state = read.clone();
+        let (pick, rolled_back) =
+            choose(&mut state).ok_or_else(|| not_installed("names no current version"))?;
+        if state != read {
+            lock.write(&state)?;
+            if let Some(rolled_back) = rolled_back {
+                self.log(
+                    &rolled_back.version,
+                    &Entry::RolledBack {
+                        attempts: rolled_back.attempts,
+                    },
+                );
+            }
+        }
+        self.sweep(&state);
+        Ok(pick)
+    }
+
+    fn sweep(&self, state: &State) {
+        for error in versions::sweep(&self.home, state) {
+            self.output.note(format!("pico-launcher: {error}"));
+        }
+    }
+
     fn spawn(&mut self) -> ControlFlow<u8, Phase> {
-        let version = match launch_json::current_version(&self.home) {
-            Ok(version) => version,
-            Err(error) => {
+        let picked =
+            launch_json::lock(&self.home, launch_json::LOCK_WAIT).and_then(|lock| self.pick(&lock));
+        self.start(picked)
+    }
+
+    fn start(&mut self, picked: Result<Pick, Error>) -> ControlFlow<u8, Phase> {
+        let Pick { version, attempt } = match picked {
+            Ok(pick) => pick,
+            Err(error @ Error::Invalid(_)) => {
                 self.output.note(format!("pico-launcher: {error}"));
                 return Break(exit::CONFIG);
             }
+            Err(error) => return Continue(self.retry_later(&error.to_string())),
         };
         self.launches += 1;
         let program = self.home.runtime(&version);
@@ -156,7 +227,13 @@ impl Launcher {
             &self.output,
         ) {
             Ok(daemon) => {
-                self.log(&version, &Entry::Spawn { pid: daemon.pid() });
+                self.log(
+                    &version,
+                    &Entry::Spawn {
+                        pid: daemon.pid(),
+                        attempt,
+                    },
+                );
                 Continue(Phase::Running(Running {
                     daemon,
                     version,
@@ -164,25 +241,76 @@ impl Launcher {
                     life: Life::Booting {
                         deadline: Instant::now() + self.timing.ready_timeout,
                     },
+                    attempt,
+                    promote_at: None,
                 }))
             }
             Err(error) => {
-                self.log(&version, &Entry::SpawnFailed);
-                self.backoff.ran_for(None, &self.timing);
-                let delay = self.backoff.next_delay(&self.timing);
-                self.output.note(format!(
-                    "pico-launcher: could not start {}: {error}; retrying in {}",
-                    program.display(),
-                    humantime::format_duration(delay)
-                ));
-                Continue(Phase::Waiting {
-                    until: Instant::now() + delay,
-                })
+                self.log(&version, &Entry::SpawnFailed { attempt });
+                let why = format!("could not start {}: {error}", program.display());
+                if is_last(attempt) {
+                    self.output.note(format!("pico-launcher: {why}"));
+                    return self.roll_back_now();
+                }
+                Continue(self.retry_later(&why))
             }
         }
     }
 
-    fn log(&self, version: &str, entry: &Entry) {
+    fn roll_back_now(&mut self) -> ControlFlow<u8, Phase> {
+        self.backoff = Backoff::default();
+        self.spawn()
+    }
+
+    fn retry_later(&mut self, why: &str) -> Phase {
+        self.backoff.ran_for(None, &self.timing);
+        let delay = self.backoff.next_delay(&self.timing);
+        self.output.note(format!(
+            "pico-launcher: {why}; retrying in {}",
+            humantime::format_duration(delay)
+        ));
+        Phase::Waiting {
+            until: Instant::now() + delay,
+        }
+    }
+
+    fn promote(&self, version: &Version, attempt: u32) -> Result<bool, Error> {
+        let lock = launch_json::lock(&self.home, launch_json::LOCK_WAIT)?;
+        let Some(mut state) = launch_json::read(&self.home)? else {
+            return Ok(false);
+        };
+        let trial = Staged {
+            version: version.clone(),
+            attempts: attempt,
+        };
+        if state.staged != Some(trial) {
+            return Ok(false);
+        }
+        state.staged = None;
+        state.previous = state.current.replace(version.clone());
+        state.running = Some(version.clone());
+        lock.write(&state)?;
+        self.log(version, &Entry::Promoted);
+        self.sweep(&state);
+        Ok(true)
+    }
+
+    fn clear_running(&self) {
+        let cleared = || -> Result<(), Error> {
+            let lock = launch_json::lock(&self.home, launch_json::LOCK_WAIT)?;
+            if let Ok(Some(mut state)) = launch_json::read(&self.home)
+                && state.running.take().is_some()
+            {
+                lock.write(&state)?;
+            }
+            Ok(())
+        };
+        if let Err(error) = cleared() {
+            self.output.note(format!("pico-launcher: {error}"));
+        }
+    }
+
+    fn log(&self, version: &Version, entry: &Entry) {
         let path = self.home.launch_log();
         if let Err(error) = launch_log::append(&path, version, entry) {
             self.output
@@ -206,10 +334,34 @@ impl Launcher {
 
     fn on(&self, mut running: Running, event: Option<Event>) -> Running {
         let now = Instant::now();
+        if event.is_none()
+            && let (Life::Up { .. }, Some(attempt)) = (&running.life, running.attempt)
+            && running.promote_at.is_some_and(|at| now >= at)
+        {
+            match self.promote(&running.version, attempt) {
+                Ok(promoted) => {
+                    if promoted {
+                        running.attempt = None;
+                    }
+                    running.promote_at = None;
+                }
+                Err(error) => {
+                    let delay = self.timing.backoff_base;
+                    self.output.note(format!(
+                        "pico-launcher: could not promote {}: {error}; retrying in {}",
+                        running.version,
+                        humantime::format_duration(delay)
+                    ));
+                    running.promote_at = Some(now + delay);
+                }
+            }
+            return running;
+        }
         running.life = match (running.life, event) {
             (Life::Booting { deadline }, Some(Event::Ready { launch, at }))
                 if launch == running.launch && at < deadline =>
             {
+                running.promote_at = running.attempt.map(|_| at + self.timing.stable_after);
                 Life::Up { since: at }
             }
             (Life::Booting { .. } | Life::Up { .. }, Some(Event::Stop)) => {
@@ -243,6 +395,7 @@ impl Launcher {
             daemon,
             version,
             life,
+            attempt,
             ..
         } = running;
         let pid = daemon.pid();
@@ -262,8 +415,11 @@ impl Launcher {
             Life::Up { since } => Some(at.saturating_duration_since(since)),
             Life::Booting { .. } | Life::TimedOut | Life::Stopping { .. } => None,
         };
+        if is_last(attempt) {
+            return self.roll_back_now();
+        }
         self.backoff.ran_for(up_for, &self.timing);
-        match exit::after(ended) {
+        match exit::after(ended, attempt.is_some()) {
             Next::Quit(code) => Break(code),
             Next::RespawnNow => self.spawn(),
             Next::Backoff => {

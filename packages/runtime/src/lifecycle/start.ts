@@ -3,6 +3,7 @@ import * as Console from "effect/Console";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { launcherStatus, type LauncherStatus, spawnBackground } from "./launcher.ts";
@@ -16,6 +17,7 @@ const logOf = (home: string) =>
 const readyWait = Duration.minutes(2);
 const poll = Duration.millis(100);
 const logLines = 40;
+const tailBytes = 64 * 1024;
 
 const running = (status: LauncherStatus) => {
   const { launcher } = status;
@@ -32,12 +34,28 @@ const sizeOf = (file: string) =>
     Effect.orElseSucceed(() => 0),
   );
 
-const logSince = (file: string, offset: number) =>
+const tailOf = (file: string, offset: number) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const bytes = yield* Effect.orElseSucceed(fs.readFile(file), () => new Uint8Array());
-    const lines = new TextDecoder().decode(bytes.subarray(offset)).split("\n");
+    const handle = yield* fs.open(file);
+    const size = Number((yield* handle.stat).size);
+    const from = Math.max(offset, size - tailBytes);
+    if (size <= from) return [];
+    const bytes = yield* handle.readAlloc(size - from, { position: BigInt(from) });
+    const lines = new TextDecoder()
+      .decode(Option.getOrElse(bytes, () => new Uint8Array()))
+      .split("\n");
+    if (from > offset) lines.shift();
     if (lines.at(-1) === "") lines.pop();
+    return lines;
+  }).pipe(
+    Effect.scoped,
+    Effect.orElseSucceed((): ReadonlyArray<string> => []),
+  );
+
+const logSince = (file: string, offset: number) =>
+  Effect.gen(function* () {
+    const lines = yield* tailOf(file, offset);
     if (lines.length === 0)
       return yield* Console.error(`pico: pico-launcher wrote nothing to ${file} since this start`);
     yield* Console.error(`pico: the output of pico-launcher since this start, from ${file}:`);

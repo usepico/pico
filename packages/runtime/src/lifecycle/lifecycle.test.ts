@@ -1,5 +1,7 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import {
   built,
   installed,
@@ -160,6 +162,28 @@ describe("pico start, stop, restart and status", () => {
         ).toHaveLength(1);
         expect(log.at(-1)).toMatch(/event=exit code=78$/u);
         expect(processesOf(home)).toEqual([]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "a failed start prints the daemon's error though launcher.log is larger than a whole-file read allows",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries);
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
+        yield* writeFile(`${home}/logs/launcher.log`, "");
+        yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+          fs.truncate(`${home}/logs/launcher.log`, 5 * 1024 ** 3),
+        ).pipe(Effect.provide(BunFileSystem.layer));
+        const started = yield* pico(binaries, root, ["--home", home, "start"]);
+        expect(started.code).toBe(78);
+        expect(started.stderr).toMatch(
+          new RegExp(`\\npico-daemon: ${RegExp.escape(`${home}/user/pico.toml`)}: .+\\n$`, "u"),
+        );
       }).pipe(Effect.scoped),
     60_000,
   );

@@ -351,8 +351,8 @@ catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "
 [[mutant]]
 id = "runtime: start prints the whole log on failure"
 file = 'packages/runtime/src/lifecycle/start.ts'
-find = 'bytes.subarray(offset)'
-replace = 'bytes'
+find = 'const from = Math.max(offset, size - tailBytes);'
+replace = 'const from = Math.max(0, size - tailBytes);'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, and leaves nothing running" }
 
 [[mutant]]
@@ -429,3 +429,10 @@ file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'if (child === undefined || code === 75)'
 replace = 'if (code === 75)'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start waiting on a launcher that is killed fails at once, since a killed launcher records no exit code" }
+
+[[mutant]]
+id = 'lifecycle: a failed start reads the whole launcher.log'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'const from = Math.max(offset, size - tailBytes);'
+replace = 'const from = 0;'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a failed start prints the daemon's error though launcher.log is larger than a whole-file read allows" }

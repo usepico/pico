@@ -135,11 +135,19 @@ export const processesOf = (home: string) =>
     .filter((line) => line.includes(home));
 
 // Stops what a test left running for the home, the launcher first so it does not restart its daemon.
+// A process listed a moment ago may have exited since, so ESRCH is no failure.
 export const leftRunning = (binaries: Built, home: string) =>
   Effect.sync(() => {
+    const killed = (pid: number) => {
+      try {
+        process.kill(pid, "SIGKILL");
+      } catch (error) {
+        if ((error as { code?: unknown }).code !== "ESRCH") throw error;
+      }
+    };
     const launcher = launcherStatus(binaries, home).launcher;
-    if (launcher !== null) process.kill(launcher.pid, "SIGKILL");
-    for (const line of processesOf(home)) process.kill(Number.parseInt(line, 10), "SIGKILL");
+    if (launcher !== null) killed(launcher.pid);
+    for (const line of processesOf(home)) killed(Number.parseInt(line, 10));
   });
 
 export const withoutPids = (text: string, home: string) =>

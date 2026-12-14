@@ -76,10 +76,10 @@ replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'restaging_the_staged_bytes_keeps_the_attempts_and_new_bytes_start_the_trial_over' }
 
 [[mutant]]
-id = 'new bytes under the staged name keep its attempts'
+id = 'new bytes under a taken name are not installed'
 file = 'packages/launcher/src/stage.rs'
-find = 'Some(copy) => copy.rename_to(&target)?,'
-replace = 'Some(_) => {}'
+find = '        copy.rename_to(&target)?;'
+replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'restaging_the_staged_bytes_keeps_the_attempts_and_new_bytes_start_the_trial_over' }
 
 [[mutant]]
@@ -106,3 +106,58 @@ replace = '''
     if false {
         state.current = Some(version.clone());'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+
+[[mutant]]
+id = 'new bytes replace a staged binary before its slot is cleared'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        if unnamed != state {
+            lock.write(&unnamed)?;
+            state = unnamed;
+        }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stage_that_cannot_write_launch_json_leaves_no_slot_naming_bytes_it_did_not_record' }
+
+[[mutant]]
+id = 'stage trusts the running version of a dead launcher'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        state.running = None;
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'different_bytes_under_the_running_version_s_name_are_refused_only_while_a_launcher_runs_it' }
+
+[[mutant]]
+id = 'stage compares bytes before it holds launch.json'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    let lock = launch_json::lock(&home, stage.lock_wait)?;
+    let mut state = launch_json::read(&home)?.unwrap_or_default();
+    let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
+    if !launcher {
+        state.running = None;
+    }
+    let same_bytes = same_bytes(&copy.path, &target).map_err(launch_json::io_error(&target))?;
+'''
+replace = '''
+    let same_bytes = same_bytes(&copy.path, &target).map_err(launch_json::io_error(&target))?;
+    let lock = launch_json::lock(&home, stage.lock_wait)?;
+    let mut state = launch_json::read(&home)?.unwrap_or_default();
+    let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
+    if !launcher {
+        state.running = None;
+    }
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_compares_bytes_with_the_installed_ones_while_it_holds_launch_json' }
+
+[[mutant]]
+id = 'the self-check runs the file instead of the copy it installs'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+        &copy.path,
+        &stage.file,'''
+replace = '''
+        &stage.file,
+        &stage.file,'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_installs_the_bytes_it_checked_even_when_the_file_changes_during_the_check' }

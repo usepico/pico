@@ -26,7 +26,10 @@ mod fake {
 
     pub fn main() {
         let argv: Vec<String> = std::env::args().collect();
-        let dir = Path::new(&argv[0]).parent().unwrap().to_path_buf();
+        let dir = std::env::var_os("FAKE_DAEMON_DIR").map_or_else(
+            || Path::new(&argv[0]).parent().unwrap().to_path_buf(),
+            Into::into,
+        );
         let pid = std::process::id();
         if argv.last().map(String::as_str) == Some("version") {
             version(&dir, pid, &argv);

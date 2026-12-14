@@ -1,26 +1,34 @@
 use std::path::PathBuf;
 
-use crate::{exit, home::Home, launch_json, lock};
+use crate::{
+    exit,
+    home::Home,
+    launch_json::{self, Error, State},
+    lock,
+};
 
 pub fn run(home: PathBuf) -> u8 {
-    let home = Home::new(home);
-    let mut state = match launch_json::read(&home) {
-        Ok(state) => state.unwrap_or_default(),
+    match status(&Home::new(home)) {
+        Ok((state, launcher)) => {
+            println!("{{{},\"launcher\":{launcher}}}", state.json_fields());
+            exit::OK
+        }
         Err(error) => {
             eprintln!("pico-launcher: {error}");
-            return error.exit_code();
+            error.exit_code()
         }
-    };
-    let launcher = match lock::held(&home.lock()) {
-        Ok(held) => held,
-        Err(error) => {
-            eprintln!("pico-launcher: {}: {error}", home.lock().display());
-            return exit::FAILURE;
-        }
-    };
+    }
+}
+
+fn status(home: &Home) -> Result<(State, bool), Error> {
+    if !home.state().is_dir() {
+        return Ok((State::default(), false));
+    }
+    let _lock = launch_json::lock(home, launch_json::LOCK_WAIT)?;
+    let mut state = launch_json::read(home)?.unwrap_or_default();
+    let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
     if !launcher {
         state.running = None;
     }
-    println!("{{{},\"launcher\":{launcher}}}", state.json_fields());
-    exit::OK
+    Ok((state, launcher))
 }

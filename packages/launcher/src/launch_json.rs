@@ -12,8 +12,16 @@ use crate::{exit, home::Home, lock};
 
 pub const LOCK_WAIT: Duration = Duration::from_secs(10);
 
-#[derive(Clone, Debug, PartialEq)]
+// Case-insensitive file systems (macOS, Windows) map names that differ only in case to one
+// directory, so such names are one version.
+#[derive(Clone, Debug)]
 pub struct Version(String);
+
+impl PartialEq for Version {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(&other.0)
+    }
+}
 
 impl Version {
     pub fn parse(name: &str) -> Option<Self> {

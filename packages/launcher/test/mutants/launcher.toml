@@ -8,12 +8,12 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_tha
 [[mutant]]
 id = 'launch.json is read before the lock is taken'
 file = 'packages/launcher/src/launcher.rs'
-find = 'let _lock = match lock::exclusive(&home.lock(), LOCK_RETRY) {'
+find = 'let json = match launch_json::lock(&home, launch_json::LOCK_WAIT) {'
 replace = '''
 if !matches!(launch_json::read(&home), Ok(Some(_))) {
         return exit::CONFIG;
     }
-    let _lock = match lock::exclusive(&home.lock(), LOCK_RETRY) {'''
+    let json = match launch_json::lock(&home, launch_json::LOCK_WAIT) {'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_lock_is_taken_before_any_version_is_read' }
 
 [[mutant]]
@@ -86,7 +86,7 @@ id = 'a stable run that ends in a restart keeps the delays growing'
 file = 'packages/launcher/src/launcher.rs'
 find = 'self.backoff.ran_for(up_for, &self.timing);'
 replace = '''
-        if !matches!(exit::after(ended, trial), Next::RespawnNow) {
+        if !matches!(exit::after(ended, attempt.is_some()), Next::RespawnNow) {
             self.backoff.ran_for(up_for, &self.timing);
         }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stable_run_that_ends_with_exit_3_starts_the_delays_over' }
@@ -185,13 +185,14 @@ replace = 'staged.attempts > MAX_ATTEMPTS'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts' }
 
 [[mutant]]
-id = 'a rolled-back version keeps its directory'
+id = 'a spawn leaves version directories no slot names on disk'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-                self.remove(&rolled_back.version);
-'''
-replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts' }
+        self.sweep(&state);
+        Ok(pick)'''
+replace = '''
+        Ok(pick)'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'version_directories_no_slot_names_are_removed_when_the_launcher_starts' }
 
 [[mutant]]
 id = 'a rollback leaves no line in launch.log'
@@ -228,35 +229,45 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stopped_lau
 [[mutant]]
 id = 'a stable trial is never promoted'
 file = 'packages/launcher/src/launcher.rs'
-find = '''
-            self.promote(&running.version);
-'''
-replace = ''
+find = 'match self.promote(&running.version, attempt) {'
+replace = 'match Ok::<(), Error>(()) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
 id = 'a trial is promoted as soon as it is ready'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Some(since + timing.stable_after)'
-replace = 'Some(since)'
+find = 'running.promote_at = running.attempt.map(|_| at + self.timing.stable_after);'
+replace = 'running.promote_at = running.attempt.map(|_| at);'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
 id = 'a trial is promoted though a newer version was staged'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-            if state.staged.as_ref().map(|staged| &staged.version) != Some(version) {
-                return Ok(());
-            }
+        if state.staged != Some(trial) {
+            return Ok(());
+        }
 '''
-replace = ''
+replace = '''
+        let _ = trial;
+'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn' }
+
+[[mutant]]
+id = 'a trial is promoted though its version was staged again'
+file = 'packages/launcher/src/launcher.rs'
+find = 'if state.staged != Some(trial) {'
+replace = 'if state.staged.as_ref().map(|staged| &staged.version) != Some(&trial.version) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted' }
 
 [[mutant]]
 id = 'a promotion leaves older versions on disk'
 file = 'packages/launcher/src/launcher.rs'
-find = 'for error in versions::sweep(&self.home, &state) {'
-replace = 'for error in Vec::<String>::new() {'
+find = '''
+        self.log(version, &Entry::Promoted);
+        self.sweep(&state);'''
+replace = '''
+        self.log(version, &Entry::Promoted);'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
@@ -269,13 +280,66 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_vers
 [[mutant]]
 id = 'a staged version runs as if it were current'
 file = 'packages/launcher/src/launcher.rs'
-find = 'trial: attempt.is_some(),'
-replace = 'trial: false,'
+find = 'match exit::after(ended, attempt.is_some()) {'
+replace = 'match exit::after(ended, false) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'on_trial_exit_3_respawns_at_once_and_exit_0_and_64_back_off_instead_of_ending_the_launcher' }
 
 [[mutant]]
-id = 'a launcher that meets a status probe gives up at once'
+id = 'a launcher takes its lock before the launch.json lock'
 file = 'packages/launcher/src/launcher.rs'
-find = 'const LOCK_RETRY: Duration = Duration::from_secs(1);'
-replace = 'const LOCK_RETRY: Duration = Duration::ZERO;'
+find = '''
+    let json = match launch_json::lock(&home, launch_json::LOCK_WAIT) {
+        Ok(json) => json,
+        Err(error) => {
+            eprintln!("pico-launcher: {error}");
+            return error.exit_code();
+        }
+    };
+'''
+replace = '''
+    let early = lock::exclusive(&home.lock(), Duration::ZERO);
+    let json = match launch_json::lock(&home, launch_json::LOCK_WAIT) {
+        Ok(json) => json,
+        Err(error) => {
+            eprintln!("pico-launcher: {error}");
+            return error.exit_code();
+        }
+    };
+    let _early = match early {
+        Ok(Some(lock)) => lock,
+        _ => {
+            eprintln!("pico-launcher: another launcher holds {}", home.root().display());
+            return exit::LOCKED;
+        }
+    };
+'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_that_starts_while_status_probes_the_lock_still_starts' }
+
+[[mutant]]
+id = 'a failed promotion is not retried'
+file = 'packages/launcher/src/launcher.rs'
+find = 'running.promote_at = Some(now + delay);'
+replace = 'running.attempt = None;'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_promotion_that_cannot_be_written_is_retried' }
+
+[[mutant]]
+id = 'current waits a backoff after the third failed attempt'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        if attempt.is_some_and(|attempt| attempt >= MAX_ATTEMPTS) {
+            self.backoff = Backoff::default();
+            return self.spawn();
+        }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff' }
+
+[[mutant]]
+id = 'current inherits the backoff of a rolled-back trial'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+            self.backoff = Backoff::default();
+            return self.spawn();'''
+replace = '''
+            return self.spawn();'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff' }

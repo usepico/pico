@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::launch_json::Version;
 
-const RUNTIME: &str = if cfg!(windows) {
+pub const RUNTIME: &str = if cfg!(windows) {
     "pico-runtime.exe"
 } else {
     "pico-runtime"

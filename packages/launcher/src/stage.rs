@@ -11,9 +11,9 @@ use std::{
 use crate::{
     args::Stage,
     exit::{self, Ended},
-    home::Home,
+    home::{Home, RUNTIME},
     launch_json::{self, Error, Staged, State, Version},
-    versions,
+    lock, versions,
 };
 
 const VERSION_BYTES: u64 = 4096;
@@ -80,20 +80,24 @@ fn decide(state: &State, version: &Version, same_bytes: bool) -> Decision {
 
 fn stage(stage: &Stage) -> Result<String, Failure> {
     let home = Home::new(stage.home.clone());
-    let version = self_check(&stage.file, home.root(), stage.self_check_timeout)?;
-    let target = home.runtime(&version);
-    let same_bytes = same_bytes(&stage.file, &target)
-        .map_err(|error| Failure::from(launch_json::io_error(&target)(error)))?;
     let state_dir = home.state();
     fs::create_dir_all(&state_dir).map_err(launch_json::io_error(&state_dir))?;
-    let copy = if same_bytes {
-        None
-    } else {
-        Some(Temp::copy(&stage.file, &home.versions())?)
-    };
+    let copy = Temp::copy(&stage.file, &state_dir)?;
+    let version = self_check(
+        &copy.path,
+        &stage.file,
+        home.root(),
+        stage.self_check_timeout,
+    )?;
+    let target = home.runtime(&version);
 
     let lock = launch_json::lock(&home, stage.lock_wait)?;
     let mut state = launch_json::read(&home)?.unwrap_or_default();
+    let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
+    if !launcher {
+        state.running = None;
+    }
+    let same_bytes = same_bytes(&copy.path, &target).map_err(launch_json::io_error(&target))?;
     match decide(&state, &version, same_bytes) {
         Decision::AlreadyCurrent => return Ok(format!("{version} is already current")),
         Decision::AlreadyStaged => return Ok(format!("{version} is already staged")),
@@ -105,15 +109,15 @@ fn stage(stage: &Stage) -> Result<String, Failure> {
         }
         Decision::Install => {}
     }
-    match copy {
-        Some(copy) => copy.rename_to(&target)?,
-        None if !target.exists() => {
-            return Err(Failure::from(Error::Locked(format!(
-                "{} was removed while staging; stage it again",
-                target.display()
-            ))));
+    if !same_bytes {
+        let mut unnamed = state.clone();
+        unnamed.staged.take_if(|staged| staged.version == version);
+        unnamed.previous.take_if(|previous| *previous == version);
+        if unnamed != state {
+            lock.write(&unnamed)?;
+            state = unnamed;
         }
-        None => {}
+        copy.rename_to(&target)?;
     }
     if state.current.is_none() {
         state.current = Some(version.clone());
@@ -134,9 +138,14 @@ fn stage(stage: &Stage) -> Result<String, Failure> {
     Ok(format!("staged {version}"))
 }
 
-fn self_check(file: &Path, home: &Path, timeout: Duration) -> Result<Version, Failure> {
+fn self_check(
+    program: &Path,
+    file: &Path,
+    home: &Path,
+    timeout: Duration,
+) -> Result<Version, Failure> {
     let fail = |why: String| rejected(format!("{}: {why}", file.display()));
-    let mut child = Command::new(file)
+    let mut child = Command::new(program)
         .arg("--home")
         .arg(home)
         .arg("version")
@@ -223,10 +232,9 @@ struct Temp {
 }
 
 impl Temp {
-    fn copy(file: &Path, versions: &Path) -> Result<Self, Failure> {
-        fs::create_dir_all(versions).map_err(launch_json::io_error(versions))?;
+    fn copy(file: &Path, dir: &Path) -> Result<Self, Failure> {
         let temp = Self {
-            path: versions.join(format!(".stage-{}.tmp", process::id())),
+            path: dir.join(format!(".stage-{}.{RUNTIME}", process::id())),
         };
         let copied = fs::copy(file, &temp.path).and_then(|_| File::open(&temp.path)?.sync_all());
         copied.map_err(|error| {

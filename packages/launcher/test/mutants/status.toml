@@ -10,6 +10,24 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_killed_laun
 [[mutant]]
 id = 'status fails on a home with nothing installed'
 file = 'packages/launcher/src/status.rs'
-find = 'Ok(state) => state.unwrap_or_default(),'
-replace = 'Ok(state) => state.expect("launch.json"),'
+find = 'let mut state = launch_json::read(home)?.unwrap_or_default();'
+replace = 'let mut state = launch_json::read(home)?.expect("launch.json");'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }
+
+[[mutant]]
+id = 'status of a home without a state folder creates one'
+file = 'packages/launcher/src/status.rs'
+find = '''
+    if !home.state().is_dir() {
+        return Ok((State::default(), false));
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }
+
+[[mutant]]
+id = 'status probes the launcher without the launch.json lock'
+file = 'packages/launcher/src/status.rs'
+find = 'let _lock = launch_json::lock(home, launch_json::LOCK_WAIT)?;'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_never_shows_a_killed_launcher_s_running_version_as_the_new_launcher_s' }

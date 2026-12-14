@@ -65,3 +65,10 @@ replace = '''
 .or(Some(0)).ok_or_else(|| {
                     format!('''
 catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }
+
+[[mutant]]
+id = 'version names that differ only in case are different versions'
+file = 'packages/launcher/src/launch_json.rs'
+find = 'self.0.eq_ignore_ascii_case(&other.0)'
+replace = 'self.0 == other.0'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_name_that_differs_only_in_case_is_the_same_version' }

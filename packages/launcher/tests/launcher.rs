@@ -16,7 +16,7 @@ use std::{
 use serde_json::{Value, json};
 
 const LAUNCHER: &str = env!("CARGO_BIN_EXE_pico-launcher");
-const USAGE: &str = "usage: pico-launcher --home <dir>
+const USAGE: &str = "usage: pico-launcher --home <dir> [--log-file <file>]
    or: pico-launcher stage --home <dir> <file>
    or: pico-launcher status --home <dir>";
 
@@ -163,6 +163,16 @@ impl Sandbox {
         serde_json::from_str(&stdout).unwrap()
     }
 
+    // The version slots and whether a launcher runs, for tests about the slots.
+    fn slots(&self) -> Value {
+        let mut status = self.status();
+        let fields = status.as_object_mut().unwrap();
+        let runs = !fields.remove("launcher").unwrap().is_null();
+        fields.remove("exited").unwrap();
+        fields.insert("launcher".into(), json!(runs));
+        status
+    }
+
     fn launch_json(&self) -> String {
         fs::read_to_string(self.home.join("state/launch.json")).unwrap()
     }
@@ -194,7 +204,15 @@ impl Sandbox {
         fs::read_to_string(self.version_dir(version).join("events")).unwrap_or_default()
     }
 
+    // The launch history without its ready lines, which most tests leave aside.
     fn log(&self) -> Vec<LogLine> {
+        self.full_log()
+            .into_iter()
+            .filter(|line| line.event != "ready")
+            .collect()
+    }
+
+    fn full_log(&self) -> Vec<LogLine> {
         fs::read_to_string(self.home.join("state/launch.log"))
             .unwrap_or_default()
             .lines()
@@ -840,6 +858,66 @@ fn sigterm_and_sigint_stop_the_daemon_and_the_launcher_exits_0() {
 }
 
 #[test]
+fn with_a_log_file_the_launcher_appends_its_own_and_its_daemon_s_output_there() {
+    let sandbox = Sandbox::new("log-file");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let file = sandbox.root.join("launcher.log");
+    fs::write(&file, "earlier\n").unwrap();
+    let mut launcher = sandbox.launch(&["--log-file", file.to_str().unwrap()]);
+    let log = wait_for("the daemon's output in the log file", WAIT, || {
+        Some(fs::read_to_string(&file).unwrap()).filter(|log| log.contains("on stderr\n"))
+    });
+    let pid = sandbox.log()[0].pid.unwrap();
+    assert!(log.starts_with("earlier\n"), "{log}");
+    assert!(log.contains("pico-daemon ready\n"), "{log}");
+    assert!(
+        log.contains(&format!("fake-daemon {pid} on stdout\n")),
+        "{log}"
+    );
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        (launcher.stdout(), launcher.stderr()),
+        (String::new(), String::new())
+    );
+
+    sandbox.write_launch_json("[]");
+    let (code, stderr) = run(
+        sandbox.command(&["--log-file", file.to_str().unwrap()]),
+        &sandbox.root,
+    );
+    assert_eq!((code, stderr), (78, String::new()));
+    assert!(
+        fs::read_to_string(&file)
+            .unwrap()
+            .ends_with(" is not an object\n"),
+        "the launcher's own errors go to the log file too"
+    );
+}
+
+#[test]
+fn a_log_file_that_cannot_be_opened_ends_the_launcher_with_1_before_it_starts_a_daemon() {
+    let sandbox = Sandbox::new("log-file-missing");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let file = sandbox.root.join("missing/launcher.log");
+    let (code, stderr) = run(
+        sandbox.command(&["--log-file", file.to_str().unwrap()]),
+        &sandbox.root,
+    );
+    assert_eq!(code, 1);
+    assert_eq!(
+        stderr,
+        format!(
+            "pico-launcher: {}: No such file or directory (os error 2)\n",
+            file.display()
+        )
+    );
+    assert!(sandbox.log().is_empty());
+}
+
+#[test]
 fn a_daemon_that_ignores_sigterm_is_killed_after_the_stop_grace() {
     let sandbox = Sandbox::new("grace");
     sandbox.install("v1", &["ready ignore-term"]);
@@ -993,6 +1071,13 @@ fn a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff() {
         (log[0].version.as_str(), log[0].event.as_str(), log[0].pid),
         ("v1", "spawn-failed", None)
     );
+    assert_eq!(
+        launcher_status(&sandbox),
+        (
+            json!({"pid": launcher.child.id(), "daemon": null, "stopping": false}),
+            Value::Null
+        )
+    );
     let runtime = sandbox.version_dir("v1").join("pico-runtime");
     wait_for("the error on stderr", WAIT, || {
         Some(launcher.stderr()).filter(|err| {
@@ -1055,7 +1140,7 @@ fn stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": null, "running": "v1", "launcher": true})
     );
 }
@@ -1076,7 +1161,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
     sandbox.plan("v2", &["ready"]);
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 0}, "running": "v1", "launcher": true})
     );
     sleep(Duration::from_millis(200));
@@ -1089,7 +1174,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
         [("v1", "exit", None), ("v2", "spawn", Some(1))]
     );
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 1}, "running": "v2", "launcher": true})
     );
 
@@ -1098,7 +1183,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     let trial = millis_between(&log[2], &log[3]);
     assert!((500..1500).contains(&trial), "promoted after {trial} ms");
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
     );
     assert_eq!(sandbox.versions(), ["v1", "v2"]);
@@ -1123,7 +1208,7 @@ fn a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn()
     sleep(Duration::from_millis(800));
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": {"version": "v3", "attempts": 0}, "running": "v2", "launcher": true})
     );
     assert_eq!(sandbox.versions(), ["v1", "v2", "v3"]);
@@ -1184,7 +1269,7 @@ fn a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts() {
     );
     assert_eq!(sandbox.versions(), ["v1"]);
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": null, "running": "v1", "launcher": true})
     );
     wait_for("the ready line", WAIT, || {
@@ -1253,7 +1338,7 @@ fn a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_th
     });
     assert!(sandbox.launch_json().contains(r#""running":"v2""#));
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": {"version": "v2", "attempts": 1}, "running": null, "launcher": false})
     );
 
@@ -1500,13 +1585,13 @@ fn a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_sl
 fn status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing() {
     let sandbox = Sandbox::new("status-empty");
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": false})
     );
     assert_eq!(fs::read_dir(&sandbox.home).unwrap().count(), 0);
     fs::create_dir(sandbox.home.join("state")).unwrap();
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": false})
     );
     assert_eq!(fs::read_dir(sandbox.home.join("state")).unwrap().count(), 0);
@@ -1525,25 +1610,271 @@ fn status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothin
 }
 
 #[test]
-fn status_without_launch_json_reports_a_held_launcher_lock_and_creates_nothing() {
+fn status_without_launch_json_reports_the_record_of_the_launcher_holding_the_lock_and_creates_nothing()
+ {
     let sandbox = Sandbox::new("status-held");
     let state = sandbox.home.join("state");
     fs::create_dir(&state).unwrap();
     let launcher = File::create(state.join("launcher.lock")).unwrap();
     launcher.lock().unwrap();
+    let output = sandbox.cli("status", &[]);
+    assert_eq!(output.status.code(), Some(78));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!(
+            "pico-launcher: {}/launcher.lock is held, but {}/launcher.json does not exist\n",
+            state.display(),
+            state.display()
+        )
+    );
+
+    fs::write(
+        state.join("launcher.json"),
+        r#"{"pid":41,"state":"running","daemon":{"pid":42,"ready":true}}"#,
+    )
+    .unwrap();
     assert_eq!(
         sandbox.status(),
-        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": true})
+        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": {"pid": 41, "daemon": {"pid": 42, "ready": true}, "stopping": false}, "exited": null})
     );
     assert_eq!(
         fs::read_dir(&state)
             .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect::<Vec<_>>(),
-        ["launcher.lock"]
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect::<std::collections::BTreeSet<_>>(),
+        ["launcher.json", "launcher.lock"].map(String::from).into()
     );
     drop(launcher);
-    assert_eq!(sandbox.status()["launcher"], json!(false));
+    assert_eq!(
+        (
+            sandbox.status()["launcher"].clone(),
+            sandbox.status()["exited"].clone()
+        ),
+        (Value::Null, Value::Null)
+    );
+}
+
+fn launcher_status(sandbox: &Sandbox) -> (Value, Value) {
+    let status = sandbox.status();
+    (status["launcher"].clone(), status["exited"].clone())
+}
+
+#[test]
+fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit() {
+    let sandbox = Sandbox::new("record");
+    sandbox.install("v1", &["await=go ready await=crash exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "1500"]);
+    let pid = launcher.child.id();
+
+    let booting = wait_for("the daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| !launcher["daemon"].is_null())
+    });
+    let first = sandbox.log()[0].pid.unwrap();
+    assert_eq!(
+        booting,
+        (
+            json!({"pid": pid, "daemon": {"pid": first, "ready": false}, "stopping": false}),
+            Value::Null
+        )
+    );
+
+    fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
+    let ready = wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    assert_eq!(
+        ready,
+        (
+            json!({"pid": pid, "daemon": {"pid": first, "ready": true}, "stopping": false}),
+            Value::Null
+        )
+    );
+    fs::write(sandbox.version_dir("v1").join("crash"), "").unwrap();
+    wait_for("the daemon between launches", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"].is_null())
+    });
+    let ready = sandbox
+        .full_log()
+        .into_iter()
+        .map(|line| (line.event, line.pid))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ready,
+        [
+            ("spawn".to_owned(), Some(first)),
+            ("ready".to_owned(), Some(first)),
+            ("exit".to_owned(), Some(first))
+        ]
+    );
+    assert_eq!(
+        launcher_status(&sandbox),
+        (
+            json!({"pid": pid, "daemon": null, "stopping": false}),
+            Value::Null
+        )
+    );
+
+    let second = wait_for("the second daemon to be ready", WAIT, || {
+        let (launcher, _) = launcher_status(&sandbox);
+        (launcher["daemon"]["ready"] == true).then(|| launcher["daemon"]["pid"].clone())
+    });
+    assert_ne!(second, json!(first));
+
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        launcher_status(&sandbox),
+        (Value::Null, json!({"pid": pid, "code": 0}))
+    );
+}
+
+#[test]
+fn a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits() {
+    let sandbox = Sandbox::new("record-stopping");
+    sandbox.install("v1", &["ready heartbeat"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--stop-grace-ms", "2000"]);
+    let pid = launcher.child.id();
+    wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    wait_for("the daemon's grandchild", WAIT, || {
+        Some(()).filter(|()| sandbox.events("v1").contains("grandchild pid="))
+    });
+
+    launcher.signal(libc::SIGTERM);
+    wait_for("the stopping launcher in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["stopping"] == true)
+    });
+    // The daemon's grandchild holds its output open, so the launcher outlives the daemon.
+    sandbox.wait_log("the daemon's exit", |log| log.len() >= 2);
+    assert_eq!(
+        launcher_status(&sandbox),
+        (
+            json!({"pid": pid, "daemon": null, "stopping": true}),
+            Value::Null
+        )
+    );
+    assert!(launcher.running());
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        launcher_status(&sandbox),
+        (Value::Null, json!({"pid": pid, "code": 0}))
+    );
+}
+
+#[test]
+fn a_half_written_record_left_by_a_killed_launcher_reads_as_none_and_a_new_launcher_starts() {
+    let sandbox = Sandbox::new("record-torn");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    fs::create_dir_all(sandbox.home.join("state")).unwrap();
+    fs::write(sandbox.home.join("state/launcher.json"), r#"{"pid":7,"sta"#).unwrap();
+    assert_eq!(launcher_status(&sandbox), (Value::Null, Value::Null));
+
+    let launcher = sandbox.launch(&[]);
+    let pid = launcher.child.id();
+    let (running, _) = wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    assert_eq!(running["pid"], pid);
+}
+
+#[test]
+fn a_launcher_whose_state_directory_is_read_only_updates_its_record_in_place() {
+    let sandbox = Sandbox::new("record-in-place");
+    sandbox.install("v1", &["ready await=crash exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "100"]);
+    let pid = launcher.child.id();
+    let first = wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox).0).filter(|launcher| launcher["daemon"]["ready"] == true)
+    });
+    let state = sandbox.home.join("state");
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o555)).unwrap();
+    fs::write(sandbox.version_dir("v1").join("crash"), "").unwrap();
+    let second = wait_for("the next ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox).0).filter(|launcher| {
+            launcher["daemon"]["ready"] == true
+                && launcher["daemon"]["pid"] != first["daemon"]["pid"]
+        })
+    });
+    launcher.signal(libc::SIGTERM);
+    let code = launcher.exit_code();
+    let after = launcher_status(&sandbox);
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(code, 0, "{}", launcher.stderr());
+    assert_eq!(second["pid"], pid);
+    assert_eq!(after, (Value::Null, json!({"pid": pid, "code": 0})));
+}
+
+#[test]
+fn a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporting_a_daemon_that_is_gone()
+ {
+    let sandbox = Sandbox::new("record-unwritable");
+    sandbox.install("v1", &["ready await=crash exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "100"]);
+    wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    let state = sandbox.home.join("state");
+    let record = state.join("launcher.json");
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o444)).unwrap();
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o555)).unwrap();
+    fs::write(sandbox.version_dir("v1").join("crash"), "").unwrap();
+    let code = launcher.exit_code();
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o644)).unwrap();
+
+    assert_eq!(code, 1);
+    assert!(
+        launcher.stderr().contains(
+            "; stopping, since pico-launcher status would report a daemon that is gone\n"
+        ),
+        "{}",
+        launcher.stderr()
+    );
+    assert_eq!(launcher_status(&sandbox).0, Value::Null);
+    assert_eq!(
+        sandbox
+            .full_log()
+            .into_iter()
+            .map(|line| line.event)
+            .collect::<Vec<_>>(),
+        ["spawn", "ready", "exit"]
+    );
+}
+
+#[test]
+fn status_reports_the_code_a_launcher_quit_with_until_the_next_launcher_takes_the_lock() {
+    let sandbox = Sandbox::new("record-78");
+    sandbox.install("v1", &["exit=78", "ready"]);
+    sandbox.set_current("v1");
+    let mut quitting = sandbox.launch(&[]);
+    let pid = quitting.child.id();
+    assert_eq!(quitting.exit_code(), 78);
+    assert_eq!(
+        launcher_status(&sandbox),
+        (Value::Null, json!({"pid": pid, "code": 78}))
+    );
+
+    let mut killed = sandbox.launch(&[]);
+    let next = killed.child.id();
+    wait_for("the next launcher's record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["pid"] == next)
+    });
+    let (code, _) = sandbox.run();
+    assert_eq!(code, 75);
+    assert_eq!(launcher_status(&sandbox).0["pid"], next);
+
+    killed.signal(libc::SIGKILL);
+    wait_for("the launcher to die", WAIT, || {
+        killed.child.try_wait().unwrap()
+    });
+    assert_eq!(launcher_status(&sandbox), (Value::Null, Value::Null));
 }
 
 #[test]
@@ -1823,7 +2154,7 @@ fn a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted() {
     sleep(Duration::from_millis(1200));
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": {"version": "v2", "attempts": 0}, "running": "v2", "launcher": true})
     );
 }
@@ -1859,7 +2190,7 @@ fn a_promotion_that_cannot_be_written_is_retried() {
         [("v2", "spawn", Some(1)), ("v2", "promoted", None)]
     );
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
     );
 }
@@ -1892,7 +2223,7 @@ fn status_never_shows_a_killed_launcher_s_running_version_as_the_new_launcher_s(
     let output = status.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(0));
     let status: Value = serde_json::from_slice(&output.stdout).unwrap();
-    if status["launcher"] == true {
+    if !status["launcher"].is_null() {
         assert_eq!(status["running"], "v2", "{status}");
         assert_eq!(status["staged"]["attempts"], 2, "{status}");
     } else {

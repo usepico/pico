@@ -113,8 +113,8 @@ catcher = { test = 'scripts/service-files.test.ts', title = "passes an object th
 [[mutant]]
 id = 'service files: a package name resolves to no file'
 file = 'scripts/package-exports.ts'
-find = 'return pkg?.entries.get(`.${specifier.slice(pkg.name?.length)}`)?.[0];'
-replace = 'return undefined;'
+find = 'return pkg?.entries.get(`.${specifier.slice(pkg.name?.length)}`) ?? [];'
+replace = 'return [];'
 catcher = { test = 'scripts/service-files.test.ts', title = 'fails a service implemented outside the file named for it' }
 
 [[mutant]]

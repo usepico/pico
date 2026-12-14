@@ -17,6 +17,12 @@ const USER_DIR: &str = "HOME";
 #[cfg(windows)]
 const USER_DIR: &str = "USERPROFILE";
 
+const LAUNCHER: &str = if cfg!(windows) {
+    "pico-launcher.exe"
+} else {
+    "pico-launcher"
+};
+
 struct Failure {
     code: u8,
     message: String,
@@ -43,8 +49,9 @@ fn main() -> ExitCode {
 fn prepare(args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Command), Failure> {
     let (home_option, rest) = split_home(args).map_err(|error| Failure::new(exit::USAGE, error))?;
     let home = Home::new(resolve_home(home_option)?);
-    let (state, _) = status::status(&home)
-        .map_err(|error| Failure::new(error.exit_code(), error.to_string()))?;
+    let state = status::status(&home)
+        .map_err(|error| Failure::new(error.exit_code(), error.to_string()))?
+        .state;
     let version = state.running.or(state.current).ok_or_else(|| {
         Failure::new(
             exit::CONFIG,
@@ -73,6 +80,10 @@ fn prepare(args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Command), F
     }
     let mut command = Command::new(&runtime);
     command.arg("--home").arg(home.root()).args(rest);
+    match launcher() {
+        Some(launcher) => command.env("PICO_LAUNCHER", launcher),
+        None => command.env_remove("PICO_LAUNCHER"),
+    };
     Ok((runtime, command))
 }
 
@@ -109,6 +120,12 @@ fn split_home(
         home = Some(value);
     }
     Ok((home, rest))
+}
+
+fn launcher() -> Option<PathBuf> {
+    let pico = env::current_exe().ok()?;
+    let pico = fs::canonicalize(&pico).unwrap_or(pico);
+    Some(pico.parent()?.join(LAUNCHER))
 }
 
 fn resolve_home(option: Option<OsString>) -> Result<PathBuf, Failure> {

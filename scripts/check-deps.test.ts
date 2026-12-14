@@ -362,3 +362,96 @@ describe("layer table", () => {
     ]);
   });
 });
+
+describe("plugin-free rule", () => {
+  const pluginReaches = (files: Record<string, string | object>) => {
+    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+    roots.push(root);
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(
+        join(root, path),
+        typeof content === "string" ? content : JSON.stringify(content),
+      );
+    }
+    return checkDeps(root, Object.keys(files))
+      .filter(({ kind }) => kind === "pluginReach")
+      .map(({ message }) => message);
+  };
+  const rule =
+    "code under packages/runtime/src/lifecycle/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
+  const workspace = {
+    "plugins/server/package.json": {
+      name: "@pico/plugin-server",
+      exports: { ".": "./src/index.ts", "./client": "./src/client.ts" },
+    },
+    "plugins/server/src/client.ts": "export {};\n",
+    "plugins/server/src/index.ts": "export {};\n",
+    "packages/daemon/package.json": {
+      name: "@pico/daemon",
+      exports: { ".": "./src/index.ts", "./exit-code": "./src/exit-code.ts" },
+    },
+    "packages/daemon/src/index.ts": 'import "./builtins.ts";\n',
+    "packages/daemon/src/builtins.ts": 'export * from "@pico/plugin-server";\n',
+    "packages/daemon/src/exit-code.ts": 'import "@pico/host";\n',
+    "packages/host/package.json": { name: "@pico/host", exports: { ".": "./src/index.ts" } },
+    "packages/host/src/index.ts": 'import * as Effect from "effect/Effect";\n',
+  };
+
+  it("fails lifecycle code that imports a plugin, by name, by path or as a type", () => {
+    expect(
+      pluginReaches({
+        ...workspace,
+        "packages/runtime/src/lifecycle/start.ts":
+          'import * as Effect from "effect/Effect";\nimport { connect } from "@pico/plugin-server/client";\nimport "../../../../plugins/server/src/client.ts";\nimport type { Server } from "@pico/plugin-server";\n',
+      }),
+    ).toEqual([
+      `packages/runtime/src/lifecycle/start.ts:2 imports @pico/plugin-server/client, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> @pico/plugin-server/client): ${rule}`,
+      `packages/runtime/src/lifecycle/start.ts:3 imports ../../../../plugins/server/src/client.ts, which reaches plugins/server/src/client.ts (packages/runtime/src/lifecycle/start.ts -> plugins/server/src/client.ts): ${rule}`,
+      `packages/runtime/src/lifecycle/start.ts:4 imports @pico/plugin-server, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/start.ts -> @pico/plugin-server): ${rule}`,
+    ]);
+  });
+
+  it("fails lifecycle code that reaches a plugin through its own modules and another package, and names the chain", () => {
+    expect(
+      pluginReaches({
+        ...workspace,
+        "packages/runtime/src/lifecycle/stop.ts": 'import { kill } from "./signal.ts";\n',
+        "packages/runtime/src/lifecycle/signal.ts": 'export * from "@pico/daemon";\n',
+      }),
+    ).toEqual([
+      `packages/runtime/src/lifecycle/signal.ts:1 imports @pico/daemon, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/signal.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
+      `packages/runtime/src/lifecycle/stop.ts:1 imports ./signal.ts, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/stop.ts -> packages/runtime/src/lifecycle/signal.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
+    ]);
+  });
+
+  it("fails lifecycle code whose import loads a plugin under any export condition", () => {
+    expect(
+      pluginReaches({
+        ...workspace,
+        "packages/daemon/package.json": {
+          name: "@pico/daemon",
+          exports: { "./entry": { types: "./src/safe.ts", default: "./src/bad.ts" } },
+        },
+        "packages/daemon/src/safe.ts": "export {};\n",
+        "packages/daemon/src/bad.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/runtime/src/lifecycle/start.ts": 'import "@pico/daemon/entry";\n',
+      }),
+    ).toEqual([
+      `packages/runtime/src/lifecycle/start.ts:1 imports @pico/daemon/entry, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/bad.ts -> @pico/plugin-server/client): ${rule}`,
+    ]);
+  });
+
+  it("passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle", () => {
+    expect(
+      pluginReaches({
+        ...workspace,
+        "packages/runtime/src/lifecycle/status.ts":
+          'import "@pico/daemon/exit-code";\nimport "./start.ts";\n',
+        "packages/runtime/src/lifecycle/start.ts": 'import * as Effect from "effect/Effect";\n',
+        "packages/runtime/src/lifecycle/start.test.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/runtime/src/main.ts": 'import "@pico/daemon";\nimport "./lifecycle/status.ts";\n',
+      }),
+    ).toEqual([]);
+  });
+});

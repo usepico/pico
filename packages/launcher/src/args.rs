@@ -2,15 +2,21 @@ use std::{ffi::OsString, path::PathBuf, time::Duration};
 
 use crate::{home::lexically_normal, launch_json, policy::Timing, stage};
 
-pub const USAGE: &str = "usage: pico-launcher --home <dir>
+pub const USAGE: &str = "usage: pico-launcher --home <dir> [--log-file <file>]
    or: pico-launcher stage --home <dir> <file>
    or: pico-launcher status --home <dir>";
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
-    Run { home: PathBuf, timing: Timing },
+    Run {
+        home: PathBuf,
+        log_file: Option<PathBuf>,
+        timing: Timing,
+    },
     Stage(Stage),
-    Status { home: PathBuf },
+    Status {
+        home: PathBuf,
+    },
 }
 
 #[derive(Debug, PartialEq)]
@@ -20,6 +26,11 @@ pub struct Stage {
     pub self_check_timeout: Duration,
     pub lock_wait: Duration,
     pub stage_wait: Duration,
+}
+
+enum Slot<'a> {
+    Path(&'a mut Option<PathBuf>),
+    Millis(&'a mut Duration),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -41,6 +52,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
         args.next();
     }
     let mut home = None;
+    let mut log_file = None;
     let mut file = None;
     let mut timing = Timing::default();
     let mut self_check_timeout = stage::SELF_CHECK_TIMEOUT;
@@ -52,15 +64,19 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             (_, "--home") if home.is_some() => {
                 return Err("option '--home' cannot be given twice".into());
             }
-            (_, "--home") => None,
-            (Mode::Run, "--ready-timeout-ms") => Some(&mut timing.ready_timeout),
-            (Mode::Run, "--backoff-ms") => Some(&mut timing.backoff_base),
-            (Mode::Run, "--backoff-max-ms") => Some(&mut timing.backoff_max),
-            (Mode::Run, "--stable-ms") => Some(&mut timing.stable_after),
-            (Mode::Run, "--stop-grace-ms") => Some(&mut timing.stop_grace),
-            (Mode::Stage, "--self-check-timeout-ms") => Some(&mut self_check_timeout),
-            (Mode::Stage, "--lock-timeout-ms") => Some(&mut lock_wait),
-            (Mode::Stage, "--stage-lock-timeout-ms") => Some(&mut stage_wait),
+            (_, "--home") => Slot::Path(&mut home),
+            (Mode::Run, "--log-file") if log_file.is_some() => {
+                return Err("option '--log-file' cannot be given twice".into());
+            }
+            (Mode::Run, "--log-file") => Slot::Path(&mut log_file),
+            (Mode::Run, "--ready-timeout-ms") => Slot::Millis(&mut timing.ready_timeout),
+            (Mode::Run, "--backoff-ms") => Slot::Millis(&mut timing.backoff_base),
+            (Mode::Run, "--backoff-max-ms") => Slot::Millis(&mut timing.backoff_max),
+            (Mode::Run, "--stable-ms") => Slot::Millis(&mut timing.stable_after),
+            (Mode::Run, "--stop-grace-ms") => Slot::Millis(&mut timing.stop_grace),
+            (Mode::Stage, "--self-check-timeout-ms") => Slot::Millis(&mut self_check_timeout),
+            (Mode::Stage, "--lock-timeout-ms") => Slot::Millis(&mut lock_wait),
+            (Mode::Stage, "--stage-lock-timeout-ms") => Slot::Millis(&mut stage_wait),
             (_, other) if other.starts_with('-') => {
                 return Err(format!("unknown option '{other}'"));
             }
@@ -77,13 +93,13 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             .filter(|value| !value.is_empty() && !value.as_encoded_bytes().starts_with(b"-"))
             .ok_or_else(|| format!("option '{flag}' requires an argument"))?;
         match slot {
-            None => {
+            Slot::Path(slot) => {
                 let path = std::path::absolute(&value).map_err(|error| {
-                    format!("option '--home' {}: {error}", value.to_string_lossy())
+                    format!("option '{flag}' {}: {error}", value.to_string_lossy())
                 })?;
-                home = Some(lexically_normal(path));
+                *slot = Some(lexically_normal(path));
             }
-            Some(slot) => {
+            Slot::Millis(slot) => {
                 *slot = value
                     .to_str()
                     .and_then(|millis| millis.parse().ok())
@@ -99,7 +115,11 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     }
     let home = home.ok_or("missing required option '--home'")?;
     Ok(match mode {
-        Mode::Run => Command::Run { home, timing },
+        Mode::Run => Command::Run {
+            home,
+            log_file,
+            timing,
+        },
         Mode::Status => Command::Status { home },
         Mode::Stage => Command::Stage(Stage {
             home,
@@ -133,6 +153,20 @@ mod tests {
             parsed(&["--home", "h"]),
             Ok(Command::Run {
                 home: cwd.join("h"),
+                log_file: None,
+                timing: Timing::default()
+            })
+        );
+    }
+
+    #[test]
+    fn a_log_file_resolves_against_the_working_directory() {
+        let cwd = std::env::current_dir().unwrap();
+        assert_eq!(
+            parsed(&["--log-file", "logs/launcher.log", "--home", "/h"]),
+            Ok(Command::Run {
+                home: std::path::absolute("/h").unwrap(),
+                log_file: Some(cwd.join("logs/launcher.log")),
                 timing: Timing::default()
             })
         );
@@ -178,6 +212,7 @@ mod tests {
             args,
             Command::Run {
                 home: std::path::absolute("/h").unwrap(),
+                log_file: None,
                 timing: Timing {
                     ready_timeout: ms(1),
                     backoff_base: ms(2),
@@ -234,7 +269,7 @@ mod tests {
 
     #[test]
     fn usage_errors_name_the_argument() {
-        let cases: [(&[&str], &str); 15] = [
+        let cases: [(&[&str], &str); 17] = [
             (&[], "missing required option '--home'"),
             (&["--home"], "option '--home' requires an argument"),
             (&["--home", ""], "option '--home' requires an argument"),
@@ -276,6 +311,14 @@ mod tests {
             (
                 &["status", "--home", "/a", "/f"],
                 "unexpected argument '/f'",
+            ),
+            (
+                &["--home", "/a", "--log-file", "/l", "--log-file", "/m"],
+                "option '--log-file' cannot be given twice",
+            ),
+            (
+                &["status", "--home", "/a", "--log-file", "/l"],
+                "unknown option '--log-file'",
             ),
         ];
         for (args, error) in cases {

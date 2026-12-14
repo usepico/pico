@@ -9,6 +9,7 @@ use crate::{exit::Ended, launch_json::Version};
 
 pub enum Entry {
     Spawn { pid: u32, attempt: Option<u32> },
+    Ready { pid: u32 },
     Exit { pid: u32, ended: Ended },
     SpawnFailed { attempt: Option<u32> },
     Promoted,
@@ -29,6 +30,7 @@ pub fn line(at: SystemTime, version: &Version, entry: &Entry) -> String {
                 attempt(n)
             )
         }
+        Entry::Ready { pid } => format!("{at} version={version} pid={pid} event=ready\n"),
         Entry::Exit { pid, ended } => {
             format!("{at} version={version} pid={pid} event=exit {ended}\n")
         }
@@ -65,6 +67,7 @@ mod tests {
                 pid: 41,
                 attempt: None,
             },
+            Entry::Ready { pid: 41 },
             Entry::Exit {
                 pid: 41,
                 ended: Ended::Code(3),
@@ -86,6 +89,7 @@ mod tests {
         assert_eq!(
             lines.concat(),
             "2026-12-14T09:00:00.123Z version=0.3.1 pid=41 event=spawn\n\
+             2026-12-14T09:00:00.123Z version=0.3.1 pid=41 event=ready\n\
              2026-12-14T09:00:00.123Z version=0.3.1 pid=41 event=exit code=3\n\
              2026-12-14T09:00:00.123Z version=0.3.1 pid=42 event=exit signal=9\n\
              2026-12-14T09:00:00.123Z version=0.3.1 event=spawn-failed\n\

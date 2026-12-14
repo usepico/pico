@@ -85,23 +85,34 @@ export const publishedIn = (root: string): ((pkg: string) => Published) => {
   };
 };
 
-export const importResolver = (
+// Every file an import may load: a package export lists one per condition, such as types and default.
+export const importTargets = (
   root: string,
   packages: ReadonlyArray<string>,
-): ((from: string, specifier: string) => string | undefined) => {
+): ((from: string, specifier: string) => ReadonlyArray<string>) => {
   const real = realpathSync(root);
   const published = packages.map(publishedIn(real));
   return (from, specifier) => {
     if (specifier.startsWith(".")) {
       try {
-        return relative(real, realpathSync(Bun.resolveSync(specifier, join(real, dirname(from)))));
+        return [
+          relative(real, realpathSync(Bun.resolveSync(specifier, join(real, dirname(from))))),
+        ];
       } catch {
-        return undefined;
+        return [];
       }
     }
     const pkg = published.find(
       ({ name }) => name !== undefined && (specifier === name || specifier.startsWith(`${name}/`)),
     );
-    return pkg?.entries.get(`.${specifier.slice(pkg.name?.length)}`)?.[0];
+    return pkg?.entries.get(`.${specifier.slice(pkg.name?.length)}`) ?? [];
   };
+};
+
+export const importResolver = (
+  root: string,
+  packages: ReadonlyArray<string>,
+): ((from: string, specifier: string) => string | undefined) => {
+  const targets = importTargets(root, packages);
+  return (from, specifier) => targets(from, specifier)[0];
 };

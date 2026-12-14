@@ -14,6 +14,13 @@ import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import type * as Runtime from "effect/Runtime";
 import { ExitCode, reported, teardown as daemonTeardown } from "@pico/daemon/exit-code";
+import {
+  type Lifecycle,
+  lifecycle,
+  lifecycleCommands,
+  runLifecycle,
+} from "./lifecycle/commands.ts";
+import { ExitWith } from "./lifecycle/target.ts";
 import { version } from "./version.ts";
 
 const homeFlag = Flag.String("home").pipe(
@@ -30,6 +37,7 @@ const commands = <A, E, R>(
   run: {
     readonly daemon: (home: A) => Effect.Effect<void, E, R>;
     readonly version: Effect.Effect<void>;
+    readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
   },
 ) =>
   Command.make("pico-runtime").pipe(
@@ -39,6 +47,11 @@ const commands = <A, E, R>(
       ),
       Command.make("version", {}, () => run.version).pipe(
         Command.withDescription("Print the version of this build"),
+      ),
+      ...lifecycleCommands.map((command) =>
+        Command.make(command, {}, () => Home.use((home) => run.lifecycle(command, home))).pipe(
+          Command.withDescription(lifecycle[command].description),
+        ),
       ),
     ]),
   );
@@ -57,16 +70,22 @@ const daemon = (home: string) =>
     Effect.flatMap((Daemon) => Daemon.daemon(home)),
   );
 
-const runtime = commands(Home, { daemon, version: Console.log(version) }).pipe(
-  Command.withGlobalFlags([Home]),
-);
+const runtime = commands(Home, {
+  daemon,
+  version: Console.log(version),
+  lifecycle: runLifecycle,
+}).pipe(Command.withGlobalFlags([Home]));
 
 // Effect CLI answers --help before it reports a parse error, so `daemon --help --nope` would exit 0.
 // This copy parses --help as a plain flag and lets --home be missing, so it fails only on the errors
 // that --help would hide, and its commands do nothing.
 const MaybeHome = GlobalFlag.Setting("home")({ flag: Flag.optional(homeFlag) });
 
-const parsed = commands(MaybeHome, { daemon: () => Effect.void, version: Effect.void }).pipe(
+const parsed = commands(MaybeHome, {
+  daemon: () => Effect.void,
+  version: Effect.void,
+  lifecycle: () => Effect.void,
+}).pipe(
   Command.withGlobalFlags([GlobalFlag.Setting("help")({ flag: GlobalFlag.Help.flag }), MaybeHome]),
 );
 
@@ -86,10 +105,14 @@ const run = Command.run(runtime, { version }).pipe(
   Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [GlobalFlag.Help] })),
 );
 
-const teardown: Runtime.Teardown = (exit, onExit) =>
-  Exit.isFailure(exit) && CliError.isCliError(Cause.squash(exit.cause))
+const teardown: Runtime.Teardown = (exit, onExit) => {
+  const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+  return CliError.isCliError(failure)
     ? onExit(ExitCode.usage)
-    : daemonTeardown(exit, onExit);
+    : failure instanceof ExitWith
+      ? onExit(failure.code)
+      : daemonTeardown(exit, onExit);
+};
 
 BunRuntime.runMain(
   Effect.andThen(usageErrors, run).pipe(

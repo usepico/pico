@@ -1,0 +1,57 @@
+[[mutant]]
+id = 'a record reads every daemon as starting'
+file = 'packages/launcher/src/record.rs'
+find = 'ready: daemon.get("ready")?.as_bool()?,'
+replace = 'ready: false,'
+catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_record_reads_back_what_it_writes' }
+
+[[mutant]]
+id = 'a record without an exit code reads as running'
+file = 'packages/launcher/src/record.rs'
+find = '.and_then(|code| u8::try_from(code).ok())?,'
+replace = '.and_then(|code| u8::try_from(code).ok()).unwrap_or(0),'
+catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_malformed_record_is_none' }
+
+[[mutant]]
+id = 'a home without a record fails status'
+file = 'packages/launcher/src/record.rs'
+find = '''
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }
+
+[[mutant]]
+id = 'a stopping record reads as running'
+file = 'packages/launcher/src/record.rs'
+find = '"stopping" => Some(Record::Stopping { pid: launcher }),'
+replace = '"stopping" => Some(Record::Running { pid: launcher, daemon: None }),'
+catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_record_reads_back_what_it_writes' }
+
+[[mutant]]
+id = 'a read-only state directory stops the launcher'
+file = 'packages/launcher/src/record.rs'
+find = 'replaced(&path, &text).or_else(|_| overwritten(&path, &text))'
+replace = 'replaced(&path, &text)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_whose_state_directory_is_read_only_updates_its_record_in_place' }
+
+[[mutant]]
+id = 'an in-place record rewrite takes no lock'
+file = 'packages/launcher/src/record.rs'
+find = '''
+    file.lock().map_err(io_error(path))?;
+'''
+replace = ''
+catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_reader_never_sees_a_record_rewritten_in_place_half_done' }
+
+[[mutant]]
+id = 'a record read takes no lock'
+file = 'packages/launcher/src/record.rs'
+find = '''
+    file.lock_shared()
+        .and_then(|()| file.read_to_end(&mut text))
+'''
+replace = '''
+    file.read_to_end(&mut text)
+'''
+catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_reader_never_sees_a_record_rewritten_in_place_half_done' }

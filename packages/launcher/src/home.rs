@@ -33,6 +33,10 @@ impl Home {
         self.state().join("launch.json")
     }
 
+    pub fn launcher_json(&self) -> PathBuf {
+        self.state().join("launcher.json")
+    }
+
     pub fn launch_json_lock(&self) -> PathBuf {
         self.state().join("launch.json.lock")
     }

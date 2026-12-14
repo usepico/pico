@@ -237,6 +237,6 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_stag
 [[mutant]]
 id = 'a second stage gives up without waiting'
 file = 'packages/launcher/src/args.rs'
-find = '(Mode::Stage, "--stage-lock-timeout-ms") => Some(&mut stage_wait),'
-replace = '(Mode::Stage, "--stage-lock-timeout-ms") => Some(&mut lock_wait),'
+find = '(Mode::Stage, "--stage-lock-timeout-ms") => Slot::Millis(&mut stage_wait),'
+replace = '(Mode::Stage, "--stage-lock-timeout-ms") => Slot::Millis(&mut lock_wait),'
 catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::stage_takes_a_file_relative_to_the_working_directory_and_its_own_timing_flags' }

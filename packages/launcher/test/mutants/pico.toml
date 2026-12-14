@@ -215,3 +215,17 @@ file = 'packages/launcher/src/bin/pico.rs'
 find = 'io::ErrorKind::NotFound | io::ErrorKind::NotADirectory'
 replace = 'io::ErrorKind::NotFound'
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_that_is_a_file_instead_of_a_folder_exits_78_and_names_the_runtime_file' }
+
+[[mutant]]
+id = 'pico hands the runtime no launcher path'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'Some(launcher) => command.env("PICO_LAUNCHER", launcher),'
+replace = 'Some(_) => command.env_remove("PICO_LAUNCHER"),'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_the_launcher_beside_pico_in_pico_launcher_whatever_the_caller_set' }
+
+[[mutant]]
+id = 'pico names the launcher beside a symlink to pico'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'let pico = fs::canonicalize(&pico).unwrap_or(pico);'
+replace = ''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_the_launcher_beside_pico_in_pico_launcher_whatever_the_caller_set' }

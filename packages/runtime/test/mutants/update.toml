@@ -1,0 +1,232 @@
+select = ['packages/runtime/src/update/**', 'packages/runtime/test/update-process.ts']
+
+[[mutant]]
+id = 'update: a build directory with a live pid counts as a leftover'
+file = 'packages/runtime/src/update/checkout.ts'
+find = '    return !(error instanceof Error && "code" in error && error.code === "ESRCH");'
+replace = '    return false;'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes, keeping a running build's directory and anything else" }
+
+[[mutant]]
+id = 'update: a build directory with a dead pid counts as a running build'
+file = 'packages/runtime/src/update/checkout.ts'
+find = '    return !(error instanceof Error && "code" in error && error.code === "ESRCH");'
+replace = '    return true;'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes, keeping a running build's directory and anything else" }
+
+[[mutant]]
+id = "update: a killed build's directory stays"
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'if (!alive(Number(name))) yield* fs.remove'
+replace = 'if (false) yield* fs.remove'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > an update killed during its build leaves a build directory that the next update removes, keeping a running build's directory and anything else" }
+
+[[mutant]]
+id = 'update: the build stays in the home'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(dir, { recursive: true })).pipe('
+replace = 'Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(dir)).pipe('
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+
+[[mutant]]
+id = "update: the checkout's dependencies are not installed"
+file = 'packages/runtime/src/update/checkout.ts'
+find = '''
+    yield* step(
+      "bun",
+      ["install", "--frozen-lockfile"],
+      checkout,
+      "could not install the checkout's dependencies",
+    );
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+
+[[mutant]]
+id = "update: installing rewrites the checkout's lockfile"
+file = 'packages/runtime/src/update/checkout.ts'
+find = '["install", "--frozen-lockfile"]'
+replace = '["install"]'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > keeps the checkout's lockfile: a checkout whose lockfile is out of date fails to install and stages nothing" }
+
+[[mutant]]
+id = 'update: a failed step is ignored'
+file = 'packages/runtime/src/update/checkout.ts'
+find = '''
+      code === 0
+        ? Effect.void
+'''
+replace = '''
+      true
+        ? Effect.void
+'''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was' }
+
+[[mutant]]
+id = "update: the build's errors are hidden"
+file = 'packages/runtime/src/update/checkout.ts'
+find = '''
+        stdout: "inherit",
+        stderr: "inherit",
+      }),
+    ),
+  ).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      failWith(
+'''
+replace = '''
+        stdout: "inherit",
+        stderr: "ignore",
+      }),
+    ),
+  ).pipe(
+    Effect.catchTag("PlatformError", (error) =>
+      failWith(
+'''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was' }
+
+[[mutant]]
+id = 'update: a missing bun is reported without naming it'
+file = 'packages/runtime/src/update/checkout.ts'
+find = '`could not run ${command}, which update needs on PATH: ${error.message}`'
+replace = 'error.message'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > says which tool it needs when git or bun is not on PATH' }
+
+[[mutant]]
+id = 'update: a missing checkout reaches the build script check'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'if (!isDirectory)'
+replace = 'if (false)'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script and on one that is not a git checkout, and leaves the home as it was' }
+
+[[mutant]]
+id = 'update: a directory without the build script reaches git'
+file = 'packages/runtime/src/update/checkout.ts'
+find = '''
+    if (
+      !(yield* fs.exists(path.join(checkout, buildScript)).pipe(Effect.orElseSucceed(() => false)))
+    )
+'''
+replace = '''
+    if (false)
+'''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script and on one that is not a git checkout, and leaves the home as it was' }
+
+[[mutant]]
+id = 'update: a directory outside git gets built'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'if (git.code !== 0)'
+replace = 'if (false)'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > fails on a missing directory, on one without the build script and on one that is not a git checkout, and leaves the home as it was' }
+
+[[mutant]]
+id = 'update: a missing git is reported without saying update needs it'
+file = 'packages/runtime/src/update/checkout.ts'
+find = '''
+    ).pipe(
+      Effect.catchTag("ExitWith", () =>
+        failWith(ExitCode.failure, "update needs git on PATH to read the checkout's commit"),
+      ),
+    );
+'''
+replace = '''
+    );
+'''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > says which tool it needs when git or bun is not on PATH' }
+
+[[mutant]]
+id = 'update: a build that fails its version check is staged'
+file = 'packages/runtime/src/update/checkout.ts'
+find = '    if (run.code !== 0)'
+replace = '    if (false)'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails its version check or that pico-launcher refuses to stage fails with what they print, and stages nothing or restarts nothing' }
+
+[[mutant]]
+id = 'update: a running build is staged again and restarted'
+file = 'packages/runtime/src/update/update.ts'
+find = 'if (built.version === status.running || built.version === status.current)'
+replace = 'if (built.version === status.current)'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+
+[[mutant]]
+id = 'update: a build of the current version is staged again'
+file = 'packages/runtime/src/update/update.ts'
+find = 'if (built.version === status.running || built.version === status.current)'
+replace = 'if (built.version === status.running)'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, and the next start runs it; a relative --checkout is the working directory's" }
+
+[[mutant]]
+id = 'update: a refused stage restarts pico anyway'
+file = 'packages/runtime/src/update/update.ts'
+find = 'Effect.flatMap((code) => (code === 0 ? Effect.void : failWith(code))),'
+replace = 'Effect.asVoid,'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails its version check or that pico-launcher refuses to stage fails with what they print, and stages nothing or restarts nothing' }
+
+[[mutant]]
+id = 'update: a refused stage exits 1'
+file = 'packages/runtime/src/update/update.ts'
+find = '(code === 0 ? Effect.void : failWith(code))'
+replace = '(code === 0 ? Effect.void : failWith(ExitCode.failure))'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails its version check or that pico-launcher refuses to stage fails with what they print, and stages nothing or restarts nothing' }
+
+[[mutant]]
+id = 'update: pico that is not running gets started'
+file = 'packages/runtime/src/update/update.ts'
+find = 'if (status.launcher === null)'
+replace = 'if (false)'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > when pico is not running, says it is already at the current version, else stages the build and starts nothing, and the next start runs it; a relative --checkout is the working directory's" }
+
+[[mutant]]
+id = 'update: running pico is not restarted'
+file = 'packages/runtime/src/update/update.ts'
+find = '    yield* lifecycle.restart.run(target);'
+replace = ''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+
+[[mutant]]
+id = 'update: a rollback counts as an update'
+file = 'packages/runtime/src/update/update.ts'
+find = 'if (after.running !== built.version) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
+
+[[mutant]]
+id = 'update: the old version is the current one, not the one that ran'
+file = 'packages/runtime/src/update/update.ts'
+find = 'const old = status.running ?? status.current ?? "none";'
+replace = 'const old = status.current ?? "none";'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's dependencies, builds it, stages the build and restarts pico onto it with pico/server off, names the version that ran and the new one, removes its build, and a second update of the same build restarts nothing" }
+
+[[mutant]]
+id = 'update: the update command is missing'
+file = 'packages/runtime/src/main.ts'
+find = '''
+      Command.make("update", { checkout: checkoutFlag }, ({ checkout }) =>
+        Home.use((home) => run.update(home, checkout)),
+      ).pipe(
+'''
+replace = '''
+      Command.make("update", {}, () => Effect.void).pipe(
+'''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > exits 64 naming --checkout when it is missing or empty, and makes no home' }
+
+[[mutant]]
+id = 'update: update runs without PICO_LAUNCHER'
+file = 'packages/runtime/src/main.ts'
+find = 'Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),'
+replace = 'update({ home, launcher: "pico-launcher" }, checkout),'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > exits 64 naming PICO_LAUNCHER when it runs without it, and makes no home' }
+
+[[mutant]]
+id = 'update: a tool that cannot start is reported without its name'
+file = 'packages/runtime/src/lifecycle/launcher.ts'
+find = '`could not run ${command.command}: ${error.message}`'
+replace = 'error.message'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > says which tool it needs when git or bun is not on PATH' }
+
+[[mutant]]
+id = 'update: a rollback names a log that is not there'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'path.join(home, "logs", "launcher.log")'
+replace = 'path.join(home, "launcher.log")'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }

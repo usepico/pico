@@ -27,10 +27,10 @@ catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help,
 id = 'runtime: an empty --home is the working directory'
 file = 'packages/runtime/src/main.ts'
 find = '''
-  Flag.filter(
-    (home) => home !== "",
-    () => "a path",
-  ),
+    Flag.filter(
+      (value) => value !== "",
+      () => "a path",
+    ),
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, even beside --help, prints the help once and names the error on stderr, and makes no home, whatever PICO_HOME says' }
@@ -39,7 +39,7 @@ catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a us
 id = 'runtime: a relative --home stays relative'
 file = 'packages/runtime/src/main.ts'
 find = '''
-  Flag.mapEffect((home) => Path.Path.useSync((path) => path.resolve(home))),
+    Flag.mapEffect((value) => Path.Path.useSync((path) => path.resolve(value))),
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'runs on --home given before or after the subcommand, resolves a relative one against its working directory, and never takes the home from PICO_HOME' }

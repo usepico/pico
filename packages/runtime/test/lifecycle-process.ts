@@ -9,43 +9,48 @@ interface Built {
   readonly launcher: string;
 }
 
-// Cargo names each binary it builds. The build has a target directory of its own: on an ovnfs
-// checkout, cargo test fails to relink a build script that another cargo command built into target/.
-export const built = Effect.sync((): Built => {
-  const build = Bun.spawnSync(
-    [
-      "cargo",
-      "build",
-      "--locked",
-      "--bin",
-      "pico",
-      "--bin",
-      "pico-launcher",
-      "--message-format=json-render-diagnostics",
-    ],
-    {
-      cwd: repo,
-      env: { ...Bun.env, CARGO_TARGET_DIR: `${repo}/target/lifecycle-test` },
-      stderr: "inherit",
-      timeout: 600_000,
-    },
-  );
-  if (build.exitCode !== 0) throw new Error(`cargo build exited ${build.exitCode}`);
-  const executables = new Map(
-    build.stdout
-      .toString()
-      .split("\n")
-      .filter((line) => line.startsWith("{"))
-      .map((line) => JSON.parse(line) as { target?: { name?: string }; executable?: string })
-      .flatMap(({ target, executable }) =>
-        typeof executable === "string" ? [[target?.name, executable] as const] : [],
-      ),
-  );
-  const pico = executables.get("pico");
-  const launcher = executables.get("pico-launcher");
-  if (pico === undefined || launcher === undefined) throw new Error("cargo built no pico");
-  return { pico, launcher };
-});
+// Cargo names each binary it builds. Each test file builds into a target directory of its own: on an
+// ovnfs checkout, cargo test fails to relink a build script that another cargo command built into
+// target/, and a cargo build that finds its binaries fresh still relinks them, so a test file running
+// beside another one would see the binaries it spawns vanish for a moment.
+export const builtInto = (targetDir: string) =>
+  Effect.sync((): Built => {
+    const build = Bun.spawnSync(
+      [
+        "cargo",
+        "build",
+        "--locked",
+        "--bin",
+        "pico",
+        "--bin",
+        "pico-launcher",
+        "--message-format=json-render-diagnostics",
+      ],
+      {
+        cwd: repo,
+        env: { ...Bun.env, CARGO_TARGET_DIR: `${repo}/target/${targetDir}` },
+        stderr: "inherit",
+        timeout: 600_000,
+      },
+    );
+    if (build.exitCode !== 0) throw new Error(`cargo build exited ${build.exitCode}`);
+    const executables = new Map(
+      build.stdout
+        .toString()
+        .split("\n")
+        .filter((line) => line.startsWith("{"))
+        .map((line) => JSON.parse(line) as { target?: { name?: string }; executable?: string })
+        .flatMap(({ target, executable }) =>
+          typeof executable === "string" ? [[target?.name, executable] as const] : [],
+        ),
+    );
+    const pico = executables.get("pico");
+    const launcher = executables.get("pico-launcher");
+    if (pico === undefined || launcher === undefined) throw new Error("cargo built no pico");
+    return { pico, launcher };
+  });
+
+export const built = builtInto("lifecycle-test");
 
 // A source build named dev: the launcher runs it as a home's pico-runtime, as it would a compiled one.
 // A slow-boot daemon waits a second first, so a test can see it before it is ready. A never-ready
@@ -108,6 +113,8 @@ export const pico = (
 export const launcherStatus = (binaries: Built, home: string) => {
   const run = Bun.spawnSync([binaries.launcher, "status", "--home", home]);
   return JSON.parse(run.stdout.toString()) as {
+    readonly current: string | null;
+    readonly staged: { readonly version: string; readonly attempts: number } | null;
     readonly running: string | null;
     readonly launcher: {
       readonly pid: number;

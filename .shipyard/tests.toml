@@ -78,6 +78,26 @@ lifecycle-process = [
   "Cargo.lock",
   "bun.lock",
 ]
+# builds pico and pico-launcher with cargo, then runs pico update on homes whose pico-runtime is
+# packages/runtime's main from source, with fake checkouts whose builds run that main too, and git and
+# bun install in them
+update-process = [
+  "packages/runtime/**",
+  "packages/daemon/**",
+  "packages/host/src/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "packages/sqlite/src/**",
+  "packages/launcher/**",
+  "plugins/loop/src/**",
+  "plugins/models/src/**",
+  "plugins/server/src/**",
+  "plugins/tools/src/**",
+  "plugins/transcript/src/**",
+  "Cargo.toml",
+  "Cargo.lock",
+  "bun.lock",
+]
 # runs git and bun build --compile through scripts/build-runtime.ts, then the binary it builds from the same code
 runtime-build = [
   "scripts/build-runtime.ts",
@@ -111,6 +131,7 @@ runtime-process = [
 ]
 runtime-build = ["test:all packages/runtime/src/compiled.test.ts scripts/build-runtime.test.ts"]
 lifecycle-process = ["test:all packages/runtime/src/lifecycle/lifecycle.test.ts"]
+update-process = ["test:all packages/runtime/src/update/update.test.ts"]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]
 
 [groups]

@@ -36,7 +36,7 @@ interface Ran {
 const text = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   Stream.mkString(Stream.decodeText(stream));
 
-const ran = (command: ChildProcess.StandardCommand) =>
+export const ran = (command: ChildProcess.StandardCommand) =>
   Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>

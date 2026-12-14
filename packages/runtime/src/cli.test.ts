@@ -4,7 +4,7 @@ import { exists, finished, shown, tempDir, usageErrors } from "../test/runtime-p
 
 describe("pico-runtime", () => {
   it.live(
-    "prints the help and exits 0 on --help, before or after a subcommand, without --home",
+    "prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -14,6 +14,10 @@ describe("pico-runtime", () => {
           expect(run.stdout).toContain("--home");
         }
         const top = yield* finished({ args: ["--help"], root });
+        expect([...top.stdout.matchAll(/^ +(--[\w-]+)/gmu)].map(([, flag]) => flag)).toEqual([
+          "--help",
+          "--home",
+        ]);
         expect(top.stdout).toMatch(/^ +daemon +\S/mu);
         expect(top.stdout).toMatch(/^ +version +\S/mu);
       }),

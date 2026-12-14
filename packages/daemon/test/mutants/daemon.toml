@@ -209,4 +209,4 @@ id = 'daemon: the usage exit code is not 64'
 file = 'packages/daemon/src/exit-code.ts'
 find = 'usage: 64,'
 replace = 'usage: 2,'
-catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, names the error on stderr, and makes no home, whatever PICO_HOME says' }
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, even beside --help, prints the help once and names the error on stderr, and makes no home, whatever PICO_HOME says' }

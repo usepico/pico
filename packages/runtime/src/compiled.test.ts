@@ -1,5 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Stream from "effect/Stream";
 import {
   exists,
   finished,
@@ -45,12 +48,26 @@ const report = [
   "",
 ];
 
+// The paths created under dir from now until the scope closes.
+const createdIn = (dir: string) =>
+  Effect.gen(function* () {
+    const created: Array<string> = [];
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.watch(dir).pipe(
+      Stream.runForEach((event) => Effect.sync(() => created.push(event.path))),
+      Effect.forkScoped,
+    );
+    yield* Effect.sleep("100 millis");
+    return created;
+  }).pipe(Effect.provide(BunFileSystem.layer));
+
 describe("the compiled pico-runtime", () => {
   it.live(
-    "prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, and makes no home",
+    "prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
+        const inRepo = yield* createdIn(repo);
         const checkout = `${root}/checkout`;
         yield* writeFile(`${checkout}/a.txt`, "a\n");
         git(checkout, "init", "--quiet");
@@ -76,6 +93,8 @@ describe("the compiled pico-runtime", () => {
           stderr: "",
         });
         expect(yield* exists(`${root}/home`)).toBe(false);
+        yield* Effect.sleep("100 millis");
+        expect(inRepo.filter((path) => path.endsWith(".bun-build"))).toEqual([]);
       }),
     120_000,
   );

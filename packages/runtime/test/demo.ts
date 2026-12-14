@@ -6,7 +6,7 @@ import * as Formatter from "effect/Formatter";
 import * as Stream from "effect/Stream";
 import * as Host from "@pico/host";
 import { connect, readEndpoint } from "@pico/plugin-server/client";
-import { endpointOf, spawned, tempDir } from "./daemon-process.ts";
+import { endpointOf, spawned, tempDir } from "./runtime-process.ts";
 
 const S1 = "01KDVDNA006WS0A7AS7VS1T4TR";
 const I1 = "01KDVDNAZ9GMVY4WD7SY5WWXHK";

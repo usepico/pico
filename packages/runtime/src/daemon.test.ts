@@ -14,7 +14,7 @@ import {
   spawned,
   tempDir,
   writeFile,
-} from "../test/daemon-process.ts";
+} from "../test/runtime-process.ts";
 
 const started = (root: string, home: string) =>
   Effect.gen(function* () {

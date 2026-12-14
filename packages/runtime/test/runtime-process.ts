@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Host from "@pico/host";
 import { connect, readEndpoint } from "@pico/plugin-server/client";
 
-const main = `${import.meta.dirname}/../src/main.ts`;
+const main = `${import.meta.dirname}/../../daemon/src/main.ts`;
 
 const collected = (stream: ReadableStream<Uint8Array>) => {
   let text = "";

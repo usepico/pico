@@ -18,10 +18,9 @@ export const runtimeVersion = (root: string): string => {
     : `${sha}-dirty`;
 };
 
-// pi-natives finds its addon on a path it computes at run time, which bun build cannot follow. Its
-// own standalone builds replace native/embedded-addon.js with a manifest of the target's addon and
-// embed the addon's zstd frame; pi-natives extracts it on first load. The addon comes from the
-// target's leaf package beside the pi-natives being bundled.
+// pi-natives computes its addon's path at run time, which bun build cannot follow. Its own standalone
+// builds replace native/embedded-addon.js with a manifest of one addon and embed the addon's zstd
+// frame, which pi-natives extracts on first load.
 const embedNativeAddon = (platform: string, arch: string): Bun.BunPlugin => ({
   name: "embed-pi-natives-addon",
   setup(build) {

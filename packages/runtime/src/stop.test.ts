@@ -168,10 +168,18 @@ describe("pico-runtime daemon stops", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        // sh starts `true`, then becomes sleep, which never reaps it.
+        // perl forks a child that exits at once, and never reaps it. It resets SIGCHLD first: a
+        // runner that ignores SIGCHLD passes that on, and the kernel then reaps every child itself.
         const parent = yield* Effect.acquireRelease(
           Effect.sync(() =>
-            Bun.spawn(["sh", "-c", "true & echo $!; exec sleep 60"], { stdout: "pipe" }),
+            Bun.spawn(
+              [
+                "perl",
+                "-e",
+                '$SIG{CHLD} = "DEFAULT"; $| = 1; my $pid = fork // die; exit 0 unless $pid; print "$pid\\n"; sleep 60',
+              ],
+              { stdout: "pipe" },
+            ),
           ),
           (child) =>
             Effect.promise(() => {

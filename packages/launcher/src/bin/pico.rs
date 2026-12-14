@@ -1,7 +1,7 @@
 use std::{
     env,
     ffi::{OsStr, OsString},
-    io,
+    fs, io,
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
@@ -52,15 +52,19 @@ fn prepare(args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Command), F
         )
     })?;
     let runtime = home.runtime(&version);
-    if !runtime.exists() {
-        return Err(Failure::new(
-            exit::CONFIG,
-            format!(
-                "version '{version}' is not installed in {}: {} does not exist",
-                home.root().display(),
-                runtime.display()
-            ),
-        ));
+    match fs::metadata(&runtime) {
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            return Err(Failure::new(
+                exit::CONFIG,
+                format!(
+                    "version '{version}' is not installed in {}: {} does not exist",
+                    home.root().display(),
+                    runtime.display()
+                ),
+            ));
+        }
+        Err(error) => return Err(failed(&runtime, error)),
     }
     let mut command = Command::new(&runtime);
     command.arg("--home").arg(home.root()).args(rest);

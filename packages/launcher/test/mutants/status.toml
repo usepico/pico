@@ -18,7 +18,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_h
 id = 'status of a home without a state folder creates one'
 file = 'packages/launcher/src/status.rs'
 find = '''
-    if !home.state().is_dir() {
+    if !json.try_exists().map_err(launch_json::io_error(&json))? {
         return Ok((State::default(), false));
     }
 '''
@@ -42,3 +42,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_version_a_running_launcher_runs_wins_over_current' }
+
+[[mutant]]
+id = 'pico takes the launch.json lock in a home without launch.json'
+file = 'packages/launcher/src/status.rs'
+find = 'if !json.try_exists().map_err(launch_json::io_error(&json))? {'
+replace = 'if !home.state().is_dir() {'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing' }

@@ -104,6 +104,19 @@ fn stderr(output: &Output) -> String {
     String::from_utf8(output.stderr.clone()).unwrap()
 }
 
+fn listing(dir: &Path) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            paths.extend(listing(&path));
+        }
+        paths.push(path);
+    }
+    paths.sort();
+    paths
+}
+
 #[test]
 fn the_current_version_runs_with_the_home_and_the_arguments_and_its_output_and_exit_code_pass_through()
  {
@@ -352,10 +365,15 @@ fn a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing(
     let missing = sandbox.path("does-not-exist");
     let empty = sandbox.path("empty");
     fs::create_dir(&empty).unwrap();
+    let no_launch_json = sandbox.path("no-launch-json");
+    sandbox.install(&no_launch_json, "v1", 0);
+    fs::create_dir(no_launch_json.join("state")).unwrap();
+    File::create(no_launch_json.join("state/launcher.lock")).unwrap();
+    let before = listing(&no_launch_json);
     let no_current = sandbox.path("no-current");
     sandbox.install(&no_current, "v1", 0);
     sandbox.launch_json(&no_current, r#"{"previous":"v1"}"#);
-    for home in [&missing, &empty, &no_current] {
+    for home in [&missing, &empty, &no_launch_json, &no_current] {
         let output = sandbox
             .pico()
             .arg("--home")
@@ -372,6 +390,7 @@ fn a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing(
     }
     assert!(!missing.exists());
     assert_eq!(fs::read_dir(&empty).unwrap().count(), 0);
+    assert_eq!(listing(&no_launch_json), before);
     assert_eq!(argv(&no_current, "v1"), None);
 }
 
@@ -394,6 +413,30 @@ fn a_version_whose_runtime_file_is_missing_exits_78_and_names_the_file() {
             "pico: version 'v1' is not installed in {}: {} does not exist\n",
             home.display(),
             home.join("versions/v1/pico-runtime").display()
+        )
+    );
+}
+
+#[test]
+fn a_version_folder_that_cannot_be_searched_exits_1_with_the_os_error() {
+    let sandbox = Sandbox::new("unsearchable");
+    let home = sandbox.installed("h", "v1");
+    let version = home.join("versions/v1");
+    fs::set_permissions(&version, fs::Permissions::from_mode(0o644)).unwrap();
+    let output = sandbox
+        .pico()
+        .arg("--home")
+        .arg(&home)
+        .arg("version")
+        .output()
+        .unwrap();
+    fs::set_permissions(&version, fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "pico: could not execute {}: Permission denied (os error 13)\n",
+            version.join("pico-runtime").display()
         )
     );
 }

@@ -21,7 +21,8 @@ pub fn run(home: PathBuf) -> u8 {
 }
 
 pub fn status(home: &Home) -> Result<(State, bool), Error> {
-    if !home.state().is_dir() {
+    let json = home.launch_json();
+    if !json.try_exists().map_err(launch_json::io_error(&json))? {
         return Ok((State::default(), false));
     }
     let _lock = launch_json::lock(home, launch_json::LOCK_WAIT)?;

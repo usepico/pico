@@ -1,21 +1,47 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { lstatSync, mkdirSync, readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const repoRoot = dirname(import.meta.dirname);
 
-const git = (root: string, args: ReadonlyArray<string>): string => {
-  const run = spawnSync("git", args, { cwd: root, encoding: "utf8" });
-  if (run.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${run.stderr.trim()}`);
+const git = (root: string, args: ReadonlyArray<string>): Buffer => {
+  const run = spawnSync("git", args, { cwd: root, maxBuffer: 1024 ** 3 });
+  if (run.status !== 0)
+    throw new Error(
+      `git ${args.join(" ")} failed: ${run.error?.message ?? run.stderr.toString().trim()}`,
+    );
   return run.stdout;
 };
 
+// A dirty build is named by a hash of its changes, so the same changes always build the same name and
+// different changes never share one. diff-index is plumbing: unlike git diff and git status, it never
+// rewrites the index.
+const changesOf = (root: string) => {
+  const top = git(root, ["rev-parse", "--show-toplevel"]).toString().trim();
+  const tracked = git(top, ["diff-index", "-p", "--binary", "HEAD"]);
+  const untracked = git(top, ["ls-files", "-z", "--others", "--exclude-standard", "--full-name"])
+    .toString()
+    .split("\0")
+    .filter((path) => path !== "")
+    .toSorted();
+  if (tracked.length === 0 && untracked.length === 0) return undefined;
+  const hash = createHash("sha256").update(tracked);
+  for (const path of untracked) {
+    const file = join(top, path);
+    const info = lstatSync(file);
+    const content = info.isSymbolicLink() ? Buffer.from(readlinkSync(file)) : readFileSync(file);
+    const mode = info.isSymbolicLink() ? "link" : (info.mode & 0o111) !== 0 ? "exec" : "file";
+    hash.update(`\0${path}\0${mode}\0${content.length}\0`).update(content);
+  }
+  return hash.digest("hex").slice(0, 12);
+};
+
 export const runtimeVersion = (root: string): string => {
-  const sha = git(root, ["rev-parse", "HEAD"]).trim().slice(0, 12);
-  return git(root, ["status", "--porcelain", "--untracked-files=normal"]) === ""
-    ? sha
-    : `${sha}-dirty`;
+  const sha = git(root, ["rev-parse", "HEAD"]).toString().trim().slice(0, 12);
+  const changes = changesOf(root);
+  return changes === undefined ? sha : `${sha}-dirty-${changes}`;
 };
 
 // pi-natives computes its addon's path at run time, which bun build cannot follow. Its own standalone

@@ -26,14 +26,19 @@ const git = (root: string, ...args: ReadonlyArray<string>) =>
     .trim();
 
 // GIT_DIR and GIT_WORK_TREE point the build's git at another checkout, so a test picks the commit and
-// the changes the build sees while it compiles this repo's code.
+// the changes the build sees while it compiles this repo's code. Bun caches a transpiled script larger
+// than about 4 KB under HOME, which the build script is; the cache is off, so HOME shows only what
+// the runtime writes.
 const built = (root: string, outfile: string, checkout?: string) =>
   Effect.map(
     finished({
       runtime: [process.execPath, `${repo}/scripts/build-runtime.ts`],
       args: ["--outfile", outfile],
       root,
-      env: checkout === undefined ? {} : { GIT_DIR: `${checkout}/.git`, GIT_WORK_TREE: checkout },
+      env: {
+        BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+        ...(checkout === undefined ? {} : { GIT_DIR: `${checkout}/.git`, GIT_WORK_TREE: checkout }),
+      },
     }),
     (build) => {
       expect(build.code).toBe(0);
@@ -98,7 +103,7 @@ const addons = (home: string) =>
 
 describe("the compiled pico-runtime", () => {
   it.live(
-    "prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds",
+    "prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -124,7 +129,7 @@ describe("the compiled pico-runtime", () => {
         const dirty = yield* built(root, `${root}/dirty/pico-runtime`, checkout);
         expect(yield* finished({ runtime: dirty, args: version, root })).toEqual({
           code: 0,
-          stdout: `${commit}-dirty\n`,
+          stdout: expect.stringMatching(new RegExp(`^${commit}-dirty-[0-9a-f]{12}\\n$`, "u")),
           stderr: "",
         });
         expect(yield* exists(`${root}/home`)).toBe(false);
@@ -147,7 +152,7 @@ describe("the compiled pico-runtime", () => {
           yield* finished({ runtime, args: ["--home", `${root}/version-home`, "version"], root }),
         ).toEqual({
           code: 0,
-          stdout: expect.stringMatching(new RegExp(`^${head}(-dirty)?\\n$`, "u")),
+          stdout: expect.stringMatching(new RegExp(`^${head}(-dirty-[0-9a-f]{12})?\\n$`, "u")),
           stderr: "",
         });
 

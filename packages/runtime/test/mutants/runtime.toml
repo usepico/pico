@@ -86,7 +86,7 @@ id = 'runtime: the build stamps a name the runtime does not read'
 file = 'scripts/build-runtime.ts'
 find = 'define: { PICO_RUNTIME_VERSION:'
 replace = 'define: { PICO_VERSION:'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: the binary loads a .env from its working directory'
@@ -107,34 +107,20 @@ id = 'runtime: --outfile is ignored'
 file = 'scripts/build-runtime.ts'
 find = '  const outfile = resolve(values.outfile);'
 replace = '  const outfile = join(repoRoot, "dist", "pico-runtime");'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: the version is a 7-character sha'
 file = 'scripts/build-runtime.ts'
-find = '.slice(0, 12)'
-replace = '.slice(0, 7)'
+find = '.trim().slice(0, 12)'
+replace = '.trim().slice(0, 7)'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'is the first 12 characters of the commit on a clean checkout' }
-
-[[mutant]]
-id = 'runtime: a dirty tree is not marked'
-file = 'scripts/build-runtime.ts'
-find = '    : `${sha}-dirty`;'
-replace = '    : sha;'
-catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists, even where git status hides untracked files' }
-
-[[mutant]]
-id = 'runtime: untracked files leave the tree clean'
-file = 'scripts/build-runtime.ts'
-find = '"--untracked-files=normal"'
-replace = '"--untracked-files=no"'
-catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists, even where git status hides untracked files' }
 
 [[mutant]]
 id = 'runtime: a failed git command is ignored'
 file = 'scripts/build-runtime.ts'
-find = '  if (run.status !== 0) throw'
-replace = '  if (false) throw'
+find = '  if (run.status !== 0)'
+replace = '  if (false)'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'fails outside a git checkout' }
 
 [[mutant]]
@@ -166,32 +152,11 @@ replace = 'MaybeHome'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home' }
 
 [[mutant]]
-id = 'runtime: the build drops -dirty from the version it stamps'
-file = 'scripts/build-runtime.ts'
-find = 'JSON.stringify(runtimeVersion(repoRoot))'
-replace = 'JSON.stringify(runtimeVersion(repoRoot).replace("-dirty", ""))'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
-
-[[mutant]]
-id = 'runtime: the build stamps -dirty on a clean checkout'
-file = 'scripts/build-runtime.ts'
-find = 'JSON.stringify(runtimeVersion(repoRoot))'
-replace = 'JSON.stringify(`${runtimeVersion(repoRoot).replace("-dirty", "")}-dirty`)'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
-
-[[mutant]]
-id = 'runtime: git status decides whether untracked files count'
-file = 'scripts/build-runtime.ts'
-find = ', "--untracked-files=normal"]'
-replace = ']'
-catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists, even where git status hides untracked files' }
-
-[[mutant]]
 id = 'runtime: bun build leaves its temporary file in the repo'
 file = 'scripts/build-runtime.ts'
 find = 'process.chdir(dirname(outfile));'
 replace = 'process.chdir(repoRoot);'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: an --outfile in a missing directory fails to build'
@@ -200,7 +165,7 @@ find = '''
   mkdirSync(dirname(outfile), { recursive: true });
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }
 
 [[mutant]]
 id = 'runtime: the binary carries no pi-natives addon'
@@ -457,3 +422,73 @@ file = 'packages/runtime/src/lifecycle/start.ts'
 find = '[`…${first}`, ...rest]'
 replace = '[first, ...rest]'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a failed start prints the end of a daemon error line longer than the log tail it reads, marked as cut" }
+
+[[mutant]]
+id = 'runtime: a dirty tree is not marked'
+file = 'scripts/build-runtime.ts'
+find = 'return changes === undefined ? sha : `${sha}-dirty-${changes}`;'
+replace = 'return sha;'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
+
+[[mutant]]
+id = 'runtime: every dirty tree has the same name'
+file = 'scripts/build-runtime.ts'
+find = '`${sha}-dirty-${changes}`'
+replace = '`${sha}-dirty`'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
+
+[[mutant]]
+id = 'runtime: untracked files leave the tree clean'
+file = 'scripts/build-runtime.ts'
+find = 'if (tracked.length === 0 && untracked.length === 0) return undefined;'
+replace = 'if (tracked.length === 0) return undefined;'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
+
+[[mutant]]
+id = "runtime: an untracked file's content leaves the name as it was"
+file = 'scripts/build-runtime.ts'
+find = '.update(content);'
+replace = ';'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
+
+[[mutant]]
+id = "runtime: an untracked file's path leaves the name as it was"
+file = 'scripts/build-runtime.ts'
+find = 'hash.update(`\0${path}\0${mode}'
+replace = 'hash.update(`\0${mode}'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
+
+[[mutant]]
+id = 'runtime: tracked changes leave the name as it was'
+file = 'scripts/build-runtime.ts'
+find = 'createHash("sha256").update(tracked);'
+replace = 'createHash("sha256");'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
+
+[[mutant]]
+id = "runtime: an untracked file's mode leaves the name as it was"
+file = 'scripts/build-runtime.ts'
+find = '\0${mode}\0'
+replace = '\0'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
+
+[[mutant]]
+id = 'runtime: the version reads changes through git diff, which rewrites the index'
+file = 'scripts/build-runtime.ts'
+find = '["diff-index", "-p", "--binary", "HEAD"]'
+replace = '["diff", "-p", "--binary", "HEAD"]'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'names the same changes the same in two checkouts of one commit, and leaves the index as it was' }
+
+[[mutant]]
+id = 'runtime: git status hides untracked files from the version'
+file = 'scripts/build-runtime.ts'
+find = '"ls-files", "-z", "--others", "--exclude-standard",'
+replace = '"ls-files", "-z", "--exclude-standard",'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
+
+[[mutant]]
+id = 'runtime: the build stamps a clean name on a dirty checkout'
+file = 'scripts/build-runtime.ts'
+find = 'JSON.stringify(runtimeVersion(repoRoot))'
+replace = 'JSON.stringify(runtimeVersion(repoRoot).replace(/-dirty-.*/u, ""))'
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty and a hash of the changes when the checkout has an untracked file that git status hides, makes no home, and writes nothing into the repo while it builds' }

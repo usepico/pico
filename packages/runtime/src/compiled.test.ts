@@ -134,7 +134,7 @@ describe("the compiled pico-runtime", () => {
   );
 
   it.live(
-    "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
+    "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -158,6 +158,7 @@ describe("the compiled pico-runtime", () => {
         expect(shown(help)).toEqual({ code: 0, helps: 1, stderr: "" });
         expect(help.stdout).not.toContain("preloaded");
         expect(help.stdout).not.toContain("\u001b[");
+        expect(yield* entries(cwd)).toEqual([".env", "bunfig.toml", "preload.ts"]);
 
         const env = { PICO_HOME: `${root}/env-home` };
         for (const [args, error] of usageErrors(root))
@@ -187,11 +188,17 @@ describe("the compiled pico-runtime", () => {
         yield* first.signal("SIGTERM");
         expect(yield* first.exited).toBe(0);
 
-        const second = yield* spawned({ runtime, args: ["daemon", "--home", home], root });
+        const second = yield* spawned({
+          runtime,
+          args: ["daemon", "--home", home],
+          root,
+          env: { PI_NATIVES_DIR: `${root}/elsewhere` },
+        });
         yield* second.ready;
         expect(second.stdout().split("\n")).toEqual(report);
         expect(yield* created(home, S2, root)).toStrictEqual(createdOutcome);
         expect(yield* addons(home)).toEqual(extracted);
+        expect(yield* exists(`${root}/elsewhere`)).toBe(false);
         yield* second.signal("SIGINT");
         expect(yield* second.exited).toBe(0);
 

@@ -1,6 +1,7 @@
 use std::{
     fs,
     ops::ControlFlow::{self, Break, Continue},
+    path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
     time::{Duration, Instant},
 };
@@ -82,7 +83,7 @@ struct Launcher {
     launches: u64,
 }
 
-pub fn run(home: std::path::PathBuf, timing: Timing) -> u8 {
+pub fn run(home: PathBuf, timing: Timing) -> u8 {
     let (sender, events) = mpsc::channel();
     if let Err(error) = signals::forward_stops(sender.clone()) {
         eprintln!("pico-launcher: could not handle stop signals: {error}");

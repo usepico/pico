@@ -12,7 +12,9 @@ const git = (root: string, args: ReadonlyArray<string>): string => {
 
 export const runtimeVersion = (root: string): string => {
   const sha = git(root, ["rev-parse", "HEAD"]).trim().slice(0, 12);
-  return git(root, ["status", "--porcelain"]) === "" ? sha : `${sha}-dirty`;
+  return git(root, ["status", "--porcelain", "--untracked-files=normal"]) === ""
+    ? sha
+    : `${sha}-dirty`;
 };
 
 if (import.meta.main) {

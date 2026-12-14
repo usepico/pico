@@ -108,6 +108,36 @@ export const finished = (options: Parameters<typeof spawned>[0]) =>
     return { code, stdout: child.stdout(), stderr: child.stderr() };
   });
 
+// Each usage error with the text stderr names it by; --help beside an error must not hide it.
+export const usageErrors = (root: string) => {
+  const home = `${root}/home`;
+  return [
+    [["daemon"], "Missing required flag: --home"],
+    [["version"], "Missing required flag: --home"],
+    [[], "Missing required flag: --home"],
+    [["--home"], "Missing value for flag --home"],
+    [["version", "--home", ""], "Missing value for flag --home"],
+    [["--help", "--home", ""], "Missing value for flag --home"],
+    [["--home", home, "--home", `${root}/other`, "daemon"], "Expected: at most 1 value"],
+    [["--home", home, "bogus"], 'Unknown subcommand "bogus"'],
+    [["--help", "bogus"], 'Unknown subcommand "bogus"'],
+    [["--home", home, "daemon", "--nope"], "Unrecognized flag: --nope"],
+    [["daemon", "--help", "--nope"], "Unrecognized flag: --nope"],
+    [["--nope", "-h"], "Unrecognized flag: --nope"],
+    [["--home", home, "daemon", "extra"], 'Unexpected positional argument: "extra"'],
+    [["-h", "version", "extra"], 'Unexpected positional argument: "extra"'],
+    [["--home", home, "--version"], "Unrecognized flag: --version"],
+    [["--home", home], ""],
+  ] as const;
+};
+
+// How many times a finished run printed the help, in place of the help text itself.
+export const shown = (run: { code: number; stdout: string; stderr: string }) => ({
+  code: run.code,
+  helps: run.stdout.split("USAGE").length - 1,
+  stderr: run.stderr,
+});
+
 export const serverDir = (home: string) => Host.dataDir(home, "@pico/plugin-server");
 
 export const serverFile = (home: string) => `${serverDir(home)}/server.json`;

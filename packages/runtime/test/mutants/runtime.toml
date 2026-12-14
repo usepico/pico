@@ -5,16 +5,16 @@ id = 'runtime: a usage error exits 1'
 file = 'packages/runtime/src/main.ts'
 find = '? onExit(Daemon.ExitCode.usage)'
 replace = '? onExit(1)'
-catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, names the error on stderr, and makes no home, whatever PICO_HOME says' }
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, even beside --help, prints the help once and names the error on stderr, and makes no home, whatever PICO_HOME says' }
 
 [[mutant]]
 id = "runtime: Effect CLI's built-in --version, --wizard, --completions and --log-level stay on"
 file = 'packages/runtime/src/main.ts'
 find = '''
-    Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [GlobalFlag.Help] })),
+  Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [GlobalFlag.Help] })),
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, names the error on stderr, and makes no home, whatever PICO_HOME says' }
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, even beside --help, prints the help once and names the error on stderr, and makes no home, whatever PICO_HOME says' }
 
 [[mutant]]
 id = 'runtime: --help is off'
@@ -27,19 +27,19 @@ catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help 
 id = 'runtime: an empty --home is the working directory'
 file = 'packages/runtime/src/main.ts'
 find = '''
-    Flag.filter(
-      (home) => home !== "",
-      () => "a path",
-    ),
+  Flag.filter(
+    (home) => home !== "",
+    () => "a path",
+  ),
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, names the error on stderr, and makes no home, whatever PICO_HOME says' }
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, even beside --help, prints the help once and names the error on stderr, and makes no home, whatever PICO_HOME says' }
 
 [[mutant]]
 id = 'runtime: a relative --home stays relative'
 file = 'packages/runtime/src/main.ts'
 find = '''
-    Flag.mapEffect((home) => Path.Path.useSync((path) => path.resolve(home))),
+  Flag.mapEffect((home) => Path.Path.useSync((path) => path.resolve(home))),
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'runs on --home given before or after the subcommand, resolves a relative one against its working directory, and never takes the home from PICO_HOME' }
@@ -86,7 +86,7 @@ id = 'runtime: the build stamps a name the runtime does not read'
 file = 'scripts/build-runtime.ts'
 find = '`--define=PICO_RUNTIME_VERSION=${'
 replace = '`--define=PICO_VERSION=${'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'builds into one executable that prints the commit it was built from, ignores a .env and a bunfig.toml in its working directory, and boots a daemon to ready that exits 0 on SIGTERM' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, and makes no home' }
 
 [[mutant]]
 id = 'runtime: the binary loads a .env from its working directory'
@@ -95,7 +95,7 @@ find = '''
       "--no-compile-autoload-dotenv",
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'builds into one executable that prints the commit it was built from, ignores a .env and a bunfig.toml in its working directory, and boots a daemon to ready that exits 0 on SIGTERM' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0' }
 
 [[mutant]]
 id = 'runtime: the binary loads a bunfig.toml from its working directory'
@@ -104,14 +104,14 @@ find = '''
       "--no-compile-autoload-bunfig",
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'builds into one executable that prints the commit it was built from, ignores a .env and a bunfig.toml in its working directory, and boots a daemon to ready that exits 0 on SIGTERM' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0' }
 
 [[mutant]]
 id = 'runtime: --outfile is ignored'
 file = 'scripts/build-runtime.ts'
 find = '`--outfile=${resolve(values.outfile)}`'
 replace = '`--outfile=${join(repoRoot, "dist", "pico-runtime")}`'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'builds into one executable that prints the commit it was built from, ignores a .env and a bunfig.toml in its working directory, and boots a daemon to ready that exits 0 on SIGTERM' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, and makes no home' }
 
 [[mutant]]
 id = 'runtime: the version is a 7-character sha'
@@ -123,16 +123,16 @@ catcher = { test = 'scripts/build-runtime.test.ts', title = 'is the first 12 cha
 [[mutant]]
 id = 'runtime: a dirty tree is not marked'
 file = 'scripts/build-runtime.ts'
-find = '? sha : `${sha}-dirty`'
-replace = '? sha : sha'
-catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists' }
+find = '    : `${sha}-dirty`;'
+replace = '    : sha;'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists, even where git status hides untracked files' }
 
 [[mutant]]
 id = 'runtime: untracked files leave the tree clean'
 file = 'scripts/build-runtime.ts'
-find = '["status", "--porcelain"]'
-replace = '["status", "--porcelain", "--untracked-files=no"]'
-catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists' }
+find = '"--untracked-files=normal"'
+replace = '"--untracked-files=no"'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists, even where git status hides untracked files' }
 
 [[mutant]]
 id = 'runtime: a failed git command is ignored'
@@ -140,3 +140,52 @@ file = 'scripts/build-runtime.ts'
 find = '  if (run.status !== 0) throw'
 replace = '  if (false) throw'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'fails outside a git checkout' }
+
+[[mutant]]
+id = 'runtime: --help hides a usage error'
+file = 'packages/runtime/src/main.ts'
+find = 'Effect.andThen(usageErrors, run)'
+replace = 'run'
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, even beside --help, prints the help once and names the error on stderr, and makes no home, whatever PICO_HOME says' }
+
+[[mutant]]
+id = 'runtime: the usage check prints the help a second time'
+file = 'packages/runtime/src/main.ts'
+find = 'event._tag === "InvalidInvocation" ? CliOutput.defaultPresenter.present(event) : Effect.void'
+replace = 'CliOutput.defaultPresenter.present(event)'
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help and exits 0 on --help, before or after a subcommand, without --home' }
+
+[[mutant]]
+id = 'runtime: the usage check needs --home, so --help without it fails'
+file = 'packages/runtime/src/main.ts'
+find = 'Flag.optional(homeFlag)'
+replace = 'homeFlag'
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help and exits 0 on --help, before or after a subcommand, without --home' }
+
+[[mutant]]
+id = 'runtime: the usage check does not know --help'
+file = 'packages/runtime/src/main.ts'
+find = 'GlobalFlag.Setting("help")({ flag: GlobalFlag.Help.flag }), MaybeHome'
+replace = 'MaybeHome'
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'prints the help and exits 0 on --help, before or after a subcommand, without --home' }
+
+[[mutant]]
+id = 'runtime: the build drops -dirty from the version it stamps'
+file = 'scripts/build-runtime.ts'
+find = 'JSON.stringify(runtimeVersion(repoRoot))'
+replace = 'JSON.stringify(runtimeVersion(repoRoot).replace("-dirty", ""))'
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, and makes no home' }
+
+[[mutant]]
+id = 'runtime: the build stamps -dirty on a clean checkout'
+file = 'scripts/build-runtime.ts'
+find = 'JSON.stringify(runtimeVersion(repoRoot))'
+replace = 'JSON.stringify(`${runtimeVersion(repoRoot).replace("-dirty", "")}-dirty`)'
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 12-character commit it was built from, with -dirty when the checkout has an untracked file that git status hides, and makes no home' }
+
+[[mutant]]
+id = 'runtime: git status decides whether untracked files count'
+file = 'scripts/build-runtime.ts'
+find = ', "--untracked-files=normal"]'
+replace = ']'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'appends -dirty when a tracked file has changed or an untracked file exists, even where git status hides untracked files' }

@@ -34,13 +34,15 @@ describe("runtimeVersion", () => {
     expect(runtimeVersion(root)).toBe(head.slice(0, 12));
   });
 
-  it("appends -dirty when a tracked file has changed or an untracked file exists", () => {
+  it("appends -dirty when a tracked file has changed or an untracked file exists, even where git status hides untracked files", () => {
     const changed = committed();
     writeFileSync(join(changed.root, "a.txt"), "b\n");
     expect(runtimeVersion(changed.root)).toBe(`${changed.head.slice(0, 12)}-dirty`);
 
     const untracked = committed();
     writeFileSync(join(untracked.root, "b.txt"), "b\n");
+    expect(runtimeVersion(untracked.root)).toBe(`${untracked.head.slice(0, 12)}-dirty`);
+    git(untracked.root, "config", "status.showUntrackedFiles", "no");
     expect(runtimeVersion(untracked.root)).toBe(`${untracked.head.slice(0, 12)}-dirty`);
   });
 

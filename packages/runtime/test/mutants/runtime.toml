@@ -559,20 +559,20 @@ catcher = { test = 'scripts/build-runtime.test.ts', title = 'leaves out a socket
 [[mutant]]
 id = 'runtime: a file whose stat changed but whose content did not makes the version dirty'
 file = 'scripts/build-runtime.ts'
-find = 'if (!same) changed.push(path);'
-replace = 'changed.push(path);'
+find = 'now.mode !== mode || blobOf(now.content) !== blob) changed.push(path);'
+replace = 'true) changed.push(path);'
 catcher = { test = 'scripts/build-runtime.test.ts', title = "names the same working tree the same whether a new file is staged or not, and keeps a file whose stat changed but whose content did not clean" }
 
 [[mutant]]
-id = 'runtime: a staged new file removed from the working tree makes the version dirty'
+id = 'runtime: a deleted tracked file counts as no change'
 file = 'scripts/build-runtime.ts'
-find = 'now === undefined ? mode === "000000"'
-replace = 'now === undefined ? false'
-catcher = { test = 'scripts/build-runtime.test.ts', title = "names the same working tree the same whether a new file is staged or not, and keeps a file whose stat changed but whose content did not clean" }
+find = 'if (now === undefined || now.mode'
+replace = 'if (now !== undefined && now.mode'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
 
 [[mutant]]
 id = "runtime: a tracked file's edit counts as no change while its mode stays"
 file = 'scripts/build-runtime.ts'
-find = 'now.mode === mode && blobOf(now.content) === blob'
-replace = 'now.mode === mode'
+find = 'now.mode !== mode || blobOf(now.content) !== blob)'
+replace = 'now.mode !== mode)'
 catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }

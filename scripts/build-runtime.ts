@@ -74,9 +74,7 @@ const trackedChanges = (top: string): ReadonlyArray<string> => {
     const [mode, , blob] = (fields[index] ?? "").slice(1).split(" ");
     const path = fields[index + 1] ?? "";
     const now = worktreeOf(top, path);
-    const same =
-      now === undefined ? mode === "000000" : now.mode === mode && blobOf(now.content) === blob;
-    if (!same) changed.push(path);
+    if (now === undefined || now.mode !== mode || blobOf(now.content) !== blob) changed.push(path);
   }
   return changed;
 };

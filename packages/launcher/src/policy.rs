@@ -27,20 +27,19 @@ pub struct Backoff {
 }
 
 impl Backoff {
-    pub fn record(&mut self, up_for: Option<Duration>, timing: &Timing) -> Duration {
+    pub fn ran_for(&mut self, up_for: Option<Duration>, timing: &Timing) {
         if up_for.is_some_and(|up| up >= timing.stable_after) {
             self.consecutive = 0;
         }
+    }
+
+    pub fn next_delay(&mut self, timing: &Timing) -> Duration {
         self.consecutive = self.consecutive.saturating_add(1);
         let doublings = self.consecutive.saturating_sub(1).min(31);
         timing
             .backoff_base
             .saturating_mul(1 << doublings)
             .min(timing.backoff_max)
-    }
-
-    pub fn reset(&mut self) {
-        self.consecutive = 0;
     }
 }
 
@@ -51,9 +50,9 @@ mod tests {
     fn delays(backoff: &mut Backoff, ups: &[Option<u64>]) -> Vec<u64> {
         ups.iter()
             .map(|up| {
-                backoff
-                    .record(up.map(Duration::from_secs), &Timing::default())
-                    .as_secs()
+                let timing = Timing::default();
+                backoff.ran_for(up.map(Duration::from_secs), &timing);
+                backoff.next_delay(&timing).as_secs()
             })
             .collect()
     }
@@ -89,13 +88,5 @@ mod tests {
             delays(&mut backoff, &[None, Some(59), Some(60), None]),
             vec![1, 2, 1, 2]
         );
-    }
-
-    #[test]
-    fn a_reset_starts_the_delays_over() {
-        let mut backoff = Backoff::default();
-        delays(&mut backoff, &[None, None, None]);
-        backoff.reset();
-        assert_eq!(delays(&mut backoff, &[None]), vec![1]);
     }
 }

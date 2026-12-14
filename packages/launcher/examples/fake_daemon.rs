@@ -80,7 +80,32 @@ mod fake {
                 Some(("sleep", millis)) => {
                     std::thread::sleep(Duration::from_millis(millis.parse().unwrap()));
                 }
-                Some(("exit", code)) => std::process::exit(code.parse().unwrap()),
+                None if step == "orphan" => {
+                    let grandchild = std::process::Command::new("sleep")
+                        .arg("30")
+                        .stdin(std::process::Stdio::null())
+                        .spawn()
+                        .unwrap()
+                        .id();
+                    event(&dir, &format!("grandchild pid={grandchild}"));
+                }
+                Some(("spew", lines)) => {
+                    let mut out = std::io::stdout().lock();
+                    for line in 0..lines.parse::<usize>().unwrap() {
+                        let _ = writeln!(out, "line {line}");
+                    }
+                }
+                Some(("long-ready", width)) => {
+                    let _ = writeln!(
+                        std::io::stdout(),
+                        "{}pico-daemon ready",
+                        "x".repeat(width.parse().unwrap())
+                    );
+                }
+                Some(("exit", code)) => {
+                    event(&dir, &format!("exit pid={pid} code={code}"));
+                    std::process::exit(code.parse().unwrap());
+                }
                 _ => panic!("unknown step {step}"),
             }
         }

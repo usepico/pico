@@ -1,18 +1,27 @@
-use std::{io, sync::mpsc::Sender};
+use std::{
+    io,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc::Sender,
+    },
+};
 
 use crate::launcher::Event;
 
+static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
+
+pub fn stop_requested() -> bool {
+    STOP_REQUESTED.load(Ordering::SeqCst)
+}
+
 #[cfg(unix)]
 pub fn forward_stops(events: Sender<Event>) -> io::Result<()> {
-    use std::{
-        io::Read,
-        os::fd::IntoRawFd,
-        sync::atomic::{AtomicI32, Ordering},
-    };
+    use std::{io::Read, os::fd::IntoRawFd, sync::atomic::AtomicI32};
 
     static WAKE: AtomicI32 = AtomicI32::new(-1);
 
     extern "C" fn on_stop(_: libc::c_int) {
+        STOP_REQUESTED.store(true, Ordering::SeqCst);
         let byte = 0u8;
         // SAFETY: write(2) is async-signal-safe and byte outlives the call.
         unsafe {
@@ -23,7 +32,7 @@ pub fn forward_stops(events: Sender<Event>) -> io::Result<()> {
     let (mut reader, writer) = io::pipe()?;
     WAKE.store(writer.into_raw_fd(), Ordering::SeqCst);
     for signal in [libc::SIGTERM, libc::SIGINT] {
-        // SAFETY: on_stop only calls write(2), which is async-signal-safe.
+        // SAFETY: on_stop only stores an atomic and calls write(2), which are async-signal-safe.
         let previous = unsafe { libc::signal(signal, on_stop as *const () as libc::sighandler_t) };
         if previous == libc::SIG_ERR {
             return Err(io::Error::last_os_error());
@@ -51,6 +60,7 @@ pub fn forward_stops(events: Sender<Event>) -> io::Result<()> {
     static STOPS: OnceLock<Sender<Event>> = OnceLock::new();
 
     unsafe extern "system" fn on_ctrl(_: u32) -> BOOL {
+        STOP_REQUESTED.store(true, Ordering::SeqCst);
         if let Some(stops) = STOPS.get() {
             let _ = stops.send(Event::Stop);
         }

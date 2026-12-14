@@ -23,17 +23,6 @@ replace = 'if up_for.is_some_and(|up| up > timing.stable_after) {'
 catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::a_failure_after_a_minute_up_starts_the_delays_over' }
 
 [[mutant]]
-id = 'a reset keeps the delays growing'
-file = 'packages/launcher/src/policy.rs'
-find = '''
-    pub fn reset(&mut self) {
-        self.consecutive = 0;
-    }'''
-replace = '''
-    pub fn reset(&mut self) {}'''
-catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::a_reset_starts_the_delays_over' }
-
-[[mutant]]
 id = 'the default ready timeout is 91 seconds'
 file = 'packages/launcher/src/policy.rs'
 find = 'ready_timeout: Duration::from_secs(90),'

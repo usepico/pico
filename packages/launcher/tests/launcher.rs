@@ -322,11 +322,33 @@ fn exit_3_respawns_at_once_with_the_current_version_read_again() {
 }
 
 #[test]
-fn exit_3_starts_the_delays_over() {
-    let sandbox = Sandbox::new("restart-resets");
+fn exit_3_keeps_the_crash_count() {
+    let sandbox = Sandbox::new("restart-keeps");
     sandbox.install("v1", &["exit=1", "exit=1", "exit=3", "exit=1", "ready"]);
     sandbox.set_current("v1");
     let _launcher = sandbox.launch(&["--backoff-ms", "200"]);
+
+    let log = sandbox.wait_log("five spawns", |log| Sandbox::spawns(log).len() == 5);
+    let delays = restart_delays(&log);
+    assert!(delays[2] < 100, "{delays:?}");
+    assert_delays(&[delays[0], delays[1], delays[3]], &[200, 400, 800]);
+}
+
+#[test]
+fn a_stable_run_that_ends_with_exit_3_starts_the_delays_over() {
+    let sandbox = Sandbox::new("restart-stable");
+    sandbox.install(
+        "v1",
+        &[
+            "exit=1",
+            "exit=1",
+            "ready sleep=1300 exit=3",
+            "exit=1",
+            "ready",
+        ],
+    );
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&["--backoff-ms", "200", "--stable-ms", "1000"]);
 
     let log = sandbox.wait_log("five spawns", |log| Sandbox::spawns(log).len() == 5);
     let delays = restart_delays(&log);
@@ -393,6 +415,85 @@ fn a_daemon_without_a_ready_line_is_killed_at_the_ready_timeout_and_restarted_af
             .stderr()
             .contains("printed no ready line within 400ms; killing it")
     );
+}
+
+#[test]
+fn a_ready_line_counts_only_at_the_start_of_a_line() {
+    let sandbox = Sandbox::new("long-line");
+    sandbox.install("v1", &["long-ready=65536", "ready"]);
+    sandbox.set_current("v1");
+    let _launcher = sandbox.launch(&["--ready-timeout-ms", "500", "--backoff-ms", "100"]);
+
+    let log = sandbox.wait_log("the restart", |log| Sandbox::spawns(log).len() == 2);
+    assert_eq!(log[1].ended.as_deref(), Some("signal=9"));
+}
+
+#[test]
+fn output_written_just_before_an_exit_reaches_the_launcher() {
+    let sandbox = Sandbox::new("drain");
+    sandbox.install("v1", &["ready spew=20000 exit=0"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&[]);
+
+    assert_eq!(launcher.exit_code(), 0);
+    let stdout = launcher.stdout();
+    let lines: Vec<_> = stdout
+        .lines()
+        .filter(|line| line.starts_with("line "))
+        .collect();
+    assert_eq!(lines.len(), 20000);
+    assert_eq!(lines.last(), Some(&"line 19999"));
+}
+
+#[test]
+fn a_grandchild_holding_the_daemon_s_output_does_not_hold_the_launcher() {
+    let sandbox = Sandbox::new("grandchild");
+    sandbox.install("v1", &["ready orphan exit=0"]);
+    sandbox.set_current("v1");
+    let started = Instant::now();
+    let mut launcher = sandbox.launch(&[]);
+    let _grandchild = KillOnDrop(wait_for("the grandchild", WAIT, || {
+        sandbox
+            .events("v1")
+            .lines()
+            .find_map(|line| line.strip_prefix("grandchild pid="))
+            .map(|pid| pid.parse().unwrap())
+    }));
+
+    assert_eq!(launcher.exit_code(), 0);
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(5), "{took:?}");
+}
+
+struct KillOnDrop(u32);
+
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        // SAFETY: the pid is the fake daemon's sleep, which this test started through the fake.
+        unsafe { libc::kill(self.0 as libc::pid_t, libc::SIGKILL) };
+    }
+}
+
+#[test]
+fn a_stop_that_arrives_with_the_daemon_s_exit_wins() {
+    for _ in 0..3 {
+        let sandbox = Sandbox::new("stop-race");
+        sandbox.install("v1", &["ready sleep=300 exit=78"]);
+        sandbox.set_current("v1");
+        let mut launcher = sandbox.launch(&[]);
+        wait_for("the ready line", WAIT, || {
+            Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready"))
+        });
+
+        launcher.signal(libc::SIGSTOP);
+        wait_for("the daemon to exit", WAIT, || {
+            Some(sandbox.events("v1")).filter(|events| events.contains("exit pid="))
+        });
+        sleep(Duration::from_millis(200));
+        launcher.signal(libc::SIGTERM);
+        launcher.signal(libc::SIGCONT);
+        assert_eq!(launcher.exit_code(), 0);
+    }
 }
 
 #[test]
@@ -463,6 +564,14 @@ fn without_a_usable_launch_json_the_launcher_exits_78_and_says_why() {
             format!(r#"{file}: current "" is not a version name"#),
         ),
         (
+            r#"{"current":"C:evil"}"#,
+            format!(r#"{file}: current "C:evil" is not a version name"#),
+        ),
+        (
+            r#"{"current":"v1\nevent=exit code=0"}"#,
+            format!(r#"{file}: current "v1\nevent=exit code=0" is not a version name"#),
+        ),
+        (
             r#"{"current":1}"#,
             format!("{file}: current 1 is not a version name"),
         ),
@@ -484,10 +593,11 @@ fn usage_errors_exit_64() {
         &[][..],
         &["--home"],
         &["--home", "/h", "extra"],
+        &["--home", "--verbose"],
         &["--version"],
     ] {
         let mut command = Command::new(LAUNCHER);
-        command.args(args);
+        command.current_dir(&sandbox.root).args(args);
         let (code, stderr) = run(command, &sandbox.root);
         assert_eq!(code, 64, "{args:?}");
         assert!(

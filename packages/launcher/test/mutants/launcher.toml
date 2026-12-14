@@ -60,8 +60,11 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that
 [[mutant]]
 id = 'a daemon stopped by the launcher is restarted when it does not exit 0'
 file = 'packages/launcher/src/launcher.rs'
-find = 'Life::Stopping { .. } => return Break(exit::OK),'
-replace = 'Life::Stopping { .. } => None,'
+find = '''
+        if signals::stop_requested() {
+            return Break(exit::OK);
+        }'''
+replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that_ignores_sigterm_is_killed_after_the_stop_grace' }
 
 [[mutant]]
@@ -75,14 +78,25 @@ replace = '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_without_a_ready_line_is_killed_at_the_ready_timeout_and_restarted_after_the_backoff' }
 
 [[mutant]]
-id = 'a restart keeps the delays growing'
+id = 'a restart starts the delays over'
 file = 'packages/launcher/src/launcher.rs'
-find = '''
-                self.backoff.reset();
-                self.spawn()'''
+find = 'Next::RespawnNow => self.spawn(),'
 replace = '''
-                self.spawn()'''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_starts_the_delays_over' }
+            Next::RespawnNow => {
+                self.backoff = Backoff::default();
+                self.spawn()
+            }'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_keeps_the_crash_count' }
+
+[[mutant]]
+id = 'a stable run that ends in a restart keeps the delays growing'
+file = 'packages/launcher/src/launcher.rs'
+find = 'self.backoff.ran_for(up_for, &self.timing);'
+replace = '''
+        if !matches!(exit::after(ended), Next::RespawnNow) {
+            self.backoff.ran_for(up_for, &self.timing);
+        }'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stable_run_that_ends_with_exit_3_starts_the_delays_over' }
 
 [[mutant]]
 id = 'a long run never starts the delays over'

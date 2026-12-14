@@ -155,7 +155,8 @@ impl Launcher {
             }
             Err(error) => {
                 launch_log::append(&log, &version, &Entry::SpawnFailed);
-                let delay = self.backoff.record(None, &self.timing);
+                self.backoff.ran_for(None, &self.timing);
+                let delay = self.backoff.next_delay(&self.timing);
                 eprintln!(
                     "pico-launcher: could not start {}: {error}; retrying in {}",
                     program.display(),
@@ -236,19 +237,19 @@ impl Launcher {
             &version,
             &Entry::Exit { pid, ended },
         );
+        if signals::stop_requested() {
+            return Break(exit::OK);
+        }
         let up_for = match life {
-            Life::Stopping { .. } => return Break(exit::OK),
             Life::Up { since } => Some(since.elapsed()),
-            Life::Booting { .. } | Life::TimedOut => None,
+            Life::Booting { .. } | Life::TimedOut | Life::Stopping { .. } => None,
         };
+        self.backoff.ran_for(up_for, &self.timing);
         match exit::after(ended) {
             Next::Quit(code) => Break(code),
-            Next::RespawnNow => {
-                self.backoff.reset();
-                self.spawn()
-            }
+            Next::RespawnNow => self.spawn(),
             Next::Backoff => {
-                let delay = self.backoff.record(up_for, &self.timing);
+                let delay = self.backoff.next_delay(&self.timing);
                 eprintln!(
                     "pico-launcher: {version} (pid {pid}) {}; restarting in {}",
                     ended.text(),

@@ -2,19 +2,21 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     path::Path,
     process::{Child, ChildStdin, Command, ExitStatus, Stdio},
-    sync::mpsc::Sender,
+    sync::mpsc::{self, Receiver, Sender},
     thread,
-    time::Instant,
+    time::{Duration, Instant},
 };
 
 use crate::launcher::Event;
 
 const READY_LINE: &[u8] = b"pico-daemon ready";
 const PIECE_BYTES: u64 = 64 * 1024;
+const DRAIN_LIMIT: Duration = Duration::from_secs(1);
 
 pub struct Daemon {
     child: Child,
     stdin: Option<ChildStdin>,
+    output_open: Receiver<()>,
 }
 
 impl Daemon {
@@ -32,11 +34,18 @@ impl Daemon {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
-        platform::contain(&child);
+        if let Err(error) = platform::contain(&child) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
         let stdin = child.stdin.take();
+        let (forwarding, output_open) = mpsc::channel();
         if let Some(stdout) = child.stdout.take() {
             let events = events.clone();
+            let forwarding = forwarding.clone();
             thread::spawn(move || {
+                let _forwarding = forwarding;
                 let mut ready = false;
                 forward(stdout, io::stdout(), |line| {
                     if !ready && is_ready_line(line) {
@@ -50,7 +59,10 @@ impl Daemon {
             });
         }
         if let Some(stderr) = child.stderr.take() {
-            thread::spawn(move || forward(stderr, io::stderr(), |_| {}));
+            thread::spawn(move || {
+                let _forwarding = forwarding;
+                forward(stderr, io::stderr(), |_| {});
+            });
         }
         let wait = platform::exit_waiter(&child);
         let events = events.clone();
@@ -58,7 +70,11 @@ impl Daemon {
             wait();
             let _ = events.send(Event::Exited { launch });
         });
-        Ok(Self { child, stdin })
+        Ok(Self {
+            child,
+            stdin,
+            output_open,
+        })
     }
 
     pub fn pid(&self) -> u32 {
@@ -73,8 +89,11 @@ impl Daemon {
         let _ = self.child.kill();
     }
 
+    // A grandchild that inherited the daemon's stdout or stderr can hold them open for good.
     pub fn reap(mut self) -> io::Result<ExitStatus> {
-        self.child.wait()
+        let status = self.child.wait();
+        let _ = self.output_open.recv_timeout(DRAIN_LIMIT);
+        status
     }
 }
 
@@ -89,12 +108,16 @@ fn forward(pipe: impl Read, out: impl Write, mut on_line: impl FnMut(&[u8])) {
     let mut reader = BufReader::new(pipe);
     let mut out = out;
     let mut piece = Vec::new();
+    let mut line_start = true;
     while (&mut reader)
         .take(PIECE_BYTES)
         .read_until(b'\n', &mut piece)
         .is_ok_and(|read| read > 0)
     {
-        on_line(&piece);
+        if line_start {
+            on_line(&piece);
+        }
+        line_start = piece.ends_with(b"\n");
         let _ = out.write_all(&piece).and_then(|()| out.flush());
         piece.clear();
     }
@@ -107,7 +130,9 @@ mod platform {
         process::{Child, ChildStdin},
     };
 
-    pub fn contain(_child: &Child) {}
+    pub fn contain(_child: &Child) -> io::Result<()> {
+        Ok(())
+    }
 
     pub fn exit_waiter(child: &Child) -> impl FnOnce() + Send + 'static {
         let pid = child.id();
@@ -137,13 +162,14 @@ mod platform {
 #[cfg(windows)]
 mod platform {
     use std::{
+        io,
         os::windows::io::AsRawHandle,
         process::{Child, ChildStdin},
         sync::OnceLock,
     };
 
     use windows_sys::Win32::{
-        Foundation::HANDLE,
+        Foundation::{CloseHandle, HANDLE},
         System::{
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -154,45 +180,51 @@ mod platform {
         },
     };
 
-    struct Job(usize);
+    static JOB: OnceLock<usize> = OnceLock::new();
 
-    static JOB: OnceLock<Option<Job>> = OnceLock::new();
-
-    fn job() -> Option<HANDLE> {
-        JOB.get_or_init(|| {
-            // SAFETY: a null name and null security attributes create an anonymous job.
-            let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-            if job.is_null() {
-                return None;
-            }
-            // SAFETY: the struct is plain data; zero is "no limit" for every field.
-            let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-            info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            // SAFETY: info outlives the call and the size matches its type.
-            let set = unsafe {
-                SetInformationJobObject(
-                    job,
-                    JobObjectExtendedLimitInformation,
-                    (&raw const info).cast(),
-                    u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
-                        .unwrap_or(u32::MAX),
-                )
-            };
-            (set != 0).then_some(Job(job as usize))
-        })
-        .as_ref()
-        .map(|job| job.0 as HANDLE)
+    fn create_job() -> io::Result<HANDLE> {
+        // SAFETY: a null name and null security attributes create an anonymous job.
+        let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+        if job.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: the struct is plain data; zero is "no limit" for every field.
+        let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        // SAFETY: info outlives the call and the size matches its type.
+        let set = unsafe {
+            SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                (&raw const info).cast(),
+                u32::try_from(size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
+                    .unwrap_or(u32::MAX),
+            )
+        };
+        if set == 0 {
+            let error = io::Error::last_os_error();
+            // SAFETY: job is the open handle created above and nothing else holds it.
+            unsafe { CloseHandle(job) };
+            return Err(error);
+        }
+        Ok(job)
     }
 
     // The job handle stays open for the launcher's life; Windows closes it when the launcher dies,
     // and kill-on-close then takes the daemon down with it.
-    pub fn contain(child: &Child) {
-        if let Some(job) = job() {
-            // SAFETY: both handles are open: the job for the process's life, the child's until reap.
-            unsafe {
-                AssignProcessToJobObject(job, child.as_raw_handle());
+    pub fn contain(child: &Child) -> io::Result<()> {
+        let job = match JOB.get() {
+            Some(job) => *job as HANDLE,
+            None => {
+                let job = create_job()?;
+                *JOB.get_or_init(|| job as usize) as HANDLE
             }
+        };
+        // SAFETY: both handles are open: the job for the process's life, the child's until reap.
+        if unsafe { AssignProcessToJobObject(job, child.as_raw_handle()) } == 0 {
+            return Err(io::Error::last_os_error());
         }
+        Ok(())
     }
 
     pub fn exit_waiter(child: &Child) -> impl FnOnce() + Send + 'static {
@@ -228,6 +260,19 @@ mod tests {
         ] {
             assert!(!is_ready_line(piece.as_bytes()), "{piece:?}");
         }
+    }
+
+    #[test]
+    fn only_pieces_that_start_a_line_are_seen() {
+        let long = "x".repeat(usize::try_from(PIECE_BYTES).unwrap());
+        let output = format!("{long}pico-daemon ready\npico-daemon ready\n");
+        let mut seen = Vec::new();
+        let mut out = Vec::new();
+        forward(output.as_bytes(), &mut out, |piece| {
+            seen.push(String::from_utf8_lossy(piece).into_owned());
+        });
+        assert_eq!(out, output.as_bytes());
+        assert_eq!(seen, [long, "pico-daemon ready\n".to_owned()]);
     }
 
     #[test]

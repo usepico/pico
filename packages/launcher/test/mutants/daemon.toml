@@ -41,6 +41,31 @@ replace = 'if false && is_ready_line(line) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over' }
 
 [[mutant]]
+id = 'a ready line counts in the middle of a long line'
+file = 'packages/launcher/src/daemon.rs'
+find = '''
+        if line_start {
+            on_line(&piece);
+        }'''
+replace = '''
+        on_line(&piece);'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_ready_line_counts_only_at_the_start_of_a_line' }
+
+[[mutant]]
+id = 'the launcher moves on before the daemon output is forwarded'
+file = 'packages/launcher/src/daemon.rs'
+find = 'let _ = self.output_open.recv_timeout(DRAIN_LIMIT);'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'output_written_just_before_an_exit_reaches_the_launcher' }
+
+[[mutant]]
+id = 'the launcher waits with no limit for output a grandchild holds open'
+file = 'packages/launcher/src/daemon.rs'
+find = 'let _ = self.output_open.recv_timeout(DRAIN_LIMIT);'
+replace = 'let _ = self.output_open.recv();'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_grandchild_holding_the_daemon_s_output_does_not_hold_the_launcher' }
+
+[[mutant]]
 id = 'a stop kills the daemon instead of asking it to stop'
 file = 'packages/launcher/src/daemon.rs'
 find = 'libc::kill(pid, libc::SIGTERM);'

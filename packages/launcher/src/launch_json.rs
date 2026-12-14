@@ -33,7 +33,10 @@ pub fn current_version(home: &Home) -> Result<String, String> {
 }
 
 fn is_version_name(name: &str) -> bool {
-    !matches!(name, "" | "." | "..") && !name.contains(['/', '\\'])
+    !matches!(name, "" | "." | "..")
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
 }
 
 #[cfg(test)]
@@ -42,10 +45,22 @@ mod tests {
 
     #[test]
     fn a_version_name_is_one_plain_path_component() {
-        for name in ["v1", "0.3.1", "0.3.1-beta.2", "..v", "v.."] {
+        for name in ["v1", "0.3.1", "0.3.1-beta.2", "1.0.0+build_7", "..v", "v.."] {
             assert!(is_version_name(name), "{name}");
         }
-        for name in ["", ".", "..", "a/b", "../v1", "a\\b", "/v1"] {
+        for name in [
+            "",
+            ".",
+            "..",
+            "a/b",
+            "../v1",
+            "a\\b",
+            "/v1",
+            "C:evil",
+            "v1\nevent=exit",
+            "v 1",
+            "v=1",
+        ] {
             assert!(!is_version_name(name), "{name}");
         }
     }

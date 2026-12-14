@@ -32,7 +32,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Args, String> {
         };
         let value = args
             .next()
-            .filter(|value| !value.is_empty())
+            .filter(|value| !value.is_empty() && !value.as_encoded_bytes().starts_with(b"-"))
             .ok_or_else(|| format!("option '{flag}' requires an argument"))?;
         match slot {
             None => {
@@ -111,10 +111,18 @@ mod tests {
 
     #[test]
     fn usage_errors_name_the_argument() {
-        let cases: [(&[&str], &str); 7] = [
+        let cases: [(&[&str], &str); 9] = [
             (&[], "missing required option '--home'"),
             (&["--home"], "option '--home' requires an argument"),
             (&["--home", ""], "option '--home' requires an argument"),
+            (
+                &["--home", "--verbose"],
+                "option '--home' requires an argument",
+            ),
+            (
+                &["--home", "/a", "--backoff-ms", "-1"],
+                "option '--backoff-ms' requires an argument",
+            ),
             (
                 &["--home", "/a", "--home", "/b"],
                 "option '--home' cannot be given twice",

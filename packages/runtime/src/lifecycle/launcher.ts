@@ -26,7 +26,7 @@ export type LauncherStatus = typeof LauncherStatus.Type;
 
 const decodeStatus = Schema.decodeUnknownEffect(Schema.fromJsonString(LauncherStatus));
 
-export interface Ran {
+interface Ran {
   readonly code: number;
   readonly stdout: string;
   readonly stderr: string;
@@ -35,7 +35,7 @@ export interface Ran {
 const text = (stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>) =>
   Stream.mkString(Stream.decodeText(stream));
 
-export const ran = (command: ChildProcess.StandardCommand) =>
+const ran = (command: ChildProcess.StandardCommand) =>
   Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
@@ -85,7 +85,7 @@ const backgroundCommand = (target: Target, log: string) => {
     env: { [launcherVariable]: undefined },
   } as const;
   return process.platform === "win32"
-    ? ChildProcess.make(windowsCommandLine(target.launcher, target.home, log), {
+    ? ChildProcess.make(`"${target.launcher}" --home "${target.home}" >> "${log}" 2>&1`, {
         ...options,
         shell: true,
       })
@@ -95,9 +95,6 @@ const backgroundCommand = (target: Target, log: string) => {
         options,
       );
 };
-
-export const windowsCommandLine = (launcher: string, home: string, log: string) =>
-  `"${launcher}" --home "${home}" >> "${log}" 2>&1`;
 
 export const spawnBackground = (target: Target, log: string) =>
   Effect.gen(function* () {

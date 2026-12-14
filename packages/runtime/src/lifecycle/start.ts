@@ -12,11 +12,11 @@ import { ExitCode, ExitWith, failWith, type Target } from "./target.ts";
 const logOf = (home: string) =>
   Path.Path.useSync((path) => path.join(home, "logs", "launcher.log"));
 
-export const readyWait = Duration.minutes(2);
+const readyWait = Duration.minutes(2);
 const poll = Duration.millis(100);
 const logLines = 40;
 
-export const running = (status: LauncherStatus) => {
+const running = (status: LauncherStatus) => {
   const { launcher } = status;
   return launcher === null
     ? "not running"

@@ -233,3 +233,41 @@ file = 'scripts/check-deps.ts'
 find = 'imports: ["host", "kernel-api", "plugin"],'
 replace = 'imports: ["host", "kernel-api", "plugin", "runtime"],'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the runtime, the daemon among them' }
+
+[[mutant]]
+id = 'plugin-free rule: lifecycle code is never checked'
+file = 'scripts/check-deps.ts'
+find = '  return [...violations, ...pluginReaches(root, files)];'
+replace = '  return violations;'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code that imports a plugin, by name, by path or as a type' }
+
+[[mutant]]
+id = 'plugin-free rule: only direct imports count'
+file = 'scripts/check-deps.ts'
+find = '''
+        for (const next of reachesOf(target))
+          queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
+'''
+replace = ''
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code that reaches a plugin through its own modules and another package, and names the chain' }
+
+[[mutant]]
+id = 'plugin-free rule: a plugin file reached by path passes'
+file = 'scripts/check-deps.ts'
+find = '''target?.startsWith("plugins/") === true'''
+replace = 'false'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code that imports a plugin, by name, by path or as a type' }
+
+[[mutant]]
+id = 'plugin-free rule: lifecycle tests may not import a plugin'
+file = 'scripts/check-deps.ts'
+find = '!file.startsWith(pluginFreeDir) || !sourceFile.test(file) || testFile.test(file)'
+replace = '!file.startsWith(pluginFreeDir) || !sourceFile.test(file)'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle' }
+
+[[mutant]]
+id = 'plugin-free rule: all runtime code must reach no plugin'
+file = 'scripts/check-deps.ts'
+find = 'const pluginFreeDir = "packages/runtime/src/lifecycle/";'
+replace = 'const pluginFreeDir = "packages/runtime/src/";'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle' }

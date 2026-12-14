@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { type Reach, reaches } from "./module-reaches.ts";
-import { picoName, publishedIn } from "./package-exports.ts";
+import { importResolver, picoName, publishedIn } from "./package-exports.ts";
 import {
   exportedTestFiles,
   isHelper,
@@ -57,9 +57,14 @@ const layers: Readonly<Record<LayerName, Layer>> = {
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;
 const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/")[0]));
 
+// pico start, stop, restart and status manage the kernel's process, so they must work with every
+// plugin off: their modules reach no plugin, not even through another module.
+const pluginFreeDir = "packages/runtime/src/lifecycle/";
+const pluginFreeRule = `code under ${pluginFreeDir} reaches no plugin (the plugin-free rule in scripts/check-deps.ts)`;
+
 export type Violation =
   | {
-      readonly kind: "layer" | "testImport";
+      readonly kind: "layer" | "testImport" | "pluginReach";
       readonly file: string;
       readonly line: number;
       readonly specifier: string;
@@ -141,6 +146,52 @@ export const workspacePackages = (root: string): Packages<Package> => {
   };
 
   return { publishedBy, packageNamed, packageOfPath, resolveRelative };
+};
+
+const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] => {
+  const resolveImport = importResolver(
+    root,
+    files.filter((file) => file.endsWith("/package.json")).map(dirname),
+  );
+  const reachesOf = (file: string) =>
+    reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"));
+  const violations: Violation[] = [];
+  for (const file of files.toSorted()) {
+    if (!file.startsWith(pluginFreeDir) || !sourceFile.test(file) || testFile.test(file)) continue;
+    for (const reach of reachesOf(file)) {
+      const chain = [file];
+      const seen = new Set(chain);
+      const queue: Array<{
+        readonly from: string;
+        readonly specifier: string;
+        readonly via: ReadonlyArray<string>;
+      }> = [{ from: file, specifier: reach.specifier, via: chain }];
+      for (const { from, specifier, via } of queue) {
+        const target = resolveImport(from, specifier);
+        const plugin = picoName(specifier)?.startsWith("@pico/plugin-")
+          ? specifier
+          : target?.startsWith("plugins/") === true
+            ? target
+            : undefined;
+        if (plugin !== undefined) {
+          const path = [...via, plugin].join(" -> ");
+          violations.push({
+            kind: "pluginReach",
+            file,
+            line: reach.line,
+            specifier: reach.specifier,
+            message: `${file}:${reach.line} imports ${reach.specifier}, which reaches ${plugin} (${path}): ${pluginFreeRule}`,
+          });
+          break;
+        }
+        if (target === undefined || seen.has(target) || !sourceFile.test(target)) continue;
+        seen.add(target);
+        for (const next of reachesOf(target))
+          queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
+      }
+    }
+  }
+  return violations;
 };
 
 export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Violation[] => {
@@ -233,7 +284,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       if (why !== undefined) report("testImport", file, reach, why);
     }
   }
-  return violations;
+  return [...violations, ...pluginReaches(root, files)];
 };
 
 if (import.meta.main) {

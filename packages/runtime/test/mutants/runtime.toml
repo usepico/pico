@@ -95,7 +95,7 @@ find = '''
       "--no-compile-autoload-dotenv",
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'built from this checkout, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0' }
 
 [[mutant]]
 id = 'runtime: the binary loads a bunfig.toml from its working directory'
@@ -104,7 +104,7 @@ find = '''
       "--no-compile-autoload-bunfig",
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0' }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'built from this checkout, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0' }
 
 [[mutant]]
 id = 'runtime: --outfile is ignored'

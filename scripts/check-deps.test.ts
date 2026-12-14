@@ -260,16 +260,21 @@ describe("layer table", () => {
   });
 
   it("fails every other package importing the runtime, the daemon among them", () => {
-    expect(
-      check({
-        "packages/daemon/src/daemon.ts": 'import "@pico/runtime";\n',
-        "packages/daemon/src/exit-code.ts": 'import "../../runtime/src/main.ts";\n',
-        "packages/host/src/layer.ts": 'import "@pico/runtime";\n',
-      }),
-    ).toEqual([
-      layer("packages/daemon/src/daemon.ts", 1, "@pico/runtime"),
-      layer("packages/daemon/src/exit-code.ts", 1, "../../runtime/src/main.ts"),
-      layer("packages/host/src/layer.ts", 1, "@pico/runtime"),
+    const files = {
+      "packages/daemon/src/daemon.ts": 'import "@pico/runtime";\n',
+      "packages/daemon/src/exit-code.ts": 'import "../../runtime/src/main.ts";\n',
+      "packages/host/src/layer.ts": 'import "@pico/runtime";\n',
+    };
+    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+    roots.push(root);
+    for (const [path, content] of Object.entries(files)) {
+      mkdirSync(dirname(join(root, path)), { recursive: true });
+      writeFileSync(join(root, path), content);
+    }
+    expect(checkDeps(root, Object.keys(files)).map(({ message }) => message)).toEqual([
+      "packages/daemon/src/daemon.ts:1 imports @pico/runtime: it is layer runtime, and layer daemon imports only host, kernel-api, plugins' exported entries (the layer table in scripts/check-deps.ts)",
+      "packages/daemon/src/exit-code.ts:1 imports ../../runtime/src/main.ts: it is layer runtime, and layer daemon imports only host, kernel-api, plugins' exported entries (the layer table in scripts/check-deps.ts)",
+      "packages/host/src/layer.ts:1 imports @pico/runtime: it is layer runtime, and layer host imports only kernel-api, kernel (the layer table in scripts/check-deps.ts)",
     ]);
   });
 

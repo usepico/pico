@@ -100,11 +100,19 @@ describe("the compiled pico-runtime", () => {
   );
 
   it.live(
-    "runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
+    "built from this checkout, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const runtime = yield* built(root, `${root}/pico-runtime`);
+        const head = git(repo, "rev-parse", "HEAD").slice(0, 12);
+        expect(
+          yield* finished({ runtime, args: ["--home", `${root}/version-home`, "version"], root }),
+        ).toEqual({
+          code: 0,
+          stdout: expect.stringMatching(new RegExp(`^${head}(-dirty)?\\n$`, "u")),
+          stderr: "",
+        });
 
         const cwd = `${root}/cwd`;
         yield* writeFile(`${cwd}/.env`, "FORCE_COLOR=1\n");

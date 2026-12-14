@@ -223,6 +223,38 @@ describe("pico start, stop, restart and status", () => {
   );
 
   it.live(
+    "stop returns once the launcher it signalled exits, though another launcher takes the home at once",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries, "slow-stop");
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
+        const stopping = yield* spawned({
+          runtime: [binaries.pico],
+          args: ["--home", home, "stop"],
+          root,
+        });
+        while (!(yield* exists(`${root}/stopping`))) yield* Effect.sleep("20 millis");
+        // Each launcher exits 75 while the stopping one holds the home; the first after it stays.
+        let next = Bun.spawn([binaries.launcher, "--home", home], { stdin: "ignore" });
+        while (
+          (yield* Effect.timeoutOption(
+            Effect.promise(() => next.exited),
+            "50 millis",
+          ))._tag === "Some"
+        )
+          next = Bun.spawn([binaries.launcher, "--home", home], { stdin: "ignore" });
+
+        expect(yield* Effect.timeout(stopping.exited, "15 seconds")).toBe(0);
+        expect(stopping.stdout()).toBe(`stopping pico for ${home}\npico stopped\n`);
+        expect(launcherStatus(binaries, home).launcher?.pid).toBe(next.pid);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
     "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing",
     () =>
       Effect.gen(function* () {

@@ -407,7 +407,7 @@ id = "runtime: a stop waits for any launcher to leave the home"
 file = 'packages/runtime/src/lifecycle/stop.ts'
 find = 'while (status.launcher?.pid === pid) {'
 replace = 'while (status.launcher !== null) {'
-catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "stop returns once the launcher it signalled exits, though another launcher takes the home at once" }
 
 [[mutant]]
 id = "runtime: a start on a ready daemon says it waits"

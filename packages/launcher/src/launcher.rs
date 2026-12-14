@@ -324,7 +324,7 @@ impl Launcher {
     fn on(&self, mut running: Running, event: Option<Event>) -> Running {
         let now = Instant::now();
         if event.is_none()
-            && let Some(attempt) = running.attempt
+            && let (Life::Up { .. }, Some(attempt)) = (&running.life, running.attempt)
             && running.promote_at.is_some_and(|at| now >= at)
         {
             match self.promote(&running.version, attempt) {

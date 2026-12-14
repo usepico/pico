@@ -152,12 +152,22 @@ replace = '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_compares_bytes_with_the_installed_ones_while_it_holds_launch_json' }
 
 [[mutant]]
-id = 'the self-check runs the file instead of the copy it installs'
+id = 'the file is checked before it is copied'
 file = 'packages/launcher/src/stage.rs'
 find = '''
+    let copy = Temp::copy(&stage.file, &state_dir)?;
+    let version = self_check(
         &copy.path,
-        &stage.file,'''
-replace = '''
         &stage.file,
-        &stage.file,'''
+        home.root(),
+        stage.self_check_timeout,
+    )?;'''
+replace = '''
+    let version = self_check(
+        &stage.file,
+        &stage.file,
+        home.root(),
+        stage.self_check_timeout,
+    )?;
+    let copy = Temp::copy(&stage.file, &state_dir)?;'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_installs_the_bytes_it_checked_even_when_the_file_changes_during_the_check' }

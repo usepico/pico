@@ -343,3 +343,10 @@ find = '''
 replace = '''
             return self.spawn();'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff' }
+
+[[mutant]]
+id = 'a trial is promoted while it is being stopped'
+file = 'packages/launcher/src/launcher.rs'
+find = 'let (Life::Up { .. }, Some(attempt)) = (&running.life, running.attempt)'
+replace = 'let Some(attempt) = running.attempt'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace' }

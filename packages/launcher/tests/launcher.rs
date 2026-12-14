@@ -1858,3 +1858,51 @@ fn after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff() 
     );
     assert_delays(&restart_delays(&log), &[200, 400, 200]);
 }
+
+#[test]
+fn status_waits_while_another_process_holds_launch_json() {
+    let sandbox = Sandbox::new("status-locked");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let held = File::create(sandbox.home.join("state/launch.json.lock")).unwrap();
+    held.lock().unwrap();
+    let mut status = sandbox
+        .cli_command("status", &[])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    sleep(Duration::from_millis(300));
+    assert!(status.try_wait().unwrap().is_none());
+
+    drop(held);
+    let output = status.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap()["current"],
+        "v1"
+    );
+}
+
+#[test]
+fn a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace() {
+    let sandbox = Sandbox::new("stop-trial");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready ignore-term"]);
+    let mut launcher = sandbox.launch(&["--stable-ms", "300", "--stop-grace-ms", "800"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        trail(&sandbox.log()),
+        [("v2", "spawn", Some(1)), ("v2", "exit", None)]
+    );
+    assert_eq!(
+        sandbox.launch_json(),
+        "{\"current\":\"v1\",\"previous\":null,\"staged\":{\"version\":\"v2\",\"attempts\":1},\"running\":null}\n"
+    );
+}

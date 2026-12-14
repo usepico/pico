@@ -191,10 +191,10 @@ const opened = (endpoint: Endpoint) =>
             Stream.catchTag("RpcClientError", (error) => Stream.fromEffect(disconnected(error))),
           );
         }).pipe(
-          Effect.catchTag("RpcClientError", disconnected),
-          Effect.catchTag("Done", () =>
-            Effect.die("pico/server ended a subscription before Ready"),
-          ),
+          Effect.catchTags({
+            RpcClientError: disconnected,
+            Done: () => Effect.die("pico/server ended a subscription before Ready"),
+          }),
         ),
     };
     return client;

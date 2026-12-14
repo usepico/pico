@@ -113,3 +113,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_daemon_gets_the_launcher_s_pid_in_pico_launcher_pid' }
+
+[[mutant]]
+id = 'the launcher pid goes in a variable the daemon does not read'
+file = 'packages/launcher/src/daemon.rs'
+find = '.env("PICO_LAUNCHER_PID", std::process::id().to_string())'
+replace = '.env("PICO_LAUNCHER", std::process::id().to_string())'
+catcher = { test = 'packages/daemon/src/launcher-contract.test.ts', title = "reads the launcher's pid from the variable pico-launcher sets it in" }

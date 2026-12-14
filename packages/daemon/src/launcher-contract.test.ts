@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { launcherPidVariable } from "./index.ts";
 import { ExitCode } from "./exit-code.ts";
 
 const rustFile = "packages/launcher/src/exit.rs";
@@ -13,7 +14,9 @@ const rustName: Readonly<Record<keyof typeof ExitCode, string>> = {
   badConfig: "CONFIG",
 };
 
-const rustText = await Bun.file(`${import.meta.dirname}/../../../${rustFile}`).text();
+const fileText = (file: string) => Bun.file(`${import.meta.dirname}/../../../${file}`).text();
+
+const rustText = await fileText(rustFile);
 const rustCodes = new Map(
   [...rustText.matchAll(/^pub const (\w+): u8 = (\d+);$/gmu)].map(
     ([, name = "", code = ""]) => [name, Number(code)] as const,
@@ -33,5 +36,22 @@ it("gives every exit code the same number in pico-launcher and the daemon", () =
       .filter((rust) => !Object.values(rustName).includes(rust))
       .map((rust) => `${rust} in ${rustFile} has no counterpart in ${tsFile}`),
   ];
+  expect(problems).toEqual([]);
+});
+
+const rustSpawnFile = "packages/launcher/src/daemon.rs";
+const tsLifelineFile = "packages/daemon/src/daemon.ts";
+
+const rustPidVariables = [
+  ...(await fileText(rustSpawnFile)).matchAll(/\.env\(\s*"(\w+)",\s*std::process::id\(\)/gu),
+].map(([, name = ""]) => name);
+
+it("reads the launcher's pid from the variable pico-launcher sets it in", () => {
+  const problems =
+    rustPidVariables.length === 1 && rustPidVariables[0] === launcherPidVariable
+      ? []
+      : [
+          `pico-launcher sets its pid in ${rustPidVariables.join(", ") || "no variable"} in ${rustSpawnFile}, but the daemon reads ${launcherPidVariable} in ${tsLifelineFile}`,
+        ];
   expect(problems).toEqual([]);
 });

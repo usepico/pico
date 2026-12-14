@@ -1,7 +1,10 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import {
   clientOf,
+  finished,
   notRunning,
   removed,
   serverFile,
@@ -18,6 +21,14 @@ const called = (home: string, action: string) =>
 
 const exitOf = (daemon: { readonly exited: Effect.Effect<number> }) =>
   Effect.timeout(daemon.exited, "10 seconds");
+
+// Opening a FIFO to write returns once a reader has opened it, and while the writer stays open the
+// reader's read waits.
+const readerOf = (fifo: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.open(fifo, { flag: "w" })).pipe(
+    Effect.timeout("30 seconds"),
+    Effect.provide(BunFileSystem.layer),
+  );
 
 // Shut down as on SIGTERM: server.json gone, the home lock free for the next daemon.
 const shutDown = (root: string, home: string) =>
@@ -118,6 +129,9 @@ describe("pico-runtime daemon stops", () => {
           stdin: "pipe",
           env: { PICO_LAUNCHER_PID: String(process.pid) },
         });
+        yield* readerOf(picoToml);
+        expect((yield* finished({ args: ["--home", home, "daemon"], root })).code).toBe(75);
+        expect(daemon.stdout()).not.toContain("pico-daemon ready");
         yield* daemon.closeStdin;
         expect(yield* exitOf(daemon)).toBe(0);
         expect(daemon.stdout()).not.toContain("pico-daemon ready");

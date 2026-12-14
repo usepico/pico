@@ -14,6 +14,8 @@ import { Restart } from "./restart.ts";
 
 type Stop = "restart" | "launcher gone";
 
+export const launcherPidVariable = "PICO_LAUNCHER_PID";
+
 const alive = (pid: number) => {
   try {
     process.kill(pid, 0);
@@ -30,7 +32,7 @@ const startedByLauncher = (launcher: string | undefined) =>
   launcher !== undefined && (launcher === String(process.ppid) || !alive(Number(launcher)));
 
 const launcherGone = Effect.gen(function* () {
-  if (!startedByLauncher(Bun.env.PICO_LAUNCHER_PID)) return yield* Effect.never;
+  if (!startedByLauncher(Bun.env[launcherPidVariable])) return yield* Effect.never;
   const stdio = yield* Stdio.Stdio;
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
 });

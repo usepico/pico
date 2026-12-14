@@ -385,3 +385,52 @@ replace = '''
                     running.attempt = None;
 '''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_trial' }
+
+[[mutant]]
+id = 'a launcher writes no record before its first daemon'
+file = 'packages/launcher/src/launcher.rs'
+find = 'if let Err(error) = record::write(&home, Record::Running { pid, daemon: None }) {'
+replace = 'if let Err(error) = Ok::<(), launch_json::Error>(()) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
+
+[[mutant]]
+id = 'a ready daemon stays starting in the record'
+file = 'packages/launcher/src/launcher.rs'
+find = 'self.record(Some(DaemonFacts { pid, ready: true }));'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'a ready daemon leaves no line in launch.log'
+file = 'packages/launcher/src/launcher.rs'
+find = 'self.log(&running.version, &Entry::Ready { pid });'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'a spawned daemon is missing from the record until it is ready'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                self.record(Some(DaemonFacts {
+                    pid: daemon.pid(),
+                    ready: false,
+                }));'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'an exited daemon stays in the record'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        self.log(&version, &Entry::Exit { pid, ended });
+        self.record(None);'''
+replace = '''
+        self.log(&version, &Entry::Exit { pid, ended });'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'a launcher leaves no exit code in its record'
+file = 'packages/launcher/src/launcher.rs'
+find = 'if let Err(error) = record::write(&launcher.home, Record::Exited { pid, code }) {'
+replace = 'if let Err(error) = Ok::<(), launch_json::Error>(()) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }

@@ -25,3 +25,10 @@ file = 'packages/launcher/src/launch_log.rs'
 find = '.map(|attempt| format!(" attempt={attempt}"))'
 replace = '.map(|_| String::new())'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts' }
+
+[[mutant]]
+id = 'a ready line names another event'
+file = 'packages/launcher/src/launch_log.rs'
+find = 'Entry::Ready { pid } => format!("{at} version={version} pid={pid} event=ready\n"),'
+replace = 'Entry::Ready { pid } => format!("{at} version={version} pid={pid} event=up\n"),'
+catcher = { test = 'packages/launcher/src/launch_log.rs', harness = 'nextest', title = 'launch_log::tests::each_entry_is_one_line_with_a_utc_millisecond_timestamp' }

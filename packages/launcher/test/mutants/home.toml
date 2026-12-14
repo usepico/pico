@@ -22,3 +22,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_relative_home_resolves_against_the_working_directory_by_its_text' }
+
+[[mutant]]
+id = 'the launcher record sits outside the state folder'
+file = 'packages/launcher/src/home.rs'
+find = 'self.state().join("launcher.json")'
+replace = 'self.root.join("launcher.json")'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_without_launch_json_reports_the_record_of_the_launcher_holding_the_lock_and_creates_nothing' }

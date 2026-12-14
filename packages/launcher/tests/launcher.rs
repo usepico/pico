@@ -1011,6 +1011,13 @@ fn a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff() {
         (log[0].version.as_str(), log[0].event.as_str(), log[0].pid),
         ("v1", "spawn-failed", None)
     );
+    assert_eq!(
+        launcher_status(&sandbox),
+        (
+            json!({"pid": launcher.child.id(), "daemon": null}),
+            Value::Null
+        )
+    );
     let runtime = sandbox.version_dir("v1").join("pico-runtime");
     wait_for("the error on stderr", WAIT, || {
         Some(launcher.stderr()).filter(|err| {

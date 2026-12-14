@@ -29,8 +29,8 @@ catcher = { test = 'packages/launcher/tests/pico.rs', title = 'without_a_home_op
 [[mutant]]
 id = 'an empty PICO_HOME counts as set'
 file = 'packages/launcher/src/bin/pico.rs'
-find = 'let set = |name| env::var_os(name).filter(|value| !value.is_empty());'
-replace = 'let set = |name| env::var_os(name);'
+find = 'env::var_os(name).filter(|value| !value.is_empty())'
+replace = 'env::var_os(name)'
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'an_empty_pico_home_counts_as_unset' }
 
 [[mutant]]
@@ -215,3 +215,42 @@ file = 'packages/launcher/src/bin/pico.rs'
 find = 'io::ErrorKind::NotFound | io::ErrorKind::NotADirectory'
 replace = 'io::ErrorKind::NotFound'
 catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_that_is_a_file_instead_of_a_folder_exits_78_and_names_the_runtime_file' }
+
+[[mutant]]
+id = 'pico hands the runtime no launcher path'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'Some(launcher) => command.env("PICO_LAUNCHER", launcher),'
+replace = 'Some(_) => command.env_remove("PICO_LAUNCHER"),'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_the_launcher_beside_pico_and_whether_the_home_is_the_default_one' }
+
+[[mutant]]
+id = 'pico names the launcher beside a symlink to pico'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'let pico = fs::canonicalize(&pico).unwrap_or(pico);'
+replace = ''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_the_launcher_beside_pico_and_whether_the_home_is_the_default_one' }
+
+[[mutant]]
+id = 'an inherited PICO_DEFAULT_HOME reaches the runtime'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+    } else {
+        command.env_remove("PICO_DEFAULT_HOME");
+    }'''
+replace = '''
+    }'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_the_launcher_beside_pico_and_whether_the_home_is_the_default_one' }
+
+[[mutant]]
+id = 'every home counts as the default one'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'if default.map(home::lexically_normal).as_deref() == Some(home.root()) {'
+replace = 'if true {'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_the_launcher_beside_pico_and_whether_the_home_is_the_default_one' }
+
+[[mutant]]
+id = 'the default home counts only when spelled exactly'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'if default.map(home::lexically_normal).as_deref() == Some(home.root()) {'
+replace = 'if default.as_deref() == Some(home.root()) {'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_gets_the_launcher_beside_pico_and_whether_the_home_is_the_default_one' }

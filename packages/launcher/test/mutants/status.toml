@@ -25,7 +25,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_waits_
 id = 'pico runs the running version of a dead launcher'
 file = 'packages/launcher/src/status.rs'
 find = '''
-    if !launcher {
+    if launcher.is_none() {
         state.running = None;
     }
 '''
@@ -36,5 +36,38 @@ catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_version_a_run
 id = 'status reports no launcher in a home without launch.json'
 file = 'packages/launcher/src/status.rs'
 find = 'let mut state = launch_json::read(home)?.unwrap_or_default();'
-replace = 'if !home.launch_json().exists() { return Ok((State::default(), false)); } let mut state = launch_json::read(home)?.unwrap_or_default();'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_without_launch_json_reports_a_held_launcher_lock_and_creates_nothing' }
+replace = 'if !home.launch_json().exists() { return Ok(Status { state: State::default(), launcher: None, exited: None }); } let mut state = launch_json::read(home)?.unwrap_or_default();'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_without_launch_json_reports_the_record_of_the_launcher_holding_the_lock_and_creates_nothing' }
+
+[[mutant]]
+id = 'status forgets the code the last launcher exited with'
+file = 'packages/launcher/src/status.rs'
+find = '(false, Some(Record::Exited { pid, code })) => (None, Some(Exited { pid, code })),'
+replace = '(false, Some(Record::Exited { .. })) => (None, None),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_reports_the_code_a_launcher_quit_with_until_the_next_launcher_takes_the_lock' }
+
+[[mutant]]
+id = 'status shows a killed launcher from its stale record'
+file = 'packages/launcher/src/status.rs'
+find = '(true, Some(Record::Running { pid, daemon })) =>'
+replace = '(_, Some(Record::Running { pid, daemon })) =>'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_reports_the_code_a_launcher_quit_with_until_the_next_launcher_takes_the_lock' }
+
+[[mutant]]
+id = 'status reports a held lock without a record as no launcher'
+file = 'packages/launcher/src/status.rs'
+find = '''
+        (true, None) => {
+            return Err(Error::Invalid(format!('''
+replace = '''
+        (true, None) => (None, None),
+        (true, Some(Record::Running { .. })) => {
+            return Err(Error::Invalid(format!('''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_without_launch_json_reports_the_record_of_the_launcher_holding_the_lock_and_creates_nothing' }
+
+[[mutant]]
+id = 'status prints the launcher as a bool'
+file = 'packages/launcher/src/status.rs'
+find = '"{{{},\"launcher\":{launcher},\"exited\":{exited}}}",'
+replace = '"{{{},\"launcher\":{},\"exited\":{exited}}}", !launcher.is_null(),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }

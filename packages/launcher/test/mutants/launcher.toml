@@ -101,13 +101,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'crashes_back_
 [[mutant]]
 id = 'a runtime that cannot start ends the launcher'
 file = 'packages/launcher/src/launcher.rs'
-find = '''
-                Continue(
-                    self.retry_later(&format!("could not start {}: {error}", program.display())),
-                )'''
-replace = '''
-                let _ = error;
-                Break(exit::FAILURE)'''
+find = 'Continue(self.retry_later(&why))'
+replace = 'Break(exit::FAILURE)'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
 
 [[mutant]]
@@ -198,12 +193,12 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'version_direc
 id = 'a rollback leaves no line in launch.log'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-            self.log(
-                &rolled_back.version,
-                &Entry::RolledBack {
-                    attempts: rolled_back.attempts,
-                },
-            );
+                self.log(
+                    &rolled_back.version,
+                    &Entry::RolledBack {
+                        attempts: rolled_back.attempts,
+                    },
+                );
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_with_no_attempts_left_is_rolled_back_when_the_launcher_starts' }
@@ -326,9 +321,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_promotion_t
 id = 'current waits a backoff after the third failed attempt'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-        if attempt.is_some_and(|attempt| attempt >= MAX_ATTEMPTS) {
-            self.backoff = Backoff::default();
-            return self.spawn();
+        if is_last(attempt) {
+            return self.roll_back_now();
         }
 '''
 replace = ''
@@ -338,10 +332,10 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_thi
 id = 'current inherits the backoff of a rolled-back trial'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-            self.backoff = Backoff::default();
-            return self.spawn();'''
+        self.backoff = Backoff::default();
+        self.spawn()'''
 replace = '''
-            return self.spawn();'''
+        self.spawn()'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'after_the_third_failed_attempt_current_starts_at_once_with_a_fresh_backoff' }
 
 [[mutant]]
@@ -350,3 +344,30 @@ file = 'packages/launcher/src/launcher.rs'
 find = 'let (Life::Up { .. }, Some(attempt)) = (&running.life, running.attempt)'
 replace = 'let Some(attempt) = running.attempt'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace' }
+
+[[mutant]]
+id = 'a third attempt that cannot start waits a backoff before current starts'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                if is_last(attempt) {
+                    self.output.note(format!("pico-launcher: {why}"));
+                    return self.roll_back_now();
+                }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_third_attempt_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff' }
+
+[[mutant]]
+id = 'a pick that changes no slot leaves unnamed version directories on disk'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+            }
+        }
+        self.sweep(&state);
+        Ok(pick)'''
+replace = '''
+            }
+            self.sweep(&state);
+        }
+        Ok(pick)'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_sweep_cut_short_by_a_crash_is_finished_when_the_next_launcher_starts' }

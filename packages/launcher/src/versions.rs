@@ -24,7 +24,7 @@ pub fn sweep(home: &Home, keep: &State) -> Vec<String> {
     entries
         .flatten()
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
-        .filter_map(|entry| Version::parse(entry.file_name().to_str()?))
+        .filter_map(|entry| Version::parse(entry.file_name().to_str()?).ok())
         .filter(|version| !keep.holds(version))
         .filter_map(|version| remove(home, &version).err())
         .collect()

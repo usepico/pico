@@ -9,10 +9,26 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self
 id = 'a hung self-check is not killed'
 file = 'packages/launcher/src/stage.rs'
 find = '''
-                let _ = child.kill();
+        unsafe {
+            libc::kill(-pid, libc::SIGKILL);
+        }
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_failed_self_check_leaves_the_home_untouched_and_says_why' }
+
+[[mutant]]
+id = 'a timed-out self-check leaves the processes it started running'
+file = 'packages/launcher/src/stage.rs'
+find = 'libc::kill(-pid, libc::SIGKILL);'
+replace = 'libc::kill(pid, libc::SIGKILL);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_check_past_its_timeout_is_killed_with_the_processes_it_started' }
+
+[[mutant]]
+id = 'the self-check shares the group of stage'
+file = 'packages/launcher/src/stage.rs'
+find = 'std::os::unix::process::CommandExt::process_group(&mut command, 0);'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_check_past_its_timeout_is_killed_with_the_processes_it_started' }
 
 [[mutant]]
 id = 'an empty self-check answer is reported as a bad name'

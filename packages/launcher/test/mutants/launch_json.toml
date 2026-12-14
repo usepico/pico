@@ -1,23 +1,58 @@
 [[mutant]]
 id = 'a current of .. is a version name'
 file = 'packages/launcher/src/launch_json.rs'
-find = '!matches!(name, "" | "." | "..")'
-replace = '!matches!(name, "" | ".")'
-catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_version_name_is_one_plain_path_component' }
+find = "} else if name.ends_with('.') {"
+replace = '} else if name == "." {'
+catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_version_name_maps_to_one_directory_on_every_platform' }
+
+[[mutant]]
+id = 'a version name may end with a dot that Windows strips'
+file = 'packages/launcher/src/launch_json.rs'
+find = "} else if name.ends_with('.') {"
+replace = '} else if matches!(name, "." | "..") {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_name_that_could_alias_another_directory_is_rejected_by_the_self_check' }
 
 [[mutant]]
 id = 'a current with a drive prefix is a version name'
 file = 'packages/launcher/src/launch_json.rs'
 find = 'b"._+-".contains(&byte)'
 replace = 'b"._+-:".contains(&byte)'
-catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_version_name_is_one_plain_path_component' }
+catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_version_name_maps_to_one_directory_on_every_platform' }
 
 [[mutant]]
 id = 'a current that breaks the launch.log line is a version name'
 file = 'packages/launcher/src/launch_json.rs'
-find = '.all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))'
+find = '.all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._+-".contains(&byte))'
 replace = ".all(|byte| !matches!(byte, b'/' | b'\\\\' | b':'))"
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'without_a_usable_launch_json_the_launcher_exits_78_and_says_why' }
+
+[[mutant]]
+id = 'a version name may use upper case letters'
+file = 'packages/launcher/src/launch_json.rs'
+find = 'byte.is_ascii_lowercase()'
+replace = 'byte.is_ascii_alphabetic()'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_name_that_could_alias_another_directory_is_rejected_by_the_self_check' }
+
+[[mutant]]
+id = 'a Windows device name with an extension is a version name'
+file = 'packages/launcher/src/launch_json.rs'
+find = "let stem = name.split('.').next().unwrap_or(name);"
+replace = 'let stem = name;'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_name_that_could_alias_another_directory_is_rejected_by_the_self_check' }
+
+[[mutant]]
+id = 'a numbered Windows device name is a version name'
+file = 'packages/launcher/src/launch_json.rs'
+find = '|| numbered_device {'
+replace = '{'
+catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_version_name_maps_to_one_directory_on_every_platform' }
+
+[[mutant]]
+id = 'a device number of two digits is a Windows device name'
+file = 'packages/launcher/src/launch_json.rs'
+find = "[b'0'..=b'9']"
+replace = "[b'0'..=b'9', ..]"
+catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_version_name_maps_to_one_directory_on_every_platform' }
 
 [[mutant]]
 id = 'a null current is reported as a bad version name'
@@ -65,10 +100,3 @@ replace = '''
 .or(Some(0)).ok_or_else(|| {
                     format!('''
 catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }
-
-[[mutant]]
-id = 'version names that differ only in case are different versions'
-file = 'packages/launcher/src/launch_json.rs'
-find = 'self.0.eq_ignore_ascii_case(&other.0)'
-replace = 'self.0 == other.0'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_version_name_that_differs_only_in_case_is_the_same_version' }

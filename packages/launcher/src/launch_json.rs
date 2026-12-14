@@ -12,20 +12,15 @@ use crate::{exit, home::Home, lock};
 
 pub const LOCK_WAIT: Duration = Duration::from_secs(10);
 
-// Case-insensitive file systems (macOS, Windows) map names that differ only in case to one
-// directory, so such names are one version.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Version(String);
 
-impl PartialEq for Version {
-    fn eq(&self, other: &Self) -> bool {
-        self.0.eq_ignore_ascii_case(&other.0)
-    }
-}
-
 impl Version {
-    pub fn parse(name: &str) -> Option<Self> {
-        is_version_name(name).then(|| Self(name.to_owned()))
+    pub fn parse(name: &str) -> Result<Self, String> {
+        match name_error(name) {
+            None => Ok(Self(name.to_owned())),
+            Some(why) => Err(why),
+        }
     }
 
     pub fn as_str(&self) -> &str {
@@ -134,7 +129,9 @@ fn parse(text: &[u8]) -> Result<State, String> {
     };
     let name = |key: &str, value: Option<&Value>| match value {
         None | Some(Value::Null) => Ok(None),
-        Some(Value::String(name)) if is_version_name(name) => Ok(Some(Version(name.clone()))),
+        Some(Value::String(name)) => Version::parse(name)
+            .map(Some)
+            .map_err(|why| format!("{key} {name:?} is not a version name: {why}")),
         Some(other) => Err(format!("{key} {other} is not a version name")),
     };
     let staged = match fields.get("staged") {
@@ -195,11 +192,30 @@ impl Lock {
     }
 }
 
-fn is_version_name(name: &str) -> bool {
-    !matches!(name, "" | "." | "..")
-        && name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
+const WINDOWS_DEVICES: [&str; 4] = ["con", "prn", "aux", "nul"];
+
+// Windows strips a trailing '.' from a path segment and opens a device for a device name with any
+// extension, so such names would share a directory with another name or with no directory at all.
+fn name_error(name: &str) -> Option<String> {
+    let stem = name.split('.').next().unwrap_or(name);
+    let numbered_device = ["com", "lpt"].iter().any(|prefix| {
+        stem.strip_prefix(prefix)
+            .is_some_and(|digit| matches!(digit.as_bytes(), [b'0'..=b'9']))
+    });
+    if name.is_empty() {
+        Some("it is empty".to_owned())
+    } else if !name
+        .bytes()
+        .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._+-".contains(&byte))
+    {
+        Some("it may use only a-z, 0-9, '.', '_', '+' and '-'".to_owned())
+    } else if name.ends_with('.') {
+        Some("it may not end with '.'".to_owned())
+    } else if WINDOWS_DEVICES.contains(&stem) || numbered_device {
+        Some(format!("{stem} is a Windows device name"))
+    } else {
+        None
+    }
 }
 
 #[cfg(test)]
@@ -207,24 +223,48 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_version_name_is_one_plain_path_component() {
-        for name in ["v1", "0.3.1", "0.3.1-beta.2", "1.0.0+build_7", "..v", "v.."] {
-            assert!(is_version_name(name), "{name}");
-        }
+    fn a_version_name_maps_to_one_directory_on_every_platform() {
         for name in [
-            "",
-            ".",
-            "..",
-            "a/b",
-            "../v1",
-            "a\\b",
-            "/v1",
-            "C:evil",
-            "v1\nevent=exit",
-            "v 1",
-            "v=1",
+            "v1",
+            "0.3.1",
+            "0.3.1-beta.2",
+            "1.0.0+build_7",
+            "..v",
+            "a4f1fe64a847-dirty",
+            "console",
+            "com10",
+            "lpt",
+            "nul-1",
+            "auxv.1",
         ] {
-            assert!(!is_version_name(name), "{name}");
+            assert_eq!(name_error(name), None, "{name}");
+        }
+        let chars = "it may use only a-z, 0-9, '.', '_', '+' and '-'";
+        for (name, why) in [
+            ("", "it is empty"),
+            ("a/b", chars),
+            ("../v1", chars),
+            ("a\\b", chars),
+            ("/v1", chars),
+            ("C:evil", chars),
+            ("c:evil", chars),
+            ("v1\nevent=exit", chars),
+            ("v 1", chars),
+            ("v=1", chars),
+            ("V1", chars),
+            ("a4F1", chars),
+            (".", "it may not end with '.'"),
+            ("..", "it may not end with '.'"),
+            ("v1.", "it may not end with '.'"),
+            ("v..", "it may not end with '.'"),
+            ("con", "con is a Windows device name"),
+            ("nul.1", "nul is a Windows device name"),
+            ("aux.tar.gz", "aux is a Windows device name"),
+            ("prn", "prn is a Windows device name"),
+            ("com0", "com0 is a Windows device name"),
+            ("lpt9.x", "lpt9 is a Windows device name"),
+        ] {
+            assert_eq!(name_error(name).as_deref(), Some(why), "{name:?}");
         }
     }
 
@@ -268,9 +308,13 @@ mod tests {
             ("[]", "[] is not an object"),
             (
                 r#"{"previous":"../v0"}"#,
-                r#"previous "../v0" is not a version name"#,
+                r#"previous "../v0" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#,
             ),
             (r#"{"running":7}"#, "running 7 is not a version name"),
+            (
+                r#"{"current":"v1."}"#,
+                r#"current "v1." is not a version name: it may not end with '.'"#,
+            ),
             (r#"{"staged":"v2"}"#, r#"staged "v2" is not an object"#),
             (r#"{"staged":{"attempts":0}}"#, "staged has no version"),
             (

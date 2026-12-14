@@ -145,6 +145,10 @@ fn choose(state: &mut State) -> Option<(Pick, Option<Staged>)> {
     Some((pick, rolled_back))
 }
 
+fn is_last(attempt: Option<u32>) -> bool {
+    attempt.is_some_and(|attempt| attempt >= MAX_ATTEMPTS)
+}
+
 impl Launcher {
     fn supervise(&mut self, first: Result<Pick, Error>, events: &Receiver<Event>) -> u8 {
         let mut phase = match self.start(first) {
@@ -177,17 +181,16 @@ impl Launcher {
         let mut state = read.clone();
         let (pick, rolled_back) =
             choose(&mut state).ok_or_else(|| not_installed("names no current version"))?;
-        if state == read {
-            return Ok(pick);
-        }
-        lock.write(&state)?;
-        if let Some(rolled_back) = rolled_back {
-            self.log(
-                &rolled_back.version,
-                &Entry::RolledBack {
-                    attempts: rolled_back.attempts,
-                },
-            );
+        if state != read {
+            lock.write(&state)?;
+            if let Some(rolled_back) = rolled_back {
+                self.log(
+                    &rolled_back.version,
+                    &Entry::RolledBack {
+                        attempts: rolled_back.attempts,
+                    },
+                );
+            }
         }
         self.sweep(&state);
         Ok(pick)
@@ -244,11 +247,19 @@ impl Launcher {
             }
             Err(error) => {
                 self.log(&version, &Entry::SpawnFailed { attempt });
-                Continue(
-                    self.retry_later(&format!("could not start {}: {error}", program.display())),
-                )
+                let why = format!("could not start {}: {error}", program.display());
+                if is_last(attempt) {
+                    self.output.note(format!("pico-launcher: {why}"));
+                    return self.roll_back_now();
+                }
+                Continue(self.retry_later(&why))
             }
         }
+    }
+
+    fn roll_back_now(&mut self) -> ControlFlow<u8, Phase> {
+        self.backoff = Backoff::default();
+        self.spawn()
     }
 
     fn retry_later(&mut self, why: &str) -> Phase {
@@ -402,9 +413,8 @@ impl Launcher {
             Life::Up { since } => Some(at.saturating_duration_since(since)),
             Life::Booting { .. } | Life::TimedOut | Life::Stopping { .. } => None,
         };
-        if attempt.is_some_and(|attempt| attempt >= MAX_ATTEMPTS) {
-            self.backoff = Backoff::default();
-            return self.spawn();
+        if is_last(attempt) {
+            return self.roll_back_now();
         }
         self.backoff.ran_for(up_for, &self.timing);
         match exit::after(ended, attempt.is_some()) {

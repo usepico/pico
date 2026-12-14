@@ -740,19 +740,25 @@ fn without_a_usable_launch_json_the_launcher_exits_78_and_says_why() {
         ),
         (
             r#"{"current":"../v1"}"#,
-            format!(r#"{file}: current "../v1" is not a version name"#),
+            format!(
+                r#"{file}: current "../v1" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#
+            ),
         ),
         (
             r#"{"current":""}"#,
-            format!(r#"{file}: current "" is not a version name"#),
+            format!(r#"{file}: current "" is not a version name: it is empty"#),
         ),
         (
             r#"{"current":"C:evil"}"#,
-            format!(r#"{file}: current "C:evil" is not a version name"#),
+            format!(
+                r#"{file}: current "C:evil" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#
+            ),
         ),
         (
             r#"{"current":"v1\nevent=exit code=0"}"#,
-            format!(r#"{file}: current "v1\nevent=exit code=0" is not a version name"#),
+            format!(
+                r#"{file}: current "v1\nevent=exit code=0" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#
+            ),
         ),
         (
             r#"{"current":1}"#,
@@ -1248,11 +1254,11 @@ fn a_failed_self_check_leaves_the_home_untouched_and_says_why() {
         ("", "the version check printed no version"),
         (
             "print=../x",
-            r#"the version check printed "../x", which is not a version name"#,
+            r#"the version check printed "../x", which is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#,
         ),
         (
             "print=v2 print=v3",
-            r#"the version check printed "v2\nv3", which is not a version name"#,
+            r#"the version check printed "v2\nv3", which is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'"#,
         ),
         (
             "print=v2 sleep=5000",
@@ -1469,7 +1475,7 @@ fn status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothin
     assert_eq!(
         String::from_utf8(output.stderr).unwrap(),
         format!(
-            "pico-launcher: {}: current \"../v1\" is not a version name\n",
+            "pico-launcher: {}: current \"../v1\" is not a version name: it may use only a-z, 0-9, '.', '_', '+' and '-'\n",
             sandbox.home.join("state/launch.json").display()
         )
     );
@@ -1607,19 +1613,32 @@ fn stage_racing_a_launcher_that_counts_attempts_loses_no_write() {
 }
 
 #[test]
-fn a_version_name_that_differs_only_in_case_is_the_same_version() {
-    let sandbox = Sandbox::new("case");
+fn a_version_name_that_could_alias_another_directory_is_rejected_by_the_self_check() {
+    let sandbox = Sandbox::new("alias");
     let (code, stdout, _) = sandbox.stage(&sandbox.candidate("v1", "print=v1"), &[]);
     assert_eq!((code, stdout.as_str()), (0, "installed v1 as current\n"));
     let before = (sandbox.launch_json(), sandbox.versions());
 
-    let (code, _, stderr) = sandbox.stage(&sandbox.script("upper-v1", "V1"), &[]);
-    assert_eq!(code, 65, "{stderr}");
-    assert!(
-        stderr.starts_with("pico-launcher: V1 is the current version and "),
-        "{stderr}"
-    );
-    assert_eq!((sandbox.launch_json(), sandbox.versions()), before);
+    for (name, why) in [
+        ("V1", "it may use only a-z, 0-9, '.', '_', '+' and '-'"),
+        ("v1.", "it may not end with '.'"),
+        ("nul.v1", "nul is a Windows device name"),
+    ] {
+        let script = sandbox.script("alias", name);
+        let (code, stdout, stderr) = sandbox.stage(&script, &[]);
+        assert_eq!(
+            (code, stdout.as_str(), stderr),
+            (
+                65,
+                "",
+                format!(
+                    "pico-launcher: {}: the version check printed {name:?}, which is not a version name: {why}\n",
+                    script.display()
+                )
+            )
+        );
+        assert_eq!((sandbox.launch_json(), sandbox.versions()), before);
+    }
     assert_eq!(
         fs::read(sandbox.version_dir("v1").join("pico-runtime")).unwrap(),
         fs::read(fake_daemon()).unwrap()
@@ -1904,5 +1923,88 @@ fn a_trial_stopped_before_its_stable_time_is_not_promoted_during_the_stop_grace(
     assert_eq!(
         sandbox.launch_json(),
         "{\"current\":\"v1\",\"previous\":null,\"staged\":{\"version\":\"v2\",\"attempts\":1},\"running\":null}\n"
+    );
+}
+
+#[test]
+fn a_sweep_cut_short_by_a_crash_is_finished_when_the_next_launcher_starts() {
+    let sandbox = Sandbox::new("sweep-after-crash");
+    for version in ["v1", "v2", "orphan"] {
+        sandbox.install(version, &["ready"]);
+    }
+    sandbox.write_launch_json(r#"{"current":"v2","previous":"v1","staged":null,"running":"v2"}"#);
+    let _launcher = sandbox.launch(&[]);
+
+    sandbox.wait_log("the spawn", |log| !log.is_empty());
+    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+}
+
+#[test]
+fn a_third_attempt_that_cannot_start_rolls_back_at_once_with_a_fresh_backoff() {
+    let sandbox = Sandbox::new("spawn-fail-roll-back");
+    sandbox.install("v1", &["exit=1", "ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    let runtime = sandbox.version_dir("v3").join("pico-runtime");
+    fs::set_permissions(&runtime, fs::Permissions::from_mode(0o644)).unwrap();
+    let _launcher = sandbox.launch(&["--backoff-ms", "200"]);
+
+    let log = sandbox.wait_log("the second v1 spawn", |log| Sandbox::spawns(log).len() == 2);
+    assert_eq!(
+        trail(&log),
+        [
+            ("v3", "spawn-failed", Some(1)),
+            ("v3", "spawn-failed", Some(2)),
+            ("v3", "spawn-failed", Some(3)),
+            ("v3", "rolled-back", Some(3)),
+            ("v1", "spawn", None),
+            ("v1", "exit", None),
+            ("v1", "spawn", None),
+        ]
+    );
+    let rolled_back_after = millis_between(&log[2], &log[4]);
+    assert!(
+        rolled_back_after < 100,
+        "current started after {rolled_back_after} ms"
+    );
+    assert_delays(&restart_delays(&log), &[200]);
+}
+
+#[test]
+fn a_version_check_past_its_timeout_is_killed_with_the_processes_it_started() {
+    let sandbox = Sandbox::new("self-check-tree");
+    let pid_file = sandbox.root.join("grandchild");
+    let script = sandbox.root.join("hangs.sh");
+    fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\nexec 2>/dev/null\nsleep 60 &\necho $! > {}\nexec sleep 30\n",
+            pid_file.display()
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+
+    let started = Instant::now();
+    let (code, _, stderr) = sandbox.stage(&script, &["--self-check-timeout-ms", "300"]);
+    assert_eq!(code, 65, "{stderr}");
+    assert!(started.elapsed() < Duration::from_secs(3));
+    let grandchild: u32 = fs::read_to_string(&pid_file)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(2);
+    while alive(grandchild) && Instant::now() < until {
+        sleep(Duration::from_millis(10));
+    }
+    let survived = alive(grandchild);
+    if survived {
+        // SAFETY: the pid is the sleep that this test's script started.
+        unsafe { libc::kill(grandchild as libc::pid_t, libc::SIGKILL) };
+    }
+    assert!(
+        !survived,
+        "the version check's child {grandchild} outlived stage"
     );
 }

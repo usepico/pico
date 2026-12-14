@@ -13,6 +13,8 @@ use std::{
 
 use crate::launcher::Event;
 
+pub use platform::contain;
+
 const READY_LINE: &[u8] = b"pico-daemon ready";
 const READ_BYTES: u64 = 64 * 1024;
 const WRITE_BYTES: usize = 1024;

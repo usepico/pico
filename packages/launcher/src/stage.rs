@@ -2,7 +2,7 @@ use std::{
     fs::{self, File},
     io::{self, Read},
     path::{Path, PathBuf},
-    process::{self, Command, Stdio},
+    process::{self, Child, Command, Stdio},
     sync::mpsc,
     thread,
     time::{Duration, Instant},
@@ -10,6 +10,7 @@ use std::{
 
 use crate::{
     args::Stage,
+    daemon,
     exit::{self, Ended},
     home::{Home, RUNTIME},
     launch_json::{self, Error, Staged, State, Version},
@@ -145,39 +146,48 @@ fn self_check(
     timeout: Duration,
 ) -> Result<Version, Failure> {
     let fail = |why: String| rejected(format!("{}: {why}", file.display()));
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .arg("--home")
         .arg(home)
         .arg("version")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::inherit())
+        .stderr(Stdio::inherit());
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    let mut child = command
         .spawn()
         .map_err(|error| fail(format!("could not run the version check: {error}")))?;
+    if let Err(error) = daemon::contain(&child) {
+        kill_tree(&mut child);
+        return Err(fail(format!("could not run the version check: {error}")));
+    }
     let deadline = Instant::now() + timeout;
-    let timed_out = || {
+    let timed_out = |child: &mut Child| {
+        kill_tree(child);
         fail(format!(
             "the version check printed no version within {}; killed it",
             humantime::format_duration(timeout)
         ))
     };
     let (sender, printed) = mpsc::channel();
-    if let Some(stdout) = child.stdout.take() {
-        thread::spawn(move || {
-            let mut out = Vec::new();
+    let stdout = child.stdout.take();
+    thread::spawn(move || {
+        let mut out = Vec::new();
+        if let Some(stdout) = stdout {
             let _ = stdout.take(VERSION_BYTES).read_to_end(&mut out);
-            let _ = sender.send(out);
-        });
-    }
+        }
+        let _ = sender.send(out);
+    });
+    let Ok(out) = printed.recv_timeout(timeout) else {
+        return Err(timed_out(&mut child));
+    };
     let status = loop {
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if Instant::now() < deadline => thread::sleep(POLL),
-            Ok(None) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(timed_out());
-            }
+            Ok(None) => return Err(timed_out(&mut child)),
             Err(error) => return Err(fail(format!("the version check failed: {error}"))),
         }
     };
@@ -185,9 +195,6 @@ fn self_check(
         Ended::Code(0) => {}
         ended => return Err(fail(format!("the version check {}", ended.text()))),
     }
-    let out = printed
-        .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-        .map_err(|_| timed_out())?;
     let out = String::from_utf8_lossy(&out);
     let line = out
         .strip_suffix('\n')
@@ -195,11 +202,29 @@ fn self_check(
     if line.is_empty() {
         return Err(fail("the version check printed no version".into()));
     }
-    Version::parse(line).ok_or_else(|| {
+    Version::parse(line).map_err(|why| {
         fail(format!(
-            "the version check printed {line:?}, which is not a version name"
+            "the version check printed {line:?}, which is not a version name: {why}"
         ))
     })
+}
+
+#[cfg(unix)]
+fn kill_tree(child: &mut Child) {
+    if let Ok(pid) = libc::pid_t::try_from(child.id()) {
+        // SAFETY: kill takes no pointers; the unreaped child keeps the group id ours.
+        unsafe {
+            libc::kill(-pid, libc::SIGKILL);
+        }
+    }
+    let _ = child.wait();
+}
+
+// The job from daemon::contain kills the check's own children when this process exits.
+#[cfg(windows)]
+fn kill_tree(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
 }
 
 fn same_bytes(file: &Path, target: &Path) -> io::Result<bool> {

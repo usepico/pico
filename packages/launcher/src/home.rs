@@ -37,6 +37,10 @@ impl Home {
         self.state().join("launch.json.lock")
     }
 
+    pub fn stage_lock(&self) -> PathBuf {
+        self.state().join("stage.lock")
+    }
+
     pub fn launch_log(&self) -> PathBuf {
         self.state().join("launch.log")
     }

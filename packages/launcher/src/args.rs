@@ -4,7 +4,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{launch_json, policy::Timing};
+use crate::{launch_json, policy::Timing, stage};
 
 pub const USAGE: &str = "usage: pico-launcher --home <dir>
    or: pico-launcher stage --home <dir> <file>
@@ -23,6 +23,7 @@ pub struct Stage {
     pub file: PathBuf,
     pub self_check_timeout: Duration,
     pub lock_wait: Duration,
+    pub stage_wait: Duration,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -46,8 +47,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
     let mut home = None;
     let mut file = None;
     let mut timing = Timing::default();
-    let mut self_check_timeout = Duration::from_secs(30);
+    let mut self_check_timeout = stage::SELF_CHECK_TIMEOUT;
     let mut lock_wait = launch_json::LOCK_WAIT;
+    let mut stage_wait = stage::STAGE_WAIT;
     while let Some(arg) = args.next() {
         let flag = arg.to_string_lossy().into_owned();
         let slot = match (mode, flag.as_str()) {
@@ -62,6 +64,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             (Mode::Run, "--stop-grace-ms") => Some(&mut timing.stop_grace),
             (Mode::Stage, "--self-check-timeout-ms") => Some(&mut self_check_timeout),
             (Mode::Stage, "--lock-timeout-ms") => Some(&mut lock_wait),
+            (Mode::Stage, "--stage-lock-timeout-ms") => Some(&mut stage_wait),
             (_, other) if other.starts_with('-') => {
                 return Err(format!("unknown option '{other}'"));
             }
@@ -107,6 +110,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             file: file.ok_or("missing required argument '<file>'")?,
             self_check_timeout,
             lock_wait,
+            stage_wait,
         }),
     })
 }
@@ -215,6 +219,7 @@ mod tests {
                 file: cwd.join("build/pico-runtime"),
                 self_check_timeout: Duration::from_secs(30),
                 lock_wait: Duration::from_secs(10),
+                stage_wait: Duration::from_secs(70),
             }))
         );
         assert_eq!(
@@ -225,6 +230,8 @@ mod tests {
                 "1",
                 "--lock-timeout-ms",
                 "2",
+                "--stage-lock-timeout-ms",
+                "3",
                 "--home",
                 "/h",
             ]),
@@ -233,6 +240,7 @@ mod tests {
                 file: std::path::absolute("/f").unwrap(),
                 self_check_timeout: ms(1),
                 lock_wait: ms(2),
+                stage_wait: ms(3),
             }))
         );
         assert_eq!(

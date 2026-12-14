@@ -17,6 +17,12 @@ use crate::{
     lock, versions,
 };
 
+pub const SELF_CHECK_TIMEOUT: Duration = Duration::from_secs(30);
+const COPY_TIME: Duration = Duration::from_secs(30);
+pub const STAGE_WAIT: Duration = COPY_TIME
+    .saturating_add(SELF_CHECK_TIMEOUT)
+    .saturating_add(launch_json::LOCK_WAIT);
+const TEMP_PREFIX: &str = ".stage-";
 const VERSION_BYTES: u64 = 4096;
 const POLL: Duration = Duration::from_millis(10);
 
@@ -83,6 +89,8 @@ fn stage(stage: &Stage) -> Result<String, Failure> {
     let home = Home::new(stage.home.clone());
     let state_dir = home.state();
     fs::create_dir_all(&state_dir).map_err(launch_json::io_error(&state_dir))?;
+    let _one_stage = one_stage(&home, stage.stage_wait)?;
+    remove_leftovers(&state_dir);
     let copy = Temp::copy(&stage.file, &state_dir)?;
     let version = self_check(
         &copy.path,
@@ -137,6 +145,51 @@ fn stage(stage: &Stage) -> Result<String, Failure> {
         eprintln!("pico-launcher: {error}");
     }
     Ok(format!("staged {version}"))
+}
+
+fn one_stage(home: &Home, wait: Duration) -> Result<File, Failure> {
+    let path = home.stage_lock();
+    match lock::exclusive(&path, wait) {
+        Ok(Some(file)) => Ok(file),
+        Ok(None) => Err(Failure {
+            code: exit::LOCKED,
+            message: format!(
+                "another stage is running: {} is still locked after {}",
+                path.display(),
+                humantime::format_duration(wait)
+            ),
+        }),
+        Err(error) => Err(launch_json::io_error(&path)(error).into()),
+    }
+}
+
+fn remove_leftovers(state_dir: &Path) {
+    let entries = match fs::read_dir(state_dir) {
+        Ok(entries) => entries,
+        Err(error) => {
+            eprintln!("pico-launcher: {}: {error}", state_dir.display());
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        if !entry
+            .file_name()
+            .as_encoded_bytes()
+            .starts_with(TEMP_PREFIX.as_bytes())
+        {
+            continue;
+        }
+        let path = entry.path();
+        match fs::remove_file(&path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                eprintln!(
+                    "pico-launcher: could not remove {}: {error}",
+                    path.display()
+                );
+            }
+            _ => {}
+        }
+    }
 }
 
 fn self_check(
@@ -259,7 +312,7 @@ struct Temp {
 impl Temp {
     fn copy(file: &Path, dir: &Path) -> Result<Self, Failure> {
         let temp = Self {
-            path: dir.join(format!(".stage-{}.{RUNTIME}", process::id())),
+            path: dir.join(format!("{TEMP_PREFIX}{}.{RUNTIME}", process::id())),
         };
         let copied = || -> io::Result<()> {
             let mut source = File::open(file)?;

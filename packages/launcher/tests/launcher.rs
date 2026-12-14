@@ -2029,3 +2029,151 @@ fn a_version_check_past_its_timeout_is_killed_with_the_processes_it_started() {
         "the version check's child {grandchild} outlived stage"
     );
 }
+
+fn stage_temps(sandbox: &Sandbox) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(sandbox.home.join("state"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name.starts_with(".stage-"))
+        .collect();
+    names.sort();
+    names
+}
+
+fn version_check_pid(candidate: &Path) -> Option<u32> {
+    let events = fs::read_to_string(candidate.with_file_name("events")).ok()?;
+    events.lines().find_map(|line| {
+        line.strip_prefix("version pid=")?
+            .split(' ')
+            .next()?
+            .parse()
+            .ok()
+    })
+}
+
+#[test]
+fn stage_removes_the_temps_that_earlier_stages_left_behind() {
+    let sandbox = Sandbox::new("stage-leftovers");
+    let state = sandbox.home.join("state");
+    fs::create_dir_all(state.join(".stage-7.pico-runtime/inside")).unwrap();
+    for pid in [99999, 12345] {
+        fs::write(state.join(format!(".stage-{pid}.pico-runtime")), "partial").unwrap();
+    }
+
+    let (code, stdout, stderr) = sandbox.stage(&sandbox.candidate("v1", "print=v1"), &[]);
+    assert_eq!(
+        (code, stdout.as_str()),
+        (0, "installed v1 as current\n"),
+        "{stderr}"
+    );
+    assert_eq!(stage_temps(&sandbox), [".stage-7.pico-runtime"]);
+    assert!(
+        stderr.starts_with(&format!(
+            "pico-launcher: could not remove {}: ",
+            state.join(".stage-7.pico-runtime").display()
+        )),
+        "{stderr}"
+    );
+    assert_eq!(
+        fs::read(sandbox.version_dir("v1").join("pico-runtime")).unwrap(),
+        fs::read(fake_daemon()).unwrap()
+    );
+}
+
+#[test]
+fn the_temp_of_a_killed_stage_is_removed_by_the_next_stage() {
+    let sandbox = Sandbox::new("stage-killed");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let slow = sandbox.candidate("slow", "sleep=5000 print=v3");
+    let mut killed = sandbox
+        .stage_command(&slow, &[])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let check = wait_for("the version check", WAIT, || version_check_pid(&slow));
+    killed.kill().unwrap();
+    killed.wait().unwrap();
+    // SAFETY: the pid is the fake's version check that the killed stage started for this test.
+    unsafe { libc::kill(check as libc::pid_t, libc::SIGKILL) };
+    assert_eq!(
+        stage_temps(&sandbox),
+        [format!(".stage-{}.pico-runtime", killed.id())]
+    );
+
+    let (code, stdout, stderr) = sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    assert_eq!((code, stdout.as_str()), (0, "staged v2\n"), "{stderr}");
+    assert_eq!(stage_temps(&sandbox), Vec::<String>::new());
+    assert_eq!(sandbox.versions(), ["v1", "v2"]);
+}
+
+#[test]
+fn a_second_stage_waits_for_the_first_and_never_removes_its_temp() {
+    let sandbox = Sandbox::new("stage-twice");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let first = sandbox.candidate("v2", "sleep=1000 print=v2");
+    let started = Instant::now();
+    let running = sandbox
+        .stage_command(&first, &[])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_for("the first version check", WAIT, || {
+        version_check_pid(&first)
+    });
+    let temp = sandbox
+        .home
+        .join(format!("state/.stage-{}.pico-runtime", running.id()));
+
+    let second = sandbox.candidate("v3", "print=v3");
+    let (code, _, stderr) = sandbox.stage(&second, &["--stage-lock-timeout-ms", "100"]);
+    assert_eq!(
+        (code, stderr),
+        (
+            75,
+            format!(
+                "pico-launcher: another stage is running: {} is still locked after 100ms\n",
+                sandbox.home.join("state/stage.lock").display()
+            )
+        )
+    );
+    assert!(temp.exists());
+    assert_eq!(version_check_pid(&second), None);
+
+    let waiting = sandbox
+        .stage_command(&second, &[])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let first_out = running.wait_with_output().unwrap();
+    assert_eq!(
+        (
+            first_out.status.code(),
+            String::from_utf8(first_out.stdout).unwrap()
+        ),
+        (Some(0), "staged v2\n".to_owned()),
+        "{}",
+        String::from_utf8_lossy(&first_out.stderr)
+    );
+    let first_done = started.elapsed();
+    let second_out = waiting.wait_with_output().unwrap();
+    assert_eq!(
+        (
+            second_out.status.code(),
+            String::from_utf8(second_out.stdout).unwrap()
+        ),
+        (Some(0), "staged v3\n".to_owned()),
+        "{}",
+        String::from_utf8_lossy(&second_out.stderr)
+    );
+    assert!(first_done >= Duration::from_millis(1000));
+    assert!(
+        sandbox
+            .launch_json()
+            .contains(r#""staged":{"version":"v3","attempts":0}"#)
+    );
+}

@@ -194,3 +194,49 @@ file = 'packages/launcher/src/stage.rs'
 find = 'copy.set_permissions(source.metadata()?.permissions())?;'
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+
+[[mutant]]
+id = 'stage leaves the temps of earlier stages in place'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    remove_leftovers(&state_dir);
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_removes_the_temps_that_earlier_stages_left_behind' }
+
+[[mutant]]
+id = 'a leftover temp that cannot be removed fails the stage'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+                eprintln!(
+                    "pico-launcher: could not remove {}: {error}",
+                    path.display()
+                );
+'''
+replace = '''
+                panic!("could not remove {}: {error}", path.display());
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_removes_the_temps_that_earlier_stages_left_behind' }
+
+[[mutant]]
+id = 'two stages run at once'
+file = 'packages/launcher/src/stage.rs'
+find = '''
+    let _one_stage = one_stage(&home, stage.stage_wait)?;
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_stage_waits_for_the_first_and_never_removes_its_temp' }
+
+[[mutant]]
+id = 'stage releases stage.lock before its copy'
+file = 'packages/launcher/src/stage.rs'
+find = 'let _one_stage = one_stage(&home, stage.stage_wait)?;'
+replace = 'let _ = one_stage(&home, stage.stage_wait)?;'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_stage_waits_for_the_first_and_never_removes_its_temp' }
+
+[[mutant]]
+id = 'a second stage gives up without waiting'
+file = 'packages/launcher/src/args.rs'
+find = '(Mode::Stage, "--stage-lock-timeout-ms") => Some(&mut stage_wait),'
+replace = '(Mode::Stage, "--stage-lock-timeout-ms") => Some(&mut lock_wait),'
+catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::stage_takes_a_file_relative_to_the_working_directory_and_its_own_timing_flags' }

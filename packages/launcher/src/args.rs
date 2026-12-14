@@ -4,35 +4,74 @@ use std::{
     time::Duration,
 };
 
-use crate::policy::Timing;
+use crate::{launch_json, policy::Timing};
 
-pub const USAGE: &str = "usage: pico-launcher --home <dir>";
+pub const USAGE: &str = "usage: pico-launcher --home <dir>
+   or: pico-launcher stage --home <dir> <file>
+   or: pico-launcher status --home <dir>";
 
 #[derive(Debug, PartialEq)]
-pub struct Args {
+pub enum Command {
+    Run { home: PathBuf, timing: Timing },
+    Stage(Stage),
+    Status { home: PathBuf },
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Stage {
     pub home: PathBuf,
-    pub timing: Timing,
+    pub file: PathBuf,
+    pub self_check_timeout: Duration,
+    pub lock_wait: Duration,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Run,
+    Stage,
+    Status,
 }
 
 // The *-ms flags are for tests and stay out of USAGE.
-pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Args, String> {
+pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String> {
+    let mut args = args.into_iter().peekable();
+    let mode = match args.peek().and_then(|arg| arg.to_str()) {
+        Some("stage") => Mode::Stage,
+        Some("status") => Mode::Status,
+        _ => Mode::Run,
+    };
+    if mode != Mode::Run {
+        args.next();
+    }
     let mut home = None;
+    let mut file = None;
     let mut timing = Timing::default();
-    let mut args = args.into_iter();
+    let mut self_check_timeout = Duration::from_secs(30);
+    let mut lock_wait = launch_json::LOCK_WAIT;
     while let Some(arg) = args.next() {
         let flag = arg.to_string_lossy().into_owned();
-        let slot = match flag.as_str() {
-            "--home" if home.is_some() => {
+        let slot = match (mode, flag.as_str()) {
+            (_, "--home") if home.is_some() => {
                 return Err("option '--home' cannot be given twice".into());
             }
-            "--home" => None,
-            "--ready-timeout-ms" => Some(&mut timing.ready_timeout),
-            "--backoff-ms" => Some(&mut timing.backoff_base),
-            "--backoff-max-ms" => Some(&mut timing.backoff_max),
-            "--stable-ms" => Some(&mut timing.stable_after),
-            "--stop-grace-ms" => Some(&mut timing.stop_grace),
-            other if other.starts_with('-') => return Err(format!("unknown option '{other}'")),
-            other => return Err(format!("unexpected argument '{other}'")),
+            (_, "--home") => None,
+            (Mode::Run, "--ready-timeout-ms") => Some(&mut timing.ready_timeout),
+            (Mode::Run, "--backoff-ms") => Some(&mut timing.backoff_base),
+            (Mode::Run, "--backoff-max-ms") => Some(&mut timing.backoff_max),
+            (Mode::Run, "--stable-ms") => Some(&mut timing.stable_after),
+            (Mode::Run, "--stop-grace-ms") => Some(&mut timing.stop_grace),
+            (Mode::Stage, "--self-check-timeout-ms") => Some(&mut self_check_timeout),
+            (Mode::Stage, "--lock-timeout-ms") => Some(&mut lock_wait),
+            (_, other) if other.starts_with('-') => {
+                return Err(format!("unknown option '{other}'"));
+            }
+            (Mode::Stage, _) if file.is_none() => {
+                file = Some(std::path::absolute(&arg).map_err(|error| {
+                    format!("argument '<file>' {}: {error}", arg.to_string_lossy())
+                })?);
+                continue;
+            }
+            (_, other) => return Err(format!("unexpected argument '{other}'")),
         };
         let value = args
             .next()
@@ -60,7 +99,16 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Args, String> {
         }
     }
     let home = home.ok_or("missing required option '--home'")?;
-    Ok(Args { home, timing })
+    Ok(match mode {
+        Mode::Run => Command::Run { home, timing },
+        Mode::Status => Command::Status { home },
+        Mode::Stage => Command::Stage(Stage {
+            home,
+            file: file.ok_or("missing required argument '<file>'")?,
+            self_check_timeout,
+            lock_wait,
+        }),
+    })
 }
 
 // The runtime resolves `..` against the path's text, not through symlinks, so the launcher must too.
@@ -82,8 +130,15 @@ fn lexically_normal(path: PathBuf) -> PathBuf {
 mod tests {
     use super::*;
 
-    fn parsed(args: &[&str]) -> Result<Args, String> {
+    fn parsed(args: &[&str]) -> Result<Command, String> {
         parse(args.iter().map(OsString::from))
+    }
+
+    fn home_of(command: Command) -> PathBuf {
+        match command {
+            Command::Run { home, .. } | Command::Status { home } => home,
+            Command::Stage(stage) => stage.home,
+        }
     }
 
     #[test]
@@ -91,7 +146,7 @@ mod tests {
         let cwd = std::env::current_dir().unwrap();
         assert_eq!(
             parsed(&["--home", "h"]),
-            Ok(Args {
+            Ok(Command::Run {
                 home: cwd.join("h"),
                 timing: Timing::default()
             })
@@ -105,10 +160,14 @@ mod tests {
             ("/a/link/..", "/a"),
             ("/../..", "/"),
         ] {
-            assert_eq!(
-                parsed(&["--home", given]).unwrap().home,
-                std::path::absolute(home).unwrap()
-            );
+            for mode in [&[][..], &["stage", "f"], &["status"]] {
+                let args = [mode, &["--home", given]].concat();
+                assert_eq!(
+                    home_of(parsed(&args).unwrap()),
+                    std::path::absolute(home).unwrap(),
+                    "{args:?}"
+                );
+            }
         }
     }
 
@@ -131,20 +190,62 @@ mod tests {
         .unwrap();
         let ms = Duration::from_millis;
         assert_eq!(
-            args.timing,
-            Timing {
-                ready_timeout: ms(1),
-                backoff_base: ms(2),
-                backoff_max: ms(3),
-                stable_after: ms(4),
-                stop_grace: ms(5),
+            args,
+            Command::Run {
+                home: std::path::absolute("/h").unwrap(),
+                timing: Timing {
+                    ready_timeout: ms(1),
+                    backoff_base: ms(2),
+                    backoff_max: ms(3),
+                    stable_after: ms(4),
+                    stop_grace: ms(5),
+                }
             }
         );
     }
 
     #[test]
+    fn stage_takes_a_file_relative_to_the_working_directory_and_its_own_timing_flags() {
+        let cwd = std::env::current_dir().unwrap();
+        let ms = Duration::from_millis;
+        assert_eq!(
+            parsed(&["stage", "--home", "/h", "build/pico-runtime"]),
+            Ok(Command::Stage(Stage {
+                home: std::path::absolute("/h").unwrap(),
+                file: cwd.join("build/pico-runtime"),
+                self_check_timeout: Duration::from_secs(30),
+                lock_wait: Duration::from_secs(10),
+            }))
+        );
+        assert_eq!(
+            parsed(&[
+                "stage",
+                "/f",
+                "--self-check-timeout-ms",
+                "1",
+                "--lock-timeout-ms",
+                "2",
+                "--home",
+                "/h",
+            ]),
+            Ok(Command::Stage(Stage {
+                home: std::path::absolute("/h").unwrap(),
+                file: std::path::absolute("/f").unwrap(),
+                self_check_timeout: ms(1),
+                lock_wait: ms(2),
+            }))
+        );
+        assert_eq!(
+            parsed(&["status", "--home", "/h"]),
+            Ok(Command::Status {
+                home: std::path::absolute("/h").unwrap()
+            })
+        );
+    }
+
+    #[test]
     fn usage_errors_name_the_argument() {
-        let cases: [(&[&str], &str); 9] = [
+        let cases: [(&[&str], &str); 15] = [
             (&[], "missing required option '--home'"),
             (&["--home"], "option '--home' requires an argument"),
             (&["--home", ""], "option '--home' requires an argument"),
@@ -163,8 +264,29 @@ mod tests {
             (&["--home", "/a", "--verbose"], "unknown option '--verbose'"),
             (&["--home", "/a", "daemon"], "unexpected argument 'daemon'"),
             (
+                &["--home", "/a", "stage", "/f"],
+                "unexpected argument 'stage'",
+            ),
+            (
                 &["--home", "/a", "--backoff-ms", "soon"],
                 "option '--backoff-ms' takes milliseconds, not 'soon'",
+            ),
+            (
+                &["stage", "--home", "/a"],
+                "missing required argument '<file>'",
+            ),
+            (&["stage", "/f"], "missing required option '--home'"),
+            (
+                &["stage", "--home", "/a", "/f", "/g"],
+                "unexpected argument '/g'",
+            ),
+            (
+                &["stage", "--home", "/a", "--stable-ms", "1", "/f"],
+                "unknown option '--stable-ms'",
+            ),
+            (
+                &["status", "--home", "/a", "/f"],
+                "unexpected argument '/f'",
             ),
         ];
         for (args, error) in cases {

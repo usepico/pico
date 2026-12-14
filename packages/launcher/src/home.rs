@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use crate::launch_json::Version;
+
 const RUNTIME: &str = if cfg!(windows) {
     "pico-runtime.exe"
 } else {
@@ -31,11 +33,23 @@ impl Home {
         self.state().join("launch.json")
     }
 
+    pub fn launch_json_lock(&self) -> PathBuf {
+        self.state().join("launch.json.lock")
+    }
+
     pub fn launch_log(&self) -> PathBuf {
         self.state().join("launch.log")
     }
 
-    pub fn runtime(&self, version: &str) -> PathBuf {
-        self.root.join("versions").join(version).join(RUNTIME)
+    pub fn versions(&self) -> PathBuf {
+        self.root.join("versions")
+    }
+
+    pub fn version(&self, version: &Version) -> PathBuf {
+        self.versions().join(version.as_str())
+    }
+
+    pub fn runtime(&self, version: &Version) -> PathBuf {
+        self.version(version).join(RUNTIME)
     }
 }

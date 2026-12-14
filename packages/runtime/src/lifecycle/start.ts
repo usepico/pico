@@ -41,11 +41,13 @@ const tailOf = (file: string, offset: number) =>
     const size = Number((yield* handle.stat).size);
     const from = Math.max(offset, size - tailBytes);
     if (size <= from) return [];
-    const bytes = yield* handle.readAlloc(size - from, { position: BigInt(from) });
-    const lines = new TextDecoder()
+    const cut = from > offset;
+    const start = cut ? from - 1 : from;
+    const bytes = yield* handle.readAlloc(size - start, { position: BigInt(start) });
+    const [first = "", ...rest] = new TextDecoder()
       .decode(Option.getOrElse(bytes, () => new Uint8Array()))
       .split("\n");
-    if (from > offset) lines.shift();
+    const lines = !cut ? [first, ...rest] : first === "" ? rest : [`…${first}`, ...rest];
     if (lines.at(-1) === "") lines.pop();
     return lines;
   }).pipe(

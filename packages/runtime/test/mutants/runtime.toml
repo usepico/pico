@@ -443,3 +443,17 @@ file = 'packages/runtime/src/lifecycle/launcher.ts'
 find = 'stderr: "inherit",'
 replace = 'stderr: "ignore",'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a launcher that cannot open launcher.log says why on start's stderr" }
+
+[[mutant]]
+id = 'lifecycle: a failed start drops a log line the tail cut'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'first === "" ? rest : [`…${first}`, ...rest]'
+replace = 'rest'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a failed start prints the end of a daemon error line longer than the log tail it reads, marked as cut" }
+
+[[mutant]]
+id = 'lifecycle: a failed start prints a cut log line unmarked'
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = '[`…${first}`, ...rest]'
+replace = '[first, ...rest]'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a failed start prints the end of a daemon error line longer than the log tail it reads, marked as cut" }

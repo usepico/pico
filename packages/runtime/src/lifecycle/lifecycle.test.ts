@@ -189,6 +189,23 @@ describe("pico start, stop, restart and status", () => {
   );
 
   it.live(
+    "a failed start prints the end of a daemon error line longer than the log tail it reads, marked as cut",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries);
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        yield* writeFile(`${home}/user/pico.toml`, `x = ${"z".repeat(100_000)}\n`);
+        const started = yield* pico(binaries, root, ["--home", home, "start"]);
+        expect(started.code).toBe(78);
+        expect(started.stderr).not.toContain("wrote nothing");
+        expect(started.stderr).toMatch(/\n…z{1000,}[^\nz][^\n]*\n$/u);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
     "a launcher that cannot open launcher.log says why on start's stderr",
     () =>
       Effect.gen(function* () {

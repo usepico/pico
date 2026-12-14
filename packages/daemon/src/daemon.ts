@@ -14,10 +14,23 @@ import { Restart } from "./restart.ts";
 
 type Stop = "restart" | "launcher gone";
 
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return !(error instanceof Error && "code" in error && error.code === "ESRCH");
+  }
+};
+
 // pico-launcher names itself in PICO_LAUNCHER_PID and holds the daemon's stdin open while it lives.
-// A process the daemon starts inherits the variable, but its parent is not the launcher.
+// A process the daemon starts inherits the variable, but its parent is not that live launcher.
+// A launcher killed before this check has already handed the daemon to init, so its pid is dead.
+const startedByLauncher = (launcher: string | undefined) =>
+  launcher !== undefined && (launcher === String(process.ppid) || !alive(Number(launcher)));
+
 const launcherGone = Effect.gen(function* () {
-  if (Bun.env.PICO_LAUNCHER_PID !== String(process.ppid)) return yield* Effect.never;
+  if (!startedByLauncher(Bun.env.PICO_LAUNCHER_PID)) return yield* Effect.never;
   const stdio = yield* Stdio.Stdio;
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
 });

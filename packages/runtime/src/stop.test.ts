@@ -96,14 +96,44 @@ describe("pico-runtime daemon stops", () => {
   );
 
   it.live(
-    "never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, or with a PICO_LAUNCHER_PID it inherited from a process other than its parent",
+    "when PICO_LAUNCHER_PID names a launcher that died before the daemon started and its stdin ends: shuts down as on SIGTERM and exits 0",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
+        const home = `${root}/home`;
+        const launcher = Bun.spawn(["true"]);
+        yield* Effect.promise(() => launcher.exited);
+        const daemon = yield* spawned({
+          args: ["--home", home, "daemon"],
+          root,
+          stdin: "/dev/null",
+          env: { PICO_LAUNCHER_PID: String(launcher.pid) },
+        });
+        expect(yield* exitOf(daemon)).toBe(0);
+        expect(daemon.stderr()).not.toContain("pico-daemon:");
+        yield* shutDown(root, home);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const other = yield* Effect.acquireRelease(
+          Effect.sync(() => Bun.spawn(["sleep", "60"])),
+          (child) =>
+            Effect.promise(() => {
+              child.kill("SIGKILL");
+              return child.exited;
+            }),
+        );
         const cases = [
           { stdin: "/dev/null", env: {} },
           { stdin: "closed", env: {} },
-          { stdin: "closed", env: { PICO_LAUNCHER_PID: String(process.ppid) } },
+          { stdin: "closed", env: { PICO_LAUNCHER_PID: "1" } },
+          { stdin: "pipe", env: { PICO_LAUNCHER_PID: String(other.pid) } },
         ] as const;
         const daemons = yield* Effect.forEach(cases, ({ stdin, env }, index) =>
           Effect.gen(function* () {
@@ -113,6 +143,9 @@ describe("pico-runtime daemon stops", () => {
             return { home, daemon };
           }),
         );
+        other.kill("SIGKILL");
+        yield* Effect.promise(() => other.exited);
+        yield* Effect.forEach(daemons, ({ daemon }) => daemon.closeStdin);
         yield* Effect.sleep("1 second");
         for (const { home, daemon } of daemons) {
           expect(yield* called(home, "pico/transcript/list")).toStrictEqual(listed);

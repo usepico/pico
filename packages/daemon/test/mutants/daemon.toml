@@ -277,15 +277,44 @@ catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin 
 [[mutant]]
 id = 'daemon: an inherited PICO_LAUNCHER_PID makes the end of stdin stop the daemon'
 file = 'packages/daemon/src/daemon.ts'
-find = 'Bun.env.PICO_LAUNCHER_PID !== String(process.ppid)'
-replace = 'Bun.env.PICO_LAUNCHER_PID === undefined'
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, or with a PICO_LAUNCHER_PID it inherited from a process other than its parent' }
+find = '(launcher === String(process.ppid) || !alive(Number(launcher)))'
+replace = 'true'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
 [[mutant]]
 id = 'daemon: the end of stdin stops a daemon no launcher started'
 file = 'packages/daemon/src/daemon.ts'
 find = '''
-  if (Bun.env.PICO_LAUNCHER_PID !== String(process.ppid)) return yield* Effect.never;
+  if (!startedByLauncher(Bun.env.PICO_LAUNCHER_PID)) return yield* Effect.never;
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, or with a PICO_LAUNCHER_PID it inherited from a process other than its parent' }
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
+
+[[mutant]]
+id = 'daemon: a launcher that died before the daemon started leaves the daemon running'
+file = 'packages/daemon/src/daemon.ts'
+find = '(launcher === String(process.ppid) || !alive(Number(launcher)))'
+replace = 'launcher === String(process.ppid)'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started and its stdin ends: shuts down as on SIGTERM and exits 0' }
+
+[[mutant]]
+id = 'daemon: a PICO_LAUNCHER_PID the daemon may not signal counts as a dead launcher'
+file = 'packages/daemon/src/daemon.ts'
+find = 'return !(error instanceof Error && "code" in error && error.code === "ESRCH");'
+replace = 'return false;'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
+
+[[mutant]]
+id = 'daemon: an inherited PICO_LAUNCHER_PID is judged again when stdin ends'
+file = 'packages/daemon/src/daemon.ts'
+find = '''
+  if (!startedByLauncher(Bun.env.PICO_LAUNCHER_PID)) return yield* Effect.never;
+  const stdio = yield* Stdio.Stdio;
+  yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
+'''
+replace = '''
+  const stdio = yield* Stdio.Stdio;
+  yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
+  if (!startedByLauncher(Bun.env.PICO_LAUNCHER_PID)) return yield* Effect.never;
+'''
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }

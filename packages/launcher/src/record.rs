@@ -1,0 +1,147 @@
+use std::{
+    fs::{self, File},
+    io::{self, Write},
+};
+
+use serde_json::{Value, json};
+
+use crate::{
+    home::Home,
+    launch_json::{Error, io_error},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DaemonFacts {
+    pub pid: u32,
+    pub ready: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Record {
+    Running {
+        pid: u32,
+        daemon: Option<DaemonFacts>,
+    },
+    Exited {
+        pid: u32,
+        code: u8,
+    },
+}
+
+impl Record {
+    pub fn pid(self) -> u32 {
+        match self {
+            Self::Running { pid, .. } | Self::Exited { pid, .. } => pid,
+        }
+    }
+
+    fn to_json(self) -> Value {
+        match self {
+            Self::Running { pid, daemon } => json!({
+                "pid": pid,
+                "daemon": daemon.map(|daemon| json!({"pid": daemon.pid, "ready": daemon.ready})),
+                "exit": null,
+            }),
+            Self::Exited { pid, code } => json!({"pid": pid, "daemon": null, "exit": code}),
+        }
+    }
+}
+
+pub fn write(home: &Home, record: Record) -> Result<(), Error> {
+    let path = home.launcher_json();
+    let temp = path.with_extension("json.tmp");
+    let mut file = File::create(&temp).map_err(io_error(&temp))?;
+    file.write_all(format!("{}\n", record.to_json()).as_bytes())
+        .map_err(io_error(&temp))?;
+    drop(file);
+    fs::rename(&temp, &path).map_err(io_error(&path))
+}
+
+pub fn read(home: &Home) -> Result<Option<Record>, Error> {
+    let path = home.launcher_json();
+    let text = match fs::read(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(io_error(&path)(error)),
+    };
+    parse(&text)
+        .map(Some)
+        .ok_or_else(|| Error::Invalid(format!("{}: not a launcher record", path.display())))
+}
+
+fn parse(text: &[u8]) -> Option<Record> {
+    let value: Value = serde_json::from_slice(text).ok()?;
+    let pid = |value: &Value| value.as_u64().and_then(|pid| u32::try_from(pid).ok());
+    let launcher = pid(value.get("pid")?)?;
+    match value.get("exit")? {
+        Value::Null => {}
+        code => {
+            return Some(Record::Exited {
+                pid: launcher,
+                code: code.as_u64().and_then(|code| u8::try_from(code).ok())?,
+            });
+        }
+    }
+    let daemon = match value.get("daemon")? {
+        Value::Null => None,
+        daemon => Some(DaemonFacts {
+            pid: pid(daemon.get("pid")?)?,
+            ready: daemon.get("ready")?.as_bool()?,
+        }),
+    };
+    Some(Record::Running {
+        pid: launcher,
+        daemon,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_record_reads_back_what_it_writes() {
+        for record in [
+            Record::Running {
+                pid: 7,
+                daemon: None,
+            },
+            Record::Running {
+                pid: 7,
+                daemon: Some(DaemonFacts {
+                    pid: 8,
+                    ready: false,
+                }),
+            },
+            Record::Running {
+                pid: 7,
+                daemon: Some(DaemonFacts {
+                    pid: 8,
+                    ready: true,
+                }),
+            },
+            Record::Exited { pid: 7, code: 78 },
+        ] {
+            let text = record.to_json().to_string();
+            assert_eq!(parse(text.as_bytes()), Some(record), "{text}");
+        }
+        assert_eq!(
+            Record::Exited { pid: 7, code: 0 }.to_json().to_string(),
+            r#"{"daemon":null,"exit":0,"pid":7}"#
+        );
+    }
+
+    #[test]
+    fn a_malformed_record_is_none() {
+        for text in [
+            "",
+            "[]",
+            r#"{"pid":7}"#,
+            r#"{"pid":-1,"daemon":null,"exit":null}"#,
+            r#"{"pid":7,"daemon":null,"exit":256}"#,
+            r#"{"pid":7,"daemon":{"pid":8},"exit":null}"#,
+        ] {
+            assert_eq!(parse(text.as_bytes()), None, "{text}");
+        }
+    }
+}

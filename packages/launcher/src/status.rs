@@ -1,16 +1,59 @@
 use std::path::PathBuf;
 
+use serde_json::{Value, json};
+
 use crate::{
     exit,
     home::Home,
     launch_json::{self, Error, State},
     lock,
+    record::{self, DaemonFacts, Record},
 };
+
+#[derive(Debug, PartialEq)]
+pub struct Status {
+    pub state: State,
+    pub launcher: Option<Launcher>,
+    pub exited: Option<Exited>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Launcher {
+    pub pid: u32,
+    pub daemon: Option<DaemonFacts>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Exited {
+    pub pid: u32,
+    pub code: u8,
+}
+
+impl Status {
+    fn json(&self) -> String {
+        let launcher = self.launcher.as_ref().map_or(Value::Null, |launcher| {
+            json!({
+                "pid": launcher.pid,
+                "daemon": launcher
+                    .daemon
+                    .map(|daemon| json!({"pid": daemon.pid, "ready": daemon.ready})),
+            })
+        });
+        let exited = self.exited.as_ref().map_or(
+            Value::Null,
+            |exited| json!({"pid": exited.pid, "code": exited.code}),
+        );
+        format!(
+            "{{{},\"launcher\":{launcher},\"exited\":{exited}}}",
+            self.state.json_fields()
+        )
+    }
+}
 
 pub fn run(home: PathBuf) -> u8 {
     match status(&Home::new(home)) {
-        Ok((state, launcher)) => {
-            println!("{{{},\"launcher\":{launcher}}}", state.json_fields());
+        Ok(status) => {
+            println!("{}", status.json());
             exit::OK
         }
         Err(error) => {
@@ -20,12 +63,31 @@ pub fn run(home: PathBuf) -> u8 {
     }
 }
 
-pub fn status(home: &Home) -> Result<(State, bool), Error> {
+// A launcher writes its first record while it holds launch.json's lock, so a reader holding that
+// lock never pairs one launcher's lock with another launcher's record.
+pub fn status(home: &Home) -> Result<Status, Error> {
     let _lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;
     let mut state = launch_json::read(home)?.unwrap_or_default();
-    let launcher = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
-    if !launcher {
+    let held = lock::held(&home.lock()).map_err(launch_json::io_error(&home.lock()))?;
+    let (launcher, exited) = match (held, record::read(home)?) {
+        (true, Some(Record::Running { pid, daemon })) => (Some(Launcher { pid, daemon }), None),
+        (true, Some(Record::Exited { pid, .. })) => (Some(Launcher { pid, daemon: None }), None),
+        (true, None) => {
+            return Err(Error::Invalid(format!(
+                "{} is held, but {} does not exist",
+                home.lock().display(),
+                home.launcher_json().display()
+            )));
+        }
+        (false, Some(Record::Exited { pid, code })) => (None, Some(Exited { pid, code })),
+        (false, _) => (None, None),
+    };
+    if launcher.is_none() {
         state.running = None;
     }
-    Ok((state, launcher))
+    Ok(Status {
+        state,
+        launcher,
+        exited,
+    })
 }

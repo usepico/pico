@@ -17,6 +17,12 @@ const USER_DIR: &str = "HOME";
 #[cfg(windows)]
 const USER_DIR: &str = "USERPROFILE";
 
+const LAUNCHER: &str = if cfg!(windows) {
+    "pico-launcher.exe"
+} else {
+    "pico-launcher"
+};
+
 struct Failure {
     code: u8,
     message: String,
@@ -43,8 +49,9 @@ fn main() -> ExitCode {
 fn prepare(args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Command), Failure> {
     let (home_option, rest) = split_home(args).map_err(|error| Failure::new(exit::USAGE, error))?;
     let home = Home::new(resolve_home(home_option)?);
-    let (state, _) = status::status(&home)
-        .map_err(|error| Failure::new(error.exit_code(), error.to_string()))?;
+    let state = status::status(&home)
+        .map_err(|error| Failure::new(error.exit_code(), error.to_string()))?
+        .state;
     let version = state.running.or(state.current).ok_or_else(|| {
         Failure::new(
             exit::CONFIG,
@@ -73,6 +80,16 @@ fn prepare(args: impl Iterator<Item = OsString>) -> Result<(PathBuf, Command), F
     }
     let mut command = Command::new(&runtime);
     command.arg("--home").arg(home.root()).args(rest);
+    match launcher() {
+        Some(launcher) => command.env("PICO_LAUNCHER", launcher),
+        None => command.env_remove("PICO_LAUNCHER"),
+    };
+    let default = default_home().and_then(|home| std::path::absolute(home).ok());
+    if default.map(home::lexically_normal).as_deref() == Some(home.root()) {
+        command.env("PICO_DEFAULT_HOME", "1");
+    } else {
+        command.env_remove("PICO_DEFAULT_HOME");
+    }
     Ok((runtime, command))
 }
 
@@ -111,12 +128,25 @@ fn split_home(
     Ok((home, rest))
 }
 
+fn set(name: &str) -> Option<OsString> {
+    env::var_os(name).filter(|value| !value.is_empty())
+}
+
+fn default_home() -> Option<PathBuf> {
+    set(USER_DIR).map(|dir| Path::new(&dir).join(".pico-next"))
+}
+
+fn launcher() -> Option<PathBuf> {
+    let pico = env::current_exe().ok()?;
+    let pico = fs::canonicalize(&pico).unwrap_or(pico);
+    Some(pico.parent()?.join(LAUNCHER))
+}
+
 fn resolve_home(option: Option<OsString>) -> Result<PathBuf, Failure> {
-    let set = |name| env::var_os(name).filter(|value| !value.is_empty());
     let home = option
         .or_else(|| set("PICO_HOME"))
         .map(PathBuf::from)
-        .or_else(|| set(USER_DIR).map(|dir| Path::new(&dir).join(".pico-next")))
+        .or_else(default_home)
         .ok_or_else(|| {
             Failure::new(
                 exit::CONFIG,

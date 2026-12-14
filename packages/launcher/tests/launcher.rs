@@ -163,6 +163,16 @@ impl Sandbox {
         serde_json::from_str(&stdout).unwrap()
     }
 
+    // The version slots and whether a launcher runs, for tests about the slots.
+    fn slots(&self) -> Value {
+        let mut status = self.status();
+        let fields = status.as_object_mut().unwrap();
+        let runs = !fields.remove("launcher").unwrap().is_null();
+        fields.remove("exited").unwrap();
+        fields.insert("launcher".into(), json!(runs));
+        status
+    }
+
     fn launch_json(&self) -> String {
         fs::read_to_string(self.home.join("state/launch.json")).unwrap()
     }
@@ -194,7 +204,15 @@ impl Sandbox {
         fs::read_to_string(self.version_dir(version).join("events")).unwrap_or_default()
     }
 
+    // The launch history without its ready lines, which most tests leave aside.
     fn log(&self) -> Vec<LogLine> {
+        self.full_log()
+            .into_iter()
+            .filter(|line| line.event != "ready")
+            .collect()
+    }
+
+    fn full_log(&self) -> Vec<LogLine> {
         fs::read_to_string(self.home.join("state/launch.log"))
             .unwrap_or_default()
             .lines()
@@ -1055,7 +1073,7 @@ fn stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_
         Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
     });
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": null, "running": "v1", "launcher": true})
     );
 }
@@ -1076,7 +1094,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     assert_eq!((code, stdout.as_str()), (0, "staged v2\n"));
     sandbox.plan("v2", &["ready"]);
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 0}, "running": "v1", "launcher": true})
     );
     sleep(Duration::from_millis(200));
@@ -1089,7 +1107,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
         [("v1", "exit", None), ("v2", "spawn", Some(1))]
     );
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": "v0", "staged": {"version": "v2", "attempts": 1}, "running": "v2", "launcher": true})
     );
 
@@ -1098,7 +1116,7 @@ fn a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run(
     let trial = millis_between(&log[2], &log[3]);
     assert!((500..1500).contains(&trial), "promoted after {trial} ms");
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
     );
     assert_eq!(sandbox.versions(), ["v1", "v2"]);
@@ -1123,7 +1141,7 @@ fn a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn()
     sleep(Duration::from_millis(800));
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": {"version": "v3", "attempts": 0}, "running": "v2", "launcher": true})
     );
     assert_eq!(sandbox.versions(), ["v1", "v2", "v3"]);
@@ -1184,7 +1202,7 @@ fn a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts() {
     );
     assert_eq!(sandbox.versions(), ["v1"]);
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": null, "running": "v1", "launcher": true})
     );
     wait_for("the ready line", WAIT, || {
@@ -1253,7 +1271,7 @@ fn a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_th
     });
     assert!(sandbox.launch_json().contains(r#""running":"v2""#));
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": {"version": "v2", "attempts": 1}, "running": null, "launcher": false})
     );
 
@@ -1500,13 +1518,13 @@ fn a_new_stage_replaces_the_staged_version_and_removes_its_directory_unless_a_sl
 fn status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing() {
     let sandbox = Sandbox::new("status-empty");
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": false})
     );
     assert_eq!(fs::read_dir(&sandbox.home).unwrap().count(), 0);
     fs::create_dir(sandbox.home.join("state")).unwrap();
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": false})
     );
     assert_eq!(fs::read_dir(sandbox.home.join("state")).unwrap().count(), 0);
@@ -1525,25 +1543,137 @@ fn status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothin
 }
 
 #[test]
-fn status_without_launch_json_reports_a_held_launcher_lock_and_creates_nothing() {
+fn status_without_launch_json_reports_the_record_of_the_launcher_holding_the_lock_and_creates_nothing()
+ {
     let sandbox = Sandbox::new("status-held");
     let state = sandbox.home.join("state");
     fs::create_dir(&state).unwrap();
     let launcher = File::create(state.join("launcher.lock")).unwrap();
     launcher.lock().unwrap();
+    let output = sandbox.cli("status", &[]);
+    assert_eq!(output.status.code(), Some(78));
+    assert_eq!(
+        String::from_utf8(output.stderr).unwrap(),
+        format!(
+            "pico-launcher: {}/launcher.lock is held, but {}/launcher.json does not exist\n",
+            state.display(),
+            state.display()
+        )
+    );
+
+    fs::write(
+        state.join("launcher.json"),
+        r#"{"pid":41,"daemon":{"pid":42,"ready":true},"exit":null}"#,
+    )
+    .unwrap();
     assert_eq!(
         sandbox.status(),
-        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": true})
+        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": {"pid": 41, "daemon": {"pid": 42, "ready": true}}, "exited": null})
     );
     assert_eq!(
         fs::read_dir(&state)
             .unwrap()
-            .map(|entry| entry.unwrap().file_name())
-            .collect::<Vec<_>>(),
-        ["launcher.lock"]
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect::<std::collections::BTreeSet<_>>(),
+        ["launcher.json", "launcher.lock"].map(String::from).into()
     );
     drop(launcher);
-    assert_eq!(sandbox.status()["launcher"], json!(false));
+    assert_eq!(
+        (
+            sandbox.status()["launcher"].clone(),
+            sandbox.status()["exited"].clone()
+        ),
+        (Value::Null, Value::Null)
+    );
+}
+
+fn launcher_status(sandbox: &Sandbox) -> (Value, Value) {
+    let status = sandbox.status();
+    (status["launcher"].clone(), status["exited"].clone())
+}
+
+#[test]
+fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit() {
+    let sandbox = Sandbox::new("record");
+    sandbox.install("v1", &["await=go ready exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "1500"]);
+    let pid = launcher.child.id();
+
+    let first = sandbox.wait_log("the spawn", |log| !log.is_empty())[0]
+        .pid
+        .unwrap();
+    assert_eq!(
+        launcher_status(&sandbox),
+        (
+            json!({"pid": pid, "daemon": {"pid": first, "ready": false}}),
+            Value::Null
+        )
+    );
+
+    fs::write(sandbox.version_dir("v1").join("go"), "").unwrap();
+    wait_for("the daemon between launches", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"].is_null())
+    });
+    let ready = sandbox
+        .full_log()
+        .into_iter()
+        .map(|line| (line.event, line.pid))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        ready,
+        [
+            ("spawn".to_owned(), Some(first)),
+            ("ready".to_owned(), Some(first)),
+            ("exit".to_owned(), Some(first))
+        ]
+    );
+    assert_eq!(
+        launcher_status(&sandbox),
+        (json!({"pid": pid, "daemon": null}), Value::Null)
+    );
+
+    let second = wait_for("the second daemon to be ready", WAIT, || {
+        let (launcher, _) = launcher_status(&sandbox);
+        (launcher["daemon"]["ready"] == true).then(|| launcher["daemon"]["pid"].clone())
+    });
+    assert_ne!(second, json!(first));
+
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        launcher_status(&sandbox),
+        (Value::Null, json!({"pid": pid, "code": 0}))
+    );
+}
+
+#[test]
+fn status_reports_the_code_a_launcher_quit_with_until_the_next_launcher_takes_the_lock() {
+    let sandbox = Sandbox::new("record-78");
+    sandbox.install("v1", &["exit=78", "ready"]);
+    sandbox.set_current("v1");
+    let mut quitting = sandbox.launch(&[]);
+    let pid = quitting.child.id();
+    assert_eq!(quitting.exit_code(), 78);
+    assert_eq!(
+        launcher_status(&sandbox),
+        (Value::Null, json!({"pid": pid, "code": 78}))
+    );
+
+    let mut killed = sandbox.launch(&[]);
+    let next = killed.child.id();
+    wait_for("the next launcher's record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["pid"] == next)
+    });
+    let (code, _) = sandbox.run();
+    assert_eq!(code, 75);
+    assert_eq!(launcher_status(&sandbox).0["pid"], next);
+
+    killed.signal(libc::SIGKILL);
+    wait_for("the launcher to die", WAIT, || {
+        killed.child.try_wait().unwrap()
+    });
+    assert_eq!(launcher_status(&sandbox), (Value::Null, Value::Null));
 }
 
 #[test]
@@ -1823,7 +1953,7 @@ fn a_trial_whose_version_was_staged_again_meanwhile_is_not_promoted() {
     sleep(Duration::from_millis(1200));
     assert_eq!(trail(&sandbox.log()), [("v2", "spawn", Some(1))]);
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v1", "previous": null, "staged": {"version": "v2", "attempts": 0}, "running": "v2", "launcher": true})
     );
 }
@@ -1859,7 +1989,7 @@ fn a_promotion_that_cannot_be_written_is_retried() {
         [("v2", "spawn", Some(1)), ("v2", "promoted", None)]
     );
     assert_eq!(
-        sandbox.status(),
+        sandbox.slots(),
         json!({"current": "v2", "previous": "v1", "staged": null, "running": "v2", "launcher": true})
     );
 }
@@ -1892,7 +2022,7 @@ fn status_never_shows_a_killed_launcher_s_running_version_as_the_new_launcher_s(
     let output = status.wait_with_output().unwrap();
     assert_eq!(output.status.code(), Some(0));
     let status: Value = serde_json::from_slice(&output.stdout).unwrap();
-    if status["launcher"] == true {
+    if !status["launcher"].is_null() {
         assert_eq!(status["running"], "v2", "{status}");
         assert_eq!(status["staged"]["attempts"], 2, "{status}");
     } else {

@@ -14,6 +14,7 @@ use crate::{
     launch_log::{self, Entry},
     lock,
     policy::{Backoff, Timing},
+    record::{self, DaemonFacts, Record},
     signals, versions,
 };
 
@@ -107,6 +108,11 @@ pub fn run(home: PathBuf, timing: Timing) -> u8 {
             return exit::FAILURE;
         }
     };
+    let pid = std::process::id();
+    if let Err(error) = record::write(&home, Record::Running { pid, daemon: None }) {
+        eprintln!("pico-launcher: {error}");
+        return exit::FAILURE;
+    }
     let mut launcher = Launcher {
         home,
         timing,
@@ -120,6 +126,9 @@ pub fn run(home: PathBuf, timing: Timing) -> u8 {
     let code = launcher.supervise(first, &events);
     launcher.clear_running();
     launcher.output.drain(launcher.timing.stop_grace);
+    if let Err(error) = record::write(&launcher.home, Record::Exited { pid, code }) {
+        eprintln!("pico-launcher: {error}");
+    }
     code
 }
 
@@ -234,6 +243,10 @@ impl Launcher {
                         attempt,
                     },
                 );
+                self.record(Some(DaemonFacts {
+                    pid: daemon.pid(),
+                    ready: false,
+                }));
                 Continue(Phase::Running(Running {
                     daemon,
                     version,
@@ -310,6 +323,13 @@ impl Launcher {
         }
     }
 
+    fn record(&self, daemon: Option<DaemonFacts>) {
+        let pid = std::process::id();
+        if let Err(error) = record::write(&self.home, Record::Running { pid, daemon }) {
+            self.output.note(format!("pico-launcher: {error}"));
+        }
+    }
+
     fn log(&self, version: &Version, entry: &Entry) {
         let path = self.home.launch_log();
         if let Err(error) = launch_log::append(&path, version, entry) {
@@ -361,6 +381,9 @@ impl Launcher {
             (Life::Booting { deadline }, Some(Event::Ready { launch, at }))
                 if launch == running.launch && at < deadline =>
             {
+                let pid = running.daemon.pid();
+                self.log(&running.version, &Entry::Ready { pid });
+                self.record(Some(DaemonFacts { pid, ready: true }));
                 running.promote_at = running.attempt.map(|_| at + self.timing.stable_after);
                 Life::Up { since: at }
             }
@@ -408,6 +431,7 @@ impl Launcher {
             }
         };
         self.log(&version, &Entry::Exit { pid, ended });
+        self.record(None);
         if signals::stop_requested() {
             return Break(exit::OK);
         }

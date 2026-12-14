@@ -73,6 +73,20 @@ Use these names in code, UI text, and PRs.
   never reads.
 - **Run**: in `pico/loop`, the work from a run-start entry to its run-end.
 
+## Running pico in development
+
+Run pico as compiled binaries in a temporary home. Never run pico from source against a real home
+such as `~/.pico` or `~/.pico-next`, and never install a development build into one.
+
+```sh
+bun run install:home --home /tmp/pico-dev    # builds pico, pico-launcher and pico-runtime into the home
+/tmp/pico-dev/bin/pico --home /tmp/pico-dev start
+/tmp/pico-dev/bin/pico --home /tmp/pico-dev update --checkout .    # after an edit: build, stage, restart
+/tmp/pico-dev/bin/pico --home /tmp/pico-dev stop
+```
+
+`update` names an uncommitted build by a hash of its changes, so each edit runs as its own version.
+
 ## Tests
 
 A new test is small by default: it runs in the vitest process and starts no other process. A test

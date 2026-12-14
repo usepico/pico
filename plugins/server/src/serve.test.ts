@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -7,6 +8,8 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as References from "effect/References";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
 import * as Kernel from "@pico/kernel";
@@ -59,18 +62,39 @@ describe("pico/server", () => {
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
-  it.effect("lets the kernel's boot finish when it cannot write server.json", () =>
-    Effect.gen(function* () {
-      const root = yield* tempDir;
-      const dataDir = `${root}/server`;
-      yield* FileSystem.FileSystem.use((fs) =>
-        Effect.andThen(fs.makeDirectory(dataDir), fs.chmod(dataDir, 0o500)),
-      );
-      yield* Layer.build(
-        Kernel.layer({ plugins: [{ definition: server, settings: {}, dataDir }] }),
-      );
-      expect(yield* exists(`${dataDir}/server.json`)).toBe(false);
-    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  it.effect(
+    "fails its started handler when it cannot write server.json, so the kernel logs the failure for pico/server and its boot goes on",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const dataDir = `${root}/server`;
+        yield* FileSystem.FileSystem.use((fs) =>
+          Effect.andThen(fs.makeDirectory(dataDir), fs.chmod(dataDir, 0o500)),
+        );
+        const warnings: Array<{ readonly plugin: unknown; readonly error: unknown }> = [];
+        const capture = Logger.layer([
+          Logger.make<unknown, void>(({ logLevel, cause, fiber }) => {
+            if (logLevel === "Warn")
+              warnings.push({
+                plugin: fiber.getRef(References.CurrentLogAnnotations)["plugin"],
+                error: Cause.squash(cause),
+              });
+          }),
+        ]);
+        yield* Layer.build(
+          Kernel.layer({ plugins: [{ definition: server, settings: {}, dataDir }] }),
+        ).pipe(Effect.provide(capture));
+        expect(yield* exists(`${dataDir}/server.json`)).toBe(false);
+        expect(warnings).toMatchObject([
+          {
+            plugin: "pico/server",
+            error: {
+              _tag: "PlatformError",
+              reason: { _tag: "PermissionDenied", method: "writeFile" },
+            },
+          },
+        ]);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
   it.effect(

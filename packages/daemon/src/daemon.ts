@@ -8,7 +8,7 @@ import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as Host from "@pico/host";
 import { builtins } from "./builtins.ts";
-import { reported } from "./exit-code.ts";
+import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
 import { Restart } from "./restart.ts";
 
@@ -45,14 +45,23 @@ export const daemon = (home: string) =>
     const restart = Effect.flatMap(Effect.fiber, (handler) =>
       Effect.forkIn(Effect.andThen(Fiber.await(handler), Deferred.succeed(stop, "restart")), scope),
     );
-    const host = yield* Layer.build(
-      Host.layer({ home, plugins: builtins(Effect.asVoid(restart)) }),
-    );
-    yield* Console.log(Host.reportText(Context.get(host, Host.Report)));
-    yield* Console.log("pico-daemon ready");
-    return yield* Deferred.await(stop);
+    const serve = Effect.gen(function* () {
+      const host = yield* Layer.build(
+        Host.layer({ home, plugins: builtins(Effect.asVoid(restart)) }),
+      );
+      yield* Console.log(Host.reportText(Context.get(host, Host.Report)));
+      yield* Console.log("pico-daemon ready");
+      return yield* Effect.never;
+    });
+    return yield* Effect.raceFirst(serve, Deferred.await(stop));
   }).pipe(
     Effect.scoped,
     Effect.onError(reported),
-    Effect.flatMap((reason) => (reason === "restart" ? Effect.fail(new Restart()) : Effect.void)),
+    Effect.flatMap((reason) =>
+      reason === "restart"
+        ? Effect.fail(new Restart())
+        : // NodeRuntime exits by itself only after a signal or on a nonzero code, and I/O that a stopped
+          // boot left pending would keep the process alive.
+          Effect.sync(() => process.exit(ExitCode.ok)),
+    ),
   );

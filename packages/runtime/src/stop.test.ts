@@ -1,6 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { clientOf, notRunning, serverFile, spawned, tempDir } from "../test/runtime-process.ts";
+import {
+  clientOf,
+  notRunning,
+  removed,
+  serverFile,
+  spawned,
+  tempDir,
+  writeFile,
+} from "../test/runtime-process.ts";
 
 const listed = { _tag: "Success", output: [] };
 const restarting = { _tag: "Success", output: { _tag: "Restarting" } };
@@ -90,6 +98,30 @@ describe("pico-runtime daemon stops", () => {
         yield* daemon.closeStdin;
         expect(yield* exitOf(daemon)).toBe(0);
         expect(daemon.stderr()).not.toContain("pico-daemon:");
+        yield* shutDown(root, home);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends while the boot waits on a read: stops the boot, frees the home and exits 0",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const picoToml = `${home}/user/pico.toml`;
+        yield* writeFile(`${home}/user/.keep`, "");
+        Bun.spawnSync(["mkfifo", picoToml]);
+        const daemon = yield* spawned({
+          args: ["--home", home, "daemon"],
+          root,
+          stdin: "pipe",
+          env: { PICO_LAUNCHER_PID: String(process.pid) },
+        });
+        yield* daemon.closeStdin;
+        expect(yield* exitOf(daemon)).toBe(0);
+        expect(daemon.stdout()).not.toContain("pico-daemon ready");
+        yield* removed(picoToml);
         yield* shutDown(root, home);
       }),
     60_000,

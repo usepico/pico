@@ -216,8 +216,12 @@ catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a us
 [[mutant]]
 id = 'daemon: a restart exits 0'
 file = 'packages/daemon/src/daemon.ts'
-find = '(reason === "restart" ? Effect.fail(new Restart()) : Effect.void)'
-replace = 'Effect.void'
+find = '''
+        ? Effect.fail(new Restart())
+'''
+replace = '''
+        ? Effect.void
+'''
 catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
 
 [[mutant]]
@@ -318,3 +322,25 @@ replace = '''
   if (!startedByLauncher(Bun.env.PICO_LAUNCHER_PID)) return yield* Effect.never;
 '''
 catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
+
+[[mutant]]
+id = 'daemon: the end of the launcher stdin waits for the boot to finish'
+file = 'packages/daemon/src/daemon.ts'
+find = '''
+      return yield* Effect.never;
+    });
+    return yield* Effect.raceFirst(serve, Deferred.await(stop));
+'''
+replace = '''
+      return yield* Deferred.await(stop);
+    });
+    return yield* serve;
+'''
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends while the boot waits on a read: stops the boot, frees the home and exits 0' }
+
+[[mutant]]
+id = 'daemon: a daemon whose launcher is gone waits for its pending I/O before it exits'
+file = 'packages/daemon/src/daemon.ts'
+find = 'Effect.sync(() => process.exit(ExitCode.ok)),'
+replace = 'Effect.void,'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends while the boot waits on a read: stops the boot, frees the home and exits 0' }

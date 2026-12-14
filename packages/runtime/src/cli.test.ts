@@ -8,7 +8,12 @@ describe("pico-runtime", () => {
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        for (const args of [["--help"], ["daemon", "--help"], ["-h", "version"]]) {
+        for (const args of [
+          ["--help"],
+          ["daemon", "--help"],
+          ["-h", "version"],
+          ["update", "--help"],
+        ]) {
           const run = yield* finished({ args, root });
           expect(shown(run)).toEqual({ code: 0, helps: 1, stderr: "" });
           expect(run.stdout).toContain("--home");

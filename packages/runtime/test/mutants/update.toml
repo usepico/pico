@@ -137,7 +137,7 @@ catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico u
 [[mutant]]
 id = 'update: a build that fails its version check is staged'
 file = 'packages/runtime/src/update/checkout.ts'
-find = '    if (run.code !== 0)'
+find = '    if (run.value.code !== 0)'
 replace = '    if (false)'
 catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails its version check or that pico-launcher refuses to stage fails with what they print, and stages nothing or restarts nothing' }
 
@@ -201,7 +201,7 @@ catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico u
 id = 'update: the update command is missing'
 file = 'packages/runtime/src/main.ts'
 find = '''
-      Command.make("update", { checkout: checkoutFlag }, ({ checkout }) =>
+      Command.make("update", { checkout }, ({ checkout }) =>
         Home.use((home) => run.update(home, checkout)),
       ).pipe(
 '''
@@ -279,3 +279,17 @@ file = 'scripts/build-runtime.ts'
 find = '`${sha}-dirty-${changes}`'
 replace = '`${sha}-dirty`'
 catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > two different uncommitted edits of one commit build under two names, and pico runs each in turn" }
+
+[[mutant]]
+id = 'update: a build that never answers version hangs the update'
+file = 'packages/runtime/src/update/checkout.ts'
+find = ').pipe(Effect.timeoutOption(versionTimeout));'
+replace = ').pipe(Effect.asSome);'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build that prints no version within 30 seconds is killed, and update fails saying so, stages nothing and removes its build" }
+
+[[mutant]]
+id = 'update: a build that never answers version is left running'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'killSignal: "SIGKILL",'
+replace = 'killSignal: "SIGCONT",'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build that prints no version within 30 seconds is killed, and update fails saying so, stages nothing and removes its build" }

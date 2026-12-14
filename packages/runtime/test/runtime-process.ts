@@ -115,10 +115,13 @@ export const spawned = (options: {
     }),
   );
 
-export const finished = (options: Parameters<typeof spawned>[0]) =>
+export const finished = (
+  options: Parameters<typeof spawned>[0],
+  limit: Duration.Input = "20 seconds",
+) =>
   Effect.gen(function* () {
     const child = yield* spawned(options);
-    const code = yield* Effect.timeout(child.exited, "20 seconds");
+    const code = yield* Effect.timeout(child.exited, limit);
     return { code, stdout: child.stdout(), stderr: child.stderr() };
   });
 

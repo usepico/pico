@@ -1,5 +1,13 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as Clock from "effect/Clock";
@@ -41,12 +49,21 @@ const run = (command: string, args: ReadonlyArray<string>, cwd: string, failed: 
     throw new Failed(`${failed} (${command} exited with code ${result.status})`);
 };
 
-const output = (command: string, args: ReadonlyArray<string>) => {
+// pico-launcher's stage gives its own version check as long.
+const versionTimeout = 30_000;
+
+const output = (command: string, args: ReadonlyArray<string>, timeout?: number) => {
   const result = spawnSync(command, args, {
     stdio: ["ignore", "pipe", "inherit"],
     maxBuffer: 1024 ** 3,
     encoding: "utf8",
+    timeout,
+    killSignal: "SIGKILL",
   });
+  if ((result.error as { code?: string } | undefined)?.code === "ETIMEDOUT")
+    throw new Failed(
+      `${command} ${args.join(" ")} printed no version within ${(timeout ?? 0) / 1000}s; killed it`,
+    );
   if (result.error !== undefined)
     throw new Failed(`could not run ${command}: ${result.error.message}`);
   if (result.status !== 0)
@@ -95,9 +112,24 @@ const leftovers = (dir: string, pattern: RegExp) => {
     if (pid === undefined) continue;
     const path = join(dir, name);
     const time = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
-    if (time !== undefined && (time < oldest || !alive(Number(pid))))
+    if (time === undefined || (time >= oldest && alive(Number(pid)))) continue;
+    try {
       rmSync(path, { recursive: true, force: true });
+    } catch {
+      // Windows refuses to delete an executable that still runs; a later run removes it.
+    }
   }
+};
+
+// Windows refuses to rename over an executable that runs, but lets it be renamed aside.
+export const replaced = (
+  temp: string,
+  target: string,
+  retired: string,
+  platform: NodeJS.Platform,
+) => {
+  if (platform === "win32" && existsSync(target)) renameSync(target, retired);
+  renameSync(temp, target);
 };
 
 // A binary is copied beside its place and renamed over it, so a running pico keeps the file it
@@ -109,7 +141,12 @@ const placed = (home: string, built: ReadonlyArray<{ name: string; file: string 
   for (const { name, file } of built) {
     const temp = join(bin, `.install-${process.pid}-${name}${exe}`);
     copyFileSync(file, temp);
-    renameSync(temp, join(bin, `${name}${exe}`));
+    replaced(
+      temp,
+      join(bin, `${name}${exe}`),
+      join(bin, `.install-${process.pid}-${name}.old${exe}`),
+      process.platform,
+    );
     console.log(`installed ${join(bin, `${name}${exe}`)}`);
   }
   return bin;
@@ -130,6 +167,9 @@ const alreadyAt = (version: string, status: LauncherStatus) => {
     : `${version} is already current, but ${staged} is staged, so pico runs ${staged} when it next starts`;
 };
 
+export const versionOf = (runtime: string, home: string, timeout = versionTimeout) =>
+  output(runtime, ["--home", home, "version"], timeout).trim();
+
 const runtimeStaged = (home: string, launcher: string) => {
   const builds = join(home, "cache", "build");
   leftovers(builds, /^(\d+)$/u);
@@ -143,7 +183,7 @@ const runtimeStaged = (home: string, launcher: string) => {
       repoRoot,
       "could not build pico-runtime",
     );
-    const version = output(runtime, ["--home", home, "version"]).trim();
+    const version = versionOf(runtime, home);
     const status = JSON.parse(output(launcher, ["status", "--home", home])) as LauncherStatus;
     const already = alreadyAt(version, status);
     if (already !== undefined) return console.log(already);

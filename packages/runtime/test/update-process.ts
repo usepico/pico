@@ -5,14 +5,15 @@ const main = `${import.meta.dirname}/../src/main.ts`;
 
 // What the fake checkout's build script does: build a pico-runtime that answers `version` with
 // `version`, or with the checkout's name from the real build script when `named`, or fails it
-// without either, fail with `fail` on stderr, build one whose daemon exits 1, or write part of its
-// output, record its pid and PICO_BUILD_PARENT in `hang` and wait for a file named `hang` plus
-// `.done` before it finishes.
+// without either, fail with `fail` on stderr, build one whose daemon exits 1, build one that writes
+// its pid to `silent` and never answers `version`, or write part of its output, record its pid and
+// PICO_BUILD_PARENT in `hang` and wait for a file named `hang` plus `.done` before it finishes.
 export interface FakeBuild {
   readonly version?: string;
   readonly named?: true;
   readonly fail?: string;
   readonly daemon?: "crashes";
+  readonly silent?: string;
   readonly hang?: string;
 }
 
@@ -44,7 +45,9 @@ if (build.hang !== undefined) {
 
 const runtimeModule = `export const runtimeScript = (build) => [
   "#!/bin/sh",
-  build.version === undefined
+  build.silent !== undefined
+    ? \`for arg; do [ "$arg" = version ] && echo $$ > "\${build.silent}" && exec sleep 90; done\`
+    : build.version === undefined
     ? 'for arg; do [ "$arg" = version ] && echo "no version in this build" >&2 && exit 1; done'
     : \`for arg; do [ "$arg" = version ] && echo \${build.version} && exit 0; done\`,
   ...(build.daemon === "crashes" ? ['for arg; do [ "$arg" = daemon ] && exit 1; done'] : []),

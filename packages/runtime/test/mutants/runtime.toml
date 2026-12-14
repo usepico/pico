@@ -548,3 +548,10 @@ file = 'scripts/build-runtime.ts'
 find = 'hash.update(`\0edited\0${path}\0`).update(readFileSync(join(top, path)));'
 replace = 'hash.update(`\0edited\0${path}\0`);'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }
+
+[[mutant]]
+id = 'runtime: update --help fails on the missing --checkout'
+file = 'packages/runtime/src/main.ts'
+find = 'const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {'
+replace = 'const parsed = commands(MaybeHome, checkoutFlag, {'
+catcher = { test = 'packages/runtime/src/cli.test.ts', title = "pico-runtime > prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home" }

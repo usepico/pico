@@ -287,6 +287,41 @@ describe("pico update --checkout", () => {
   );
 
   it.live(
+    "a build that prints no version within 30 seconds is killed, and update fails saying so, stages nothing and removes its build",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries);
+        const checkout = yield* fakeCheckout(root);
+        const pidFile = `${root}/silent.pid`;
+        yield* willBuild(checkout, { silent: pidFile });
+        const before = launcherStatus(binaries, home);
+        const silent = yield* finished(
+          {
+            runtime: [binaries.pico],
+            args: ["--home", home, "update", "--checkout", checkout],
+            root,
+            env: {},
+          },
+          "60 seconds",
+        );
+        expect(silent.code).toBe(1);
+        expect(silent.stderr).toMatch(
+          new RegExp(
+            `^pico: the build failed its check: ${RegExp.escape(home)}/cache/build/\\d+/pico-runtime --home ${RegExp.escape(home)} version printed no version within 30s; killed it\n$`,
+            "u",
+          ),
+        );
+        const pid = Number((yield* Effect.promise(() => Bun.file(pidFile).text())).trim());
+        expect(isAlive(pid)).toBe(false);
+        expect(launcherStatus(binaries, home)).toEqual(before);
+        expect(yield* entries(`${home}/cache/build`)).toEqual([]);
+      }),
+    120_000,
+  );
+
+  it.live(
     "a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log",
     () =>
       Effect.gen(function* () {

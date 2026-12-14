@@ -131,18 +131,30 @@ const checked = (checkout: string) =>
       );
   });
 
+// pico-launcher's stage gives its own version check as long.
+const versionTimeout = Duration.seconds(30);
+
 const versionOf = (file: string, home: string) =>
   Effect.gen(function* () {
+    const check = `${file} --home ${home} version`;
     const run = yield* ran(
-      ChildProcess.make(file, ["--home", home, "version"], { stdin: "ignore" }),
-    );
-    if (run.code !== 0)
+      ChildProcess.make(file, ["--home", home, "version"], {
+        stdin: "ignore",
+        killSignal: "SIGKILL",
+      }),
+    ).pipe(Effect.timeoutOption(versionTimeout));
+    if (Option.isNone(run))
       return yield* failWith(
         ExitCode.failure,
-        `the build failed its check: ${file} --home ${home} version exited with code ${run.code}`,
-        ...(run.stderr === "" ? [] : [run.stderr.trimEnd()]),
+        `the build failed its check: ${check} printed no version within ${Duration.toSeconds(versionTimeout)}s; killed it`,
       );
-    return run.stdout.trim();
+    if (run.value.code !== 0)
+      return yield* failWith(
+        ExitCode.failure,
+        `the build failed its check: ${check} exited with code ${run.value.code}`,
+        ...(run.value.stderr === "" ? [] : [run.value.stderr.trimEnd()]),
+      );
+    return run.value.stdout.trim();
   });
 
 export const builtFrom = (checkout: string, home: string) =>

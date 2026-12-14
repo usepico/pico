@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
@@ -16,7 +17,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { runtimeVersion } from "./build-runtime.ts";
-import { hints } from "./install-home.ts";
+import { hints, replaced, versionOf } from "./install-home.ts";
 
 const repo = join(import.meta.dirname, "..");
 const script = join(import.meta.dirname, "install-home.ts");
@@ -108,7 +109,7 @@ describe("install:home", () => {
     expect(existsSync(join(root, "home"))).toBe(false);
   });
 
-  it("installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's", () => {
+  it("installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
     const root = tempRoot();
     const home = join(root, "home");
     const bin = join(home, "bin");
@@ -154,11 +155,22 @@ describe("install:home", () => {
     utimesSync(join(bin, `.install-${process.pid}-pico-launcher`), old, old);
     mkdirSync(join(home, "cache", "build", String(process.pid)));
     utimesSync(join(home, "cache", "build", String(process.pid)), old, old);
+    // A leftover this user may not delete, like an executable that still runs on Windows.
+    const stuck = join(bin, `.install-${dead}-pico-launcher.old`);
+    mkdirSync(join(stuck, "locked"), { recursive: true });
+    writeFileSync(join(stuck, "locked", "pico-launcher"), "a retired binary");
+    chmodSync(join(stuck, "locked"), 0o500);
+    cleanups.push(() => chmodSync(join(stuck, "locked"), 0o700));
     const inodes = ["pico", "pico-launcher"].map((name) => statSync(join(bin, name)).ino);
     const again = install(root, ["--home", home]);
     expect(again.code).toBe(0);
     expect(again.stdout).toContain(`pico is already at ${version}\n`);
-    expect(readdirSync(bin).toSorted()).toEqual([`.install-${live}-pico`, "pico", "pico-launcher"]);
+    expect(readdirSync(bin).toSorted()).toEqual([
+      `.install-${dead}-pico-launcher.old`,
+      `.install-${live}-pico`,
+      "pico",
+      "pico-launcher",
+    ]);
     for (const [index, name] of ["pico", "pico-launcher"].entries())
       expect(statSync(join(bin, name)).ino).not.toBe(inodes[index]);
     expect(readdirSync(join(home, "cache", "build"))).toEqual([String(live)]);
@@ -241,6 +253,38 @@ describe("install:home", () => {
       "",
     ]);
   }, 600_000);
+});
+
+describe("install:home files", () => {
+  it("kills a build that prints no version within the time limit and fails saying so", () => {
+    const root = tempRoot();
+    const runtime = join(root, "pico-runtime");
+    writeFileSync(runtime, `#!/bin/sh\necho $$ > "${root}/pid"\nexec sleep 30\n`);
+    chmodSync(runtime, 0o755);
+    expect(() => versionOf(runtime, join(root, "home"), 1000)).toThrow(
+      `${runtime} --home ${join(root, "home")} version printed no version within 1s; killed it`,
+    );
+    expect(isAlive(Number(readFileSync(join(root, "pid"), "utf8").trim()))).toBe(false);
+  });
+
+  it("on Windows renames the binary in place aside before renaming the new one over it, and elsewhere renames over it", () => {
+    for (const [platform, left] of [
+      ["win32", ["old", "pico"]],
+      ["darwin", ["pico"]],
+    ] as const) {
+      const root = tempRoot();
+      writeFileSync(join(root, "pico"), "running");
+      writeFileSync(join(root, "new"), "new");
+      replaced(join(root, "new"), join(root, "pico"), join(root, "old"), platform);
+      expect({ platform, left: readdirSync(root).toSorted() }).toEqual({ platform, left });
+      expect(readFileSync(join(root, "pico"), "utf8")).toBe("new");
+      if (platform === "win32") expect(readFileSync(join(root, "old"), "utf8")).toBe("running");
+    }
+    const fresh = tempRoot();
+    writeFileSync(join(fresh, "new"), "new");
+    replaced(join(fresh, "new"), join(fresh, "pico"), join(fresh, "old"), "win32");
+    expect(readdirSync(fresh)).toEqual(["pico"]);
+  });
 });
 
 describe("install:home hints", () => {

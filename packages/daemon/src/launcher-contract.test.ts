@@ -31,9 +31,14 @@ it("gives every exit code the same number in pico-launcher and the daemon", () =
         ? []
         : [`${rust} is ${other ?? "missing"} in ${rustFile}, but ${ts} is ${code} in ${tsFile}`];
     }),
-    ...[...rustCodes.keys()]
-      .filter((rust) => !Object.values(rustName).includes(rust))
-      .map((rust) => `${rust} in ${rustFile} has no counterpart in ${tsFile}`),
+    // The other constants are pico-launcher's own exit codes, such as REJECTED for a stage.
+    ...[...rustCodes]
+      .filter(([rust]) => !Object.values(rustName).includes(rust))
+      .flatMap(([rust, code]) =>
+        Object.entries(ExitCode)
+          .filter(([, daemonCode]) => daemonCode === code)
+          .map(([ts]) => `${rust} is ${code} in ${rustFile}, the number ${ts} has in ${tsFile}`),
+      ),
   ];
   expect(problems).toEqual([]);
 });

@@ -97,3 +97,10 @@ file = 'packages/launcher/src/daemon.rs'
 find = 'libc::WEXITED | libc::WNOWAIT'
 replace = 'libc::WEXITED'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_0_64_and_78_end_the_launcher_with_the_same_code' }
+
+[[mutant]]
+id = 'a note waits for the launcher stderr'
+file = 'packages/launcher/src/daemon.rs'
+find = 'let _ = self.notes.try_send((self.forwarder(), line + "\n"));'
+replace = 'eprintln!("{line}");'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_whose_stderr_nobody_reads_still_kills_a_silent_daemon_and_stops' }

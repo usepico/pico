@@ -17,11 +17,13 @@ const READY_LINE: &[u8] = b"pico-daemon ready";
 const READ_BYTES: u64 = 64 * 1024;
 const WRITE_BYTES: usize = 1024;
 const DRAIN_IDLE: Duration = Duration::from_secs(1);
+const NOTES_QUEUED: usize = 64;
 
 pub struct Output {
     open: Arc<AtomicUsize>,
     moved: SyncSender<()>,
     progress: Receiver<()>,
+    notes: SyncSender<(Forwarder, String)>,
 }
 
 struct Forwarder {
@@ -32,11 +34,23 @@ struct Forwarder {
 impl Output {
     pub fn new() -> Self {
         let (moved, progress) = mpsc::sync_channel(1);
+        let (notes, queued) = mpsc::sync_channel::<(Forwarder, String)>(NOTES_QUEUED);
+        thread::spawn(move || {
+            for (forwarder, note) in queued {
+                forwarder.write(io::stderr().lock(), note.as_bytes());
+            }
+        });
         Self {
             open: Arc::new(AtomicUsize::new(0)),
             moved,
             progress,
+            notes,
         }
+    }
+
+    // Nobody may be reading the launcher's stderr; a note must never hold up supervision.
+    pub fn note(&self, line: String) {
+        let _ = self.notes.try_send((self.forwarder(), line + "\n"));
     }
 
     fn forwarder(&self) -> Forwarder {

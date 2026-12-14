@@ -55,14 +55,29 @@ pub fn forward_stops(events: Sender<Event>) -> io::Result<()> {
 pub fn forward_stops(events: Sender<Event>) -> io::Result<()> {
     use std::sync::OnceLock;
 
-    use windows_sys::{Win32::System::Console::SetConsoleCtrlHandler, core::BOOL};
+    use windows_sys::{
+        Win32::System::Console::{
+            CTRL_CLOSE_EVENT, CTRL_LOGOFF_EVENT, CTRL_SHUTDOWN_EVENT, SetConsoleCtrlHandler,
+        },
+        core::BOOL,
+    };
 
     static STOPS: OnceLock<Sender<Event>> = OnceLock::new();
 
-    unsafe extern "system" fn on_ctrl(_: u32) -> BOOL {
+    unsafe extern "system" fn on_ctrl(ctrl: u32) -> BOOL {
         STOP_REQUESTED.store(true, Ordering::SeqCst);
         if let Some(stops) = STOPS.get() {
             let _ = stops.send(Event::Stop);
+        }
+        // Windows ends the process when the handler returns from these events, so the handler
+        // waits for the launcher's own exit, which Windows cuts off at its shutdown timeout.
+        if matches!(
+            ctrl,
+            CTRL_CLOSE_EVENT | CTRL_LOGOFF_EVENT | CTRL_SHUTDOWN_EVENT
+        ) {
+            loop {
+                std::thread::park();
+            }
         }
         1
     }

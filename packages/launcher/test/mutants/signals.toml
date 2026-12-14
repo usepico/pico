@@ -14,3 +14,10 @@ find = '''
 replace = '''
     extern "C" fn on_stop(_: libc::c_int) {'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_that_arrives_with_the_daemon_s_exit_wins' }
+
+[[mutant]]
+id = 'SIGTERM is left to its default action'
+file = 'packages/launcher/src/signals.rs'
+find = 'for signal in [libc::SIGTERM, libc::SIGINT] {'
+replace = 'for signal in [libc::SIGINT] {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'sigterm_and_sigint_stop_the_daemon_and_the_launcher_exits_0' }

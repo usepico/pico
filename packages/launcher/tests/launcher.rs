@@ -289,6 +289,33 @@ fn the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_
 }
 
 #[test]
+fn a_home_through_a_symlink_and_dot_dot_is_the_one_the_runtime_resolves_lexically() {
+    let sandbox = Sandbox::new("dot-dot");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let elsewhere = sandbox.root.join("elsewhere/deep");
+    fs::create_dir_all(&elsewhere).unwrap();
+    symlink(&elsewhere, sandbox.root.join("link")).unwrap();
+    let mut command = Command::new(LAUNCHER);
+    command.arg("--home").arg(sandbox.root.join("link/../h"));
+    let _launcher = Launcher::start(command, &sandbox.root);
+
+    let log = sandbox.wait_log("a spawn", |log| !log.is_empty());
+    let events = wait_for("the daemon's start", WAIT, || {
+        Some(sandbox.events("v1")).filter(|events| !events.is_empty())
+    });
+    assert_eq!(
+        events,
+        format!(
+            "start pid={} argv=--home {} daemon\n",
+            log[0].pid.unwrap(),
+            sandbox.home.display()
+        )
+    );
+    assert!(!sandbox.root.join("elsewhere/h").exists());
+}
+
+#[test]
 fn crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over() {
     let sandbox = Sandbox::new("backoff");
     sandbox.install(
@@ -733,6 +760,31 @@ fn a_grandchild_that_keeps_writing_holds_the_launcher_no_longer_than_the_stop_gr
     let took = stopped.elapsed();
     assert!(took < Duration::from_millis(1500), "{took:?}");
     assert_eq!(sandbox.log()[1].ended.as_deref(), Some("code=0"));
+}
+
+#[test]
+fn a_launcher_whose_stderr_nobody_reads_still_kills_a_silent_daemon_and_stops() {
+    let sandbox = Sandbox::new("stalled-stderr");
+    sandbox.install("v1", &["errbytes=1000000 ready"]);
+    sandbox.set_current("v1");
+    let (unread, stderr) = std::io::pipe().unwrap();
+    let mut launcher = Launcher {
+        child: sandbox
+            .command(&["--ready-timeout-ms", "500", "--stop-grace-ms", "500"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(stderr)
+            .spawn()
+            .unwrap(),
+        stdout: PathBuf::new(),
+        stderr: PathBuf::new(),
+    };
+
+    let log = sandbox.wait_log("the silent daemon's exit", |log| log.len() >= 2);
+    assert_eq!(log[1].ended.as_deref(), Some("signal=9"));
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    drop(unread);
 }
 
 #[test]

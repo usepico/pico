@@ -156,3 +156,14 @@ replace = '''
         let up_for = match life {
             Life::Up { since } => Some(since.elapsed()),'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_grandchild_holding_the_old_output_adds_nothing_to_the_uptime' }
+
+[[mutant]]
+id = 'the ready timeout note waits for the launcher stderr'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                self.output.note(format!(
+                    "pico-launcher: {} (pid {}) printed no ready line within {}; killing it",'''
+replace = '''
+                eprintln!("{}", format!(
+                    "pico-launcher: {} (pid {}) printed no ready line within {}; killing it",'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_whose_stderr_nobody_reads_still_kills_a_silent_daemon_and_stops' }

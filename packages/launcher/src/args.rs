@@ -1,4 +1,8 @@
-use std::{ffi::OsString, path::PathBuf, time::Duration};
+use std::{
+    ffi::OsString,
+    path::{Component, PathBuf},
+    time::Duration,
+};
 
 use crate::policy::Timing;
 
@@ -39,7 +43,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Args, String> {
                 let path = std::path::absolute(&value).map_err(|error| {
                     format!("option '--home' {}: {error}", value.to_string_lossy())
                 })?;
-                home = Some(path);
+                home = Some(lexically_normal(path));
             }
             Some(slot) => {
                 *slot = value
@@ -57,6 +61,21 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Args, String> {
     }
     let home = home.ok_or("missing required option '--home'")?;
     Ok(Args { home, timing })
+}
+
+// The runtime resolves `..` against the path's text, not through symlinks, so the launcher must too.
+fn lexically_normal(path: PathBuf) -> PathBuf {
+    let mut normal = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                normal.pop();
+            }
+            other => normal.push(other),
+        }
+    }
+    normal
 }
 
 #[cfg(test)]
@@ -77,6 +96,20 @@ mod tests {
                 timing: Timing::default()
             })
         );
+    }
+
+    #[test]
+    fn dot_and_dot_dot_in_the_home_resolve_against_its_text() {
+        for (given, home) in [
+            ("/a/b/../c/./d/", "/a/c/d"),
+            ("/a/link/..", "/a"),
+            ("/../..", "/"),
+        ] {
+            assert_eq!(
+                parsed(&["--home", given]).unwrap().home,
+                PathBuf::from(home)
+            );
+        }
     }
 
     #[test]

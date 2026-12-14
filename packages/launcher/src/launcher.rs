@@ -142,7 +142,7 @@ impl Launcher {
         let version = match launch_json::current_version(&self.home) {
             Ok(version) => version,
             Err(error) => {
-                eprintln!("pico-launcher: {error}");
+                self.output.note(format!("pico-launcher: {error}"));
                 return Break(exit::CONFIG);
             }
         };
@@ -171,11 +171,11 @@ impl Launcher {
                 launch_log::append(&log, &version, &Entry::SpawnFailed);
                 self.backoff.ran_for(None, &self.timing);
                 let delay = self.backoff.next_delay(&self.timing);
-                eprintln!(
+                self.output.note(format!(
                     "pico-launcher: could not start {}: {error}; retrying in {}",
                     program.display(),
                     humantime::format_duration(delay)
-                );
+                ));
                 Continue(Phase::Waiting {
                     until: Instant::now() + delay,
                 })
@@ -213,12 +213,12 @@ impl Launcher {
             }
             (Life::TimedOut, Some(Event::Stop)) => Life::Stopping { kill_at: None },
             (Life::Booting { deadline }, None) if now >= deadline => {
-                eprintln!(
+                self.output.note(format!(
                     "pico-launcher: {} (pid {}) printed no ready line within {}; killing it",
                     running.version,
                     running.daemon.pid(),
                     humantime::format_duration(self.timing.ready_timeout)
-                );
+                ));
                 running.daemon.kill();
                 Life::TimedOut
             }
@@ -242,7 +242,8 @@ impl Launcher {
         let ended = match daemon.reap() {
             Ok(status) => Ended::of(status),
             Err(error) => {
-                eprintln!("pico-launcher: could not reap pid {pid}: {error}");
+                self.output
+                    .note(format!("pico-launcher: could not reap pid {pid}: {error}"));
                 Ended::Code(-1)
             }
         };
@@ -264,11 +265,11 @@ impl Launcher {
             Next::RespawnNow => self.spawn(),
             Next::Backoff => {
                 let delay = self.backoff.next_delay(&self.timing);
-                eprintln!(
+                self.output.note(format!(
                     "pico-launcher: {version} (pid {pid}) {}; restarting in {}",
                     ended.text(),
                     humantime::format_duration(delay)
-                );
+                ));
                 Continue(Phase::Waiting {
                     until: Instant::now() + delay,
                 })

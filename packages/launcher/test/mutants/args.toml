@@ -28,3 +28,10 @@ file = 'packages/launcher/src/args.rs'
 find = 'let path = std::path::absolute(&value).map_err(|error| {'
 replace = 'let path = Ok::<_, std::io::Error>(PathBuf::from(&value)).map_err(|error| {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
+
+[[mutant]]
+id = 'a --home with .. resolves through a symlink'
+file = 'packages/launcher/src/args.rs'
+find = 'home = Some(lexically_normal(path));'
+replace = 'home = Some(path);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_home_through_a_symlink_and_dot_dot_is_the_one_the_runtime_resolves_lexically' }

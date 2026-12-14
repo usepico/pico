@@ -128,13 +128,15 @@ mod fake {
         }
     }
 
+    // A finished test removes this dir before stdin reaches EOF; a panic here would leave the fake running.
     fn event(dir: &Path, line: &str) {
-        let mut events = fs::File::options()
+        let events = fs::File::options()
             .create(true)
             .append(true)
-            .open(dir.join("events"))
-            .unwrap();
-        events.write_all(format!("{line}\n").as_bytes()).unwrap();
+            .open(dir.join("events"));
+        if let Ok(mut events) = events {
+            let _ = events.write_all(format!("{line}\n").as_bytes());
+        }
     }
 
     extern "C" fn on_term(_: libc::c_int) {

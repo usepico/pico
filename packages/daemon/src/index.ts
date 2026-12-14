@@ -1,1 +1,1 @@
-export { daemon, launcherPidVariable } from "./daemon.ts";
+export { daemon } from "./daemon.ts";

@@ -4,6 +4,8 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as Host from "@pico/host";
@@ -14,7 +16,7 @@ import { Restart } from "./restart.ts";
 
 type Stop = "restart" | "launcher gone";
 
-export const launcherPidVariable = "PICO_LAUNCHER_PID";
+const launcherPidVariable = "PICO_LAUNCHER_PID";
 
 const alive = (pid: number) => {
   try {
@@ -25,14 +27,27 @@ const alive = (pid: number) => {
   }
 };
 
+// kill(pid, 0) also succeeds for a zombie, which a launcher stays until its own parent reaps it.
+const zombie = (pid: string) =>
+  ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
+    spawner.string(ChildProcess.make("ps", ["-o", "stat=", "-p", pid])),
+  ).pipe(
+    Effect.map((state) => state.trimStart().startsWith("Z")),
+    Effect.orElseSucceed(() => false),
+  );
+
 // pico-launcher names itself in PICO_LAUNCHER_PID and holds the daemon's stdin open while it lives.
 // A process the daemon starts inherits the variable, but its parent is not that live launcher.
 // A launcher killed before this check has already handed the daemon to init, so its pid is dead.
 const startedByLauncher = (launcher: string | undefined) =>
-  launcher !== undefined && (launcher === String(process.ppid) || !alive(Number(launcher)));
+  launcher === undefined
+    ? Effect.succeed(false)
+    : launcher === String(process.ppid) || !alive(Number(launcher))
+      ? Effect.succeed(true)
+      : zombie(launcher);
 
 const launcherGone = Effect.gen(function* () {
-  if (!startedByLauncher(Bun.env[launcherPidVariable])) return yield* Effect.never;
+  if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
   const stdio = yield* Stdio.Stdio;
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
 });

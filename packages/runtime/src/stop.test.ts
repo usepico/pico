@@ -163,6 +163,40 @@ describe("pico-runtime daemon stops", () => {
   );
 
   it.live(
+    "when PICO_LAUNCHER_PID names a launcher that died but was not reaped yet and its stdin ends: shuts down as on SIGTERM and exits 0",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        // sh starts `true`, then becomes sleep, which never reaps it.
+        const parent = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.spawn(["sh", "-c", "true & echo $!; exec sleep 60"], { stdout: "pipe" }),
+          ),
+          (child) =>
+            Effect.promise(() => {
+              child.kill("SIGKILL");
+              return child.exited;
+            }),
+        );
+        const chunk = yield* Effect.promise(() => parent.stdout.getReader().read());
+        const launcher = new TextDecoder().decode(chunk.value).trim();
+        const state = () => Bun.spawnSync(["ps", "-o", "stat=", "-p", launcher]).stdout.toString();
+        while (!state().trim().startsWith("Z")) yield* Effect.sleep("10 millis");
+        const daemon = yield* spawned({
+          args: ["--home", home, "daemon"],
+          root,
+          stdin: "/dev/null",
+          env: { PICO_LAUNCHER_PID: launcher },
+        });
+        expect(yield* exitOf(daemon)).toBe(0);
+        expect(daemon.stderr()).not.toContain("pico-daemon:");
+        yield* shutDown(root, home);
+      }),
+    60_000,
+  );
+
+  it.live(
     "never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies",
     () =>
       Effect.gen(function* () {

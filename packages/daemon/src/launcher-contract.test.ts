@@ -1,5 +1,4 @@
 import { expect, it } from "vitest";
-import { launcherPidVariable } from "./index.ts";
 import { ExitCode } from "./exit-code.ts";
 
 const rustFile = "packages/launcher/src/exit.rs";
@@ -46,12 +45,16 @@ const rustPidVariables = [
   ...(await fileText(rustSpawnFile)).matchAll(/\.env\(\s*"(\w+)",\s*std::process::id\(\)/gu),
 ].map(([, name = ""]) => name);
 
+const tsPidVariable = /^const launcherPidVariable = "(\w+)";$/mu.exec(
+  await fileText(tsLifelineFile),
+)?.[1];
+
 it("reads the launcher's pid from the variable pico-launcher sets it in", () => {
   const problems =
-    rustPidVariables.length === 1 && rustPidVariables[0] === launcherPidVariable
+    rustPidVariables.length === 1 && rustPidVariables[0] === tsPidVariable
       ? []
       : [
-          `pico-launcher sets its pid in ${rustPidVariables.join(", ") || "no variable"} in ${rustSpawnFile}, but the daemon reads ${launcherPidVariable} in ${tsLifelineFile}`,
+          `pico-launcher sets its pid in ${rustPidVariables.join(", ") || "no variable"} in ${rustSpawnFile}, but the daemon reads ${tsPidVariable ?? "no variable"} in ${tsLifelineFile}`,
         ];
   expect(problems).toEqual([]);
 });

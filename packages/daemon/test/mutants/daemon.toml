@@ -281,15 +281,15 @@ catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin 
 [[mutant]]
 id = 'daemon: an inherited PICO_LAUNCHER_PID makes the end of stdin stop the daemon'
 file = 'packages/daemon/src/daemon.ts'
-find = '(launcher === String(process.ppid) || !alive(Number(launcher)))'
-replace = 'true'
+find = ': zombie(launcher);'
+replace = ': Effect.succeed(true);'
 catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
 [[mutant]]
 id = 'daemon: the end of stdin stops a daemon no launcher started'
 file = 'packages/daemon/src/daemon.ts'
 find = '''
-  if (!startedByLauncher(Bun.env[launcherPidVariable])) return yield* Effect.never;
+  if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
@@ -297,9 +297,16 @@ catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the en
 [[mutant]]
 id = 'daemon: a launcher that died before the daemon started leaves the daemon running'
 file = 'packages/daemon/src/daemon.ts'
-find = '(launcher === String(process.ppid) || !alive(Number(launcher)))'
+find = 'launcher === String(process.ppid) || !alive(Number(launcher))'
 replace = 'launcher === String(process.ppid)'
 catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died before the daemon started and its stdin ends: shuts down as on SIGTERM and exits 0' }
+
+[[mutant]]
+id = 'daemon: a launcher that died but was not reaped yet counts as alive'
+file = 'packages/daemon/src/daemon.ts'
+find = 'state.trimStart().startsWith("Z")'
+replace = 'false'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when PICO_LAUNCHER_PID names a launcher that died but was not reaped yet and its stdin ends: shuts down as on SIGTERM and exits 0' }
 
 [[mutant]]
 id = 'daemon: a PICO_LAUNCHER_PID the daemon may not signal counts as a dead launcher'
@@ -312,14 +319,14 @@ catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the en
 id = 'daemon: an inherited PICO_LAUNCHER_PID is judged again when stdin ends'
 file = 'packages/daemon/src/daemon.ts'
 find = '''
-  if (!startedByLauncher(Bun.env[launcherPidVariable])) return yield* Effect.never;
+  if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
   const stdio = yield* Stdio.Stdio;
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
 '''
 replace = '''
   const stdio = yield* Stdio.Stdio;
   yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
-  if (!startedByLauncher(Bun.env[launcherPidVariable])) return yield* Effect.never;
+  if (!(yield* startedByLauncher(Bun.env[launcherPidVariable]))) return yield* Effect.never;
 '''
 catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, with a PICO_LAUNCHER_PID it may not signal, or with one it inherited from a live process other than its parent, even after that process dies' }
 
@@ -348,6 +355,6 @@ catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin 
 [[mutant]]
 id = 'daemon: the daemon reads the launcher pid from a variable pico-launcher does not set'
 file = 'packages/daemon/src/daemon.ts'
-find = 'export const launcherPidVariable = "PICO_LAUNCHER_PID";'
-replace = 'export const launcherPidVariable = "PICO_LAUNCHER";'
+find = 'const launcherPidVariable = "PICO_LAUNCHER_PID";'
+replace = 'const launcherPidVariable = "PICO_LAUNCHER";'
 catcher = { test = 'packages/daemon/src/launcher-contract.test.ts', title = "reads the launcher's pid from the variable pico-launcher sets it in" }

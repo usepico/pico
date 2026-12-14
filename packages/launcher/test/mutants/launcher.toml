@@ -130,7 +130,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_tha
 [[mutant]]
 id = 'the launcher exits before the daemon output is forwarded'
 file = 'packages/launcher/src/launcher.rs'
-find = 'launcher.output.drain();'
+find = 'launcher.output.drain(launcher.timing.stop_grace);'
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'output_written_just_before_an_exit_reaches_the_launcher' }
 
@@ -140,7 +140,7 @@ file = 'packages/launcher/src/launcher.rs'
 find = 'Next::RespawnNow => self.spawn(),'
 replace = '''
             Next::RespawnNow => {
-                self.output.drain();
+                self.output.drain(self.timing.stop_grace);
                 self.spawn()
             }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_respawns_at_once_while_a_grandchild_holds_the_old_output' }
@@ -152,7 +152,7 @@ find = '''
         let up_for = match life {
             Life::Up { since } => Some(at.saturating_duration_since(since)),'''
 replace = '''
-        self.output.drain();
+        self.output.drain(self.timing.stop_grace);
         let up_for = match life {
             Life::Up { since } => Some(since.elapsed()),'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_grandchild_holding_the_old_output_adds_nothing_to_the_uptime' }

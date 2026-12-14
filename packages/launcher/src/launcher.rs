@@ -100,7 +100,7 @@ pub fn run(args: Args) -> u8 {
         launches: 0,
     };
     let code = launcher.supervise(&events);
-    launcher.output.drain();
+    launcher.output.drain(launcher.timing.stop_grace);
     code
 }
 

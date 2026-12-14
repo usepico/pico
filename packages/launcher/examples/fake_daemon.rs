@@ -89,6 +89,15 @@ mod fake {
                         .id();
                     event(&dir, &format!("grandchild pid={grandchild}"));
                 }
+                None if step == "heartbeat" => {
+                    let grandchild = std::process::Command::new("sh")
+                        .args(["-c", "while :; do echo beat; sleep 0.2; done"])
+                        .stdin(std::process::Stdio::null())
+                        .spawn()
+                        .unwrap()
+                        .id();
+                    event(&dir, &format!("grandchild pid={grandchild}"));
+                }
                 Some(("spew", lines)) => {
                     let mut out = std::io::stdout().lock();
                     for line in 0..lines.parse::<usize>().unwrap() {

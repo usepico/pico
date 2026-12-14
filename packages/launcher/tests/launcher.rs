@@ -718,6 +718,24 @@ fn a_daemon_that_ignores_sigterm_is_killed_after_the_stop_grace() {
 }
 
 #[test]
+fn a_grandchild_that_keeps_writing_holds_the_launcher_no_longer_than_the_stop_grace() {
+    let sandbox = Sandbox::new("heartbeat");
+    sandbox.install("v1", &["ready heartbeat"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--stop-grace-ms", "800"]);
+    wait_for("the grandchild's output", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("beat\n"))
+    });
+
+    let stopped = Instant::now();
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    let took = stopped.elapsed();
+    assert!(took < Duration::from_millis(1500), "{took:?}");
+    assert_eq!(sandbox.log()[1].ended.as_deref(), Some("code=0"));
+}
+
+#[test]
 fn a_stop_during_the_backoff_exits_at_once() {
     let sandbox = Sandbox::new("stop-backoff");
     sandbox.install("v1", &["exit=1"]);

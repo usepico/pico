@@ -51,11 +51,11 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_ready_line_
 id = 'the launcher waits with no limit for output a grandchild holds open'
 file = 'packages/launcher/src/daemon.rs'
 find = '''
-            if self.progress.recv_timeout(DRAIN_IDLE).is_err() {
+            if self.progress.recv_timeout(idle).is_err() {
                 return;
             }'''
 replace = '''
-            let _ = self.progress.recv_timeout(DRAIN_IDLE);'''
+            let _ = self.progress.recv_timeout(idle);'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_grandchild_holding_the_daemon_s_output_does_not_hold_the_launcher' }
 
 [[mutant]]
@@ -69,6 +69,13 @@ replace = '''
                 return;
             }'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_slow_reader_of_the_launcher_s_output_gets_all_of_it' }
+
+[[mutant]]
+id = 'output that keeps moving holds the launcher past the stop grace'
+file = 'packages/launcher/src/daemon.rs'
+find = 'let idle = DRAIN_IDLE.min(deadline.saturating_duration_since(Instant::now()));'
+replace = 'let idle = DRAIN_IDLE;'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_grandchild_that_keeps_writing_holds_the_launcher_no_longer_than_the_stop_grace' }
 
 [[mutant]]
 id = 'a finished forwarder still counts as open'

@@ -48,9 +48,11 @@ impl Output {
     }
 
     // A grandchild that inherited a daemon's stdout or stderr can hold them open for good.
-    pub fn drain(&self) {
+    pub fn drain(&self, limit: Duration) {
+        let deadline = Instant::now() + limit;
         while self.open.load(Ordering::SeqCst) > 0 {
-            if self.progress.recv_timeout(DRAIN_IDLE).is_err() {
+            let idle = DRAIN_IDLE.min(deadline.saturating_duration_since(Instant::now()));
+            if self.progress.recv_timeout(idle).is_err() {
                 return;
             }
         }

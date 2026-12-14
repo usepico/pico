@@ -111,13 +111,7 @@ type Others = ReadonlyArray<
   Pick<Kernel.Enabled, "definition" | "settings"> & { readonly dir: string }
 >;
 
-// Every plugin's setup has finished once server.json exists, and nothing else says so.
-export const endpointIn = (dataDir: string) =>
-  readEndpoint(dataDir).pipe(
-    Effect.retry({ while: (error) => error.reason._tag === "NoServerFile" }),
-  );
-
-// Boots the kernel into scope, and answers once pico/server has written server.json.
+// Boots the kernel into scope, and reads the server.json that pico/server wrote during the boot.
 export const bootIn = (scope: Scope.Scope, root: string, others: Others = []) =>
   Effect.gen(function* () {
     const dataDir = `${root}/server`;
@@ -128,7 +122,7 @@ export const bootIn = (scope: Scope.Scope, root: string, others: Others = []) =>
     ];
     yield* Effect.forEach(plugins, (plugin) => fs.makeDirectory(plugin.dataDir), { discard: true });
     const context = yield* Layer.buildWithScope(Kernel.layer({ plugins }), scope);
-    const endpoint = yield* endpointIn(dataDir);
+    const endpoint = yield* readEndpoint(dataDir);
     return { dataDir, endpoint, statuses: Context.get(context, Kernel.PluginStatuses) };
   }).pipe(Effect.provide(BunFileSystem.layer));
 

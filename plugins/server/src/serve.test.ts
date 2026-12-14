@@ -2,10 +2,15 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
+import * as Kernel from "@pico/kernel";
+import server from "@pico/plugin-server";
 import { connect, Disconnected, readEndpoint } from "@pico/plugin-server/client";
 import {
   bootIn,
@@ -34,6 +39,38 @@ describe("pico/server", () => {
           output: { text: "hi" },
         });
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "has written server.json and listens by the time the kernel's boot returns, so a client connects at once",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const dataDir = `${root}/server`;
+        yield* FileSystem.FileSystem.use((fs) => fs.makeDirectory(dataDir));
+        yield* Layer.build(
+          Kernel.layer({ plugins: [{ definition: server, settings: {}, dataDir }] }),
+        );
+        const client = yield* connect(yield* readEndpoint(dataDir));
+        expect(yield* client.call("pico/server/nothing", {})).toMatchObject({
+          _tag: "Failure",
+          code: "invalid",
+        });
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+  );
+
+  it.effect("lets the kernel's boot finish when it cannot write server.json", () =>
+    Effect.gen(function* () {
+      const root = yield* tempDir;
+      const dataDir = `${root}/server`;
+      yield* FileSystem.FileSystem.use((fs) =>
+        Effect.andThen(fs.makeDirectory(dataDir), fs.chmod(dataDir, 0o500)),
+      );
+      yield* Layer.build(
+        Kernel.layer({ plugins: [{ definition: server, settings: {}, dataDir }] }),
+      );
+      expect(yield* exists(`${dataDir}/server.json`)).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
   );
 
   it.effect(

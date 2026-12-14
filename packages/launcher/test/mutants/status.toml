@@ -8,14 +8,7 @@ replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_the_trial' }
 
 [[mutant]]
-id = 'status fails on a home with nothing installed'
-file = 'packages/launcher/src/status.rs'
-find = 'let mut state = launch_json::read(home)?.unwrap_or_default();'
-replace = 'let mut state = launch_json::read(home)?.expect("launch.json");'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }
-
-[[mutant]]
-id = 'status of a home without a state folder creates one'
+id = 'status creates the launch.json lock in a home without launch.json'
 file = 'packages/launcher/src/status.rs'
 find = '''
     if !json.try_exists().map_err(launch_json::io_error(&json))? {

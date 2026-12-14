@@ -87,7 +87,9 @@ typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = ["mutate run"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 models-process = ["test:all plugins/models/src/own-process.test.ts"]
-runtime-process = ["test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts"]
+runtime-process = [
+  "test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts packages/runtime/src/stop.test.ts",
+]
 runtime-build = ["test:all packages/runtime/src/compiled.test.ts scripts/build-runtime.test.ts"]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]
 

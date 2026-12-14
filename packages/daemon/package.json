@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@pico/host": "workspace:*",
+    "@pico/kernel-api": "workspace:*",
     "@pico/plugin-loop": "workspace:*",
     "@pico/plugin-models": "workspace:*",
     "@pico/plugin-server": "workspace:*",

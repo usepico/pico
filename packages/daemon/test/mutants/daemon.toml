@@ -102,12 +102,12 @@ catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 nami
 id = 'daemon: every other failure exits 78'
 file = 'packages/daemon/src/exit-code.ts'
 find = '''
-      ? ExitCode.badConfig
-      : 1;
+        ? ExitCode.badConfig
+        : ExitCode.failure;
 '''
 replace = '''
-      ? ExitCode.badConfig
-      : ExitCode.badConfig;
+        ? ExitCode.badConfig
+        : ExitCode.badConfig;
 '''
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 1 with the reason when the home cannot be made' }
 
@@ -186,8 +186,10 @@ catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empt
 [[mutant]]
 id = 'daemon: a failure exits without a line on stderr'
 file = 'packages/daemon/src/daemon.ts'
-find = '}).pipe(Effect.scoped, Effect.onError(reported));'
-replace = '}).pipe(Effect.scoped);'
+find = '''
+    Effect.onError(reported),
+'''
+replace = ''
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving" }
 
 [[mutant]]
@@ -210,3 +212,80 @@ file = 'packages/daemon/src/exit-code.ts'
 find = 'usage: 64,'
 replace = 'usage: 2,'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = 'exits 64 on a usage error, even beside --help, prints the help once and names the error on stderr, and makes no home, whatever PICO_HOME says' }
+
+[[mutant]]
+id = 'daemon: a restart exits 0'
+file = 'packages/daemon/src/daemon.ts'
+find = '(reason === "restart" ? Effect.fail(new Restart()) : Effect.void)'
+replace = 'Effect.void'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
+
+[[mutant]]
+id = 'daemon: a restart exits 1'
+file = 'packages/daemon/src/exit-code.ts'
+find = '''
+    ? ExitCode.restart
+'''
+replace = '''
+    ? ExitCode.failure
+'''
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
+
+[[mutant]]
+id = 'daemon: the restart exit code is not the one pico-launcher respawns on'
+file = 'packages/daemon/src/exit-code.ts'
+find = 'restart: 3,'
+replace = 'restart: 4,'
+catcher = { test = 'packages/daemon/src/exit-code.test.ts', title = 'gives every exit code the same number in pico-launcher and the daemon' }
+
+[[mutant]]
+id = 'daemon: a restart shuts down while its call still runs'
+file = 'packages/daemon/src/daemon.ts'
+find = '''
+    const restart = Effect.flatMap(Effect.fiber, (handler) =>
+      Effect.forkIn(Effect.andThen(Fiber.await(handler), Deferred.succeed(stop, "restart")), scope),
+    );
+'''
+replace = '''
+    const restart = Deferred.succeed(stop, "restart");
+'''
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
+
+[[mutant]]
+id = 'daemon: pico/daemon is missing from the builtins'
+file = 'packages/daemon/src/builtins.ts'
+find = '''
+  { package: "@pico/daemon", definition: daemonPlugin(restart) },
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
+
+[[mutant]]
+id = 'daemon: the restart action answers without restarting'
+file = 'packages/daemon/src/restart.ts'
+find = 'Effect.as(restart, Restarting.make({}))'
+replace = 'Effect.succeed(Restarting.make({}))'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3' }
+
+[[mutant]]
+id = 'daemon: a daemon its launcher started ignores the end of its stdin'
+file = 'packages/daemon/src/daemon.ts'
+find = 'yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));'
+replace = 'yield* Effect.never;'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends: shuts down as on SIGTERM and exits 0' }
+
+[[mutant]]
+id = 'daemon: an inherited PICO_LAUNCHER_PID makes the end of stdin stop the daemon'
+file = 'packages/daemon/src/daemon.ts'
+find = 'Bun.env.PICO_LAUNCHER_PID !== String(process.ppid)'
+replace = 'Bun.env.PICO_LAUNCHER_PID === undefined'
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, or with a PICO_LAUNCHER_PID it inherited from a process other than its parent' }
+
+[[mutant]]
+id = 'daemon: the end of stdin stops a daemon no launcher started'
+file = 'packages/daemon/src/daemon.ts'
+find = '''
+  if (Bun.env.PICO_LAUNCHER_PID !== String(process.ppid)) return yield* Effect.never;
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, or with a PICO_LAUNCHER_PID it inherited from a process other than its parent' }

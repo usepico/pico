@@ -1,17 +1,45 @@
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Stdio from "effect/Stdio";
+import * as Stream from "effect/Stream";
 import * as Host from "@pico/host";
 import { builtins } from "./builtins.ts";
 import { reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
+import { Restart } from "./restart.ts";
+
+type Stop = "restart" | "launcher gone";
+
+// pico-launcher names itself in PICO_LAUNCHER_PID and holds the daemon's stdin open while it lives.
+// A process the daemon starts inherits the variable, but its parent is not the launcher.
+const launcherGone = Effect.gen(function* () {
+  if (Bun.env.PICO_LAUNCHER_PID !== String(process.ppid)) return yield* Effect.never;
+  const stdio = yield* Stdio.Stdio;
+  yield* Stream.runDrain(stdio.stdin).pipe(Effect.ignore({ log: true }));
+});
 
 export const daemon = (home: string) =>
   Effect.gen(function* () {
     yield* holdHomeLock(home);
-    const host = yield* Layer.build(Host.layer({ home, plugins: builtins }));
+    const stop = yield* Deferred.make<Stop>();
+    yield* Effect.forkScoped(Effect.andThen(launcherGone, Deferred.succeed(stop, "launcher gone")));
+    const scope = yield* Effect.scope;
+    // The kernel interrupts the calls still running when it shuts down, so the restart call ends first.
+    const restart = Effect.flatMap(Effect.fiber, (handler) =>
+      Effect.forkIn(Effect.andThen(Fiber.await(handler), Deferred.succeed(stop, "restart")), scope),
+    );
+    const host = yield* Layer.build(
+      Host.layer({ home, plugins: builtins(Effect.asVoid(restart)) }),
+    );
     yield* Console.log(Host.reportText(Context.get(host, Host.Report)));
     yield* Console.log("pico-daemon ready");
-    return yield* Effect.never;
-  }).pipe(Effect.scoped, Effect.onError(reported));
+    return yield* Deferred.await(stop);
+  }).pipe(
+    Effect.scoped,
+    Effect.onError(reported),
+    Effect.flatMap((reason) => (reason === "restart" ? Effect.fail(new Restart()) : Effect.void)),
+  );

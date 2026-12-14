@@ -382,6 +382,27 @@ fn the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_
 }
 
 #[test]
+fn the_daemon_gets_the_launcher_s_pid_in_pico_launcher_pid() {
+    let sandbox = Sandbox::new("launcher-pid");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let launcher = sandbox.launch(&[]);
+
+    let pid = sandbox.wait_log("a spawn", |log| !log.is_empty())[0]
+        .pid
+        .unwrap();
+    let told = wait_for("the daemon's start", WAIT, || {
+        fs::read_to_string(
+            sandbox
+                .version_dir("v1")
+                .join(format!("launcher-pid.{pid}")),
+        )
+        .ok()
+    });
+    assert_eq!(told, launcher.child.id().to_string());
+}
+
+#[test]
 fn a_home_through_a_symlink_and_dot_dot_is_the_one_the_runtime_resolves_lexically() {
     let sandbox = Sandbox::new("dot-dot");
     sandbox.install("v1", &["ready"]);

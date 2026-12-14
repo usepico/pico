@@ -1,0 +1,124 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { clientOf, notRunning, serverFile, spawned, tempDir } from "../test/runtime-process.ts";
+
+const listed = { _tag: "Success", output: [] };
+const restarting = { _tag: "Success", output: { _tag: "Restarting" } };
+
+const called = (home: string, action: string) =>
+  Effect.flatMap(clientOf(home), (client) => client.call(action, {})).pipe(Effect.scoped);
+
+const exitOf = (daemon: { readonly exited: Effect.Effect<number> }) =>
+  Effect.timeout(daemon.exited, "10 seconds");
+
+// Shut down as on SIGTERM: server.json gone, the home lock free for the next daemon.
+const shutDown = (root: string, home: string) =>
+  Effect.gen(function* () {
+    expect((yield* notRunning(home)).reason).toStrictEqual({
+      _tag: "NoServerFile",
+      file: serverFile(home),
+    });
+    const next = yield* spawned({ args: ["--home", home, "daemon"], root });
+    yield* next.ready;
+    expect(yield* called(home, "pico/transcript/list")).toStrictEqual(listed);
+  });
+
+describe("pico-runtime daemon stops", () => {
+  it.live(
+    "on pico/daemon/restart: answers Restarting, then shuts down as on SIGTERM and exits 3",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
+        yield* daemon.ready;
+        expect(yield* called(home, "pico/daemon/restart")).toStrictEqual(restarting);
+        expect(yield* exitOf(daemon)).toBe(3);
+        expect(daemon.stderr()).not.toContain("pico-daemon:");
+        yield* shutDown(root, home);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "once when two clients call pico/daemon/restart together: one answers Restarting, the other Restarting or ends with the shutdown, and the daemon exits 3",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
+        yield* daemon.ready;
+        const clients = yield* Effect.all([clientOf(home), clientOf(home)], { concurrency: 2 });
+        const answers = yield* Effect.forEach(
+          clients,
+          (client) =>
+            client.call("pico/daemon/restart", {}).pipe(
+              Effect.map((answer) =>
+                answer._tag === "Success" ? answer : { _tag: answer._tag, code: answer.code },
+              ),
+              Effect.catchTag("Disconnected", () => Effect.succeed({ _tag: "Disconnected" })),
+            ),
+          { concurrency: 2 },
+        );
+        expect(answers).toContainEqual(restarting);
+        for (const answer of answers)
+          expect([
+            restarting,
+            { _tag: "Failure", code: "interrupted" },
+            { _tag: "Disconnected" },
+          ]).toContainEqual(answer);
+        expect(yield* exitOf(daemon)).toBe(3);
+        yield* shutDown(root, home);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "when the stdin of the launcher that PICO_LAUNCHER_PID names as its parent ends: shuts down as on SIGTERM and exits 0",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* spawned({
+          args: ["--home", home, "daemon"],
+          root,
+          stdin: "pipe",
+          env: { PICO_LAUNCHER_PID: String(process.pid) },
+        });
+        yield* daemon.ready;
+        expect(yield* called(home, "pico/transcript/list")).toStrictEqual(listed);
+        yield* daemon.closeStdin;
+        expect(yield* exitOf(daemon)).toBe(0);
+        expect(daemon.stderr()).not.toContain("pico-daemon:");
+        yield* shutDown(root, home);
+      }),
+    60_000,
+  );
+
+  it.live(
+    "never on the end of its stdin when no launcher started it: with stdin from /dev/null, with stdin closed, or with a PICO_LAUNCHER_PID it inherited from a process other than its parent",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const cases = [
+          { stdin: "/dev/null", env: {} },
+          { stdin: "closed", env: {} },
+          { stdin: "closed", env: { PICO_LAUNCHER_PID: String(process.ppid) } },
+        ] as const;
+        const daemons = yield* Effect.forEach(cases, ({ stdin, env }, index) =>
+          Effect.gen(function* () {
+            const home = `${root}/home-${index}`;
+            const daemon = yield* spawned({ args: ["--home", home, "daemon"], root, stdin, env });
+            yield* daemon.ready;
+            return { home, daemon };
+          }),
+        );
+        yield* Effect.sleep("1 second");
+        for (const { home, daemon } of daemons) {
+          expect(yield* called(home, "pico/transcript/list")).toStrictEqual(listed);
+          expect(daemon.exitCode()).toBe(null);
+        }
+      }),
+    60_000,
+  );
+});

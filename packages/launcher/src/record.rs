@@ -1,6 +1,6 @@
 use std::{
     fs::{self, File, OpenOptions},
-    io::{self, Write},
+    io::{self, Read, Write},
     path::Path,
 };
 
@@ -66,17 +66,22 @@ fn overwritten(path: &Path, text: &str) -> Result<(), Error> {
         .write(true)
         .open(path)
         .map_err(io_error(path))?;
+    file.lock().map_err(io_error(path))?;
     file.write_all(text.as_bytes()).map_err(io_error(path))?;
     file.set_len(text.len() as u64).map_err(io_error(path))
 }
 
 pub fn read(home: &Home) -> Result<Option<Record>, Error> {
     let path = home.launcher_json();
-    let text = match fs::read(&path) {
-        Ok(text) => text,
+    let mut file = match File::open(&path) {
+        Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(io_error(&path)(error)),
     };
+    let mut text = Vec::new();
+    file.lock_shared()
+        .and_then(|()| file.read_to_end(&mut text))
+        .map_err(io_error(&path))?;
     parse(&text)
         .map(Some)
         .ok_or_else(|| Error::Invalid(format!("{}: not a launcher record", path.display())))
@@ -160,5 +165,32 @@ mod tests {
         ] {
             assert_eq!(parse(text.as_bytes()), None, "{text}");
         }
+    }
+
+    #[test]
+    fn a_reader_never_sees_a_record_rewritten_in_place_half_done() {
+        let root = std::env::temp_dir().join(format!("pico-record-{}", std::process::id()));
+        fs::create_dir_all(root.join("state")).unwrap();
+        let home = Home::new(root.clone());
+        let long = Record::Running {
+            pid: 4_000_000_000,
+            daemon: Some(DaemonFacts {
+                pid: 4_000_000_001,
+                ready: true,
+            }),
+        };
+        let short = Record::Stopping { pid: 7 };
+        write(&home, long).unwrap();
+        let path = home.launcher_json();
+        let writer = std::thread::spawn(move || {
+            for record in [long, short].into_iter().cycle().take(20_000) {
+                overwritten(&path, &format!("{}\n", record.to_json())).unwrap();
+            }
+        });
+        while !writer.is_finished() {
+            read(&home).unwrap();
+        }
+        writer.join().unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 }

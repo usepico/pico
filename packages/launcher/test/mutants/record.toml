@@ -34,3 +34,24 @@ file = 'packages/launcher/src/record.rs'
 find = 'replaced(&path, &text).or_else(|_| overwritten(&path, &text))'
 replace = 'replaced(&path, &text)'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_whose_state_directory_is_read_only_updates_its_record_in_place' }
+
+[[mutant]]
+id = 'an in-place record rewrite takes no lock'
+file = 'packages/launcher/src/record.rs'
+find = '''
+    file.lock().map_err(io_error(path))?;
+'''
+replace = ''
+catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_reader_never_sees_a_record_rewritten_in_place_half_done' }
+
+[[mutant]]
+id = 'a record read takes no lock'
+file = 'packages/launcher/src/record.rs'
+find = '''
+    file.lock_shared()
+        .and_then(|()| file.read_to_end(&mut text))
+'''
+replace = '''
+    file.read_to_end(&mut text)
+'''
+catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_reader_never_sees_a_record_rewritten_in_place_half_done' }

@@ -20,24 +20,32 @@ import {
   lifecycleCommands,
   runLifecycle,
 } from "./lifecycle/commands.ts";
-import { ExitWith } from "./lifecycle/target.ts";
+import { ExitWith, targetOf } from "./lifecycle/target.ts";
+import { update } from "./update/update.ts";
 import { version } from "./version.ts";
 
-const homeFlag = Flag.String("home").pipe(
-  Flag.withDescription("Path to the pico home"),
-  Flag.filter(
-    (home) => home !== "",
-    () => "a path",
-  ),
-  Flag.mapEffect((home) => Path.Path.useSync((path) => path.resolve(home))),
-);
+const pathFlag = (name: string, description: string) =>
+  Flag.String(name).pipe(
+    Flag.withDescription(description),
+    Flag.filter(
+      (value) => value !== "",
+      () => "a path",
+    ),
+    Flag.mapEffect((value) => Path.Path.useSync((path) => path.resolve(value))),
+  );
 
-const commands = <A, E, R>(
+const homeFlag = pathFlag("home", "Path to the pico home");
+
+const checkoutFlag = pathFlag("checkout", "Path to a usepico/pico checkout to build pico from");
+
+const commands = <A, C, E, R>(
   Home: GlobalFlag.Setting<"home", A>,
+  checkout: Flag.Flag<C>,
   run: {
     readonly daemon: (home: A) => Effect.Effect<void, E, R>;
     readonly version: Effect.Effect<void>;
     readonly lifecycle: (command: Lifecycle, home: A) => Effect.Effect<void, E, R>;
+    readonly update: (home: A, checkout: C) => Effect.Effect<void, E, R>;
   },
 ) =>
   Command.make("pico-runtime").pipe(
@@ -51,6 +59,13 @@ const commands = <A, E, R>(
       ...lifecycleCommands.map((command) =>
         Command.make(command, {}, () => Home.use((home) => run.lifecycle(command, home))).pipe(
           Command.withDescription(lifecycle[command].description),
+        ),
+      ),
+      Command.make("update", { checkout }, ({ checkout }) =>
+        Home.use((home) => run.update(home, checkout)),
+      ).pipe(
+        Command.withDescription(
+          "Build pico from a checkout, stage it, and restart pico for the home if it runs",
         ),
       ),
     ]),
@@ -70,21 +85,24 @@ const daemon = (home: string) =>
     Effect.flatMap((Daemon) => Daemon.daemon(home)),
   );
 
-const runtime = commands(Home, {
+const runtime = commands(Home, checkoutFlag, {
   daemon,
   version: Console.log(version),
   lifecycle: runLifecycle,
+  update: (home, checkout) =>
+    Effect.flatMap(targetOf(home, "update"), (target) => update(target, checkout)),
 }).pipe(Command.withGlobalFlags([Home]));
 
 // Effect CLI answers --help before it reports a parse error, so `daemon --help --nope` would exit 0.
-// This copy parses --help as a plain flag and lets --home be missing, so it fails only on the errors
-// that --help would hide, and its commands do nothing.
+// This copy parses --help as a plain flag and lets --home and --checkout be missing, so it fails only
+// on the errors that --help would hide, and its commands do nothing.
 const MaybeHome = GlobalFlag.Setting("home")({ flag: Flag.optional(homeFlag) });
 
-const parsed = commands(MaybeHome, {
+const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {
   daemon: () => Effect.void,
   version: Effect.void,
   lifecycle: () => Effect.void,
+  update: () => Effect.void,
 }).pipe(
   Command.withGlobalFlags([GlobalFlag.Setting("help")({ flag: GlobalFlag.Help.flag }), MaybeHome]),
 );

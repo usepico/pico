@@ -30,6 +30,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "fmt:check:rust": "cargo fmt --all --check",
+    "install:home": "bun scripts/install-home.ts",
     "lint": "bun run --sequential --no-exit-on-error lint:oxlint lint:deps lint:tiers lint:layout lint:mutants",
     "lint:oxlint": "oxlint",
     "lint:deps": "bun scripts/check-deps.ts",

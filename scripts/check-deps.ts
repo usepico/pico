@@ -57,10 +57,11 @@ const layers: Readonly<Record<LayerName, Layer>> = {
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;
 const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/")[0]));
 
-// pico start, stop, restart and status manage the kernel's process, so they must work with every
-// plugin off: their modules reach no plugin, not even through another module.
-const pluginFreeDir = "packages/runtime/src/lifecycle/";
-const pluginFreeRule = `code under ${pluginFreeDir} reaches no plugin (the plugin-free rule in scripts/check-deps.ts)`;
+// pico start, stop, restart, status and update manage the kernel's process and its versions, so they
+// must work with every plugin off: their modules reach no plugin, not even through another module.
+const pluginFreeDirs = ["packages/runtime/src/lifecycle/", "packages/runtime/src/update/"];
+const pluginFreeRule = (dir: string) =>
+  `code under ${dir} reaches no plugin (the plugin-free rule in scripts/check-deps.ts)`;
 
 export type Violation =
   | {
@@ -157,7 +158,8 @@ const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] 
     reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"));
   const violations: Violation[] = [];
   for (const file of files.toSorted()) {
-    if (!file.startsWith(pluginFreeDir) || !sourceFile.test(file) || testFile.test(file)) continue;
+    const dir = pluginFreeDirs.find((free) => file.startsWith(free));
+    if (dir === undefined || !sourceFile.test(file) || testFile.test(file)) continue;
     for (const reach of reachesOf(file)) {
       const chain = [file];
       const seen = new Set(chain);
@@ -178,7 +180,7 @@ const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] 
             file,
             line: reach.line,
             specifier: reach.specifier,
-            message: `${file}:${reach.line} imports ${reach.specifier}, which reaches ${plugin} (${path}): ${pluginFreeRule}`,
+            message: `${file}:${reach.line} imports ${reach.specifier}, which reaches ${plugin} (${path}): ${pluginFreeRule(dir)}`,
           });
           break;
         }

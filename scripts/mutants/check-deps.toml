@@ -261,15 +261,15 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fai
 [[mutant]]
 id = 'plugin-free rule: lifecycle tests may not import a plugin'
 file = 'scripts/check-deps.ts'
-find = '!file.startsWith(pluginFreeDir) || !sourceFile.test(file) || testFile.test(file)'
-replace = '!file.startsWith(pluginFreeDir) || !sourceFile.test(file)'
+find = 'dir === undefined || !sourceFile.test(file) || testFile.test(file)'
+replace = 'dir === undefined || !sourceFile.test(file)'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle' }
 
 [[mutant]]
 id = 'plugin-free rule: all runtime code must reach no plugin'
 file = 'scripts/check-deps.ts'
-find = 'const pluginFreeDir = "packages/runtime/src/lifecycle/";'
-replace = 'const pluginFreeDir = "packages/runtime/src/";'
+find = 'const pluginFreeDirs = ["packages/runtime/src/lifecycle/", "packages/runtime/src/update/"];'
+replace = 'const pluginFreeDirs = ["packages/runtime/src/"];'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle' }
 
 [[mutant]]
@@ -278,3 +278,17 @@ file = 'scripts/check-deps.ts'
 find = 'for (const target of targets) {'
 replace = 'for (const target of targets.slice(0, 1)) {'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code whose import loads a plugin under any export condition' }
+
+[[mutant]]
+id = 'plugin-free rule: update code is never checked'
+file = 'scripts/check-deps.ts'
+find = 'const pluginFreeDirs = ["packages/runtime/src/lifecycle/", "packages/runtime/src/update/"];'
+replace = 'const pluginFreeDirs = ["packages/runtime/src/lifecycle/"];'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails update code that imports a plugin or reaches one through lifecycle code' }
+
+[[mutant]]
+id = 'plugin-free rule: every violation names the lifecycle directory'
+file = 'scripts/check-deps.ts'
+find = '${pluginFreeRule(dir)}'
+replace = '${pluginFreeRule(pluginFreeDirs[0] ?? dir)}'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails update code that imports a plugin or reaches one through lifecycle code' }

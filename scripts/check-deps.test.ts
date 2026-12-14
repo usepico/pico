@@ -380,6 +380,8 @@ describe("plugin-free rule", () => {
   };
   const rule =
     "code under packages/runtime/src/lifecycle/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
+  const updateRule =
+    "code under packages/runtime/src/update/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
   const workspace = {
     "plugins/server/package.json": {
       name: "@pico/plugin-server",
@@ -409,6 +411,23 @@ describe("plugin-free rule", () => {
       `packages/runtime/src/lifecycle/start.ts:2 imports @pico/plugin-server/client, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> @pico/plugin-server/client): ${rule}`,
       `packages/runtime/src/lifecycle/start.ts:3 imports ../../../../plugins/server/src/client.ts, which reaches plugins/server/src/client.ts (packages/runtime/src/lifecycle/start.ts -> plugins/server/src/client.ts): ${rule}`,
       `packages/runtime/src/lifecycle/start.ts:4 imports @pico/plugin-server, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/start.ts -> @pico/plugin-server): ${rule}`,
+    ]);
+  });
+
+  it("fails update code that imports a plugin or reaches one through lifecycle code", () => {
+    expect(
+      pluginReaches({
+        ...workspace,
+        "packages/runtime/src/update/update.ts":
+          'import "./checkout.ts";\nimport { restart } from "@pico/plugin-server/client";\n',
+        "packages/runtime/src/update/checkout.ts": 'import "../lifecycle/start.ts";\n',
+        "packages/runtime/src/lifecycle/start.ts": 'import "@pico/daemon";\n',
+      }),
+    ).toEqual([
+      `packages/runtime/src/lifecycle/start.ts:1 imports @pico/daemon, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
+      `packages/runtime/src/update/checkout.ts:1 imports ../lifecycle/start.ts, which reaches @pico/plugin-server (packages/runtime/src/update/checkout.ts -> packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${updateRule}`,
+      `packages/runtime/src/update/update.ts:1 imports ./checkout.ts, which reaches @pico/plugin-server (packages/runtime/src/update/update.ts -> packages/runtime/src/update/checkout.ts -> packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${updateRule}`,
+      `packages/runtime/src/update/update.ts:2 imports @pico/plugin-server/client, which reaches @pico/plugin-server/client (packages/runtime/src/update/update.ts -> @pico/plugin-server/client): ${updateRule}`,
     ]);
   });
 
@@ -450,6 +469,8 @@ describe("plugin-free rule", () => {
           'import "@pico/daemon/exit-code";\nimport "./start.ts";\n',
         "packages/runtime/src/lifecycle/start.ts": 'import * as Effect from "effect/Effect";\n',
         "packages/runtime/src/lifecycle/start.test.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/runtime/src/update/update.ts": 'import "../lifecycle/status.ts";\n',
+        "packages/runtime/src/update/update.test.ts": 'import "@pico/plugin-server/client";\n',
         "packages/runtime/src/main.ts": 'import "@pico/daemon";\nimport "./lifecycle/status.ts";\n',
       }),
     ).toEqual([]);

@@ -115,10 +115,13 @@ export const spawned = (options: {
     }),
   );
 
-export const finished = (options: Parameters<typeof spawned>[0]) =>
+export const finished = (
+  options: Parameters<typeof spawned>[0],
+  limit: Duration.Input = "20 seconds",
+) =>
   Effect.gen(function* () {
     const child = yield* spawned(options);
-    const code = yield* Effect.timeout(child.exited, "20 seconds");
+    const code = yield* Effect.timeout(child.exited, limit);
     return { code, stdout: child.stdout(), stderr: child.stderr() };
   });
 
@@ -195,6 +198,13 @@ export const removed = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(path)).pipe(
     Effect.provide(BunFileSystem.layer),
   );
+
+export const agedHours = (path: string, hours: number) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const time = (yield* Clock.currentTimeMillis) / 1000 - hours * 60 * 60;
+    yield* fs.utimes(path, time, time);
+  }).pipe(Effect.provide(BunFileSystem.layer));
 
 export const exists = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)).pipe(

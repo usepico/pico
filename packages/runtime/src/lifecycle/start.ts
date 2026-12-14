@@ -11,7 +11,7 @@ import { untilStopped } from "./stop.ts";
 import { ExitCode, ExitWith, failWith, type Target } from "./target.ts";
 
 // pico-launcher kills a daemon that prints no ready line within 90 seconds and starts another.
-const logOf = (home: string) =>
+export const logOf = (home: string) =>
   Path.Path.useSync((path) => path.join(home, "logs", "launcher.log"));
 
 const readyWait = Duration.minutes(2);

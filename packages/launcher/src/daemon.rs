@@ -115,6 +115,7 @@ impl Daemon {
             .arg("--home")
             .arg(home)
             .arg("daemon")
+            .env("PICO_LAUNCHER_PID", std::process::id().to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())

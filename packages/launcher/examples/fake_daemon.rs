@@ -66,6 +66,13 @@ mod fake {
             &dir,
             &format!("start pid={pid} argv={}", argv[1..].join(" ")),
         );
+        let draft = dir.join(format!("launcher-pid.{pid}.draft"));
+        fs::write(
+            &draft,
+            std::env::var("PICO_LAUNCHER_PID").unwrap_or_default(),
+        )
+        .unwrap();
+        fs::rename(draft, dir.join(format!("launcher-pid.{pid}"))).unwrap();
 
         std::thread::spawn({
             let dir = dir.clone();

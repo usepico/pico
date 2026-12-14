@@ -40,6 +40,7 @@ describe("pico-runtime daemon", () => {
         const home = `${root}/home`;
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
           expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
           expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
@@ -133,7 +134,7 @@ describe("pico-runtime daemon", () => {
         });
 
         yield* started(root, home);
-        yield* endpointOf(home, stale.token);
+        expect((yield* endpointOf(home)).token).not.toBe(stale.token);
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),
@@ -217,6 +218,7 @@ describe("pico-runtime daemon", () => {
         );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(
             /^@pico\/plugin-loop +pico\/loop +off +it requires pico\/models, which is not on$/u,
           ),
@@ -247,6 +249,7 @@ describe("pico-runtime daemon", () => {
         );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
           expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
           expect.stringMatching(

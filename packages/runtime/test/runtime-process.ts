@@ -52,19 +52,26 @@ export const spawned = (options: {
   readonly runtime?: ReadonlyArray<string>;
   readonly env?: Readonly<Record<string, string>>;
   readonly umask?: string;
+  readonly stdin?: "pipe" | "/dev/null" | "closed";
 }) =>
   Effect.acquireRelease(
     Effect.sync(() =>
       Bun.spawn(
         [
-          ...(options.umask === undefined
+          ...(options.umask === undefined && options.stdin !== "closed"
             ? []
-            : ["/bin/sh", "-c", `umask ${options.umask} && exec "$@"`, "sh"]),
+            : [
+                "/bin/sh",
+                "-c",
+                `${options.umask === undefined ? "" : `umask ${options.umask} && `}exec "$@"${options.stdin === "closed" ? " <&-" : ""}`,
+                "sh",
+              ]),
           ...(options.runtime ?? fromSource),
           ...options.args,
         ],
         {
           cwd: options.root,
+          stdin: options.stdin === "pipe" ? "pipe" : Bun.file("/dev/null"),
           stdout: "pipe",
           stderr: "pipe",
           env: { ...inherited(options.root), ...options.env },
@@ -90,6 +97,10 @@ export const spawned = (options: {
           return code;
         }),
         signal: (signal: "SIGTERM" | "SIGINT" | "SIGKILL") => Effect.sync(() => child.kill(signal)),
+        exitCode: () => child.exitCode,
+        closeStdin: Effect.promise(async () => {
+          if (typeof child.stdin === "object") await child.stdin.end();
+        }),
         ready: Effect.gen(function* () {
           yield* until(
             Effect.sync(() => readyLine.test(stdout.text()) || child.exitCode !== null),
@@ -145,18 +156,7 @@ export const serverDir = (home: string) => Host.dataDir(home, "@pico/plugin-serv
 
 export const serverFile = (home: string) => `${serverDir(home)}/server.json`;
 
-// server.json appears once every plugin's setup has finished, which may come after the ready line.
-export const endpointOf = (home: string, unlike?: string) =>
-  Effect.gen(function* () {
-    yield* until(
-      Effect.map(
-        Effect.option(readEndpoint(serverDir(home))),
-        (found) => found._tag === "Some" && found.value.token !== unlike,
-      ),
-      `${serverFile(home)}`,
-    );
-    return yield* readEndpoint(serverDir(home));
-  });
+export const endpointOf = (home: string) => readEndpoint(serverDir(home));
 
 export const clientOf = (home: string) => Effect.flatMap(endpointOf(home), connect);
 

@@ -24,8 +24,10 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.js
 [[mutant]]
 id = 'server: the serving work ends once server.json is written'
 file = 'plugins/server/src/index.ts'
-find = 'Effect.scoped(Effect.andThen(serve(token, dataDir), Effect.never))'
-replace = 'Effect.scoped(serve(token, dataDir))'
+find = '''
+        Effect.andThen(Effect.never),
+'''
+replace = ''
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
 
 [[mutant]]
@@ -318,3 +320,26 @@ replace = """
         Effect.map((stream: Stream.Stream<Schema.Json, ActionFailed | Disconnected>) => stream)(
 """
 catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "ends the server's side of a subscription that is interrupted before Ready, while the caller's scope stays open" }
+
+[[mutant]]
+id = 'server: the boot returns before server.json is written'
+file = 'plugins/server/src/index.ts'
+find = 'Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening))'
+replace = 'Effect.forkIn(serving, scope)'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "has written server.json and listens by the time the kernel's boot returns, so a client connects at once" }
+
+[[mutant]]
+id = 'server: a server.json it cannot write holds the boot'
+file = 'plugins/server/src/index.ts'
+find = '''
+        Effect.onExit((exit) => Deferred.done(listening, exit)),
+'''
+replace = ''
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "fails its started handler when it cannot write server.json, so the kernel logs the failure for pico/server and its boot goes on" }
+
+[[mutant]]
+id = 'server: a failure to serve passes for success'
+file = 'plugins/server/src/index.ts'
+find = 'Deferred.done(listening, exit)'
+replace = 'Deferred.succeed(listening, undefined)'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "fails its started handler when it cannot write server.json, so the kernel logs the failure for pico/server and its boot goes on" }

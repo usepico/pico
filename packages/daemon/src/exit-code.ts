@@ -5,19 +5,25 @@ import * as Exit from "effect/Exit";
 import type * as Runtime from "effect/Runtime";
 import * as Host from "@pico/host";
 import { HomeLocked } from "./home-lock.ts";
+import { Restart } from "./restart.ts";
 
 export const ExitCode = {
+  ok: 0,
+  failure: 1,
+  restart: 3,
   usage: 64,
   homeLocked: 75,
   badConfig: 78,
 } as const;
 
 const failureCode = (failure: unknown) =>
-  failure instanceof HomeLocked
-    ? ExitCode.homeLocked
-    : failure instanceof Host.BadConfig
-      ? ExitCode.badConfig
-      : 1;
+  failure instanceof Restart
+    ? ExitCode.restart
+    : failure instanceof HomeLocked
+      ? ExitCode.homeLocked
+      : failure instanceof Host.BadConfig
+        ? ExitCode.badConfig
+        : ExitCode.failure;
 
 const reason = (failure: unknown) =>
   failure instanceof Host.BadConfig
@@ -31,7 +37,7 @@ const oneLine = (text: string) => text.replaceAll("\r", "\\r").replaceAll("\n", 
 export const teardown: Runtime.Teardown = (exit, onExit) =>
   onExit(
     Exit.isSuccess(exit) || Cause.hasInterruptsOnly(exit.cause)
-      ? 0
+      ? ExitCode.ok
       : failureCode(Cause.squash(exit.cause)),
   );
 

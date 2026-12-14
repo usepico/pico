@@ -140,6 +140,13 @@ replace = 'testImports: [],'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin' }
 
 [[mutant]]
+id = 'layer table: the daemon layer lives outside packages/daemon'
+file = 'scripts/check-deps.ts'
+find = 'dir: "packages/daemon",'
+replace = 'dir: "daemon",'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports" }
+
+[[mutant]]
 id = "layer table: the daemon reaches plugins only through their /api entries"
 file = 'scripts/check-deps.ts'
 find = '    pluginEntries: true,'

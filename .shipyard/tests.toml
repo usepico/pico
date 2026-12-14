@@ -83,6 +83,7 @@ lifecycle-process = [
 # bun install in them
 update-process = [
   "packages/runtime/**",
+  "scripts/build-runtime.ts",
   "packages/daemon/**",
   "packages/host/src/**",
   "packages/kernel/src/**",

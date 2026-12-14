@@ -24,7 +24,9 @@ const nestedFiles = (top: string, dir: string): ReadonlyArray<string> =>
       ? []
       : entry.isDirectory()
         ? nestedFiles(top, `${dir}${entry.name}/`)
-        : [`${dir}${entry.name}`],
+        : entry.isFile() || entry.isSymbolicLink()
+          ? [`${dir}${entry.name}`]
+          : [],
   );
 
 // diff-index trusts the index for a file marked skip-worktree or assume-unchanged, so it misses an edit to one.
@@ -47,29 +49,57 @@ const flaggedEdits = (top: string): ReadonlyArray<string> => {
   return flagged.filter(({ blob }, index) => blobs[index] !== blob).map(({ path }) => path);
 };
 
-// A dirty build is named by a hash of its changes, so the same changes always build the same name and
-// different changes never share one. diff-index is plumbing: unlike git diff and git status, it never
-// rewrites the index.
+interface Worktree {
+  readonly mode: string;
+  readonly content: Buffer;
+}
+
+const worktreeOf = (top: string, path: string): Worktree | undefined => {
+  const file = join(top, path);
+  const info = lstatSync(file, { throwIfNoEntry: false });
+  if (info === undefined) return undefined;
+  if (info.isSymbolicLink()) return { mode: "120000", content: Buffer.from(readlinkSync(file)) };
+  if (info.isDirectory()) return { mode: "040000", content: Buffer.alloc(0) };
+  return { mode: (info.mode & 0o111) !== 0 ? "100755" : "100644", content: readFileSync(file) };
+};
+
+const blobOf = (content: Buffer) =>
+  createHash("sha1").update(`blob ${content.length}\0`).update(content).digest("hex");
+
+// diff-index without --cached also lists a file whose stat changed but whose content did not.
+const trackedChanges = (top: string): ReadonlyArray<string> => {
+  const fields = git(top, ["diff-index", "-z", "HEAD"]).toString().split("\0");
+  const changed: Array<string> = [];
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    const [mode, , blob] = (fields[index] ?? "").slice(1).split(" ");
+    const path = fields[index + 1] ?? "";
+    const now = worktreeOf(top, path);
+    const same =
+      now === undefined ? mode === "000000" : now.mode === mode && blobOf(now.content) === blob;
+    if (!same) changed.push(path);
+  }
+  return changed;
+};
+
+// A dirty build is named by a hash of the working tree's paths that differ from the commit and their
+// content there, so the same tree always builds the same name, staged or not, and different trees
+// never share one. diff-index is plumbing: unlike git diff and git status, it never rewrites the index.
 const changesOf = (root: string) => {
   const top = git(root, ["rev-parse", "--show-toplevel"]).toString().trim();
-  const tracked = git(top, ["diff-index", "-p", "--binary", "HEAD"]);
   const untracked = git(top, ["ls-files", "-z", "--others", "--exclude-standard", "--full-name"])
     .toString()
     .split("\0")
     .filter((path) => path !== "")
-    .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]))
-    .toSorted();
-  const edited = flaggedEdits(top);
-  if (tracked.length === 0 && untracked.length === 0 && edited.length === 0) return undefined;
-  const hash = createHash("sha256").update(tracked);
-  for (const path of edited)
-    hash.update(`\0edited\0${path}\0`).update(readFileSync(join(top, path)));
-  for (const path of untracked) {
-    const file = join(top, path);
-    const info = lstatSync(file);
-    const content = info.isSymbolicLink() ? Buffer.from(readlinkSync(file)) : readFileSync(file);
-    const mode = info.isSymbolicLink() ? "link" : (info.mode & 0o111) !== 0 ? "exec" : "file";
-    hash.update(`\0${path}\0${mode}\0${content.length}\0`).update(content);
+    .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]));
+  const paths = [
+    ...new Set([...trackedChanges(top), ...untracked, ...flaggedEdits(top)]),
+  ].toSorted();
+  if (paths.length === 0) return undefined;
+  const hash = createHash("sha256");
+  for (const path of paths) {
+    const now = worktreeOf(top, path);
+    if (now === undefined) hash.update(`\0${path}\0deleted\0`);
+    else hash.update(`\0${path}\0${now.mode}\0${now.content.length}\0`).update(now.content);
   }
   return hash.digest("hex").slice(0, 12);
 };

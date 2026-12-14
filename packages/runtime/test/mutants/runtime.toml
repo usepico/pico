@@ -440,43 +440,43 @@ catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and 
 [[mutant]]
 id = 'runtime: untracked files leave the tree clean'
 file = 'scripts/build-runtime.ts'
-find = 'if (tracked.length === 0 && untracked.length === 0 && edited.length === 0) return undefined;'
-replace = 'if (tracked.length === 0 && edited.length === 0) return undefined;'
+find = '...new Set([...trackedChanges(top), ...untracked, ...flaggedEdits(top)])'
+replace = '...new Set([...trackedChanges(top), ...flaggedEdits(top)])'
 catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
 
 [[mutant]]
-id = "runtime: an untracked file's content leaves the name as it was"
+id = "runtime: a changed file's content leaves the name as it was"
 file = 'scripts/build-runtime.ts'
-find = '.update(content);'
+find = '.update(now.content);'
 replace = ';'
 catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
 
 [[mutant]]
-id = "runtime: an untracked file's path leaves the name as it was"
+id = "runtime: a changed file's path leaves the name as it was"
 file = 'scripts/build-runtime.ts'
-find = 'hash.update(`\0${path}\0${mode}'
-replace = 'hash.update(`\0${mode}'
+find = 'hash.update(`\0${path}\0${now.mode}'
+replace = 'hash.update(`\0${now.mode}'
 catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
 
 [[mutant]]
-id = 'runtime: tracked changes leave the name as it was'
+id = 'runtime: tracked changes leave the tree clean'
 file = 'scripts/build-runtime.ts'
-find = 'createHash("sha256").update(tracked);'
-replace = 'createHash("sha256");'
+find = '[...trackedChanges(top), '
+replace = '['
 catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
 
 [[mutant]]
-id = "runtime: an untracked file's mode leaves the name as it was"
+id = "runtime: a changed file's mode leaves the name as it was"
 file = 'scripts/build-runtime.ts'
-find = '\0${mode}\0'
+find = '\0${now.mode}\0'
 replace = '\0'
 catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
 
 [[mutant]]
 id = 'runtime: the version reads changes through git diff, which rewrites the index'
 file = 'scripts/build-runtime.ts'
-find = '["diff-index", "-p", "--binary", "HEAD"]'
-replace = '["diff", "-p", "--binary", "HEAD"]'
+find = '["diff-index", "-z", "HEAD"]'
+replace = '["diff", "--raw", "--no-abbrev", "-z", "HEAD"]'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'names the same changes the same in two checkouts of one commit, and leaves the index as it was' }
 
 [[mutant]]
@@ -517,8 +517,8 @@ catcher = { test = 'scripts/build-runtime.test.ts', title = 'hashes a symlink in
 [[mutant]]
 id = 'runtime: the version misses an edit to a file marked skip-worktree or assume-unchanged'
 file = 'scripts/build-runtime.ts'
-find = 'const edited = flaggedEdits(top);'
-replace = 'const edited: ReadonlyArray<string> = [];'
+find = ', ...flaggedEdits(top)])'
+replace = '])'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }
 
 [[mutant]]
@@ -543,15 +543,36 @@ replace = 'true'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }
 
 [[mutant]]
-id = 'runtime: two different edits to a flagged file share a version'
-file = 'scripts/build-runtime.ts'
-find = 'hash.update(`\0edited\0${path}\0`).update(readFileSync(join(top, path)));'
-replace = 'hash.update(`\0edited\0${path}\0`);'
-catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }
-
-[[mutant]]
 id = 'runtime: update --help fails on the missing --checkout'
 file = 'packages/runtime/src/main.ts'
 find = 'const parsed = commands(MaybeHome, Flag.optional(checkoutFlag), {'
 replace = 'const parsed = commands(MaybeHome, checkoutFlag, {'
 catcher = { test = 'packages/runtime/src/cli.test.ts', title = "pico-runtime > prints the help, which lists --help and --home as its only flags, and exits 0 on --help, before or after a subcommand, without --home" }
+
+[[mutant]]
+id = 'runtime: a socket in an untracked nested repository breaks the version'
+file = 'scripts/build-runtime.ts'
+find = ': entry.isFile() || entry.isSymbolicLink()'
+replace = ': true'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'leaves out a socket in an untracked nested git repository' }
+
+[[mutant]]
+id = 'runtime: a file whose stat changed but whose content did not makes the version dirty'
+file = 'scripts/build-runtime.ts'
+find = 'if (!same) changed.push(path);'
+replace = 'changed.push(path);'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "names the same working tree the same whether a new file is staged or not, and keeps a file whose stat changed but whose content did not clean" }
+
+[[mutant]]
+id = 'runtime: a staged new file removed from the working tree makes the version dirty'
+file = 'scripts/build-runtime.ts'
+find = 'now === undefined ? mode === "000000"'
+replace = 'now === undefined ? false'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "names the same working tree the same whether a new file is staged or not, and keeps a file whose stat changed but whose content did not clean" }
+
+[[mutant]]
+id = "runtime: a tracked file's edit counts as no change while its mode stays"
+file = 'scripts/build-runtime.ts'
+find = 'now.mode === mode && blobOf(now.content) === blob'
+replace = 'now.mode === mode'
+catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }

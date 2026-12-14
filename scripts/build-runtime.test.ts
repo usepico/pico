@@ -9,6 +9,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -94,6 +95,39 @@ describe("runtimeVersion", () => {
     expect(runtimeVersion(root)).toBe(added);
     writeFileSync(join(nested, "n.txt"), "m\n");
     expect(runtimeVersion(root)).not.toBe(added);
+  });
+
+  it("names the same working tree the same whether a new file is staged or not, and keeps a file whose stat changed but whose content did not clean", () => {
+    const { root, head } = committed();
+    const sha = head.slice(0, 12);
+    writeFileSync(join(root, "b.txt"), "b\n");
+    const added = runtimeVersion(root);
+    expect(added).toMatch(new RegExp(`^${sha}-dirty-[0-9a-f]{12}$`, "u"));
+    git(root, "add", "b.txt");
+    expect(runtimeVersion(root)).toBe(added);
+    rmSync(join(root, "b.txt"));
+    expect(runtimeVersion(root)).toBe(sha);
+    git(root, "reset", "--quiet");
+    const later = statSync(join(root, "a.txt")).mtimeMs / 1000 + 60;
+    utimesSync(join(root, "a.txt"), later, later);
+    expect(git(root, "diff-index", "--name-only", "HEAD")).toBe("a.txt");
+    expect(runtimeVersion(root)).toBe(sha);
+  });
+
+  it("leaves out a socket in an untracked nested git repository", async () => {
+    const { root } = committed();
+    const nested = join(root, "nested");
+    mkdirSync(nested);
+    git(nested, "init", "--quiet");
+    writeFileSync(join(nested, "n.txt"), "n\n");
+    const before = runtimeVersion(root);
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(join(nested, "dev.sock"), resolve));
+    try {
+      expect(runtimeVersion(root)).toBe(before);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 
   it("hashes a symlink in an untracked nested git repository by its target, without following it, even when it loops", () => {

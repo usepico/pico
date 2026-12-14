@@ -1,5 +1,5 @@
-// Starts pico-daemon on a temporary home with a temporary HOME, then reaches pico/server the way
-// any client does: the home's data dir, readEndpoint and connect, and nothing of the daemon.
+// Starts pico-runtime's daemon on a temporary home with a temporary HOME, then reaches pico/server
+// the way any client does: the home's data dir, readEndpoint and connect, and nothing of the daemon.
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
@@ -16,8 +16,8 @@ const main = Effect.gen(function* () {
   const root = yield* tempDir;
   const home = `${root}/home`;
   const shown = (text: string) => text.replaceAll(root, "<tmp>");
-  yield* Console.log(`$ HOME=<tmp> bun packages/daemon/src/main.ts --home <tmp>/home`);
-  const daemon = yield* spawned({ args: ["--home", home], root });
+  yield* Console.log(`$ HOME=<tmp> bun packages/runtime/src/main.ts --home <tmp>/home daemon`);
+  const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
   yield* daemon.ready;
   yield* Console.log(daemon.stdout().trimEnd());
 

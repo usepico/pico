@@ -22,11 +22,7 @@
     },
     "packages/daemon": {
       "name": "@pico/daemon",
-      "bin": {
-        "pico-daemon": "./src/main.ts",
-      },
       "dependencies": {
-        "@effect/platform-bun": "catalog:",
         "@pico/host": "workspace:*",
         "@pico/plugin-loop": "workspace:*",
         "@pico/plugin-models": "workspace:*",
@@ -62,6 +58,18 @@
       "name": "@pico/kernel-api",
       "dependencies": {
         "effect": "catalog:",
+      },
+    },
+    "packages/runtime": {
+      "name": "@pico/runtime",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@pico/daemon": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@pico/host": "workspace:*",
+        "@pico/plugin-server": "workspace:*",
       },
     },
     "packages/sqlite": {
@@ -327,6 +335,8 @@
     "@pico/plugin-tools": ["@pico/plugin-tools@workspace:plugins/tools"],
 
     "@pico/plugin-transcript": ["@pico/plugin-transcript@workspace:plugins/transcript"],
+
+    "@pico/runtime": ["@pico/runtime@workspace:packages/runtime"],
 
     "@pico/sqlite": ["@pico/sqlite@workspace:packages/sqlite"],
 

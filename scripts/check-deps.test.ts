@@ -233,6 +233,46 @@ describe("layer table", () => {
     ]);
   });
 
+  it("passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin", () => {
+    expect(
+      check({
+        "plugins/server/package.json": {
+          name: "@pico/plugin-server",
+          exports: { ".": "./src/index.ts", "./client": "./src/client.ts" },
+        },
+        "packages/daemon/package.json": {
+          name: "@pico/daemon",
+          exports: { ".": "./src/index.ts" },
+        },
+        "packages/host/package.json": { name: "@pico/host", exports: { ".": "./src/index.ts" } },
+        "packages/runtime/src/main.ts":
+          'import "@pico/daemon";\nimport "@pico/host";\nimport "@pico/kernel";\nimport "@pico/plugin-server/client";\n',
+        "packages/runtime/src/daemon.test.ts":
+          'import "@pico/daemon";\nimport "../test/runtime-process.ts";\n',
+        "packages/runtime/test/runtime-process.ts":
+          'import "@pico/host";\nimport "@pico/plugin-server/client";\n',
+      }),
+    ).toEqual([
+      layer("packages/runtime/src/main.ts", 2, "@pico/host"),
+      layer("packages/runtime/src/main.ts", 3, "@pico/kernel"),
+      layer("packages/runtime/src/main.ts", 4, "@pico/plugin-server/client"),
+    ]);
+  });
+
+  it("fails every other package importing the runtime, the daemon among them", () => {
+    expect(
+      check({
+        "packages/daemon/src/daemon.ts": 'import "@pico/runtime";\n',
+        "packages/daemon/src/exit-code.ts": 'import "../../runtime/src/main.ts";\n',
+        "packages/host/src/layer.ts": 'import "@pico/runtime";\n',
+      }),
+    ).toEqual([
+      layer("packages/daemon/src/daemon.ts", 1, "@pico/runtime"),
+      layer("packages/daemon/src/exit-code.ts", 1, "../../runtime/src/main.ts"),
+      layer("packages/host/src/layer.ts", 1, "@pico/runtime"),
+    ]);
+  });
+
   it("counts a relative import into another layer's directory as an import of that layer", () => {
     expect(
       check({

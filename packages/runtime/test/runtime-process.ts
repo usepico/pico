@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Host from "@pico/host";
 import { connect, readEndpoint } from "@pico/plugin-server/client";
 
-const main = `${import.meta.dirname}/../../daemon/src/main.ts`;
+const main = `${import.meta.dirname}/../src/main.ts`;
 
 const collected = (stream: ReadableStream<Uint8Array>) => {
   let text = "";
@@ -26,21 +26,27 @@ const until = (check: Effect.Effect<boolean>, what: string) =>
     }
   });
 
+// The real path, because a child's working directory is its real path and a relative --home resolves
+// against it, while the temp dir may sit behind a symlink such as macOS's /var.
 export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
-  fs.makeTempDirectoryScoped({ prefix: "pico-daemon-" }),
+  Effect.flatMap(fs.makeTempDirectoryScoped({ prefix: "pico-runtime-" }), fs.realPath),
 ).pipe(Effect.provide(BunFileSystem.layer));
 
-// HOME is the test's own directory, so a daemon a test starts never reaches the user's ~/.pico-next.
+// HOME is the test's own directory, so a test sees anything the runtime would make under HOME, and the
+// colour variables are unset, so help output is plain text unless the runtime picks one up elsewhere.
 const inherited = (root: string) => {
-  const { PICO_HOME: _pico, ...rest } = Bun.env;
+  const { PICO_HOME: _pico, NO_COLOR: _noColor, FORCE_COLOR: _forceColor, ...rest } = Bun.env;
   return { ...rest, HOME: root };
 };
 
 const readyLine = /^pico-daemon ready$/mu;
 
+const fromSource = [process.execPath, main];
+
 export const spawned = (options: {
   readonly args: ReadonlyArray<string>;
   readonly root: string;
+  readonly runtime?: ReadonlyArray<string>;
   readonly env?: Readonly<Record<string, string>>;
   readonly umask?: string;
 }) =>
@@ -51,8 +57,7 @@ export const spawned = (options: {
           ...(options.umask === undefined
             ? []
             : ["/bin/sh", "-c", `umask ${options.umask} && exec "$@"`, "sh"]),
-          process.execPath,
-          main,
+          ...(options.runtime ?? fromSource),
           ...options.args,
         ],
         {
@@ -95,6 +100,13 @@ export const spawned = (options: {
       };
     }),
   );
+
+export const finished = (options: Parameters<typeof spawned>[0]) =>
+  Effect.gen(function* () {
+    const child = yield* spawned(options);
+    const code = yield* Effect.timeout(child.exited, "20 seconds");
+    return { code, stdout: child.stdout(), stderr: child.stderr() };
+  });
 
 export const serverDir = (home: string) => Host.dataDir(home, "@pico/plugin-server");
 

@@ -6,6 +6,7 @@ import {
   endpointOf,
   exists,
   fileText,
+  finished,
   modeOf,
   notRunning,
   removed,
@@ -18,21 +19,16 @@ import {
 
 const started = (root: string, home: string) =>
   Effect.gen(function* () {
-    const daemon = yield* spawned({ args: ["--home", home], root });
+    const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
     yield* daemon.ready;
     return daemon;
   });
 
-const failed = (root: string, args: ReadonlyArray<string>) =>
-  Effect.gen(function* () {
-    const daemon = yield* spawned({ args, root });
-    const code = yield* Effect.timeout(daemon.exited, "20 seconds");
-    return { code, stdout: daemon.stdout(), stderr: daemon.stderr() };
-  });
+const failed = (root: string, args: ReadonlyArray<string>) => finished({ args, root });
 
 const listed = { _tag: "Success", output: [] };
 
-describe("pico-daemon", () => {
+describe("pico-runtime daemon", () => {
   it.live(
     "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, and a client finds pico/server through the home's data dir",
     () =>
@@ -67,7 +63,7 @@ describe("pico-daemon", () => {
         yield* endpointOf(home);
         const before = yield* fileText(serverFile(home));
 
-        const second = yield* failed(root, ["--home", home]);
+        const second = yield* failed(root, ["--home", home, "daemon"]);
         expect(second).toEqual({
           code: 75,
           stdout: "",
@@ -141,7 +137,7 @@ describe("pico-daemon", () => {
         const root = yield* tempDir;
         const home = `${root}/home`;
         yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
-        const daemon = yield* failed(root, ["--home", home]);
+        const daemon = yield* failed(root, ["--home", home, "daemon"]);
         expect(daemon).toEqual({
           code: 78,
           stdout: "",
@@ -164,7 +160,7 @@ describe("pico-daemon", () => {
         const root = yield* tempDir;
         const home = `${root}/home`;
         yield* writeFile(`${home}/user/pico.toml`, '[plugins]\n"line\\nbreak" = 1\n');
-        const daemon = yield* failed(root, ["--home", home]);
+        const daemon = yield* failed(root, ["--home", home, "daemon"]);
         expect(daemon).toEqual({
           code: 78,
           stdout: "",
@@ -272,7 +268,7 @@ describe("pico-daemon", () => {
         expect(yield* first.exited).toBe(0);
         yield* removed(lock);
         for (const _ of [1, 2]) {
-          const daemon = yield* spawned({ args: ["--home", home], root, umask: "777" });
+          const daemon = yield* spawned({ args: ["--home", home, "daemon"], root, umask: "777" });
           yield* daemon.ready;
           yield* endpointOf(home);
           expect(yield* modeOf(serverFile(home))).toBe(0o600);
@@ -286,38 +282,12 @@ describe("pico-daemon", () => {
   );
 
   it.live(
-    "exits 64 on an argument it does not take and on --home without a value, before it touches a home",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const cases = [
-          [["--port", "4000"], "unknown option '--port'"],
-          [["serve"], "unexpected argument 'serve'"],
-          [["--home", `${root}/home`, "--port"], "unknown option '--port'"],
-          [["--home", `${root}/home`, "extra"], "unexpected argument 'extra'"],
-          [["--home", `${root}/a`, "--home", `${root}/b`], "option '--home' cannot be given twice"],
-          [["--home"], "option '--home' requires an argument"],
-          [["--home", ""], "option '--home' requires an argument"],
-        ] as const;
-        for (const [args, reason] of cases)
-          expect(yield* failed(root, args)).toEqual({
-            code: 64,
-            stdout: "",
-            stderr: `pico-daemon: ${reason}\n`,
-          });
-        expect(yield* exists(`${root}/.pico-next`)).toBe(false);
-        expect(yield* exists(`${root}/home`)).toBe(false);
-      }),
-    60_000,
-  );
-
-  it.live(
     "exits 1 with the reason when the home cannot be made",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         yield* writeFile(`${root}/home`, "a file, not a home\n");
-        const daemon = yield* failed(root, ["--home", `${root}/home`]);
+        const daemon = yield* failed(root, ["--home", `${root}/home`, "daemon"]);
         expect(daemon).toEqual({
           code: 1,
           stdout: "",
@@ -328,26 +298,28 @@ describe("pico-daemon", () => {
   );
 
   it.live(
-    "runs on --home, else a non-empty PICO_HOME, else ~/.pico-next, and resolves a relative one against its working directory",
+    "runs on --home given before or after the subcommand, resolves a relative one against its working directory, and never takes the home from PICO_HOME",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        const env = { PICO_HOME: "env-home" };
+        const env = { PICO_HOME: `${root}/env-home` };
         const homes = [
-          [{ args: ["--home", "named"], root, env }, `${root}/named`],
-          [{ args: [], root, env }, `${root}/env-home`],
-          [{ args: [], root, env: { HOME: `${root}/user` } }, `${root}/user/.pico-next`],
-          [
-            { args: [], root, env: { HOME: `${root}/blank`, PICO_HOME: "" } },
-            `${root}/blank/.pico-next`,
-          ],
+          [["--home", "before", "daemon"], "before"],
+          [["daemon", "--home", "after"], "after"],
         ] as const;
-        for (const [options, home] of homes) {
-          const daemon = yield* spawned(options);
+        for (const [args, relative] of homes) {
+          const home = `${root}/${relative}`;
+          const daemon = yield* spawned({ args, root, env });
           yield* daemon.ready;
           const client = yield* clientOf(home);
           expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
+          expect(yield* failed(root, ["--home", relative, "daemon"])).toEqual({
+            code: 75,
+            stdout: "",
+            stderr: `pico-daemon: another daemon holds ${home}\n`,
+          });
         }
+        expect(yield* exists(`${root}/env-home`)).toBe(false);
       }),
     60_000,
   );

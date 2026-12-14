@@ -20,4 +20,3 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }
-

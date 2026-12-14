@@ -121,16 +121,25 @@ describe("layer table", () => {
     ).toEqual([layer("plugins/title/src/index.ts", 1, "@pico/kernel")]);
   });
 
-  it("fails a plugin reaching another plugin anywhere but its /api entry", () => {
+  it("fails a plugin reaching another plugin anywhere but its /api entry, another exported entry among them", () => {
     expect(
       check({
+        "plugins/chat/package.json": {
+          name: "@pico/plugin-chat",
+          exports: {
+            ".": "./src/index.ts",
+            "./api": "./src/api.ts",
+            "./client": "./src/client.ts",
+          },
+        },
         "plugins/title/src/index.ts":
-          'import "@pico/plugin-chat";\nimport "@pico/plugin-chat/src/store.ts";\nimport "../../chat/src/api.ts";\n',
+          'import "@pico/plugin-chat";\nimport "@pico/plugin-chat/src/store.ts";\nimport "../../chat/src/api.ts";\nimport "@pico/plugin-chat/client";\nimport "@pico/plugin-chat/api";\n',
       }),
     ).toEqual([
       layer("plugins/title/src/index.ts", 1, "@pico/plugin-chat"),
       layer("plugins/title/src/index.ts", 2, "@pico/plugin-chat/src/store.ts"),
       layer("plugins/title/src/index.ts", 3, "../../chat/src/api.ts"),
+      layer("plugins/title/src/index.ts", 4, "@pico/plugin-chat/client"),
     ]);
   });
 
@@ -168,20 +177,26 @@ describe("layer table", () => {
     ]);
   });
 
-  it("passes the daemon importing host, kernel-api and plugins' main and /api entries, and fails it importing kernel, sqlite or a plugin's other files", () => {
+  it("passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports", () => {
     expect(
       check({
         "plugins/loop/package.json": {
           name: "@pico/plugin-loop",
-          exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
+          exports: {
+            ".": "./src/index.ts",
+            "./api": "./src/api.ts",
+            "./client": "./src/client.ts",
+          },
         },
         "apps/daemon/src/builtins.ts":
-          'import "@pico/host";\nimport "@pico/kernel-api";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "@pico/plugin-loop/src/run.ts";\n',
+          'import "@pico/host";\nimport "@pico/kernel-api";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\nimport "@pico/plugin-loop/client";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "@pico/plugin-loop/src/run.ts";\nimport "@pico/plugin-loop/registry";\nimport "../../../plugins/loop/src/client.ts";\n',
       }),
     ).toEqual([
-      layer("apps/daemon/src/builtins.ts", 5, "@pico/kernel"),
-      layer("apps/daemon/src/builtins.ts", 6, "@pico/sqlite"),
-      layer("apps/daemon/src/builtins.ts", 7, "@pico/plugin-loop/src/run.ts"),
+      layer("apps/daemon/src/builtins.ts", 6, "@pico/kernel"),
+      layer("apps/daemon/src/builtins.ts", 7, "@pico/sqlite"),
+      layer("apps/daemon/src/builtins.ts", 8, "@pico/plugin-loop/src/run.ts"),
+      layer("apps/daemon/src/builtins.ts", 9, "@pico/plugin-loop/registry"),
+      layer("apps/daemon/src/builtins.ts", 10, "../../../plugins/loop/src/client.ts"),
     ]);
   });
 

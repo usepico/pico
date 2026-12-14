@@ -20,7 +20,7 @@ interface Layer {
   readonly name?: string;
   readonly imports: ReadonlyArray<LayerName>;
   readonly testImports?: ReadonlyArray<LayerName>;
-  readonly pluginMains?: boolean;
+  readonly pluginEntries?: boolean;
 }
 
 const layers: Readonly<Record<LayerName, Layer>> = {
@@ -43,7 +43,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     dir: "apps/daemon",
     name: "@pico/daemon",
     imports: ["host", "kernel-api", "plugin"],
-    pluginMains: true,
+    pluginEntries: true,
   },
 };
 
@@ -107,8 +107,8 @@ const describeImports = (layer: LayerName): string => {
   const allowed = layers[layer].imports.map((each) =>
     each !== "plugin"
       ? each
-      : layers[layer].pluginMains === true
-        ? "plugins' main and /api entries"
+      : layers[layer].pluginEntries === true
+        ? "plugins' exported entries"
         : "other plugins' /api entries",
   );
   return allowed.length === 0
@@ -173,15 +173,17 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
         ? `it leaves ${own.root} for a path no layer owns (${layerRule})`
         : `${name} belongs to no layer (${layerRule})`;
     if (target.root === own.root) return undefined;
-    const { imports, testImports = [], pluginMains = false } = layers[own.layer];
+    const { imports, testImports = [], pluginEntries = false } = layers[own.layer];
     if (!imports.includes(target.layer) && !(testCode && testImports.includes(target.layer)))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
     if (target.layer !== "plugin") return undefined;
-    if (
-      specifier !== `${target.name}/api` &&
-      !((testCode || pluginMains) && specifier === target.name)
-    )
+    if (specifier === `${target.name}/api` || (testCode && specifier === target.name))
+      return undefined;
+    if (!pluginEntries)
       return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
+    const subpath = name === undefined ? undefined : `.${specifier.slice(name.length)}`;
+    if (subpath === undefined || !packages.publishedBy(target.root).subpaths.has(subpath))
+      return `it is not an entry that ${target.root}/package.json exports, and ${describeImports(own.layer)} (${layerRule})`;
     return undefined;
   };
 

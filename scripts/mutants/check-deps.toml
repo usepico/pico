@@ -121,8 +121,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'passes every import di
 [[mutant]]
 id = "layer table: a plugin's test code imports another plugin's main entry"
 file = 'scripts/check-deps.ts'
-find = '!((testCode || pluginMains) && specifier === target.name)'
-replace = '!(pluginMains && specifier === target.name)'
+find = 'specifier === `${target.name}/api` || (testCode && specifier === target.name)'
+replace = 'specifier === `${target.name}/api`'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing another plugin's main entry, which the plugin's code may not" }
 
 [[mutant]]
@@ -142,23 +142,27 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'passes host importing 
 [[mutant]]
 id = "layer table: the daemon reaches plugins only through their /api entries"
 file = 'scripts/check-deps.ts'
-find = '    pluginMains: true,'
-replace = '    pluginMains: false,'
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and plugins' main and /api entries, and fails it importing kernel, sqlite or a plugin's other files" }
+find = '    pluginEntries: true,'
+replace = '    pluginEntries: false,'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports" }
 
 [[mutant]]
 id = 'layer table: the daemon imports kernel'
 file = 'scripts/check-deps.ts'
 find = 'imports: ["host", "kernel-api", "plugin"],'
 replace = 'imports: ["host", "kernel-api", "kernel", "plugin"],'
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and plugins' main and /api entries, and fails it importing kernel, sqlite or a plugin's other files" }
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports" }
 
 [[mutant]]
-id = 'layer table: a plugin main entry opens every file of the plugin to the daemon'
+id = 'layer table: the daemon reaches plugin files no entry exports'
 file = 'scripts/check-deps.ts'
-find = '!((testCode || pluginMains) && specifier === target.name)'
-replace = '!(testCode && specifier === target.name) && !pluginMains'
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and plugins' main and /api entries, and fails it importing kernel, sqlite or a plugin's other files" }
+find = '''
+    if (subpath === undefined || !packages.publishedBy(target.root).subpaths.has(subpath))
+'''
+replace = '''
+    if (false)
+'''
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports" }
 
 [[mutant]]
 id = 'layer table: host imports the daemon'
@@ -166,3 +170,10 @@ file = 'scripts/check-deps.ts'
 find = 'imports: ["kernel-api", "kernel"],'
 replace = 'imports: ["kernel-api", "kernel", "daemon"],'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the daemon, its tests among them' }
+
+[[mutant]]
+id = "layer table: a plugin's code imports another plugin's exported entries"
+file = 'scripts/check-deps.ts'
+find = '    if (!pluginEntries)'
+replace = '    if (false)'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a plugin reaching another plugin anywhere but its /api entry, another exported entry among them' }

@@ -1,0 +1,41 @@
+[[mutant]]
+id = 'a daemon exit 78 is restarted'
+file = 'packages/launcher/src/exit.rs'
+find = 'Ok(code @ (OK | USAGE | CONFIG)) => Next::Quit(code),'
+replace = 'Ok(code @ (OK | USAGE)) => Next::Quit(code),'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_0_64_and_78_end_the_launcher_with_the_same_code' }
+
+[[mutant]]
+id = 'a daemon exit 64 is restarted'
+file = 'packages/launcher/src/exit.rs'
+find = 'Ok(code @ (OK | USAGE | CONFIG)) => Next::Quit(code),'
+replace = 'Ok(code @ (OK | CONFIG)) => Next::Quit(code),'
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::each_daemon_exit_maps_to_what_the_launcher_does_next' }
+
+[[mutant]]
+id = 'a daemon exit 3 waits out the backoff'
+file = 'packages/launcher/src/exit.rs'
+find = 'Ok(RESTART) => Next::RespawnNow,'
+replace = 'Ok(RESTART) => Next::Backoff,'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_respawns_at_once_with_the_current_version_read_again' }
+
+[[mutant]]
+id = 'the restart exit code is 4'
+file = 'packages/launcher/src/exit.rs'
+find = 'pub const RESTART: u8 = 3;'
+replace = 'pub const RESTART: u8 = 4;'
+catcher = { test = 'packages/launcher/src/exit.rs', harness = 'nextest', title = 'exit::tests::each_daemon_exit_maps_to_what_the_launcher_does_next' }
+
+[[mutant]]
+id = 'a daemon killed by a signal is logged with an exit code'
+file = 'packages/launcher/src/exit.rs'
+find = 'return Self::Signal(signal);'
+replace = 'return Self::Code(signal);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_without_a_ready_line_is_killed_at_the_ready_timeout_and_restarted_after_the_backoff' }
+
+[[mutant]]
+id = 'a second launcher exits 1'
+file = 'packages/launcher/src/exit.rs'
+find = 'pub const LOCKED: u8 = 75;'
+replace = 'pub const LOCKED: u8 = 1;'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_launcher_on_the_home_is_refused_and_the_first_keeps_running' }

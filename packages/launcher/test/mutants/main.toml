@@ -1,0 +1,6 @@
+[[mutant]]
+id = 'a usage error exits 1'
+file = 'packages/launcher/src/main.rs'
+find = 'ExitCode::from(exit::USAGE)'
+replace = 'ExitCode::from(exit::FAILURE)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'usage_errors_exit_64' }

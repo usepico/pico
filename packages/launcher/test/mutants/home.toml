@@ -1,0 +1,6 @@
+[[mutant]]
+id = 'the daemon starts from a misnamed runtime'
+file = 'packages/launcher/src/home.rs'
+find = '"pico-runtime"'
+replace = '"pico-daemon"'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }

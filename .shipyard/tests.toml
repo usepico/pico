@@ -8,6 +8,10 @@ run = ["bun", "--version"]
 key = true
 
 [[setup]]
+run = ["cargo", "--version"]
+key = true
+
+[[setup]]
 run = ["bun", "install", "--frozen-lockfile"]
 
 [commands]
@@ -16,6 +20,10 @@ lint = ["bun", "run", "lint"]
 typecheck = ["bun", "run", "typecheck"]
 "test:all" = ["bun", "run", "test:all"]
 mutate = ["bun", "run", "mutate"]
+"test:rust" = ["bun", "run", "test:rust"]
+"fmt:check:rust" = ["bun", "run", "fmt:check:rust"]
+"clippy:rust" = ["bun", "run", "clippy:rust"]
+"check:rust:windows" = ["bun", "run", "check:rust:windows"]
 
 # A medium test's component lists the code the test spawns, which no import reaches.
 [components]
@@ -67,6 +75,9 @@ runtime-build = [
   "plugins/transcript/src/**",
   "bun.lock",
 ]
+# the Rust workspace: cargo test runs pico-launcher with its fake daemon, then rustfmt, and clippy
+# for this machine and for Windows
+rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
 
 [tests]
 "*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed {base}"]
@@ -78,6 +89,7 @@ lint-script = ["test:all scripts/lint-script.test.ts"]
 models-process = ["test:all plugins/models/src/own-process.test.ts"]
 runtime-process = ["test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts"]
 runtime-build = ["test:all packages/runtime/src/compiled.test.ts scripts/build-runtime.test.ts"]
+rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]
 
 [groups]
 pr = { type = "touched" }

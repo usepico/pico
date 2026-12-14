@@ -1,0 +1,3 @@
+[workspace]
+members = ["packages/launcher"]
+resolver = "3"

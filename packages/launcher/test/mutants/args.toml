@@ -1,0 +1,37 @@
+[[mutant]]
+id = 'a second --home replaces the first'
+file = 'packages/launcher/src/args.rs'
+find = '''
+            "--home" if home.is_some() => {
+                return Err("option '--home' cannot be given twice".into());
+            }'''
+replace = ''
+catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::usage_errors_name_the_argument' }
+
+[[mutant]]
+id = 'an empty --home is accepted'
+file = 'packages/launcher/src/args.rs'
+find = '!value.is_empty() && '
+replace = ''
+catcher = { test = 'packages/launcher/src/args.rs', harness = 'nextest', title = 'args::tests::usage_errors_name_the_argument' }
+
+[[mutant]]
+id = 'an option after --home is taken as the home'
+file = 'packages/launcher/src/args.rs'
+find = ' && !value.as_encoded_bytes().starts_with(b"-")'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'usage_errors_exit_64' }
+
+[[mutant]]
+id = 'a relative --home is passed on as given'
+file = 'packages/launcher/src/args.rs'
+find = 'let path = std::path::absolute(&value).map_err(|error| {'
+replace = 'let path = Ok::<_, std::io::Error>(PathBuf::from(&value)).map_err(|error| {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_version_starts_with_the_absolute_home_and_its_output_reaches_the_launcher' }
+
+[[mutant]]
+id = 'a --home with .. resolves through a symlink'
+file = 'packages/launcher/src/args.rs'
+find = 'home = Some(lexically_normal(path));'
+replace = 'home = Some(path);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_home_through_a_symlink_and_dot_dot_is_the_one_the_runtime_resolves_lexically' }

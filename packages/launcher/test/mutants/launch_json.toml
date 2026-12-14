@@ -1,0 +1,34 @@
+[[mutant]]
+id = 'a current of .. is a version name'
+file = 'packages/launcher/src/launch_json.rs'
+find = '!matches!(name, "" | "." | "..")'
+replace = '!matches!(name, "" | ".")'
+catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_version_name_is_one_plain_path_component' }
+
+[[mutant]]
+id = 'a current with a drive prefix is a version name'
+file = 'packages/launcher/src/launch_json.rs'
+find = 'b"._+-".contains(&byte)'
+replace = 'b"._+-:".contains(&byte)'
+catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_version_name_is_one_plain_path_component' }
+
+[[mutant]]
+id = 'a current that breaks the launch.log line is a version name'
+file = 'packages/launcher/src/launch_json.rs'
+find = '.all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))'
+replace = ".all(|byte| !matches!(byte, b'/' | b'\\\\' | b':'))"
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'without_a_usable_launch_json_the_launcher_exits_78_and_says_why' }
+
+[[mutant]]
+id = 'a null current is reported as a bad version name'
+file = 'packages/launcher/src/launch_json.rs'
+find = 'None | Some(Value::Null) =>'
+replace = 'None =>'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'without_a_usable_launch_json_the_launcher_exits_78_and_says_why' }
+
+[[mutant]]
+id = 'a missing launch.json is reported without naming the home'
+file = 'packages/launcher/src/launch_json.rs'
+find = 'return Err(not_installed("does not exist"));'
+replace = 'return Err(format!("{}: does not exist", file.display()));'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'without_a_usable_launch_json_the_launcher_exits_78_and_says_why' }

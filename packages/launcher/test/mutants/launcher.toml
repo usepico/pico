@@ -1,0 +1,179 @@
+[[mutant]]
+id = 'a failed spawn leaves no line in launch.log'
+file = 'packages/launcher/src/launcher.rs'
+find = 'self.log(&version, &Entry::SpawnFailed);'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
+
+[[mutant]]
+id = 'a second launcher runs beside the first'
+file = 'packages/launcher/src/launcher.rs'
+find = 'match file.try_lock() {'
+replace = 'match Ok::<(), TryLockError>(()) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_second_launcher_on_the_home_is_refused_and_the_first_keeps_running' }
+
+[[mutant]]
+id = 'launch.json is read before the lock is taken'
+file = 'packages/launcher/src/launcher.rs'
+find = 'let _lock = match lock(&home.lock()) {'
+replace = '''
+if launch_json::current_version(&home).is_err() {
+        return exit::CONFIG;
+    }
+    let _lock = match lock(&home.lock()) {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_lock_is_taken_before_any_version_is_read' }
+
+[[mutant]]
+id = 'the state folder of a new home is not created'
+file = 'packages/launcher/src/launcher.rs'
+find = 'if let Err(error) = fs::create_dir_all(&state) {'
+replace = 'if let Err(error) = Ok::<(), io::Error>(()) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'without_a_usable_launch_json_the_launcher_exits_78_and_says_why' }
+
+[[mutant]]
+id = 'a stop during the backoff waits for the next spawn'
+file = 'packages/launcher/src/launcher.rs'
+find = '(Phase::Waiting { .. }, Some(Event::Stop)) => Break(exit::OK),'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_during_the_backoff_exits_at_once' }
+
+[[mutant]]
+id = 'a stop leaves the daemon running until the grace ends'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                running.daemon.terminate();
+                Life::Stopping {'''
+replace = '''
+                Life::Stopping {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'sigterm_and_sigint_stop_the_daemon_and_the_launcher_exits_0' }
+
+[[mutant]]
+id = 'a daemon that ignores SIGTERM is never killed'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+            (Life::Stopping { kill_at: Some(at) }, None) if now >= at => {
+                running.daemon.kill();'''
+replace = '''
+            (Life::Stopping { kill_at: Some(at) }, None) if now >= at => {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that_ignores_sigterm_is_killed_after_the_stop_grace' }
+
+[[mutant]]
+id = 'a daemon stopped by the launcher is restarted when it does not exit 0'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        if signals::stop_requested() {
+            return Break(exit::OK);
+        }'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that_ignores_sigterm_is_killed_after_the_stop_grace' }
+
+[[mutant]]
+id = 'a daemon without a ready line is left running'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                running.daemon.kill();
+                Life::TimedOut'''
+replace = '''
+                Life::TimedOut'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_without_a_ready_line_is_killed_at_the_ready_timeout_and_restarted_after_the_backoff' }
+
+[[mutant]]
+id = 'a restart starts the delays over'
+file = 'packages/launcher/src/launcher.rs'
+find = 'Next::RespawnNow => self.spawn(),'
+replace = '''
+            Next::RespawnNow => {
+                self.backoff = Backoff::default();
+                self.spawn()
+            }'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_keeps_the_crash_count' }
+
+[[mutant]]
+id = 'a stable run that ends in a restart keeps the delays growing'
+file = 'packages/launcher/src/launcher.rs'
+find = 'self.backoff.ran_for(up_for, &self.timing);'
+replace = '''
+        if !matches!(exit::after(ended), Next::RespawnNow) {
+            self.backoff.ran_for(up_for, &self.timing);
+        }'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stable_run_that_ends_with_exit_3_starts_the_delays_over' }
+
+[[mutant]]
+id = 'a long run never starts the delays over'
+file = 'packages/launcher/src/launcher.rs'
+find = 'Life::Up { since } => Some(at.saturating_duration_since(since)),'
+replace = 'Life::Up { .. } => None,'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'crashes_back_off_doubling_and_a_stable_run_starts_the_delays_over' }
+
+[[mutant]]
+id = 'a runtime that cannot start ends the launcher'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                Continue(Phase::Waiting {
+                    until: Instant::now() + delay,
+                })
+            }
+        }
+    }
+
+    fn log'''
+replace = '''
+                let _ = delay;
+                Break(exit::FAILURE)
+            }
+        }
+    }
+
+    fn log'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff' }
+
+[[mutant]]
+id = 'the launcher exits before the daemon output is forwarded'
+file = 'packages/launcher/src/launcher.rs'
+find = 'launcher.output.drain(launcher.timing.stop_grace);'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'output_written_just_before_an_exit_reaches_the_launcher' }
+
+[[mutant]]
+id = 'a restart waits for the old daemon output'
+file = 'packages/launcher/src/launcher.rs'
+find = 'Next::RespawnNow => self.spawn(),'
+replace = '''
+            Next::RespawnNow => {
+                self.output.drain(self.timing.stop_grace);
+                self.spawn()
+            }'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'exit_3_respawns_at_once_while_a_grandchild_holds_the_old_output' }
+
+[[mutant]]
+id = 'the time spent on the old daemon output counts as uptime'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+        let up_for = match life {
+            Life::Up { since } => Some(at.saturating_duration_since(since)),'''
+replace = '''
+        self.output.drain(self.timing.stop_grace);
+        let up_for = match life {
+            Life::Up { since } => Some(since.elapsed()),'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_grandchild_holding_the_old_output_adds_nothing_to_the_uptime' }
+
+[[mutant]]
+id = 'the ready timeout note waits for the launcher stderr'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                self.output.note(format!(
+                    "pico-launcher: {} (pid {}) printed no ready line within {}; killing it",'''
+replace = '''
+                eprintln!("{}", format!(
+                    "pico-launcher: {} (pid {}) printed no ready line within {}; killing it",'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_whose_stderr_nobody_reads_still_kills_a_silent_daemon_and_stops' }
+
+[[mutant]]
+id = 'a failed launch.log write waits for the launcher stderr'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+            self.output
+                .note(format!("pico-launcher: {}: {error}", path.display()));'''
+replace = '''
+            eprintln!("pico-launcher: {}: {error}", path.display());'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launch_log_that_cannot_be_written_does_not_stop_supervision_while_nobody_reads_stderr' }

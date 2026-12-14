@@ -74,8 +74,8 @@ export const launcherStatus = (target: Target) =>
   });
 
 // The launcher outlives this command: its own session, no stdin, its output appended to the log.
-const backgroundCommand = (target: Target, log: string) => {
-  const options = {
+const backgroundCommand = (target: Target, log: string) =>
+  ChildProcess.make(target.launcher, ["--home", target.home, "--log-file", log], {
     cwd: target.home,
     detached: true,
     windowsHide: true,
@@ -84,19 +84,7 @@ const backgroundCommand = (target: Target, log: string) => {
     stderr: "ignore",
     extendEnv: true,
     env: { [launcherVariable]: undefined },
-  } as const;
-  // Bun runs a shell command on Windows as cmd.exe /d /s /c "<command>", so the quotes inside survive.
-  return process.platform === "win32"
-    ? ChildProcess.make(`"${target.launcher}" --home "${target.home}" >> "${log}" 2>&1`, {
-        ...options,
-        shell: true,
-      })
-    : ChildProcess.make(
-        "/bin/sh",
-        ["-c", 'exec "$0" --home "$1" >>"$2" 2>&1', target.launcher, target.home, log],
-        options,
-      );
-};
+  });
 
 export const spawnBackground = (target: Target, log: string) =>
   Effect.gen(function* () {

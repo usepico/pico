@@ -16,7 +16,7 @@ use std::{
 use serde_json::{Value, json};
 
 const LAUNCHER: &str = env!("CARGO_BIN_EXE_pico-launcher");
-const USAGE: &str = "usage: pico-launcher --home <dir>
+const USAGE: &str = "usage: pico-launcher --home <dir> [--log-file <file>]
    or: pico-launcher stage --home <dir> <file>
    or: pico-launcher status --home <dir>";
 
@@ -855,6 +855,66 @@ fn sigterm_and_sigint_stop_the_daemon_and_the_launcher_exits_0() {
         );
         assert_eq!(sandbox.log()[1].ended.as_deref(), Some("code=0"));
     }
+}
+
+#[test]
+fn with_a_log_file_the_launcher_appends_its_own_and_its_daemon_s_output_there() {
+    let sandbox = Sandbox::new("log-file");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let file = sandbox.root.join("launcher.log");
+    fs::write(&file, "earlier\n").unwrap();
+    let mut launcher = sandbox.launch(&["--log-file", file.to_str().unwrap()]);
+    let log = wait_for("the daemon's output in the log file", WAIT, || {
+        Some(fs::read_to_string(&file).unwrap()).filter(|log| log.contains("on stderr\n"))
+    });
+    let pid = sandbox.log()[0].pid.unwrap();
+    assert!(log.starts_with("earlier\n"), "{log}");
+    assert!(log.contains("pico-daemon ready\n"), "{log}");
+    assert!(
+        log.contains(&format!("fake-daemon {pid} on stdout\n")),
+        "{log}"
+    );
+    launcher.signal(libc::SIGTERM);
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        (launcher.stdout(), launcher.stderr()),
+        (String::new(), String::new())
+    );
+
+    sandbox.write_launch_json("[]");
+    let (code, stderr) = run(
+        sandbox.command(&["--log-file", file.to_str().unwrap()]),
+        &sandbox.root,
+    );
+    assert_eq!((code, stderr), (78, String::new()));
+    assert!(
+        fs::read_to_string(&file)
+            .unwrap()
+            .ends_with(" is not an object\n"),
+        "the launcher's own errors go to the log file too"
+    );
+}
+
+#[test]
+fn a_log_file_that_cannot_be_opened_ends_the_launcher_with_1_before_it_starts_a_daemon() {
+    let sandbox = Sandbox::new("log-file-missing");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    let file = sandbox.root.join("missing/launcher.log");
+    let (code, stderr) = run(
+        sandbox.command(&["--log-file", file.to_str().unwrap()]),
+        &sandbox.root,
+    );
+    assert_eq!(code, 1);
+    assert_eq!(
+        stderr,
+        format!(
+            "pico-launcher: {}: No such file or directory (os error 2)\n",
+            file.display()
+        )
+    );
+    assert!(sandbox.log().is_empty());
 }
 
 #[test]
@@ -1702,6 +1762,35 @@ fn a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_i
 }
 
 #[test]
+fn a_launcher_whose_state_directory_is_read_only_updates_its_record_in_place() {
+    let sandbox = Sandbox::new("record-in-place");
+    sandbox.install("v1", &["ready await=crash exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "100"]);
+    let pid = launcher.child.id();
+    let first = wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox).0).filter(|launcher| launcher["daemon"]["ready"] == true)
+    });
+    let state = sandbox.home.join("state");
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o555)).unwrap();
+    fs::write(sandbox.version_dir("v1").join("crash"), "").unwrap();
+    let second = wait_for("the next ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox).0).filter(|launcher| {
+            launcher["daemon"]["ready"] == true
+                && launcher["daemon"]["pid"] != first["daemon"]["pid"]
+        })
+    });
+    launcher.signal(libc::SIGTERM);
+    let code = launcher.exit_code();
+    let after = launcher_status(&sandbox);
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(code, 0, "{}", launcher.stderr());
+    assert_eq!(second["pid"], pid);
+    assert_eq!(after, (Value::Null, json!({"pid": pid, "code": 0})));
+}
+
+#[test]
 fn a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporting_a_daemon_that_is_gone()
  {
     let sandbox = Sandbox::new("record-unwritable");
@@ -1712,10 +1801,13 @@ fn a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporti
         Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
     });
     let state = sandbox.home.join("state");
+    let record = state.join("launcher.json");
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o444)).unwrap();
     fs::set_permissions(&state, fs::Permissions::from_mode(0o555)).unwrap();
     fs::write(sandbox.version_dir("v1").join("crash"), "").unwrap();
     let code = launcher.exit_code();
     fs::set_permissions(&state, fs::Permissions::from_mode(0o755)).unwrap();
+    fs::set_permissions(&record, fs::Permissions::from_mode(0o644)).unwrap();
 
     assert_eq!(code, 1);
     assert!(

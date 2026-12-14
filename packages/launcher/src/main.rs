@@ -2,6 +2,7 @@ mod args;
 mod daemon;
 mod launch_log;
 mod launcher;
+mod log_file;
 mod policy;
 mod signals;
 mod stage;
@@ -14,7 +15,20 @@ use pico_launcher::{exit, home, launch_json, lock, record, status};
 
 fn main() -> ExitCode {
     let code = match args::parse(std::env::args_os().skip(1)) {
-        Ok(Command::Run { home, timing }) => launcher::run(home, timing),
+        Ok(Command::Run {
+            home,
+            log_file,
+            timing,
+        }) => match log_file
+            .as_deref()
+            .map_or(Ok(()), log_file::append_output_to)
+        {
+            Ok(()) => launcher::run(home, timing),
+            Err(error) => {
+                eprintln!("pico-launcher: {error}");
+                exit::FAILURE
+            }
+        },
         Ok(Command::Stage(stage)) => stage::run(stage),
         Ok(Command::Status { home }) => status::run(home),
         Err(error) => {

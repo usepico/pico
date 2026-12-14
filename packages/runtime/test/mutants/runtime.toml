@@ -316,8 +316,8 @@ catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "
 [[mutant]]
 id = "runtime: the background launcher's output is lost"
 file = 'packages/runtime/src/lifecycle/launcher.ts'
-find = ''''exec "$0" --home "$1" >>"$2" 2>&1''''
-replace = ''''exec "$0" --home "$1" >/dev/null 2>&1''''
+find = '["--home", target.home, "--log-file", log]'
+replace = '["--home", target.home]'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start exits 78 with the daemon's config error when pico.toml is invalid, after one spawn, shows only the output of its own attempt, and leaves nothing running" }
 
 [[mutant]]
@@ -422,3 +422,10 @@ file = 'packages/runtime/src/lifecycle/status.ts'
 find = 'launcher.stopping ? "stopping" : "running"'
 replace = '"running"'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
+
+[[mutant]]
+id = "runtime: start keeps waiting on a launcher that was killed"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (child === undefined || code === 75)'
+replace = 'if (code === 75)'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start waiting on a launcher that is killed fails at once, since a killed launcher records no exit code" }

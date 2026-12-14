@@ -48,11 +48,13 @@ export const built = Effect.sync((): Built => {
 });
 
 // A source build named dev: the launcher runs it as a home's pico-runtime, as it would a compiled one.
-// A slow-boot daemon waits a second first, so a test can see it before it is ready. A slow-stop
+// A slow-boot daemon waits a second first, so a test can see it before it is ready. A never-ready
+// daemon reads its stdin until the launcher goes and never prints the ready line. A slow-stop
 // daemon creates <root>/stopping on SIGTERM and passes the signal on two seconds later.
 const daemons = (root: string) => ({
   plain: "",
   "slow-boot": 'for arg; do [ "$arg" = daemon ] && sleep 1; done\n',
+  "never-ready": 'for arg; do [ "$arg" = daemon ] && exec cat >/dev/null; done\n',
   "slow-stop": `for arg; do
   if [ "$arg" = daemon ]; then
     trap 'touch "${root}/stopping"; sleep 2; kill -TERM $child' TERM

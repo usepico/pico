@@ -21,7 +21,9 @@ const running = (status: LauncherStatus) => {
   const { launcher } = status;
   return launcher === null
     ? "not running"
-    : `launcher pid ${launcher.pid}, daemon pid ${launcher.daemon?.pid ?? "none"}, version ${status.running ?? "none"}`;
+    : `launcher pid ${launcher.pid}, daemon pid ${
+        launcher.daemon?.pid ?? "none"
+      }, version ${status.running ?? "none"}`;
 };
 
 const sizeOf = (file: string) =>
@@ -62,7 +64,14 @@ const waitReady = (
         yield* logSince(log.file, log.offset);
         return yield* new ExitWith({ code });
       });
+    let waitedOn = before.launcher?.pid;
     while (true) {
+      // The child is read before the status: a child that exited 75 lost the home to a launcher
+      // that this status then shows, or that has gone since.
+      const childCode =
+        child !== undefined && !(yield* Effect.orDie(child.isRunning))
+          ? Number(yield* Effect.orDie(child.exitCode))
+          : undefined;
       const status = yield* launcherStatus(target);
       if (status.launcher?.daemon?.ready === true) return status;
       if (status.launcher?.stopping === true)
@@ -70,27 +79,36 @@ const waitReady = (
           ExitCode.failure,
           `pico-launcher (pid ${status.launcher.pid}) is stopping, so its daemon will not be ready`,
         );
-      const { exited } = status;
-      const quit =
-        status.launcher !== null
-          ? undefined
-          : exited !== null && exited.pid !== before.exited?.pid
-            ? exited.code
-            : child !== undefined && !(yield* Effect.orDie(child.isRunning))
-              ? Number(yield* Effect.orDie(child.exitCode))
-              : undefined;
-      if (quit === 0)
-        return yield* gaveUp(ExitCode.failure, "pico-launcher stopped before the daemon was ready");
-      // 75: another launcher holds the home, so this start waits on that one.
-      if (quit !== undefined && quit !== 75)
-        return yield* gaveUp(
-          quit,
-          `could not start the daemon: pico-launcher exited with code ${quit}`,
-        );
+      if (status.launcher !== null) waitedOn = status.launcher.pid;
+      else {
+        const { exited } = status;
+        const code = exited !== null && exited.pid !== before.exited?.pid ? exited.code : childCode;
+        if (code === 0)
+          return yield* gaveUp(
+            ExitCode.failure,
+            "pico-launcher stopped before the daemon was ready",
+          );
+        if (code !== undefined && code !== 75)
+          return yield* gaveUp(
+            code,
+            `could not start the daemon: pico-launcher exited with code ${code}`,
+          );
+        if (child === undefined || code === 75)
+          return yield* gaveUp(
+            ExitCode.failure,
+            `${
+              waitedOn === undefined
+                ? `the pico-launcher that held ${target.home}`
+                : `pico-launcher (pid ${waitedOn})`
+            } is gone and recorded no exit code`,
+          );
+      }
       if ((yield* Clock.currentTimeMillis) > deadline)
         return yield* gaveUp(
           ExitCode.failure,
-          `the daemon was not ready within ${Duration.format(readyWait)}; pico-launcher keeps trying, so run \`pico status\` to check on it or \`pico stop\` to stop it`,
+          `the daemon was not ready within ${Duration.format(
+            readyWait,
+          )}; pico-launcher keeps trying, so run \`pico status\` to check on it or \`pico stop\` to stop it`,
         );
       yield* Effect.sleep(poll);
     }

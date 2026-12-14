@@ -27,3 +27,10 @@ file = 'packages/launcher/src/record.rs'
 find = '"stopping" => Some(Record::Stopping { pid: launcher }),'
 replace = '"stopping" => Some(Record::Running { pid: launcher, daemon: None }),'
 catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_record_reads_back_what_it_writes' }
+
+[[mutant]]
+id = 'a read-only state directory stops the launcher'
+file = 'packages/launcher/src/record.rs'
+find = 'replaced(&path, &text).or_else(|_| overwritten(&path, &text))'
+replace = 'replaced(&path, &text)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_whose_state_directory_is_read_only_updates_its_record_in_place' }

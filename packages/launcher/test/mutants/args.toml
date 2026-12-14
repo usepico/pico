@@ -32,8 +32,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'the_current_v
 [[mutant]]
 id = 'a --home with .. resolves through a symlink'
 file = 'packages/launcher/src/args.rs'
-find = 'home = Some(lexically_normal(path));'
-replace = 'home = Some(path);'
+find = '*slot = Some(lexically_normal(path));'
+replace = '*slot = Some(path);'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_home_through_a_symlink_and_dot_dot_is_the_one_the_runtime_resolves_lexically' }
 
 [[mutant]]

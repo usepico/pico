@@ -100,15 +100,19 @@ const lifecycle = (pluginServer: "on" | "off") =>
         "pico is not running for <home>\ncurrent: dev\nstaged: none\nlast exit: pico-launcher pid <pid> exited with code 0\n",
       stderr: "",
     });
-    // The home lock is free: a daemon runs on the home and serves until it is stopped.
-    const daemon = yield* spawned({
-      runtime: [`${home}/versions/dev/pico-runtime`],
-      args: ["--home", home, "daemon"],
-      root,
+    // Both locks are free: a launcher takes launcher.lock and its daemon takes daemon.lock.
+    const launcher = Bun.spawn([binaries.launcher, "--home", home], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "ignore",
     });
-    yield* daemon.ready;
-    yield* daemon.signal("SIGTERM");
-    expect(yield* daemon.exited).toBe(0);
+    while (launcherStatus(binaries, home).launcher?.daemon?.ready !== true) {
+      expect(launcher.exitCode).toBeNull();
+      yield* Effect.sleep("20 millis");
+    }
+    expect(launcherStatus(binaries, home).launcher?.pid).toBe(launcher.pid);
+    launcher.kill("SIGTERM");
+    expect(yield* Effect.promise(() => launcher.exited)).toBe(0);
 
     expect(yield* exists(`${root}/service-calls`)).toBe(false);
     transcript.push(started, status, again, restarted, stopped);
@@ -304,6 +308,44 @@ describe("pico start, stop, restart and status", () => {
           /^pico: could not start the daemon: pico-launcher exited with code 78\n/u,
         );
         expect(yield* Effect.promise(() => launcher.exited)).toBe(78);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "start waiting on a launcher that is killed fails at once, since a killed launcher records no exit code",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries, "never-ready");
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        const launcher = Bun.spawn([binaries.launcher, "--home", home], {
+          stdin: "ignore",
+          stdout: "ignore",
+          stderr: "ignore",
+        });
+        while (launcherStatus(binaries, home).launcher?.daemon == null)
+          yield* Effect.sleep("20 millis");
+        const starting = yield* spawned({
+          runtime: [binaries.pico],
+          args: ["--home", home, "start"],
+          root,
+        });
+        while (!starting.stdout().includes("waiting for the daemon to be ready"))
+          yield* Effect.sleep("20 millis");
+        launcher.kill("SIGKILL");
+
+        expect(yield* Effect.timeout(starting.exited, "10 seconds")).toBe(1);
+        expect(starting.stdout()).toBe(
+          `pico is already running for ${home} (launcher pid ${launcher.pid})\nwaiting for the daemon to be ready\nstopped waiting\n`,
+        );
+        expect(starting.stderr()).toMatch(
+          new RegExp(
+            `^pico: pico-launcher \\(pid ${launcher.pid}\\) is gone and recorded no exit code\\n`,
+            "u",
+          ),
+        );
       }).pipe(Effect.scoped),
     60_000,
   );

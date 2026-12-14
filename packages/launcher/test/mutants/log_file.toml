@@ -1,0 +1,13 @@
+[[mutant]]
+id = 'a log file is truncated instead of appended to'
+file = 'packages/launcher/src/log_file.rs'
+find = '.append(true)'
+replace = '.write(true).truncate(true)'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'with_a_log_file_the_launcher_appends_its_own_and_its_daemon_s_output_there' }
+
+[[mutant]]
+id = 'only stdout goes to the log file'
+file = 'packages/launcher/src/log_file.rs'
+find = 'for target in [libc::STDOUT_FILENO, libc::STDERR_FILENO] {'
+replace = 'for target in [libc::STDOUT_FILENO] {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'with_a_log_file_the_launcher_appends_its_own_and_its_daemon_s_output_there' }

@@ -1,6 +1,7 @@
 use std::{
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{self, Write},
+    path::Path,
 };
 
 use serde_json::{Value, json};
@@ -45,14 +46,28 @@ impl Record {
     }
 }
 
+// A state directory that cannot take a new file still lets the launcher rewrite its record.
 pub fn write(home: &Home, record: Record) -> Result<(), Error> {
     let path = home.launcher_json();
+    let text = format!("{}\n", record.to_json());
+    replaced(&path, &text).or_else(|_| overwritten(&path, &text))
+}
+
+fn replaced(path: &Path, text: &str) -> Result<(), Error> {
     let temp = path.with_extension("json.tmp");
     let mut file = File::create(&temp).map_err(io_error(&temp))?;
-    file.write_all(format!("{}\n", record.to_json()).as_bytes())
-        .map_err(io_error(&temp))?;
+    file.write_all(text.as_bytes()).map_err(io_error(&temp))?;
     drop(file);
-    fs::rename(&temp, &path).map_err(io_error(&path))
+    fs::rename(&temp, path).map_err(io_error(path))
+}
+
+fn overwritten(path: &Path, text: &str) -> Result<(), Error> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .open(path)
+        .map_err(io_error(path))?;
+    file.write_all(text.as_bytes()).map_err(io_error(path))?;
+    file.set_len(text.len() as u64).map_err(io_error(path))
 }
 
 pub fn read(home: &Home) -> Result<Option<Record>, Error> {

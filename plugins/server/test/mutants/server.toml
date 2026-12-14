@@ -149,7 +149,11 @@ catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "answers Read
 id = 'server: a client disconnect leaves its calls running'
 file = 'plugins/server/src/serve.ts'
 find = 'Kernel.call(action, input, timeout === undefined ? {} : { timeout }),'
-replace = 'Effect.uninterruptible(Kernel.call(action, input, timeout === undefined ? {} : { timeout })),'
+replace = '''
+Effect.flatMap(
+      Effect.forkDetach(Kernel.call(action, input, timeout === undefined ? {} : { timeout })),
+      (fiber) => Effect.callback((resume) => void fiber.addObserver(resume)),
+    ),'''
 catcher = { test = 'plugins/server/src/disconnect.test.ts', title = "interrupts that client's calls and closes its subscriptions, and leaves the other clients served" }
 
 [[mutant]]
@@ -247,3 +251,10 @@ file = 'plugins/server/src/not-running.ts'
 find = ' (another process now holds the port)'
 replace = ''
 catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, TokenRefused, when the process on the port answers 401 to the token in server.json' }
+
+[[mutant]]
+id = 'server: Disconnected does not say what it lost'
+file = 'plugins/server/src/disconnected.ts'
+find = 'return `lost the connection to pico/server: ${this.detail}`;'
+replace = 'return this.detail;'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.json, closes every connection and stops listening when its scope closes' }

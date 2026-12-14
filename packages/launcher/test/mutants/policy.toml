@@ -42,3 +42,11 @@ file = 'packages/launcher/src/policy.rs'
 find = 'stable_after: Duration::from_secs(60),'
 replace = 'stable_after: Duration::from_secs(61),'
 catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::the_default_limits_are_the_agreed_ones' }
+
+[[mutant]]
+id = 'a stable run keeps the delays growing'
+file = 'packages/launcher/src/policy.rs'
+find = '''
+            self.consecutive = 0;'''
+replace = ''
+catcher = { test = 'packages/launcher/src/policy.rs', harness = 'nextest', title = 'policy::tests::a_failure_after_a_minute_up_starts_the_delays_over' }

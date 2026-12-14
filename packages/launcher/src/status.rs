@@ -84,7 +84,11 @@ fn held(home: &Home) -> Result<bool, Error> {
 
 fn snapshot(home: &Home, held: bool) -> Result<Status, Error> {
     let mut state = launch_json::read(home)?.unwrap_or_default();
-    let (launcher, exited) = match (held, record::read(home)?) {
+    let record = match record::read(home) {
+        Err(Error::Invalid(_)) if !held => None,
+        record => record?,
+    };
+    let (launcher, exited) = match (held, record) {
         (true, Some(Record::Running { pid, daemon })) => (
             Some(Launcher {
                 pid,

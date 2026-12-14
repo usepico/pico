@@ -82,3 +82,12 @@ replace = '''
                 daemon: None,
                 stopping: false,'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }
+
+[[mutant]]
+id = 'a half-written record with no launcher fails status'
+file = 'packages/launcher/src/status.rs'
+find = '''
+        Err(Error::Invalid(_)) if !held => None,
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_half_written_record_left_by_a_killed_launcher_reads_as_none_and_a_new_launcher_starts' }

@@ -436,3 +436,10 @@ file = 'packages/runtime/src/lifecycle/start.ts'
 find = 'const from = Math.max(offset, size - tailBytes);'
 replace = 'const from = 0;'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a failed start prints the daemon's error though launcher.log is larger than a whole-file read allows" }
+
+[[mutant]]
+id = "lifecycle: the background launcher's stderr is discarded before it opens its log"
+file = 'packages/runtime/src/lifecycle/launcher.ts'
+find = 'stderr: "inherit",'
+replace = 'stderr: "ignore",'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a launcher that cannot open launcher.log says why on start's stderr" }

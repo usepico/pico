@@ -74,6 +74,7 @@ export const launcherStatus = (target: Target) =>
   });
 
 // The launcher outlives this command: its own session, no stdin, its output appended to the log.
+// It keeps this command's stderr only until it opens the log, to say why it could not.
 const backgroundCommand = (target: Target, log: string) =>
   ChildProcess.make(target.launcher, ["--home", target.home, "--log-file", log], {
     cwd: target.home,
@@ -81,7 +82,7 @@ const backgroundCommand = (target: Target, log: string) =>
     windowsHide: true,
     stdin: "ignore",
     stdout: "ignore",
-    stderr: "ignore",
+    stderr: "inherit",
     extendEnv: true,
     env: { [launcherVariable]: undefined },
   });

@@ -189,6 +189,25 @@ describe("pico start, stop, restart and status", () => {
   );
 
   it.live(
+    "a launcher that cannot open launcher.log says why on start's stderr",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries);
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        yield* writeFile(`${home}/logs/launcher.log/kept`, "");
+        const started = yield* pico(binaries, root, ["--home", home, "start"]);
+        expect(started.code).toBe(1);
+        expect(started.stderr).toContain(
+          `pico-launcher: ${home}/logs/launcher.log: Is a directory`,
+        );
+        expect(processesOf(home)).toEqual([]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
     "two starts at once both wait on the one launcher that holds the home",
     () =>
       Effect.gen(function* () {

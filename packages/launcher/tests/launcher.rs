@@ -1765,6 +1765,23 @@ fn a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_i
 }
 
 #[test]
+fn a_half_written_record_left_by_a_killed_launcher_reads_as_none_and_a_new_launcher_starts() {
+    let sandbox = Sandbox::new("record-torn");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    fs::create_dir_all(sandbox.home.join("state")).unwrap();
+    fs::write(sandbox.home.join("state/launcher.json"), r#"{"pid":7,"sta"#).unwrap();
+    assert_eq!(launcher_status(&sandbox), (Value::Null, Value::Null));
+
+    let launcher = sandbox.launch(&[]);
+    let pid = launcher.child.id();
+    let (running, _) = wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    assert_eq!(running["pid"], pid);
+}
+
+#[test]
 fn a_launcher_whose_state_directory_is_read_only_updates_its_record_in_place() {
     let sandbox = Sandbox::new("record-in-place");
     sandbox.install("v1", &["ready await=crash exit=1", "ready"]);

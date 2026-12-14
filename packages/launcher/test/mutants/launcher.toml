@@ -225,7 +225,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stopped_lau
 id = 'a stable trial is never promoted'
 file = 'packages/launcher/src/launcher.rs'
 find = 'match self.promote(&running.version, attempt) {'
-replace = 'match Ok::<(), Error>(()) {'
+replace = 'match Ok::<bool, Error>(false) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_staged_version_starts_at_the_next_spawn_and_is_promoted_after_a_stable_run' }
 
 [[mutant]]
@@ -240,7 +240,7 @@ id = 'a trial is promoted though a newer version was staged'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
         if state.staged != Some(trial) {
-            return Ok(());
+            return Ok(false);
         }
 '''
 replace = '''
@@ -371,3 +371,17 @@ replace = '''
         }
         Ok(pick)'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_sweep_cut_short_by_a_crash_is_finished_when_the_next_launcher_starts' }
+
+[[mutant]]
+id = 'a superseded trial loses its trial exit handling'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+                    if promoted {
+                        running.attempt = None;
+                    }
+'''
+replace = '''
+                    let _ = promoted;
+                    running.attempt = None;
+'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_trial' }

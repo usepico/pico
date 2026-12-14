@@ -187,3 +187,10 @@ replace = '''
     )?;
     let copy = Temp::copy(&stage.file, &state_dir)?;'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_installs_the_bytes_it_checked_even_when_the_file_changes_during_the_check' }
+
+[[mutant]]
+id = 'the installed copy loses the candidate permissions'
+file = 'packages/launcher/src/stage.rs'
+find = 'copy.set_permissions(source.metadata()?.permissions())?;'
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }

@@ -1113,6 +1113,27 @@ fn a_version_staged_during_a_trial_stops_its_promotion_and_gets_the_next_spawn()
 }
 
 #[test]
+fn a_superseded_trial_that_exits_78_backs_off_and_the_newer_version_gets_its_trial() {
+    let sandbox = Sandbox::new("superseded-78");
+    sandbox.install("v1", &["ready"]);
+    sandbox.set_current("v1");
+    sandbox.stage(&sandbox.candidate("v2", "print=v2"), &[]);
+    sandbox.plan("v2", &["ready await=go exit=78"]);
+    let mut launcher = sandbox.launch(&["--stable-ms", "300", "--backoff-ms", "100"]);
+    wait_for("the ready line", WAIT, || {
+        Some(launcher.stdout()).filter(|out| out.contains("pico-daemon ready\n"))
+    });
+    sandbox.stage(&sandbox.candidate("v3", "print=v3"), &[]);
+    sandbox.plan("v3", &["ready"]);
+    sleep(Duration::from_millis(600));
+
+    fs::write(sandbox.version_dir("v2").join("go"), "").unwrap();
+    let log = sandbox.wait_log("the v3 spawn", |log| log.len() == 3);
+    assert_eq!(trail(&log)[2], ("v3", "spawn", Some(1)));
+    assert_eq!(launcher.child.try_wait().unwrap(), None);
+}
+
+#[test]
 fn a_staged_version_that_keeps_failing_is_rolled_back_after_three_attempts() {
     let sandbox = Sandbox::new("roll-back");
     sandbox.install("v1", &["ready"]);

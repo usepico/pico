@@ -261,8 +261,14 @@ impl Temp {
         let temp = Self {
             path: dir.join(format!(".stage-{}.{RUNTIME}", process::id())),
         };
-        let copied = fs::copy(file, &temp.path).and_then(|_| File::open(&temp.path)?.sync_all());
-        copied.map_err(|error| {
+        let copied = || -> io::Result<()> {
+            let mut source = File::open(file)?;
+            let mut copy = File::create(&temp.path)?;
+            io::copy(&mut source, &mut copy)?;
+            copy.set_permissions(source.metadata()?.permissions())?;
+            copy.sync_all()
+        };
+        copied().map_err(|error| {
             Failure::from(Error::Io(format!(
                 "could not copy {} to {}: {error}",
                 file.display(),

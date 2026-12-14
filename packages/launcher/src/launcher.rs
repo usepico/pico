@@ -274,17 +274,17 @@ impl Launcher {
         }
     }
 
-    fn promote(&self, version: &Version, attempt: u32) -> Result<(), Error> {
+    fn promote(&self, version: &Version, attempt: u32) -> Result<bool, Error> {
         let lock = launch_json::lock(&self.home, launch_json::LOCK_WAIT)?;
         let Some(mut state) = launch_json::read(&self.home)? else {
-            return Ok(());
+            return Ok(false);
         };
         let trial = Staged {
             version: version.clone(),
             attempts: attempt,
         };
         if state.staged != Some(trial) {
-            return Ok(());
+            return Ok(false);
         }
         state.staged = None;
         state.previous = state.current.replace(version.clone());
@@ -292,7 +292,7 @@ impl Launcher {
         lock.write(&state)?;
         self.log(version, &Entry::Promoted);
         self.sweep(&state);
-        Ok(())
+        Ok(true)
     }
 
     fn clear_running(&self) {
@@ -339,8 +339,10 @@ impl Launcher {
             && running.promote_at.is_some_and(|at| now >= at)
         {
             match self.promote(&running.version, attempt) {
-                Ok(()) => {
-                    running.attempt = None;
+                Ok(promoted) => {
+                    if promoted {
+                        running.attempt = None;
+                    }
                     running.promote_at = None;
                 }
                 Err(error) => {

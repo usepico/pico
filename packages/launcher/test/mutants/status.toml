@@ -31,3 +31,14 @@ file = 'packages/launcher/src/status.rs'
 find = 'let _lock = launch_json::lock(home, launch_json::LOCK_WAIT)?;'
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_waits_while_another_process_holds_launch_json' }
+
+[[mutant]]
+id = 'pico runs the running version of a dead launcher'
+file = 'packages/launcher/src/status.rs'
+find = '''
+    if !launcher {
+        state.running = None;
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_version_a_running_launcher_runs_wins_over_current' }

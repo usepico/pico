@@ -1,0 +1,217 @@
+[[mutant]]
+id = 'pico ignores PICO_HOME'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+        .or_else(|| set("PICO_HOME"))
+'''
+replace = '''
+'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'pico_home_names_the_home_when_no_home_option_is_given' }
+
+[[mutant]]
+id = 'PICO_HOME wins over --home'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+    let home = option
+        .or_else(|| set("PICO_HOME"))'''
+replace = '''
+    let home = set("PICO_HOME")
+        .or(option)'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_home_option_wins_over_pico_home' }
+
+[[mutant]]
+id = 'the default home is .pico in the user directory'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '.join(".pico-next")'
+replace = '.join(".pico")'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'without_a_home_option_or_pico_home_the_home_is_pico_next_in_the_user_directory' }
+
+[[mutant]]
+id = 'an empty PICO_HOME counts as set'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'let set = |name| env::var_os(name).filter(|value| !value.is_empty());'
+replace = 'let set = |name| env::var_os(name);'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'an_empty_pico_home_counts_as_unset' }
+
+[[mutant]]
+id = 'pico without any home exits 1'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+            Failure::new(
+                exit::CONFIG,
+                "could not find a home'''
+replace = '''
+            Failure::new(
+                exit::FAILURE,
+                "could not find a home'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'without_any_home_pico_exits_78_and_says_how_to_name_one' }
+
+[[mutant]]
+id = 'pico passes a relative home on as given'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+    std::path::absolute(&home)
+        .map(home::lexically_normal)'''
+replace = '''
+    Ok::<_, io::Error>(home.clone())'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_relative_home_resolves_against_the_working_directory_by_its_text' }
+
+[[mutant]]
+id = 'pico resolves .. in the home through a symlink'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+        .map(home::lexically_normal)
+'''
+replace = '''
+'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_relative_home_resolves_against_the_working_directory_by_its_text' }
+
+[[mutant]]
+id = 'pico takes a --home after --'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+        if arg == "--" {
+            rest.push(arg);
+            rest.extend(args);
+            break;
+        }
+'''
+replace = '''
+'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'only_a_home_option_before_a_double_dash_is_taken_and_the_rest_keeps_its_order' }
+
+[[mutant]]
+id = 'pico passes --home=<dir> on instead of taking it'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'let attached = arg.as_encoded_bytes().strip_prefix(b"--home=");'
+replace = 'let attached: Option<&[u8]> = None;'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'only_a_home_option_before_a_double_dash_is_taken_and_the_rest_keeps_its_order' }
+
+[[mutant]]
+id = 'a second --home to pico replaces the first'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+        if home.is_some() {
+            return Err("option '--home' cannot be given twice".into());
+        }
+'''
+replace = '''
+'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'pico_usage_errors_exit_64_and_name_the_problem' }
+
+[[mutant]]
+id = 'pico takes an option after --home as the home'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+                .filter(|value| !value.as_encoded_bytes().starts_with(b"-"))
+'''
+replace = '''
+'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'pico_usage_errors_exit_64_and_name_the_problem' }
+
+[[mutant]]
+id = 'pico accepts an empty --home='
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+        if value.is_empty() {
+            return Err("option '--home' requires an argument".into());
+        }
+'''
+replace = '''
+'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'pico_usage_errors_exit_64_and_name_the_problem' }
+
+[[mutant]]
+id = 'a pico usage error exits 1'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'Failure::new(exit::USAGE, error)'
+replace = 'Failure::new(exit::FAILURE, error)'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'pico_usage_errors_exit_64_and_name_the_problem' }
+
+[[mutant]]
+id = 'pico reports a failure on stdout'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'eprintln!("pico: {}", failure.message);'
+replace = 'println!("pico: {}", failure.message);'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'pico_usage_errors_exit_64_and_name_the_problem' }
+
+[[mutant]]
+id = 'pico passes arguments on as UTF-8'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+            rest.push(arg);
+            continue;'''
+replace = '''
+            rest.push(arg.to_string_lossy().into_owned().into());
+            continue;'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'arguments_that_are_not_utf_8_pass_through_unchanged' }
+
+[[mutant]]
+id = 'pico runs current while a launcher runs another version'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'state.running.or(state.current)'
+replace = 'state.current.or(state.running)'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_version_a_running_launcher_runs_wins_over_current' }
+
+[[mutant]]
+id = 'a home with no version installed exits 1'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+            exit::CONFIG,
+            format!("no version is installed'''
+replace = '''
+            exit::FAILURE,
+            format!("no version is installed'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing' }
+
+[[mutant]]
+id = 'pico reports a missing runtime file as an execution failure'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'if matches!('
+replace = 'if false && matches!('
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_whose_runtime_file_is_missing_exits_78_names_the_file_and_creates_nothing' }
+
+[[mutant]]
+id = 'pico reports a runtime it cannot reach as not installed'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'Err(error) => return Err(failed(&runtime, error)),'
+replace = 'Err(_) => return Err(Failure::new(exit::CONFIG, "not installed")),'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_folder_that_cannot_be_searched_exits_1_with_the_os_error' }
+
+[[mutant]]
+id = 'pico passes no --home to the runtime'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'command.arg("--home").arg(home.root()).args(rest);'
+replace = 'command.args(rest);'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_current_version_runs_with_the_home_and_the_arguments_and_its_output_and_exit_code_pass_through' }
+
+[[mutant]]
+id = 'pico spawns the runtime on Unix instead of replacing itself'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'failed(runtime, command.exec())'
+replace = '''
+    match command.status() {
+        Ok(status) => std::process::exit(status.code().unwrap_or(1)),
+        Err(error) => failed(runtime, error),
+    }'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_runtime_replaces_the_pico_process' }
+
+[[mutant]]
+id = 'pico reports a failed exec as a missing version'
+file = 'packages/launcher/src/bin/pico.rs'
+find = '''
+    Failure::new(
+        exit::FAILURE,
+        format!("could not execute'''
+replace = '''
+    Failure::new(
+        exit::CONFIG,
+        format!("could not execute'''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_runtime_that_cannot_be_executed_exits_1_with_the_os_error' }
+
+[[mutant]]
+id = 'pico reports a version that is a file as an execution failure'
+file = 'packages/launcher/src/bin/pico.rs'
+find = 'io::ErrorKind::NotFound | io::ErrorKind::NotADirectory'
+replace = 'io::ErrorKind::NotFound'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_version_that_is_a_file_instead_of_a_folder_exits_78_and_names_the_runtime_file' }

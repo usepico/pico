@@ -18,3 +18,10 @@ file = 'packages/launcher/src/lock.rs'
 find = 'Err(TryLockError::WouldBlock) if Instant::now() < until => thread::sleep(POLL),'
 replace = 'Err(TryLockError::WouldBlock) if false => thread::sleep(POLL),'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_that_starts_while_status_probes_the_lock_still_starts' }
+
+[[mutant]]
+id = 'reading launch.json creates its lock file'
+file = 'packages/launcher/src/lock.rs'
+find = 'match File::options().read(true).write(true).open(path) {'
+replace = 'match File::options().read(true).write(true).create(true).truncate(false).open(path) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }

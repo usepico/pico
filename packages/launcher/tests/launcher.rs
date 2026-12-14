@@ -1509,7 +1509,7 @@ fn status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothin
         sandbox.status(),
         json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": false})
     );
-    assert!(!sandbox.home.join("state/launch.json").exists());
+    assert_eq!(fs::read_dir(sandbox.home.join("state")).unwrap().count(), 0);
 
     sandbox.write_launch_json(r#"{"current":"../v1"}"#);
     let output = sandbox.cli("status", &[]);
@@ -1522,6 +1522,28 @@ fn status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothin
         )
     );
     assert!(output.stdout.is_empty());
+}
+
+#[test]
+fn status_without_launch_json_reports_a_held_launcher_lock_and_creates_nothing() {
+    let sandbox = Sandbox::new("status-held");
+    let state = sandbox.home.join("state");
+    fs::create_dir(&state).unwrap();
+    let launcher = File::create(state.join("launcher.lock")).unwrap();
+    launcher.lock().unwrap();
+    assert_eq!(
+        sandbox.status(),
+        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": true})
+    );
+    assert_eq!(
+        fs::read_dir(&state)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect::<Vec<_>>(),
+        ["launcher.lock"]
+    );
+    drop(launcher);
+    assert_eq!(sandbox.status()["launcher"], json!(false));
 }
 
 #[test]

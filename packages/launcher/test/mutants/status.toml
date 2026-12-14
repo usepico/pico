@@ -8,26 +8,33 @@ replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_killed_launcher_shows_no_running_version_and_the_next_launcher_continues_the_trial' }
 
 [[mutant]]
-id = 'status fails on a home with nothing installed'
+id = 'status creates the launch.json lock'
 file = 'packages/launcher/src/status.rs'
-find = 'let mut state = launch_json::read(home)?.unwrap_or_default();'
-replace = 'let mut state = launch_json::read(home)?.expect("launch.json");'
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }
-
-[[mutant]]
-id = 'status of a home without a state folder creates one'
-file = 'packages/launcher/src/status.rs'
-find = '''
-    if !home.state().is_dir() {
-        return Ok((State::default(), false));
-    }
-'''
-replace = ''
-catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }
+find = 'let _lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;'
+replace = 'let _lock = Some(launch_json::lock(home, launch_json::LOCK_WAIT)?);'
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_home_with_no_version_installed_exits_78_names_the_home_and_creates_nothing' }
 
 [[mutant]]
 id = 'status probes the launcher without the launch.json lock'
 file = 'packages/launcher/src/status.rs'
-find = 'let _lock = launch_json::lock(home, launch_json::LOCK_WAIT)?;'
+find = 'let _lock = launch_json::reader_lock(home, launch_json::LOCK_WAIT)?;'
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_waits_while_another_process_holds_launch_json' }
+
+[[mutant]]
+id = 'pico runs the running version of a dead launcher'
+file = 'packages/launcher/src/status.rs'
+find = '''
+    if !launcher {
+        state.running = None;
+    }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'the_version_a_running_launcher_runs_wins_over_current' }
+
+[[mutant]]
+id = 'status reports no launcher in a home without launch.json'
+file = 'packages/launcher/src/status.rs'
+find = 'let mut state = launch_json::read(home)?.unwrap_or_default();'
+replace = 'if !home.launch_json().exists() { return Ok((State::default(), false)); } let mut state = launch_json::read(home)?.unwrap_or_default();'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_without_launch_json_reports_a_held_launcher_lock_and_creates_nothing' }

@@ -100,3 +100,10 @@ replace = '''
 .or(Some(0)).ok_or_else(|| {
                     format!('''
 catcher = { test = 'packages/launcher/src/launch_json.rs', harness = 'nextest', title = 'launch_json::tests::a_missing_slot_is_empty_and_a_malformed_one_is_named' }
+
+[[mutant]]
+id = 'reading launch.json does not wait for its lock'
+file = 'packages/launcher/src/launch_json.rs'
+find = 'match lock::wait_for(file, wait) {'
+replace = 'match Ok::<_, io::Error>(Some(file)) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_waits_while_another_process_holds_launch_json' }

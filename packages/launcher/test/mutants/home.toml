@@ -11,3 +11,14 @@ file = 'packages/launcher/src/home.rs'
 find = 'self.state().join("launch.json.lock")'
 replace = 'self.state().join("launcher.lock")'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'stage_on_an_empty_home_installs_the_version_as_current_and_the_launcher_runs_it' }
+
+[[mutant]]
+id = 'a .. in the home keeps the directory before it'
+file = 'packages/launcher/src/home.rs'
+find = '''
+            Component::ParentDir => {
+                normal.pop();
+            }
+'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/pico.rs', title = 'a_relative_home_resolves_against_the_working_directory_by_its_text' }

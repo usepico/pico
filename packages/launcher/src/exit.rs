@@ -11,7 +11,6 @@ pub const CONFIG: u8 = 78;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Ended {
     Code(i32),
-    #[cfg_attr(all(windows, not(test)), expect(dead_code))]
     Signal(i32),
 }
 

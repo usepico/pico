@@ -1,10 +1,6 @@
-use std::{
-    ffi::OsString,
-    path::{Component, PathBuf},
-    time::Duration,
-};
+use std::{ffi::OsString, path::PathBuf, time::Duration};
 
-use crate::{launch_json, policy::Timing, stage};
+use crate::{home::lexically_normal, launch_json, policy::Timing, stage};
 
 pub const USAGE: &str = "usage: pico-launcher --home <dir>
    or: pico-launcher stage --home <dir> <file>
@@ -113,21 +109,6 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, String
             stage_wait,
         }),
     })
-}
-
-// The runtime resolves `..` against the path's text, not through symlinks, so the launcher must too.
-fn lexically_normal(path: PathBuf) -> PathBuf {
-    let mut normal = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                normal.pop();
-            }
-            other => normal.push(other),
-        }
-    }
-    normal
 }
 
 #[cfg(test)]

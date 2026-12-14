@@ -172,13 +172,29 @@ pub fn lock(home: &Home, wait: Duration) -> Result<Lock, Error> {
             _file: file,
             json: home.launch_json(),
         }),
-        Ok(None) => Err(Error::Locked(format!(
-            "{} is still locked after {}",
-            path.display(),
-            humantime::format_duration(wait)
-        ))),
+        Ok(None) => Err(locked(&path, wait)),
         Err(error) => Err(io_error(&path)(error)),
     }
+}
+
+pub fn reader_lock(home: &Home, wait: Duration) -> Result<Option<File>, Error> {
+    let path = home.launch_json_lock();
+    let Some(file) = lock::existing(&path).map_err(io_error(&path))? else {
+        return Ok(None);
+    };
+    match lock::wait_for(file, wait) {
+        Ok(Some(file)) => Ok(Some(file)),
+        Ok(None) => Err(locked(&path, wait)),
+        Err(error) => Err(io_error(&path)(error)),
+    }
+}
+
+fn locked(path: &Path, wait: Duration) -> Error {
+    Error::Locked(format!(
+        "{} is still locked after {}",
+        path.display(),
+        humantime::format_duration(wait)
+    ))
 }
 
 impl Lock {

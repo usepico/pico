@@ -440,8 +440,8 @@ catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and 
 [[mutant]]
 id = 'runtime: untracked files leave the tree clean'
 file = 'scripts/build-runtime.ts'
-find = 'if (tracked.length === 0 && untracked.length === 0) return undefined;'
-replace = 'if (tracked.length === 0) return undefined;'
+find = 'if (tracked.length === 0 && untracked.length === 0 && edited.length === 0) return undefined;'
+replace = 'if (tracked.length === 0 && edited.length === 0) return undefined;'
 catcher = { test = 'scripts/build-runtime.test.ts', title = "appends -dirty and a hash of the changes when a tracked file has changed, is staged, removed or made executable, or an untracked file exists, even where git status hides untracked files" }
 
 [[mutant]]
@@ -513,3 +513,38 @@ file = 'scripts/build-runtime.ts'
 find = '      : entry.isDirectory()'
 replace = '      : require("node:fs").statSync(join(top, dir, entry.name)).isDirectory()'
 catcher = { test = 'scripts/build-runtime.test.ts', title = 'hashes a symlink in an untracked nested git repository by its target, without following it, even when it loops' }
+
+[[mutant]]
+id = 'runtime: the version misses an edit to a file marked skip-worktree or assume-unchanged'
+file = 'scripts/build-runtime.ts'
+find = 'const edited = flaggedEdits(top);'
+replace = 'const edited: ReadonlyArray<string> = [];'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }
+
+[[mutant]]
+id = 'runtime: the version misses an edit to a file marked assume-unchanged'
+file = 'scripts/build-runtime.ts'
+find = '/^(?:S|[a-z]) 100'
+replace = '/^(?:S) 100'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }
+
+[[mutant]]
+id = 'runtime: a flagged file that matches the commit makes the version dirty'
+file = 'scripts/build-runtime.ts'
+find = 'blobs[index] !== blob'
+replace = 'blobs[index] !== ""'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }
+
+[[mutant]]
+id = 'runtime: a flagged file absent from the working tree breaks the version'
+file = 'scripts/build-runtime.ts'
+find = 'lstatSync(join(top, path), { throwIfNoEntry: false })?.isFile()'
+replace = 'true'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }
+
+[[mutant]]
+id = 'runtime: two different edits to a flagged file share a version'
+file = 'scripts/build-runtime.ts'
+find = 'hash.update(`\0edited\0${path}\0`).update(readFileSync(join(top, path)));'
+replace = 'hash.update(`\0edited\0${path}\0`);'
+catcher = { test = 'scripts/build-runtime.test.ts', title = 'counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent' }

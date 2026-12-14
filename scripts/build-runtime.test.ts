@@ -110,6 +110,25 @@ describe("runtimeVersion", () => {
     expect(runtimeVersion(root)).not.toBe(looped);
   });
 
+  it("counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent", () => {
+    const { root, head } = committed();
+    const sha = head.slice(0, 12);
+    git(root, "update-index", "--skip-worktree", "a.txt");
+    expect(runtimeVersion(root)).toBe(sha);
+    writeFileSync(join(root, "a.txt"), "b\n");
+    const skipped = runtimeVersion(root);
+    expect(skipped).toMatch(new RegExp(`^${sha}-dirty-[0-9a-f]{12}$`, "u"));
+    writeFileSync(join(root, "a.txt"), "c\n");
+    expect(runtimeVersion(root)).not.toBe(skipped);
+    rmSync(join(root, "a.txt"));
+    expect(runtimeVersion(root)).toBe(sha);
+    writeFileSync(join(root, "a.txt"), "a\n");
+    git(root, "update-index", "--no-skip-worktree", "--assume-unchanged", "a.txt");
+    expect(runtimeVersion(root)).toBe(sha);
+    writeFileSync(join(root, "a.txt"), "b\n");
+    expect(runtimeVersion(root)).toMatch(new RegExp(`^${sha}-dirty-[0-9a-f]{12}$`, "u"));
+  });
+
   it("names the same changes the same in two checkouts of one commit, and leaves the index as it was", () => {
     const first = committed();
     writeFileSync(join(first.root, "kept.txt"), "kept\n");

@@ -27,6 +27,26 @@ const nestedFiles = (top: string, dir: string): ReadonlyArray<string> =>
         : [`${dir}${entry.name}`],
   );
 
+// diff-index trusts the index for a file marked skip-worktree or assume-unchanged, so it misses an edit to one.
+const flaggedEdits = (top: string): ReadonlyArray<string> => {
+  const flagged = git(top, ["ls-files", "-v", "-s", "-z"])
+    .toString()
+    .split("\0")
+    .flatMap((line) => {
+      const [, blob, path] = /^(?:S|[a-z]) 100[67]\d\d ([0-9a-f]+) \d\t(.+)$/su.exec(line) ?? [];
+      return blob !== undefined &&
+        path !== undefined &&
+        lstatSync(join(top, path), { throwIfNoEntry: false })?.isFile()
+        ? [{ blob, path }]
+        : [];
+    });
+  if (flagged.length === 0) return [];
+  const blobs = git(top, ["hash-object", "--", ...flagged.map(({ path }) => path)])
+    .toString()
+    .split("\n");
+  return flagged.filter(({ blob }, index) => blobs[index] !== blob).map(({ path }) => path);
+};
+
 // A dirty build is named by a hash of its changes, so the same changes always build the same name and
 // different changes never share one. diff-index is plumbing: unlike git diff and git status, it never
 // rewrites the index.
@@ -39,8 +59,11 @@ const changesOf = (root: string) => {
     .filter((path) => path !== "")
     .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]))
     .toSorted();
-  if (tracked.length === 0 && untracked.length === 0) return undefined;
+  const edited = flaggedEdits(top);
+  if (tracked.length === 0 && untracked.length === 0 && edited.length === 0) return undefined;
   const hash = createHash("sha256").update(tracked);
+  for (const path of edited)
+    hash.update(`\0edited\0${path}\0`).update(readFileSync(join(top, path)));
   for (const path of untracked) {
     const file = join(top, path);
     const info = lstatSync(file);

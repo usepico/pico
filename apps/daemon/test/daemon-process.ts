@@ -1,11 +1,9 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
-import * as FetchHttpClient from "effect/http/FetchHttpClient";
-import * as HttpClient from "effect/http/HttpClient";
-import * as Schema from "effect/Schema";
+import * as Host from "@pico/host";
+import { connect, readEndpoint } from "@pico/plugin-server/client";
 
 const main = `${import.meta.dirname}/../src/main.ts`;
 
@@ -38,7 +36,7 @@ const inherited = (root: string) => {
   return { ...rest, HOME: root };
 };
 
-const readyLine = /^pico-daemon ready 127\.0\.0\.1:(\d+)$/mu;
+const readyLine = /^pico-daemon ready$/mu;
 
 export const spawned = (options: {
   readonly args: ReadonlyArray<string>;
@@ -89,27 +87,39 @@ export const spawned = (options: {
             Effect.sync(() => readyLine.test(stdout.text()) || child.exitCode !== null),
             "the ready line",
           );
-          const port = readyLine.exec(stdout.text())?.[1];
-          if (port === undefined)
+          if (!readyLine.test(stdout.text()))
             return yield* Effect.die(
               `the daemon exited ${child.exitCode} before it was ready: ${stderr.text()}`,
             );
-          return Number(port);
         }),
       };
     }),
   );
 
-const DaemonFile = Schema.fromJsonString(
-  Schema.Struct({ pid: Schema.Number, port: Schema.Number, token: Schema.String }),
-);
+export const serverDir = (home: string) => Host.dataDir(home, "@pico/plugin-server");
 
-export const daemonFile = (home: string) => `${home}/state/daemon.json`;
+export const serverFile = (home: string) => `${serverDir(home)}/server.json`;
 
-export const readDaemonFile = (home: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readFileString(daemonFile(home))).pipe(
-    Effect.flatMap(Schema.decodeEffect(DaemonFile)),
-    Effect.provide(BunFileSystem.layer),
+// server.json appears once every plugin's setup has finished, which may come after the ready line.
+export const endpointOf = (home: string, unlike?: string) =>
+  Effect.gen(function* () {
+    yield* until(
+      Effect.map(
+        Effect.option(readEndpoint(serverDir(home))),
+        (found) => found._tag === "Some" && found.value.token !== unlike,
+      ),
+      `${serverFile(home)}`,
+    );
+    return yield* readEndpoint(serverDir(home));
+  });
+
+export const clientOf = (home: string) => Effect.flatMap(endpointOf(home), connect);
+
+export const notRunning = (home: string) =>
+  Effect.flip(
+    Effect.asVoid(Effect.flatMap(readEndpoint(serverDir(home)), connect)).pipe(
+      Effect.catchTag("ProtocolMismatch", Effect.die),
+    ),
   );
 
 export const fileText = (path: string) =>
@@ -139,12 +149,3 @@ export const modeOf = (path: string) =>
     Effect.map((info) => info.mode & 0o777),
     Effect.provide(BunFileSystem.layer),
   );
-
-export const statusOf = (port: number, path: string) =>
-  HttpClient.get(`http://127.0.0.1:${port}${path}`).pipe(
-    Effect.map((response) => response.status),
-    Effect.provide(FetchHttpClient.layer),
-  );
-
-export const refused = (port: number) =>
-  Effect.map(Effect.exit(statusOf(port, "/")), Exit.isFailure);

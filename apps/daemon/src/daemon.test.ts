@@ -1,15 +1,17 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { connect } from "@pico/plugin-server/client";
 import {
-  daemonFile,
+  clientOf,
+  endpointOf,
   exists,
   fileText,
   modeOf,
-  readDaemonFile,
-  refused,
+  notRunning,
   removed,
+  serverDir,
+  serverFile,
   spawned,
-  statusOf,
   tempDir,
   writeFile,
 } from "../test/daemon-process.ts";
@@ -17,8 +19,8 @@ import {
 const started = (root: string, home: string) =>
   Effect.gen(function* () {
     const daemon = yield* spawned({ args: ["--home", home], root });
-    const port = yield* daemon.ready;
-    return { ...daemon, port };
+    yield* daemon.ready;
+    return daemon;
   });
 
 const failed = (root: string, args: ReadonlyArray<string>) =>
@@ -28,9 +30,11 @@ const failed = (root: string, args: ReadonlyArray<string>) =>
     return { code, stdout: daemon.stdout(), stderr: daemon.stderr() };
   });
 
+const listed = { _tag: "Success", output: [] };
+
 describe("pico-daemon", () => {
   it.live(
-    "boots an empty home: prints the report with every builtin on and then the ready line, writes daemon.json with its pid, port and token for its owner only, and answers 404 only to its token",
+    "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, and a client finds pico/server through the home's data dir",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -39,105 +43,99 @@ describe("pico-daemon", () => {
         expect(daemon.stdout().split("\n")).toEqual([
           expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
           expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
+          expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
           expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
           expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
-          `pico-daemon ready 127.0.0.1:${daemon.port}`,
+          "pico-daemon ready",
           "",
         ]);
         expect(daemon.stderr()).toContain("pico/transcript set up in");
-        const file = yield* readDaemonFile(home);
-        expect(file).toEqual({ pid: daemon.pid, port: daemon.port, token: expect.any(String) });
-        expect(file.token).toMatch(/^[\w-]{43}$/u);
-        expect(yield* modeOf(daemonFile(home))).toBe(0o600);
-
-        const { port, token } = file;
-        expect(yield* statusOf(port, "/")).toBe(401);
-        expect(yield* statusOf(port, "/rpc?token=")).toBe(401);
-        expect(yield* statusOf(port, `/rpc?token=${token.slice(1)}x`)).toBe(401);
-        expect(yield* statusOf(port, `/?token=${token}`)).toBe(404);
-        expect(yield* statusOf(port, `/rpc?token=${token}`)).toBe(404);
+        const client = yield* clientOf(home);
+        expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
+        expect(yield* exists(`${home}/state/daemon.json`)).toBe(false);
       }),
     60_000,
   );
 
   it.live(
-    "exits 75 on a home another daemon holds, naming that daemon's pid, and leaves that daemon serving",
+    "exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        const first = yield* started(root, home);
-        const before = yield* fileText(daemonFile(home));
-        const { token } = yield* readDaemonFile(home);
+        yield* started(root, home);
+        yield* endpointOf(home);
+        const before = yield* fileText(serverFile(home));
 
         const second = yield* failed(root, ["--home", home]);
         expect(second).toEqual({
           code: 75,
           stdout: "",
-          stderr: `pico-daemon: another daemon holds ${home}; the last daemon.json there names pid ${first.pid}\n`,
+          stderr: `pico-daemon: another daemon holds ${home}\n`,
         });
-        expect(yield* statusOf(first.port, `/?token=${token}`)).toBe(404);
-        expect(yield* fileText(daemonFile(home))).toBe(before);
+        expect(yield* fileText(serverFile(home))).toBe(before);
+        const client = yield* clientOf(home);
+        expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),
     60_000,
   );
 
   it.live.each(["SIGTERM", "SIGINT"] as const)(
-    "shuts down on %s: exits 0, removes daemon.json, stops listening and frees the home for the next daemon",
+    "shuts down on %s: exits 0, removes server.json, stops listening and frees the home for the next daemon",
     (signal) =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
         const first = yield* started(root, home);
+        const endpoint = yield* endpointOf(home);
         yield* first.signal(signal);
         expect(yield* first.exited).toBe(0);
         expect(first.stderr()).not.toContain("pico-daemon:");
-        expect(yield* exists(daemonFile(home))).toBe(false);
-        expect(yield* refused(first.port)).toBe(true);
+        expect((yield* notRunning(home)).reason).toStrictEqual({
+          _tag: "NoServerFile",
+          file: serverFile(home),
+        });
+        expect(
+          (yield* Effect.flip(
+            connect(endpoint).pipe(Effect.catchTag("ProtocolMismatch", Effect.die)),
+          )).reason,
+        ).toStrictEqual({
+          _tag: "NothingListens",
+          port: endpoint.port,
+        });
 
-        const third = yield* started(root, home);
-        expect((yield* readDaemonFile(home)).pid).toBe(third.pid);
+        yield* started(root, home);
+        const client = yield* clientOf(home);
+        expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),
     60_000,
   );
 
   it.live(
-    "takes the home of a daemon killed with SIGKILL and overwrites the daemon.json it left",
+    "takes the home of a daemon killed with SIGKILL, whose server.json a client finds stale, and replaces that server.json",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
         const killed = yield* started(root, home);
-        const stale = yield* readDaemonFile(home);
+        const stale = yield* endpointOf(home);
         yield* killed.signal("SIGKILL");
         yield* killed.exited;
+        expect((yield* notRunning(home)).reason).toStrictEqual({
+          _tag: "NothingListens",
+          port: stale.port,
+        });
 
-        const next = yield* started(root, home);
-        const file = yield* readDaemonFile(home);
-        expect(file).toEqual({ pid: next.pid, port: next.port, token: expect.any(String) });
-        expect(file.token).not.toBe(stale.token);
+        yield* started(root, home);
+        yield* endpointOf(home, stale.token);
+        const client = yield* clientOf(home);
+        expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),
     60_000,
   );
 
   it.live(
-    "leaves daemon.json in place on shutdown when it holds another daemon's token",
-    () =>
-      Effect.gen(function* () {
-        const root = yield* tempDir;
-        const home = `${root}/home`;
-        const daemon = yield* started(root, home);
-        const other = `{"pid":1,"port":1,"token":"${"a".repeat(43)}"}`;
-        yield* writeFile(daemonFile(home), other);
-        yield* daemon.signal("SIGTERM");
-        expect(yield* daemon.exited).toBe(0);
-        expect(yield* fileText(daemonFile(home))).toBe(other);
-      }),
-    60_000,
-  );
-
-  it.live(
-    "exits 78 naming pico.toml when it does not parse, before it writes daemon.json or listens",
+    "exits 78 naming pico.toml when it does not parse, before it writes server.json",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -154,7 +152,7 @@ describe("pico-daemon", () => {
             ),
           ),
         });
-        expect(yield* exists(daemonFile(home))).toBe(false);
+        expect(yield* exists(serverFile(home))).toBe(false);
       }),
     60_000,
   );
@@ -194,19 +192,51 @@ describe("pico-daemon", () => {
           expect.stringMatching(
             /^@pico\/plugin-models +pico\/models +off +bad settings: authFile: Expected string/u,
           ),
+          expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
           expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
           expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
-          `pico-daemon ready 127.0.0.1:${daemon.port}`,
+          "pico-daemon ready",
           "",
         ]);
-        const { token } = yield* readDaemonFile(home);
-        expect(yield* statusOf(daemon.port, `/?token=${token}`)).toBe(404);
+        const client = yield* clientOf(home);
+        expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),
     60_000,
   );
 
   it.live(
-    "keeps daemon.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home",
+    "runs with pico/server disabled in pico.toml, says so in the report, and a client finds it not running",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          '[plugins."@pico/plugin-server"]\nenabled = false\n',
+        );
+        const daemon = yield* started(root, home);
+        expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
+          expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
+          expect.stringMatching(
+            /^@pico\/plugin-server +pico\/server +off +disabled in pico\.toml$/u,
+          ),
+          expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
+          expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
+          "pico-daemon ready",
+          "",
+        ]);
+        expect(yield* exists(serverDir(home))).toBe(false);
+        expect((yield* notRunning(home)).reason).toStrictEqual({
+          _tag: "NoServerFile",
+          file: serverFile(home),
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "keeps server.json and daemon.lock its owner's to read and write under a umask that strips the owner's bits, so the next daemon takes the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -219,11 +249,12 @@ describe("pico-daemon", () => {
         for (const _ of [1, 2]) {
           const daemon = yield* spawned({ args: ["--home", home], root, umask: "777" });
           yield* daemon.ready;
-          expect(yield* modeOf(daemonFile(home))).toBe(0o600);
+          yield* endpointOf(home);
+          expect(yield* modeOf(serverFile(home))).toBe(0o600);
           expect(yield* modeOf(lock)).toBe(0o600);
           yield* daemon.signal("SIGTERM");
           expect(yield* daemon.exited).toBe(0);
-          expect(yield* exists(daemonFile(home))).toBe(false);
+          expect(yield* exists(serverFile(home))).toBe(false);
         }
       }),
     60_000,
@@ -277,19 +308,21 @@ describe("pico-daemon", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const env = { PICO_HOME: "env-home" };
-        const named = yield* (yield* spawned({ args: ["--home", "named"], root, env })).ready;
-        expect((yield* readDaemonFile(`${root}/named`)).port).toBe(named);
-
-        const fromEnv = yield* (yield* spawned({ args: [], root, env })).ready;
-        expect((yield* readDaemonFile(`${root}/env-home`)).port).toBe(fromEnv);
-
-        const user = { HOME: `${root}/user` };
-        const fallback = yield* (yield* spawned({ args: [], root, env: user })).ready;
-        expect((yield* readDaemonFile(`${root}/user/.pico-next`)).port).toBe(fallback);
-
-        const blank = { HOME: `${root}/blank`, PICO_HOME: "" };
-        const unset = yield* (yield* spawned({ args: [], root, env: blank })).ready;
-        expect((yield* readDaemonFile(`${root}/blank/.pico-next`)).port).toBe(unset);
+        const homes = [
+          [{ args: ["--home", "named"], root, env }, `${root}/named`],
+          [{ args: [], root, env }, `${root}/env-home`],
+          [{ args: [], root, env: { HOME: `${root}/user` } }, `${root}/user/.pico-next`],
+          [
+            { args: [], root, env: { HOME: `${root}/blank`, PICO_HOME: "" } },
+            `${root}/blank/.pico-next`,
+          ],
+        ] as const;
+        for (const [options, home] of homes) {
+          const daemon = yield* spawned(options);
+          yield* daemon.ready;
+          const client = yield* clientOf(home);
+          expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
+        }
       }),
     60_000,
   );

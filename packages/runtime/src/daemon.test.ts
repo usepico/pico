@@ -164,6 +164,31 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
+    "exits 1 with one stderr line when the daemon module fails to load",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* finished({
+          args: ["--home", home, "daemon"],
+          root,
+          runtime: [
+            process.execPath,
+            "--preload",
+            `${import.meta.dirname}/../test/daemon-fails-to-load.ts`,
+            `${import.meta.dirname}/main.ts`,
+          ],
+        });
+        expect(daemon).toEqual({
+          code: 1,
+          stdout: "",
+          stderr: "pico-daemon: the daemon module failed to load\n",
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
     "keeps a reason that spans lines on its one stderr line",
     () =>
       Effect.gen(function* () {

@@ -243,6 +243,15 @@ replace = 'import("@pico/daemon/missing")'
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving' }
 
 [[mutant]]
+id = 'runtime: a daemon module that fails to load exits with nothing on stderr'
+file = 'packages/runtime/src/main.ts'
+find = '''
+    Effect.onError(reported),
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 1 with one stderr line when the daemon module fails to load' }
+
+[[mutant]]
 id = 'runtime: an inherited PI_NATIVES_DIR moves the pi-natives addon out of the home'
 file = 'packages/runtime/src/main.ts'
 find = 'Bun.env.PI_NATIVES_DIR = '

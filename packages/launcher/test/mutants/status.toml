@@ -71,3 +71,14 @@ file = 'packages/launcher/src/status.rs'
 find = '"{{{},\"launcher\":{launcher},\"exited\":{exited}}}",'
 replace = '"{{{},\"launcher\":{},\"exited\":{exited}}}", !launcher.is_null(),'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'status reports a stopping launcher as running'
+file = 'packages/launcher/src/status.rs'
+find = '''
+                daemon: None,
+                stopping: true,'''
+replace = '''
+                daemon: None,
+                stopping: false,'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }

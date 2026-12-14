@@ -22,6 +22,9 @@ pub enum Record {
         pid: u32,
         daemon: Option<DaemonFacts>,
     },
+    Stopping {
+        pid: u32,
+    },
     Exited {
         pid: u32,
         code: u8,
@@ -29,20 +32,15 @@ pub enum Record {
 }
 
 impl Record {
-    pub fn pid(self) -> u32 {
-        match self {
-            Self::Running { pid, .. } | Self::Exited { pid, .. } => pid,
-        }
-    }
-
     fn to_json(self) -> Value {
         match self {
             Self::Running { pid, daemon } => json!({
                 "pid": pid,
+                "state": "running",
                 "daemon": daemon.map(|daemon| json!({"pid": daemon.pid, "ready": daemon.ready})),
-                "exit": null,
             }),
-            Self::Exited { pid, code } => json!({"pid": pid, "daemon": null, "exit": code}),
+            Self::Stopping { pid } => json!({"pid": pid, "state": "stopping"}),
+            Self::Exited { pid, code } => json!({"pid": pid, "state": "exited", "exit": code}),
         }
     }
 }
@@ -73,26 +71,27 @@ fn parse(text: &[u8]) -> Option<Record> {
     let value: Value = serde_json::from_slice(text).ok()?;
     let pid = |value: &Value| value.as_u64().and_then(|pid| u32::try_from(pid).ok());
     let launcher = pid(value.get("pid")?)?;
-    match value.get("exit")? {
-        Value::Null => {}
-        code => {
-            return Some(Record::Exited {
-                pid: launcher,
-                code: code.as_u64().and_then(|code| u8::try_from(code).ok())?,
-            });
-        }
-    }
-    let daemon = match value.get("daemon")? {
-        Value::Null => None,
-        daemon => Some(DaemonFacts {
-            pid: pid(daemon.get("pid")?)?,
-            ready: daemon.get("ready")?.as_bool()?,
+    match value.get("state")?.as_str()? {
+        "running" => Some(Record::Running {
+            pid: launcher,
+            daemon: match value.get("daemon")? {
+                Value::Null => None,
+                daemon => Some(DaemonFacts {
+                    pid: pid(daemon.get("pid")?)?,
+                    ready: daemon.get("ready")?.as_bool()?,
+                }),
+            },
         }),
-    };
-    Some(Record::Running {
-        pid: launcher,
-        daemon,
-    })
+        "stopping" => Some(Record::Stopping { pid: launcher }),
+        "exited" => Some(Record::Exited {
+            pid: launcher,
+            code: value
+                .get("exit")?
+                .as_u64()
+                .and_then(|code| u8::try_from(code).ok())?,
+        }),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -120,6 +119,7 @@ mod tests {
                     ready: true,
                 }),
             },
+            Record::Stopping { pid: 7 },
             Record::Exited { pid: 7, code: 78 },
         ] {
             let text = record.to_json().to_string();
@@ -127,7 +127,7 @@ mod tests {
         }
         assert_eq!(
             Record::Exited { pid: 7, code: 0 }.to_json().to_string(),
-            r#"{"daemon":null,"exit":0,"pid":7}"#
+            r#"{"exit":0,"pid":7,"state":"exited"}"#
         );
     }
 
@@ -137,9 +137,11 @@ mod tests {
             "",
             "[]",
             r#"{"pid":7}"#,
-            r#"{"pid":-1,"daemon":null,"exit":null}"#,
-            r#"{"pid":7,"daemon":null,"exit":256}"#,
-            r#"{"pid":7,"daemon":{"pid":8},"exit":null}"#,
+            r#"{"pid":-1,"state":"stopping"}"#,
+            r#"{"pid":7,"state":"paused"}"#,
+            r#"{"pid":7,"state":"running"}"#,
+            r#"{"pid":7,"state":"exited","exit":256}"#,
+            r#"{"pid":7,"state":"running","daemon":{"pid":8}}"#,
         ] {
             assert_eq!(parse(text.as_bytes()), None, "{text}");
         }

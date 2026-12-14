@@ -8,8 +8,8 @@ catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title
 [[mutant]]
 id = 'a record without an exit code reads as running'
 file = 'packages/launcher/src/record.rs'
-find = 'code: code.as_u64().and_then(|code| u8::try_from(code).ok())?,'
-replace = 'code: code.as_u64().and_then(|code| u8::try_from(code).ok()).unwrap_or(0),'
+find = '.and_then(|code| u8::try_from(code).ok())?,'
+replace = '.and_then(|code| u8::try_from(code).ok()).unwrap_or(0),'
 catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_malformed_record_is_none' }
 
 [[mutant]]
@@ -20,3 +20,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_of_a_home_with_nothing_installed_prints_empty_slots_and_creates_nothing' }
+
+[[mutant]]
+id = 'a stopping record reads as running'
+file = 'packages/launcher/src/record.rs'
+find = '"stopping" => Some(Record::Stopping { pid: launcher }),'
+replace = '"stopping" => Some(Record::Running { pid: launcher, daemon: None }),'
+catcher = { test = 'packages/launcher/src/record.rs', harness = 'nextest', title = 'record::tests::a_record_reads_back_what_it_writes' }

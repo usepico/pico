@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { type Reach, reaches } from "./module-reaches.ts";
-import { importResolver, picoName, publishedIn } from "./package-exports.ts";
+import { importTargets, picoName, publishedIn } from "./package-exports.ts";
 import {
   exportedTestFiles,
   isHelper,
@@ -149,7 +149,7 @@ export const workspacePackages = (root: string): Packages<Package> => {
 };
 
 const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] => {
-  const resolveImport = importResolver(
+  const resolveImports = importTargets(
     root,
     files.filter((file) => file.endsWith("/package.json")).map(dirname),
   );
@@ -167,12 +167,10 @@ const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] 
         readonly via: ReadonlyArray<string>;
       }> = [{ from: file, specifier: reach.specifier, via: chain }];
       for (const { from, specifier, via } of queue) {
-        const target = resolveImport(from, specifier);
+        const targets = resolveImports(from, specifier);
         const plugin = picoName(specifier)?.startsWith("@pico/plugin-")
           ? specifier
-          : target?.startsWith("plugins/") === true
-            ? target
-            : undefined;
+          : targets.find((target) => target.startsWith("plugins/"));
         if (plugin !== undefined) {
           const path = [...via, plugin].join(" -> ");
           violations.push({
@@ -184,10 +182,12 @@ const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] 
           });
           break;
         }
-        if (target === undefined || seen.has(target) || !sourceFile.test(target)) continue;
-        seen.add(target);
-        for (const next of reachesOf(target))
-          queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
+        for (const target of targets) {
+          if (seen.has(target) || !sourceFile.test(target)) continue;
+          seen.add(target);
+          for (const next of reachesOf(target))
+            queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
+        }
       }
     }
   }

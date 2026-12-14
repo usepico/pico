@@ -26,7 +26,7 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'without_a_usa
 [[mutant]]
 id = 'a stop during the backoff waits for the next spawn'
 file = 'packages/launcher/src/launcher.rs'
-find = '(Phase::Waiting { .. }, Some(Event::Stop)) => Break(exit::OK),'
+find = '(Phase::Waiting { .. }, Some(Event::Stop)) => Break(self.quit.unwrap_or(exit::OK)),'
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_stop_during_the_backoff_exits_at_once' }
 
@@ -54,8 +54,8 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that
 id = 'a daemon stopped by the launcher is restarted when it does not exit 0'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-        if signals::stop_requested() {
-            return Break(exit::OK);
+        if let Some(code) = self.quit {
+            return Break(code);
         }'''
 replace = ''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_daemon_that_ignores_sigterm_is_killed_after_the_stop_grace' }
@@ -422,10 +422,10 @@ catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follow
 id = 'an exited daemon stays in the record'
 file = 'packages/launcher/src/launcher.rs'
 find = '''
-        self.log(&version, &Entry::Exit { pid, ended });
-        self.record(None);'''
+        self.record(None);
+'''
 replace = '''
-        self.log(&version, &Entry::Exit { pid, ended });'''
+'''
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
 
 [[mutant]]
@@ -434,3 +434,38 @@ file = 'packages/launcher/src/launcher.rs'
 find = 'if let Err(error) = record::write(&launcher.home, Record::Exited { pid, code }) {'
 replace = 'if let Err(error) = Ok::<(), launch_json::Error>(()) {'
 catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_launcher_s_own_exit' }
+
+[[mutant]]
+id = 'a stopping launcher keeps reporting its ready daemon'
+file = 'packages/launcher/src/launcher.rs'
+find = 'if let Err(error) = record::write(&self.home, Record::Stopping { pid }) {'
+replace = 'if let Err(error) = Ok::<(), launch_json::Error>(()) {'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }
+
+[[mutant]]
+id = 'a stopping launcher reports itself running again once its daemon exits'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+    fn record(&mut self, daemon: Option<DaemonFacts>) {
+        if self.quit.is_some() {
+            return;
+        }'''
+replace = '''
+    fn record(&mut self, daemon: Option<DaemonFacts>) {'''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits' }
+
+[[mutant]]
+id = 'a launcher that cannot write its record keeps supervising'
+file = 'packages/launcher/src/launcher.rs'
+find = '''
+            self.stop(exit::FAILURE);
+            let _ = self.events.send(Event::Stop);'''
+replace = ''
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporting_a_daemon_that_is_gone' }
+
+[[mutant]]
+id = 'a launcher that cannot write its record exits 0'
+file = 'packages/launcher/src/launcher.rs'
+find = 'self.stop(exit::FAILURE);'
+replace = 'self.stop(exit::OK);'
+catcher = { test = 'packages/launcher/tests/launcher.rs', title = 'a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporting_a_daemon_that_is_gone' }

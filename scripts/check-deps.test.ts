@@ -425,6 +425,23 @@ describe("plugin-free rule", () => {
     ]);
   });
 
+  it("fails lifecycle code whose import loads a plugin under any export condition", () => {
+    expect(
+      pluginReaches({
+        ...workspace,
+        "packages/daemon/package.json": {
+          name: "@pico/daemon",
+          exports: { "./entry": { types: "./src/safe.ts", default: "./src/bad.ts" } },
+        },
+        "packages/daemon/src/safe.ts": "export {};\n",
+        "packages/daemon/src/bad.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/runtime/src/lifecycle/start.ts": 'import "@pico/daemon/entry";\n',
+      }),
+    ).toEqual([
+      `packages/runtime/src/lifecycle/start.ts:1 imports @pico/daemon/entry, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/bad.ts -> @pico/plugin-server/client): ${rule}`,
+    ]);
+  });
+
   it("passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle", () => {
     expect(
       pluginReaches({

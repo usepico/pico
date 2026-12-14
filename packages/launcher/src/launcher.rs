@@ -73,6 +73,7 @@ struct Launcher {
     output: Output,
     backoff: Backoff,
     launches: u64,
+    quit: Option<u8>,
 }
 
 pub fn run(home: PathBuf, timing: Timing) -> u8 {
@@ -120,6 +121,7 @@ pub fn run(home: PathBuf, timing: Timing) -> u8 {
         output: Output::new(),
         backoff: Backoff::default(),
         launches: 0,
+        quit: None,
     };
     let first = launcher.pick(&json);
     drop(json);
@@ -323,9 +325,28 @@ impl Launcher {
         }
     }
 
-    fn record(&self, daemon: Option<DaemonFacts>) {
+    // Once stopping, the record says so until the launcher's exit replaces it.
+    fn record(&mut self, daemon: Option<DaemonFacts>) {
+        if self.quit.is_some() {
+            return;
+        }
         let pid = std::process::id();
         if let Err(error) = record::write(&self.home, Record::Running { pid, daemon }) {
+            self.output.note(format!(
+                "pico-launcher: {error}; stopping, since pico-launcher status would report a daemon that is gone"
+            ));
+            self.stop(exit::FAILURE);
+            let _ = self.events.send(Event::Stop);
+        }
+    }
+
+    fn stop(&mut self, code: u8) {
+        if self.quit.is_some() {
+            return;
+        }
+        self.quit = Some(code);
+        let pid = std::process::id();
+        if let Err(error) = record::write(&self.home, Record::Stopping { pid }) {
             self.output.note(format!("pico-launcher: {error}"));
         }
     }
@@ -339,8 +360,11 @@ impl Launcher {
     }
 
     fn step(&mut self, phase: Phase, event: Option<Event>) -> ControlFlow<u8, Phase> {
+        if matches!(event, Some(Event::Stop)) {
+            self.stop(exit::OK);
+        }
         match (phase, event) {
-            (Phase::Waiting { .. }, Some(Event::Stop)) => Break(exit::OK),
+            (Phase::Waiting { .. }, Some(Event::Stop)) => Break(self.quit.unwrap_or(exit::OK)),
             (Phase::Waiting { until }, None) if Instant::now() >= until => self.spawn(),
             (Phase::Running(running), Some(Event::Exited { launch, at }))
                 if launch == running.launch =>
@@ -352,7 +376,7 @@ impl Launcher {
         }
     }
 
-    fn on(&self, mut running: Running, event: Option<Event>) -> Running {
+    fn on(&mut self, mut running: Running, event: Option<Event>) -> Running {
         let now = Instant::now();
         if event.is_none()
             && let (Life::Up { .. }, Some(attempt)) = (&running.life, running.attempt)
@@ -431,9 +455,12 @@ impl Launcher {
             }
         };
         self.log(&version, &Entry::Exit { pid, ended });
-        self.record(None);
         if signals::stop_requested() {
-            return Break(exit::OK);
+            self.stop(exit::OK);
+        }
+        self.record(None);
+        if let Some(code) = self.quit {
+            return Break(code);
         }
         let up_for = match life {
             Life::Up { since } => Some(at.saturating_duration_since(since)),

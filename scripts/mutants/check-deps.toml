@@ -245,8 +245,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fai
 id = 'plugin-free rule: only direct imports count'
 file = 'scripts/check-deps.ts'
 find = '''
-        for (const next of reachesOf(target))
-          queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
+          for (const next of reachesOf(target))
+            queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
 '''
 replace = ''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code that reaches a plugin through its own modules and another package, and names the chain' }
@@ -254,8 +254,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fai
 [[mutant]]
 id = 'plugin-free rule: a plugin file reached by path passes'
 file = 'scripts/check-deps.ts'
-find = '''target?.startsWith("plugins/") === true'''
-replace = 'false'
+find = '''targets.find((target) => target.startsWith("plugins/"))'''
+replace = 'undefined'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code that imports a plugin, by name, by path or as a type' }
 
 [[mutant]]
@@ -271,3 +271,10 @@ file = 'scripts/check-deps.ts'
 find = 'const pluginFreeDir = "packages/runtime/src/lifecycle/";'
 replace = 'const pluginFreeDir = "packages/runtime/src/";'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle' }
+
+[[mutant]]
+id = "plugin-free rule: only an export's first condition counts"
+file = 'scripts/check-deps.ts'
+find = 'for (const target of targets) {'
+replace = 'for (const target of targets.slice(0, 1)) {'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code whose import loads a plugin under any export condition' }

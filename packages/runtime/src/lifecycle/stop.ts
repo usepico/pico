@@ -25,22 +25,30 @@ const terminated = (pid: number) =>
     }
   });
 
-export const stop = (target: Target) =>
+// Another start may take the home as soon as this launcher exits, so the wait ends at its pid.
+export const untilStopped = (target: Target, pid: number) =>
   Effect.gen(function* () {
-    let status = yield* launcherStatus(target);
-    if (status.launcher === null)
-      return yield* Console.log(`pico is not running for ${target.home}`);
-    yield* Console.log(`stopping pico for ${target.home}`);
     const deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(stopWait);
-    yield* terminated(status.launcher.pid);
-    while (status.launcher !== null) {
+    let status = yield* launcherStatus(target);
+    while (status.launcher?.pid === pid) {
       if ((yield* Clock.currentTimeMillis) > deadline)
         return yield* failWith(
           ExitCode.failure,
-          `pico-launcher (pid ${status.launcher.pid}) did not exit within ${Duration.format(stopWait)}`,
+          `pico-launcher (pid ${pid}) did not exit within ${Duration.format(stopWait)}`,
         );
       yield* Effect.sleep(poll);
       status = yield* launcherStatus(target);
     }
+    return status;
+  });
+
+export const stop = (target: Target) =>
+  Effect.gen(function* () {
+    const status = yield* launcherStatus(target);
+    if (status.launcher === null)
+      return yield* Console.log(`pico is not running for ${target.home}`);
+    yield* Console.log(`stopping pico for ${target.home}`);
+    yield* terminated(status.launcher.pid);
+    yield* untilStopped(target, status.launcher.pid);
     yield* Console.log("pico stopped");
   });

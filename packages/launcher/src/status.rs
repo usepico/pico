@@ -21,6 +21,7 @@ pub struct Status {
 pub struct Launcher {
     pub pid: u32,
     pub daemon: Option<DaemonFacts>,
+    pub stopping: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -37,6 +38,7 @@ impl Status {
                 "daemon": launcher
                     .daemon
                     .map(|daemon| json!({"pid": daemon.pid, "ready": daemon.ready})),
+                "stopping": launcher.stopping,
             })
         });
         let exited = self.exited.as_ref().map_or(
@@ -83,8 +85,22 @@ fn held(home: &Home) -> Result<bool, Error> {
 fn snapshot(home: &Home, held: bool) -> Result<Status, Error> {
     let mut state = launch_json::read(home)?.unwrap_or_default();
     let (launcher, exited) = match (held, record::read(home)?) {
-        (true, Some(Record::Running { pid, daemon })) => (Some(Launcher { pid, daemon }), None),
-        (true, Some(Record::Exited { pid, .. })) => (Some(Launcher { pid, daemon: None }), None),
+        (true, Some(Record::Running { pid, daemon })) => (
+            Some(Launcher {
+                pid,
+                daemon,
+                stopping: false,
+            }),
+            None,
+        ),
+        (true, Some(Record::Stopping { pid } | Record::Exited { pid, .. })) => (
+            Some(Launcher {
+                pid,
+                daemon: None,
+                stopping: true,
+            }),
+            None,
+        ),
         (true, None) => {
             return Err(Error::Invalid(format!(
                 "{} is held, but {} does not exist",

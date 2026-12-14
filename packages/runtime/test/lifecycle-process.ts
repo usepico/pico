@@ -48,12 +48,33 @@ export const built = Effect.sync((): Built => {
 });
 
 // A source build named dev: the launcher runs it as a home's pico-runtime, as it would a compiled one.
-// A booting daemon waits a second first, so a test can see it before it is ready.
-export const installed = (root: string, binaries: Built, booting: "slow" | "fast" = "fast") =>
+// A slow-boot daemon waits a second first, so a test can see it before it is ready. A slow-stop
+// daemon creates <root>/stopping on SIGTERM and passes the signal on two seconds later.
+const daemons = (root: string) => ({
+  plain: "",
+  "slow-boot": 'for arg; do [ "$arg" = daemon ] && sleep 1; done\n',
+  "slow-stop": `for arg; do
+  if [ "$arg" = daemon ]; then
+    trap 'touch "${root}/stopping"; sleep 2; kill -TERM $child' TERM
+    "${process.execPath}" "${main}" "$@" <&0 &
+    child=$!
+    wait $child
+    wait $child
+    exit $?
+  fi
+done
+`,
+});
+
+export const installed = (
+  root: string,
+  binaries: Built,
+  daemon: keyof ReturnType<typeof daemons> = "plain",
+) =>
   Effect.gen(function* () {
     const home = `${root}/home`;
     const runtime = `${root}/build/pico-runtime`;
-    const wait = booting === "slow" ? 'for arg; do [ "$arg" = daemon ] && sleep 1; done\n' : "";
+    const wait = daemons(root)[daemon];
     yield* writeFile(runtime, `#!/bin/sh\n${wait}exec "${process.execPath}" "${main}" "$@"\n`);
     Bun.spawnSync(["chmod", "+x", runtime]);
     const stage = Bun.spawnSync([binaries.launcher, "stage", "--home", home, runtime]);
@@ -89,6 +110,7 @@ export const launcherStatus = (binaries: Built, home: string) => {
     readonly launcher: {
       readonly pid: number;
       readonly daemon: { readonly pid: number; readonly ready: boolean } | null;
+      readonly stopping: boolean;
     } | null;
     readonly exited: { readonly pid: number; readonly code: number } | null;
   };

@@ -370,7 +370,7 @@ catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "
 [[mutant]]
 id = "runtime: stop returns before the launcher exits"
 file = 'packages/runtime/src/lifecycle/stop.ts'
-find = 'while (status.launcher !== null) {'
+find = 'while (status.launcher?.pid === pid) {'
 replace = 'while (false) {'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
 
@@ -394,3 +394,31 @@ file = 'packages/runtime/src/lifecycle/commands.ts'
 find = 'run: (target: Target) => Effect.andThen(stop(target), start(target)),'
 replace = 'run: start,'
 catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+
+[[mutant]]
+id = "runtime: start counts a stopping launcher as running"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (before.launcher?.stopping === true) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
+
+[[mutant]]
+id = "runtime: a stop waits for any launcher to leave the home"
+file = 'packages/runtime/src/lifecycle/stop.ts'
+find = 'while (status.launcher?.pid === pid) {'
+replace = 'while (status.launcher !== null) {'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }
+
+[[mutant]]
+id = "runtime: a start on a ready daemon says it waits"
+file = 'packages/runtime/src/lifecycle/start.ts'
+find = 'if (before.launcher?.daemon?.ready !== true)'
+replace = 'if (true)'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "start returns once the daemon is ready, a second start starts nothing, restart replaces the daemon, stop leaves no process and frees the home, and none of it calls a service manager or needs pico/server" }
+
+[[mutant]]
+id = "runtime: status reports a stopping launcher as running"
+file = 'packages/runtime/src/lifecycle/status.ts'
+find = 'launcher.stopping ? "stopping" : "running"'
+replace = '"running"'
+catcher = { test = 'packages/runtime/src/lifecycle/lifecycle.test.ts', title = "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready" }

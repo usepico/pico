@@ -8,14 +8,18 @@ export const status = (target: Target) =>
     const { launcher, running, current, staged, exited } = yield* launcherStatus(target);
     const daemon = launcher?.daemon;
     const lines = [
-      `pico is ${launcher === null ? "not running" : "running"} for ${target.home}`,
+      `pico is ${launcher === null ? "not running" : launcher.stopping ? "stopping" : "running"} for ${target.home}`,
       ...(launcher === null
         ? []
         : [
-            `launcher: pid ${launcher.pid}`,
-            daemon == null
-              ? "daemon: none, between restarts"
-              : `daemon: pid ${daemon.pid}, ${daemon.ready ? "ready" : "starting"}`,
+            ...(launcher.stopping
+              ? [`launcher: pid ${launcher.pid}, stopping`]
+              : [
+                  `launcher: pid ${launcher.pid}`,
+                  daemon == null
+                    ? "daemon: none, between restarts"
+                    : `daemon: pid ${daemon.pid}, ${daemon.ready ? "ready" : "starting"}`,
+                ]),
             `running: ${running ?? "none"}`,
           ]),
       `current: ${current ?? "none"}`,

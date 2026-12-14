@@ -1014,7 +1014,7 @@ fn a_runtime_that_cannot_start_is_logged_and_retried_after_the_backoff() {
     assert_eq!(
         launcher_status(&sandbox),
         (
-            json!({"pid": launcher.child.id(), "daemon": null}),
+            json!({"pid": launcher.child.id(), "daemon": null, "stopping": false}),
             Value::Null
         )
     );
@@ -1570,12 +1570,12 @@ fn status_without_launch_json_reports_the_record_of_the_launcher_holding_the_loc
 
     fs::write(
         state.join("launcher.json"),
-        r#"{"pid":41,"daemon":{"pid":42,"ready":true},"exit":null}"#,
+        r#"{"pid":41,"state":"running","daemon":{"pid":42,"ready":true}}"#,
     )
     .unwrap();
     assert_eq!(
         sandbox.status(),
-        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": {"pid": 41, "daemon": {"pid": 42, "ready": true}}, "exited": null})
+        json!({"current": null, "previous": null, "staged": null, "running": null, "launcher": {"pid": 41, "daemon": {"pid": 42, "ready": true}, "stopping": false}, "exited": null})
     );
     assert_eq!(
         fs::read_dir(&state)
@@ -1614,7 +1614,7 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
     assert_eq!(
         booting,
         (
-            json!({"pid": pid, "daemon": {"pid": first, "ready": false}}),
+            json!({"pid": pid, "daemon": {"pid": first, "ready": false}, "stopping": false}),
             Value::Null
         )
     );
@@ -1626,7 +1626,7 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
     assert_eq!(
         ready,
         (
-            json!({"pid": pid, "daemon": {"pid": first, "ready": true}}),
+            json!({"pid": pid, "daemon": {"pid": first, "ready": true}, "stopping": false}),
             Value::Null
         )
     );
@@ -1649,7 +1649,10 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
     );
     assert_eq!(
         launcher_status(&sandbox),
-        (json!({"pid": pid, "daemon": null}), Value::Null)
+        (
+            json!({"pid": pid, "daemon": null, "stopping": false}),
+            Value::Null
+        )
     );
 
     let second = wait_for("the second daemon to be ready", WAIT, || {
@@ -1663,6 +1666,73 @@ fn status_follows_the_launcher_s_daemon_from_spawn_to_ready_to_exit_and_the_laun
     assert_eq!(
         launcher_status(&sandbox),
         (Value::Null, json!({"pid": pid, "code": 0}))
+    );
+}
+
+#[test]
+fn a_launcher_reports_it_is_stopping_with_no_daemon_from_its_stop_signal_until_it_exits() {
+    let sandbox = Sandbox::new("record-stopping");
+    sandbox.install("v1", &["ready heartbeat"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--stop-grace-ms", "2000"]);
+    let pid = launcher.child.id();
+    wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+
+    launcher.signal(libc::SIGTERM);
+    wait_for("the stopping launcher in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["stopping"] == true)
+    });
+    // The daemon's grandchild holds its output open, so the launcher outlives the daemon.
+    sandbox.wait_log("the daemon's exit", |log| log.len() >= 2);
+    assert_eq!(
+        launcher_status(&sandbox),
+        (
+            json!({"pid": pid, "daemon": null, "stopping": true}),
+            Value::Null
+        )
+    );
+    assert!(launcher.running());
+    assert_eq!(launcher.exit_code(), 0);
+    assert_eq!(
+        launcher_status(&sandbox),
+        (Value::Null, json!({"pid": pid, "code": 0}))
+    );
+}
+
+#[test]
+fn a_launcher_that_cannot_update_its_record_stops_and_exits_1_instead_of_reporting_a_daemon_that_is_gone()
+ {
+    let sandbox = Sandbox::new("record-unwritable");
+    sandbox.install("v1", &["ready await=crash exit=1", "ready"]);
+    sandbox.set_current("v1");
+    let mut launcher = sandbox.launch(&["--backoff-ms", "100"]);
+    wait_for("the ready daemon in the record", WAIT, || {
+        Some(launcher_status(&sandbox)).filter(|(launcher, _)| launcher["daemon"]["ready"] == true)
+    });
+    let state = sandbox.home.join("state");
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o555)).unwrap();
+    fs::write(sandbox.version_dir("v1").join("crash"), "").unwrap();
+    let code = launcher.exit_code();
+    fs::set_permissions(&state, fs::Permissions::from_mode(0o755)).unwrap();
+
+    assert_eq!(code, 1);
+    assert!(
+        launcher.stderr().contains(
+            "; stopping, since pico-launcher status would report a daemon that is gone\n"
+        ),
+        "{}",
+        launcher.stderr()
+    );
+    assert_eq!(launcher_status(&sandbox).0, Value::Null);
+    assert_eq!(
+        sandbox
+            .full_log()
+            .into_iter()
+            .map(|line| line.event)
+            .collect::<Vec<_>>(),
+        ["spawn", "ready", "exit"]
     );
 }
 

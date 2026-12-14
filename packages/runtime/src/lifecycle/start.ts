@@ -6,6 +6,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import type * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { launcherStatus, type LauncherStatus, spawnBackground } from "./launcher.ts";
+import { untilStopped } from "./stop.ts";
 import { ExitCode, ExitWith, failWith, type Target } from "./target.ts";
 
 // pico-launcher kills a daemon that prints no ready line within 90 seconds and starts another.
@@ -64,6 +65,11 @@ const waitReady = (
     while (true) {
       const status = yield* launcherStatus(target);
       if (status.launcher?.daemon?.ready === true) return status;
+      if (status.launcher?.stopping === true)
+        return yield* gaveUp(
+          ExitCode.failure,
+          `pico-launcher (pid ${status.launcher.pid}) is stopping, so its daemon will not be ready`,
+        );
       const { exited } = status;
       const quit =
         status.launcher !== null
@@ -93,7 +99,11 @@ const waitReady = (
 export const start = (target: Target) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const before = yield* launcherStatus(target);
+      let before = yield* launcherStatus(target);
+      if (before.launcher?.stopping === true) {
+        yield* Console.log(`waiting for pico-launcher (pid ${before.launcher.pid}) to stop`);
+        before = yield* untilStopped(target, before.launcher.pid);
+      }
       const file = yield* logOf(target.home);
       const offset = yield* sizeOf(file);
       let child: ChildProcessSpawner.ChildProcessHandle | undefined;
@@ -106,7 +116,8 @@ export const start = (target: Target) =>
         yield* madeDirectory(yield* Path.Path.useSync((path) => path.dirname(file)));
         child = yield* spawnBackground(target, file);
       }
-      yield* Console.log("waiting for the daemon to be ready");
+      if (before.launcher?.daemon?.ready !== true)
+        yield* Console.log("waiting for the daemon to be ready");
       const status = yield* waitReady(target, before, child, { file, offset });
       yield* Console.log(`pico is running: ${running(status)}`);
     }),

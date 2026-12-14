@@ -53,10 +53,8 @@ const lifecycle = (pluginServer: "on" | "off") =>
     const again = yield* run("start");
     expect(again).toEqual({
       code: 0,
-      stdout: running.replace(
-        "starting pico for <home>",
-        "pico is already running for <home> (launcher pid <pid>)",
-      ),
+      stdout:
+        "pico is already running for <home> (launcher pid <pid>)\npico is running: launcher pid <pid>, daemon pid <pid>, version dev\n",
       stderr: "",
     });
     expect(launcherStatus(binaries, home).launcher).toEqual(first.launcher);
@@ -189,6 +187,42 @@ describe("pico start, stop, restart and status", () => {
   );
 
   it.live(
+    "a start while pico stops waits for the stopping launcher to exit, then starts another and returns once its daemon is ready",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries, "slow-stop");
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
+        const old = launcherStatus(binaries, home).launcher;
+        const stopping = yield* spawned({
+          runtime: [binaries.pico],
+          args: ["--home", home, "stop"],
+          root,
+        });
+        while (!(yield* exists(`${root}/stopping`))) yield* Effect.sleep("20 millis");
+        expect(yield* pico(binaries, root, ["--home", home, "status"])).toEqual({
+          code: 0,
+          stdout: `pico is stopping for ${home}\nlauncher: pid ${old?.pid}, stopping\nrunning: dev\ncurrent: dev\nstaged: none\n`,
+          stderr: "",
+        });
+
+        const started = yield* pico(binaries, root, ["--home", home, "start"]);
+        expect(yield* stopping.exited).toBe(0);
+        const now = launcherStatus(binaries, home).launcher;
+        expect(started).toEqual({
+          code: 0,
+          stdout: `waiting for pico-launcher (pid ${old?.pid}) to stop\nstarting pico for ${home}\nwaiting for the daemon to be ready\npico is running: launcher pid ${now?.pid}, daemon pid ${now?.daemon?.pid}, version dev\n`,
+          stderr: "",
+        });
+        expect(now?.pid).not.toBe(old?.pid);
+        expect(now?.daemon?.ready).toBe(true);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
     "run without PICO_LAUNCHER, each command exits 64 naming the variable and starts nothing",
     () =>
       Effect.gen(function* () {
@@ -213,7 +247,7 @@ describe("pico start, stop, restart and status", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const binaries = yield* built;
-        const home = yield* installed(root, binaries, "slow");
+        const home = yield* installed(root, binaries, "slow-boot");
         yield* Effect.addFinalizer(() => leftRunning(binaries, home));
         yield* writeFile(`${home}/user/pico.toml`, "[plugins\n");
         const launcher = Bun.spawn([binaries.launcher, "--home", home], {

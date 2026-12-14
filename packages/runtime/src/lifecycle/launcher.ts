@@ -18,6 +18,7 @@ export const LauncherStatus = Schema.Struct({
     Schema.Struct({
       pid: Pid,
       daemon: Schema.NullOr(Schema.Struct({ pid: Pid, ready: Schema.Boolean })),
+      stopping: Schema.Boolean,
     }),
   ),
   exited: Schema.NullOr(Schema.Struct({ pid: Pid, code: Schema.Int })),
@@ -84,6 +85,7 @@ const backgroundCommand = (target: Target, log: string) => {
     extendEnv: true,
     env: { [launcherVariable]: undefined },
   } as const;
+  // Bun runs a shell command on Windows as cmd.exe /d /s /c "<command>", so the quotes inside survive.
   return process.platform === "win32"
     ? ChildProcess.make(`"${target.launcher}" --home "${target.home}" >> "${log}" 2>&1`, {
         ...options,

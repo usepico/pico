@@ -12,8 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
-import type * as Runtime from "effect/Runtime";
-import * as Daemon from "@pico/daemon";
+import * as Runtime from "effect/Runtime";
 import { version } from "./version.ts";
 
 const homeFlag = Flag.String("home").pipe(
@@ -45,14 +44,20 @@ const commands = <A, E, R>(
 
 const Home = GlobalFlag.Setting("home")({ flag: homeFlag });
 
-// pi-natives extracts the addon a compiled binary carries under PI_NATIVES_DIR, else under ~/.omp, and
-// reads the variable when it first loads, which only a dynamic import in a plugin reaches.
+// pi-natives reads PI_NATIVES_DIR when its module evaluates, and a compiled binary extracts the addon
+// it carries there, else under ~/.omp. The entry sets the variable from --home before it loads the
+// daemon, so no module the daemon reaches can evaluate pi-natives first.
+let daemonTeardown: Runtime.Teardown = Runtime.defaultTeardown;
+
 const daemon = (home: string) =>
-  Effect.andThen(
-    Effect.sync(() => {
-      Bun.env.PI_NATIVES_DIR = `${home}/cache/natives`;
+  Effect.sync(() => {
+    Bun.env.PI_NATIVES_DIR = `${home}/cache/natives`;
+  }).pipe(
+    Effect.andThen(Effect.promise(() => import("@pico/daemon"))),
+    Effect.flatMap((Daemon) => {
+      daemonTeardown = Daemon.teardown;
+      return Daemon.daemon(home);
     }),
-    Daemon.daemon(home),
   );
 
 const runtime = commands(Home, { daemon, version: Console.log(version) }).pipe(
@@ -84,10 +89,12 @@ const run = Command.run(runtime, { version }).pipe(
   Effect.provideService(CliConfig.CliConfig, CliConfig.make({ builtIns: [GlobalFlag.Help] })),
 );
 
+const usage = 64;
+
 const teardown: Runtime.Teardown = (exit, onExit) =>
   Exit.isFailure(exit) && CliError.isCliError(Cause.squash(exit.cause))
-    ? onExit(Daemon.ExitCode.usage)
-    : Daemon.teardown(exit, onExit);
+    ? onExit(usage)
+    : daemonTeardown(exit, onExit);
 
 BunRuntime.runMain(
   Effect.andThen(usageErrors, run).pipe(

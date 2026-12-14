@@ -7,7 +7,7 @@ find = '''
   { package: "@pico/plugin-tools", definition: tools },
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, and a client finds pico/server through the home's data dir" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the report is not printed'
@@ -18,14 +18,14 @@ find = '''
 replace = '''
   Context.get(host, Host.Report);
 '''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, and a client finds pico/server through the home's data dir" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the ready line goes to stderr'
 file = 'packages/daemon/src/daemon.ts'
 find = 'yield* Console.log("pico-daemon ready");'
 replace = 'yield* Console.error("pico-daemon ready");'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, and a client finds pico/server through the home's data dir" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the home lock is never taken'
@@ -141,7 +141,7 @@ find = '''
   { package: "@pico/plugin-server", definition: server },
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, and a client finds pico/server through the home's data dir" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
 
 [[mutant]]
 id = 'daemon: server.json is created in place, so a stale one stops the next pico/server'
@@ -181,7 +181,7 @@ id = 'daemon: pico/server is reported under another name'
 file = 'plugins/server/src/api.ts'
 find = 'Plugin.api("pico/server", {})'
 replace = 'Plugin.api("pico/serve", {})'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, and a client finds pico/server through the home's data dir" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
 
 [[mutant]]
 id = 'daemon: a failure exits without a line on stderr'

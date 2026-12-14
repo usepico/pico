@@ -1,11 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
 import {
-  clientOf,
+  created,
+  createdOutcome,
+  entries,
   exists,
   finished,
   shown,
@@ -63,26 +64,17 @@ const createdIn = (dir: string) =>
     return created;
   }).pipe(Effect.provide(BunFileSystem.layer));
 
-const entries = (dir: string) =>
-  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readDirectory(dir)).pipe(
-    Effect.map((names) => names.toSorted()),
-    Effect.provide(BunFileSystem.layer),
-  );
+// The binary moved into an empty directory, so a run finds nothing the build left beside it.
+const movedAlone = (binary: string, dir: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory(dir);
+    yield* fs.rename(binary, `${dir}/pico-runtime`);
+    return [`${dir}/pico-runtime`];
+  }).pipe(Effect.provide(BunFileSystem.layer));
 
 const S1 = "01KDVDNA006WS0A7AS7VS1T4TR";
 const S2 = "01KDVDNA006WS0A7AS7VS1T4TS";
-
-const createdOutcome = { _tag: "Success", output: { _tag: "Created" } };
-
-// A compiled binary loads pi-ai and extracts the pi-natives addon on the first create.
-const created = (home: string, id: string, cwd: string) =>
-  Effect.flatMap(clientOf(home), (client) =>
-    client.call(
-      "pico/loop/create",
-      { id, cwd, model: { provider: "anthropic", model: "claude-fable-5" } },
-      { timeout: Duration.seconds(60) },
-    ),
-  ).pipe(Effect.scoped);
 
 const addonPath = new RegExp(
   `^\\d+\\.\\d+\\.\\d+/embedded-[0-9a-f]{16}/pi_natives\\.${process.platform}-${process.arch}\\.node$`,
@@ -142,11 +134,13 @@ describe("the compiled pico-runtime", () => {
   );
 
   it.live(
-    "built from this checkout, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
+    "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
-        const runtime = yield* built(root, `${root}/pico-runtime`);
+        yield* built(root, `${root}/build/pico-runtime`);
+        expect(yield* entries(`${root}/build`)).toEqual(["pico-runtime"]);
+        const runtime = yield* movedAlone(`${root}/build/pico-runtime`, `${root}/alone`);
         const head = git(repo, "rev-parse", "HEAD").slice(0, 12);
         expect(
           yield* finished({ runtime, args: ["--home", `${root}/version-home`, "version"], root }),
@@ -173,8 +167,7 @@ describe("the compiled pico-runtime", () => {
             helps: 1,
             stderr: expect.stringContaining(error),
           });
-        expect(yield* exists(`${root}/env-home`)).toBe(false);
-        expect(yield* exists(`${root}/.pico-next`)).toBe(false);
+        expect(yield* entries(root)).toEqual(["alone", "build", "cwd"]);
 
         const home = `${root}/home`;
         const beside = yield* entries(root);

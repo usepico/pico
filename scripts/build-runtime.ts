@@ -29,26 +29,6 @@ const nestedFiles = (top: string, dir: string): ReadonlyArray<string> =>
           : [],
   );
 
-// diff-index trusts the index for a file marked skip-worktree or assume-unchanged, so it misses an edit to one.
-const flaggedEdits = (top: string): ReadonlyArray<string> => {
-  const flagged = git(top, ["ls-files", "-v", "-s", "-z"])
-    .toString()
-    .split("\0")
-    .flatMap((line) => {
-      const [, blob, path] = /^(?:S|[a-z]) 100[67]\d\d ([0-9a-f]+) \d\t(.+)$/su.exec(line) ?? [];
-      return blob !== undefined &&
-        path !== undefined &&
-        lstatSync(join(top, path), { throwIfNoEntry: false })?.isFile()
-        ? [{ blob, path }]
-        : [];
-    });
-  if (flagged.length === 0) return [];
-  const blobs = git(top, ["hash-object", "--", ...flagged.map(({ path }) => path)])
-    .toString()
-    .split("\n");
-  return flagged.filter(({ blob }, index) => blobs[index] !== blob).map(({ path }) => path);
-};
-
 interface Worktree {
   readonly mode: string;
   readonly content: Buffer;
@@ -66,17 +46,37 @@ const worktreeOf = (top: string, path: string): Worktree | undefined => {
 const blobOf = (content: Buffer) =>
   createHash("sha1").update(`blob ${content.length}\0`).update(content).digest("hex");
 
-// diff-index without --cached also lists a file whose stat changed but whose content did not.
+const stateOf = (top: string, path: string): string | undefined => {
+  const now = worktreeOf(top, path);
+  return now === undefined ? undefined : `${now.mode} ${blobOf(now.content)}`;
+};
+
+const flaggedPaths = (top: string): ReadonlyArray<string> =>
+  git(top, ["ls-files", "-v", "-z"])
+    .toString()
+    .split("\0")
+    .flatMap((line) => /^(?:S|[a-z]) (.+)$/su.exec(line)?.[1] ?? []);
+
+// Each candidate is compared with the commit, never the index. diff-index lists a file whose stat
+// changed but whose content did not, and trusts the index for a file marked skip-worktree or
+// assume-unchanged, so those files are candidates too.
 const trackedChanges = (top: string): ReadonlyArray<string> => {
+  const committed = new Map<string, string | undefined>();
   const fields = git(top, ["diff-index", "-z", "HEAD"]).toString().split("\0");
-  const changed: Array<string> = [];
   for (let index = 0; index + 1 < fields.length; index += 2) {
     const [mode, , blob] = (fields[index] ?? "").slice(1).split(" ");
-    const path = fields[index + 1] ?? "";
-    const now = worktreeOf(top, path);
-    if (now === undefined || now.mode !== mode || blobOf(now.content) !== blob) changed.push(path);
+    committed.set(fields[index + 1] ?? "", mode === "000000" ? undefined : `${mode} ${blob}`);
   }
-  return changed;
+  const flagged = flaggedPaths(top);
+  if (flagged.length > 0) {
+    for (const path of flagged) committed.set(path, undefined);
+    const tree = git(top, ["ls-tree", "-r", "-z", "--full-tree", "HEAD"]).toString();
+    for (const line of tree.split("\0")) {
+      const [, mode, blob, path] = /^(\d+) \w+ ([0-9a-f]+)\t(.+)$/su.exec(line) ?? [];
+      if (path !== undefined && committed.has(path)) committed.set(path, `${mode} ${blob}`);
+    }
+  }
+  return [...committed].filter(([path, was]) => stateOf(top, path) !== was).map(([path]) => path);
 };
 
 // A dirty build is named by a hash of the working tree's paths that differ from the commit and their
@@ -89,9 +89,7 @@ const changesOf = (root: string) => {
     .split("\0")
     .filter((path) => path !== "")
     .flatMap((path) => (path.endsWith("/") ? nestedFiles(top, path) : [path]));
-  const paths = [
-    ...new Set([...trackedChanges(top), ...untracked, ...flaggedEdits(top)]),
-  ].toSorted();
+  const paths = [...new Set([...trackedChanges(top), ...untracked])].toSorted();
   if (paths.length === 0) return undefined;
   const hash = createHash("sha256");
   for (const path of paths) {

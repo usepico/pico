@@ -114,7 +114,7 @@ describe("runtimeVersion", () => {
     expect(runtimeVersion(root)).toBe(sha);
   });
 
-  it("leaves out a socket in an untracked nested git repository", async () => {
+  it("hashes the regular files of an untracked nested git repository and leaves out a socket there", async () => {
     const { root } = committed();
     const nested = join(root, "nested");
     mkdirSync(nested);
@@ -125,6 +125,11 @@ describe("runtimeVersion", () => {
     await new Promise<void>((resolve) => server.listen(join(nested, "dev.sock"), resolve));
     try {
       expect(runtimeVersion(root)).toBe(before);
+      writeFileSync(join(nested, "m.txt"), "m\n");
+      const added = runtimeVersion(root);
+      expect(added).not.toBe(before);
+      writeFileSync(join(nested, "m.txt"), "o\n");
+      expect(runtimeVersion(root)).not.toBe(added);
     } finally {
       await new Promise((resolve) => server.close(resolve));
     }
@@ -144,23 +149,52 @@ describe("runtimeVersion", () => {
     expect(runtimeVersion(root)).not.toBe(looped);
   });
 
-  it("counts an edit to a file marked skip-worktree or assume-unchanged, and keeps such a file clean while it matches the commit or is absent", () => {
+  it("compares a file marked skip-worktree or assume-unchanged with the commit: an edit, a deletion, a mode change or a symlink in its place is dirty, and the same content keeps the clean name", () => {
     const { root, head } = committed();
     const sha = head.slice(0, 12);
+    const dirty = new RegExp(`^${sha}-dirty-[0-9a-f]{12}$`, "u");
+    const file = join(root, "a.txt");
+    for (const flag of ["--skip-worktree", "--assume-unchanged"]) {
+      git(root, "update-index", flag, "a.txt");
+      expect(runtimeVersion(root)).toBe(sha);
+      writeFileSync(file, "b\n");
+      const edited = runtimeVersion(root);
+      expect(edited).toMatch(dirty);
+      writeFileSync(file, "c\n");
+      expect(runtimeVersion(root)).toMatch(dirty);
+      expect(runtimeVersion(root)).not.toBe(edited);
+      writeFileSync(file, "a\n");
+      expect(runtimeVersion(root)).toBe(sha);
+      chmodSync(file, 0o755);
+      expect(runtimeVersion(root)).toMatch(dirty);
+      chmodSync(file, 0o644);
+      rmSync(file);
+      expect(runtimeVersion(root)).toMatch(dirty);
+      symlinkSync("a\n", file);
+      expect(runtimeVersion(root)).toMatch(dirty);
+      rmSync(file);
+      writeFileSync(file, "a\n");
+      expect(runtimeVersion(root)).toBe(sha);
+      git(root, "update-index", "--no-skip-worktree", "--no-assume-unchanged", "a.txt");
+    }
+  });
+
+  it("names a working tree that matches the commit clean whatever the index holds or flags", () => {
+    const { root, head } = committed();
+    const sha = head.slice(0, 12);
+    writeFileSync(join(root, "a.txt"), "staged\n");
+    git(root, "add", "a.txt");
+    writeFileSync(join(root, "a.txt"), "a\n");
+    expect(runtimeVersion(root)).toBe(sha);
     git(root, "update-index", "--skip-worktree", "a.txt");
     expect(runtimeVersion(root)).toBe(sha);
-    writeFileSync(join(root, "a.txt"), "b\n");
-    const skipped = runtimeVersion(root);
-    expect(skipped).toMatch(new RegExp(`^${sha}-dirty-[0-9a-f]{12}$`, "u"));
-    writeFileSync(join(root, "a.txt"), "c\n");
-    expect(runtimeVersion(root)).not.toBe(skipped);
-    rmSync(join(root, "a.txt"));
-    expect(runtimeVersion(root)).toBe(sha);
-    writeFileSync(join(root, "a.txt"), "a\n");
     git(root, "update-index", "--no-skip-worktree", "--assume-unchanged", "a.txt");
     expect(runtimeVersion(root)).toBe(sha);
-    writeFileSync(join(root, "a.txt"), "b\n");
-    expect(runtimeVersion(root)).toMatch(new RegExp(`^${sha}-dirty-[0-9a-f]{12}$`, "u"));
+    writeFileSync(join(root, "b.txt"), "b\n");
+    git(root, "add", "b.txt");
+    git(root, "update-index", "--skip-worktree", "b.txt");
+    rmSync(join(root, "b.txt"));
+    expect(runtimeVersion(root)).toBe(sha);
   });
 
   it("names the same changes the same in two checkouts of one commit, and leaves the index as it was", () => {

@@ -134,13 +134,19 @@ describe("the request pico/skills sends", () => {
     }),
   );
 
-  it.effect("adds no system part when no skill exists", () =>
-    Effect.gen(function* () {
-      const { paths, cwd, H } = yield* places;
-      yield* makeDir(H);
-      const { bodies } = yield* withKernel(paths, [], runs(cwd, [Effect.void]));
-      expect(bodies.map(systemIn)).toStrictEqual([[]]);
-    }),
+  it.effect(
+    "adds no system part while no skill exists, and lists a skill added before the next request",
+    () =>
+      Effect.gen(function* () {
+        const { paths, cwd, H } = yield* places;
+        yield* makeDir(H);
+        const { bodies } = yield* withKernel(
+          paths,
+          [],
+          runs(cwd, [skill(H, "n", "name: n", "description: new"), Effect.void]),
+        );
+        expect(bodies.map(systemIn)).toStrictEqual([[], [part(`- n: new (${H}/n/SKILL.md)`)]]);
+      }),
   );
 
   it.effect(

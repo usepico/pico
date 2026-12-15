@@ -88,7 +88,18 @@ find = '''
             : { ...request, system: [...request.system, skillsPart(listed)] };'''
 replace = '''
           return { ...request, system: [...request.system, skillsPart(listed)] };'''
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "adds no system part when no skill exists" }
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "adds no system part while no skill exists, and lists a skill added before the next request" }
+
+[[mutant]]
+id = 'skills: the request hook never adds a part'
+file = 'plugins/skills/src/index.ts'
+find = '''
+          return listed.length === 0
+            ? request
+            : { ...request, system: [...request.system, skillsPart(listed)] };'''
+replace = '''
+          return request;'''
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "adds no system part while no skill exists, and lists a skill added before the next request" }
 
 [[mutant]]
 id = 'skills: a skill line leaves out its path'

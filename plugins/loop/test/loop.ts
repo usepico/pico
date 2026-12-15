@@ -170,7 +170,7 @@ export const asUi = <A>(
 
 type AsAcme<A> = Effect.Effect<A, ActionFailed, HandlerServices | Uses<typeof LoopApi.name>>;
 
-export const AcmeApi = Plugin.api("acme/notifier", {});
+const AcmeApi = Plugin.api("acme/notifier", {});
 
 // A plugin named acme/notifier: `as` runs an effect inside it, so the kernel records
 // acme/notifier as the caller of each action the effect calls.

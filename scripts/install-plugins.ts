@@ -1,11 +1,13 @@
 import { Database, SQLiteError } from "bun:sqlite";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -87,6 +89,32 @@ const written = (file: string, value: object) => {
   renameSync(temp, file);
 };
 
+// Hard-links each file of an installed version to an identical one another version holds, so the
+// addon several plugins or versions carry takes its space once.
+const linked = (home: string) => {
+  const bySize = new Map<number, Map<number, string>>();
+  if (!existsSync(join(home, "plugins"))) return;
+  for (const path of new Bun.Glob("**/*").scanSync(join(home, "plugins"))) {
+    const file = join(home, "plugins", path);
+    const { size, ino } = statSync(file);
+    bySize.set(size, (bySize.get(size) ?? new Map()).set(ino, file));
+  }
+  for (const byIno of bySize.values()) {
+    if (byIno.size < 2) continue;
+    const byHash = new Map<string, string>();
+    for (const file of byIno.values()) {
+      const hash = new Bun.CryptoHasher("sha256").update(readFileSync(file)).digest("hex");
+      const twin = byHash.get(hash);
+      if (twin === undefined) byHash.set(hash, file);
+      else {
+        const temp = `${file}.${process.pid}`;
+        linkSync(twin, temp);
+        renameSync(temp, file);
+      }
+    }
+  }
+};
+
 // Builds every package under the checkout's plugins/ into <home>/plugins/<package>/<version>/ and
 // points state/plugins.json at the versions it built, keeping the entries of packages it did not
 // build. Of each package it builds, the versions that stay are the one plugins.json names, the one it
@@ -149,6 +177,7 @@ const installed = async (home: string, root: string) => {
       if (old.startsWith(".build-") || (!old.startsWith(".") && !kept.has(old)))
         rmSync(join(dir, old), { recursive: true, force: true });
   }
+  linked(home);
   for (const { name, version } of changed)
     console.log(
       before[name] === undefined

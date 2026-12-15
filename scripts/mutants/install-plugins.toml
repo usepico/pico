@@ -84,3 +84,17 @@ file = 'scripts/install-plugins.ts'
 find = ': [[name, [...new Set([was, ...(recorded[name] ?? [])])].slice(0, 2)]];'
 replace = ': [[name, [was]]];'
 catcher = { test = 'scripts/install-plugins.test.ts', title = 'keeps the version that was previous before an install that failed to write plugins.json, when the next install changes nothing, and lets it go after the next change' }
+
+[[mutant]]
+id = 'install-plugins: identical files of two versions take their space twice'
+file = 'scripts/install-plugins.ts'
+find = '      if (twin === undefined) byHash.set(hash, file);'
+replace = '      if (twin === undefined || twin !== undefined) byHash.set(hash, file);'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'hard-links a file a version holds beside its bundle to an identical one another installed version holds, and leaves a different one of the same size its own' }
+
+[[mutant]]
+id = 'install-plugins: files of the same size are linked whatever they hold'
+file = 'scripts/install-plugins.ts'
+find = '      const twin = byHash.get(hash);'
+replace = '      const twin = [...byHash.values()][0];'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'hard-links a file a version holds beside its bundle to an identical one another installed version holds, and leaves a different one of the same size its own' }

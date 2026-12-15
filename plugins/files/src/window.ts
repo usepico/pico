@@ -1,9 +1,9 @@
-import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import { outputLimit, snapshotLimit } from "./limits.ts";
+import { natives } from "./natives.ts";
 
 export const largeFile = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
@@ -14,7 +14,7 @@ export const largeFile = (path: string) =>
 // pi-natives tags a file of at most 64 MiB; a larger one gets a tag of its size and modification
 // time, which changes when the file does.
 export const statTag = (info: FileSystem.File.Info) =>
-  hashlineFileHash(`${info.size} ${Option.getOrUndefined(info.mtime)?.getTime() ?? ""}`);
+  natives().hashlineFileHash(`${info.size} ${Option.getOrUndefined(info.mtime)?.getTime() ?? ""}`);
 
 export interface Window {
   readonly lines: ReadonlyArray<string>;

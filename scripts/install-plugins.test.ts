@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -185,6 +186,38 @@ describe("installPlugins", () => {
     await installPlugins(home, root);
     const fourth = pluginsJson(home)["@acme/plugin-a"];
     expect(new Set(versions(home, "@acme/plugin-a"))).toEqual(new Set([second, fourth]));
+  });
+
+  it("hard-links a file a version holds beside its bundle to an identical one another installed version holds, and leaves a different one of the same size its own", async () => {
+    const root = checkout({});
+    write(join(root, "addon.node"), "the addon\n");
+    write(join(root, "other.node"), "other one\n");
+    const withFile = (name: string, from: string) => {
+      edited(root, name, name);
+      const dir = join(root, "plugins", name.split("/")[1] ?? name);
+      write(
+        join(dir, "package.json"),
+        JSON.stringify({ name, exports: { ".": "./src/index.ts" }, pico: { files: "./files.ts" } }),
+      );
+      write(
+        join(dir, "files.ts"),
+        `export const files = () => ({ "native/addon.node": ${JSON.stringify(join(root, from))} });\n`,
+      );
+    };
+    withFile("@acme/plugin-a", "addon.node");
+    withFile("@acme/plugin-b", "addon.node");
+    withFile("@acme/plugin-c", "other.node");
+    const home = temp();
+    await installPlugins(home, root);
+    const json = pluginsJson(home);
+    const addonOf = (name: string) =>
+      join(home, "plugins", name, `${json[name]}`, "native", "addon.node");
+    expect(statSync(addonOf("@acme/plugin-b")).ino).toBe(statSync(addonOf("@acme/plugin-a")).ino);
+    expect(statSync(addonOf("@acme/plugin-c")).ino).not.toBe(
+      statSync(addonOf("@acme/plugin-a")).ino,
+    );
+    expect(readFileSync(addonOf("@acme/plugin-c"), "utf8")).toBe("other one\n");
+    expect(readFileSync(addonOf("@acme/plugin-b"), "utf8")).toBe("the addon\n");
   });
 
   it("when a package fails to build, fails with its error once every other build has ended, and writes no plugins.json", async () => {

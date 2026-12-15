@@ -44,6 +44,14 @@ models-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
+# runs pico/files on a kernel in a bun process of its own, with the packages it loads
+files-process = [
+  "plugins/files/**",
+  "plugins/tools/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "bun.lock",
+]
 # installs this checkout's plugins with scripts/install-plugins.ts, then runs packages/runtime's main from
 # source in bun processes of their own on homes that hold them, with the daemon and packages it loads
 runtime-process = [
@@ -160,6 +168,7 @@ typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = ["mutate run"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 models-process = ["test:all plugins/models/src/own-process.test.ts"]
+files-process = ["test:all plugins/files/src/own-process.test.ts"]
 runtime-process = [
   "test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts packages/runtime/src/stop.test.ts",
 ]

@@ -1,9 +1,9 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import type { EditStore } from "@oh-my-pi/pi-natives";
-import { hashlineFormatHeader, hashlineFormatNumberedLines } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit, readLimit } from "./limits.ts";
+import { natives } from "./natives.ts";
 import { type Place, resolve, shown } from "./paths.ts";
 import { onDisk } from "./reads.ts";
 import { imageFailure, imageOf, kindOf, unreadable } from "./unreadable.ts";
@@ -17,7 +17,7 @@ export interface ReadInput {
 
 const page = (header: string, start: number, window: Window) => {
   const { lines, total, more } = window;
-  const rows = hashlineFormatNumberedLines(lines.join("\n"), start).split("\n");
+  const rows = natives().hashlineFormatNumberedLines(lines.join("\n"), start).split("\n");
   const room = outputLimit - header.length - 1;
   const fitting = (budget: number) => {
     let fit = 0;
@@ -79,7 +79,11 @@ export const read = (place: Place, store: EditStore, input: ReadInput) =>
       return yield* ActionFailed.failed(
         `offset ${start} is past the end of ${input.path} (${windowed.pastEnd} lines)`,
       );
-    const shownPage = page(hashlineFormatHeader(shown(place, path), tag), start, windowed.window);
+    const shownPage = page(
+      natives().hashlineFormatHeader(shown(place, path), tag),
+      start,
+      windowed.window,
+    );
     if (text !== null) {
       store.recordSnapshot(path, text);
       if (shownPage.body !== undefined) store.recordSeenLinesFromBody(path, tag, shownPage.body);

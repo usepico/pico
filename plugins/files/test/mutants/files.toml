@@ -31,22 +31,22 @@ catcher = { test = 'plugins/files/src/loop.test.ts', title = "reads a file relat
 [[mutant]]
 id = 'files: edit text lets REM delete any file'
 file = 'plugins/files/src/edit-text.ts'
-find = '''["`REM` delete file;", "`REM` delete this patch's file;"],'''
-replace = ''
+find = "`REM` delete this patch's file;"
+replace = '`REM` delete file;'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
 id = 'files: edit grammar still takes several files'
 file = 'plugins/files/src/edit-text.ts'
-find = '["begin_patch file_patch+ end_patch", "begin_patch file_patch end_patch"],'
-replace = ''
+find = 'begin_patch file_patch end_patch'
+replace = 'begin_patch file_patch+ end_patch'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
 id = 'files: edit example still shows two files'
 file = 'plugins/files/src/edit-text.ts'
-find = '["\n[PLAN.md#3C4D]\nPUT >2:\n+- task\n", "\n"],'
-replace = ''
+find = '+    print(name)\n```\nCross-file move'
+replace = '+    print(name)\n[PLAN.md#3C4D]\nPUT >2:\n+- task\n```\nCross-file move'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
@@ -150,7 +150,7 @@ catcher = { test = 'plugins/files/src/loop.test.ts', title = 'deletes a file the
 [[mutant]]
 id = 'files: a REM answers no diff'
 file = 'plugins/files/src/edit.ts'
-find = 'diff: cut(editDiffString(deleted, "").diff),'
+find = 'diff: cut(natives().editDiffString(deleted, "").diff),'
 replace = 'diff: "",'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'deletes the file a REM names and answers its path, the removed lines as a diff, and no tag' }
 
@@ -185,8 +185,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses lines the 
 [[mutant]]
 id = 'files: a call without a session checks seen lines'
 file = 'plugins/files/src/reads.ts'
-find = '({ store: new EditStore(), checked: false })'
-replace = '({ store: new EditStore(), checked: true })'
+find = '({ store: new (natives().EditStore)(), checked: false })'
+replace = '({ store: new (natives().EditStore)(), checked: true })'
 catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
 
 [[mutant]]
@@ -566,3 +566,24 @@ file = 'plugins/files/src/window.ts'
 find = 'new TextDecoder("utf-8", { ignoreBOM: !atStart })'
 replace = 'new TextDecoder("utf-8", { ignoreBOM: true })'
 catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: pi-natives deletes old addons in the directory it inherits'
+file = 'plugins/files/src/natives.ts'
+find = 'Bun.env.PI_NATIVES_DIR = Bun.fileURLToPath(new URL("../native", import.meta.url));'
+replace = ''
+catcher = { test = 'plugins/files/src/own-process.test.ts', title = 'reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/models sets while it loads pi, and leaves its environment as it was' }
+
+[[mutant]]
+id = 'files: loading pi-natives leaves PI_NATIVES_DIR changed'
+file = 'plugins/files/src/natives.ts'
+find = '      if (Bun.env[name] !== value) Bun.env[name] = value;'
+replace = '      if (Bun.env[name] === undefined) Bun.env[name] = value;'
+catcher = { test = 'plugins/files/src/own-process.test.ts', title = 'reads a file with pi-natives deleting nothing under HOME, its XDG directory or the PI_NATIVES_DIR it inherits, as pico/models sets while it loads pi, and leaves its environment as it was' }
+
+[[mutant]]
+id = 'files: the edit text is not what pi-natives answers'
+file = 'plugins/files/src/edit-text.ts'
+find = 'Hashline patches existing files;'
+replace = 'Hashline patches files;'
+catcher = { test = 'plugins/files/src/edit-text.test.ts', title = "is pi-natives' hashline edit description and grammar, changed for one file per call" }

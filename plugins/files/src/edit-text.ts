@@ -1,28 +1,7 @@
-import { editDescription, editGrammar } from "@oh-my-pi/pi-natives";
+// pi-natives' hashline edit description and grammar, changed for an edit tool that takes one file per
+// call; edit-text.test.ts derives them from the pi-natives that package.json names.
+export const editText =
+  "Hashline patches existing files; new files: `write`. One file per call: one `[PATH#TAG]` section, `TAG` required 4-hex snapshot from latest `read`. Numbers: original `LINE:TEXT`, never hunk-shifted.\n\n<ops>\n`PUT N.=M:` replace inclusive N–M with `+` body (`N.=N` for one line); `PUT N*:` replace block N.\n`PUT <N:`/`PUT >N:` insert before/after N (`<1` head, `>$` tail). `PUT >N*:` insert after block N at sibling depth; inside, use `PUT >M:` at closer.\n`CUT N.=M`/`CUT N*` delete and capture, optionally as `@name`.\n`PUT <N @name`/`PUT >N @name` paste at gap (omit name for anonymous CUT); `PUT N.=M @name`/`PUT N* @name` paste over range/block (name REQUIRED). Register pastes have NO body; named registers persist across calls.\n`REM` delete this patch's file; `MV DEST` rename after prior edits (quote spaced paths).\n</ops>\n\n<rules>\n- `:` ops only: body rows `+TEXT` verbatim incl. indent; lone `+` blank. Literal `- item`/`+ item` → `+- item`/`++ item`. NEVER `-`/bare context. Body length independent of range; delete with CUT, not empty PUT.\n- Touch displayed changed lines only; lines `read` has not shown are UNSEEN. Re-read first. Tight ranges: split nonadjacent changes; NEVER include keepers or start/end mid-expression/block. Pure addition uses gap PUT.\n- `*` requires multi-line opener, NEVER closer/last/inner statement; use range/gap for one statement. Anchor first decorator/attribute/doc-comment to include it; standalone comments need explicit range.\n- Markdown heading blocks run through deeper headings until next same/higher; after section `PUT >N*:`, end body with blank line.\n- NEVER restyle unrelated code. After EVERY edit tag/numbers change: use edit response or fresh `read`; stale tag/surprise → STOP, re-read.\n</rules>\n\n<example>\n```\n[greet.py#A1B2]\nPUT 1*:\n+@cache\n+def greet(name):\n+    print(name)\n```\nCross-file move: `CUT 1* @fn` in an edit of the source, then `PUT <1 @fn` in an edit of the destination.\n</example>\n";
 
-// pico/files/edit takes one file per call, so the text pi writes for a multi-file edit tool is
-// changed to match.
-const replaced = (text: string, changes: ReadonlyArray<readonly [string, string]>) =>
-  changes.reduce((result, [from, to]) => {
-    if (!result.includes(from)) throw new Error(`pi's edit text no longer contains ${from}`);
-    return result.replace(from, to);
-  }, text);
-
-export const editText = replaced(editDescription("hashline"), [
-  ["Each file: `[PATH#TAG]`, `TAG`", "One file per call: one `[PATH#TAG]` section, `TAG`"],
-  ["`read`/`grep`", "`read`"],
-  ["`REM` delete file;", "`REM` delete this patch's file;"],
-  [
-    "`…`, `..`, collapsed `N-M:` and out-of-window lines UNSEEN",
-    "lines `read` has not shown are UNSEEN",
-  ],
-  ["\n[PLAN.md#3C4D]\nPUT >2:\n+- task\n", "\n"],
-  [
-    "Cross-file move: `CUT 1* @fn` in source, then `PUT <1 @fn` in destination section.",
-    "Cross-file move: `CUT 1* @fn` in an edit of the source, then `PUT <1 @fn` in an edit of the destination.",
-  ],
-]);
-
-export const editGrammarText = replaced(editGrammar("hashline") ?? "", [
-  ["begin_patch file_patch+ end_patch", "begin_patch file_patch end_patch"],
-]);
+export const editGrammarText =
+  'start: begin_patch file_patch end_patch\nbegin_patch: "*** Begin Patch" LF\nend_patch:   "*** End Patch" LF?\n\nfile_patch: file_header hunk+\nfile_header: "[" filename "#" file_hash "]" LF\nfile_hash: /[0-9A-F]{4}/\nfilename: /[^#\\r\\n]+/\n\nhunk: put_hunk | cut_hunk | rem_hunk | mv_hunk\nput_hunk: "PUT " put_locator ":" LF body+\n        | "PUT " put_locator register LF\n        | "PUT " gap_locator LF\ncut_hunk: "CUT " cut_locator register? LF\nrem_hunk: "REM" LF\nmv_hunk: "MV " filename LF\n\nput_locator: range | LID "*" | gap_locator\ncut_locator: range | LID "*"\ngap_locator: "<" LID | ">" LID | ">" LID "*" | ">$"\nregister: " @" /[A-Za-z0-9_-]+/\n\nrange: LID ".=" LID\nLID: /[1-9]\\d*/\nbody: "+" /(.*)/ LF\n\n%import common.LF\n';

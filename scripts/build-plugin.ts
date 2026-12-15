@@ -173,7 +173,7 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
         isAbsolute(path) ||
         inside.startsWith("..") ||
         inside === "package.json" ||
-        inside.startsWith(`${dirname(entry)}/`)
+        inside.startsWith(normalize(`${dirname(entry)}/`))
       )
         throw new Error(
           `files() of ${join(dir, hook)} names ${path}, which the build owns or is outside the version directory`,
@@ -185,6 +185,43 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
       return { path: inside, from };
     })
     .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+};
+
+const bundled = async (main: string, dir: string) => {
+  const build = await Bun.build({
+    entrypoints: [main],
+    target: "bun",
+    format: "esm",
+    plugins: [oneCopyFrom(dir)],
+  });
+  const [bundle, ...rest] = build.outputs;
+  if (bundle === undefined || rest.length > 0)
+    throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
+  return new Uint8Array(await bundle.arrayBuffer());
+};
+
+// A digest of the sources the bundle is built from, the package.json files above them and the
+// configs bun compiles them with.
+const inputsOf = (main: string, dir: string) => {
+  const hash = createHash("sha256");
+  const sources = sourcesOf(main, dir);
+  const read = new Set([...sources, ...sources.flatMap(packageOf), ...sources.flatMap(configsOf)]);
+  for (const file of [...read].toSorted())
+    hash.update(`\0${relative(dir, file)}\0`).update(readFileSync(file));
+  return hash.digest("hex");
+};
+
+// A source that changes while bun builds would leave the bundle of the old one under the new one's
+// version, so the build runs again until the sources read the same before and after it.
+const builtStable = async (main: string, dir: string, pico: unknown) => {
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const before = inputsOf(main, dir);
+    const code = await bundled(main, dir);
+    const added = await addedFiles(dir, pico);
+    const inputs = inputsOf(main, dir);
+    if (inputs === before) return { code, added, inputs };
+  }
+  throw new Error(`${dir} changed each time it was built; build it again`);
 };
 
 export const buildPlugin = async (
@@ -202,34 +239,22 @@ export const buildPlugin = async (
         : undefined;
   if (typeof source.name !== "string") throw new Error(`${dir}/package.json has no name`);
   if (typeof main !== "string") throw new Error(`${dir}/package.json exports no "." entry`);
-  const build = await Bun.build({
-    entrypoints: [join(dir, main)],
-    target: "bun",
-    format: "esm",
-    plugins: [oneCopyFrom(dir)],
-  });
-  const [bundle, ...rest] = build.outputs;
-  if (bundle === undefined || rest.length > 0)
-    throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
-  const code = new Uint8Array(await bundle.arrayBuffer());
   const [kernelApi, effect] = shared.map((name) => versionFrom(name, dir));
-  const added = await addedFiles(dir, source.pico);
   const pkg = `${JSON.stringify(
     { name: source.name, type: "module", pico: { entry, kernelApi, effect } },
     null,
     2,
   )}\n`;
+  const { code, added, inputs } = await builtStable(join(dir, main), dir, source.pico);
   // The version names what the bundle is built from: bun, this script, the sources, the package.json
-  // files and configs bun compiles them with, and the files beside the bundle.
+  // files and configs bun compiles them with, and the files beside the bundle with their modes.
   const hash = createHash("sha256")
     .update(`${Bun.version}\0`)
     .update(readFileSync(import.meta.filename))
-    .update(pkg);
-  const sources = sourcesOf(join(dir, main), dir);
-  const read = new Set([...sources, ...sources.flatMap(packageOf), ...sources.flatMap(configsOf)]);
-  for (const file of [...read].toSorted())
-    hash.update(`\0${relative(dir, file)}\0`).update(readFileSync(file));
-  for (const { path, from } of added) hash.update(`\0${path}\0`).update(readFileSync(from));
+    .update(pkg)
+    .update(inputs);
+  for (const { path, from } of added)
+    hash.update(`\0${path}\0${statSync(from).mode & 0o777}\0`).update(readFileSync(from));
   const version = hash.digest("hex");
   const versionDir = join(resolve(out), version.slice(0, 12));
   if (!existsSync(versionDir)) {

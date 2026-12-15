@@ -95,7 +95,7 @@ const linkSuffix = ".pico-link";
 // addon several plugins or versions carry takes its space once. It runs under the lock, so a file
 // named with linkSuffix is one an interrupted install left.
 const linked = (home: string) => {
-  const bySize = new Map<number, Map<number, string>>();
+  const bySize = new Map<string, Map<number, string>>();
   if (!existsSync(join(home, "plugins"))) return;
   for (const path of new Bun.Glob("**/*").scanSync(join(home, "plugins"))) {
     const file = join(home, "plugins", path);
@@ -103,8 +103,9 @@ const linked = (home: string) => {
       rmSync(file, { force: true });
       continue;
     }
-    const { size, ino } = statSync(file);
-    bySize.set(size, (bySize.get(size) ?? new Map()).set(ino, file));
+    const { size, mode, ino } = statSync(file);
+    const key = `${size} ${mode}`;
+    bySize.set(key, (bySize.get(key) ?? new Map()).set(ino, file));
   }
   for (const byIno of bySize.values()) {
     if (byIno.size < 2) continue;

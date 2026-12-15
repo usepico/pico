@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -218,6 +219,37 @@ describe("installPlugins", () => {
     );
     expect(readFileSync(addonOf("@acme/plugin-c"), "utf8")).toBe("other one\n");
     expect(readFileSync(addonOf("@acme/plugin-b"), "utf8")).toBe("the addon\n");
+  });
+
+  it("leaves two identical files of different modes unlinked, each with its own mode", async () => {
+    const root = checkout({});
+    write(join(root, "helper"), "the helper\n");
+    write(join(root, "data"), "the helper\n");
+    chmodSync(join(root, "helper"), 0o755);
+    chmodSync(join(root, "data"), 0o644);
+    for (const [name, from] of [
+      ["@acme/plugin-a", "helper"],
+      ["@acme/plugin-b", "data"],
+    ] as const) {
+      edited(root, name, name);
+      const dir = join(root, "plugins", name.split("/")[1] ?? name);
+      write(
+        join(dir, "package.json"),
+        JSON.stringify({ name, exports: { ".": "./src/index.ts" }, pico: { files: "./files.ts" } }),
+      );
+      write(
+        join(dir, "files.ts"),
+        `export const files = () => ({ "bin/helper": ${JSON.stringify(join(root, from))} });\n`,
+      );
+    }
+    const home = temp();
+    await installPlugins(home, root);
+    const json = pluginsJson(home);
+    const helperOf = (name: string) =>
+      statSync(join(home, "plugins", name, `${json[name]}`, "bin", "helper"));
+    expect(helperOf("@acme/plugin-a").mode & 0o777).toBe(0o755);
+    expect(helperOf("@acme/plugin-b").mode & 0o777).toBe(0o644);
+    expect(helperOf("@acme/plugin-b").ino).not.toBe(helperOf("@acme/plugin-a").ino);
   });
 
   it("removes the temporary link an install stopped while it linked left, and links again", async () => {

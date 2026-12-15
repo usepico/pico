@@ -31,8 +31,8 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo 
 [[mutant]]
 id = "build-plugin: the version ignores the listed files' content"
 file = 'scripts/build-plugin.ts'
-find = '  for (const { path, from } of added) hash.update(`\0${path}\0`).update(readFileSync(from));'
-replace = ''
+find = '    hash.update(`\0${path}\0${statSync(from).mode & 0o777}\0`).update(readFileSync(from));'
+replace = '    hash.update(`\0${path}\0${statSync(from).mode & 0o777}\0`);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "copies each file the module in its package.json's pico.files lists to its path in the version directory, and names the version by those files' content too" }
 
 [[mutant]]
@@ -115,3 +115,17 @@ file = 'scripts/build-plugin.ts'
 find = '    if (dirname(dir) === dir) return undefined;'
 replace = '    if (dirname(dir) === dir) throw new Error(`no package ${pkg} above ${from}`);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds when an extends names nothing it finds, and names the version by that name' }
+
+[[mutant]]
+id = "build-plugin: the version ignores the listed files' modes"
+file = 'scripts/build-plugin.ts'
+find = '    hash.update(`\0${path}\0${statSync(from).mode & 0o777}\0`).update(readFileSync(from));'
+replace = '    hash.update(`\0${path}\0`).update(readFileSync(from));'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by the mode of each file it adds as well, so a file made executable gives a new version whose copy is executable' }
+
+[[mutant]]
+id = 'build-plugin: a source edited while bun builds keeps the bundle of the old one'
+file = 'scripts/build-plugin.ts'
+find = '    if (inputs === before) return { code, added, inputs };'
+replace = '    return { code, added, inputs };'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when a source changes while it builds, so the bundle under a version is the one its sources give' }

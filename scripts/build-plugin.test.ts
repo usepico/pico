@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -123,6 +124,45 @@ describe("buildPlugin", () => {
     expect(changed.version).not.toBe(first.version);
     expect(readFileSync(join(changed.dir, "native", "x.node"), "utf8")).toBe("changed\n");
     expect(readFileSync(join(first.dir, "native", "x.node"), "utf8")).toBe("a\n");
+  });
+
+  it("names the version by the mode of each file it adds as well, so a file made executable gives a new version whose copy is executable", async () => {
+    const dir = out();
+    const pkg = withFiles(
+      `{ "bin/helper": Bun.fileURLToPath(new URL("data/a.txt", import.meta.url)) }`,
+    );
+    const first = await buildPlugin(pkg, dir);
+    expect(statSync(join(first.dir, "bin", "helper")).mode & 0o777).toBe(0o644);
+    chmodSync(join(pkg, "data", "a.txt"), 0o755);
+    const executable = await buildPlugin(pkg, dir);
+    expect(executable.version).not.toBe(first.version);
+    expect(statSync(join(executable.dir, "bin", "helper")).mode & 0o777).toBe(0o755);
+  });
+
+  it("builds again when a source changes while it builds, so the bundle under a version is the one its sources give", async () => {
+    const pkg = tempPackage({
+      "package.json": JSON.stringify({
+        name: "@acme/plugin-edited",
+        exports: { ".": "./src/index.ts" },
+        pico: { files: "./files.ts" },
+      }),
+      "src/index.ts": 'export default "before";\n',
+      "files.ts": [
+        'import { writeFileSync } from "node:fs";',
+        "let calls = 0;",
+        "export const files = () => {",
+        "  calls += 1;",
+        '  if (calls === 1) writeFileSync(new URL("src/index.ts", import.meta.url), \'export default "after";\\n\');',
+        "  return {};",
+        "};",
+        "",
+      ].join("\n"),
+    });
+    const built = await buildPlugin(pkg, out());
+    const code = readFileSync(join(built.dir, "dist", "index.js"), "utf8");
+    expect(code).toContain('"after"');
+    expect(code).not.toContain('"before"');
+    expect((await buildPlugin(pkg, out())).version).toBe(built.version);
   });
 
   it("builds a new version when a module the entry imports changes, and the same one when nothing changed", async () => {

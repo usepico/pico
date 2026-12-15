@@ -110,3 +110,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'scripts/install-plugins.test.ts', title = 'removes the temporary link an install stopped while it linked left, and links again' }
+
+[[mutant]]
+id = 'install-plugins: identical files of different modes share one inode'
+file = 'scripts/install-plugins.ts'
+find = '    const key = `${size} ${mode}`;'
+replace = '    const key = `${size}`;'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'leaves two identical files of different modes unlinked, each with its own mode' }

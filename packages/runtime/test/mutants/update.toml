@@ -340,3 +340,10 @@ replace = '''
     yield* step("bun", [pluginsScript, "--home", home], checkout, "could not install the checkout's plugins");
     const dir = yield* buildDir(home);
 '''
+
+[[mutant]]
+id = 'update: a change to the plugins alone restarts and expects the running version though another is staged'
+file = 'packages/runtime/src/update/update.ts'
+find = '      already === undefined ? built.version : (status.staged?.version ?? status.running);'
+replace = '      already === undefined ? built.version : status.running;'
+catcher = { test = 'packages/runtime/src/update/plugins.test.ts', title = 'pico update --checkout > when a change to the plugins alone finds another version staged, restarts pico on the staged version and says so' }

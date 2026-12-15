@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { Plugin, PluginData } from "@pico/kernel-api";
+import { Paths, Plugin } from "@pico/kernel-api";
 import { TranscriptApi } from "./api.ts";
 import { openDatabase } from "./database.ts";
 import { entries } from "./entries.ts";
@@ -10,7 +10,7 @@ import { makeWakeUps } from "./wake-ups.ts";
 export const transcript = Plugin.define(TranscriptApi, {
   setup: () =>
     Effect.gen(function* () {
-      const sql = yield* openDatabase(yield* PluginData.dir);
+      const sql = yield* openDatabase(yield* Paths.data);
       const wakeUps = yield* makeWakeUps;
       const stored = sessions(sql);
       const log = entries(sql, wakeUps);

@@ -20,7 +20,7 @@ import {
   Plugin,
   type Uses,
 } from "@pico/kernel-api";
-import { filesPlugin } from "@pico/plugin-files";
+import { files } from "@pico/plugin-files";
 import { FilesApi } from "@pico/plugin-files/api";
 import { loop } from "@pico/plugin-loop";
 import { InputId, LoopApi } from "@pico/plugin-loop/api";
@@ -114,7 +114,7 @@ const authFile = (dir: string) =>
     return file;
   });
 
-// Starts a kernel whose data is under dir/data, with dir/home as pico/files' home directory, with the model endpoint
+// Starts a kernel whose data is under dir/data, with dir/home as the homedir, with the model endpoint
 // answering `replies`, runs script as test/ui once every plugin is up, and stops the kernel when
 // the script ends.
 export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyArray<Reply> = []) =>
@@ -143,7 +143,7 @@ export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyAr
       { definition: modelsPlugin({ fetch: fake.fetch }), name: "models" },
       { definition: loop, name: "loop" },
       { definition: tools, name: "tools" },
-      { definition: filesPlugin({ home: `${dir}/home` }), name: "files" },
+      { definition: files, name: "files" },
       { definition: ui, name: "ui" },
     ];
     const data = `${dir}/data`;
@@ -156,7 +156,7 @@ export const withFiles = <A>(dir: string, script: Script<A>, replies: ReadonlyAr
             plugins: enabled.map(({ definition, name }) => ({
               definition,
               settings: name === "models" ? settings : {},
-              dataDir: `${data}/${name}`,
+              paths: { data: `${data}/${name}`, user: `${dir}/user`, homedir: `${dir}/home` },
             })),
           }),
         );

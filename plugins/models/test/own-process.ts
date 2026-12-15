@@ -42,9 +42,13 @@ const main = Effect.gen(function* () {
         {
           definition: models,
           settings: { authFile: Bun.env.PICO_TEST_AUTH_FILE ?? "" },
-          dataDir: `${data}/models`,
+          paths: { data: `${data}/models`, user: `${data}/user`, homedir: `${data}/home` },
         },
-        { definition: caller, settings: {}, dataDir: `${data}/caller` },
+        {
+          definition: caller,
+          settings: {},
+          paths: { data: `${data}/caller`, user: `${data}/user`, homedir: `${data}/home` },
+        },
       ],
     }),
   );

@@ -1,3 +1,4 @@
+import * as Os from "node:os";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -57,6 +58,7 @@ const launcherGone = Effect.gen(function* () {
 export const daemon = (home: string) =>
   Effect.gen(function* () {
     yield* holdHomeLock(home);
+    const homedir = Os.homedir();
     const stop = yield* Deferred.make<Stop>();
     yield* Effect.forkScoped(Effect.andThen(launcherGone, Deferred.succeed(stop, "launcher gone")));
     const scope = yield* Effect.scope;
@@ -67,7 +69,7 @@ export const daemon = (home: string) =>
     const serve = Effect.gen(function* () {
       const host = yield* recordingLoaded(
         home,
-        Layer.build(Host.layer({ home, plugins: builtins(Effect.asVoid(restart)) })),
+        Layer.build(Host.layer({ home, homedir, plugins: builtins(Effect.asVoid(restart)) })),
       );
       yield* Console.log(Host.reportText(Context.get(host, Host.Report)));
       yield* Console.log("pico-daemon ready");

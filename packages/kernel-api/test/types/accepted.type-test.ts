@@ -33,8 +33,8 @@ import {
   Kernel,
   KernelApi,
   type Outcome,
+  Paths,
   Plugin,
-  PluginData,
   PluginName,
   type SetupServices,
   type Timeout,
@@ -70,9 +70,9 @@ export const startedValueIsVoid: Types.Equals<typeof KernelApi.hooks.started.val
 export const hookDescription: string = Caller.hooks.text.description;
 export const hookDef: HookDef<string> = Caller.hooks.text;
 
-// Handlers get PluginData, Hooks and Actions; a setup gets PluginData and Hooks.
-export const handlerServices: Types.Equals<HandlerServices, PluginData | Hooks | Actions> = true;
-export const setupServices: Types.Equals<SetupServices, PluginData | Hooks> = true;
+// Handlers get Paths, Hooks and Actions; a setup gets Paths and Hooks.
+export const handlerServices: Types.Equals<HandlerServices, Paths | Hooks | Actions> = true;
+export const setupServices: Types.Equals<SetupServices, Paths | Hooks> = true;
 
 const Recorder = Plugin.api("test/recorder", {
   actions: {
@@ -250,7 +250,7 @@ export const actionCallHandlerAddsOnlyHooks: Types.Equals<
   Hooks
 > = true;
 export const handlerServicesStayInHandler: Types.Equals<
-  Effect.Services<ReturnType<typeof Hooks.on<void, PluginData>>>,
+  Effect.Services<ReturnType<typeof Hooks.on<void, Paths>>>,
   Hooks
 > = true;
 export const hookHandlerPassesUses: Types.Equals<
@@ -309,13 +309,20 @@ export const forksIntoSetupScope = Plugin.define(Caller, {
     }),
 });
 
-// A setup gets its settings decoded, and PluginData.
+// A setup gets its settings decoded, and Paths.
 export const readsSettings = Plugin.define(Caller, {
   settings: Schema.Struct({ greeting: Schema.String }),
   setup: ({ greeting }) =>
     Effect.gen(function* () {
-      const dir = yield* PluginData.dir;
-      return { command: { run: () => Effect.succeed(`${greeting} ${dir}`) }, stream: streamsText };
+      const paths: ReadonlyArray<string> = [
+        yield* Paths.data,
+        yield* Paths.user,
+        yield* Paths.homedir,
+      ];
+      return {
+        command: { run: () => Effect.succeed(`${greeting} ${paths.join(" ")}`) },
+        stream: streamsText,
+      };
     }),
 });
 

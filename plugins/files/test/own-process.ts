@@ -8,12 +8,19 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Kernel from "@pico/kernel";
 import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@pico/kernel-api";
-import { filesPlugin } from "@pico/plugin-files";
+import { files } from "@pico/plugin-files";
 import { FilesApi } from "@pico/plugin-files/api";
 import { tools } from "@pico/plugin-tools";
 
 const before = { ...Bun.env };
 const data = Bun.env.PICO_TEST_DATA_DIR ?? "";
+
+// The paths the kernel hands a plugin whose data is root/name.
+const pathsIn = (root: string, name: string) => ({
+  data: `${root}/${name}`,
+  user: `${root}/user`,
+  homedir: `${root}/home`,
+});
 
 const CallerApi = Plugin.api("test/caller", {});
 
@@ -31,9 +38,9 @@ const main = Effect.gen(function* () {
   yield* Layer.build(
     Kernel.layer({
       plugins: [
-        { definition: tools, settings: {}, dataDir: `${data}/tools` },
-        { definition: filesPlugin(), settings: {}, dataDir: `${data}/files` },
-        { definition: caller, settings: {}, dataDir: `${data}/caller` },
+        { definition: tools, settings: {}, paths: pathsIn(data, "tools") },
+        { definition: files, settings: {}, paths: pathsIn(data, "files") },
+        { definition: caller, settings: {}, paths: pathsIn(data, "caller") },
       ],
     }),
   );

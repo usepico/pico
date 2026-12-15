@@ -198,7 +198,7 @@ describe("read", () => {
 
 describe("paths", () => {
   it.effect(
-    "fails on a relative path without a cwd or with a relative cwd, reads ~/ under HOME, and reads an absolute path wherever the cwd is",
+    "fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir, and reads an absolute path wherever the cwd is",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -228,5 +228,29 @@ describe("paths", () => {
           },
         ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("reads ~/ under the homedir the kernel hands pico/files, not under HOME", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* writeText(`${dir}/home/notes.txt`, "from the homedir\n");
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const before = Bun.env.HOME;
+          Bun.env.HOME = `${dir}/elsewhere`;
+          return before;
+        }),
+        (before) =>
+          Effect.sync(() => {
+            if (before === undefined) delete Bun.env.HOME;
+            else Bun.env.HOME = before;
+          }),
+      );
+      const { result } = yield* withFiles(dir, read({ path: "~/notes.txt" }));
+      expect(result).toMatchObject({
+        path: `${dir}/home/notes.txt`,
+        text: expect.stringMatching(/\n1:from the homedir$/u),
+      });
+    }).pipe(Effect.scoped),
   );
 });

@@ -251,7 +251,7 @@ find = '''
 replace = '''
           Effect.provide(registration.services(under)),
 '''
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the data directory the host handed over' }
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: Hooks.on works after setup'

@@ -109,7 +109,14 @@ id = "models: omp's agent.db is looked for outside its agent directory"
 file = 'plugins/models/src/index.ts'
 find = '/.omp/agent/agent.db`'
 replace = '/.omp/agent.db`'
-catcher = { test = 'plugins/models/src/settings.test.ts', title = "read omp's agent.db under HOME when authFile is not set, and authFile when it is" }
+catcher = { test = 'plugins/models/src/settings.test.ts', title = "read omp's agent.db under the homedir, not under HOME, when authFile is not set, and authFile when it is" }
+
+[[mutant]]
+id = "models: omp's agent.db is looked for under HOME"
+file = 'plugins/models/src/index.ts'
+find = '`${yield* Paths.homedir}/.omp/agent/agent.db`'
+replace = '`${Bun.env.HOME}/.omp/agent/agent.db`'
+catcher = { test = 'plugins/models/src/settings.test.ts', title = "read omp's agent.db under the homedir, not under HOME, when authFile is not set, and authFile when it is" }
 
 [[mutant]]
 id = "models: setup leaves a copy of omp's logins a crash left"
@@ -398,7 +405,7 @@ catcher = { test = 'plugins/models/src/environment.test.ts', title = "leaves the
 id = "models: pi-ai writes under omp's directories and asks npm for Codex's version"
 file = 'plugins/models/src/index.ts'
 find = '''
-          yield* keepPiFilesOut(home);
+          yield* keepPiFilesOut(Os.homedir());
 '''
 replace = ''
 catcher = { test = 'plugins/models/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }

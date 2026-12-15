@@ -12,7 +12,7 @@ export const entry = (
 ): Kernel.Enabled => ({
   definition,
   settings: {},
-  dataDir: `/data/${definition.api.name}`,
+  paths: { data: `/data/${definition.api.name}`, user: "/user", homedir: "/home/ada" },
   ...options,
 });
 

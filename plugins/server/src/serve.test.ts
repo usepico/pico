@@ -52,7 +52,15 @@ describe("pico/server", () => {
         const dataDir = `${root}/server`;
         yield* FileSystem.FileSystem.use((fs) => fs.makeDirectory(dataDir));
         yield* Layer.build(
-          Kernel.layer({ plugins: [{ definition: server, settings: {}, dataDir }] }),
+          Kernel.layer({
+            plugins: [
+              {
+                definition: server,
+                settings: {},
+                paths: { data: dataDir, user: `${root}/user`, homedir: `${root}/home` },
+              },
+            ],
+          }),
         );
         const client = yield* connect(yield* readEndpoint(dataDir));
         expect(yield* client.call("pico/server/nothing", {})).toMatchObject({
@@ -82,7 +90,15 @@ describe("pico/server", () => {
           }),
         ]);
         yield* Layer.build(
-          Kernel.layer({ plugins: [{ definition: server, settings: {}, dataDir }] }),
+          Kernel.layer({
+            plugins: [
+              {
+                definition: server,
+                settings: {},
+                paths: { data: dataDir, user: `${root}/user`, homedir: `${root}/home` },
+              },
+            ],
+          }),
         ).pipe(Effect.provide(capture));
         expect(yield* exists(`${dataDir}/server.json`)).toBe(false);
         expect(warnings).toMatchObject([

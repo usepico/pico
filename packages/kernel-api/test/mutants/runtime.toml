@@ -278,10 +278,24 @@ replace = '  static readonly catalog = Kernel.useSync((): ReadonlyArray<CatalogE
 catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
 
 [[mutant]]
-id = 'kernel-api: PluginData.dir is empty'
-file = 'packages/kernel-api/src/plugin-data.ts'
-find = '  static readonly dir = PluginData.useSync((data) => data.dir);'
-replace = '  static readonly dir = PluginData.useSync(() => "");'
+id = 'kernel-api: Paths.data is empty'
+file = 'packages/kernel-api/src/paths.ts'
+find = '  static readonly data = Paths.useSync((paths) => paths.data);'
+replace = '  static readonly data = Paths.useSync(() => "");'
+catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
+
+[[mutant]]
+id = 'kernel-api: Paths.user is empty'
+file = 'packages/kernel-api/src/paths.ts'
+find = '  static readonly user = Paths.useSync((paths) => paths.user);'
+replace = '  static readonly user = Paths.useSync(() => "");'
+catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
+
+[[mutant]]
+id = 'kernel-api: Paths.homedir is empty'
+file = 'packages/kernel-api/src/paths.ts'
+find = '  static readonly homedir = Paths.useSync((paths) => paths.homedir);'
+replace = '  static readonly homedir = Paths.useSync(() => "");'
 catcher = { test = 'packages/kernel-api/src/services.test.ts', title = 'hand each call' }
 
 [[mutant]]

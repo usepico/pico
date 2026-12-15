@@ -107,8 +107,11 @@ export const counted = (
 export const statuses = (report: Host.Report["Service"]) =>
   Object.fromEntries(report.plugins.map((row) => [row.package, row.status]));
 
-export const booted = (home: string, plugins: ReadonlyArray<Host.HostPlugin>) =>
-  Layer.build(Host.layer({ home, plugins })).pipe(Effect.provide(BunFileSystem.layer));
+export const booted = (
+  home: string,
+  plugins: ReadonlyArray<Host.HostPlugin>,
+  homedir = `${home}/homedir`,
+) => Layer.build(Host.layer({ home, homedir, plugins })).pipe(Effect.provide(BunFileSystem.layer));
 
 export const reportOf = (home: string, plugins: ReadonlyArray<Host.HostPlugin> = builtins) =>
   Effect.scoped(Effect.map(booted(home, plugins), (context) => Context.get(context, Host.Report)));

@@ -4,7 +4,7 @@ import * as Layer from "effect/Layer";
 import * as Kernel from "@pico/kernel";
 import type { BadConfig } from "./bad-config.ts";
 import { diskPlugins } from "./disk-plugins.ts";
-import { dataDir } from "./home.ts";
+import { dataDir, userDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
 import { isPackageName } from "./package-name.ts";
 import { readPicoToml } from "./pico-toml.ts";
@@ -14,6 +14,7 @@ import { type Report, reportLayer } from "./report.ts";
 
 export const layer = (options: {
   readonly home: string;
+  readonly homedir: string;
   readonly plugins: ReadonlyArray<HostPlugin>;
 }): Layer.Layer<
   Kernel.PluginStatuses | Kernel.ActionTable | Report,
@@ -30,7 +31,7 @@ export const layer = (options: {
         return yield* Effect.die(`"${invalid}" is not a valid npm package name`);
       const twice = packages.find((name, index) => packages.indexOf(name) !== index);
       if (twice !== undefined) return yield* Effect.die(`two plugins have the package ${twice}`);
-      const toml = yield* readPicoToml(`${options.home}/user/pico.toml`);
+      const toml = yield* readPicoToml(`${userDir(options.home)}/pico.toml`);
       const disk = yield* diskPlugins({
         home: options.home,
         installed: yield* readPluginsJson(`${options.home}/state/plugins.json`),
@@ -44,16 +45,20 @@ export const layer = (options: {
           started.set(plugin, {
             definition: plugin.definition,
             settings: decision.settings,
-            dataDir: dataDir(options.home, plugin.package),
+            paths: {
+              data: dataDir(options.home, plugin.package),
+              user: userDir(options.home),
+              homedir: options.homedir,
+            },
           });
       const fs = yield* FileSystem.FileSystem;
       yield* Effect.forEach(
         started.values(),
-        ({ dataDir }) =>
+        ({ paths }) =>
           Effect.orDie(
             Effect.andThen(
-              fs.makeDirectory(dataDir, { recursive: true }),
-              fs.chmod(dataDir, 0o700),
+              fs.makeDirectory(paths.data, { recursive: true }),
+              fs.chmod(paths.data, 0o700),
             ),
           ),
         { discard: true },

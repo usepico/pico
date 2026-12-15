@@ -3,15 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
-import {
-  ActionFailed,
-  Actions,
-  Hooks,
-  Kernel,
-  KernelApi,
-  Plugin,
-  PluginData,
-} from "@pico/kernel-api";
+import { ActionFailed, Actions, Hooks, Kernel, KernelApi, Paths, Plugin } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { type ExposedTool, type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
 import { type Job, JobsApi } from "./api.ts";
@@ -46,7 +38,7 @@ export const jobs = Plugin.define(JobsApi, {
   setup: () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      const store = yield* openStore(yield* PluginData.dir);
+      const store = yield* openStore(yield* Paths.data);
       const send = ({ job, report }: Ended) =>
         Actions.call(LoopApi.actions.notify, {
           session: job.session,

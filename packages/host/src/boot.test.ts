@@ -1,13 +1,18 @@
 import * as BunPath from "@effect/platform-bun/BunPath";
 import { describe, expect, it } from "@effect/vitest";
+import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Path from "effect/Path";
-import { Actions } from "@pico/kernel-api";
+import * as Schema from "effect/Schema";
+import * as Host from "@pico/host";
+import { Action, Actions, Hooks, KernelApi, Paths, Plugin } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
 import {
   asUi,
+  booted,
   counted,
   exists,
   fable,
@@ -26,6 +31,56 @@ const on = { _tag: "On" } as const;
 
 const create = Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
 const list = Actions.call(TranscriptApi.actions.list, {});
+
+const allPaths = Effect.all([Paths.data, Paths.user, Paths.homedir]);
+
+const ProbeApi = Plugin.api("test/probe", {
+  actions: {
+    paths: Action.query({
+      description: "Read this plugin's Paths.",
+      output: Schema.Array(Schema.String),
+    }),
+  },
+});
+
+// test/probe reads its Paths at setup and in its action; test/caller calls that action once
+// every plugin is up.
+const probed = (home: string, homedir: string) =>
+  Effect.gen(function* () {
+    const atSetup = yield* Deferred.make<ReadonlyArray<string>>();
+    const inHandler = yield* Deferred.make<ReadonlyArray<string>, unknown>();
+    const probe = Plugin.define(ProbeApi, {
+      setup: () =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(atSetup, yield* allPaths);
+          return { paths: { run: () => allPaths } };
+        }),
+    });
+    const caller = Plugin.define(Plugin.api("test/caller", {}), {
+      requires: [ProbeApi, KernelApi],
+      setup: () =>
+        Hooks.on(KernelApi.hooks.started, () =>
+          Effect.asVoid(
+            Effect.exit(Actions.call(ProbeApi.actions.paths, {})).pipe(
+              Effect.flatMap((exit) => Deferred.done(inHandler, exit)),
+            ),
+          ),
+        ),
+    });
+    const context = yield* booted(
+      home,
+      [
+        { package: "@acme/probe", definition: probe },
+        { package: "@acme/caller", definition: caller },
+      ],
+      homedir,
+    );
+    return {
+      report: Context.get(context, Host.Report),
+      atSetup: yield* Deferred.await(atSetup),
+      inHandler: yield* Deferred.await(inHandler),
+    };
+  });
 
 describe("Host.layer", () => {
   it.effect(
@@ -123,6 +178,21 @@ describe("Host.layer", () => {
         yield* reportOf(home);
         expect(yield* modeOf(`${home}/data/@pico/plugin-transcript`)).toBe(0o700);
         expect(yield* modeOf(`${home}/data/@pico/plugin-tools`)).toBe(0o700);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "hands each plugin its data dir, the user dir and the homedir it was given, and creates no user dir",
+    () =>
+      Effect.gen(function* () {
+        const home = yield* tempHome;
+        const homedir = yield* tempHome;
+        const { report, atSetup, inHandler } = yield* probed(home, homedir);
+        expect(statuses(report)).toStrictEqual({ "@acme/caller": on, "@acme/probe": on });
+        const expected = [`${home}/data/@acme/probe`, `${home}/user`, homedir];
+        expect(atSetup).toStrictEqual(expected);
+        expect(inHandler).toStrictEqual(expected);
+        expect(yield* exists(`${home}/user`)).toBe(false);
       }).pipe(Effect.scoped),
   );
 

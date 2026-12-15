@@ -23,8 +23,8 @@
 . KernelApi const
 . OnFailure type
 . Outcome const+type
+. Paths class
 . Plugin const
-. PluginData class
 . PluginName const+type
 . SetupServices type
 . Timeout class

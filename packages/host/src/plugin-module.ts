@@ -1,9 +1,11 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Formatter from "effect/Formatter";
 import * as Predicate from "effect/Predicate";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
-import { PluginName } from "@pico/kernel-api";
+import { ActionName, PluginName } from "@pico/kernel-api";
 import type { HostPlugin } from "./host-plugin.ts";
 import { messageOf } from "./issue-message.ts";
 
@@ -25,26 +27,30 @@ interface Members {
   readonly hooks: Readonly<Record<string, Member>>;
 }
 
-// Each action and hook must carry its own plugin's name, so a plugin cannot answer for another's.
+const isMemberName = Schema.is(ActionName);
+
+const issue = (path: ReadonlyArray<string>, message: string): Schema.FilterIssue => ({
+  path,
+  issue: message,
+});
+
+// The rules Plugin.api enforces, and each action and hook must carry its own plugin's name, so a
+// plugin cannot answer for another's.
 const owned = (api: Members): ReadonlyArray<Schema.FilterIssue> =>
   (["actions", "hooks"] as const).flatMap((group) =>
     Object.entries(api[group]).flatMap(([key, member]) => [
+      ...(isMemberName(`${api.name}/${key}`)
+        ? []
+        : [issue([group, key], `Expected a key in lowercase kebab, got "${key}"`)]),
+      ...(group === "hooks" && Object.hasOwn(api.actions, key)
+        ? [issue([group, key], `Expected a key no action has, got "${key}"`)]
+        : []),
       ...(member.name === `${api.name}/${key}`
         ? []
-        : [
-            {
-              path: [group, key, "name"],
-              issue: `Expected "${api.name}/${key}", got "${member.name}"`,
-            },
-          ]),
+        : [issue([group, key, "name"], `Expected "${api.name}/${key}", got "${member.name}"`)]),
       ...(member.plugin === api.name
         ? []
-        : [
-            {
-              path: [group, key, "plugin"],
-              issue: `Expected "${api.name}", got "${member.plugin}"`,
-            },
-          ]),
+        : [issue([group, key, "plugin"], `Expected "${api.name}", got "${member.plugin}"`)]),
     ]),
   );
 
@@ -72,7 +78,18 @@ const Definition = Schema.Struct({
   settings: Schema.UndefinedOr(AnySchema),
 });
 
-const failure = (error: unknown) => (error instanceof Error ? error.message : String(error));
+// The plugin may throw anything, and printing some values throws again, such as Object.create(null).
+const failure = (error: unknown): string =>
+  Result.getOrElse(
+    Result.try(() =>
+      error instanceof Error
+        ? String(error.message)
+        : typeof error === "string"
+          ? error
+          : Formatter.format(error),
+    ),
+    () => "a value that cannot be printed",
+  );
 
 // The export is the plugin's own code: a getter or a proxy in it may throw while the host reads it.
 export const definitionOf = (module: unknown): Effect.Effect<HostPlugin["definition"], string> =>

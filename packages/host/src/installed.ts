@@ -4,7 +4,7 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
-import { incompatibility } from "./compat.ts";
+import { Built, incompatibility } from "./compat.ts";
 import { hostVersions } from "./host-versions.ts";
 import { messageOf } from "./issue-message.ts";
 import { parsedJson } from "./parsed-json.ts";
@@ -23,15 +23,9 @@ export const versionNameError = (name: string): string | undefined => {
   return undefined;
 };
 
-const Version = Schema.String.check(
-  Schema.isPattern(/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]*)?$/u, {
-    expected: "a version such as 1.2.3",
-  }),
-);
-
 const Manifest = Schema.Struct({
   name: Schema.String,
-  pico: Schema.Struct({ entry: Schema.String, kernelApi: Version, effect: Version }),
+  pico: Schema.Struct({ entry: Schema.String, ...Built.fields }),
 });
 
 const outside = (entry: string) =>

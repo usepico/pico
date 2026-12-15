@@ -5,7 +5,8 @@
 . dataDir const
 . layer const
 . reportText const
-./compat Built interface
+./compat Built const+type
+./compat Version const
 ./compat incompatibility const
 ./plugin-module definitionOf const
 ./plugin-module imported const

@@ -128,9 +128,9 @@ catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off 
 
 [[mutant]]
 id = "host: pico.kernelApi may be any string"
-file = 'packages/host/src/installed.ts'
-find = "kernelApi: Version,"
-replace = "kernelApi: Schema.String,"
+file = 'packages/host/src/compat.ts'
+find = "Schema.Struct({ kernelApi: Version,"
+replace = "Schema.Struct({ kernelApi: Schema.String,"
 catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
 
 [[mutant]]
@@ -307,3 +307,45 @@ file = 'packages/host/src/plugin-module.ts'
 find = "    Effect.catchDefect((defect) =>\n      Effect.fail(`reading its default export failed: ${failure(defect)}`),\n    ),\n"
 replace = ""
 catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+
+[[mutant]]
+id = "host: an action or hook key may be any string"
+file = 'packages/host/src/plugin-module.ts'
+find = "isMemberName(`${api.name}/${key}`)"
+replace = "true"
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has an action key that is not lowercase kebab, naming why" }
+
+[[mutant]]
+id = "host: a hook may share its key with an action"
+file = 'packages/host/src/plugin-module.ts'
+find = 'group === "hooks" && Object.hasOwn(api.actions, key)'
+replace = "false"
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has a hook with an action's key, naming why" }
+
+[[mutant]]
+id = "host: a thrown value is printed with String, which throws on some values"
+file = 'packages/host/src/plugin-module.ts'
+find = ": Formatter.format(error),"
+replace = ": String(error),"
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose module throws a value String cannot print, naming the value" }
+
+[[mutant]]
+id = "host: printing a thrown value may throw again"
+file = 'packages/host/src/plugin-module.ts'
+find = "    () => \"a value that cannot be printed\",\n"
+replace = "    (error) => {\n      throw error;\n    },\n"
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has a getter that throws an error whose message throws, naming why" }
+
+[[mutant]]
+id = "host: a version number may have leading zeros"
+file = 'packages/host/src/compat.ts'
+find = 'const numeric = "0|[1-9]\\d*";'
+replace = 'const numeric = "\\d+";'
+catcher = { test = "packages/host/src/compat.test.ts", title = "00.1.0 is a semver version: false" }
+
+[[mutant]]
+id = "host: a prerelease may be empty"
+file = 'packages/host/src/compat.ts'
+find = "(?:-${prerelease}(?:\\\\.${prerelease})*)?"
+replace = "(?:-[0-9A-Za-z.-]*)?"
+catcher = { test = "packages/host/src/compat.test.ts", title = "0.1.0- is a semver version: false" }

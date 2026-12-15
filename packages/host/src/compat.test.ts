@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
-import { incompatibility } from "@pico/host/compat";
+import * as Schema from "effect/Schema";
+import { Version, incompatibility } from "@pico/host/compat";
 
 const running = (kernelApi: string, effect = "4.2.0") => ({ kernelApi, effect });
 
@@ -53,4 +54,23 @@ describe("incompatibility", () => {
       );
     },
   );
+
+  it.each([
+    ["0.1.0", true],
+    ["10.20.30", true],
+    ["4.0.0-beta.3", true],
+    ["1.0.0-x-y.0", true],
+    ["1.0.0-alpha+build.7", true],
+    ["0.1.0+build.7", true],
+    ["0.1.0-", false],
+    ["0.1.0-alpha..1", false],
+    ["0.1.0-01", false],
+    ["00.1.0", false],
+    ["0.01.0", false],
+    ["1.2", false],
+    ["v1.2.3", false],
+    ["1.2.3+", false],
+  ] as const)("%s is a semver version: %s", (version, valid) => {
+    expect(Schema.is(Version)(version)).toBe(valid);
+  });
 });

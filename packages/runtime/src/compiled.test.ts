@@ -2,13 +2,16 @@ import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import type * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
 import {
+  clientOf,
   created,
   createdOutcome,
   entries,
   exists,
+  fileText,
   finished,
   shown,
   spawned,
@@ -58,6 +61,46 @@ const report = [
   "pico-daemon ready",
   "",
 ];
+
+const called = (home: string, action: string, input: Schema.Json) =>
+  Effect.flatMap(clientOf(home), (client) => client.call(action, input)).pipe(Effect.scoped);
+
+const tagOf = (outcome: { readonly _tag: string }) =>
+  "output" in outcome ? String(Object(outcome.output).tag) : "";
+
+// Reads a file through pico/files with no session, edits its second line with the tag that read
+// showed, and sends the same edit again with the tag the file no longer has.
+const readsAndEdits = (home: string, path: string) =>
+  Effect.gen(function* () {
+    yield* writeFile(path, "first line\nsecond line\nthird line\n");
+    const read = yield* called(home, "pico/files/read", { path });
+    const tag = tagOf(read);
+    expect(read).toStrictEqual({
+      _tag: "Success",
+      output: { path, tag, text: `[${path}#${tag}]\n1:first line\n2:second line\n3:third line` },
+    });
+    expect(tag).toMatch(/^[0-9A-F]{4}$/u);
+    const patch = { input: `[${path}#${tag}]\nPUT 2.=2:\n+second line, edited\n` };
+    const edited = yield* called(home, "pico/files/edit", patch);
+    const next = tagOf(edited);
+    expect(next).toMatch(/^[0-9A-F]{4}$/u);
+    expect(next).not.toBe(tag);
+    expect(edited).toStrictEqual({
+      _tag: "Success",
+      output: {
+        path,
+        tag: next,
+        diff: " 1|first line\n-2|second line\n+2|second line, edited\n 3|third line",
+        text: `[${path}#${next}]\n1:first line\n2:second line, edited\n3:third line`,
+      },
+    });
+    expect(yield* called(home, "pico/files/edit", patch)).toStrictEqual({
+      _tag: "Failure",
+      code: "failed",
+      message: `${path} has changed on disk since the read that showed #${tag}. Show it again with \`read\`, then edit with the tag that read shows.`,
+    });
+    expect(yield* fileText(path)).toBe("first line\nsecond line, edited\nthird line\n");
+  });
 
 // The paths created under dir from now until the scope closes.
 const createdIn = (dir: string) =>
@@ -142,7 +185,7 @@ describe("the compiled pico-runtime", () => {
   );
 
   it.live(
-    "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
+    "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -184,6 +227,7 @@ describe("the compiled pico-runtime", () => {
         yield* first.ready;
         expect(first.stdout().split("\n")).toEqual(report);
         expect(yield* created(home, S1, root)).toStrictEqual(createdOutcome);
+        yield* readsAndEdits(home, `${cwd}/notes.txt`);
         const extracted = yield* addons(home);
         expect(extracted.map(({ path }) => path)).toEqual([expect.stringMatching(addonPath)]);
         expect(yield* entries(root)).toEqual([...beside, "home"].toSorted());

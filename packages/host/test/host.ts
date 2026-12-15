@@ -48,6 +48,13 @@ export const writeToml = (home: string, text: string) =>
     yield* fs.writeFileString(tomlFile(home), text);
   }).pipe(Effect.provide(BunFileSystem.layer));
 
+export const writeFile = (path: string, text: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.makeDirectory(path.slice(0, path.lastIndexOf("/")), { recursive: true });
+    yield* fs.writeFileString(path, text);
+  }).pipe(Effect.provide(BunFileSystem.layer));
+
 export const exists = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.exists(path)).pipe(
     Effect.provide(BunFileSystem.layer),

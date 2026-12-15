@@ -4,32 +4,27 @@ import * as Predicate from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaAST from "effect/SchemaAST";
-import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaParser from "effect/SchemaParser";
 import type { HostPlugin } from "./host-plugin.ts";
+import { messageOf } from "./issue-message.ts";
 import { isTable, type PicoToml, type Table } from "./pico-toml.ts";
 
 export type Decision =
   | { readonly _tag: "Start"; readonly settings: unknown }
   | { readonly _tag: "Off"; readonly reason: string };
 
+export interface Unloaded {
+  readonly package: string;
+  readonly reason: string;
+}
+
 export interface Plan {
   readonly plugins: ReadonlyArray<{ readonly plugin: HostPlugin; readonly decision: Decision }>;
+  readonly unloaded: ReadonlyArray<Unloaded>;
   readonly warnings: ReadonlyArray<string>;
 }
 
 const Switch = Schema.Struct({ enabled: Schema.optionalKey(Schema.Boolean) });
-
-const formatter = SchemaIssue.makeFormatterStandardSchemaV1();
-
-const messageOf = (issue: SchemaIssue.Issue): string =>
-  formatter(issue)
-    .issues.map(({ path, message }) =>
-      path === undefined || path.length === 0
-        ? message
-        : `${path.map(String).join(".")}: ${message}`,
-    )
-    .join("; ");
 
 const NoSettings = Schema.Struct({});
 
@@ -72,16 +67,22 @@ const settingsOf = (
     ),
   );
 
-const decide = ({ definition }: HostPlugin, table: Table): Effect.Effect<Decision> => {
-  const off = (reason: string): Decision => ({ _tag: "Off", reason });
+const off = (reason: string): Decision => ({ _tag: "Off", reason });
+
+// What a table's enabled alone decides, which the host reads before it imports a plugin from disk.
+export const switchedOff = (table: Table): string | undefined => {
   const onOff = SchemaParser.decodeUnknownResult(Switch)(table);
-  if (Result.isFailure(onOff))
-    return Effect.succeed(off(`bad settings: ${messageOf(onOff.failure)}`));
-  const { enabled } = onOff.success;
-  if (enabled === false) return Effect.succeed(off("disabled in pico.toml"));
+  if (Result.isFailure(onOff)) return `bad settings: ${messageOf(onOff.failure)}`;
+  if (onOff.success.enabled === false) return "disabled in pico.toml";
+  return undefined;
+};
+
+const decide = ({ definition }: HostPlugin, table: Table): Effect.Effect<Decision> => {
+  const switched = switchedOff(table);
+  if (switched !== undefined) return Effect.succeed(off(switched));
+  const { enabled, ...settings } = table;
   if (enabled === undefined && !definition.defaultEnabled)
     return Effect.succeed(off("off by default"));
-  const { enabled: _, ...settings } = table;
   return settingsOf(definition.settings ?? NoSettings, settings).pipe(
     Effect.match({
       onFailure: (message) => off(`bad settings: ${message}`),
@@ -90,9 +91,13 @@ const decide = ({ definition }: HostPlugin, table: Table): Effect.Effect<Decisio
   );
 };
 
-export const planOf = (toml: PicoToml, plugins: ReadonlyArray<HostPlugin>): Effect.Effect<Plan> =>
+export const planOf = (
+  toml: PicoToml,
+  plugins: ReadonlyArray<HostPlugin>,
+  unloaded: ReadonlyArray<Unloaded> = [],
+): Effect.Effect<Plan> =>
   Effect.gen(function* () {
-    const packages = new Set(plugins.map((plugin) => plugin.package));
+    const packages = new Set([...plugins, ...unloaded].map((plugin) => plugin.package));
     return {
       plugins: yield* Effect.forEach(plugins, (plugin) =>
         Effect.map(decide(plugin, toml.plugins.get(plugin.package) ?? {}), (decision) => ({
@@ -100,6 +105,7 @@ export const planOf = (toml: PicoToml, plugins: ReadonlyArray<HostPlugin>): Effe
           decision,
         })),
       ),
+      unloaded,
       warnings: [
         ...[...toml.plugins.keys()]
           .filter((name) => !packages.has(name))

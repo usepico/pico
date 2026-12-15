@@ -4,6 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./compat": "./src/compat.ts",
     "./plan": "./src/plan.ts"
   },
   "dependencies": {

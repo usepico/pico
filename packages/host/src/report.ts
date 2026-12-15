@@ -11,7 +11,7 @@ export type Status = { readonly _tag: "On" } | { readonly _tag: "Off"; readonly 
 
 export interface Row {
   readonly package: string;
-  readonly name: string;
+  readonly name: string | undefined;
   readonly status: Status;
 }
 
@@ -46,7 +46,15 @@ export const reportLayer = (plan: Plan, started: ReadonlyMap<HostPlugin, Kernel.
           ? Effect.die(`the kernel reported no status for ${plugin.package}`)
           : Effect.succeed(row(kernelStatus(status)));
       });
-      return Report.of({ plugins: Arr.sort(rows, byPackage), warnings: plan.warnings });
+      const unloaded = plan.unloaded.map(({ package: pkg, reason }): Row => ({
+        package: pkg,
+        name: undefined,
+        status: { _tag: "Off", reason },
+      }));
+      return Report.of({
+        plugins: Arr.sort([...rows, ...unloaded], byPackage),
+        warnings: plan.warnings,
+      });
     }),
   );
 
@@ -54,11 +62,12 @@ export const reportText = (report: Report["Service"]): string => {
   const width = (column: (row: Row) => string) =>
     Math.max(0, ...report.plugins.map((row) => column(row).length));
   const packages = width((row) => row.package);
-  const names = width((row) => row.name);
+  const nameOf = (row: Row) => row.name ?? "-";
+  const names = width(nameOf);
   return [
     ...report.plugins.map(
       (row) =>
-        `${row.package.padEnd(packages)}  ${row.name.padEnd(names)}  ${row.status._tag === "On" ? "on" : `off  ${row.status.reason}`}`,
+        `${row.package.padEnd(packages)}  ${nameOf(row).padEnd(names)}  ${row.status._tag === "On" ? "on" : `off  ${row.status.reason}`}`,
     ),
     ...report.warnings.map((warning) => `warning: ${warning}`),
   ].join("\n");

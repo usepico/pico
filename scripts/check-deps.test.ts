@@ -506,6 +506,19 @@ describe("api rule", () => {
     ]);
   });
 
+  it("follows an /api entry through the JavaScript modules it imports", () => {
+    expect(
+      apiReaches({
+        ...models,
+        "plugins/models/src/api.ts": 'export { bridge } from "./bridge.js";\n',
+        "plugins/models/src/bridge.js":
+          'export { native as bridge } from "@oh-my-pi/pi-natives";\n',
+      }),
+    ).toEqual([
+      `plugins/models/src/bridge.js:1 imports @oh-my-pi/pi-natives, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/bridge.js -> @oh-my-pi/pi-natives): ${rule}`,
+    ]);
+  });
+
   it("passes an /api entry that reaches only effect, @pico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own", () => {
     const loop = {
       "plugins/loop/package.json": {

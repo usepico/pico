@@ -368,3 +368,10 @@ file = 'packages/daemon/src/loaded-plugins.ts'
 find = '    return Equal.equals(loaded, yield* installed(home));'
 replace = '    return Option.isSome(loaded);'
 catcher = { test = 'packages/runtime/src/update/plugins.test.ts', title = "pico update --checkout > installs the checkout's plugins after its build passes its check: a change to them alone restarts pico on the version it runs, and an update that changes neither restarts nothing" }
+
+[[mutant]]
+id = 'daemon: an unreadable plugins.json fails before the host reports it'
+file = 'packages/daemon/src/loaded-plugins.ts'
+find = '    const readable = installed(home).pipe(Effect.orElseSucceed(Option.none<string>));'
+replace = '    const readable = installed(home);'
+catcher = { test = 'packages/runtime/src/disk-plugins.test.ts', title = 'pico-runtime daemon with plugins installed on disk > exits 78 naming state/plugins.json when it cannot be read, before it writes server.json' }

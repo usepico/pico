@@ -89,36 +89,36 @@ const written = (file: string, value: object) => {
   renameSync(temp, file);
 };
 
-const linkSuffix = ".pico-link";
-
 // Hard-links each file of an installed version to an identical one another version holds, so the
-// addon several plugins or versions carry takes its space once. It runs under the lock, so a file
-// named with linkSuffix is one an interrupted install left.
+// addon several plugins or versions carry takes its space once. It runs under the lock, so a
+// state/plugins.link there is one an interrupted install left.
 const linked = (home: string) => {
-  const bySize = new Map<string, Map<number, string>>();
+  const temp = join(home, "state", "plugins.link");
+  rmSync(temp, { force: true });
   if (!existsSync(join(home, "plugins"))) return;
+  const byKind = new Map<string, Map<number, [string, ...string[]]>>();
   for (const path of new Bun.Glob("**/*").scanSync(join(home, "plugins"))) {
     const file = join(home, "plugins", path);
-    if (file.endsWith(linkSuffix)) {
-      rmSync(file, { force: true });
-      continue;
-    }
     const { size, mode, ino } = statSync(file);
     const key = `${size} ${mode}`;
-    bySize.set(key, (bySize.get(key) ?? new Map()).set(ino, file));
+    const byIno = byKind.get(key) ?? new Map<number, [string, ...string[]]>();
+    const names = byIno.get(ino);
+    if (names === undefined) byIno.set(ino, [file]);
+    else names.push(file);
+    byKind.set(key, byIno);
   }
-  for (const byIno of bySize.values()) {
+  for (const byIno of byKind.values()) {
     if (byIno.size < 2) continue;
     const byHash = new Map<string, string>();
-    for (const file of byIno.values()) {
-      const hash = new Bun.CryptoHasher("sha256").update(readFileSync(file)).digest("hex");
+    for (const names of byIno.values()) {
+      const hash = new Bun.CryptoHasher("sha256").update(readFileSync(names[0])).digest("hex");
       const twin = byHash.get(hash);
-      if (twin === undefined) byHash.set(hash, file);
-      else {
-        const temp = `${file}${linkSuffix}`;
-        linkSync(twin, temp);
-        renameSync(temp, file);
-      }
+      if (twin === undefined) byHash.set(hash, names[0]);
+      else
+        for (const file of names) {
+          linkSync(twin, temp);
+          renameSync(temp, file);
+        }
     }
   }
 };

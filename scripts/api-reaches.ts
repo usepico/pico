@@ -3,10 +3,11 @@ import { dirname, join } from "node:path";
 import type { Violation } from "./check-deps.ts";
 import { reaches } from "./module-reaches.ts";
 import { importTargets, publishedIn } from "./package-exports.ts";
-import { sourceFile } from "./test-import-rules.ts";
 
 const apiRule =
   "a plugin's /api entry reaches only effect, @pico/kernel-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
+
+const moduleFile = /\.[cm]?[jt]sx?$/u;
 
 const apiImport = /^(?:effect|@pico\/kernel-api|@pico\/plugin-[^/]+\/api)(?:\/|$)/u;
 
@@ -27,7 +28,7 @@ export const apiReaches = (root: string, files: ReadonlyArray<string>): Violatio
     for (const { file, via } of queue) {
       if (!existsSync(join(root, file))) continue;
       const source = readFileSync(join(root, file), "utf8");
-      for (const found of reaches(source, file.endsWith(".tsx"))) {
+      for (const found of reaches(source, file.endsWith("x"))) {
         if (apiImport.test(found.specifier)) continue;
         const targets = found.specifier.startsWith(".")
           ? resolveImports(file, found.specifier)
@@ -46,7 +47,7 @@ export const apiReaches = (root: string, files: ReadonlyArray<string>): Violatio
           continue;
         }
         for (const next of targets) {
-          if (seen.has(next) || !sourceFile.test(next)) continue;
+          if (seen.has(next) || !moduleFile.test(next)) continue;
           seen.add(next);
           queue.push({ file: next, via: [...via, next] });
         }

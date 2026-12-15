@@ -1,6 +1,7 @@
 import {
   chmodSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -252,10 +253,53 @@ describe("installPlugins", () => {
     expect(helperOf("@acme/plugin-b").ino).not.toBe(helperOf("@acme/plugin-a").ino);
   });
 
-  it("removes the temporary link an install stopped while it linked left, and links again", async () => {
+  it("removes the temporary link an install stopped while it linked left, and links again, and keeps a plugin's own file whatever its name", async () => {
     const root = checkout({});
     write(join(root, "addon.node"), "the addon\n");
+    write(join(root, "helper"), "a helper\n");
     for (const name of ["@acme/plugin-a", "@acme/plugin-b"]) {
+      edited(root, name, name);
+      const dir = join(root, "plugins", name.split("/")[1] ?? name);
+      write(
+        join(dir, "package.json"),
+        JSON.stringify({ name, exports: { ".": "./src/index.ts" }, pico: { files: "./files.ts" } }),
+      );
+      write(
+        join(dir, "files.ts"),
+        `export const files = () => ({ "native/addon.node": ${JSON.stringify(join(root, "addon.node"))}, "native/helper.pico-link": ${JSON.stringify(join(root, "helper"))} });\n`,
+      );
+    }
+    const home = temp();
+    await installPlugins(home, root);
+    const json = pluginsJson(home);
+    const addonOf = (name: string) =>
+      join(home, "plugins", name, `${json[name]}`, "native", "addon.node");
+    for (const name of ["@acme/plugin-a", "@acme/plugin-b"]) {
+      rmSync(addonOf(name));
+      write(addonOf(name), "the addon\n");
+    }
+    linkSync(addonOf("@acme/plugin-a"), join(home, "state", "plugins.link"));
+    await installPlugins(home, root);
+    expect(readdirSync(join(home, "state")).toSorted()).toEqual([
+      "plugins-previous.json",
+      "plugins.json",
+      "plugins.lock",
+    ]);
+    for (const name of ["@acme/plugin-a", "@acme/plugin-b"]) {
+      expect(readdirSync(dirname(addonOf(name))).toSorted()).toEqual([
+        "addon.node",
+        "helper.pico-link",
+      ]);
+      expect(readFileSync(addonOf(name), "utf8")).toBe("the addon\n");
+    }
+    expect(statSync(addonOf("@acme/plugin-b")).ino).toBe(statSync(addonOf("@acme/plugin-a")).ino);
+  });
+
+  it("links every name of a file that two names share to an identical file, so the content takes its space once", async () => {
+    const root = checkout({});
+    write(join(root, "addon.node"), "the addon\n");
+    const names = ["@acme/plugin-a", "@acme/plugin-b", "@acme/plugin-c", "@acme/plugin-d"];
+    for (const name of names) {
       edited(root, name, name);
       const dir = join(root, "plugins", name.split("/")[1] ?? name);
       write(
@@ -272,17 +316,12 @@ describe("installPlugins", () => {
     const json = pluginsJson(home);
     const addonOf = (name: string) =>
       join(home, "plugins", name, `${json[name]}`, "native", "addon.node");
-    for (const name of ["@acme/plugin-a", "@acme/plugin-b"]) {
-      rmSync(addonOf(name));
-      write(addonOf(name), "the addon\n");
-      write(`${addonOf(name)}.pico-link`, "the addon\n");
-    }
+    rmSync(addonOf("@acme/plugin-c"));
+    write(addonOf("@acme/plugin-c"), "the addon\n");
+    rmSync(addonOf("@acme/plugin-d"));
+    linkSync(addonOf("@acme/plugin-c"), addonOf("@acme/plugin-d"));
     await installPlugins(home, root);
-    for (const name of ["@acme/plugin-a", "@acme/plugin-b"]) {
-      expect(readdirSync(dirname(addonOf(name)))).toEqual(["addon.node"]);
-      expect(readFileSync(addonOf(name), "utf8")).toBe("the addon\n");
-    }
-    expect(statSync(addonOf("@acme/plugin-b")).ino).toBe(statSync(addonOf("@acme/plugin-a")).ino);
+    expect(new Set(names.map((name) => statSync(addonOf(name)).ino)).size).toBe(1);
   });
 
   it("when a package fails to build, fails with its error once every other build has ended, and writes no plugins.json", async () => {

@@ -28,9 +28,11 @@ export const recordingLoaded = <A, E, R>(home: string, build: Effect.Effect<A, E
     const fs = yield* FileSystem.FileSystem;
     const file = yield* loadedFile(home);
     yield* fs.remove(file, { force: true });
-    const before = yield* installed(home);
+    // A plugins.json the host cannot read is the host's error to report, so here it counts as none.
+    const readable = installed(home).pipe(Effect.orElseSucceed(Option.none<string>));
+    const before = yield* readable;
     const built = yield* build;
-    const after = yield* installed(home);
+    const after = yield* readable;
     if (Option.isSome(before) && Equal.equals(before, after)) {
       yield* fs.writeFileString(`${file}.tmp`, before.value);
       yield* fs.rename(`${file}.tmp`, file);

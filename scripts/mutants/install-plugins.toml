@@ -88,8 +88,8 @@ catcher = { test = 'scripts/install-plugins.test.ts', title = 'keeps the version
 [[mutant]]
 id = 'install-plugins: identical files of two versions take their space twice'
 file = 'scripts/install-plugins.ts'
-find = '      if (twin === undefined) byHash.set(hash, file);'
-replace = '      if (twin === undefined || twin !== undefined) byHash.set(hash, file);'
+find = '      if (twin === undefined) byHash.set(hash, names[0]);'
+replace = '      if (twin === undefined || twin !== undefined) byHash.set(hash, names[0]);'
 catcher = { test = 'scripts/install-plugins.test.ts', title = 'hard-links a file a version holds beside its bundle to an identical one another installed version holds, and leaves a different one of the same size its own' }
 
 [[mutant]]
@@ -103,13 +103,13 @@ catcher = { test = 'scripts/install-plugins.test.ts', title = 'hard-links a file
 id = 'install-plugins: a temporary link an interrupted install left stays'
 file = 'scripts/install-plugins.ts'
 find = '''
-    if (file.endsWith(linkSuffix)) {
-      rmSync(file, { force: true });
-      continue;
-    }
+  const temp = join(home, "state", "plugins.link");
+  rmSync(temp, { force: true });
 '''
-replace = ''
-catcher = { test = 'scripts/install-plugins.test.ts', title = 'removes the temporary link an install stopped while it linked left, and links again' }
+replace = '''
+  const temp = join(home, "state", "plugins.link");
+'''
+catcher = { test = 'scripts/install-plugins.test.ts', title = "removes the temporary link an install stopped while it linked left, and links again, and keeps a plugin's own file whatever its name" }
 
 [[mutant]]
 id = 'install-plugins: identical files of different modes share one inode'
@@ -117,3 +117,10 @@ file = 'scripts/install-plugins.ts'
 find = '    const key = `${size} ${mode}`;'
 replace = '    const key = `${size}`;'
 catcher = { test = 'scripts/install-plugins.test.ts', title = 'leaves two identical files of different modes unlinked, each with its own mode' }
+
+[[mutant]]
+id = 'install-plugins: one name of a file two names share is linked and the other keeps its copy'
+file = 'scripts/install-plugins.ts'
+find = '        for (const file of names) {'
+replace = '        for (const file of [names[0]]) {'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'links every name of a file that two names share to an identical file, so the content takes its space once' }

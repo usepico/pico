@@ -326,3 +326,10 @@ file = 'scripts/api-reaches.ts'
 find = 'const apiImport = /^(?:effect|@pico\/kernel-api|@pico\/plugin-[^/]+\/api)(?:\/|$)/u;'
 replace = 'const apiImport = /^(?:effect|@pico\/kernel-api)(?:\/|$)/u;'
 catcher = { test = 'scripts/check-deps.test.ts', title = "api rule > passes an /api entry that reaches only effect, @pico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own" }
+
+[[mutant]]
+id = 'api rule: the walk stops at a JavaScript module'
+file = 'scripts/api-reaches.ts'
+find = 'const moduleFile = /\.[cm]?[jt]sx?$/u;'
+replace = 'const moduleFile = /\.tsx?$/u;'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > follows an /api entry through the JavaScript modules it imports' }

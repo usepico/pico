@@ -48,6 +48,9 @@ models-process = [
 files-process = [
   "plugins/files/**",
   "plugins/tools/**",
+  "plugins/loop/**",
+  "plugins/models/**",
+  "plugins/transcript/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
   "bun.lock",

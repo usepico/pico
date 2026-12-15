@@ -163,6 +163,21 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
   );
 
   it.live(
+    "exits 78 naming state/plugins.json when it cannot be read, before it writes server.json",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* writeFile(`${home}/state/plugins.json/inside`, "");
+        const run = yield* finished({ args: ["--home", home, "daemon"], root });
+        expect(run.code).toBe(78);
+        expect(run.stderr).toMatch(new RegExp(`^pico-daemon: ${home}/state/plugins\\.json: `, "u"));
+        expect(yield* exists(serverFile(home))).toBe(false);
+      }),
+    60_000,
+  );
+
+  it.live(
     "exits 78 naming state/plugins.json when it is not JSON, before it writes server.json",
     () =>
       Effect.gen(function* () {

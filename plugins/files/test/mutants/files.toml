@@ -99,10 +99,10 @@ replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image and a binary file, and changes no file' }
 
 [[mutant]]
-id = 'files: a directory is called binary'
+id = 'files: a directory is called a device'
 file = 'plugins/files/src/unreadable.ts'
-find = 'info.type === "Directory" ? "directory" : "file"'
-replace = '"file"'
+find = 'info.type === "Directory" ? "directory" : "special"'
+replace = '"special"'
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image and a binary file, and changes no file' }
 
 [[mutant]]
@@ -220,8 +220,8 @@ catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file o
 [[mutant]]
 id = 'files: write onto a directory fails with the platform error'
 file = 'plugins/files/src/write.ts'
-find = 'if (kind === "directory") return yield* unreadable(path, given);'
-replace = ''
+find = 'kind === "directory" || kind === "special"'
+replace = 'kind === "special"'
 catcher = { test = 'plugins/files/src/write.test.ts', title = 'writes a ~/ path under the home without a cwd, and refuses a relative path and a directory' }
 
 [[mutant]]
@@ -332,15 +332,15 @@ catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 200
 [[mutant]]
 id = 'files: a MV that cannot remove its source leaves the destination written'
 file = 'plugins/files/src/edit.ts'
-find = 'Effect.ignore(before === undefined ? fs.remove(moveTo) : fs.writeFile(moveTo, before))'
+find = 'before === undefined ? fs.remove(moveTo) : placed(moveTo, before.bytes, before.mode)'
 replace = 'Effect.void'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source' }
 
 [[mutant]]
 id = 'files: a MV that cannot remove its source leaves a new destination behind'
 file = 'plugins/files/src/edit.ts'
-find = 'before === undefined ? fs.remove(moveTo) : fs.writeFile(moveTo, before)'
-replace = 'fs.writeFile(moveTo, before ?? new Uint8Array())'
+find = 'before === undefined ? fs.remove(moveTo) : placed(moveTo, before.bytes, before.mode)'
+replace = 'before === undefined ? Effect.void : placed(moveTo, before.bytes, before.mode)'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source' }
 
 [[mutant]]
@@ -349,3 +349,52 @@ file = 'plugins/files/src/read.ts'
 find = 'const { tag, text } = disk;'
 replace = 'const { tag, text } = disk; store.recordSnapshot(path, text);'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses a patch after a session's read that failed, when the file changed and kept its tag since the read that succeeded" }
+
+[[mutant]]
+id = 'files: a MV that cannot remove its source gives the destination back another mode'
+file = 'plugins/files/src/edit.ts'
+find = 'placed(moveTo, before.bytes, before.mode)'
+replace = 'placed(moveTo, before.bytes, 0o644)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source' }
+
+[[mutant]]
+id = "files: MV leaves the destination with the default mode"
+file = 'plugins/files/src/edit.ts'
+find = 'yield* fs.chmod(staged, mode);'
+replace = ''
+catcher = { test = 'plugins/files/src/edit.test.ts', title = "gives a moved file its source's permissions, onto a new file or an existing one" }
+
+[[mutant]]
+id = 'files: a quoted header path keeps its quotes for the stale check'
+file = 'plugins/files/src/edit.ts'
+find = 'resolve(place, unquoted(target))'
+replace = 'resolve(place, target)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a stale tag when the header quotes the path' }
+
+[[mutant]]
+id = 'files: edit writes the file the engine names, checked or not'
+file = 'plugins/files/src/edit.ts'
+find = 'if (ours !== theirs)'
+replace = 'if (ours === undefined && theirs === undefined)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'writes nothing when the edit engine reads the header as another file' }
+
+[[mutant]]
+id = 'files: read opens a device'
+file = 'plugins/files/src/read.ts'
+find = 'if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, input.path);'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'refuses a device without reading from it' }
+
+[[mutant]]
+id = 'files: write writes to a device'
+file = 'plugins/files/src/write.ts'
+find = 'kind === "directory" || kind === "special"'
+replace = 'kind === "directory"'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'refuses to write to a device, with or without a session' }
+
+[[mutant]]
+id = 'files: edit patches a device'
+file = 'plugins/files/src/edit.ts'
+find = 'if (target !== undefined && (yield* kindOf(target)) === "special")'
+replace = 'if (target === undefined && target !== undefined)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses to edit a device or to move a file onto one, and changes no file' }

@@ -5,7 +5,7 @@ import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit, readLimit } from "./limits.ts";
 import { type Place, resolve, shown } from "./paths.ts";
 import { onDisk } from "./reads.ts";
-import { imageFailure, imageOf, unreadable } from "./unreadable.ts";
+import { imageFailure, imageOf, kindOf, unreadable } from "./unreadable.ts";
 
 export const fileLines = (text: string) =>
   (text.endsWith("\n") ? text.slice(0, -1) : text).split("\n");
@@ -19,6 +19,7 @@ export interface ReadInput {
 export const read = (place: Place, store: EditStore, input: ReadInput) =>
   Effect.gen(function* () {
     const path = yield* resolve(place, input.path);
+    if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, input.path);
     const image = yield* imageOf(path);
     if (image !== undefined) return yield* imageFailure(input.path, image);
     const disk = onDisk(path);

@@ -133,4 +133,22 @@ describe("write", () => {
         expect(result[2]).toBe("~/notes is a directory. Give the path of a file in it.");
       }).pipe(Effect.scoped),
   );
+
+  // /dev/null comes first: before this check, a session's write to /dev/zero never ends.
+  it.effect("refuses to write to a device, with or without a session", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all([
+          failureOf(write({ path: "/dev/null", content: "x\n" })),
+          failureOf(write({ path: "/dev/zero", content: "x\n", session: "s1" })),
+        ]),
+      );
+      expect(result).toStrictEqual([
+        "/dev/null is not a regular file: it is a device, a FIFO or a socket.",
+        "/dev/zero is not a regular file: it is a device, a FIFO or a socket.",
+      ]);
+    }).pipe(Effect.scoped),
+  );
 });

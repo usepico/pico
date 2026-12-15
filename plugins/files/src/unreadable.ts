@@ -7,11 +7,13 @@ import { ActionFailed } from "@pico/kernel-api";
 // pi-natives keeps the text of a file up to 4 MiB; past that it records only its tag.
 const snapshotLimit = 4 * 1024 * 1024;
 
-export type Kind = "missing" | "directory" | "file" | "other";
+export type Kind = "missing" | "directory" | "file" | "special" | "other";
 
 export const kindOf = (path: string): Effect.Effect<Kind> =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
-    Effect.map((info): Kind => (info.type === "Directory" ? "directory" : "file")),
+    Effect.map((info): Kind =>
+      info.type === "File" ? "file" : info.type === "Directory" ? "directory" : "special",
+    ),
     Effect.catch((error) =>
       Effect.succeed<Kind>(error.reason._tag === "NotFound" ? "missing" : "other"),
     ),
@@ -62,8 +64,10 @@ export const unreadable = Effect.fnUntraced(function* (path: string, shown: stri
       ? `${shown} does not exist. Check the path: a relative path starts at the working directory, and \`~/\` starts at the home directory.`
       : kind === "directory"
         ? `${shown} is a directory. Give the path of a file in it.`
-        : opened !== undefined && opened.size > snapshotLimit
-          ? `${shown} is larger than ${snapshotLimit / 1024 / 1024} MiB, too large to read.`
-          : `${shown} cannot be read as text: it is binary, or it is not readable.`,
+        : kind === "special"
+          ? `${shown} is not a regular file: it is a device, a FIFO or a socket.`
+          : opened !== undefined && opened.size > snapshotLimit
+            ? `${shown} is larger than ${snapshotLimit / 1024 / 1024} MiB, too large to read.`
+            : `${shown} cannot be read as text: it is binary, or it is not readable.`,
   );
 });

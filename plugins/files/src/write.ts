@@ -44,7 +44,7 @@ const readInFull = (store: EditStore, path: string, given: string, by: Replacer)
 export const replaceable = ({ store, checked }: Reads, path: string, given: string, by: Replacer) =>
   Effect.gen(function* () {
     const kind = yield* kindOf(path);
-    if (kind === "directory") return yield* unreadable(path, given);
+    if (kind === "directory" || kind === "special") return yield* unreadable(path, given);
     if (kind !== "missing" && checked) yield* readInFull(store, path, given, by);
     return kind;
   });

@@ -6,7 +6,9 @@ import { FilesApi } from "@pico/plugin-files/api";
 import {
   exists,
   failureOf,
+  modeOf,
   readText,
+  setMode,
   tempDir,
   withFiles,
   withMode,
@@ -84,6 +86,59 @@ describe("edit", () => {
         for (const name of names)
           expect(yield* readText(`${cwd}/${name}.txt`)).toBe(Object(after)[name]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses a stale tag when the header quotes the path", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      const names = ["double", "single"];
+      for (const name of names) yield* writeText(`${cwd}/${name}.txt`, "a\nb\nc\n");
+      const tag = hashlineFileHash("a\nb\nc\n");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.gen(function* () {
+          for (const name of names) yield* read({ path: `${name}.txt`, cwd, session: "s1" });
+          for (const name of names) yield* writeText(`${cwd}/${name}.txt`, "a\nb\nC on disk\n");
+          return yield* Effect.forEach(['"double.txt"', "'single.txt'"], (path) =>
+            failureOf(edit({ input: `[${path}#${tag}]\nPUT 1.=1:\n+A\n`, cwd, session: "s1" })),
+          );
+        }),
+      );
+      expect(result).toStrictEqual(
+        names.map(
+          (name) =>
+            `${name}.txt has changed on disk since the read that showed #${tag}. Show it again with \`read\`, then edit with the tag that read shows.`,
+        ),
+      );
+      for (const name of names)
+        expect(yield* readText(`${cwd}/${name}.txt`)).toBe("a\nb\nC on disk\n");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("writes nothing when the edit engine reads the header as another file", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      const files = ["stars.txt", "label.txt", "f.txt", '"f.txt"'];
+      for (const name of files) yield* writeText(`${cwd}/${name}`, "a\nb\n");
+      const tag = hashlineFileHash("a\nb\n");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.forEach(
+          ["*** stars.txt", "Update File: label.txt", '*** Update File: "f.txt"'],
+          (path) => failureOf(edit({ input: `[${path}#${tag}]\nPUT 1.=1:\n+A\n`, cwd })),
+        ),
+      );
+      const other = (ours: string, theirs: string) =>
+        `pico/files checked ${ours}, but the edit engine read the header as ${theirs}, so nothing was written. Write the header as \`read\` shows it.`;
+      expect(result).toStrictEqual([
+        other("*** stars.txt", "stars.txt"),
+        other("Update File: label.txt", "label.txt"),
+        other("f.txt", '"f.txt"'),
+      ]);
+      for (const name of files) expect(yield* readText(`${cwd}/${name}`)).toBe("a\nb\n");
+    }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -218,6 +273,29 @@ describe("edit", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect("gives a moved file its source's permissions, onto a new file or an existing one", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      yield* writeText(`${cwd}/run.sh`, "echo\n");
+      yield* writeText(`${cwd}/key.txt`, "k\n");
+      yield* writeText(`${cwd}/old.txt`, "old\n");
+      yield* setMode(`${cwd}/run.sh`, 0o750);
+      yield* setMode(`${cwd}/key.txt`, 0o600);
+      yield* setMode(`${cwd}/old.txt`, 0o644);
+      yield* withFiles(
+        dir,
+        Effect.all([
+          edit({ input: `[run.sh#${hashlineFileHash("echo\n")}]\nMV bin/run.sh\n`, cwd }),
+          edit({ input: `[key.txt#${hashlineFileHash("k\n")}]\nMV old.txt\n`, cwd }),
+        ]),
+      );
+      expect(yield* modeOf(`${cwd}/bin/run.sh`)).toBe(0o750);
+      expect(yield* modeOf(`${cwd}/old.txt`)).toBe(0o600);
+      expect(yield* readText(`${cwd}/old.txt`)).toBe("k\n");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "moves onto an existing file only after this session read all of it, and without a session at once",
     () =>
@@ -302,6 +380,7 @@ describe("edit", () => {
         const cwd = `${dir}/w`;
         yield* writeText(`${cwd}/locked/source.txt`, "source\n");
         yield* writeText(`${cwd}/dest.txt`, "destination\n");
+        yield* setMode(`${cwd}/dest.txt`, 0o640);
         yield* withMode(`${cwd}/locked`, 0o555);
         const mv = (dest: string) =>
           failureOf(
@@ -321,6 +400,7 @@ describe("edit", () => {
         ]);
         expect(yield* readText(`${cwd}/locked/source.txt`)).toBe("source\n");
         expect(yield* readText(`${cwd}/dest.txt`)).toBe("destination\n");
+        expect(yield* modeOf(`${cwd}/dest.txt`)).toBe(0o640);
         expect(yield* exists(`${cwd}/fresh.txt`)).toBe(false);
       }).pipe(Effect.scoped),
   );
@@ -364,6 +444,27 @@ describe("edit", () => {
       );
       expect(result[1].path).toBe(`${dir}/home/h.txt`);
       expect(yield* readText(`${dir}/home/h.txt`)).toBe("H\n");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses to edit a device or to move a file onto one, and changes no file", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      yield* writeText(`${cwd}/f.txt`, "a\n");
+      const empty = hashlineFileHash("");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all([
+          failureOf(edit({ input: `[/dev/null#${empty}]\nPUT >$:\n+x\n`, cwd })),
+          failureOf(edit({ input: `[f.txt#${hashlineFileHash("a\n")}]\nMV /dev/null\n`, cwd })),
+          failureOf(edit({ input: `[/dev/null#${empty}]\nPUT >$:\n+x\n`, cwd, session: "s1" })),
+        ]),
+      );
+      const device = (path: string) =>
+        `${path} is not a regular file: it is a device, a FIFO or a socket.`;
+      expect(result).toStrictEqual([device("/dev/null"), device("/dev/null"), device("/dev/null")]);
+      expect(yield* readText(`${cwd}/f.txt`)).toBe("a\n");
     }).pipe(Effect.scoped),
   );
 });

@@ -165,6 +165,24 @@ describe("read", () => {
       ]);
     }).pipe(Effect.scoped),
   );
+
+  // /dev/null comes first: before this check, reading /dev/zero never ends.
+  it.effect("refuses a device without reading from it", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all([
+          failureOf(read({ path: "/dev/null" })),
+          failureOf(read({ path: "/dev/zero" })),
+        ]),
+      );
+      expect(result).toStrictEqual([
+        "/dev/null is not a regular file: it is a device, a FIFO or a socket.",
+        "/dev/zero is not a regular file: it is a device, a FIFO or a socket.",
+      ]);
+    }).pipe(Effect.scoped),
+  );
 });
 
 describe("paths", () => {

@@ -77,6 +77,19 @@ export const exists = (path: string) =>
     Effect.orDie,
   );
 
+export const modeOf = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.stat(path)).pipe(
+    Effect.map(({ mode }) => mode & 0o777),
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
+export const setMode = (path: string, mode: number) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.chmod(path, mode)).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
 // Sets path's mode until the scope closes, then gives it back 0o755 so the temp directory can go.
 export const withMode = (path: string, mode: number) =>
   Effect.acquireRelease(

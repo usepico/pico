@@ -63,3 +63,14 @@ it("fails every line of any file that names a package in the retired scope, esca
     `scripts/check.ts:1 names a package in the retired ${retired} scope: ${rule}`,
   ]);
 });
+
+it("fails a binary file that names a package in the retired scope, and passes one that does not", () => {
+  expect(
+    messages({
+      "assets/old.bin": `binary\0${retired}/files\0`,
+      "assets/new.bin": "binary\0@usepico/files\0",
+    }),
+  ).toEqual([
+    `assets/old.bin is a binary file that names a package in the retired ${retired} scope: ${rule}`,
+  ]);
+});

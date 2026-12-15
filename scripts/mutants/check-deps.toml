@@ -390,3 +390,10 @@ file = 'scripts/package-names.ts'
 find = 'text.split("\n").forEach'
 replace = 'text.split("\n").slice(0, 1).forEach'
 catcher = { test = 'scripts/package-names.test.ts', title = 'fails every line of any file that names a package in the retired scope, escaped in a regex too' }
+
+[[mutant]]
+id = "package name rule: a binary file is never read for the retired scope"
+file = 'scripts/package-names.ts'
+find = 'if (retiredScope.test(text))'
+replace = 'if (false)'
+catcher = { test = 'scripts/package-names.test.ts', title = 'fails a binary file that names a package in the retired scope, and passes one that does not' }

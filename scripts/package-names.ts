@@ -19,7 +19,15 @@ export const packageNames = (root: string, files: ReadonlyArray<string>): Violat
   const violations: Violation[] = [];
   for (const file of files.toSorted()) {
     const text = readFileSync(join(root, file), "utf8");
-    if (text.includes("\0")) continue;
+    if (text.includes("\0")) {
+      if (retiredScope.test(text))
+        violations.push({
+          kind: "oldScope",
+          file,
+          message: `${file} is a binary file that names a package in the retired ${retired} scope: ${nameRule}`,
+        });
+      continue;
+    }
     if (manifestFile.test(file)) {
       const { name } = decodeManifest(text);
       const expected = packageName(dirname(file));

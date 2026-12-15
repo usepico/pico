@@ -60,6 +60,7 @@ const report = [
   expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
   expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
   expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
+  expect.stringMatching(/^@pico\/plugin-skills +pico\/skills +on$/u),
   expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
   expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
   "pico-daemon ready",

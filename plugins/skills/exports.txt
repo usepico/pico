@@ -1,0 +1,5 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. SkillsOptions interface
+. default value
+. skillsPlugin const
+./api SkillsApi const

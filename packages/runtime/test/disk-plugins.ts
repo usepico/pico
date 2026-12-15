@@ -95,6 +95,7 @@ export const row = (pkg: string, name: string, status: string) =>
 
 export const builtins = [
   row("@pico/daemon", "pico/daemon", "on"),
+  row("@pico/plugin-files", "pico/files", "on"),
   row("@pico/plugin-loop", "pico/loop", "on"),
   row("@pico/plugin-models", "pico/models", "on"),
   row("@pico/plugin-server", "pico/server", "on"),
@@ -146,9 +147,9 @@ export const everyCaseReport = (home: string) => [
     "acme/void",
     "off  its setup failed: its result is not a handler for each action: Expected object",
   ),
-  ...builtins.slice(0, 2),
+  ...builtins.slice(0, 3),
   row("@pico/plugin-loop", "-", "off  a builtin plugin also has the package @pico/plugin-loop"),
-  ...builtins.slice(2),
+  ...builtins.slice(3),
   "pico-daemon ready",
   "",
 ];

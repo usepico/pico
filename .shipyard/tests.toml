@@ -137,6 +137,7 @@ disk-plugins-process = [
   "packages/kernel-api/src/**",
   "packages/kernel-api/package.json",
   "packages/sqlite/src/**",
+  "plugins/files/src/**",
   "plugins/loop/src/**",
   "plugins/models/src/**",
   "plugins/server/src/**",

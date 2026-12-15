@@ -1,0 +1,53 @@
+import * as Effect from "effect/Effect";
+import { ActionFailed } from "@pico/kernel-api";
+
+export interface Place {
+  readonly home: string;
+  readonly cwd: string | undefined;
+}
+
+const isHomePath = (path: string) => path === "~" || path.startsWith("~/");
+
+const isAnchored = (path: string) => path.startsWith("/") || isHomePath(path);
+
+const normalized = (path: string) => {
+  const parts: Array<string> = [];
+  for (const part of path.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+};
+
+const joined = (home: string, base: string | undefined, path: string) =>
+  isHomePath(path) ? `${home}${path.slice(1)}` : path.startsWith("/") ? path : `${base}/${path}`;
+
+export const placeOf = (
+  home: string,
+  cwd: string | undefined,
+): Effect.Effect<Place, ActionFailed> =>
+  cwd === undefined
+    ? Effect.succeed({ home, cwd })
+    : isAnchored(cwd)
+      ? Effect.succeed({ home, cwd: normalized(joined(home, undefined, cwd)) })
+      : Effect.fail(
+          ActionFailed.failed(
+            `The working directory ${cwd} is relative; give an absolute one or one starting with \`~/\`.`,
+          ),
+        );
+
+const relativePathFailure = (path: string) =>
+  ActionFailed.failed(
+    `${path} is a relative path, and this call has no working directory; give an absolute path or one starting with \`~/\`.`,
+  );
+
+export const resolve = (place: Place, path: string): Effect.Effect<string, ActionFailed> =>
+  place.cwd === undefined && !isAnchored(path)
+    ? Effect.fail(relativePathFailure(path))
+    : Effect.succeed(normalized(joined(place.home, place.cwd, path)));
+
+export const shown = ({ cwd }: Place, path: string) =>
+  cwd !== undefined && path.startsWith(`${cwd === "/" ? "" : cwd}/`)
+    ? path.slice(cwd === "/" ? 1 : cwd.length + 1)
+    : path;

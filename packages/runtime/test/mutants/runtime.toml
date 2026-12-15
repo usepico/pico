@@ -93,14 +93,14 @@ id = 'runtime: the binary loads a .env from its working directory'
 file = 'scripts/build-runtime.ts'
 find = 'autoloadDotenv: false'
 replace = 'autoloadDotenv: true'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = 'runtime: the binary loads a bunfig.toml from its working directory'
 file = 'scripts/build-runtime.ts'
 find = 'autoloadBunfig: false'
 replace = 'autoloadBunfig: true'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = 'runtime: --outfile is ignored'
@@ -174,7 +174,7 @@ find = '''
     plugins: [embedNativeAddon(process.platform, process.arch)],
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = 'runtime: the daemon leaves the pi-natives addon to extract under ~/.omp'
@@ -183,14 +183,14 @@ find = '''
     Bun.env.PI_NATIVES_DIR = `${home}/cache/natives`;
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = "runtime: the pi-natives addon lands outside the home's cache"
 file = 'packages/runtime/src/main.ts'
 find = '`${home}/cache/natives`'
 replace = '`${home}/natives`'
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = 'runtime: pi-natives loads when the entry loads, before the daemon command sets its directory'
@@ -198,7 +198,7 @@ file = 'packages/runtime/src/main.ts'
 find = 'import { version } from "./version.ts";'
 replace = '''import { version } from "./version.ts";
 import "../../../plugins/models/src/pi-files.ts";'''
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = 'runtime: the entry loads a daemon module that does not exist'
@@ -221,7 +221,7 @@ id = 'runtime: an inherited PI_NATIVES_DIR moves the pi-natives addon out of the
 file = 'packages/runtime/src/main.ts'
 find = 'Bun.env.PI_NATIVES_DIR = '
 replace = 'Bun.env.PI_NATIVES_DIR ??= '
-catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0" }
 
 [[mutant]]
 id = "runtime: a lifecycle failure exits as a daemon failure"

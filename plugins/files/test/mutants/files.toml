@@ -1,0 +1,568 @@
+select = ['plugins/files/**', '!plugins/files/test/mutants/**']
+
+[[mutant]]
+id = 'files: the expose handler adds no group'
+file = 'plugins/files/src/index.ts'
+find = 'Effect.succeed([...groups, filesGroup])'
+replace = 'Effect.succeed(groups)'
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd or session in their inputs' }
+
+[[mutant]]
+id = 'files: the model sees and gives cwd'
+file = 'plugins/files/src/index.ts'
+find = 'context: ["cwd", "session"],'
+replace = 'context: ["session"],'
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd or session in their inputs' }
+
+[[mutant]]
+id = 'files: the stored output keeps the text'
+file = 'plugins/files/src/index.ts'
+find = 'text: "text",'
+replace = ''
+catcher = { test = 'plugins/files/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text" }
+
+[[mutant]]
+id = 'files: a path under the cwd shows absolute'
+file = 'plugins/files/src/paths.ts'
+find = 'cwd !== undefined && path.startsWith(`${cwd === "/" ? "" : cwd}/`)'
+replace = 'false'
+catcher = { test = 'plugins/files/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text" }
+
+[[mutant]]
+id = 'files: edit text lets REM delete any file'
+file = 'plugins/files/src/edit-text.ts'
+find = '''["`REM` delete file;", "`REM` delete this patch's file;"],'''
+replace = ''
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files: edit grammar still takes several files'
+file = 'plugins/files/src/edit-text.ts'
+find = '["begin_patch file_patch+ end_patch", "begin_patch file_patch end_patch"],'
+replace = ''
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files: edit example still shows two files'
+file = 'plugins/files/src/edit-text.ts'
+find = '["\n[PLAN.md#3C4D]\nPUT >2:\n+- task\n", "\n"],'
+replace = ''
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
+
+[[mutant]]
+id = 'files: read ignores limit'
+file = 'plugins/files/src/read.ts'
+find = 'Math.min(input.limit ?? readLimit, readLimit)'
+replace = 'readLimit'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files: read shows more than 2000 lines'
+file = 'plugins/files/src/read.ts'
+find = 'Math.min(input.limit ?? readLimit, readLimit)'
+replace = '(input.limit ?? Number.MAX_SAFE_INTEGER)'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: read shows more than 30000 characters'
+file = 'plugins/files/src/read.ts'
+find = 'if (size > budget) break;'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: a cut read says nothing of where to continue'
+file = 'plugins/files/src/read.ts'
+find = 'const rest = fit < rows.length || more ? hint(start, last) : "";'
+replace = 'const rest = "";'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: a line too long to show is shown whole'
+file = 'plugins/files/src/read.ts'
+find = 'const kept = row.slice(0, room - note(row.length).length);'
+replace = 'const kept = row;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: an offset past the end shows nothing'
+file = 'plugins/files/src/window.ts'
+find = 'if (start > all.length) return { pastEnd: all.length };'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files: read takes an image that looks like text'
+file = 'plugins/files/src/read.ts'
+find = 'if (image !== undefined) return yield* imageFailure(input.path, image);'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image and a binary file, and changes no file' }
+
+[[mutant]]
+id = 'files: a directory is called a device'
+file = 'plugins/files/src/unreadable.ts'
+find = 'info.type === "Directory" ? "directory" : "special"'
+replace = '"special"'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image and a binary file, and changes no file' }
+
+[[mutant]]
+id = 'files: a relative path without a cwd resolves from undefined'
+file = 'plugins/files/src/paths.ts'
+find = 'place.cwd === undefined && !isAnchored(path)'
+replace = 'false'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under HOME, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files: a relative cwd is taken'
+file = 'plugins/files/src/paths.ts'
+find = ': isAnchored(cwd)'
+replace = ': true'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under HOME, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files: ~/ is not the home'
+file = 'plugins/files/src/paths.ts'
+find = 'isHomePath(path) ? `${home}${path.slice(1)}` :'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under HOME, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files: edit takes a patch for two files'
+file = 'plugins/files/src/edit.ts'
+find = 'if (headers.length > 1)'
+replace = 'if (headers.length > 2)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch for two files, also when one of its sections is a REM, and changes neither file' }
+
+[[mutant]]
+id = 'files: edit takes two sections for the same file'
+file = 'plugins/files/src/edit.ts'
+find = 'if (headers.length > 1)'
+replace = 'if (new Set(headers.map(({ path }) => path)).size > 1)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch with two sections for the same file and leaves the file as it was' }
+
+[[mutant]]
+id = 'files: REM leaves the file'
+file = 'plugins/files/src/edit.ts'
+find = "yield* fs.remove(path);\n      }).pipe(failsAs("
+replace = "}).pipe(failsAs("
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'deletes a file the session read with a REM, and stores the edit action and the deleted path' }
+
+[[mutant]]
+id = 'files: a REM answers no diff'
+file = 'plugins/files/src/edit.ts'
+find = 'diff: cut(editDiffString(deleted, "").diff),'
+replace = 'diff: "",'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'deletes the file a REM names and answers its path, the removed lines as a diff, and no tag' }
+
+[[mutant]]
+id = 'files: a long REM diff is shown whole'
+file = 'plugins/files/src/edit.ts'
+find = 'diff.length > outputLimit'
+replace = 'false'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'deletes the file a REM names and answers its path, the removed lines as a diff, and no tag' }
+
+[[mutant]]
+id = 'files: a REM answers the engine text'
+file = 'plugins/files/src/edit.ts'
+find = 'text: `Deleted ${shown(place, file.path)}.`,'
+replace = 'text: outcome.text,'
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'deletes a file the session read with a REM, and stores the edit action and the deleted path' }
+
+[[mutant]]
+id = 'files: a moved file answers its old path'
+file = 'plugins/files/src/edit.ts'
+find = 'const path = file.moveTo ?? file.path;'
+replace = 'const path = file.path;'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves a file with MV and answers its new path and tag' }
+
+[[mutant]]
+id = 'files: edit checks no seen lines'
+file = 'plugins/files/src/edit.ts'
+find = 'enforceSeenLines: enforce,'
+replace = 'enforceSeenLines: false,'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses lines the session's read did not show, and takes them without a session" }
+
+[[mutant]]
+id = 'files: a call without a session checks seen lines'
+file = 'plugins/files/src/reads.ts'
+find = '({ store: new EditStore(), checked: false })'
+replace = '({ store: new EditStore(), checked: true })'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files: sessions share what they read'
+file = 'plugins/files/src/reads.ts'
+find = 'const found = stores.get(session);'
+replace = 'const found = [...stores.values()][0];'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files: write replaces a file the session has not read'
+file = 'plugins/files/src/write.ts'
+find = 'if (kind !== "missing" && checked)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files: write takes a read of an older version'
+file = 'plugins/files/src/write.ts'
+find = 'if (store.byHashText(path, current) !== before)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files: write takes a partial read'
+file = 'plugins/files/src/write.ts'
+find = 'if (unseen > 0)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files: write calls every file created'
+file = 'plugins/files/src/write.ts'
+find = 'created: kind === "missing",'
+replace = 'created: true,'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files: write onto a directory fails with the platform error'
+file = 'plugins/files/src/write.ts'
+find = 'kind === "directory" || kind === "special"'
+replace = 'kind === "special"'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'writes a ~/ path under the home without a cwd, and refuses a relative path and a directory' }
+
+[[mutant]]
+id = 'files: write creates no missing directory'
+file = 'plugins/files/src/write.ts'
+find = '{ recursive: true }'
+replace = '{ recursive: false }'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'creates a file and its missing directories with the exact content' }
+
+[[mutant]]
+id = 'files: edit resolves ~/ elsewhere than the home'
+file = 'plugins/files/src/edit.ts'
+find = 'homeDir: place.home,'
+replace = 'homeDir: "/",'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a relative path without a cwd and edits a ~/ path under the home' }
+
+[[mutant]]
+id = 'files: MV leaves the file where it was'
+file = 'plugins/files/src/edit.ts'
+find = 'yield* fs.remove(path).pipe('
+replace = 'yield* Effect.void.pipe('
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves a file with MV and answers its new path and tag' }
+
+[[mutant]]
+id = 'files: read takes an offset of 0'
+file = 'plugins/files/src/api.ts'
+find = 'const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));'
+replace = 'const PositiveInt = Schema.Int;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files: read shows one line fewer than 2000'
+file = 'plugins/files/src/limits.ts'
+find = 'export const readLimit = 2000;'
+replace = 'export const readLimit = 1999;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: read shows one character fewer than 30000'
+file = 'plugins/files/src/limits.ts'
+find = 'export const outputLimit = 30_000;'
+replace = 'export const outputLimit = 29_999;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: edit takes a stale tag whose change on disk is elsewhere'
+file = 'plugins/files/src/edit.ts'
+find = 'if (disk.tag === tag && (store'
+replace = 'if (true || (store'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses every patch whose tag is not the file's tag on disk, wherever the file changed, with or without a session" }
+
+[[mutant]]
+id = 'files: write trusts a read whose tag matches but whose text does not'
+file = 'plugins/files/src/write.ts'
+find = 'if (store.byHashText(path, current) !== before)'
+replace = 'if (store.byHashText(path, current) === null)'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files: edit trusts a tag whose text changed on disk'
+file = 'plugins/files/src/edit.ts'
+find = '(store.byHashText(path, tag) ?? disk.text) === disk.text'
+replace = 'true'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch for a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files: MV replaces a destination the session has not read'
+file = 'plugins/files/src/edit.ts'
+find = 'if (move !== undefined) yield* replaceable(reads, move.path, move.given, byMove);'
+replace = ''
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves onto an existing file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files: MV writes the source before it reaches the destination'
+file = 'plugins/files/src/edit.ts'
+find = 'const replaced = (yield* fs.exists(moveTo))'
+replace = 'yield* fs.writeFileString(path, content); const replaced = (yield* fs.exists(moveTo))'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source as it was when a MV cannot write its destination' }
+
+[[mutant]]
+id = 'files: a failed edit write reaches the model as JavaScript Error'
+file = 'plugins/files/src/edit.ts'
+find = 'Effect.mapError(({ message }) => new Error(message)),'
+replace = ''
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source as it was when a MV cannot write its destination' }
+
+[[mutant]]
+id = 'files: read leaves no room for the header'
+file = 'plugins/files/src/read.ts'
+find = 'const room = outputLimit - header.length - 1;'
+replace = 'const room = outputLimit;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: read leaves no room for the continuation hint'
+file = 'plugins/files/src/read.ts'
+find = ': fitting(room - hint(start, total ?? start - 1 + rows.length).length);'
+replace = ': fitting(room);'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: a cut line says nothing of where to continue'
+file = 'plugins/files/src/read.ts'
+find = '; continue with offset=${start + 1}'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: a MV that cannot remove its source leaves the destination written'
+file = 'plugins/files/src/edit.ts'
+find = 'before === undefined ? fs.remove(moveTo) : placed(moveTo, before.bytes, before.mode)'
+replace = 'Effect.void'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source' }
+
+[[mutant]]
+id = 'files: a MV that cannot remove its source leaves a new destination behind'
+file = 'plugins/files/src/edit.ts'
+find = 'before === undefined ? fs.remove(moveTo) : placed(moveTo, before.bytes, before.mode)'
+replace = 'before === undefined ? Effect.void : placed(moveTo, before.bytes, before.mode)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source' }
+
+[[mutant]]
+id = 'files: a read that fails records its snapshot'
+file = 'plugins/files/src/read.ts'
+find = 'const { tag, text, windowed } = yield* opened(path, input.path, start, limit);'
+replace = 'const { tag, text, windowed } = yield* opened(path, input.path, start, limit); if (text !== null) store.recordSnapshot(path, text);'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses a patch after a session's read that failed, when the file changed and kept its tag since the read that succeeded" }
+
+[[mutant]]
+id = 'files: a MV that cannot remove its source gives the destination back another mode'
+file = 'plugins/files/src/edit.ts'
+find = 'placed(moveTo, before.bytes, before.mode)'
+replace = 'placed(moveTo, before.bytes, 0o644)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source' }
+
+[[mutant]]
+id = "files: MV leaves the destination with the default mode"
+file = 'plugins/files/src/edit.ts'
+find = 'yield* fs.chmod(staged, mode);'
+replace = ''
+catcher = { test = 'plugins/files/src/edit.test.ts', title = "gives a moved file its source's permissions, onto a new file or an existing one" }
+
+[[mutant]]
+id = 'files: a quoted header path keeps its quotes for the stale check'
+file = 'plugins/files/src/edit.ts'
+find = 'path: unquoted((at < 0 ? body : body.slice(0, at)).trim()),'
+replace = 'path: (at < 0 ? body : body.slice(0, at)).trim(),'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a stale tag when the header quotes the path' }
+
+[[mutant]]
+id = 'files: edit writes the file the engine names, checked or not'
+file = 'plugins/files/src/edit.ts'
+find = 'if (ours !== theirs)'
+replace = 'if (ours === undefined && theirs === undefined)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'writes nothing when the edit engine reads the header as another file' }
+
+[[mutant]]
+id = 'files: read opens a device'
+file = 'plugins/files/src/read.ts'
+find = 'if ((yield* kindOf(path)) !== "file") return yield* unreadable(path, input.path);'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'refuses a device without reading from it' }
+
+[[mutant]]
+id = 'files: write writes to a device'
+file = 'plugins/files/src/write.ts'
+find = 'kind === "directory" || kind === "special"'
+replace = 'kind === "directory"'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'refuses to write to a device, with or without a session' }
+
+[[mutant]]
+id = 'files: edit patches a device'
+file = 'plugins/files/src/edit.ts'
+find = 'if (target !== undefined && (yield* kindOf(target)) === "special")'
+replace = 'if (target === undefined && target !== undefined)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses to edit a device or to move a file onto one, and changes no file' }
+
+[[mutant]]
+id = 'files: a header with a bracket in its path is not read, as editInspect does'
+file = 'plugins/files/src/edit.ts'
+find = '.filter((line) => line.startsWith("["))'
+replace = '.filter((line) => line.startsWith("[") && !line.slice(1, -1).includes("]"))'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'edits a file whose path has brackets, and refuses a stale tag for it' }
+
+[[mutant]]
+id = 'files: a section with a bracketed path is not counted'
+file = 'plugins/files/src/edit.ts'
+find = 'if (headers.length > 1)'
+replace = 'if (headers.filter(({ path }) => !path.includes("[")).length > 1)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a two-file patch before writing when a path has brackets' }
+
+[[mutant]]
+id = 'files: edit takes a notebook'
+file = 'plugins/files/src/edit.ts'
+find = 'if (target?.endsWith(".ipynb"))'
+replace = 'if (target?.endsWith(".ipynb.never"))'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses to edit a Jupyter notebook and leaves it as it was' }
+
+[[mutant]]
+id = 'files: read shows a file with NUL bytes as text'
+file = 'plugins/files/src/read.ts'
+find = 'if (disk.text.includes("\u0000")) return yield* unreadable(path, given);'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image and a binary file, and changes no file' }
+
+[[mutant]]
+id = 'files: read refuses a file larger than 4 MiB'
+file = 'plugins/files/src/read.ts'
+find = 'Effect.catch(() => unreadable(path, given)),'
+replace = 'Effect.andThen(() => unreadable(path, given)),'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads its first lines with a hint to continue' }
+
+[[mutant]]
+id = "files: a large file's page ignores limit"
+file = 'plugins/files/src/window.ts'
+find = 'this.full = this.lines.length === this.limit || this.size > outputLimit;'
+replace = 'this.full = this.size > outputLimit;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads its first lines with a hint to continue' }
+
+[[mutant]]
+id = "files: a large file's page says nothing of where to continue"
+file = 'plugins/files/src/window.ts'
+find = 'this.more = piece.length > 0 || at < pieces.length - 1 || this.carry !== "";'
+replace = 'this.more = false;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads its first lines with a hint to continue' }
+
+[[mutant]]
+id = "files: a large file's hint counts undefined lines"
+file = 'plugins/files/src/read.ts'
+find = '${total === undefined ? "" : ` of ${total}`}'
+replace = ' of ${total}'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads its first lines with a hint to continue' }
+
+[[mutant]]
+id = "files: a large file's last page reads past its end"
+file = 'plugins/files/src/window.ts'
+find = 'const total = scanner.more ? undefined : scanner.total();'
+replace = 'const total = undefined;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files: a large file keeps its CRs'
+file = 'plugins/files/src/window.ts'
+find = 'text.replaceAll("\r\n", "\n")'
+replace = 'text'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files: a CR at the end of a chunk stays in its line'
+file = 'plugins/files/src/window.ts'
+find = 'this.carry = !last && text.endsWith("\r") ? "\r" : "";'
+replace = 'this.carry = "";'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files: a large file with a NUL byte is shown as text'
+file = 'plugins/files/src/window.ts'
+find = 'if (piece.includes("\u0000")) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte' }
+
+[[mutant]]
+id = 'files: edit takes a file too large to snapshot'
+file = 'plugins/files/src/edit.ts'
+find = 'if (target !== undefined && (yield* largeFile(target)) !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/large.test.ts', title = "refuses edit, MV onto it and a session's write as too large, and leaves the file as it was" }
+
+[[mutant]]
+id = 'files: write replaces a large file as if unread'
+file = 'plugins/files/src/write.ts'
+find = 'if ((yield* largeFile(path)) !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/large.test.ts', title = "refuses edit, MV onto it and a session's write as too large, and leaves the file as it was" }
+
+[[mutant]]
+id = 'files: a large file with invalid UTF-8 is shown with replacement characters'
+file = 'plugins/files/src/window.ts'
+find = 'const decoder = new TextDecoder("utf-8", { fatal: true });'
+replace = 'const decoder = new TextDecoder("utf-8", { fatal: false });'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte' }
+
+[[mutant]]
+id = 'files: a file pi-natives does not tag gets one tag forever'
+file = 'plugins/files/src/window.ts'
+find = 'hashlineFileHash(`${info.size} ${Option.getOrUndefined(info.mtime)?.getTime() ?? ""}`)'
+replace = 'hashlineFileHash("")'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }
+
+[[mutant]]
+id = 'files: a file over 64 MiB is unreadable'
+file = 'plugins/files/src/read.ts'
+find = 'return { tag: disk?.tag ?? statTag(large), text: null, windowed };'
+replace = 'return yield* unreadable(path, given);'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }
+
+[[mutant]]
+id = "files: invalid UTF-8 after a large file's page fails the read as binary"
+file = 'plugins/files/src/window.ts'
+find = 'if (this.full) this.more = true;'
+replace = 'if (false) this.more = true;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = "files: a large file's page before invalid UTF-8 is dropped"
+file = 'plugins/files/src/window.ts'
+find = 'if (scanner.take(validPrefix(whole, atStart))) scanner.undecodable();'
+replace = 'if (scanner.take("")) scanner.undecodable();'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: a character split across chunks is decoded in two halves'
+file = 'plugins/files/src/window.ts'
+find = 'return length > back ? back : 0;'
+replace = 'return 0;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: the second half of a split character loses its first half'
+file = 'plugins/files/src/window.ts'
+find = 'pending = bytes.slice(whole.length);'
+replace = 'pending = new Uint8Array(0);'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: an incomplete character at the end of a large file is dropped'
+file = 'plugins/files/src/window.ts'
+find = 'if (pending.length > 0) scanner.undecodable();'
+replace = 'if (false) scanner.undecodable();'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: a BOM before invalid UTF-8 shows in the first line'
+file = 'plugins/files/src/window.ts'
+find = 'new TextDecoder("utf-8", { ignoreBOM: !atStart })'
+replace = 'new TextDecoder("utf-8", { ignoreBOM: true })'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }

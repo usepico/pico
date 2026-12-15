@@ -1,0 +1,5 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. FilesOptions interface
+. default value
+. filesPlugin const
+./api FilesApi const

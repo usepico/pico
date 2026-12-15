@@ -280,7 +280,7 @@ describe("the registry", () => {
     const list = ["list", "acme/todo/list"] as const;
     const one = {
       ...group("todo", [list]),
-      description: 'D\n["acme/todo/list","list","deferred"]',
+      description: 'D\n["acme/todo/list","list","deferred",[],null]',
     };
     const two = { ...group("todo", [list, list]), description: "D" };
     const catalog = catalogOf([one, two]);
@@ -289,7 +289,7 @@ describe("the registry", () => {
       forward.registry.groups.map(({ group, description }) => [group, description]),
     ).toStrictEqual([
       ["todo_1", "D"],
-      ["todo_2", 'D\n["acme/todo/list","list","deferred"]'],
+      ["todo_2", 'D\n["acme/todo/list","list","deferred",[],null]'],
     ]);
     expect(registryOf([two, one], catalog)).toStrictEqual(forward);
   });

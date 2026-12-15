@@ -510,7 +510,7 @@ id = "loop: a tool-result written without an action no longer decodes"
 file = 'plugins/loop/src/entry.ts'
 find = 'action: Schema.optionalKey(ActionName),'
 replace = 'action: ActionName,'
-catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes a run whose tool-results were written before they carried action and output, and sends the model each result's text" }
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes a run whose tool-results were written before they carried action and output, sends the model each result's text, and stores action and output for a call it answers after the restart" }
 
 [[mutant]]
 id = "loop: the request hook's value has no cwd"

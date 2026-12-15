@@ -12,6 +12,8 @@ import { treeOf } from "../test/tree.ts";
 const script = new URL("../test/own-process.ts", import.meta.url).pathname;
 const slowLoad = new URL("../test/slow-load.ts", import.meta.url).pathname;
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
 const Printed = Schema.Struct({
   replies: Schema.Array(Schema.Struct({ _tag: Schema.String })),
   before: Schema.Record(Schema.String, Schema.String),
@@ -133,6 +135,71 @@ describe("pico/models in a process of its own", () => {
         expect(printed.after.PICO_OMP_DOTENV).toBeUndefined();
         expect(yield* treeOf(home)).toEqual(homeBefore);
         expect(yield* treeOf(cwd)).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    60_000,
+  );
+
+  it.live(
+    "keeps the install id omp left under HOME out of its requests when the homedir pico hands it has none, sending an id of its own and writing nothing under HOME",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const fake = yield* fakeModel;
+        fake.answer([reply([{ type: "text", text: "Hello." }])]);
+        const home = yield* fs.makeTempDirectoryScoped();
+        // own-process.ts hands pico/models `${data}/home` as its homedir, deeper than HOME.
+        const data = yield* fs.makeTempDirectoryScoped();
+        const logins = yield* fs.makeTempDirectoryScoped();
+        const homeId = "0b5c2a8e-4f1d-4c3a-9e7b-2d6f8a1c3e5b";
+        yield* fs.makeDirectory(`${home}/.omp`);
+        yield* fs.writeFileString(`${home}/.omp/install-id`, `${homeId}\n`);
+        const file = yield* authFile(logins, {
+          "github-copilot": copilotKey,
+          "openai-codex": "key-1",
+        });
+        const homeBefore = yield* treeOf(home);
+        const child = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.spawn([process.execPath, script], {
+              cwd: data,
+              stdout: "pipe",
+              stderr: "pipe",
+              env: {
+                ...Object.fromEntries(
+                  Object.entries(Bun.env).filter(([name]) => !steering.includes(name)),
+                ),
+                HOME: home,
+                BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+                PICO_TEST_MODEL_URL: fake.url,
+                PICO_TEST_AUTH_FILE: file,
+                PICO_TEST_DATA_DIR: data,
+              },
+            }),
+          ),
+          (child) =>
+            Effect.promise(() => {
+              child.kill("SIGKILL");
+              return child.exited;
+            }),
+        );
+        const [err, code] = yield* Effect.promise(() =>
+          Promise.all([
+            new Response(child.stderr).text(),
+            child.exited,
+            new Response(child.stdout).text(),
+          ]),
+        );
+        expect({ code, err }).toMatchObject({ code: 0 });
+        const codex = fake.seen.find(({ path }) => path.endsWith("/codex/responses"));
+        expect(codex?.body).toMatchObject({
+          client_metadata: { "x-codex-installation-id": expect.stringMatching(uuid) },
+        });
+        expect(
+          fake.seen.filter(({ headers, body }) =>
+            JSON.stringify([...headers, body]).includes(homeId),
+          ),
+        ).toEqual([]);
+        expect(yield* treeOf(home)).toEqual(homeBefore);
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     60_000,
   );

@@ -167,3 +167,17 @@ replace = '''
         ...(older >= 0
 '''
 catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out' }
+
+[[mutant]]
+id = 'jobs: wait takes a timeout past the tool call hour'
+file = 'plugins/jobs/src/api.ts'
+find = 'Schema.isBetween({ minimum: 1, maximum: maxWait })'
+replace = 'Schema.isBetween({ minimum: 1, maximum: 3600 })'
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "refuses a timeout past 3500 seconds, which would outlast the tool call's hour" }
+
+[[mutant]]
+id = 'jobs: two jobs share an id'
+file = 'plugins/jobs/src/migrations/0001-jobs.ts'
+find = 'id TEXT PRIMARY KEY,'
+replace = 'id TEXT NOT NULL,'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs" }

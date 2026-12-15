@@ -125,7 +125,6 @@
         "@effect/platform-bun": "catalog:",
         "@pico/kernel": "workspace:*",
         "@pico/plugin-models": "workspace:*",
-        "@pico/plugin-server": "workspace:*",
       },
     },
     "plugins/loop": {

@@ -4,6 +4,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@pico/kernel-api";
+import { JobsApi } from "@pico/plugin-jobs/api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import {
   answer,
@@ -11,6 +12,7 @@ import {
   asUi,
   begin,
   calls,
+  create,
   dataDir,
   end,
   I2,
@@ -243,6 +245,23 @@ describe("wait", () => {
       expect(seen.millis).toBe(0);
       expect(seen.last).toStrictEqual({ _tag: "Interrupted" });
       expect(seen.waiting).toBe(false);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses a timeout past 3500 seconds, which would outlast the tool call's hour", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* create(S1);
+          return yield* Effect.result(
+            Actions.call(JobsApi.actions.wait, { session: S1, timeout: 3501 }),
+          );
+        }),
+      );
+      expect(seen._tag === "Failure" ? seen.failure.reason._tag : seen._tag).toBe("Invalid");
     }).pipe(Effect.scoped),
   );
 });

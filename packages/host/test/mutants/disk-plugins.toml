@@ -349,3 +349,24 @@ file = 'packages/host/src/compat.ts'
 find = "(?:-${prerelease}(?:\\\\.${prerelease})*)?"
 replace = "(?:-[0-9A-Za-z.-]*)?"
 catcher = { test = "packages/host/src/compat.test.ts", title = "0.1.0- is a semver version: false" }
+
+[[mutant]]
+id = "host: a disk plugin's setup result reaches the kernel unchecked"
+file = 'packages/host/src/plugin-module.ts'
+find = "return { ...definition, setup: checkedSetup(definition) };"
+replace = "return definition;"
+catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+
+[[mutant]]
+id = "host: a disk plugin's ActionFailed is kept as its own copy"
+file = 'packages/host/src/plugin-module.ts'
+find = "? ActionFailed.failed(error.message)"
+replace = "? error"
+catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+
+[[mutant]]
+id = "host: a disk plugin's stream fails with its own ActionFailed"
+file = 'packages/host/src/plugin-module.ts'
+find = "Stream.isStream(stream) ? Stream.mapError(stream, hostFailure) : stream"
+replace = "stream"
+catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }

@@ -36,7 +36,8 @@ const { added } = NotesApi.hooks;
 describe("definitionOf", () => {
   it.effect("is the default export of a module whose default export is a plugin definition", () =>
     Effect.gen(function* () {
-      expect(yield* definitionOf({ default: notes })).toBe(notes);
+      const definition = yield* definitionOf({ default: notes });
+      expect({ ...definition, setup: undefined }).toStrictEqual({ ...notes, setup: undefined });
     }),
   );
 

@@ -64,6 +64,8 @@ export const everyCase = (root: string, home: string) =>
       "@acme/plugin-hijack": "plugin-hijack",
       "@acme/plugin-impostor": "plugin-impostor",
       "@pico/plugin-loop": "plugin-todo",
+      "@acme/plugin-void-setup": "plugin-void-setup",
+      "@acme/plugin-refuse": "plugin-refuse",
     });
     const boom = `${home}/plugins/@acme/plugin-boom/${versions["@acme/plugin-boom"]}`;
     yield* copied(boom, `${home}/plugins/@acme/plugin-next-api/v1`, (text) =>
@@ -130,12 +132,18 @@ export const everyCaseReport = (home: string) => [
     "-",
     "off  its default export is not a plugin definition: requires: Missing key; setup: Missing key; defaultEnabled: Missing key; settings: Missing key",
   ),
+  row("@acme/plugin-refuse", "acme/refuse", "on"),
   row(
     "@acme/plugin-renamed",
     "-",
     `off  ${home}/plugins/@acme/plugin-renamed/v1/package.json names the package @acme/plugin-boom, not @acme/plugin-renamed`,
   ),
   row("@acme/plugin-todo", "acme/todo", "on"),
+  row(
+    "@acme/plugin-void-setup",
+    "acme/void",
+    "off  its setup failed: its result is not a handler for each action: Expected object",
+  ),
   ...builtins.slice(0, 2),
   row("@pico/plugin-loop", "-", "off  a builtin plugin also has the package @pico/plugin-loop"),
   ...builtins.slice(2),
@@ -148,8 +156,8 @@ const S1 = "01KDVDNA006WS0A7AS7VS1T4TR";
 const success = (output: unknown) => ({ _tag: "Success", output });
 
 // A client of the daemon on the home everyCase wrote calls the disk plugins' actions and stream: a
-// hook runs from todo into audit, audit calls a builtin, todo gets its setting decoded, and the
-// builtin keeps its own action names.
+// hook runs from todo into audit, audit calls a builtin, todo gets its setting decoded, the
+// builtin keeps its own action names, and refuse's failures keep their messages.
 export const servesEveryCase = (home: string) =>
   Effect.gen(function* () {
     const client = yield* clientOf(home);
@@ -172,4 +180,14 @@ export const servesEveryCase = (home: string) =>
     expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(
       success([{ id: S1, cwd: "/tmp/w" }]),
     );
+    expect(yield* client.call("acme/refuse/add", {})).toStrictEqual({
+      _tag: "Failure",
+      code: "failed",
+      message: "quota exceeded",
+    });
+    expect((yield* Effect.flip(client.subscribe("acme/refuse/gate", {}))).message).toBe(
+      "gate closed",
+    );
+    const feed = yield* client.subscribe("acme/refuse/feed", {});
+    expect((yield* Effect.flip(Stream.runCollect(feed))).message).toBe("feed broke");
   });

@@ -216,6 +216,29 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
+    "exits 78 naming HOME when HOME is not set, rather than taking the homedir from the user database",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* finished({
+          args: ["--home", home, "daemon"],
+          root,
+          runtime: [
+            "/usr/bin/env",
+            "-u",
+            "HOME",
+            process.execPath,
+            `${import.meta.dirname}/main.ts`,
+          ],
+        });
+        expect(daemon).toEqual({ code: 78, stdout: "", stderr: "pico-daemon: HOME is not set\n" });
+        expect(yield* exists(serverFile(home))).toBe(false);
+      }),
+    60_000,
+  );
+
+  it.live(
     "exits 1 with one stderr line when the daemon module fails to load",
     () =>
       Effect.gen(function* () {

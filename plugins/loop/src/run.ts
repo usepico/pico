@@ -76,8 +76,19 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
         call: { id, name, input },
         result: null,
       });
-      const answer = result ?? { failed: true, text: `no plugin ran the tool ${name}` };
-      yield* write(() => [newEntry.toolResult({ call: id, ...answer })]);
+      const { failed, text, action, output } = result ?? {
+        failed: true,
+        text: `no plugin ran the tool ${name}`,
+      };
+      yield* write(() => [
+        newEntry.toolResult({
+          call: id,
+          failed,
+          text,
+          ...(action === undefined ? {} : { action }),
+          ...(output === undefined ? {} : { output }),
+        }),
+      ]);
     });
 
   const steps = Effect.gen(function* () {

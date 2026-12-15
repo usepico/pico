@@ -499,11 +499,25 @@ replace = '''
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
 
 [[mutant]]
-id = "loop: a tool-result drops the action and output the handler set"
+id = "loop: a tool-result drops the action the handler set"
 file = 'plugins/loop/src/run.ts'
-find = 'newEntry.toolResult({ call: id, ...answer })'
-replace = 'newEntry.toolResult({ call: id, failed: answer.failed, text: answer.text })'
+find = '...(action === undefined ? {} : { action }),'
+replace = ''
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
+
+[[mutant]]
+id = "loop: a tool-result drops the output the handler set"
+file = 'plugins/loop/src/run.ts'
+find = '...(output === undefined ? {} : { output }),'
+replace = ''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
+
+[[mutant]]
+id = "loop: a tool-result takes its call and extra fields from the handler's result"
+file = 'plugins/loop/src/run.ts'
+find = 'call: id,'
+replace = 'call: id, ...result,'
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "records a handler's result against the call it answers and stores only the result's fields" }
 
 [[mutant]]
 id = "loop: a tool-result written without an action no longer decodes"

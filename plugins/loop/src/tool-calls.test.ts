@@ -196,6 +196,41 @@ describe("a Reply with tool calls", () => {
   );
 
   it.effect(
+    "records a handler's result against the call it answers and stores only the result's fields",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const cached = {
+          call: "call_0",
+          failed: false,
+          text: "lpstat ran",
+          action: ActionName.make("acme/cups/lpstat"),
+          output: { ran: "lpstat" },
+          cachedAt: 1,
+        };
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, replyWith([lpstat]));
+            const second = yield* answer(models, text("打印机好了"));
+            return { second: second.input, entries: yield* until(S1, runEnds(1)) };
+          }),
+          onToolCall((value) => Effect.succeed({ ...value, result: cached })),
+        );
+        expect(seen.entries[4]?.data).toStrictEqual({
+          call: "call_1",
+          failed: false,
+          text: "lpstat ran",
+          action: "acme/cups/lpstat",
+          output: { ran: "lpstat" },
+        });
+        expect(seen.second.messages.at(-1)).toStrictEqual(result("call_1", false, "lpstat ran"));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "answers a call no handler answers as failed, no plugin ran the tool, and calls the model again",
     () =>
       Effect.gen(function* () {

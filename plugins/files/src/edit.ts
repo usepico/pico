@@ -10,8 +10,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit } from "./limits.ts";
-import { isAnchored, type Place, relativePathFailure, shown } from "./paths.ts";
-import type { Reads } from "./reads.ts";
+import { isAnchored, type Place, relativePathFailure, resolve, shown } from "./paths.ts";
+import { onDisk, type Reads } from "./reads.ts";
 
 const encodeArgs = Schema.encodeSync(
   Schema.fromJsonString(Schema.Struct({ input: Schema.String })),
@@ -58,12 +58,26 @@ const patchArgs = (place: Place, input: string) =>
     ].find((path) => !isAnchored(path));
     if (place.cwd === undefined && relative !== undefined)
       return yield* relativePathFailure(relative);
-    return args;
+    const [target] = paths;
+    return { args, target: target === undefined ? undefined : yield* resolve(place, target) };
+  });
+
+const headerTag = (input: string) =>
+  /^\[.*#(?<tag>[0-9A-F]{4})\]\s*$/imu.exec(input)?.groups?.["tag"]?.toUpperCase();
+
+const unchangedSince = (place: Place, path: string | undefined, tag: string | undefined) =>
+  Effect.gen(function* () {
+    const disk = path === undefined ? undefined : onDisk(path);
+    if (path === undefined || tag === undefined || disk === undefined || disk.tag === tag) return;
+    return yield* ActionFailed.failed(
+      `${shown(place, path)} has changed on disk since the read that showed #${tag}. Show it again with \`read\`, then edit with the tag that read shows.`,
+    );
   });
 
 export const edit = (place: Place, { store, checked: enforce }: Reads, input: string) =>
   Effect.gen(function* () {
-    const args = yield* patchArgs(place, input);
+    const { args, target } = yield* patchArgs(place, input);
+    yield* unchangedSince(place, target, headerTag(input));
     const context = yield* Effect.context<FileSystem.FileSystem>();
     let deleted = "";
     const outcome = yield* Effect.acquireUseRelease(

@@ -272,3 +272,10 @@ file = 'plugins/files/src/limits.ts'
 find = 'export const outputLimit = 30_000;'
 replace = 'export const outputLimit = 29_999;'
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: edit takes a stale tag whose change on disk is elsewhere'
+file = 'plugins/files/src/edit.ts'
+find = 'disk === undefined || disk.tag === tag) return;'
+replace = 'disk === undefined || true) return;'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses every patch whose tag is not the file's tag on disk, wherever the file changed, with or without a session" }

@@ -33,3 +33,11 @@ export const sessionReads: Effect.Effect<
     });
   };
 });
+
+export const onDisk = (path: string) => {
+  const disk = new EditStore();
+  const tag = disk.recordSnapshotFile(path);
+  const text = tag === null ? null : disk.headText(path);
+  disk.close();
+  return tag === null ? undefined : { tag, text };
+};

@@ -39,30 +39,42 @@ describe("edit", () => {
   );
 
   it.effect(
-    "refuses a patch whose tag is stale because the file changed after the read, with or without a session",
+    "refuses every patch whose tag is not the file's tag on disk, wherever the file changed, with or without a session",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = `${dir}/w`;
-        yield* writeText(`${cwd}/f.txt`, "a\nb\nc\n");
-        yield* writeText(`${cwd}/g.txt`, "x\ny\n");
+        const names = ["near", "far", "rem", "bare"];
+        for (const name of names) yield* writeText(`${cwd}/${name}.txt`, "a\nb\nc\n");
+        const tag = hashlineFileHash("a\nb\nc\n");
+        const after = {
+          near: "a\nB on disk\nc\n",
+          far: "a\nb\nC on disk\n",
+          rem: "a\nb\nC on disk\n",
+          bare: "a\nb\nC on disk\n",
+        };
         const { result } = yield* withFiles(
           dir,
           Effect.gen(function* () {
-            const f = yield* read({ path: "f.txt", cwd, session: "s1" });
-            const g = yield* read({ path: "g.txt", cwd });
-            yield* writeText(`${cwd}/f.txt`, "a\nB on disk\nc\n");
-            yield* writeText(`${cwd}/g.txt`, "x\nY on disk\n");
+            for (const name of ["near", "far", "rem"])
+              yield* read({ path: `${name}.txt`, cwd, session: "s1" });
+            for (const name of names) yield* writeText(`${cwd}/${name}.txt`, Object(after)[name]);
             return yield* Effect.all([
-              failureOf(edit({ input: `[f.txt#${f.tag}]\nPUT 2.=2:\n+b2\n`, cwd, session: "s1" })),
-              failureOf(edit({ input: `[g.txt#${g.tag}]\nPUT 2.=2:\n+y2\n`, cwd })),
+              failureOf(edit({ input: `[near.txt#${tag}]\nPUT 2.=2:\n+b2\n`, cwd, session: "s1" })),
+              failureOf(edit({ input: `[far.txt#${tag}]\nPUT 1.=1:\n+A\n`, cwd, session: "s1" })),
+              failureOf(edit({ input: `[rem.txt#${tag}]\nREM\n`, cwd, session: "s1" })),
+              failureOf(edit({ input: `[bare.txt#${tag}]\nPUT 1.=1:\n+A\n`, cwd })),
             ]);
           }),
         );
-        expect(result[0]).toContain("Edit rejected for f.txt");
-        expect(result[1]).toContain("Edit rejected for g.txt");
-        expect(yield* readText(`${cwd}/f.txt`)).toBe("a\nB on disk\nc\n");
-        expect(yield* readText(`${cwd}/g.txt`)).toBe("x\nY on disk\n");
+        expect(result).toStrictEqual(
+          names.map(
+            (name) =>
+              `${name}.txt has changed on disk since the read that showed #${tag}. Show it again with \`read\`, then edit with the tag that read shows.`,
+          ),
+        );
+        for (const name of names)
+          expect(yield* readText(`${cwd}/${name}.txt`)).toBe(Object(after)[name]);
       }).pipe(Effect.scoped),
   );
 

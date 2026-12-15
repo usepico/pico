@@ -7,7 +7,8 @@ import type { Found } from "./block.ts";
 
 const fileName = "AGENTS.md";
 
-// git's is_git_directory: a valid HEAD in the git directory, and objects and refs in its common one.
+// git's is_git_directory: a valid HEAD in the git directory, and objects and refs directories in
+// its common one.
 const isGitDirectory = (gitDir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -18,10 +19,9 @@ const isGitDirectory = (gitDir: string) =>
       Effect.map((text) => path.resolve(gitDir, text.trim())),
       Effect.orElseSucceed(() => gitDir),
     );
-    return (
-      (yield* fs.exists(path.join(common, "objects"))) &&
-      (yield* fs.exists(path.join(common, "refs")))
-    );
+    const isDirectory = (name: string) =>
+      Effect.map(fs.stat(path.join(common, name)), (info) => info.type === "Directory");
+    return (yield* isDirectory("objects")) && (yield* isDirectory("refs"));
   });
 
 const isRepositoryRoot = (dir: string) =>

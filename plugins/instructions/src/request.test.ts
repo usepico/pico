@@ -8,6 +8,7 @@ import {
   I2,
   I3,
   makeDir,
+  realPath,
   sendAndWait,
   symlink,
   tempDir,
@@ -129,6 +130,12 @@ describe("the instructions pico/instructions adds to each request", () => {
             ]),
           objects: (inside: string) => Effect.all([head(inside), makeDir(`${inside}/.git/refs`)]),
           refs: (inside: string) => Effect.all([head(inside), makeDir(`${inside}/.git/objects`)]),
+          files: (inside: string) =>
+            Effect.all([
+              head(inside),
+              writeText(`${inside}/.git/objects`, ""),
+              writeText(`${inside}/.git/refs`, ""),
+            ]),
         };
         for (const [name, layout] of Object.entries(broken)) {
           const inside = `${repo}/${name}`;
@@ -186,6 +193,11 @@ describe("the instructions pico/instructions adds to each request", () => {
     () =>
       Effect.gen(function* () {
         const without = yield* firstSystem({ instructions: false }, ".");
+        const here = yield* realPath(".");
+        expect(yield* firstSystem({}, here)).toStrictEqual([
+          ...without,
+          expect.stringContaining(`<file path="${here}/AGENTS.md">`),
+        ]);
         expect(yield* firstSystem({}, ".")).toStrictEqual(without);
       }).pipe(Effect.scoped),
   );

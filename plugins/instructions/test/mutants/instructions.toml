@@ -154,15 +154,22 @@ catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds th
 [[mutant]]
 id = 'instructions: a git directory needs no objects'
 file = 'plugins/instructions/src/found.ts'
-find = '(yield* fs.exists(path.join(common, "objects"))) &&'
+find = '(yield* isDirectory("objects")) &&'
 replace = 'true &&'
 catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
 
 [[mutant]]
 id = 'instructions: a git directory needs no refs'
 file = 'plugins/instructions/src/found.ts'
-find = '(yield* fs.exists(path.join(common, "refs")))'
-replace = 'true'
+find = '&& (yield* isDirectory("refs"))'
+replace = '&& true'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
+
+[[mutant]]
+id = 'instructions: objects and refs may be files'
+file = 'plugins/instructions/src/found.ts'
+find = '(info) => info.type === "Directory"'
+replace = '() => true'
 catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
 
 [[mutant]]

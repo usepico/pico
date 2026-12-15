@@ -91,6 +91,8 @@ export const makeDir = (path: string) => fsDo((fs) => fs.makeDirectory(path, { r
 
 export const symlink = (target: string, path: string) => fsDo((fs) => fs.symlink(target, path));
 
+export const realPath = (path: string) => fsDo((fs) => fs.realPath(path));
+
 // Lays out the git directory `git init` makes at dir/.git, as far as git looks to call dir a
 // repository: HEAD, objects and refs.
 export const gitInit = (dir: string) =>

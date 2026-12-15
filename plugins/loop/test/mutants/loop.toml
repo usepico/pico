@@ -522,7 +522,9 @@ find = '''
 replace = '''
         session: SessionId,
         model: ModelRef,'''
-catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', harness = 'typecheck', lines = [
+  '                seen.push(["request", value.cwd]);',
+] }
 
 [[mutant]]
 id = "loop: the tool-call hook's value has no cwd"
@@ -532,4 +534,6 @@ find = '''
         call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
 replace = '''
         call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
-catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', harness = 'typecheck', lines = [
+  '                seen.push(["tool-call", value.cwd]);',
+] }

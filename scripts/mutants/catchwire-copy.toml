@@ -1,0 +1,60 @@
+[[mutant]]
+id = 'catchwire copy: target/catchwire stays on the ovnfs mount'
+file = 'catchwire.toml'
+find = '''
+ln -s "$targets/$1" "$copy/target/catchwire"
+'''
+replace = '''
+'''
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens an ovnfs checkout whose target/catchwire is an empty directory of its own outside the mount' }
+
+[[mutant]]
+id = "catchwire copy: the working tree's target/catchwire stays in the copy"
+file = 'catchwire.toml'
+find = 'rm -rf "$targets/$1" "$copy/target/catchwire"'
+replace = 'rm -rf "$targets/$1"'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens an ovnfs checkout whose target/catchwire is an empty directory of its own outside the mount' }
+
+[[mutant]]
+id = 'catchwire copy: a target directory left by an earlier run keeps its files'
+file = 'catchwire.toml'
+find = 'rm -rf "$targets/$1" "$copy/target/catchwire"'
+replace = 'rm -rf "$copy/target/catchwire"'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens an ovnfs checkout whose target/catchwire is an empty directory of its own outside the mount' }
+
+[[mutant]]
+id = 'catchwire copy: other users can reach the target directories'
+file = 'catchwire.toml'
+find = '-user "$(id -u)" -perm 700)'
+replace = ')'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'refuses to open a copy when other users can reach the target directories' }
+
+[[mutant]]
+id = 'catchwire copy: close leaves the target directory'
+file = 'catchwire.toml'
+find = '''
+rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"
+'''
+replace = '''
+'''
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'closes the checkout and its target directory' }
+
+[[mutant]]
+id = 'catchwire copy: close fails on a checkout that is already gone'
+file = 'catchwire.toml'
+find = '''
+  "not_found: "*) ;;
+'''
+replace = '''
+'''
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'closes a copy whose checkout is already gone, and one that was never opened' }
+
+[[mutant]]
+id = 'catchwire copy: close hides an ovnfs failure'
+file = 'catchwire.toml'
+find = '''
+  *) printf '%s\n' "$error" >&2; exit 1 ;;
+'''
+replace = '''
+'''
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'fails a close that cannot remove the checkout, and still removes its target directory' }

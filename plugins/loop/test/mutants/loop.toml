@@ -73,11 +73,26 @@ replace = ': fibers.offer({ session, start: open.start, resume: false }),'
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'writes resume for a run left open and finishes it without any call' }
 
 [[mutant]]
-id = 'loop: create takes a model outside the catalog'
-file = 'plugins/loop/src/api.ts'
-find = 'model: CatalogModelRef }),'
-replace = 'model: Schema.Struct({ provider: Schema.String, model: Schema.String }) }),'
-catcher = { test = 'plugins/loop/src/create.test.ts', title = 'answers Created and writes the model entry, then Exists without changing the model, and refuses a model outside the catalog' }
+id = 'loop: create takes a model pico/models/check refuses'
+file = 'plugins/loop/src/index.ts'
+find = '''
+              yield* Actions.call(ModelsApi.actions.check, { model });
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/models.test.ts', title = 'create refuses, naming why and creating no session, a model pico/models/check refuses' }
+
+[[mutant]]
+id = 'loop: create checks the model after it creates the session'
+file = 'plugins/loop/src/index.ts'
+find = '''
+              yield* Actions.call(ModelsApi.actions.check, { model });
+              const created = yield* Actions.call(TranscriptApi.actions.create, { id, cwd });
+'''
+replace = '''
+              const created = yield* Actions.call(TranscriptApi.actions.create, { id, cwd });
+              yield* Actions.call(ModelsApi.actions.check, { model });
+'''
+catcher = { test = 'plugins/loop/src/models.test.ts', title = 'create refuses, naming why and creating no session, a model pico/models/check refuses' }
 
 [[mutant]]
 id = 'loop: an input id need not be a ULID'
@@ -568,3 +583,10 @@ file = 'plugins/loop/src/run.ts'
 find = 'yield* answerCall(cwd, step.call);'
 replace = 'yield* answerCall(run.resume ? "" : cwd, step.call);'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
+
+[[mutant]]
+id = 'loop: create takes the model as text'
+file = 'plugins/loop/src/api.ts'
+find = 'input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),'
+replace = 'input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: Schema.String }),'
+catcher = { test = 'plugins/loop/src/create.test.ts', title = 'answers Created and writes the model entry, then Exists without changing the model' }

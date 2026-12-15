@@ -1,5 +1,6 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -56,6 +57,13 @@ describe("pico/models in a process of its own", () => {
         // pi-utils puts omp's files under $XDG_*_HOME/omp when that directory exists.
         for (const dir of [".omp/agent", ".local/share/omp", ".local/state/omp", ".cache/omp"])
           yield* fs.makeDirectory(`${home}/${dir}`, { recursive: true });
+        // pi-natives deletes the older versions that no process holds and nothing touched for ten
+        // minutes in its natives directory: PI_NATIVES_DIR, else omp's, here under XDG_DATA_HOME.
+        const natives = `${home}/.local/share/omp/natives/1.0.0`;
+        yield* fs.makeDirectory(natives, { recursive: true });
+        yield* fs.writeFileString(`${natives}/pi_natives.node`, "old addon\n");
+        const hourAgo = (yield* Clock.currentTimeMillis) / 1000 - 60 * 60;
+        yield* fs.utimes(natives, hourAgo, hourAgo);
         yield* fs.writeFileString(`${home}/.env`, "PICO_HOME_DOTENV=from-home\n");
         yield* fs.writeFileString(`${home}/.omp/agent/.env`, "PICO_OMP_DOTENV=from-omp\n");
         const file = yield* authFile(logins, {

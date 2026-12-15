@@ -19,7 +19,7 @@ const { create } = LoopApi.actions;
 
 describe("create", () => {
   it.effect(
-    "answers Created and writes the model entry, then Exists without changing the model, and refuses a model outside the catalog",
+    "answers Created and writes the model entry, then Exists without changing the model",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -30,21 +30,7 @@ describe("create", () => {
             const first = yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             const after = shown(yield* readAll(S1));
             const again = yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: gpt5 });
-            const unknown = yield* Effect.result(
-              Actions.call(create, {
-                id: S2,
-                cwd: "/tmp/w",
-                model: { provider: "nope", model: "xx" },
-              }),
-            );
-            return {
-              first,
-              after,
-              again,
-              unchanged: shown(yield* readAll(S1)),
-              unknown: unknown._tag === "Failure" ? unknown.failure.reason._tag : unknown.success,
-              s2: yield* Actions.call(TranscriptApi.actions.session, { session: S2 }),
-            };
+            return { first, after, again, unchanged: shown(yield* readAll(S1)) };
           }),
         );
         const modelEntry = [{ kind: "model", key: "model", data: { model: fable } }];
@@ -53,8 +39,6 @@ describe("create", () => {
           after: modelEntry,
           again: { _tag: "Exists" },
           unchanged: modelEntry,
-          unknown: "Invalid",
-          s2: null,
         });
       }).pipe(Effect.scoped),
   );

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkDeps } from "./check-deps.ts";
+import { checkDeps, type Violation } from "./check-deps.ts";
 
 const roots: string[] = [];
 
@@ -177,40 +177,24 @@ describe("layer table", () => {
     ]);
   });
 
-  it("passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports", () => {
+  it("passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin", () => {
     expect(
       check({
         "plugins/loop/package.json": {
           name: "@pico/plugin-loop",
-          exports: {
-            ".": "./src/index.ts",
-            "./api": "./src/api.ts",
-            "./client": "./src/client.ts",
-          },
+          exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
         },
         "packages/daemon/src/builtins.ts":
-          'import "@pico/host";\nimport "@pico/kernel-api";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\nimport "@pico/plugin-loop/client";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "@pico/plugin-loop/src/run.ts";\nimport "@pico/plugin-loop/registry";\nimport "../../../plugins/loop/src/client.ts";\n',
+          'import "@pico/host";\nimport "@pico/kernel-api";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\n',
       }),
     ).toEqual([
-      layer("packages/daemon/src/builtins.ts", 6, "@pico/kernel"),
-      layer("packages/daemon/src/builtins.ts", 7, "@pico/sqlite"),
-      layer("packages/daemon/src/builtins.ts", 8, "@pico/plugin-loop/src/run.ts"),
-      layer("packages/daemon/src/builtins.ts", 9, "@pico/plugin-loop/registry"),
-      layer("packages/daemon/src/builtins.ts", 10, "../../../plugins/loop/src/client.ts"),
+      layer("packages/daemon/src/builtins.ts", 3, "@pico/kernel"),
+      layer("packages/daemon/src/builtins.ts", 4, "@pico/sqlite"),
+      layer("packages/daemon/src/builtins.ts", 5, "@pico/plugin-loop"),
+      layer("packages/daemon/src/builtins.ts", 6, "@pico/plugin-loop/api"),
+      { kind: "pluginReach", file: "packages/daemon/src/builtins.ts" },
+      { kind: "pluginReach", file: "packages/daemon/src/builtins.ts" },
     ]);
-  });
-
-  it("fails the daemon importing a plugin's /api entry when the plugin's package.json does not export it", () => {
-    expect(
-      check({
-        "plugins/server/package.json": {
-          name: "@pico/plugin-server",
-          exports: { "./client": "./src/client.ts" },
-        },
-        "packages/daemon/src/builtins.ts":
-          'import "@pico/plugin-server/client";\nimport "@pico/plugin-server/api";\n',
-      }),
-    ).toEqual([layer("packages/daemon/src/builtins.ts", 2, "@pico/plugin-server/api")]);
   });
 
   it("fails every other package importing the daemon, its tests among them", () => {
@@ -250,12 +234,27 @@ describe("layer table", () => {
         "packages/runtime/src/daemon.test.ts":
           'import "@pico/daemon";\nimport "../test/runtime-process.ts";\n',
         "packages/runtime/test/runtime-process.ts":
-          'import "@pico/host";\nimport "@pico/plugin-server/client";\n',
+          'import "@pico/host";\nimport "@pico/plugin-server/client";\nimport "@pico/plugin-server/api";\nimport "@pico/plugin-server/src/server.ts";\n',
       }),
     ).toEqual([
       layer("packages/runtime/src/main.ts", 2, "@pico/host"),
       layer("packages/runtime/src/main.ts", 3, "@pico/kernel"),
       layer("packages/runtime/src/main.ts", 4, "@pico/plugin-server/client"),
+      layer("packages/runtime/test/runtime-process.ts", 3, "@pico/plugin-server/api"),
+      {
+        kind: "testImport",
+        file: "packages/runtime/test/runtime-process.ts",
+        line: 3,
+        specifier: "@pico/plugin-server/api",
+      },
+      layer("packages/runtime/test/runtime-process.ts", 4, "@pico/plugin-server/src/server.ts"),
+      {
+        kind: "testImport",
+        file: "packages/runtime/test/runtime-process.ts",
+        line: 4,
+        specifier: "@pico/plugin-server/src/server.ts",
+      },
+      { kind: "pluginReach", file: "packages/runtime/src/main.ts" },
     ]);
   });
 
@@ -272,8 +271,8 @@ describe("layer table", () => {
       writeFileSync(join(root, path), content);
     }
     expect(checkDeps(root, Object.keys(files)).map(({ message }) => message)).toEqual([
-      "packages/daemon/src/daemon.ts:1 imports @pico/runtime: it is layer runtime, and layer daemon imports only host, kernel-api, plugins' exported entries (the layer table in scripts/check-deps.ts)",
-      "packages/daemon/src/exit-code.ts:1 imports ../../runtime/src/main.ts: it is layer runtime, and layer daemon imports only host, kernel-api, plugins' exported entries (the layer table in scripts/check-deps.ts)",
+      "packages/daemon/src/daemon.ts:1 imports @pico/runtime: it is layer runtime, and layer daemon imports only host, kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/daemon/src/exit-code.ts:1 imports ../../runtime/src/main.ts: it is layer runtime, and layer daemon imports only host, kernel-api (the layer table in scripts/check-deps.ts)",
       "packages/host/src/layer.ts:1 imports @pico/runtime: it is layer runtime, and layer host imports only kernel-api, kernel (the layer table in scripts/check-deps.ts)",
     ]);
   });
@@ -363,25 +362,28 @@ describe("layer table", () => {
   });
 });
 
+const violations = (kind: Violation["kind"], files: Record<string, string | object>) => {
+  const root = mkdtempSync(join(tmpdir(), "check-deps-"));
+  roots.push(root);
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(
+      join(root, path),
+      typeof content === "string" ? content : JSON.stringify(content),
+    );
+  }
+  return checkDeps(root, Object.keys(files))
+    .filter((violation) => violation.kind === kind)
+    .map(({ message }) => message);
+};
+
 describe("plugin-free rule", () => {
-  const pluginReaches = (files: Record<string, string | object>) => {
-    const root = mkdtempSync(join(tmpdir(), "check-deps-"));
-    roots.push(root);
-    for (const [path, content] of Object.entries(files)) {
-      mkdirSync(dirname(join(root, path)), { recursive: true });
-      writeFileSync(
-        join(root, path),
-        typeof content === "string" ? content : JSON.stringify(content),
-      );
-    }
-    return checkDeps(root, Object.keys(files))
-      .filter(({ kind }) => kind === "pluginReach")
-      .map(({ message }) => message);
-  };
+  const pluginReaches = (files: Record<string, string | object>) =>
+    violations("pluginReach", files);
   const rule =
-    "code under packages/runtime/src/lifecycle/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
-  const updateRule =
-    "code under packages/runtime/src/update/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
+    "code under packages/runtime/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
+  const daemonRule =
+    "code under packages/daemon/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
   const workspace = {
     "plugins/server/package.json": {
       name: "@pico/plugin-server",
@@ -394,57 +396,46 @@ describe("plugin-free rule", () => {
       exports: { ".": "./src/index.ts", "./exit-code": "./src/exit-code.ts" },
     },
     "packages/daemon/src/index.ts": 'import "./builtins.ts";\n',
-    "packages/daemon/src/builtins.ts": 'export * from "@pico/plugin-server";\n',
+    "packages/daemon/src/builtins.ts": 'import "@pico/host";\n',
     "packages/daemon/src/exit-code.ts": 'import "@pico/host";\n',
     "packages/host/package.json": { name: "@pico/host", exports: { ".": "./src/index.ts" } },
     "packages/host/src/index.ts": 'import * as Effect from "effect/Effect";\n',
   };
 
-  it("fails lifecycle code that imports a plugin, by name, by path or as a type", () => {
+  it("fails runtime and daemon code that imports a plugin, by name, by path or as a type", () => {
     expect(
       pluginReaches({
         ...workspace,
         "packages/runtime/src/lifecycle/start.ts":
           'import * as Effect from "effect/Effect";\nimport { connect } from "@pico/plugin-server/client";\nimport "../../../../plugins/server/src/client.ts";\nimport type { Server } from "@pico/plugin-server";\n',
+        "packages/daemon/src/builtins.ts": 'import server from "@pico/plugin-server";\n',
       }),
     ).toEqual([
+      `packages/daemon/src/builtins.ts:1 imports @pico/plugin-server, which reaches @pico/plugin-server (packages/daemon/src/builtins.ts -> @pico/plugin-server): ${daemonRule}`,
+      `packages/daemon/src/index.ts:1 imports ./builtins.ts, which reaches @pico/plugin-server (packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${daemonRule}`,
       `packages/runtime/src/lifecycle/start.ts:2 imports @pico/plugin-server/client, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> @pico/plugin-server/client): ${rule}`,
       `packages/runtime/src/lifecycle/start.ts:3 imports ../../../../plugins/server/src/client.ts, which reaches plugins/server/src/client.ts (packages/runtime/src/lifecycle/start.ts -> plugins/server/src/client.ts): ${rule}`,
       `packages/runtime/src/lifecycle/start.ts:4 imports @pico/plugin-server, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/start.ts -> @pico/plugin-server): ${rule}`,
     ]);
   });
 
-  it("fails update code that imports a plugin or reaches one through lifecycle code", () => {
+  it("fails runtime code that reaches a plugin through its own modules and the daemon, and names the chain", () => {
     expect(
       pluginReaches({
         ...workspace,
-        "packages/runtime/src/update/update.ts":
-          'import "./checkout.ts";\nimport { restart } from "@pico/plugin-server/client";\n',
-        "packages/runtime/src/update/checkout.ts": 'import "../lifecycle/start.ts";\n',
-        "packages/runtime/src/lifecycle/start.ts": 'import "@pico/daemon";\n',
+        "packages/daemon/src/builtins.ts": 'export * from "@pico/plugin-server";\n',
+        "packages/runtime/src/main.ts": 'import "./update/update.ts";\n',
+        "packages/runtime/src/update/update.ts": 'export * from "@pico/daemon";\n',
       }),
     ).toEqual([
-      `packages/runtime/src/lifecycle/start.ts:1 imports @pico/daemon, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
-      `packages/runtime/src/update/checkout.ts:1 imports ../lifecycle/start.ts, which reaches @pico/plugin-server (packages/runtime/src/update/checkout.ts -> packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${updateRule}`,
-      `packages/runtime/src/update/update.ts:1 imports ./checkout.ts, which reaches @pico/plugin-server (packages/runtime/src/update/update.ts -> packages/runtime/src/update/checkout.ts -> packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${updateRule}`,
-      `packages/runtime/src/update/update.ts:2 imports @pico/plugin-server/client, which reaches @pico/plugin-server/client (packages/runtime/src/update/update.ts -> @pico/plugin-server/client): ${updateRule}`,
+      `packages/daemon/src/builtins.ts:1 imports @pico/plugin-server, which reaches @pico/plugin-server (packages/daemon/src/builtins.ts -> @pico/plugin-server): ${daemonRule}`,
+      `packages/daemon/src/index.ts:1 imports ./builtins.ts, which reaches @pico/plugin-server (packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${daemonRule}`,
+      `packages/runtime/src/main.ts:1 imports ./update/update.ts, which reaches @pico/plugin-server (packages/runtime/src/main.ts -> packages/runtime/src/update/update.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
+      `packages/runtime/src/update/update.ts:1 imports @pico/daemon, which reaches @pico/plugin-server (packages/runtime/src/update/update.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
     ]);
   });
 
-  it("fails lifecycle code that reaches a plugin through its own modules and another package, and names the chain", () => {
-    expect(
-      pluginReaches({
-        ...workspace,
-        "packages/runtime/src/lifecycle/stop.ts": 'import { kill } from "./signal.ts";\n',
-        "packages/runtime/src/lifecycle/signal.ts": 'export * from "@pico/daemon";\n',
-      }),
-    ).toEqual([
-      `packages/runtime/src/lifecycle/signal.ts:1 imports @pico/daemon, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/signal.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
-      `packages/runtime/src/lifecycle/stop.ts:1 imports ./signal.ts, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/stop.ts -> packages/runtime/src/lifecycle/signal.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
-    ]);
-  });
-
-  it("fails lifecycle code whose import loads a plugin under any export condition", () => {
+  it("fails runtime code whose import loads a plugin under any export condition", () => {
     expect(
       pluginReaches({
         ...workspace,
@@ -453,15 +444,17 @@ describe("plugin-free rule", () => {
           exports: { "./entry": { types: "./src/safe.ts", default: "./src/bad.ts" } },
         },
         "packages/daemon/src/safe.ts": "export {};\n",
-        "packages/daemon/src/bad.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/daemon/src/bad.test.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/daemon/src/bad.ts": 'import "./bad.test.ts";\n',
         "packages/runtime/src/lifecycle/start.ts": 'import "@pico/daemon/entry";\n',
       }),
     ).toEqual([
-      `packages/runtime/src/lifecycle/start.ts:1 imports @pico/daemon/entry, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/bad.ts -> @pico/plugin-server/client): ${rule}`,
+      `packages/daemon/src/bad.ts:1 imports ./bad.test.ts, which reaches @pico/plugin-server/client (packages/daemon/src/bad.ts -> packages/daemon/src/bad.test.ts -> @pico/plugin-server/client): ${daemonRule}`,
+      `packages/runtime/src/lifecycle/start.ts:1 imports @pico/daemon/entry, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/bad.ts -> packages/daemon/src/bad.test.ts -> @pico/plugin-server/client): ${rule}`,
     ]);
   });
 
-  it("passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle", () => {
+  it("passes runtime and daemon code that reaches packages without plugins, and their tests and test helpers that import a plugin's client", () => {
     expect(
       pluginReaches({
         ...workspace,
@@ -470,9 +463,89 @@ describe("plugin-free rule", () => {
         "packages/runtime/src/lifecycle/start.ts": 'import * as Effect from "effect/Effect";\n',
         "packages/runtime/src/lifecycle/start.test.ts": 'import "@pico/plugin-server/client";\n',
         "packages/runtime/src/update/update.ts": 'import "../lifecycle/status.ts";\n',
-        "packages/runtime/src/update/update.test.ts": 'import "@pico/plugin-server/client";\n',
         "packages/runtime/src/main.ts": 'import "@pico/daemon";\nimport "./lifecycle/status.ts";\n',
+        "packages/runtime/test/runtime-process.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/daemon/src/launcher.test.ts": 'import "@pico/plugin-server/client";\n',
       }),
     ).toEqual([]);
+  });
+});
+
+describe("api rule", () => {
+  const apiReaches = (files: Record<string, string | object>) => violations("apiReach", files);
+  const rule =
+    "a plugin's /api entry reaches only effect, @pico/kernel-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
+  const models = {
+    "plugins/models/package.json": {
+      name: "@pico/plugin-models",
+      exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
+    },
+    "plugins/models/src/index.ts":
+      'import { getBundledModel } from "@oh-my-pi/pi-catalog/models";\nimport "./api.ts";\n',
+    "plugins/models/src/model.ts":
+      'import * as Schema from "effect/Schema";\nimport type { Model } from "@oh-my-pi/pi-catalog/types";\n',
+  };
+
+  it("fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain", () => {
+    expect(
+      apiReaches({
+        ...models,
+        "plugins/models/src/api.ts":
+          'import { Action } from "@pico/kernel-api";\nimport { ModelRef } from "./model.ts";\nexport { inCatalog } from "./in-catalog.ts";\nexport type { Api } from "@oh-my-pi/pi-ai/types";\n',
+        "plugins/models/src/in-catalog.ts":
+          'import * as Effect from "effect/Effect";\nexport const pi = () => import("./pi.ts");\nimport "@pico/plugin-loop";\n',
+        "plugins/models/src/pi.ts":
+          'import { getBundledModel } from "@oh-my-pi/pi-catalog/models";\nimport "node:fs";\n',
+      }),
+    ).toEqual([
+      `plugins/models/src/api.ts:4 imports @oh-my-pi/pi-ai/types, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> @oh-my-pi/pi-ai/types): ${rule}`,
+      `plugins/models/src/model.ts:2 imports @oh-my-pi/pi-catalog/types, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/model.ts -> @oh-my-pi/pi-catalog/types): ${rule}`,
+      `plugins/models/src/in-catalog.ts:3 imports @pico/plugin-loop, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> @pico/plugin-loop): ${rule}`,
+      `plugins/models/src/pi.ts:1 imports @oh-my-pi/pi-catalog/models, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> plugins/models/src/pi.ts -> @oh-my-pi/pi-catalog/models): ${rule}`,
+      `plugins/models/src/pi.ts:2 imports node:fs, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> plugins/models/src/pi.ts -> node:fs): ${rule}`,
+    ]);
+  });
+
+  it("follows an /api entry through the JavaScript modules it imports", () => {
+    expect(
+      apiReaches({
+        ...models,
+        "plugins/models/src/api.ts": 'export { bridge } from "./bridge.js";\n',
+        "plugins/models/src/bridge.js":
+          'export { native as bridge } from "@oh-my-pi/pi-natives";\n',
+      }),
+    ).toEqual([
+      `plugins/models/src/bridge.js:1 imports @oh-my-pi/pi-natives, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/bridge.js -> @oh-my-pi/pi-natives): ${rule}`,
+    ]);
+  });
+
+  it("passes an /api entry that reaches only effect, @pico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own", () => {
+    const loop = {
+      "plugins/loop/package.json": {
+        name: "@pico/plugin-loop",
+        exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
+      },
+      "plugins/loop/src/index.ts": 'import "@oh-my-pi/pi-ai";\n',
+      "plugins/loop/src/api.ts":
+        'import * as Schema from "effect/Schema";\nimport { Plugin } from "@pico/kernel-api/plugin";\nimport { ModelRef } from "@pico/plugin-models/api";\nimport "./entry.ts";\n',
+      "plugins/loop/src/entry.ts": 'import * as Option from "effect/Option";\n',
+    };
+    expect(
+      apiReaches({
+        ...models,
+        ...loop,
+        "plugins/models/src/api.ts": 'import { ModelRef } from "./model.ts";\n',
+        "plugins/models/src/model.ts": 'import * as Schema from "effect/Schema";\n',
+      }),
+    ).toEqual([]);
+    expect(
+      apiReaches({
+        ...models,
+        ...loop,
+        "plugins/models/src/api.ts": 'import "@oh-my-pi/pi-utils";\n',
+      }),
+    ).toEqual([
+      `plugins/models/src/api.ts:1 imports @oh-my-pi/pi-utils, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> @oh-my-pi/pi-utils): ${rule}`,
+    ]);
   });
 });

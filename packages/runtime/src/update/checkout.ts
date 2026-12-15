@@ -8,15 +8,18 @@ import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
+import { loadsInstalled } from "@pico/daemon/loaded-plugins";
 import { ran } from "../lifecycle/launcher.ts";
 import { ExitCode, failWith } from "../lifecycle/target.ts";
 
 export interface Built {
   readonly file: string;
   readonly version: string;
+  readonly pluginsLoaded: boolean;
 }
 
 const buildScript = "scripts/build-runtime.ts";
+const pluginsScript = "scripts/install-plugins.ts";
 
 const decodePackage = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ name: Schema.Literal("pico") })),
@@ -172,5 +175,15 @@ export const builtFrom = (checkout: string, home: string) =>
       path.join(dir, process.platform === "win32" ? "pico-runtime.exe" : "pico-runtime"),
     );
     yield* step("bun", [buildScript, "--outfile", file], checkout, "could not build pico-runtime");
-    return { file, version: yield* versionOf(file, home) } satisfies Built;
+    const version = yield* versionOf(file, home);
+    yield* step(
+      "bun",
+      [pluginsScript, "--home", home],
+      checkout,
+      "could not install the checkout's plugins",
+    );
+    const pluginsLoaded = yield* loadsInstalled(home).pipe(
+      Effect.catchTag("PlatformError", (error) => failWith(ExitCode.failure, error.message)),
+    );
+    return { file, version, pluginsLoaded } satisfies Built;
   });

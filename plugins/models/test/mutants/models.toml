@@ -20,22 +20,18 @@ replace = '  Schema.isPattern(/^[a-zA-Z0-9_-][a-zA-Z0-9_-]{0,63}$/u, {'
 catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses as invalid input, before any request, a tool name with a character providers refuse, a digit or - first, or more than 64 characters' }
 
 [[mutant]]
-id = 'models: a model the catalog lacks answers Error instead of invalid input'
-file = 'plugins/models/src/api.ts'
-find = '        model: CatalogModelRef,'
-replace = '        model: ModelRef,'
-catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses as invalid input, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
-
-[[mutant.also]]
-find = 'import { CatalogModelRef } from "./model-name.ts";'
-replace = 'import { ModelRef } from "./model.ts";'
-
-[[mutant.also]]
+id = "models: reply's refusal of a model loses the catalog's reason"
 file = 'plugins/models/src/index.ts'
-find = '                if (typeof target === "string") return yield* ActionFailed.failed(target);'
-replace = '''
-                if (typeof target === "string")
-                  return { _tag: "Error", model, error: { _tag: "Rejected", message: target } } as const;'''
+find = '                const target = yield* inCatalog(model);'
+replace = '                const target = yield* Effect.orDie(inCatalog(model));'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses, naming why, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+
+[[mutant]]
+id = 'models: check takes every model'
+file = 'plugins/models/src/index.ts'
+find = 'check: { run: ({ model }) => Effect.as(inCatalog(model), null) },'
+replace = 'check: { run: () => Effect.succeed(null) },'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
 id = "models: a model's effort is not sent"
@@ -124,7 +120,7 @@ catcher = { test = 'plugins/models/src/credentials.test.ts', title = "leave no c
 
 [[mutant]]
 id = 'models: a reply keeps no native'
-file = 'plugins/models/src/reply.ts'
+file = 'plugins/models/src/native.ts'
 find = '''
   native: nativeOf(message),
 '''
@@ -133,14 +129,14 @@ catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a ant
 
 [[mutant]]
 id = 'models: cache writes are dropped'
-file = 'plugins/models/src/reply.ts'
+file = 'plugins/models/src/native.ts'
 find = '    cacheWrite: message.usage.cacheWrite,'
 replace = '    cacheWrite: 0,'
 catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a anthropic-messages reply with its parts, the 4 usage numbers and native, offering every tool given' }
 
 [[mutant]]
 id = 'models: a reply cut by the output limit reads as ended'
-file = 'plugins/models/src/reply.ts'
+file = 'plugins/models/src/native.ts'
 find = '  stop: message.stopReason === "length" ? "length" : "end",'
 replace = '  stop: "end",'
 catcher = { test = 'plugins/models/src/provider.test.ts', title = 'answers a reply the output limit cut with stop length' }
@@ -308,39 +304,21 @@ find = '''
 replace = '''
   if (Math.random() > 2)
 '''
-catcher = { test = 'plugins/models/src/model-name.test.ts', title = 'refuses a role, a model the catalog lacks, an unsupported model and an effort the model does not list, naming why' }
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
 id = 'models: any effort passes'
 file = 'plugins/models/src/catalog.ts'
 find = '  return efforts.some((each) => each === ref.effort)'
 replace = '  return true'
-catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses as invalid input, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'refuses, naming why, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
 id = 'models: an unsupported model reads as supported'
 file = 'plugins/models/src/catalog.ts'
 find = '  if (unsupported !== undefined) return'
 replace = '  if (Math.random() > 2) return'
-catcher = { test = 'plugins/models/src/model-name.test.ts', title = 'refuses a role, a model the catalog lacks, an unsupported model and an effort the model does not list, naming why' }
-
-[[mutant]]
-id = 'models: a name without a provider reads as a missing provider'
-file = 'plugins/models/src/model-name.ts'
-find = '''
-  if (match === null)
-'''
-replace = '''
-  if (match === null && Math.random() > 2)
-'''
-catcher = { test = 'plugins/models/src/model-name.test.ts', title = 'refuses a role, a model the catalog lacks, an unsupported model and an effort the model does not list, naming why' }
-
-[[mutant]]
-id = 'models: a model name encodes without its effort'
-file = 'plugins/models/src/model-name.ts'
-find = '  `${provider}/${model}${effort === undefined ? "" : `#${effort}`}`;'
-replace = '  `${provider}/${model}`;'
-catcher = { test = 'plugins/models/src/model-name.test.ts', title = 'encodes a model back to its text' }
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
 
 [[mutant]]
 id = 'models: a Cursor model is supported'
@@ -480,10 +458,10 @@ id = 'models: a call made before the boot started the pi-ai load waits for it fo
 file = 'plugins/models/src/index.ts'
 find = '''
                 yield* load;
-                const { catalogModel, call } = yield* Deferred.await(ready);
+                const call = yield* Deferred.await(ready);
 '''
 replace = '''
-                const { catalogModel, call } = yield* Deferred.await(ready);
+                const call = yield* Deferred.await(ready);
 '''
 catcher = { test = 'plugins/models/src/load.test.ts', title = 'starts at a call made before the boot started it, so a started handler gets its answer' }
 
@@ -493,3 +471,46 @@ file = 'plugins/models/src/index.ts'
 find = 'const load = yield* Effect.cached(Effect.forkIn(Deferred.into(loaded, ready), scope));'
 replace = 'const load = Effect.forkIn(Deferred.into(loaded, ready), scope);'
 catcher = { test = 'plugins/models/src/load.test.ts', title = 'runs once for the boot and every call made while it runs' }
+
+[[mutant]]
+id = "models: pi-natives prunes omp's own natives directory"
+file = 'plugins/models/src/pi.ts'
+find = '''
+  Bun.env.PI_NATIVES_DIR = Bun.fileURLToPath(new URL("../native", import.meta.url));
+'''
+replace = ''
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = 'writes no file under HOME, its XDG directories or the working directory, contacts nothing but the model endpoint, and leaves its environment as it was, while it loads and sends' }
+
+[[mutant]]
+id = 'models: the catalog takes a model it lacks'
+file = 'plugins/models/src/in-catalog.ts'
+find = 'return typeof found === "string"'
+replace = 'return typeof found === "string" && found === ""'
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+
+[[mutant]]
+id = 'models: check answers something other than null'
+file = 'plugins/models/src/api.ts'
+find = '''
+      input: Schema.Struct({ model: ModelRef }),
+      output: Schema.Null,
+'''
+replace = '''
+      input: Schema.Struct({ model: ModelRef }),
+      output: Schema.Literal(true),
+'''
+catcher = { test = 'plugins/models/src/reply.test.ts', title = 'answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list' }
+
+[[mutant]]
+id = 'models: the api entry loads pi, so plugins that import it load pi-natives from their own bundles'
+file = 'plugins/models/src/model.ts'
+find = '''
+import * as Schema from "effect/Schema";
+'''
+replace = '''
+import * as Schema from "effect/Schema";
+import * as Effect from "effect/Effect";
+import { pi } from "./pi.ts";
+export const loaded = Effect.runPromise(pi);
+'''
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }

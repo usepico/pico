@@ -86,6 +86,7 @@ bun run install:home --home /tmp/pico-dev    # builds pico, pico-launcher and pi
 ```
 
 `update` names an uncommitted build by a hash of its changes, so each edit runs as its own version.
+A home installed before the first-party plugins moved out of pico-runtime needs `pico update --checkout` twice, or one `bun run install:home --home <home>` from the new checkout.
 
 ## Tests
 

@@ -1,0 +1,126 @@
+select = ['scripts/install-plugins.ts', 'scripts/build-plugin.ts']
+
+[[mutant]]
+id = 'install-plugins: plugins.json loses the packages the checkout does not build'
+file = 'scripts/install-plugins.ts'
+find = '''
+    ...before,
+    ...Object.fromEntries(built.map(({ name, version }) => [name, version])),
+'''
+replace = '''
+    ...Object.fromEntries(built.map(({ name, version }) => [name, version])),
+'''
+catcher = { test = 'scripts/install-plugins.test.ts', title = "builds each package under the checkout's plugins/ into <home>/plugins/<package>/<version>/ and points state/plugins.json at each, keeping the entries of packages it did not build" }
+
+[[mutant]]
+id = "install-plugins: a changed package's previous version is removed"
+file = 'scripts/install-plugins.ts'
+find = '      previous[name]?.find((version) => version !== after[name]),'
+replace = ''
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'run again with nothing changed, changes nothing; after one package changes, gives only that one a new version, changes its entry alone, and keeps its new and previous versions only' }
+
+[[mutant]]
+id = "install-plugins: a changed package's older versions stay"
+file = 'scripts/install-plugins.ts'
+find = 'if (old.startsWith(".build-") || (!old.startsWith(".") && !kept.has(old)))'
+replace = 'if (old.startsWith(".build-"))'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'run again with nothing changed, changes nothing; after one package changes, gives only that one a new version, changes its entry alone, and keeps its new and previous versions only' }
+
+[[mutant]]
+id = 'install-plugins: a plugins.json entry that is not a version name passes'
+file = 'scripts/install-plugins.ts'
+find = '''
+    Array.isArray(value) ||
+    !Object.values(value).every((version) => typeof version === "string")
+'''
+replace = '''
+    Array.isArray(value)
+'''
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'fails naming plugins.json when it does not map each package to a version name, and writes nothing' }
+
+[[mutant]]
+id = 'install-plugins: a version the daemon still runs is removed'
+file = 'scripts/install-plugins.ts'
+find = '''
+      previous[name]?.find((version) => version !== after[name]),
+      loaded[name],
+'''
+replace = '''
+      previous[name]?.find((version) => version !== after[name]),
+'''
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'keeps the version state/plugins-loaded.json names as well, and removes what an interrupted build left' }
+
+[[mutant]]
+id = 'install-plugins: what an interrupted build left stays'
+file = 'scripts/install-plugins.ts'
+find = 'if (old.startsWith(".build-") || (!old.startsWith(".") && !kept.has(old)))'
+replace = 'if (!old.startsWith(".") && !kept.has(old))'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'keeps the version state/plugins-loaded.json names as well, and removes what an interrupted build left' }
+
+[[mutant]]
+id = 'install-plugins: installs into one home run at once'
+file = 'scripts/install-plugins.ts'
+find = '  locked(home, () => installed(home, root));'
+replace = '  installed(home, root);'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'run at once into one home, keeps the entries of both' }
+
+[[mutant]]
+id = 'install-plugins: an install that changes nothing removes nothing'
+file = 'scripts/install-plugins.ts'
+find = '  for (const { name } of built) {'
+replace = '  for (const { name } of changed) {'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'removes the versions it no longer keeps when nothing changed, as after an install stopped once it wrote plugins.json' }
+
+[[mutant]]
+id = 'install-plugins: a failed build ends the install while the other builds run'
+file = 'scripts/install-plugins.ts'
+find = '  const builds = await Promise.allSettled('
+replace = '  const builds = await Promise.all('
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'when a package fails to build, fails with its error once every other build has ended, and writes no plugins.json' }
+
+[[mutant]]
+id = 'install-plugins: an install stopped before plugins.json changed loses the previous version'
+file = 'scripts/install-plugins.ts'
+find = ': [[name, [...new Set([was, ...(recorded[name] ?? [])])].slice(0, 2)]];'
+replace = ': [[name, [was]]];'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'keeps the version that was previous before an install that failed to write plugins.json, when the next install changes nothing, and lets it go after the next change' }
+
+[[mutant]]
+id = 'install-plugins: identical files of two versions take their space twice'
+file = 'scripts/install-plugins.ts'
+find = '      if (twin === undefined) byHash.set(hash, names[0]);'
+replace = '      if (twin === undefined || twin !== undefined) byHash.set(hash, names[0]);'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'hard-links a file a version holds beside its bundle to an identical one another installed version holds, and leaves a different one of the same size its own' }
+
+[[mutant]]
+id = 'install-plugins: files of the same size are linked whatever they hold'
+file = 'scripts/install-plugins.ts'
+find = '      const twin = byHash.get(hash);'
+replace = '      const twin = [...byHash.values()][0];'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'hard-links a file a version holds beside its bundle to an identical one another installed version holds, and leaves a different one of the same size its own' }
+
+[[mutant]]
+id = 'install-plugins: a temporary link an interrupted install left stays'
+file = 'scripts/install-plugins.ts'
+find = '''
+  const temp = join(home, "state", "plugins.link");
+  rmSync(temp, { force: true });
+'''
+replace = '''
+  const temp = join(home, "state", "plugins.link");
+'''
+catcher = { test = 'scripts/install-plugins.test.ts', title = "removes the temporary link an install stopped while it linked left, and links again, and keeps a plugin's own file whatever its name" }
+
+[[mutant]]
+id = 'install-plugins: identical files of different modes share one inode'
+file = 'scripts/install-plugins.ts'
+find = '    const key = `${size} ${mode}`;'
+replace = '    const key = `${size}`;'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'leaves two identical files of different modes unlinked, each with its own mode' }
+
+[[mutant]]
+id = 'install-plugins: one name of a file two names share is linked and the other keeps its copy'
+file = 'scripts/install-plugins.ts'
+find = '        for (const file of names) {'
+replace = '        for (const file of [names[0]]) {'
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'links every name of a file that two names share to an identical file, so the content takes its space once' }

@@ -13,6 +13,7 @@ import {
   processesOf,
   withoutPids,
 } from "../../test/lifecycle-process.ts";
+import { withFirstParty } from "../../test/first-party.ts";
 import { exists, finished, spawned, tempDir, writeFile } from "../../test/runtime-process.ts";
 
 const running = [
@@ -28,6 +29,7 @@ const lifecycle = (pluginServer: "on" | "off") =>
     const root = yield* tempDir;
     const binaries = yield* built;
     const home = yield* installed(root, binaries);
+    yield* withFirstParty(home);
     yield* Effect.addFinalizer(() => leftRunning(binaries, home));
     if (pluginServer === "off")
       yield* writeFile(
@@ -282,6 +284,31 @@ describe("pico start, stop, restart and status", () => {
         });
         expect(now?.pid).not.toBe(old?.pid);
         expect(now?.daemon?.ready).toBe(true);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "stop returns once its launcher has exited, though the daemon takes two seconds to stop",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries, "slow-stop");
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
+        const old = launcherStatus(binaries, home).launcher;
+        expect(yield* pico(binaries, root, ["--home", home, "stop"])).toEqual({
+          code: 0,
+          stdout: `stopping pico for ${home}\npico stopped\n`,
+          stderr: "",
+        });
+        expect(yield* exists(`${root}/stopping`)).toBe(true);
+        expect(launcherStatus(binaries, home)).toMatchObject({
+          launcher: null,
+          exited: { pid: old?.pid, code: 0 },
+        });
+        expect(processesOf(home)).toEqual([]);
       }).pipe(Effect.scoped),
     60_000,
   );

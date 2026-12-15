@@ -1,15 +1,6 @@
 select = ['packages/daemon/**', '!packages/daemon/test/mutants/**']
 
 [[mutant]]
-id = 'daemon: a builtin is missing from the list'
-file = 'packages/daemon/src/builtins.ts'
-find = '''
-  { package: "@pico/plugin-tools", definition: tools },
-'''
-replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
-
-[[mutant]]
 id = 'daemon: the report is not printed'
 file = 'packages/daemon/src/daemon.ts'
 find = '''
@@ -18,14 +9,14 @@ find = '''
 replace = '''
   Context.get(host, Host.Report);
 '''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the ready line goes to stderr'
 file = 'packages/daemon/src/daemon.ts'
 find = 'yield* Console.log("pico-daemon ready");'
 replace = 'yield* Console.error("pico-daemon ready");'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the home lock is never taken'
@@ -135,24 +126,6 @@ replace = 'onFailure: (message) => { throw new Error(message); },'
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'runs with a plugin its settings turn off, and the report says why' }
 
 [[mutant]]
-id = 'daemon: pico/files is missing from the builtins'
-file = 'packages/daemon/src/builtins.ts'
-find = '''
-  { package: "@pico/plugin-files", definition: files },
-'''
-replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
-
-[[mutant]]
-id = 'daemon: pico/server is missing from the builtins'
-file = 'packages/daemon/src/builtins.ts'
-find = '''
-  { package: "@pico/plugin-server", definition: server },
-'''
-replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
-
-[[mutant]]
 id = 'daemon: server.json is created in place, so a stale one stops the next pico/server'
 file = 'plugins/server/src/server-file.ts'
 find = '''
@@ -190,7 +163,7 @@ id = 'daemon: pico/server is reported under another name'
 file = 'plugins/server/src/api.ts'
 find = 'Plugin.api("pico/server", {})'
 replace = 'Plugin.api("pico/serve", {})'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: a failure exits without a line on stderr'
@@ -271,7 +244,7 @@ find = '''
   { package: "@pico/daemon", definition: daemonPlugin(restart) },
 '''
 replace = ''
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]
 id = 'daemon: the restart action answers without restarting'
@@ -367,3 +340,38 @@ file = 'packages/daemon/src/daemon.ts'
 find = 'const launcherPidVariable = "PICO_LAUNCHER_PID";'
 replace = 'const launcherPidVariable = "PICO_LAUNCHER";'
 catcher = { test = 'packages/daemon/src/launcher-contract.test.ts', title = "reads the launcher's pid from the variable pico-launcher sets it in" }
+
+[[mutant]]
+id = 'daemon: it records no plugins.json it loaded'
+file = 'packages/daemon/src/loaded-plugins.ts'
+find = '      yield* fs.rename(`${file}.tmp`, file);'
+replace = ''
+catcher = { test = 'packages/runtime/src/disk-plugins.test.ts', title = "pico-runtime daemon with plugins installed on disk > records the state/plugins.json it loaded in state/plugins-loaded.json once it is ready, and has no record while it loads or when plugins.json changed meanwhile" }
+
+[[mutant]]
+id = "daemon: an earlier boot's record stays while it loads"
+file = 'packages/daemon/src/loaded-plugins.ts'
+find = '    yield* fs.remove(file, { force: true });'
+replace = ''
+catcher = { test = 'packages/runtime/src/disk-plugins.test.ts', title = "pico-runtime daemon with plugins installed on disk > records the state/plugins.json it loaded in state/plugins-loaded.json once it is ready, and has no record while it loads or when plugins.json changed meanwhile" }
+
+[[mutant]]
+id = 'daemon: it records plugins.json though it changed while the host loaded'
+file = 'packages/daemon/src/loaded-plugins.ts'
+find = 'if (Option.isSome(before) && Equal.equals(before, after)) {'
+replace = 'if (Option.isSome(before)) {'
+catcher = { test = 'packages/runtime/src/disk-plugins.test.ts', title = "pico-runtime daemon with plugins installed on disk > records the state/plugins.json it loaded in state/plugins-loaded.json once it is ready, and has no record while it loads or when plugins.json changed meanwhile" }
+
+[[mutant]]
+id = 'daemon: any record counts as the plugins.json there now'
+file = 'packages/daemon/src/loaded-plugins.ts'
+find = '    return Equal.equals(loaded, yield* installed(home));'
+replace = '    return Option.isSome(loaded);'
+catcher = { test = 'packages/runtime/src/update/plugins.test.ts', title = "pico update --checkout > installs the checkout's plugins after its build passes its check: a change to them alone restarts pico on the version it runs, and an update that changes neither restarts nothing" }
+
+[[mutant]]
+id = 'daemon: an unreadable plugins.json fails before the host reports it'
+file = 'packages/daemon/src/loaded-plugins.ts'
+find = '    const readable = installed(home).pipe(Effect.orElseSucceed(Option.none<string>));'
+replace = '    const readable = installed(home);'
+catcher = { test = 'packages/runtime/src/disk-plugins.test.ts', title = 'pico-runtime daemon with plugins installed on disk > exits 78 naming state/plugins.json when it cannot be read, before it writes server.json' }

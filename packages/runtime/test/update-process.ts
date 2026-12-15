@@ -3,12 +3,15 @@ import { writeFile } from "./runtime-process.ts";
 
 const main = `${import.meta.dirname}/../src/main.ts`;
 
-// What the fake checkout's build script does: build a pico-runtime that answers `version` with
+// What the fake checkout's plugins script does: write `plugins` as the home's state/plugins.json, or
+// fail with `pluginsFail` on stderr. What its build script does: build a pico-runtime that answers `version` with
 // `version`, or with the checkout's name from the real build script when `named`, or fails it
 // without either, fail with `fail` on stderr, build one whose daemon exits 1, build one that writes
 // its pid to `silent` and never answers `version`, or write part of its output, record its pid and
 // PICO_BUILD_PARENT in `hang` and wait for a file named `hang` plus `.done` before it finishes.
 export interface FakeBuild {
+  readonly plugins?: Readonly<Record<string, string>>;
+  readonly pluginsFail?: string;
   readonly version?: string;
   readonly named?: true;
   readonly fail?: string;
@@ -40,6 +43,21 @@ if (build.hang !== undefined) {
 } else {
   writeFileSync(outfile, runtimeScript(build));
   chmodSync(outfile, 0o755);
+}
+`;
+
+const pluginsScript = `import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+
+const { values } = parseArgs({ options: { home: { type: "string" } } });
+const build = JSON.parse(readFileSync(\`\${import.meta.dirname}/../build.json\`, "utf8"));
+if (build.pluginsFail !== undefined) {
+  console.error(build.pluginsFail);
+  process.exit(1);
+}
+if (build.plugins !== undefined) {
+  mkdirSync(\`\${values.home}/state\`, { recursive: true });
+  writeFileSync(\`\${values.home}/state/plugins.json\`, JSON.stringify(build.plugins));
 }
 `;
 
@@ -83,6 +101,7 @@ export const fakeCheckout = (root: string) =>
     yield* writeFile(`${checkout}/fake-runtime/package.json`, runtimePackageJson);
     yield* writeFile(`${checkout}/fake-runtime/index.js`, runtimeModule);
     yield* writeFile(`${checkout}/scripts/build-runtime.ts`, buildScript);
+    yield* writeFile(`${checkout}/scripts/install-plugins.ts`, pluginsScript);
     yield* writeFile(`${checkout}/.gitignore`, "node_modules/\nbuild.json\n");
     const install = Bun.spawnSync(["bun", "install"], { cwd: checkout, stderr: "pipe" });
     if (install.exitCode !== 0) throw new Error(`bun install: ${install.stderr.toString()}`);

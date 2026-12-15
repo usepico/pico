@@ -7,6 +7,7 @@ import * as Scope from "effect/Scope";
 import { ActionFailed, Hooks, KernelApi, Plugin, PluginData } from "@pico/kernel-api";
 import { ModelsApi } from "./api.ts";
 import { ownDir } from "./copy-dir.ts";
+import { inCatalog } from "./in-catalog.ts";
 import { pi } from "./pi.ts";
 import type { Fetch } from "./retry-guard.ts";
 import { Settings } from "./settings.ts";
@@ -31,10 +32,9 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
         );
         const loaded = Effect.gen(function* () {
           yield* options.beforeLoad ?? Effect.void;
-          const { catalogModel, credentials, keepPiFilesOut, modelCaller } = yield* pi;
+          const { credentials, keepPiFilesOut, modelCaller } = yield* pi;
           yield* keepPiFilesOut(home);
-          const call = modelCaller(yield* credentials(file, copies), options.fetch);
-          return { catalogModel, call };
+          return modelCaller(yield* credentials(file, copies), options.fetch);
         }).pipe(
           Effect.provide(BunFileSystem.layer),
           Effect.provideService(Scope.Scope, scope),
@@ -46,13 +46,13 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
         // the plugin set up next. Started comes after every setup; a call made earlier starts it.
         yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(load));
         return {
+          check: { run: ({ model }) => Effect.as(inCatalog(model), null) },
           reply: {
             run: ({ model, system, tools, messages, cacheKey }) =>
               Effect.gen(function* () {
+                const target = yield* inCatalog(model);
                 yield* load;
-                const { catalogModel, call } = yield* Deferred.await(ready);
-                const target = catalogModel(model);
-                if (typeof target === "string") return yield* ActionFailed.failed(target);
+                const call = yield* Deferred.await(ready);
                 return yield* call(
                   target,
                   model,

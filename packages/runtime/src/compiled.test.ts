@@ -2,9 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
+import { authFile, fakeAnthropic } from "../test/fake-anthropic.ts";
 import {
   clientOf,
   created,
@@ -19,6 +20,7 @@ import {
   usageErrors,
   writeFile,
 } from "../test/runtime-process.ts";
+import { withFirstParty } from "../test/first-party.ts";
 
 const repo = `${import.meta.dirname}/../../..`;
 
@@ -126,25 +128,12 @@ const movedAlone = (binary: string, dir: string) =>
 
 const S1 = "01KDVDNA006WS0A7AS7VS1T4TR";
 const S2 = "01KDVDNA006WS0A7AS7VS1T4TS";
+const I1 = "01KDVDNAZ9GMVY4WD7SY5WWXHK";
 
-const addonPath = new RegExp(
-  `^\\d+\\.\\d+\\.\\d+/embedded-[0-9a-f]{16}/pi_natives\\.${process.platform}-${process.arch}\\.node$`,
-  "u",
-);
-
-// Each addon file under the home's cache with its inode and modification time, which stay the same
-// when a later start reuses the file.
-const addons = (home: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const dir = `${home}/cache/natives`;
-    const paths = (yield* fs.readDirectory(dir, { recursive: true })).filter((path) =>
-      path.endsWith(".node"),
-    );
-    return yield* Effect.forEach(paths.toSorted(), (path) =>
-      Effect.map(fs.stat(`${dir}/${path}`), (info) => ({ path, ino: info.ino, mtime: info.mtime })),
-    );
-  }).pipe(Effect.provide(BunFileSystem.layer));
+const Transcript = Schema.Struct({
+  entries: Schema.Array(Schema.Struct({ kind: Schema.String, data: Schema.Unknown })),
+});
+type Transcript = typeof Transcript.Type;
 
 describe("the compiled pico-runtime", () => {
   it.live(
@@ -185,7 +174,7 @@ describe("the compiled pico-runtime", () => {
   );
 
   it.live(
-    "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, creates a session with the pi-natives addon it carries, reads and edits a file through pico/files, extracted once under the home's cache whatever PI_NATIVES_DIR says and nothing outside the home, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
+    "built from this checkout and moved alone to another directory, prints its commit, and runs like the source entry: help ignores a .env and a bunfig.toml in its working directory, usage errors exit 64 and, like help, write nothing under HOME, the daemon boots on --home before or after the subcommand, on a home with this checkout's plugins creates a session whose pi-natives addon pico/models carries in its own version directory, extracting it nowhere whatever PI_NATIVES_DIR says, reads and edits a file through pico/files, a held home exits 75, a bad pico.toml exits 78, and SIGTERM or SIGINT exits 0",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -223,13 +212,13 @@ describe("the compiled pico-runtime", () => {
 
         const home = `${root}/home`;
         const beside = yield* entries(root);
+        yield* withFirstParty(home);
         const first = yield* spawned({ runtime, args: ["--home", home, "daemon"], root });
         yield* first.ready;
         expect(first.stdout().split("\n")).toEqual(report);
         expect(yield* created(home, S1, root)).toStrictEqual(createdOutcome);
         yield* readsAndEdits(home, `${cwd}/notes.txt`);
-        const extracted = yield* addons(home);
-        expect(extracted.map(({ path }) => path)).toEqual([expect.stringMatching(addonPath)]);
+        expect(yield* exists(`${home}/cache`)).toBe(false);
         expect(yield* entries(root)).toEqual([...beside, "home"].toSorted());
         expect(yield* exists(`${home}/state/daemon.lock`)).toBe(true);
         expect(yield* finished({ runtime, args: ["daemon", "--home", home], root })).toEqual({
@@ -249,8 +238,9 @@ describe("the compiled pico-runtime", () => {
         yield* second.ready;
         expect(second.stdout().split("\n")).toEqual(report);
         expect(yield* created(home, S2, root)).toStrictEqual(createdOutcome);
-        expect(yield* addons(home)).toEqual(extracted);
+        expect(yield* exists(`${home}/cache`)).toBe(false);
         expect(yield* exists(`${root}/elsewhere`)).toBe(false);
+        expect(yield* entries(root)).toEqual([...beside, "home"].toSorted());
         yield* second.signal("SIGINT");
         expect(yield* second.exited).toBe(0);
 
@@ -271,7 +261,60 @@ describe("the compiled pico-runtime", () => {
   );
 
   it.live(
-    "built from this checkout, loads plugins installed on disk beside the builtins, one bundled with an older effect and its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
+    "built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const runtime = yield* built(root, `${root}/build/pico-runtime`);
+        const home = `${root}/home`;
+        yield* withFirstParty(home);
+        const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          `[plugins."@pico/plugin-models"]\nauthFile = "${auth}"\n`,
+        );
+        const provider = yield* fakeAnthropic("Hello from the fake model.");
+        const daemon = yield* spawned({
+          runtime,
+          args: ["--home", home, "daemon"],
+          root,
+          env: { ANTHROPIC_BASE_URL: provider },
+        });
+        yield* daemon.ready;
+        expect(daemon.stdout().split("\n")).toEqual(report);
+        const client = yield* clientOf(home);
+        expect(yield* created(home, S1, root)).toStrictEqual(createdOutcome);
+        expect(
+          yield* client.call("pico/loop/send", { session: S1, id: I1, text: "Hi." }),
+        ).toStrictEqual({ _tag: "Success", output: { _tag: "Sent", seq: 2 } });
+        const read = client.call("pico/transcript/read", { session: S1, limit: 100 });
+        let entries: Transcript["entries"] = [];
+        while (!entries.some(({ kind }) => kind === "run-end")) {
+          yield* Effect.sleep("50 millis");
+          const answer = yield* read;
+          if (answer._tag !== "Success") return yield* Effect.die(answer);
+          entries = (yield* Schema.decodeUnknownEffect(Transcript)(answer.output)).entries;
+        }
+        expect(entries.map(({ kind, data }) => ({ kind, data }))).toEqual([
+          { kind: "model", data: { model: { provider: "anthropic", model: "claude-fable-5" } } },
+          { kind: "input", data: { from: "pico/server", text: "Hi." } },
+          { kind: "run-start", data: {} },
+          {
+            kind: "model-result",
+            data: expect.objectContaining({
+              _tag: "Reply",
+              content: [{ type: "text", text: "Hello from the fake model." }],
+              stop: "end",
+            }),
+          },
+          { kind: "run-end", data: { _tag: "Done" } },
+        ]);
+      }).pipe(Effect.scoped),
+    120_000,
+  );
+
+  it.live(
+    "built from this checkout, loads plugins installed on disk beside pico/daemon, one bundled with an older effect and its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;

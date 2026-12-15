@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { apiReaches } from "./api-reaches.ts";
 import { type Reach, reaches } from "./module-reaches.ts";
 import { importTargets, picoName, publishedIn } from "./package-exports.ts";
 import {
@@ -39,12 +40,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     imports: ["kernel-api", "kernel"],
     testImports: ["plugin"],
   },
-  daemon: {
-    dir: "packages/daemon",
-    name: "@pico/daemon",
-    imports: ["host", "kernel-api", "plugin"],
-    pluginEntries: true,
-  },
+  daemon: { dir: "packages/daemon", name: "@pico/daemon", imports: ["host", "kernel-api"] },
   runtime: {
     dir: "packages/runtime",
     name: "@pico/runtime",
@@ -57,15 +53,15 @@ const layers: Readonly<Record<LayerName, Layer>> = {
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;
 const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/")[0]));
 
-// pico start, stop, restart, status and update manage the kernel's process and its versions, so they
-// must work with every plugin off: their modules reach no plugin, not even through another module.
-const pluginFreeDirs = ["packages/runtime/src/lifecycle/", "packages/runtime/src/update/"];
+// pico-runtime and its daemon load every plugin from the home's disk, so their modules reach no
+// plugin, not even through another module; their tests may use a plugin's client.
+const pluginFreeDirs = ["packages/runtime/", "packages/daemon/"];
 const pluginFreeRule = (dir: string) =>
   `code under ${dir} reaches no plugin (the plugin-free rule in scripts/check-deps.ts)`;
 
 export type Violation =
   | {
-      readonly kind: "layer" | "testImport" | "pluginReach";
+      readonly kind: "layer" | "testImport" | "pluginReach" | "apiReach";
       readonly file: string;
       readonly line: number;
       readonly specifier: string;
@@ -155,11 +151,14 @@ const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] 
     files.filter((file) => file.endsWith("/package.json")).map(dirname),
   );
   const reachesOf = (file: string) =>
-    reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"));
+    existsSync(join(root, file))
+      ? reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))
+      : [];
   const violations: Violation[] = [];
   for (const file of files.toSorted()) {
     const dir = pluginFreeDirs.find((free) => file.startsWith(free));
     if (dir === undefined || !sourceFile.test(file) || testFile.test(file)) continue;
+    if (isHelper(file, packageOfPath(file))) continue;
     for (const reach of reachesOf(file)) {
       const chain = [file];
       const seen = new Set(chain);
@@ -286,7 +285,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       if (why !== undefined) report("testImport", file, reach, why);
     }
   }
-  return [...violations, ...pluginReaches(root, files)];
+  return [...violations, ...pluginReaches(root, files), ...apiReaches(root, files)];
 };
 
 if (import.meta.main) {

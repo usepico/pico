@@ -1,6 +1,7 @@
 // Builds pico-runtime into a temporary dir and runs the binary with a temporary HOME: version, the usage
-// errors with their exit codes, then the daemon on a temporary home, which a client reaches the way any
-// client does: the home's data dir, readEndpoint and connect, and nothing of the daemon.
+// errors with their exit codes, then the daemon on a temporary home that holds this checkout's plugins,
+// which a client reaches the way any client does: the home's data dir, readEndpoint and connect, and
+// nothing of the daemon.
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
@@ -41,6 +42,14 @@ const main = Effect.gen(function* () {
     ];
     yield* Console.log(`\n${command(args)}\n${output.join("\n")}\nexit ${run.code}`);
   }
+
+  yield* Console.log(`\n$ bun scripts/install-plugins.ts --home ${shown(home)}`);
+  const plugins = yield* finished({
+    runtime: [process.execPath, `${import.meta.dirname}/../../../scripts/install-plugins.ts`],
+    args: ["--home", home],
+    root,
+  });
+  yield* Console.log(`${shown(plugins.stdout).trimEnd()}\nexit ${plugins.code}`);
 
   yield* Console.log(`\n${command(["--home", home, "daemon"])}`);
   const daemon = yield* spawned({ runtime, args: ["--home", home, "daemon"], root });

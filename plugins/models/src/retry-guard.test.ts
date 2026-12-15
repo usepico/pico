@@ -22,8 +22,6 @@ import {
   status,
 } from "../test/fake-model.ts";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
-import { CatalogModelName } from "@pico/plugin-models/api";
 import { authFile, request, copilotKey, startModels, tempDir, user } from "../test/models.ts";
 
 const opusRef: ModelRef = { provider: "github-copilot", model: "claude-opus-5.5", effort: "high" };
@@ -104,14 +102,14 @@ describe("one provider call sends one model request", () => {
       const models = getBundledProviders().flatMap((provider) =>
         getBundledModels(provider).map((model) => ({ provider, model })),
       );
+      const started = yield* startModels({ authFile: `${yield* tempDir}/missing/agent.db` });
       const decoded = yield* Effect.forEach(models, ({ provider, model }) =>
-        Effect.map(
-          Effect.result(Schema.decodeUnknownEffect(CatalogModelName)(`${provider}/${model.id}`)),
-          (result) => (Result.isSuccess(result) ? [model.api] : []),
+        Effect.map(Effect.result(started.check({ provider, model: model.id })), (result) =>
+          Result.isSuccess(result) ? [model.api] : [],
         ),
       );
       expect(new Set(everyApi.map(([api]) => api))).toEqual(new Set(decoded.flat()));
-    }),
+    }).pipe(Effect.scoped),
   );
 
   it.effect.each(everyApi)("%s: a 503 is transient after one request", ([, ref]) =>

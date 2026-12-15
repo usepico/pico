@@ -73,14 +73,8 @@ const commands = <A, C, E, R>(
 
 const Home = GlobalFlag.Setting("home")({ flag: homeFlag });
 
-// pi-natives reads PI_NATIVES_DIR when its module evaluates, and a compiled binary extracts the addon
-// it carries there, else under ~/.omp. The entry sets the variable from --home before it loads the
-// daemon, so no module the daemon reaches can evaluate pi-natives first.
 const daemon = (home: string) =>
-  Effect.sync(() => {
-    Bun.env.PI_NATIVES_DIR = `${home}/cache/natives`;
-  }).pipe(
-    Effect.andThen(Effect.promise(() => import("@pico/daemon"))),
+  Effect.promise(() => import("@pico/daemon")).pipe(
     Effect.onError(reported),
     Effect.flatMap((Daemon) => Daemon.daemon(home)),
   );

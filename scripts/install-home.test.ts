@@ -92,6 +92,13 @@ const isAlive = (pid: number) => {
   }
 };
 
+const firstParty = readdirSync(join(repo, "plugins"))
+  .map(
+    (dir): string =>
+      JSON.parse(readFileSync(join(repo, "plugins", dir, "package.json"), "utf8")).name,
+  )
+  .toSorted();
+
 const deadPid = () => {
   const done = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" });
   return Number(done.stdout.trim());
@@ -109,7 +116,7 @@ describe("install:home", () => {
     expect(existsSync(join(root, "home"))).toBe(false);
   });
 
-  it("installs pico and pico-launcher into the home's bin and this checkout's build as current, prints how to add bin to PATH and starts nothing; run again while pico runs, it replaces the binaries by renaming new files over them, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
+  it("installs pico and pico-launcher into the home's bin, this checkout's plugins into its plugins/ and state/plugins.json, and this checkout's build as current, prints how to add bin to PATH and starts nothing, and pico then starts with every plugin on; run again while pico runs, it replaces the binaries by renaming new files over them, installs no plugin again, keeps pico running, keeps the version and removes a killed run's leftovers and any older than six hours, but not a running one's or one it may not delete", () => {
     const root = tempRoot();
     const home = join(root, "home");
     const bin = join(home, "bin");
@@ -119,6 +126,12 @@ describe("install:home", () => {
     expect(first.code).toBe(0);
     expect(readdirSync(bin).toSorted()).toEqual(["pico", "pico-launcher"]);
     expect(first.stdout).toContain(`installed ${version} as current\n`);
+    const plugins = JSON.parse(readFileSync(join(home, "state", "plugins.json"), "utf8"));
+    expect(Object.keys(plugins).toSorted()).toEqual(firstParty);
+    for (const name of firstParty) {
+      expect(first.stdout).toContain(`installed ${name} ${plugins[name]}\n`);
+      expect(readdirSync(join(home, "plugins", name))).toEqual([plugins[name]]);
+    }
     expect(first.stdout).toContain(
       `\nAdd ${bin} to PATH, for example in ~/.zshrc or ~/.bashrc:\n  export PATH="${bin}:$PATH"\n`,
     );
@@ -136,6 +149,9 @@ describe("install:home", () => {
         process.kill(launcher.daemon.pid, "SIGKILL");
     });
     expect(running).toMatchObject({ running: version });
+    const report = readFileSync(join(home, "logs", "launcher.log"), "utf8");
+    for (const name of ["@pico/daemon", ...firstParty])
+      expect(report).toMatch(new RegExp(`^${RegExp.escape(name)} +\\S+ +on$`, "mu"));
 
     const dead = deadPid();
     writeFileSync(join(bin, `.install-${dead}-pico`), "half a binary");
@@ -165,6 +181,7 @@ describe("install:home", () => {
     const again = install(root, ["--home", home]);
     expect(again.code).toBe(0);
     expect(again.stdout).toContain(`pico is already at ${version}\n`);
+    expect(again.stdout).not.toContain("installed @");
     expect(readdirSync(bin).toSorted()).toEqual([
       `.install-${dead}-pico-launcher.old`,
       `.install-${live}-pico`,
@@ -203,7 +220,7 @@ describe("install:home", () => {
     expect(statusOf(home)).toMatchObject({ current: version, staged: { version: "other" } });
   }, 600_000);
 
-  it("killed during its build, its build stops before writing the runtime and the next install removes the build directory; the lines it prints keep a home with a space and a $ whole in a shell", async () => {
+  it("killed during its build, it stages nothing and the next install removes its build directory; the lines it prints keep a home with a space and a $ whole in a shell", async () => {
     const root = tempRoot();
     const home = join(root, "a $HOME b");
     const builds = join(home, "cache", "build");
@@ -212,21 +229,29 @@ describe("install:home", () => {
       env: installEnv(root),
       stdio: "ignore",
     });
-    const pid = killed.pid ?? 0;
-    let builder = "";
-    while (builder === "") {
-      await sleep(50);
-      if (existsSync(join(builds, String(pid))))
-        builder = spawnSync("pgrep", ["-P", String(pid)], { encoding: "utf8" }).stdout.trim();
+    const exited = new Promise((resolve) => killed.once("exit", resolve));
+    cleanups.push(() => {
+      if (killed.exitCode === null && killed.signalCode === null) killed.kill("SIGKILL");
+    });
+    const outfile = join(builds, String(killed.pid), "pico-runtime");
+    while (!existsSync(join(builds, String(killed.pid)))) {
+      expect(killed.exitCode).toBeNull();
+      await sleep(5);
     }
     killed.kill("SIGKILL");
-    await new Promise((resolve) => killed.once("exit", resolve));
+    await exited;
+    // Whether its build had started, stopped on its own or ran to the end depends on timing; once the
+    // install is gone, none starts, and the test waits for one that did to end.
+    const builders = () =>
+      spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
+        .stdout.split("\n")
+        .filter((line) => line.includes(outfile))
+        .map((line) => Number.parseInt(line, 10));
     cleanups.push(() => {
-      if (isAlive(Number(builder))) process.kill(Number(builder), "SIGKILL");
+      for (const pid of builders()) if (isAlive(pid)) process.kill(pid, "SIGKILL");
     });
-    while (isAlive(Number(builder))) await sleep(50);
-    expect(readdirSync(builds)).toEqual([String(pid)]);
-    expect(readdirSync(join(builds, String(pid)))).toEqual([]);
+    while (builders().length > 0) await sleep(50);
+    expect(statusOf(home)).toMatchObject({ current: null, staged: null });
 
     const next = install(root, ["--home", home]);
     expect(next.stderr).not.toMatch(/install-home:/u);

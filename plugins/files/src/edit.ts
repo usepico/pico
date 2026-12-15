@@ -1,11 +1,5 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import {
-  EditSession,
-  type EditStore,
-  type EditWriteRequest,
-  editDiffString,
-  editInspect,
-} from "@oh-my-pi/pi-natives";
+import type { EditStore, EditWriteRequest } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type * as PlatformError from "effect/PlatformError";
@@ -15,6 +9,7 @@ import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit, snapshotLimit } from "./limits.ts";
 import { type Place, resolve, shown } from "./paths.ts";
 import { onDisk, type Reads } from "./reads.ts";
+import { natives } from "./natives.ts";
 import { kindOf, unreadable } from "./unreadable.ts";
 import { largeFile } from "./window.ts";
 import { type Replacer, replaceable } from "./write.ts";
@@ -162,7 +157,7 @@ const patchArgs = (place: Place, input: string) =>
         `This patch has ${headers.length} sections, for ${headers.map(({ path }) => path).join(", ")}; send one \`[PATH#TAG]\` section per edit.`,
       );
     const { fileOps } = yield* Effect.try({
-      try: () => editInspect("hashline", args),
+      try: () => natives().editInspect("hashline", args),
       catch: (cause) => ActionFailed.failed(String(cause)),
     });
     const [header] = headers;
@@ -211,7 +206,7 @@ export const edit = (place: Place, reads: Reads, input: string) =>
     const outcome = yield* Effect.acquireUseRelease(
       Effect.sync(
         () =>
-          new EditSession(store, {
+          new (natives().EditSession)(store, {
             cwd: place.cwd ?? "",
             mode: "hashline",
             allowFuzzy: true,
@@ -253,7 +248,7 @@ export const edit = (place: Place, reads: Reads, input: string) =>
     if (file.op === "delete")
       return {
         path: file.path,
-        diff: cut(editDiffString(deleted, "").diff),
+        diff: cut(natives().editDiffString(deleted, "").diff),
         text: `Deleted ${shown(place, file.path)}.`,
       };
     const path = file.moveTo ?? file.path;

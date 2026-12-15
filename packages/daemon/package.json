@@ -4,17 +4,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./exit-code": "./src/exit-code.ts"
+    "./exit-code": "./src/exit-code.ts",
+    "./loaded-plugins": "./src/loaded-plugins.ts"
   },
   "dependencies": {
     "@pico/host": "workspace:*",
     "@pico/kernel-api": "workspace:*",
-    "@pico/plugin-files": "workspace:*",
-    "@pico/plugin-loop": "workspace:*",
-    "@pico/plugin-models": "workspace:*",
-    "@pico/plugin-server": "workspace:*",
-    "@pico/plugin-tools": "workspace:*",
-    "@pico/plugin-transcript": "workspace:*",
     "effect": "catalog:"
   }
 }

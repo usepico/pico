@@ -13,6 +13,7 @@ import {
   agedHours,
   entries,
   exists,
+  fileText,
   finished,
   spawned,
   tempDir,
@@ -227,7 +228,7 @@ describe("pico update --checkout", () => {
   );
 
   it.live(
-    "a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was",
+    "a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -235,9 +236,16 @@ describe("pico update --checkout", () => {
         const home = yield* installed(root, binaries);
         yield* Effect.addFinalizer(() => leftRunning(binaries, home));
         const checkout = yield* fakeCheckout(root);
-        yield* willBuild(checkout, { fail: "error: Unexpected ;" });
+        yield* willBuild(checkout, {
+          fail: "error: Unexpected ;",
+          plugins: { "@acme/plugin-x": "v1" },
+        });
         expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
         const before = launcherStatus(binaries, home);
+        const pluginsJson = '{"@acme/plugin-x": "v0"}\n';
+        yield* writeFile(`${home}/state/plugins.json`, pluginsJson);
+        yield* writeFile(`${home}/plugins/@acme/plugin-x/v0/package.json`, "{}\n");
+        const plugins = yield* entries(`${home}/plugins`, { recursive: true });
         const updated = yield* pico(binaries, root, [
           "--home",
           home,
@@ -250,6 +258,8 @@ describe("pico update --checkout", () => {
           "error: Unexpected ;\npico: could not build pico-runtime (bun exited with code 1)\n",
         );
         expect(launcherStatus(binaries, home)).toEqual(before);
+        expect(yield* fileText(`${home}/state/plugins.json`)).toBe(pluginsJson);
+        expect(yield* entries(`${home}/plugins`, { recursive: true })).toEqual(plugins);
         expect(yield* entries(`${home}/cache/build`)).toEqual([]);
       }).pipe(Effect.scoped),
     120_000,
@@ -267,7 +277,7 @@ describe("pico update --checkout", () => {
         expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
         const before = launcherStatus(binaries, home);
         const update = pico(binaries, root, ["--home", home, "update", "--checkout", checkout]);
-        yield* willBuild(checkout, {});
+        yield* willBuild(checkout, { plugins: { "@acme/plugin-x": "v1" } });
         const unversioned = yield* update;
         expect(unversioned.code).toBe(1);
         expect(unversioned.stderr).toMatch(
@@ -276,6 +286,7 @@ describe("pico update --checkout", () => {
             "u",
           ),
         );
+        expect(yield* exists(`${home}/state/plugins.json`)).toBe(false);
         yield* willBuild(checkout, { version: "V1" });
         const refused = yield* update;
         expect(refused.code).toBe(65);

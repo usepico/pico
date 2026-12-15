@@ -1,9 +1,10 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import { type EditStore, hashlineFormatHeader } from "@oh-my-pi/pi-natives";
+import type { EditStore } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit, snapshotLimit } from "./limits.ts";
+import { natives } from "./natives.ts";
 import { type Place, resolve, shown } from "./paths.ts";
 import { onDisk, type Reads } from "./reads.ts";
 import { kindOf, unreadable } from "./unreadable.ts";
@@ -77,6 +78,6 @@ export const write = (place: Place, reads: Reads, input: WriteInput) =>
       path,
       tag,
       created: kind === "missing",
-      text: `${hashlineFormatHeader(display, tag)}\nWrote ${bytes} bytes to ${display}`,
+      text: `${natives().hashlineFormatHeader(display, tag)}\nWrote ${bytes} bytes to ${display}`,
     };
   }).pipe(Effect.provide(BunFileSystem.layer));

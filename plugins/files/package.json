@@ -19,5 +19,8 @@
     "@pico/plugin-loop": "workspace:*",
     "@pico/plugin-models": "workspace:*",
     "@pico/plugin-transcript": "workspace:*"
+  },
+  "pico": {
+    "files": "./build/files.ts"
   }
 }

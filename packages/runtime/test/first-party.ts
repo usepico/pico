@@ -1,0 +1,51 @@
+// Installs this checkout's plugins into a home the way `pico update` and install:home do, with
+// scripts/install-plugins.ts. A test file builds them once into a directory of its own, which each
+// home links to as its plugins/, and removes it when its tests end.
+import { afterAll } from "@effect/vitest";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import { fileText, finished, writeFile } from "./runtime-process.ts";
+
+const script = `${import.meta.dirname}/../../../scripts/install-plugins.ts`;
+
+let shared: Promise<string> | undefined;
+
+const removeShared = (dir: string) =>
+  Effect.runPromise(
+    Effect.flatMap(FileSystem.FileSystem, (fs) => fs.remove(dir, { recursive: true })).pipe(
+      Effect.provide(BunFileSystem.layer),
+    ),
+  );
+
+afterAll(async () => {
+  if (shared !== undefined) await removeShared(await shared);
+});
+
+const build = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const dir = yield* fs.realPath(yield* fs.makeTempDirectory({ prefix: "pico-plugins-" }));
+  const run = yield* finished(
+    {
+      runtime: [process.execPath, script],
+      args: ["--home", dir],
+      root: dir,
+      env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
+    },
+    "120 seconds",
+  );
+  if (run.code !== 0) return yield* Effect.die(`install-plugins exited ${run.code}: ${run.stderr}`);
+  return dir;
+}).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
+
+export const firstPartyPlugins = Effect.promise(() => (shared ??= Effect.runPromise(build)));
+
+// Points the home's plugins/ and state/plugins.json at this checkout's plugins.
+export const withFirstParty = (home: string) =>
+  Effect.gen(function* () {
+    const dir = yield* firstPartyPlugins;
+    yield* writeFile(`${home}/state/plugins.json`, yield* fileText(`${dir}/state/plugins.json`));
+    yield* Effect.flatMap(FileSystem.FileSystem, (fs) =>
+      fs.symlink(`${dir}/plugins`, `${home}/plugins`),
+    ).pipe(Effect.provide(BunFileSystem.layer));
+  });

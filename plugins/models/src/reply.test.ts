@@ -53,13 +53,46 @@ const addTodo = {
 };
 
 describe("pico/models' API", () => {
-  it("has one action, pico/models/reply", () => {
-    expect(Object.values(ModelsApi.actions).map(({ name }) => name)).toEqual(["pico/models/reply"]);
+  it("has two actions, pico/models/check and pico/models/reply", () => {
+    expect(Object.values(ModelsApi.actions).map(({ name }) => name)).toEqual([
+      "pico/models/check",
+      "pico/models/reply",
+    ]);
     // @ts-expect-error pico/models has no select action
     expect(ModelsApi.actions.select).toBeUndefined();
     // @ts-expect-error pico/models has no complete action
     expect(ModelsApi.actions.complete).toBeUndefined();
   });
+});
+
+describe("pico/models/check", () => {
+  it.effect(
+    "answers null for a catalog model pico/models supports, with or without an effort it lists, and refuses, naming why and sending no request, a model the catalog lacks or pico/models does not support, or an effort the model does not list",
+    () =>
+      Effect.gen(function* () {
+        const { fake, models } = yield* started;
+        for (const model of [
+          gpt5,
+          gpt5High,
+          { provider: "openrouter", model: "aion-labs/aion-2.0" },
+        ])
+          expect(yield* outcome(models.check(model))).toBeNull();
+        for (const [model, message] of [
+          [{ provider: "nope", model: "xx" }, "the model catalog has no provider nope"],
+          [{ provider: "openai", model: "gpt-0" }, "the model catalog has no openai/gpt-0"],
+          [
+            { provider: "openai", model: "text-embedding-3-large" },
+            "pico/models does not support openai/text-embedding-3-large: pi-ai has no chat request for api openai-embeddings",
+          ],
+          [
+            { provider: "openai", model: "gpt-5", effort: "ultra" },
+            "effort ultra is not supported by openai/gpt-5; supported efforts: minimal, low, medium, high",
+          ],
+        ] as const)
+          expect(yield* outcome(models.check(model))).toMatchObject({ _tag: "Failed", message });
+        expect(fake.seen).toEqual([]);
+      }).pipe(Effect.scoped),
+  );
 });
 
 describe("pico/models/reply", () => {
@@ -271,7 +304,7 @@ describe("pico/models/reply", () => {
   );
 
   it.effect(
-    "refuses as invalid input, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list",
+    "refuses, naming why, before any request or credential read, a model the catalog lacks or pico/models does not support, or an effort the model does not list",
     () =>
       Effect.gen(function* () {
         const fake = yield* fakeModel;
@@ -293,10 +326,7 @@ describe("pico/models/reply", () => {
           ],
         ] as const) {
           const answer = yield* outcome(models.reply({ model, messages: [user("Hi.")] }));
-          expect(answer).toMatchObject({
-            _tag: "Invalid",
-            message: expect.stringContaining(message),
-          });
+          expect(answer).toMatchObject({ _tag: "Failed", message });
         }
         expect(fake.seen).toEqual([]);
       }).pipe(Effect.scoped),

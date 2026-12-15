@@ -1,0 +1,52 @@
+// Runs pico/files on a real kernel in a process of its own, reads PICO_TEST_FILE through
+// pico/files/read, and prints the answer and the environment before and after.
+import type * as Context from "effect/Context";
+import * as Console from "effect/Console";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
+import * as Kernel from "@pico/kernel";
+import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@pico/kernel-api";
+import { filesPlugin } from "@pico/plugin-files";
+import { FilesApi } from "@pico/plugin-files/api";
+import { tools } from "@pico/plugin-tools";
+
+const before = { ...Bun.env };
+const data = Bun.env.PICO_TEST_DATA_DIR ?? "";
+
+const CallerApi = Plugin.api("test/caller", {});
+
+const main = Effect.gen(function* () {
+  const ready = yield* Deferred.make<Context.Context<Actions | Uses<typeof FilesApi.name>>>();
+  const caller = Plugin.define(CallerApi, {
+    requires: [FilesApi, KernelApi],
+    setup: () =>
+      Hooks.on(KernelApi.hooks.started, () =>
+        Effect.flatMap(Effect.context<Actions | Uses<typeof FilesApi.name>>(), (context) =>
+          Deferred.succeed(ready, context),
+        ),
+      ),
+  });
+  yield* Layer.build(
+    Kernel.layer({
+      plugins: [
+        { definition: tools, settings: {}, dataDir: `${data}/tools` },
+        { definition: filesPlugin(), settings: {}, dataDir: `${data}/files` },
+        { definition: caller, settings: {}, dataDir: `${data}/caller` },
+      ],
+    }),
+  );
+  const context = yield* Deferred.await(ready);
+  const read = yield* Actions.call(FilesApi.actions.read, {
+    path: Bun.env.PICO_TEST_FILE ?? "",
+  }).pipe(Effect.provideContext(context));
+  const printed = yield* Schema.encodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))({
+    read,
+    before,
+    after: { ...Bun.env },
+  });
+  yield* Console.log(printed);
+}).pipe(Effect.scoped);
+
+await Effect.runPromise(main);

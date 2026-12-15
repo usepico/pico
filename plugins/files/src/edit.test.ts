@@ -135,7 +135,7 @@ describe("edit", () => {
       expect(result).toStrictEqual([
         other("*** stars.txt", "stars.txt"),
         other("Update File: label.txt", "label.txt"),
-        other("f.txt", '"f.txt"'),
+        other('*** Update File: "f.txt"', '"f.txt"'),
       ]);
       for (const name of files) expect(yield* readText(`${cwd}/${name}`)).toBe("a\nb\n");
     }).pipe(Effect.scoped),
@@ -465,6 +465,89 @@ describe("edit", () => {
         `${path} is not a regular file: it is a device, a FIFO or a socket.`;
       expect(result).toStrictEqual([device("/dev/null"), device("/dev/null"), device("/dev/null")]);
       expect(yield* readText(`${cwd}/f.txt`)).toBe("a\n");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("edits a file whose path has brackets, and refuses a stale tag for it", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      const file = `${cwd}/app/[slug]/page.tsx`;
+      yield* writeText(file, "one\ntwo\nthree\n");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.gen(function* () {
+          const { tag } = yield* read({ path: "app/[slug]/page.tsx", cwd, session: "s1" });
+          const edited = yield* edit({
+            input: `[app/[slug]/page.tsx#${tag}]\nPUT 1.=1:\n+ONE\n`,
+            cwd,
+            session: "s1",
+          });
+          yield* writeText(file, "ONE\ntwo\nthree on disk\n");
+          const stale = yield* failureOf(
+            edit({
+              input: `[app/[slug]/page.tsx#${edited.tag}]\nPUT 2.=2:\n+TWO\n`,
+              cwd,
+              session: "s1",
+            }),
+          );
+          return { path: edited.path, stale };
+        }),
+      );
+      expect(result).toStrictEqual({
+        path: file,
+        stale: `app/[slug]/page.tsx has changed on disk since the read that showed #${hashlineFileHash("ONE\ntwo\nthree\n")}. Show it again with \`read\`, then edit with the tag that read shows.`,
+      });
+      expect(yield* readText(file)).toBe("ONE\ntwo\nthree on disk\n");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses a two-file patch before writing when a path has brackets", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      yield* writeText(`${cwd}/f.txt`, "a\n");
+      yield* writeText(`${cwd}/app/[b]/y.ts`, "y\n");
+      const { result } = yield* withFiles(
+        dir,
+        failureOf(
+          edit({
+            input: `[f.txt#${hashlineFileHash("a\n")}]\nPUT 1.=1:\n+A\n[app/[b]/y.ts#${hashlineFileHash("y\n")}]\nPUT 1.=1:\n+Y\n`,
+            cwd,
+          }),
+        ),
+      );
+      expect(result).toBe(
+        "This patch has 2 sections, for f.txt, app/[b]/y.ts; send one edit per file.",
+      );
+      expect(yield* readText(`${cwd}/f.txt`)).toBe("a\n");
+      expect(yield* readText(`${cwd}/app/[b]/y.ts`)).toBe("y\n");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses to edit a Jupyter notebook and leaves it as it was", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      const notebook = `{\n "cells": [],\n "metadata": {},\n "nbformat": 4,\n "nbformat_minor": 5\n}\n`;
+      yield* writeText(`${cwd}/n.ipynb`, notebook);
+      const { result } = yield* withFiles(
+        dir,
+        Effect.gen(function* () {
+          const { tag } = yield* read({ path: "n.ipynb", cwd, session: "s1" });
+          return yield* failureOf(
+            edit({
+              input: `[n.ipynb#${tag}]\nPUT 3.=3:\n+ "metadata": {"x": 1},\n`,
+              cwd,
+              session: "s1",
+            }),
+          );
+        }),
+      );
+      expect(result).toBe(
+        "n.ipynb is a Jupyter notebook, which edit cannot change. Replace the whole file with `write`.",
+      );
+      expect(yield* readText(`${cwd}/n.ipynb`)).toBe(notebook);
     }).pipe(Effect.scoped),
   );
 });

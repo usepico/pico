@@ -367,8 +367,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = "gives a moved file
 [[mutant]]
 id = 'files: a quoted header path keeps its quotes for the stale check'
 file = 'plugins/files/src/edit.ts'
-find = 'resolve(place, unquoted(target))'
-replace = 'resolve(place, target)'
+find = 'path: unquoted((at < 0 ? body : body.slice(0, at)).trim()),'
+replace = 'path: (at < 0 ? body : body.slice(0, at)).trim(),'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a stale tag when the header quotes the path' }
 
 [[mutant]]
@@ -398,3 +398,31 @@ file = 'plugins/files/src/edit.ts'
 find = 'if (target !== undefined && (yield* kindOf(target)) === "special")'
 replace = 'if (target === undefined && target !== undefined)'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses to edit a device or to move a file onto one, and changes no file' }
+
+[[mutant]]
+id = 'files: a header with a bracket in its path is not read, as editInspect does'
+file = 'plugins/files/src/edit.ts'
+find = '.filter((line) => line.startsWith("["))'
+replace = '.filter((line) => line.startsWith("[") && !line.slice(1, -1).includes("]"))'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'edits a file whose path has brackets, and refuses a stale tag for it' }
+
+[[mutant]]
+id = 'files: a section with a bracketed path is not counted'
+file = 'plugins/files/src/edit.ts'
+find = 'const paths = [...new Set(headers.map(({ path }) => path))];'
+replace = 'const paths = [...new Set(headers.map(({ path }) => path))].filter((path) => !path.includes("["));'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a two-file patch before writing when a path has brackets' }
+
+[[mutant]]
+id = 'files: edit takes a notebook'
+file = 'plugins/files/src/edit.ts'
+find = 'if (target?.endsWith(".ipynb"))'
+replace = 'if (target?.endsWith(".ipynb.never"))'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses to edit a Jupyter notebook and leaves it as it was' }
+
+[[mutant]]
+id = 'files: read shows a file with NUL bytes as text'
+file = 'plugins/files/src/read.ts'
+find = ' || disk.text.includes("\u0000")'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image and a binary file, and changes no file' }

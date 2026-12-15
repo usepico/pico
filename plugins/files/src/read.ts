@@ -23,7 +23,8 @@ export const read = (place: Place, store: EditStore, input: ReadInput) =>
     const image = yield* imageOf(path);
     if (image !== undefined) return yield* imageFailure(input.path, image);
     const disk = onDisk(path);
-    if (disk === undefined || disk.text === null) return yield* unreadable(path, input.path);
+    if (disk === undefined || disk.text === null || disk.text.includes("\u0000"))
+      return yield* unreadable(path, input.path);
     const { tag, text } = disk;
     const lines = fileLines(text);
     const start = input.offset ?? 1;

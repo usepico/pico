@@ -117,17 +117,27 @@ describe("read", () => {
         yield* writeText(`${cwd}/sub/keep.txt`, "keep\n");
         yield* writeBytes(`${cwd}/logo.png`, new Uint8Array(png));
         yield* writeBytes(`${cwd}/photo.jpg`, new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 16]));
-        yield* writeBytes(`${cwd}/anim.gif`, new TextEncoder().encode("GIF89a\u0001\u0000"));
+        yield* writeBytes(`${cwd}/anim.gif`, new TextEncoder().encode("GIF89a\u0001\u0001"));
         yield* writeBytes(
           `${cwd}/pic.webp`,
           new Uint8Array([...new TextEncoder().encode("RIFF"), 4, 0, 0, 0, 87, 69, 66, 80]),
         );
         yield* writeBytes(`${cwd}/data.bin`, new Uint8Array([0, 1, 2, 0, 255, 254, 0]));
+        yield* writeText(`${cwd}/nul.txt`, "a\u0000b\n");
         const before = yield* listDir(cwd);
         const { result } = yield* withFiles(
           dir,
           Effect.forEach(
-            ["gone.txt", "sub", "logo.png", "photo.jpg", "anim.gif", "pic.webp", "data.bin"],
+            [
+              "gone.txt",
+              "sub",
+              "logo.png",
+              "photo.jpg",
+              "anim.gif",
+              "pic.webp",
+              "data.bin",
+              "nul.txt",
+            ],
             (path) => failureOf(read({ path, cwd })),
           ),
         );
@@ -139,6 +149,7 @@ describe("read", () => {
           "anim.gif cannot be read as text: it is a GIF image.",
           "pic.webp cannot be read as text: it is a WebP image.",
           "data.bin cannot be read as text: it is binary, or it is not readable.",
+          "nul.txt cannot be read as text: it is binary, or it is not readable.",
         ]);
         expect(yield* listDir(cwd)).toStrictEqual(before);
         expect(yield* readText(`${cwd}/sub/keep.txt`)).toBe("keep\n");

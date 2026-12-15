@@ -35,8 +35,9 @@ const placed = (path: string, bytes: Uint8Array, mode: number) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const staged = `${parentOf(path)}/.pico-files-${(yield* Random.nextInt).toString(36)}`;
+    yield* fs.writeFile(staged, new Uint8Array(), { flag: "wx", mode: 0o600 });
     yield* Effect.gen(function* () {
-      yield* fs.writeFile(staged, bytes, { flag: "wx" });
+      yield* fs.writeFile(staged, bytes);
       yield* fs.chmod(staged, mode);
       yield* fs.rename(staged, path);
     }).pipe(Effect.tapError(() => Effect.ignore(fs.remove(staged))));
@@ -122,31 +123,57 @@ const cut = (diff: string) =>
     ? `${diff.slice(0, outputLimit)}\n[diff cut: ${outputLimit} of ${diff.length} characters shown]`
     : diff;
 
+const unquoted = (path: string) => /^(["'])(?<inner>.*)\1$/su.exec(path)?.groups?.["inner"] ?? path;
+
+const headerOf = (line: string) => {
+  const body = line.slice(1, line.endsWith("]") ? -1 : undefined);
+  const at = body.lastIndexOf("#");
+  const tag =
+    at < 0
+      ? ""
+      : body
+          .slice(at + 1)
+          .trim()
+          .toUpperCase();
+  return {
+    path: unquoted((at < 0 ? body : body.slice(0, at)).trim()),
+    tag: /^[0-9A-F]{4}$/u.test(tag) ? tag : undefined,
+  };
+};
+
+// The edit engine takes a row that starts with `[` as a file header, brackets in its path included,
+// and strips quotes around the path; editInspect drops a header with a `]` in its path and keeps
+// the quotes, so pico/files reads the headers itself.
+const headersOf = (input: string) =>
+  input
+    .replace(/^\uFEFF/u, "")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.startsWith("["))
+    .map(headerOf);
+
 const patchArgs = (place: Place, input: string) =>
   Effect.gen(function* () {
     const args = encodeArgs({ input });
-    const { paths, fileOps } = yield* Effect.try({
-      try: () => editInspect("hashline", args),
-      catch: (cause) => ActionFailed.failed(String(cause)),
-    });
+    const headers = headersOf(input);
+    const paths = [...new Set(headers.map(({ path }) => path))];
     if (paths.length > 1)
       return yield* ActionFailed.failed(
         `This patch has ${paths.length} sections, for ${paths.join(", ")}; send one edit per file.`,
       );
-    const [target] = paths;
+    const { fileOps } = yield* Effect.try({
+      try: () => editInspect("hashline", args),
+      catch: (cause) => ActionFailed.failed(String(cause)),
+    });
+    const [header] = headers;
     const move = fileOps.find(({ kind }) => kind === "move")?.to;
     return {
       args,
-      target: target === undefined ? undefined : yield* resolve(place, unquoted(target)),
+      target: header === undefined ? undefined : yield* resolve(place, header.path),
+      tag: header?.tag,
       move: move === undefined ? undefined : { given: move, path: yield* resolve(place, move) },
     };
   });
-
-// The edit engine strips one pair of quotes around a header's path; editInspect keeps them.
-const unquoted = (path: string) => /^(["'])(?<inner>.*)\1$/su.exec(path)?.groups?.["inner"] ?? path;
-
-const headerTag = (input: string) =>
-  /^\[.*#(?<tag>[0-9A-F]{4})\]\s*$/imu.exec(input)?.groups?.["tag"]?.toUpperCase();
 
 const unchangedSince = (
   place: Place,
@@ -166,10 +193,14 @@ const unchangedSince = (
 export const edit = (place: Place, reads: Reads, input: string) =>
   Effect.gen(function* () {
     const { store, checked: enforce } = reads;
-    const { args, target, move } = yield* patchArgs(place, input);
+    const { args, target, tag: given, move } = yield* patchArgs(place, input);
     if (target !== undefined && (yield* kindOf(target)) === "special")
       return yield* unreadable(target, shown(place, target));
-    yield* unchangedSince(place, store, target, headerTag(input));
+    if (target?.endsWith(".ipynb"))
+      return yield* ActionFailed.failed(
+        `${shown(place, target)} is a Jupyter notebook, which edit cannot change. Replace the whole file with \`write\`.`,
+      );
+    yield* unchangedSince(place, store, target, given);
     if (move !== undefined) yield* replaceable(reads, move.path, move.given, byMove);
     const context = yield* Effect.context<FileSystem.FileSystem>();
     let deleted = "";

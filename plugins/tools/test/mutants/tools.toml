@@ -162,10 +162,10 @@ catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'tool_run runs
 id = 'tools: same-name groups that share their smallest action are numbered in the order they come in'
 file = 'plugins/tools/src/registry.ts'
 find = '''
-  byText(a.mode, b.mode) ||
+  byText(settings(a), settings(b)) ||
   byText(groupKey(a.group), groupKey(b.group));'''
 replace = '''
-  byText(a.mode, b.mode);'''
+  byText(settings(a), settings(b));'''
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when they share their smallest action' }
 
 [[mutant]]
@@ -189,13 +189,21 @@ find = '''
   JSON.stringify([
     group,
     description,
-    tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+    tools
+      .map(({ tool, action, mode, context = [], text = null }) =>
+        JSON.stringify([action, tool, mode, context, text]),
+      )
+      .toSorted(byText),
   ]);'''
 replace = '''
   [
     group,
     description,
-    ...tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+    ...tools
+      .map(({ tool, action, mode, context = [], text = null }) =>
+        JSON.stringify([action, tool, mode, context, text]),
+      )
+      .toSorted(byText),
   ].join("\n");'''
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order same-name groups come in when a description holds what reads like a tool' }
 
@@ -274,7 +282,7 @@ id = "tools: a context field the action's input lacks is ignored without a warni
 file = 'plugins/tools/src/registry.ts'
 find = 'if (!filled.includes(field))'
 replace = 'if (false)'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks and a text field its output lacks, with a warning each, logged once" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
 id = "tools: a declared text field is not what the model reads"
@@ -306,7 +314,7 @@ find = '''
 replace = '''
     ? Effect.as(
         ((_: string) => Effect.void)('''
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks and a text field its output lacks, with a warning each, logged once" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
 id = "tools: a successful answer names no action"
@@ -333,7 +341,7 @@ id = "tools: an output of null counts as an object"
 file = 'plugins/tools/src/json-object.ts'
 find = 'typeof value === "object" && value !== null && !Array.isArray(value);'
 replace = 'typeof value === "object" && !Array.isArray(value);'
-catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks and a text field its output lacks, with a warning each, logged once" }
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
 
 [[mutant]]
 id = "tools: expose takes no context field session"
@@ -350,3 +358,25 @@ replace = ''
 catcher = { test = 'plugins/tools/src/context.test.ts', harness = 'typecheck', lines = [
   '              { tool: "bare_text", action: EchoApi.actions.bare.name, mode: "eager", text: "text" },',
 ] }
+
+[[mutant]]
+id = 'tools: renamed tools that differ only in context or text are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = '''
+  byText(settings(a), settings(b)) ||'''
+replace = ''
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order tools that differ only in context and text come in' }
+
+[[mutant]]
+id = 'tools: same-name groups that differ only in their tools context or text are numbered in the order they come in'
+file = 'plugins/tools/src/registry.ts'
+find = 'JSON.stringify([action, tool, mode, context, text]),'
+replace = 'JSON.stringify([action, tool, mode]),'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'gives the same registry whatever order tools that differ only in context and text come in' }
+
+[[mutant]]
+id = 'tools: a declared text field that holds a non-string is the text the model reads'
+file = 'plugins/tools/src/model-text.ts'
+find = 'return typeof text === "string" ? { text, output: rest } : undefined;'
+replace = 'return text !== undefined ? { text: String(text), output: rest } : undefined;'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }

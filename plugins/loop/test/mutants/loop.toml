@@ -537,3 +537,20 @@ replace = '''
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', harness = 'typecheck', lines = [
   '                seen.push(["tool-call", value.cwd]);',
 ] }
+
+[[mutant]]
+id = 'loop: a run whose session is deleted before it reads the cwd stops on an error'
+file = 'plugins/loop/src/run.ts'
+find = '''
+    if (found === null) return yield* new RunClosed();
+    const { cwd } = found;'''
+replace = '''
+    const { cwd } = found!;'''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends the run quietly: no hook runs, no model request, no error logged' }
+
+[[mutant]]
+id = "loop: a resumed run's tool calls get no cwd"
+file = 'plugins/loop/src/run.ts'
+find = 'yield* answerCall(cwd, step.call);'
+replace = 'yield* answerCall(run.resume ? "" : cwd, step.call);'
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }

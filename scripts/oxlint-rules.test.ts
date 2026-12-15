@@ -138,3 +138,29 @@ it("fails an import cycle at run time and passes one made only of type imports",
     }),
   ).toEqual(["src/loop.ts:1 import(no-cycle)", "src/tools.ts:1 import(no-cycle)"]);
 }, 30_000);
+
+it("bans Node built-in modules outside scripts/ and tests, by node: name or bare name, imported, re-exported or required", () => {
+  expect(
+    lint({
+      "packages/daemon/src/daemon.ts": `import * as Os from "node:os";
+import { join } from "path";
+export * from "node:fs";
+export const late = () => import("node:child_process");
+export const home = Os.homedir();
+export const sqlite = import("bun:sqlite");
+export const required = require("node:util");
+export const joined = join;
+`,
+      "plugins/models/src/home.test.ts": `import { tmpdir } from "node:os";\nexport const dir = tmpdir();\n`,
+      "plugins/models/test/fake.ts": `import { createServer } from "node:http";\nexport const server = createServer;\n`,
+      "scripts/build.ts": `import { spawnSync } from "node:child_process";\nexport const run = spawnSync;\n`,
+    }),
+  ).toEqual([
+    "packages/daemon/src/daemon.ts:1 import(no-nodejs-modules)",
+    "packages/daemon/src/daemon.ts:2 import(no-nodejs-modules)",
+    "packages/daemon/src/daemon.ts:3 import(no-nodejs-modules)",
+    "packages/daemon/src/daemon.ts:4 import(no-nodejs-modules)",
+    "packages/daemon/src/daemon.ts:7 import(no-nodejs-modules)",
+    "packages/daemon/src/daemon.ts:7 typescript(no-require-imports)",
+  ]);
+}, 30_000);

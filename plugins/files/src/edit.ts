@@ -37,17 +37,26 @@ const writeRequest = (place: Place, request: EditWriteRequest, removed: (text: s
         removed(yield* fs.readFileString(path));
         yield* fs.remove(path);
       }).pipe(failsAs(`${shown(place, path)} could not be deleted`));
-    else if (request.op === "move" && moveTo !== undefined)
-      yield* Effect.gen(function* () {
+    else if (request.op === "move" && moveTo !== undefined) {
+      const before = yield* Effect.gen(function* () {
+        const replaced = (yield* fs.exists(moveTo)) ? yield* fs.readFile(moveTo) : undefined;
         yield* fs.makeDirectory(parentOf(moveTo), { recursive: true });
         yield* fs.writeFileString(moveTo, content);
-        yield* fs.remove(path);
+        return replaced;
       }).pipe(
         failsAs(
           `${shown(place, moveTo)} could not be written, so ${shown(place, path)} was not moved`,
         ),
       );
-    else
+      yield* fs.remove(path).pipe(
+        Effect.tapError(() =>
+          Effect.ignore(before === undefined ? fs.remove(moveTo) : fs.writeFile(moveTo, before)),
+        ),
+        failsAs(
+          `${shown(place, path)} could not be removed, so it was not moved to ${shown(place, moveTo)}`,
+        ),
+      );
+    } else
       yield* fs
         .writeFileString(path, content)
         .pipe(failsAs(`${shown(place, path)} could not be written`));

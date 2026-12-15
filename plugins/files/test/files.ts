@@ -77,6 +77,13 @@ export const exists = (path: string) =>
     Effect.orDie,
   );
 
+// Sets path's mode until the scope closes, then gives it back 0o755 so the temp directory can go.
+export const withMode = (path: string, mode: number) =>
+  Effect.acquireRelease(
+    Effect.flatMap(FileSystem.FileSystem, (fs) => fs.chmod(path, mode)),
+    () => Effect.orDie(Effect.flatMap(FileSystem.FileSystem, (fs) => fs.chmod(path, 0o755))),
+  ).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+
 export const listDir = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.readDirectory(path, { recursive: true })).pipe(
     Effect.map((names) => names.toSorted()),

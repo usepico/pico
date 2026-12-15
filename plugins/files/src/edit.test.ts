@@ -3,7 +3,15 @@ import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import { Actions } from "@pico/kernel-api";
 import { FilesApi } from "@pico/plugin-files/api";
-import { exists, failureOf, readText, tempDir, withFiles, writeText } from "../test/files.ts";
+import {
+  exists,
+  failureOf,
+  readText,
+  tempDir,
+  withFiles,
+  withMode,
+  writeText,
+} from "../test/files.ts";
 
 const read = (input: typeof FilesApi.actions.read.input.Type) =>
   Actions.call(FilesApi.actions.read, input);
@@ -284,6 +292,37 @@ describe("edit", () => {
       expect(yield* readText(`${cwd}/source.txt`)).toBe("before\n");
       expect(yield* readText(`${cwd}/notdir`)).toBe("a file\n");
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves the source and the destination as they were when a MV cannot remove its source",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        yield* writeText(`${cwd}/locked/source.txt`, "source\n");
+        yield* writeText(`${cwd}/dest.txt`, "destination\n");
+        yield* withMode(`${cwd}/locked`, 0o555);
+        const mv = (dest: string) =>
+          failureOf(
+            edit({
+              input: `[locked/source.txt#${hashlineFileHash("source\n")}]\nPUT 1.=1:\n+changed\nMV ${dest}\n`,
+              cwd,
+            }),
+          );
+        const { result } = yield* withFiles(dir, Effect.all([mv("dest.txt"), mv("fresh.txt")]));
+        expect(result).toStrictEqual([
+          expect.stringMatching(
+            /^locked\/source\.txt could not be removed, so it was not moved to dest\.txt: /u,
+          ),
+          expect.stringMatching(
+            /^locked\/source\.txt could not be removed, so it was not moved to fresh\.txt: /u,
+          ),
+        ]);
+        expect(yield* readText(`${cwd}/locked/source.txt`)).toBe("source\n");
+        expect(yield* readText(`${cwd}/dest.txt`)).toBe("destination\n");
+        expect(yield* exists(`${cwd}/fresh.txt`)).toBe(false);
+      }).pipe(Effect.scoped),
   );
 
   it.effect("refuses lines the session's read did not show, and takes them without a session", () =>

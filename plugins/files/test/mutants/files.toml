@@ -241,8 +241,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a relative
 [[mutant]]
 id = 'files: MV leaves the file where it was'
 file = 'plugins/files/src/edit.ts'
-find = "yield* fs.remove(path);\n      }).pipe(\n"
-replace = "}).pipe(\n"
+find = 'yield* fs.remove(path).pipe('
+replace = 'yield* Effect.void.pipe('
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves a file with MV and answers its new path and tag' }
 
 [[mutant]]
@@ -297,8 +297,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves onto an exis
 [[mutant]]
 id = 'files: MV writes the source before it reaches the destination'
 file = 'plugins/files/src/edit.ts'
-find = 'yield* fs.makeDirectory(parentOf(moveTo), { recursive: true });'
-replace = 'yield* fs.writeFileString(path, content); yield* fs.makeDirectory(parentOf(moveTo), { recursive: true });'
+find = 'const replaced = (yield* fs.exists(moveTo))'
+replace = 'yield* fs.writeFileString(path, content); const replaced = (yield* fs.exists(moveTo))'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source as it was when a MV cannot write its destination' }
 
 [[mutant]]
@@ -328,6 +328,20 @@ file = 'plugins/files/src/read.ts'
 find = '; continue with offset=${start + 1}'
 replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: a MV that cannot remove its source leaves the destination written'
+file = 'plugins/files/src/edit.ts'
+find = 'Effect.ignore(before === undefined ? fs.remove(moveTo) : fs.writeFile(moveTo, before))'
+replace = 'Effect.void'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source' }
+
+[[mutant]]
+id = 'files: a MV that cannot remove its source leaves a new destination behind'
+file = 'plugins/files/src/edit.ts'
+find = 'before === undefined ? fs.remove(moveTo) : fs.writeFile(moveTo, before)'
+replace = 'fs.writeFile(moveTo, before ?? new Uint8Array())'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source and the destination as they were when a MV cannot remove its source' }
 
 [[mutant]]
 id = 'files: a read that fails records its snapshot'

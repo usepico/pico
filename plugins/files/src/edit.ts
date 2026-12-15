@@ -26,8 +26,7 @@ const writeRequest = (request: EditWriteRequest) =>
     return { written: content };
   });
 
-// Refuses, before anything is written, a patch whose output would not be one file.
-const oneFile = (place: Place, input: string) =>
+const patchArgs = (place: Place, input: string) =>
   Effect.gen(function* () {
     const args = encodeArgs({ input });
     const { paths, fileOps } = yield* Effect.try({
@@ -51,7 +50,7 @@ const oneFile = (place: Place, input: string) =>
 
 export const edit = (place: Place, { store, checked: enforce }: Reads, input: string) =>
   Effect.gen(function* () {
-    const args = yield* oneFile(place, input);
+    const args = yield* patchArgs(place, input);
     const context = yield* Effect.context<FileSystem.FileSystem>();
     const outcome = yield* Effect.acquireUseRelease(
       Effect.sync(

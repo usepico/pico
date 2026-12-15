@@ -2,8 +2,6 @@ import { EditStore } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
 
-// What one call knows of what was read: a session's store, whose seen lines the call checks, or a
-// store of its own that starts empty and that no other call sees.
 export interface Reads {
   readonly store: EditStore;
   readonly checked: boolean;

@@ -14,7 +14,6 @@ export interface WriteInput {
   readonly content: string;
 }
 
-// Fails unless the session's latest read of path shows its current content, every line of it.
 const readInFull = (store: EditStore, path: string, given: string) =>
   Effect.gen(function* () {
     const disk = new EditStore();

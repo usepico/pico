@@ -12,6 +12,7 @@ import * as Host from "@pico/host";
 import { builtins } from "./builtins.ts";
 import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
+import { recordingLoaded } from "./loaded-plugins.ts";
 import { Restart } from "./restart.ts";
 
 type Stop = "restart" | "launcher gone";
@@ -64,8 +65,9 @@ export const daemon = (home: string) =>
       Effect.forkIn(Effect.andThen(Fiber.await(handler), Deferred.succeed(stop, "restart")), scope),
     );
     const serve = Effect.gen(function* () {
-      const host = yield* Layer.build(
-        Host.layer({ home, plugins: builtins(Effect.asVoid(restart)) }),
+      const host = yield* recordingLoaded(
+        home,
+        Layer.build(Host.layer({ home, plugins: builtins(Effect.asVoid(restart)) })),
       );
       yield* Console.log(Host.reportText(Context.get(host, Host.Report)));
       yield* Console.log("pico-daemon ready");

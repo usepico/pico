@@ -47,6 +47,7 @@ export type ReplyInput = ReplyAction["input"]["Type"];
 export type ReplyOutput = ReplyAction["output"]["Type"];
 
 export interface Started {
+  readonly check: (model: ModelRef) => Effect.Effect<null, ActionFailed>;
   readonly reply: (input: ReplyInput) => Effect.Effect<ReplyOutput, ActionFailed>;
 }
 
@@ -91,6 +92,8 @@ export const startModels = (
     );
     const context = yield* Deferred.await(ready);
     return {
+      check: (model) =>
+        Actions.call(ModelsApi.actions.check, { model }).pipe(Effect.provideContext(context)),
       reply: (input) =>
         Actions.call(ModelsApi.actions.reply, input).pipe(Effect.provideContext(context)),
     };

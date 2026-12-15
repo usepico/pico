@@ -39,22 +39,29 @@ export const installed = (target: Target, built: Built) =>
     const status = yield* launcherStatus(target);
     const old = status.running ?? status.current ?? "none";
     const already = alreadyAt(built.version, status);
-    if (already !== undefined) return yield* Console.log(already);
-    yield* staged(target, built.file);
+    if (already !== undefined && built.pluginsLoaded) return yield* Console.log(already);
+    if (already === undefined) yield* staged(target, built.file);
     if (status.launcher === null)
       return yield* Console.log(
-        `pico is not running for ${target.home}; the next \`pico start\` runs ${built.version} (now ${old})`,
+        already === undefined
+          ? `pico is not running for ${target.home}; the next \`pico start\` runs ${built.version} (now ${old})`
+          : `${already}; pico is not running for ${target.home}, and the next \`pico start\` loads the new plugins`,
       );
     yield* lifecycle.restart.run(target);
     const after = yield* launcherStatus(target);
-    if (after.running !== built.version) {
+    const expected = already === undefined ? built.version : status.running;
+    if (after.running !== expected) {
       const log = yield* logOf(target.home);
       return yield* failWith(
         ExitCode.failure,
-        `${built.version} did not start, so pico-launcher runs ${after.running ?? "nothing"} instead; see ${log}`,
+        `${expected} did not start, so pico-launcher runs ${after.running ?? "nothing"} instead; see ${log}`,
       );
     }
-    yield* Console.log(`pico updated to ${built.version} (from ${old})`);
+    yield* Console.log(
+      already === undefined
+        ? `pico updated to ${built.version} (from ${old})`
+        : `pico restarted on ${old} with the new plugins`,
+    );
   });
 
 export const update = (target: Target, checkout: string) =>

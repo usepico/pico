@@ -1,18 +1,20 @@
 // Builds the plugin fixtures of packages/host/test/fixtures into a home with scripts/build-plugin.ts,
-// the one writer of the format the host loads, and writes the home's state/plugins.json.
+// the one writer of the format the host loads, beside this checkout's pico/server, which a client
+// reaches the daemon through, and pico/transcript, and writes the home's state/plugins.json.
 import { expect } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { clientOf, fileText, finished, writeFile } from "./runtime-process.ts";
 
 const fixtures = `${import.meta.dirname}/../../host/test/fixtures`;
+const firstParty = `${import.meta.dirname}/../../../plugins`;
 const buildPlugin = `${import.meta.dirname}/../../../scripts/build-plugin.ts`;
 
-export const builtInto = (root: string, out: string, fixture: string) =>
+const builtInto = (root: string, out: string, fixture: string) =>
   Effect.flatMap(
     finished({
       runtime: [process.execPath, buildPlugin],
-      args: [`${fixtures}/${fixture}`, "--out", out],
+      args: [fixture.startsWith("/") ? fixture : `${fixtures}/${fixture}`, "--out", out],
       root,
       env: { BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0" },
     }),
@@ -30,7 +32,11 @@ export const installed = (root: string, home: string, plugins: Readonly<Record<s
   Effect.gen(function* () {
     const versions = Object.fromEntries(
       yield* Effect.forEach(
-        Object.entries(plugins),
+        Object.entries({
+          ...plugins,
+          "@pico/plugin-server": `${firstParty}/server`,
+          "@pico/plugin-transcript": `${firstParty}/transcript`,
+        }),
         ([pkg, fixture]) =>
           Effect.map(
             builtInto(root, `${home}/plugins/${pkg}`, fixture),
@@ -47,7 +53,7 @@ export const installed = (root: string, home: string, plugins: Readonly<Record<s
 // another kernel-api or effect would.
 const copied = (from: string, to: string, edit: (text: string) => string) =>
   Effect.gen(function* () {
-    yield* writeFile(`${to}/index.js`, yield* fileText(`${from}/index.js`));
+    yield* writeFile(`${to}/dist/index.js`, yield* fileText(`${from}/dist/index.js`));
     yield* writeFile(`${to}/package.json`, edit(yield* fileText(`${from}/package.json`)));
   });
 
@@ -63,11 +69,17 @@ export const everyCase = (root: string, home: string) =>
       "@acme/plugin-getter": "plugin-getter",
       "@acme/plugin-hijack": "plugin-hijack",
       "@acme/plugin-impostor": "plugin-impostor",
-      "@pico/plugin-loop": "plugin-todo",
+      "@pico/daemon": "plugin-todo",
       "@acme/plugin-void-setup": "plugin-void-setup",
       "@acme/plugin-refuse": "plugin-refuse",
       "@acme/plugin-quiet": "plugin-quiet",
     });
+    // The impostor fixture names itself pico/loop; on disk it takes the name of the builtin pico/daemon.
+    const impostor = `${home}/plugins/@acme/plugin-impostor/${versions["@acme/plugin-impostor"]}/dist/index.js`;
+    yield* writeFile(
+      impostor,
+      (yield* fileText(impostor)).replaceAll('"pico/loop"', '"pico/daemon"'),
+    );
     const boom = `${home}/plugins/@acme/plugin-boom/${versions["@acme/plugin-boom"]}`;
     yield* copied(boom, `${home}/plugins/@acme/plugin-next-api/v1`, (text) =>
       text.replace("plugin-boom", "plugin-next-api").replace('"0.1.0"', '"1.0.0"'),
@@ -93,13 +105,9 @@ export const row = (pkg: string, name: string, status: string) =>
     new RegExp(`^${RegExp.escape(pkg)} +${RegExp.escape(name)} +${RegExp.escape(status)}$`, "u"),
   );
 
-export const builtins = [
+export const picoRows = [
   row("@pico/daemon", "pico/daemon", "on"),
-  row("@pico/plugin-files", "pico/files", "on"),
-  row("@pico/plugin-loop", "pico/loop", "on"),
-  row("@pico/plugin-models", "pico/models", "on"),
   row("@pico/plugin-server", "pico/server", "on"),
-  row("@pico/plugin-tools", "pico/tools", "on"),
   row("@pico/plugin-transcript", "pico/transcript", "on"),
 ];
 
@@ -113,7 +121,7 @@ export const everyCaseReport = (home: string) => [
     "-",
     'off  its default export is not a plugin definition: api.actions.list.name: Expected "acme/hijack/list", got "pico/transcript/list"; api.actions.list.plugin: Expected "acme/hijack", got "pico/transcript"',
   ),
-  row("@acme/plugin-impostor", "-", "off  a builtin plugin is also named pico/loop"),
+  row("@acme/plugin-impostor", "-", "off  a builtin plugin is also named pico/daemon"),
   row(
     "@acme/plugin-missing",
     "-",
@@ -147,9 +155,9 @@ export const everyCaseReport = (home: string) => [
     "acme/void",
     "off  its setup failed: its result is not a handler for each action: Expected object",
   ),
-  ...builtins.slice(0, 3),
-  row("@pico/plugin-loop", "-", "off  a builtin plugin also has the package @pico/plugin-loop"),
-  ...builtins.slice(3),
+  ...picoRows.slice(0, 1),
+  row("@pico/daemon", "-", "off  a builtin plugin also has the package @pico/daemon"),
+  ...picoRows.slice(1),
   "pico-daemon ready",
   "",
 ];

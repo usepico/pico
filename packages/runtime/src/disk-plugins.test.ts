@@ -2,16 +2,17 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import {
-  builtins,
   everyCase,
   everyCaseReport,
   installed,
+  picoRows,
   row,
   servesEveryCase,
 } from "../test/disk-plugins.ts";
 import {
   clientOf,
   exists,
+  fileText,
   finished,
   serverFile,
   spawned,
@@ -32,6 +33,8 @@ const todoAndAudit = { "@acme/plugin-todo": "plugin-todo", "@acme/plugin-audit":
 
 const success = (output: unknown) => ({ _tag: "Success", output });
 
+const jsonText = (value: unknown) => `${JSON.stringify(value)}\n`;
+
 describe("pico-runtime daemon with plugins installed on disk", () => {
   it.live(
     "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded",
@@ -44,7 +47,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
         expect(daemon.stdout().split("\n")).toEqual(everyCaseReport(home));
         expect(
           yield* exists(
-            `${home}/plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}/imported`,
+            `${home}/plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}/dist/imported`,
           ),
         ).toBe(true);
         yield* servesEveryCase(home);
@@ -68,7 +71,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
             "acme/todo",
             "off  bad settings: limit: Expected a finite number",
           ),
-          ...builtins,
+          ...picoRows,
           "pico-daemon ready",
           "",
         ]);
@@ -90,13 +93,13 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
         expect(daemon.stdout().split("\n")).toEqual([
           row("@acme/plugin-audit", "acme/audit", "off  it requires acme/todo, which is not on"),
           row("@acme/plugin-todo", "-", "off  disabled in pico.toml"),
-          ...builtins,
+          ...picoRows,
           "pico-daemon ready",
           "",
         ]);
         expect(
           yield* exists(
-            `${home}/plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}/imported`,
+            `${home}/plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}/dist/imported`,
           ),
         ).toBe(false);
       }).pipe(Effect.scoped),
@@ -122,7 +125,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
           row("@acme/plugin-hang", "-", "off  loading its module took longer than 10s"),
           row("@acme/plugin-hang-too", "-", "off  loading its module took longer than 10s"),
           row("@acme/plugin-todo", "acme/todo", "on"),
-          ...builtins,
+          ...picoRows,
           "pico-daemon ready",
           "",
         ]);
@@ -130,6 +133,31 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
         expect(yield* client.call("acme/todo/add", { title: "x" })).toStrictEqual(
           success({ count: 1 }),
         );
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "records the state/plugins.json it loaded in state/plugins-loaded.json once it is ready, and has no record while it loads or when plugins.json changed meanwhile",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const versions = yield* installed(root, home, { "@acme/plugin-hang": "plugin-hang" });
+        const record = `${home}/state/plugins-loaded.json`;
+        yield* writeFile(record, "{}\n");
+        const loading = yield* spawned({ args: ["--home", home, "daemon"], root });
+        while (yield* exists(record)) yield* Effect.sleep("20 millis");
+        const { "@acme/plugin-hang": _hang, ...rest } = versions;
+        const changed = jsonText(rest);
+        yield* writeFile(`${home}/state/plugins.json`, changed);
+        yield* loading.ready;
+        expect(yield* exists(record)).toBe(false);
+        yield* loading.signal("SIGTERM");
+        expect(yield* loading.exited).toBe(0);
+
+        yield* started(root, home);
+        expect(yield* fileText(record)).toBe(changed);
       }).pipe(Effect.scoped),
     60_000,
   );

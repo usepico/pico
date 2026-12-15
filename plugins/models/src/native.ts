@@ -5,6 +5,8 @@ import type { AssistantMessage } from "@oh-my-pi/pi-ai/types";
 import { type ReplyPart, ToolCallId } from "./content.ts";
 import type { CatalogModel } from "./catalog.ts";
 import type { Message } from "./message.ts";
+import type { ModelRef } from "./model.ts";
+import type { Reply } from "./reply.ts";
 import { ToolName } from "./tool.ts";
 
 type Block = AssistantMessage["content"][number];
@@ -170,3 +172,21 @@ export const assistantOf = (
     ? { ...plain, ...signed }
     : { ...plain, content: edited(message.parts, signed.content) };
 };
+
+export const replyOf = (
+  model: ModelRef,
+  message: AssistantMessage,
+  content: ReadonlyArray<ReplyPart>,
+): Reply => ({
+  _tag: "Reply",
+  model,
+  content,
+  stop: message.stopReason === "length" ? "length" : "end",
+  usage: {
+    input: message.usage.input,
+    output: message.usage.output,
+    cacheRead: message.usage.cacheRead,
+    cacheWrite: message.usage.cacheWrite,
+  },
+  native: nativeOf(message),
+});

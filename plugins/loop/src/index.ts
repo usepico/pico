@@ -60,6 +60,7 @@ export const loop = Plugin.define(LoopApi, {
         create: {
           run: ({ id, cwd, model }) =>
             Effect.gen(function* () {
+              yield* Actions.call(ModelsApi.actions.check, { model });
               const created = yield* Actions.call(TranscriptApi.actions.create, { id, cwd });
               yield* Actions.call(TranscriptApi.actions.write, {
                 session: id,

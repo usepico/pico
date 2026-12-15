@@ -48,7 +48,7 @@ export interface Request {
   readonly interrupted: Deferred.Deferred<void>;
 }
 
-// A pico/models double: each request waits until the test answers it. A request whose cacheKey is
+// A pico/models double that takes every model: each request waits until the test answers it. A request whose cacheKey is
 // in `stubborn` keeps waiting through an interrupt. `inFlight` holds the cacheKey of each request
 // whose handler has not returned yet.
 export const scriptedModels = Effect.gen(function* () {
@@ -59,6 +59,7 @@ export const scriptedModels = Effect.gen(function* () {
   const definition = Plugin.define(ModelsApi, {
     setup: () =>
       Effect.succeed({
+        check: { run: () => Effect.succeed(null) },
         reply: {
           run: (input: ReplyInput) =>
             Effect.gen(function* () {

@@ -13,6 +13,7 @@ import {
   processesOf,
   withoutPids,
 } from "../../test/lifecycle-process.ts";
+import { withFirstParty } from "../../test/first-party.ts";
 import { exists, finished, spawned, tempDir, writeFile } from "../../test/runtime-process.ts";
 
 const running = [
@@ -28,6 +29,7 @@ const lifecycle = (pluginServer: "on" | "off") =>
     const root = yield* tempDir;
     const binaries = yield* built;
     const home = yield* installed(root, binaries);
+    yield* withFirstParty(home);
     yield* Effect.addFinalizer(() => leftRunning(binaries, home));
     if (pluginServer === "off")
       yield* writeFile(

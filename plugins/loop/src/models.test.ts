@@ -2,9 +2,10 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
+import { TranscriptApi } from "@pico/plugin-transcript/api";
 import { modelsPlugin } from "@pico/plugin-models";
 import { fakeAnthropic } from "../test/fake-anthropic.ts";
-import { asUi, authFile, dataDir, fable, I1, runEnds, S1, shown, until } from "../test/loop.ts";
+import { asUi, authFile, dataDir, fable, I1, runEnds, S1, S2, shown, until } from "../test/loop.ts";
 
 describe("with the real pico/models", () => {
   it.effect(
@@ -50,6 +51,42 @@ describe("with the real pico/models", () => {
           messages: [{ role: "user", content: [{ type: "text", text: "打印机打印不了" }] }],
         });
         expect(fake.seen[0]?.headers.get("x-claude-code-session-id")).toBe(S1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "create refuses, naming why and creating no session, a model pico/models/check refuses",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const models = {
+          definition: modelsPlugin({ fetch: fakeAnthropic([]).fetch }),
+          settings: { authFile: `${dir}/missing/agent.db` },
+        };
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const refused = yield* Effect.result(
+              Actions.call(LoopApi.actions.create, {
+                id: S2,
+                cwd: "/tmp/w",
+                model: { provider: "nope", model: "xx" },
+              }),
+            );
+            return {
+              reason: refused._tag === "Failure" ? refused.failure.reason : refused.success,
+              session: yield* Actions.call(TranscriptApi.actions.session, { session: S2 }),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          reason: expect.objectContaining({
+            _tag: "Failed",
+            message: "the model catalog has no provider nope",
+          }),
+          session: null,
+        });
       }).pipe(Effect.scoped),
   );
 });

@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import { installPlugins } from "./install-plugins.ts";
 
 const repoRoot = dirname(import.meta.dirname);
 const usage = "usage: bun run install:home --home <dir>";
@@ -220,7 +221,7 @@ export const hints = (home: string, bin: string, platform: NodeJS.Platform) =>
         `Then start pico with: pico --home ${posixWord(home)} start`,
       ];
 
-const install = (args: ReadonlyArray<string>) => {
+const install = async (args: ReadonlyArray<string>) => {
   let home: string | undefined;
   try {
     home = parseArgs({ args: [...args], options: { home: { type: "string" } } }).values.home;
@@ -231,13 +232,18 @@ const install = (args: ReadonlyArray<string>) => {
     throw new Failed(`Missing required flag: --home\n${usage}`, 64);
   const root = resolve(home);
   const bin = placed(root, builtBinaries());
+  try {
+    await installPlugins(root);
+  } catch (error) {
+    throw new Failed(`could not install the plugins: ${(error as Error).message}`);
+  }
   runtimeStaged(root, join(bin, `pico-launcher${exe}`));
   console.log(["", ...hints(root, bin, process.platform)].join("\n"));
 };
 
 if (import.meta.main) {
   try {
-    install(process.argv.slice(2));
+    await install(process.argv.slice(2));
   } catch (error) {
     if (!(error instanceof Failed)) throw error;
     console.error(`install-home: ${error.message}`);

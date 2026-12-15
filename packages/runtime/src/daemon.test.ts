@@ -19,9 +19,12 @@ import {
   tempDir,
   writeFile,
 } from "../test/runtime-process.ts";
+import { withFirstParty } from "../test/first-party.ts";
 
+// The daemon on a home with this checkout's plugins installed, unless the home has plugins already.
 const started = (root: string, home: string) =>
   Effect.gen(function* () {
+    if (!(yield* exists(`${home}/plugins`))) yield* withFirstParty(home);
     const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
     yield* daemon.ready;
     return daemon;
@@ -33,7 +36,30 @@ const listed = { _tag: "Success", output: [] };
 
 describe("pico-runtime daemon", () => {
   it.live(
-    "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp",
+    "boots an empty home with pico/daemon alone: prints its report and the ready line, writes no daemon.json and no plugins.json, and a client finds no pico/server",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
+        yield* daemon.ready;
+        expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
+          "pico-daemon ready",
+          "",
+        ]);
+        expect(yield* exists(`${home}/state/daemon.json`)).toBe(false);
+        expect(yield* exists(`${home}/state/plugins.json`)).toBe(false);
+        expect((yield* notRunning(home)).reason).toStrictEqual({
+          _tag: "NoServerFile",
+          file: serverFile(home),
+        });
+      }),
+    60_000,
+  );
+
+  it.live(
+    "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -58,8 +84,11 @@ describe("pico-runtime daemon", () => {
           createdOutcome,
         );
         expect(yield* exists(`${root}/.omp`)).toBe(false);
+        expect(yield* exists(`${home}/cache`)).toBe(false);
         expect(
-          (yield* entries(home, { recursive: true })).filter((path) => path.endsWith(".node")),
+          (yield* entries(`${home}/data`, { recursive: true })).filter((path) =>
+            path.endsWith(".node"),
+          ),
         ).toEqual([]);
       }),
     60_000,
@@ -255,9 +284,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@pico\/plugin-files +pico\/files +on$/u),
           expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
           expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
-          expect.stringMatching(
-            /^@pico\/plugin-server +pico\/server +off +disabled in pico\.toml$/u,
-          ),
+          expect.stringMatching(/^@pico\/plugin-server +- +off +disabled in pico\.toml$/u),
           expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
           expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
           "pico-daemon ready",
@@ -287,9 +314,7 @@ describe("pico-runtime daemon", () => {
           '[plugins."@pico/plugin-server"]\nenabled = false\n',
         );
         const daemon = yield* started(root, home);
-        expect(daemon.stdout()).toMatch(
-          /^@pico\/plugin-server +pico\/server +off +disabled in pico\.toml$/mu,
-        );
+        expect(daemon.stdout()).toMatch(/^@pico\/plugin-server +- +off +disabled in pico\.toml$/mu);
         expect(yield* readEndpoint(serverDir(home))).toStrictEqual(stale);
         // Another process may have taken the port since the kill.
         expect(["NothingListens", "TokenRefused"]).toContain((yield* notRunning(home)).reason._tag);
@@ -350,6 +375,7 @@ describe("pico-runtime daemon", () => {
         ] as const;
         for (const [args, relative] of homes) {
           const home = `${root}/${relative}`;
+          yield* withFirstParty(home);
           const daemon = yield* spawned({ args, root, env });
           yield* daemon.ready;
           const client = yield* clientOf(home);

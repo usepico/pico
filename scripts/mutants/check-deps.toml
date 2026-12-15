@@ -1,6 +1,7 @@
 select = [
   'scripts/check-deps.test.ts',
   'scripts/check-deps.ts',
+  'scripts/api-reaches.ts',
   'scripts/module-reaches.ts',
   'scripts/package-exports.ts',
   'scripts/test-import-rules.test.ts',
@@ -144,30 +145,24 @@ id = 'layer table: the daemon layer lives outside packages/daemon'
 file = 'scripts/check-deps.ts'
 find = 'dir: "packages/daemon",'
 replace = 'dir: "daemon",'
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports" }
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
-id = "layer table: the daemon reaches plugins only through their /api entries"
+id = 'layer table: the daemon imports plugins'
 file = 'scripts/check-deps.ts'
-find = '''
-    imports: ["host", "kernel-api", "plugin"],
-    pluginEntries: true,
-'''
-replace = '''
-    imports: ["host", "kernel-api", "plugin"],
-    pluginEntries: false,
-'''
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports" }
+find = 'daemon: { dir: "packages/daemon", name: "@pico/daemon", imports: ["host", "kernel-api"] },'
+replace = 'daemon: { dir: "packages/daemon", name: "@pico/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntries: true },'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
 id = 'layer table: the daemon imports kernel'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["host", "kernel-api", "plugin"],'
-replace = 'imports: ["host", "kernel-api", "kernel", "plugin"],'
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports" }
+find = 'imports: ["host", "kernel-api"] },'
+replace = 'imports: ["host", "kernel-api", "kernel"] },'
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
-id = 'layer table: the daemon reaches plugin files no entry exports'
+id = "layer table: the runtime's tests reach plugin files no entry exports"
 file = 'scripts/check-deps.ts'
 find = '''
     if (subpath === undefined || !packages.publishedBy(target.root).subpaths.has(subpath))
@@ -175,7 +170,7 @@ find = '''
 replace = '''
     if (false)
 '''
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host, kernel-api and every entry a plugin exports, and fails it importing kernel, sqlite or a plugin file no entry exports" }
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin" }
 
 [[mutant]]
 id = 'layer table: host imports the daemon'
@@ -192,13 +187,13 @@ replace = '    if (false)'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a plugin reaching another plugin anywhere but its /api entry, another exported entry among them' }
 
 [[mutant]]
-id = "layer table: the daemon imports a plugin's /api entry the plugin does not export"
+id = "layer table: the runtime's tests import a plugin's /api entry the plugin does not export"
 file = 'scripts/check-deps.ts'
 find = '''
       !pluginEntries &&
 '''
 replace = ''
-catcher = { test = 'scripts/check-deps.test.ts', title = "fails the daemon importing a plugin's /api entry when the plugin's package.json does not export it" }
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin" }
 
 [[mutant]]
 id = 'layer table: the runtime imports host'
@@ -230,16 +225,16 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime imp
 [[mutant]]
 id = 'layer table: the daemon imports the runtime'
 file = 'scripts/check-deps.ts'
-find = 'imports: ["host", "kernel-api", "plugin"],'
-replace = 'imports: ["host", "kernel-api", "plugin", "runtime"],'
+find = 'imports: ["host", "kernel-api"] },'
+replace = 'imports: ["host", "kernel-api", "runtime"] },'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other package importing the runtime, the daemon among them' }
 
 [[mutant]]
-id = 'plugin-free rule: lifecycle code is never checked'
+id = 'plugin-free rule: runtime code is never checked'
 file = 'scripts/check-deps.ts'
-find = '  return [...violations, ...pluginReaches(root, files)];'
-replace = '  return violations;'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code that imports a plugin, by name, by path or as a type' }
+find = '  return [...violations, ...pluginReaches(root, files), ...apiReaches(root, files)];'
+replace = '  return [...violations, ...apiReaches(root, files)];'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
 
 [[mutant]]
 id = 'plugin-free rule: only direct imports count'
@@ -249,46 +244,85 @@ find = '''
             queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
 '''
 replace = ''
-catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code that reaches a plugin through its own modules and another package, and names the chain' }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime code that reaches a plugin through its own modules and the daemon, and names the chain' }
 
 [[mutant]]
 id = 'plugin-free rule: a plugin file reached by path passes'
 file = 'scripts/check-deps.ts'
 find = '''targets.find((target) => target.startsWith("plugins/"))'''
 replace = 'undefined'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code that imports a plugin, by name, by path or as a type' }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
 
 [[mutant]]
-id = 'plugin-free rule: lifecycle tests may not import a plugin'
+id = 'plugin-free rule: runtime tests may not import a plugin'
 file = 'scripts/check-deps.ts'
 find = 'dir === undefined || !sourceFile.test(file) || testFile.test(file)'
 replace = 'dir === undefined || !sourceFile.test(file)'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle' }
+catcher = { test = 'scripts/check-deps.test.ts', title = "plugin-free rule > passes runtime and daemon code that reaches packages without plugins, and their tests and test helpers that import a plugin's client" }
 
 [[mutant]]
-id = 'plugin-free rule: all runtime code must reach no plugin'
+id = 'plugin-free rule: the daemon is never checked'
 file = 'scripts/check-deps.ts'
-find = 'const pluginFreeDirs = ["packages/runtime/src/lifecycle/", "packages/runtime/src/update/"];'
-replace = 'const pluginFreeDirs = ["packages/runtime/src/"];'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > passes lifecycle code that reaches packages without plugins, lifecycle tests that import a plugin, and runtime code outside lifecycle' }
+find = 'const pluginFreeDirs = ["packages/runtime/", "packages/daemon/"];'
+replace = 'const pluginFreeDirs = ["packages/runtime/"];'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
 
 [[mutant]]
 id = "plugin-free rule: only an export's first condition counts"
 file = 'scripts/check-deps.ts'
 find = 'for (const target of targets) {'
 replace = 'for (const target of targets.slice(0, 1)) {'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails lifecycle code whose import loads a plugin under any export condition' }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime code whose import loads a plugin under any export condition' }
 
 [[mutant]]
-id = 'plugin-free rule: update code is never checked'
+id = 'plugin-free rule: test helpers may not import a plugin'
 file = 'scripts/check-deps.ts'
-find = 'const pluginFreeDirs = ["packages/runtime/src/lifecycle/", "packages/runtime/src/update/"];'
-replace = 'const pluginFreeDirs = ["packages/runtime/src/lifecycle/"];'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails update code that imports a plugin or reaches one through lifecycle code' }
+find = '''
+    if (isHelper(file, packageOfPath(file))) continue;
+'''
+replace = ''
+catcher = { test = 'scripts/check-deps.test.ts', title = "plugin-free rule > passes runtime and daemon code that reaches packages without plugins, and their tests and test helpers that import a plugin's client" }
 
 [[mutant]]
-id = 'plugin-free rule: every violation names the lifecycle directory'
+id = 'plugin-free rule: every violation names the runtime directory'
 file = 'scripts/check-deps.ts'
 find = '${pluginFreeRule(dir)}'
 replace = '${pluginFreeRule(pluginFreeDirs[0] ?? dir)}'
-catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails update code that imports a plugin or reaches one through lifecycle code' }
+catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
+
+[[mutant]]
+id = 'api rule: an /api entry is never checked'
+file = 'scripts/check-deps.ts'
+find = '  return [...violations, ...pluginReaches(root, files), ...apiReaches(root, files)];'
+replace = '  return [...violations, ...pluginReaches(root, files)];'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain' }
+
+[[mutant]]
+id = "api rule: only the /api module's own imports count"
+file = 'scripts/api-reaches.ts'
+find = '''
+          queue.push({ file: next, via: [...via, next] });
+'''
+replace = ''
+catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain' }
+
+[[mutant]]
+id = 'api rule: a type-only import passes'
+file = 'scripts/api-reaches.ts'
+find = 'if (apiImport.test(found.specifier)) continue;'
+replace = 'if (found.typeOnly || apiImport.test(found.specifier)) continue;'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain' }
+
+[[mutant]]
+id = "api rule: an /api entry may import another plugin's main entry"
+file = 'scripts/api-reaches.ts'
+find = 'const apiImport = /^(?:effect|@pico\/kernel-api|@pico\/plugin-[^/]+\/api)(?:\/|$)/u;'
+replace = 'const apiImport = /^(?:effect|@pico\/)/u;'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain' }
+
+[[mutant]]
+id = "api rule: an /api entry may not import another plugin's /api entry"
+file = 'scripts/api-reaches.ts'
+find = 'const apiImport = /^(?:effect|@pico\/kernel-api|@pico\/plugin-[^/]+\/api)(?:\/|$)/u;'
+replace = 'const apiImport = /^(?:effect|@pico\/kernel-api)(?:\/|$)/u;'
+catcher = { test = 'scripts/check-deps.test.ts', title = "api rule > passes an /api entry that reaches only effect, @pico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own" }

@@ -4,9 +4,7 @@ import { isBuiltinApi } from "@oh-my-pi/pi-ai/api-registry";
 import { streamSimple } from "@oh-my-pi/pi-ai/stream";
 import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import type { Api, Model } from "@oh-my-pi/pi-catalog/types";
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
-import { CatalogModelName } from "@pico/plugin-models/api";
+import { startModels, tempDir } from "../test/models.ts";
 
 const catalog = getBundledProviders().flatMap((provider) => getBundledModels(provider));
 
@@ -59,11 +57,12 @@ describe("the models pico/models does not support", () => {
     ],
   ] as const)("refuse %s, naming why", ([name, why]) =>
     Effect.gen(function* () {
-      const decoded = yield* Effect.result(Schema.decodeUnknownEffect(CatalogModelName)(name));
-      expect(Result.isFailure(decoded) && decoded.failure.message).toContain(
-        `pico/models does not support ${name}: ${why}`,
-      );
-    }),
+      const models = yield* startModels({ authFile: `${yield* tempDir}/missing/agent.db` });
+      const [provider = "", ...model] = name.split("/");
+      expect(yield* Effect.flip(models.check({ provider, model: model.join("/") }))).toMatchObject({
+        reason: { _tag: "Failed", message: `pico/models does not support ${name}: ${why}` },
+      });
+    }).pipe(Effect.scoped),
   );
 
   it.effect("are the ones pi-ai has no chat request for", () =>

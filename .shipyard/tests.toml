@@ -44,25 +44,27 @@ models-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
-# runs packages/runtime's main from source in bun processes of their own, with the daemon, packages and builtin plugins it loads
+# installs this checkout's plugins with scripts/install-plugins.ts, then runs packages/runtime's main from
+# source in bun processes of their own on homes that hold them, with the daemon and packages it loads
 runtime-process = [
+  "scripts/install-plugins.ts",
+  "scripts/build-plugin.ts",
   "packages/runtime/**",
   "packages/daemon/**",
   "packages/host/src/**",
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
   "packages/sqlite/src/**",
-  "plugins/files/src/**",
-  "plugins/loop/src/**",
-  "plugins/models/src/**",
-  "plugins/server/src/**",
-  "plugins/tools/src/**",
-  "plugins/transcript/src/**",
+  "plugins/**",
   "bun.lock",
 ]
-# builds pico and pico-launcher with cargo, then runs pico start, stop, restart and status on homes
-# whose pico-runtime is packages/runtime's main from source, with the daemon and plugins it loads
+# builds pico and pico-launcher with cargo and this checkout's plugins with scripts/install-plugins.ts,
+# then runs pico start, stop, restart and status on homes that hold them, whose pico-runtime is
+# packages/runtime's main from source, with the daemon it loads
 lifecycle-process = [
+  "scripts/install-plugins.ts",
+  "scripts/build-plugin.ts",
+  "plugins/**",
   "packages/runtime/**",
   "packages/daemon/**",
   "packages/host/src/**",
@@ -70,12 +72,6 @@ lifecycle-process = [
   "packages/kernel-api/src/**",
   "packages/sqlite/src/**",
   "packages/launcher/**",
-  "plugins/files/src/**",
-  "plugins/loop/src/**",
-  "plugins/models/src/**",
-  "plugins/server/src/**",
-  "plugins/tools/src/**",
-  "plugins/transcript/src/**",
   "Cargo.toml",
   "Cargo.lock",
   "bun.lock",
@@ -92,19 +88,16 @@ update-process = [
   "packages/kernel-api/src/**",
   "packages/sqlite/src/**",
   "packages/launcher/**",
-  "plugins/files/src/**",
-  "plugins/loop/src/**",
-  "plugins/models/src/**",
-  "plugins/server/src/**",
-  "plugins/tools/src/**",
-  "plugins/transcript/src/**",
   "Cargo.toml",
   "Cargo.lock",
   "bun.lock",
 ]
-# runs scripts/install-home.ts, which builds pico and pico-launcher with cargo and pico-runtime with
-# scripts/build-runtime.ts, then starts pico from the home it installed
+# runs scripts/install-home.ts, which builds pico and pico-launcher with cargo, this checkout's plugins
+# with scripts/install-plugins.ts and pico-runtime with scripts/build-runtime.ts, then starts pico from
+# the home it installed
 install-home = [
+  "scripts/install-plugins.ts",
+  "scripts/build-plugin.ts",
   "scripts/install-home.ts",
   "scripts/build-runtime.ts",
   "packages/runtime/**",
@@ -114,19 +107,14 @@ install-home = [
   "packages/kernel-api/src/**",
   "packages/sqlite/src/**",
   "packages/launcher/**",
-  "plugins/files/src/**",
-  "plugins/loop/src/**",
-  "plugins/models/src/**",
-  "plugins/server/src/**",
-  "plugins/tools/src/**",
-  "plugins/transcript/src/**",
+  "plugins/**",
   "Cargo.toml",
   "Cargo.lock",
   "bun.lock",
 ]
-# builds the plugin fixtures with scripts/build-plugin.ts in bun processes of their own, then runs
-# packages/runtime's main from source on homes that install them, with the daemon, packages and builtin
-# plugins it loads
+# builds the plugin fixtures and this checkout's pico/server and pico/transcript with
+# scripts/build-plugin.ts in bun processes of their own, then runs packages/runtime's main from source
+# on homes that install them, with the daemon and packages it loads
 disk-plugins-process = [
   "scripts/build-plugin.ts",
   "packages/host/test/fixtures/**",
@@ -137,19 +125,16 @@ disk-plugins-process = [
   "packages/kernel-api/src/**",
   "packages/kernel-api/package.json",
   "packages/sqlite/src/**",
-  "plugins/files/src/**",
-  "plugins/loop/src/**",
-  "plugins/models/src/**",
-  "plugins/server/src/**",
-  "plugins/tools/src/**",
-  "plugins/transcript/src/**",
+  "plugins/**",
   "bun.lock",
 ]
 # runs git and bun build --compile through scripts/build-runtime.ts, then the binary it builds from the
-# same code, on homes with plugin fixtures that scripts/build-plugin.ts builds
+# same code, on homes with plugin fixtures that scripts/build-plugin.ts builds and this checkout's
+# plugins that scripts/install-plugins.ts installs
 runtime-build = [
-  "scripts/build-runtime.ts",
+  "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
+  "scripts/build-runtime.ts",
   "packages/host/test/fixtures/**",
   "packages/kernel-api/package.json",
   "packages/runtime/**",
@@ -158,12 +143,7 @@ runtime-build = [
   "packages/kernel/src/**",
   "packages/kernel-api/src/**",
   "packages/sqlite/src/**",
-  "plugins/files/src/**",
-  "plugins/loop/src/**",
-  "plugins/models/src/**",
-  "plugins/server/src/**",
-  "plugins/tools/src/**",
-  "plugins/transcript/src/**",
+  "plugins/**",
   "bun.lock",
 ]
 # runs scripts/vendor-effect.ts in bun processes on fake checkouts

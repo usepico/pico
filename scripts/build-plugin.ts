@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const shared = ["@pico/kernel-api", "effect"] as const;
@@ -41,6 +43,150 @@ const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
   },
 });
 
+const loaders: Readonly<Record<string, "ts" | "tsx" | "js" | "jsx">> = {
+  ".ts": "ts",
+  ".mts": "ts",
+  ".cts": "ts",
+  ".tsx": "tsx",
+  ".js": "js",
+  ".mjs": "js",
+  ".cjs": "js",
+  ".jsx": "jsx",
+};
+
+// Every file the module imports, directly or not, resolved the way the bundle resolves them. bun build
+// leaves out a different few of these from one run to the next, and orders some module initializers
+// differently, so neither its output nor its own list of inputs names what a bundle is built from.
+const sourcesOf = (main: string, dir: string): ReadonlyArray<string> => {
+  const seen = new Set<string>();
+  const queue = [main];
+  for (const file of queue) {
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const loader = loaders[extname(file)];
+    if (loader === undefined) continue;
+    const imports = new Bun.Transpiler({ loader }).scanImports(readFileSync(file, "utf8"));
+    for (const { path } of imports) {
+      let resolved: string;
+      try {
+        resolved = Bun.resolveSync(path, sharedImport.test(path) ? dir : dirname(file));
+      } catch {
+        continue;
+      }
+      if (isAbsolute(resolved)) queue.push(resolved);
+    }
+  }
+  return [...seen].toSorted();
+};
+
+// A package an extends names resolves the way TypeScript resolves it: from the node_modules above the
+// config, to the file its subpath names, else the file its package.json's tsconfig field names, else
+// its tsconfig.json.
+const extendedPackage = (name: string, from: string): string | undefined => {
+  const parts = name.split("/");
+  const scope = name.startsWith("@") ? 2 : 1;
+  const pkg = parts.slice(0, scope).join("/");
+  const subpath = parts.slice(scope).join("/");
+  for (let dir = from; ; dir = dirname(dir)) {
+    const root = join(dir, "node_modules", pkg);
+    if (existsSync(join(root, "package.json"))) {
+      if (subpath !== "") return join(root, subpath);
+      const { tsconfig } = manifest(join(root, "package.json"));
+      return join(root, typeof tsconfig === "string" ? tsconfig : "tsconfig.json");
+    }
+    if (dirname(dir) === dir) return undefined;
+  }
+};
+
+const extendsOf = (config: string): ReadonlyArray<string> => {
+  try {
+    const parsed: unknown = Bun.JSONC.parse(readFileSync(config, "utf8"));
+    const extended =
+      typeof parsed === "object" && parsed !== null && "extends" in parsed ? parsed.extends : [];
+    return [extended].flat().filter((name) => typeof name === "string");
+  } catch {
+    return [];
+  }
+};
+
+// The tsconfig.json or jsconfig.json bun build reads for a source: the nearest one above it, with
+// the files its extends names, which can change how bun compiles the source. An extends that names no
+// file this script finds is left out; its name is in the config that names it.
+const configsOf = (source: string): ReadonlyArray<string> => {
+  let nearest: string | undefined;
+  for (let dir = dirname(source); nearest === undefined; dir = dirname(dir)) {
+    nearest = ["tsconfig.json", "jsconfig.json"]
+      .map((name) => join(dir, name))
+      .find((file) => existsSync(file));
+    if (dirname(dir) === dir) break;
+  }
+  const configs = nearest === undefined ? [] : [nearest];
+  for (const config of configs) {
+    for (const name of extendsOf(config)) {
+      const named =
+        name.startsWith(".") || isAbsolute(name)
+          ? resolve(dirname(config), name)
+          : extendedPackage(name, dirname(config));
+      const file =
+        named === undefined
+          ? undefined
+          : [named, `${named}.json`].find((path) =>
+              statSync(path, { throwIfNoEntry: false })?.isFile(),
+            );
+      if (file !== undefined && !configs.includes(file)) configs.push(file);
+    }
+  }
+  return configs;
+};
+
+// The package.json above a source, whose fields such as sideEffects change what bun bundles of it.
+const packageOf = (source: string): ReadonlyArray<string> => {
+  for (let dir = dirname(source); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, "package.json"))) return [join(dir, "package.json")];
+    if (dirname(dir) === dir) return [];
+  }
+};
+
+const entry = "dist/index.js";
+
+interface Added {
+  readonly path: string;
+  readonly from: string;
+}
+
+// A package lists the files it needs beside its bundle through the module its package.json names in
+// pico.files, whose files() maps each path in the version directory to the file to copy there.
+const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Added>> => {
+  const hook =
+    typeof pico === "object" && pico !== null && "files" in pico ? pico.files : undefined;
+  if (hook === undefined) return [];
+  if (typeof hook !== "string") throw new Error(`${dir}/package.json: pico.files is not a path`);
+  const { files } = await import(join(dir, hook));
+  if (typeof files !== "function") throw new Error(`${join(dir, hook)} exports no files function`);
+  const listed: unknown = await files({ platform: process.platform, arch: process.arch });
+  if (typeof listed !== "object" || listed === null)
+    throw new Error(`files() of ${join(dir, hook)} returned no map of paths to files`);
+  return Object.entries(listed)
+    .map(([path, from]) => {
+      const inside = normalize(path);
+      if (
+        isAbsolute(path) ||
+        inside.startsWith("..") ||
+        inside === "package.json" ||
+        inside.startsWith(`${dirname(entry)}/`)
+      )
+        throw new Error(
+          `files() of ${join(dir, hook)} names ${path}, which the build owns or is outside the version directory`,
+        );
+      if (typeof from !== "string" || !existsSync(from))
+        throw new Error(
+          `files() of ${join(dir, hook)} maps ${path} to ${String(from)}, which does not exist`,
+        );
+      return { path: inside, from };
+    })
+    .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+};
+
 export const buildPlugin = async (
   packageDir: string,
   out: string,
@@ -48,16 +194,16 @@ export const buildPlugin = async (
   const dir = resolve(packageDir);
   const source = manifest(join(dir, "package.json"));
   const exported = source.exports;
-  const entry =
+  const main =
     typeof exported === "string"
       ? exported
       : typeof exported === "object" && exported !== null && "." in exported
         ? exported["."]
         : undefined;
   if (typeof source.name !== "string") throw new Error(`${dir}/package.json has no name`);
-  if (typeof entry !== "string") throw new Error(`${dir}/package.json exports no "." entry`);
+  if (typeof main !== "string") throw new Error(`${dir}/package.json exports no "." entry`);
   const build = await Bun.build({
-    entrypoints: [join(dir, entry)],
+    entrypoints: [join(dir, main)],
     target: "bun",
     format: "esm",
     plugins: [oneCopyFrom(dir)],
@@ -67,21 +213,38 @@ export const buildPlugin = async (
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
   const code = new Uint8Array(await bundle.arrayBuffer());
   const [kernelApi, effect] = shared.map((name) => versionFrom(name, dir));
+  const added = await addedFiles(dir, source.pico);
   const pkg = `${JSON.stringify(
-    { name: source.name, type: "module", pico: { entry: "index.js", kernelApi, effect } },
+    { name: source.name, type: "module", pico: { entry, kernelApi, effect } },
     null,
     2,
   )}\n`;
-  const version = createHash("sha256").update(code).update("\0").update(pkg).digest("hex");
-  const target = join(resolve(out), version.slice(0, 12));
-  if (!existsSync(target)) {
+  // The version names what the bundle is built from: bun, this script, the sources, the package.json
+  // files and configs bun compiles them with, and the files beside the bundle.
+  const hash = createHash("sha256")
+    .update(`${Bun.version}\0`)
+    .update(readFileSync(import.meta.filename))
+    .update(pkg);
+  const sources = sourcesOf(join(dir, main), dir);
+  const read = new Set([...sources, ...sources.flatMap(packageOf), ...sources.flatMap(configsOf)]);
+  for (const file of [...read].toSorted())
+    hash.update(`\0${relative(dir, file)}\0`).update(readFileSync(file));
+  for (const { path, from } of added) hash.update(`\0${path}\0`).update(readFileSync(from));
+  const version = hash.digest("hex");
+  const versionDir = join(resolve(out), version.slice(0, 12));
+  if (!existsSync(versionDir)) {
     mkdirSync(resolve(out), { recursive: true });
     const temp = mkdtempSync(join(resolve(out), ".build-"));
-    writeFileSync(join(temp, "index.js"), code);
+    mkdirSync(join(temp, dirname(entry)));
+    writeFileSync(join(temp, entry), code);
     writeFileSync(join(temp, "package.json"), pkg);
-    renameSync(temp, target);
+    for (const { path, from } of added) {
+      mkdirSync(dirname(join(temp, path)), { recursive: true });
+      copyFileSync(from, join(temp, path));
+    }
+    renameSync(temp, versionDir);
   }
-  return { version: version.slice(0, 12), dir: target };
+  return { version: version.slice(0, 12), dir: versionDir };
 };
 
 if (import.meta.main) {

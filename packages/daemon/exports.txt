@@ -3,3 +3,5 @@
 ./exit-code ExitCode const
 ./exit-code reported const
 ./exit-code teardown const
+./loaded-plugins loadsInstalled const
+./loaded-plugins recordingLoaded const

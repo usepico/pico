@@ -60,7 +60,7 @@ replace = '''
       true
         ? Effect.void
 '''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was' }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were' }
 
 [[mutant]]
 id = "update: the build's errors are hidden"
@@ -83,7 +83,7 @@ replace = '''
     Effect.catchTag("PlatformError", (error) =>
       failWith(
 '''
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was' }
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were' }
 
 [[mutant]]
 id = 'update: a missing bun is reported without naming it'
@@ -186,7 +186,7 @@ catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico u
 [[mutant]]
 id = 'update: a rollback counts as an update'
 file = 'packages/runtime/src/update/update.ts'
-find = 'if (after.running !== built.version) {'
+find = 'if (after.running !== expected) {'
 replace = 'if (false) {'
 catcher = { test = 'packages/runtime/src/update/update.test.ts', title = 'pico update --checkout > a build whose daemon never gets ready rolls back, and update exits 1 naming the version that runs instead and the log' }
 
@@ -293,3 +293,50 @@ file = 'packages/runtime/src/update/checkout.ts'
 find = 'killSignal: "SIGKILL",'
 replace = 'killSignal: "SIGCONT",'
 catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build that prints no version within 30 seconds is killed, and update fails saying so, stages nothing and removes its build" }
+
+[[mutant]]
+id = 'update: a change to the plugins alone restarts nothing'
+file = 'packages/runtime/src/update/update.ts'
+find = 'if (already !== undefined && built.pluginsLoaded)'
+replace = 'if (already !== undefined)'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's plugins after its build passes its check: a change to them alone restarts pico on the version it runs, and an update that changes neither restarts nothing" }
+
+[[mutant]]
+id = 'update: every update counts the plugins as not loaded'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'return { file, version, pluginsLoaded } satisfies Built;'
+replace = 'return { file, version, pluginsLoaded: false } satisfies Built;'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's plugins after its build passes its check: a change to them alone restarts pico on the version it runs, and an update that changes neither restarts nothing" }
+
+[[mutant]]
+id = 'update: plugins.json that the running pico did not load counts as loaded'
+file = 'packages/runtime/src/update/checkout.ts'
+find = 'return { file, version, pluginsLoaded } satisfies Built;'
+replace = 'return { file, version, pluginsLoaded: true } satisfies Built;'
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > restarts pico when it runs other plugins than state/plugins.json names, as after an update stopped before its restart, though nothing changed, and then restarts nothing" }
+
+[[mutant]]
+id = 'update: the plugins install before the runtime builds'
+file = 'packages/runtime/src/update/checkout.ts'
+find = '''
+    const version = yield* versionOf(file, home);
+    yield* step(
+      "bun",
+      [pluginsScript, "--home", home],
+      checkout,
+      "could not install the checkout's plugins",
+    );
+'''
+replace = '''
+    const version = yield* versionOf(file, home);
+'''
+catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > a build that fails shows its error, stages nothing, removes its build and leaves pico running as it was, with its plugins as they were" }
+
+[[mutant.also]]
+find = '''
+    const dir = yield* buildDir(home);
+'''
+replace = '''
+    yield* step("bun", [pluginsScript, "--home", home], checkout, "could not install the checkout's plugins");
+    const dir = yield* buildDir(home);
+'''

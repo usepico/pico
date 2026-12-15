@@ -1,4 +1,4 @@
-select = ['scripts/build-plugin.ts', 'packages/host/test/fixtures/**']
+select = ['scripts/build-plugin.ts', 'packages/host/test/fixtures/**', 'plugins/models/build/**']
 
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
@@ -17,6 +17,108 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-audit
 [[mutant]]
 id = 'build-plugin: each build gets a new version'
 file = 'scripts/build-plugin.ts'
-find = '.update("\0").update(pkg)'
-replace = '.update(String(Math.random())).update(pkg)'
+find = '.update(`${Bun.version}\0`)'
+replace = '.update(`${Bun.version}${Math.random()}\0`)'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by the content it builds, so building the same package again gives the same directory and another package another' }
+
+[[mutant]]
+id = 'build-plugin: the bundle sits at the root of the version directory'
+file = 'scripts/build-plugin.ts'
+find = 'const entry = "dist/index.js";'
+replace = 'const entry = "index.js";'
+catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
+
+[[mutant]]
+id = "build-plugin: the version ignores the listed files' content"
+file = 'scripts/build-plugin.ts'
+find = '  for (const { path, from } of added) hash.update(`\0${path}\0`).update(readFileSync(from));'
+replace = ''
+catcher = { test = 'scripts/build-plugin.test.ts', title = "copies each file the module in its package.json's pico.files lists to its path in the version directory, and names the version by those files' content too" }
+
+[[mutant]]
+id = 'build-plugin: the listed files are not copied'
+file = 'scripts/build-plugin.ts'
+find = '      copyFileSync(from, join(temp, path));'
+replace = ''
+catcher = { test = 'scripts/build-plugin.test.ts', title = "copies each file the module in its package.json's pico.files lists to its path in the version directory, and names the version by those files' content too" }
+
+[[mutant]]
+id = 'build-plugin: a listed file may replace package.json'
+file = 'scripts/build-plugin.ts'
+find = '''
+        inside === "package.json" ||
+'''
+replace = ''
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a file listed at package.json, package.json, and writes no version' }
+
+[[mutant]]
+id = 'build-plugin: a listed file may land outside the version directory'
+file = 'scripts/build-plugin.ts'
+find = '''
+        inside.startsWith("..") ||
+'''
+replace = ''
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a file listed at ../x.txt, a path outside the version directory, and writes no version' }
+
+[[mutant]]
+id = "build-plugin: pico/models' addon lands in the bundle's directory"
+file = 'plugins/models/build/files.ts'
+find = 'return { [`native/${addon}`]: `${leaf}${addon}` };'
+replace = 'return { [`dist/${addon}`]: `${leaf}${addon}` };'
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
+
+[[mutant]]
+id = 'build-plugin: the version names the bundle, which bun build does not make the same each time'
+file = 'scripts/build-plugin.ts'
+find = '    .update(readFileSync(import.meta.filename))'
+replace = '    .update(code)'
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
+
+[[mutant]]
+id = "build-plugin: the version names the entry module alone"
+file = 'scripts/build-plugin.ts'
+find = '      if (isAbsolute(resolved)) queue.push(resolved);'
+replace = ''
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry imports changes, and the same one when nothing changed' }
+
+[[mutant]]
+id = "build-plugin: pico/models' addon path loses the separator after its package's directory"
+file = 'plugins/models/build/files.ts'
+find = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length);'
+replace = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length - 1);'
+catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
+
+[[mutant]]
+id = 'build-plugin: the version ignores the tsconfig.json bun compiles the sources with'
+file = 'scripts/build-plugin.ts'
+find = ', ...sources.flatMap(configsOf)]);'
+replace = ']);'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does' }
+
+[[mutant]]
+id = 'build-plugin: the version ignores the configs a tsconfig.json extends'
+file = 'scripts/build-plugin.ts'
+find = '      if (file !== undefined && !configs.includes(file)) configs.push(file);'
+replace = ''
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does' }
+
+[[mutant]]
+id = 'build-plugin: the version ignores the package.json of each package it bundles'
+file = 'scripts/build-plugin.ts'
+find = ', ...sources.flatMap(packageOf), '
+replace = ', '
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the package.json of a package it bundles changes, such as its sideEffects' }
+
+[[mutant]]
+id = "build-plugin: an extends that names a package ignores its package.json's tsconfig field"
+file = 'scripts/build-plugin.ts'
+find = 'return join(root, typeof tsconfig === "string" ? tsconfig : "tsconfig.json");'
+replace = 'return join(root, "tsconfig.json");'
+catcher = { test = 'scripts/build-plugin.test.ts', title = "follows an extends that names a package to the config its package.json's tsconfig field names, though its main is JavaScript, and names the version by that config" }
+
+[[mutant]]
+id = 'build-plugin: an extends that names nothing it finds fails the build'
+file = 'scripts/build-plugin.ts'
+find = '    if (dirname(dir) === dir) return undefined;'
+replace = '    if (dirname(dir) === dir) throw new Error(`no package ${pkg} above ${from}`);'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds when an extends names nothing it finds, and names the version by that name' }

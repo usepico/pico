@@ -16,5 +16,8 @@
   },
   "devDependencies": {
     "@pico/kernel": "workspace:*"
+  },
+  "pico": {
+    "files": "./build/files.ts"
   }
 }

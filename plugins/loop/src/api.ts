@@ -1,13 +1,6 @@
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@pico/kernel-api";
-import {
-  CatalogModelRef,
-  Message,
-  ModelRef,
-  Tool,
-  ToolCallId,
-  ToolName,
-} from "@pico/plugin-models/api";
+import { Message, ModelRef, Tool, ToolCallId, ToolName } from "@pico/plugin-models/api";
 import { Seq, SessionId } from "@pico/plugin-transcript/api";
 import { Answer } from "./entry.ts";
 import { InputId } from "./input-id.ts";
@@ -29,8 +22,8 @@ export const LoopApi = Plugin.api("pico/loop", {
   actions: {
     create: Action.command({
       description:
-        "Create a session with an id you chose, its working directory, and the model its runs call. model is a model of pi-catalog's catalog, as pico/models/reply takes it; a model the catalog lacks is invalid input. Answers Exists when a session with this id already exists; a session that has a model keeps it.",
-      input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: CatalogModelRef }),
+        "Create a session with an id you chose, its working directory, and the model its runs call. model is provider, model and an optional effort, as pico/models/reply takes it; a model pico/models/check refuses fails the call with check's message and creates nothing. Answers Exists when a session with this id already exists; a session that has a model keeps it.",
+      input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),
       output: Schema.Union([Created, Exists]),
     }),
     send: Action.command({

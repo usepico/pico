@@ -147,7 +147,13 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
         const record = `${home}/state/plugins-loaded.json`;
         yield* writeFile(record, "{}\n");
         const loading = yield* spawned({ args: ["--home", home, "daemon"], root });
-        while (yield* exists(record)) yield* Effect.sleep("20 millis");
+        const removed = Effect.gen(function* () {
+          while (yield* exists(record)) yield* Effect.sleep("20 millis");
+          return "removed while it loads";
+        });
+        expect(
+          yield* Effect.raceFirst(removed, Effect.as(loading.ready, "still there once ready")),
+        ).toBe("removed while it loads");
         const { "@acme/plugin-hang": _hang, ...rest } = versions;
         const changed = jsonText(rest);
         yield* writeFile(`${home}/state/plugins.json`, changed);

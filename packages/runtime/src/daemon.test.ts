@@ -68,6 +68,7 @@ describe("pico-runtime daemon", () => {
         expect(daemon.stdout().split("\n")).toEqual([
           expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@pico\/plugin-files +pico\/files +on$/u),
+          expect.stringMatching(/^@pico\/plugin-jobs +pico\/jobs +on$/u),
           expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
           expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
           expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
@@ -251,6 +252,9 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@pico\/plugin-files +pico\/files +on$/u),
           expect.stringMatching(
+            /^@pico\/plugin-jobs +pico\/jobs +off +it requires pico\/loop, which is not on$/u,
+          ),
+          expect.stringMatching(
             /^@pico\/plugin-loop +pico\/loop +off +it requires pico\/models, which is not on$/u,
           ),
           expect.stringMatching(
@@ -282,6 +286,7 @@ describe("pico-runtime daemon", () => {
         expect(daemon.stdout().split("\n")).toEqual([
           expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@pico\/plugin-files +pico\/files +on$/u),
+          expect.stringMatching(/^@pico\/plugin-jobs +pico\/jobs +on$/u),
           expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
           expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
           expect.stringMatching(/^@pico\/plugin-server +- +off +disabled in pico\.toml$/u),

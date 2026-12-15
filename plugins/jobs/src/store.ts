@@ -1,0 +1,95 @@
+import * as Effect from "effect/Effect";
+import type * as SqlClient from "effect/sql/SqlClient";
+import type { PluginName } from "@pico/kernel-api";
+import { Sqlite } from "@pico/sqlite";
+import type { SessionId } from "@pico/plugin-transcript/api";
+import type { EndState, Job, JobId } from "./api.ts";
+import jobsTable from "./migrations/0001-jobs.ts";
+
+export interface Ended {
+  readonly job: Job;
+  readonly report: string;
+}
+
+interface Row extends Job {
+  readonly report: string | null;
+}
+
+const columns = "id, session, owner, title, cancel, state, started, ended";
+
+const endedOf = ({ report, ...job }: Row): Ended => ({ job, report: report ?? "" });
+
+const running = (sql: SqlClient.SqlClient, session: SessionId) =>
+  sql<Job>`
+    SELECT ${sql.literal(columns)} FROM jobs
+    WHERE session = ${session} AND state = 'running'
+    ORDER BY started DESC, id DESC
+  `;
+
+const ended = (sql: SqlClient.SqlClient, session: SessionId, limit: number) =>
+  sql<Job>`
+    SELECT ${sql.literal(columns)} FROM jobs
+    WHERE session = ${session} AND state <> 'running'
+    ORDER BY ended DESC, id DESC
+    LIMIT ${limit}
+  `;
+
+const endedCount = (sql: SqlClient.SqlClient, session: SessionId) =>
+  Effect.map(
+    sql<{ readonly count: number }>`
+      SELECT count(*) AS count FROM jobs WHERE session = ${session} AND state <> 'running'
+    `,
+    ([row]) => row?.count ?? 0,
+  );
+
+const store = (sql: SqlClient.SqlClient) => ({
+  insert: (job: Job) =>
+    Effect.map(
+      sql`
+        INSERT INTO jobs (id, session, owner, title, cancel, state, started)
+        VALUES (${job.id}, ${job.session}, ${job.owner}, ${job.title}, ${job.cancel}, 'running', ${job.started})
+        ON CONFLICT (id) DO NOTHING
+        RETURNING id
+      `,
+      (rows) => rows.length > 0,
+    ),
+  find: (id: JobId) =>
+    Effect.map(sql<Job>`SELECT ${sql.literal(columns)} FROM jobs WHERE id = ${id}`, ([job]) => job),
+  end: (
+    id: JobId,
+    end: { readonly state: EndState; readonly report: string; readonly at: number },
+    owner?: PluginName,
+  ) =>
+    Effect.map(
+      sql<Row>`
+        UPDATE jobs SET state = ${end.state}, report = ${end.report}, ended = ${end.at}
+        WHERE id = ${id} AND state = 'running'
+        ${owner === undefined ? sql.literal("") : sql`AND owner = ${owner}`}
+        RETURNING ${sql.literal(columns)}, report
+      `,
+      ([row]) => (row === undefined ? undefined : endedOf(row)),
+    ),
+  delivered: (id: JobId) => sql`UPDATE jobs SET delivered = 1 WHERE id = ${id}`,
+  undelivered: Effect.map(
+    sql<Row>`
+      SELECT ${sql.literal(columns)}, report FROM jobs
+      WHERE state <> 'running' AND delivered = 0
+      ORDER BY ended, id
+    `,
+    (rows) => rows.map(endedOf),
+  ),
+  running: (session: SessionId) => running(sql, session),
+  list: (session: SessionId, limit: number) =>
+    sql.withTransaction(
+      Effect.all({
+        running: running(sql, session),
+        ended: ended(sql, session, limit),
+        endedCount: endedCount(sql, session),
+      }),
+    ),
+});
+
+export type Store = ReturnType<typeof store>;
+
+export const openStore = (dir: string) =>
+  Effect.map(Sqlite.open(`${dir}/jobs.db`, { "0001_jobs": jobsTable }), store);

@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -100,6 +101,21 @@ describe("catchwire.toml [copy]", () => {
     expect(readdirSync(join(targets(), "catchwire-7-2"))).toEqual([]);
   });
 
+  it("opens a copy whose target is a symlink without writing through it", () => {
+    const host = join(root, "host-target");
+    mkdirSync(join(host, "catchwire"), { recursive: true });
+    writeFileSync(join(host, "catchwire/user-data"), "");
+    rmSync(join(repo(), "target"), { recursive: true });
+    symlinkSync(host, join(repo(), "target"));
+
+    expect(run(copy.open, "catchwire-7-1").code).toBe(0);
+    expect(existsSync(join(host, "catchwire/user-data"))).toBe(true);
+    expect(lstatSync(join(host, "catchwire")).isDirectory()).toBe(true);
+    expect(realpathSync(join(mount(), "catchwire-7-1/target/catchwire"))).toBe(
+      join(targets(), "catchwire-7-1"),
+    );
+  });
+
   it("closes the checkout and its target directory", () => {
     run(copy.open, "catchwire-7-1");
     run(copy.open, "catchwire-7-2");
@@ -128,6 +144,21 @@ describe("catchwire.toml [copy]", () => {
       }),
     ).toMatchObject({ code: 1, stderr: "busy: checkout catchwire-7-1 is in use\n" });
     expect(existsSync(join(targets(), "catchwire-7-1"))).toBe(false);
+  });
+
+  it("fails a close that cannot remove its target directory, and keeps the checkout", () => {
+    run(copy.open, "catchwire-7-1");
+    writeFileSync(join(targets(), "catchwire-7-1/build"), "");
+    chmodSync(join(targets(), "catchwire-7-1"), 0o500);
+
+    try {
+      const closed = run(copy.close, "catchwire-7-1");
+      expect(closed.code).not.toBe(0);
+      expect(closed.stderr).toContain("Permission denied");
+      expect(existsSync(join(mount(), "catchwire-7-1"))).toBe(true);
+    } finally {
+      chmodSync(join(targets(), "catchwire-7-1"), 0o700);
+    }
   });
 
   it("refuses to open a copy when other users can reach the target directories", () => {

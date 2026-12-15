@@ -30,6 +30,7 @@ if [ -z "$(find "$targets" -prune -type d -user "$(id -u)" -perm 700)" ]; then
   exit 1
 fi
 copy=$(ovnfs new --name "$1")
+if [ -L "$copy/target" ]; then rm "$copy/target"; fi
 rm -rf "$targets/$1" "$copy/target/catchwire"
 mkdir -p "$targets/$1" "$copy/target"
 ln -s "$targets/$1" "$copy/target/catchwire"
@@ -42,7 +43,7 @@ close = [
   "sh",
   "-c",
   '''
-rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"
+rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1" || exit 1
 error=$(ovnfs rm --force "$1" 2>&1) || case $error in
   "not_found: "*) ;;
   *) printf '%s\n' "$error" >&2; exit 1 ;;

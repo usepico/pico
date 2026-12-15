@@ -33,7 +33,7 @@ catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'refuses to open a 
 id = 'catchwire copy: close leaves the target directory'
 file = 'catchwire.toml'
 find = '''
-rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"
+rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1" || exit 1
 '''
 replace = '''
 '''
@@ -58,3 +58,20 @@ find = '''
 replace = '''
 '''
 catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'fails a close that cannot remove the checkout, and still removes its target directory' }
+
+[[mutant]]
+id = 'catchwire copy: open writes through a target symlink to the host'
+file = 'catchwire.toml'
+find = '''
+if [ -L "$copy/target" ]; then rm "$copy/target"; fi
+'''
+replace = '''
+'''
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'opens a copy whose target is a symlink without writing through it' }
+
+[[mutant]]
+id = 'catchwire copy: close removes the checkout when its target directory stays'
+file = 'catchwire.toml'
+find = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1" || exit 1'
+replace = 'rm -rf "${TMPDIR:-/tmp}/catchwire-targets-$(id -u)/$1"'
+catcher = { test = 'scripts/catchwire-copy.test.ts', title = 'fails a close that cannot remove its target directory, and keeps the checkout' }

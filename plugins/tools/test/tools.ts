@@ -200,6 +200,11 @@ export const EchoApi = Plugin.api("acme/echo", {
       output: Schema.Struct({ path: Schema.String }),
     }),
     nothing: Action.command({ description: "Answer nothing.", output: Schema.Null }),
+    count: Action.command({
+      description: "Answer a number as text.",
+      output: Schema.Struct({ text: Schema.Finite }),
+    }),
+    hi: Action.command({ description: "Say hi.", output: Schema.String }),
     fail: Action.command({ description: "Fail.", output: Schema.String }),
   },
 });
@@ -229,6 +234,8 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
               }),
           },
           nothing: { run: () => Effect.succeed(null) },
+          count: { run: () => Effect.succeed({ text: 1 }) },
+          hi: { run: () => Effect.succeed("hi") },
           fail: { run: () => Effect.fail(ActionFailed.failed("the disk is full")) },
         };
       }),

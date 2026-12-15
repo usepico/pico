@@ -106,7 +106,7 @@ describe("a tool with context and text", () => {
   );
 
   it.effect(
-    "ignores a context field the action's input lacks and a text field its output lacks, with a warning each, logged once",
+    "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once",
     () =>
       Effect.gen(function* () {
         const warnings: Array<string> = [];
@@ -128,6 +128,13 @@ describe("a tool with context and text", () => {
                 mode: "eager",
                 text: "text",
               },
+              {
+                tool: "count_text",
+                action: EchoApi.actions.count.name,
+                mode: "eager",
+                text: "text",
+              },
+              { tool: "hi_text", action: EchoApi.actions.hi.name, mode: "eager", text: "text" },
             ],
           },
         ]);
@@ -139,6 +146,8 @@ describe("a tool with context and text", () => {
               called("call_2", "bare_text", { path: "b" }),
               called("call_3", "bare_text", { path: "c" }),
               called("call_4", "nothing_text", {}),
+              called("call_5", "count_text", {}),
+              called("call_6", "hi_text", {}),
             ],
             [said("好")],
           ],
@@ -161,11 +170,21 @@ describe("a tool with context and text", () => {
             action: "acme/echo/nothing",
             output: null,
           },
+          {
+            call: "call_5",
+            failed: false,
+            text: '{"text":1}',
+            action: "acme/echo/count",
+            output: { text: 1 },
+          },
+          { call: "call_6", failed: false, text: "hi", action: "acme/echo/hi" },
         ]);
         expect(warnings).toStrictEqual([
           "the tool bare_cwd of the group bare gets no cwd: its action acme/echo/bare has no input field cwd",
           "the tool bare_text of acme/echo/bare answered no string field text: the model reads its whole output",
           "the tool nothing_text of acme/echo/nothing answered no string field text: the model reads its whole output",
+          "the tool count_text of acme/echo/count answered no string field text: the model reads its whole output",
+          "the tool hi_text of acme/echo/hi answered no string field text: the model reads its whole output",
         ]);
       }).pipe(Effect.scoped),
   );

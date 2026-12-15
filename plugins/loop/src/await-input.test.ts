@@ -523,6 +523,71 @@ describe("await-input", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "answers Arrived with an input that comes in after it was called and that the model reads before its first look reads what the model has read",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const gate = {
+          armed: false,
+          reached: yield* Deferred.make<void>(),
+          release: yield* Deferred.make<void>(),
+        };
+        const gated: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              read: {
+                run: (read, call) =>
+                  Effect.suspend(() => {
+                    const held =
+                      gate.armed &&
+                      read.after === undefined &&
+                      read.where?.values.includes("model-result") === true;
+                    if (held) gate.armed = false;
+                    return held
+                      ? Deferred.succeed(gate.reached, undefined).pipe(
+                          Effect.andThen(Deferred.await(gate.release)),
+                          Effect.andThen(handlers.read.run(read, call)),
+                        )
+                      : handlers.read.run(read, call);
+                  }),
+              },
+            })),
+        };
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, text("先看一下电源"));
+            yield* until(S1, runEnds(1));
+            gate.armed = true;
+            const waiter = yield* Effect.forkChild(
+              timed(Actions.call(awaitInput, { session: S1, timeout: 60 })),
+            );
+            yield* Deferred.await(gate.reached);
+            const sent = yield* Actions.call(send, { session: S1, id: I2, text: "job j1 done" });
+            const read = yield* answer(models, text("好的"));
+            yield* until(S1, runEnds(2));
+            yield* Deferred.succeed(gate.release, undefined);
+            return { sent, read: read.input.messages.at(-1), got: yield* Fiber.join(waiter) };
+          }),
+          undefined,
+          { transcript: gated },
+        );
+        expect(seen).toStrictEqual({
+          sent: seen.sent,
+          read: user("job j1 done"),
+          got: {
+            answer: { _tag: "Arrived", seq: seen.sent._tag === "Sent" ? seen.sent.seq : -1 },
+            millis: 0,
+          },
+        });
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("refuses a timeout that is not a whole number of seconds from 1 to 3600", () =>
     Effect.gen(function* () {
       const models = yield* scriptedModels;

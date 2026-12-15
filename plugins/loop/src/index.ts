@@ -12,7 +12,7 @@ import { type Input, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
 import { driveRun } from "./run.ts";
 import { runFibers } from "./run-fibers.ts";
-import { endOpenRun, firstInputAfter, firstUnreadInput, openRunOf } from "./run-marks.ts";
+import { endOpenRun, firstInputAfter, openRunOf, seenBy } from "./run-marks.ts";
 
 export const loop = Plugin.define(LoopApi, {
   requires: [TranscriptApi, ModelsApi],
@@ -84,24 +84,24 @@ export const loop = Plugin.define(LoopApi, {
           Effect.onError(() => fibers.find(session)),
           Effect.ensuring(PubSub.publish(changed, session)),
         );
-      const unreadOf = (session: SessionId) =>
+      const firstLook = (session: SessionId) =>
+        Effect.gen(function* () {
+          const { last: start } = yield* Actions.call(TranscriptApi.actions.read, {
+            session,
+            order: "desc",
+            limit: 1,
+          });
+          const changes = yield* PubSub.subscribe(changed);
+          const seen = yield* Effect.catchTag(seenBy(session), "SchemaError", Effect.die);
+          const after =
+            seen === undefined || start === null ? undefined : seen < start ? seen : start;
+          return { changes, after };
+        });
+      const inputAfter = (session: SessionId, after: Seq | undefined) =>
         Effect.gen(function* () {
           if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
             return { _tag: "NoSession" } as const;
-          const { input, last } = yield* Effect.catchTag(
-            firstUnreadInput(session),
-            "SchemaError",
-            Effect.die,
-          );
-          return input === undefined
-            ? ({ _tag: "Waiting", last } as const)
-            : ({ _tag: "Arrived", seq: input } as const);
-        });
-      const inputAfter = (session: SessionId, last: Seq | null) =>
-        Effect.gen(function* () {
-          const found = yield* Actions.call(TranscriptApi.actions.session, { session });
-          if (found === null) return { _tag: "NoSession" } as const;
-          const { input } = yield* firstInputAfter(session, last);
+          const input = yield* firstInputAfter(session, after);
           return input === undefined ? undefined : ({ _tag: "Arrived", seq: input } as const);
         });
       return {
@@ -129,17 +129,15 @@ export const loop = Plugin.define(LoopApi, {
           run: ({ session, timeout }) =>
             Effect.scoped(
               Effect.gen(function* () {
-                const changes = yield* PubSub.subscribe(changed);
-                const unread = unreadOf(session);
+                const looked = firstLook(session);
                 const arrival = Effect.gen(function* () {
-                  const first = yield* unread;
-                  if (first._tag !== "Waiting") return first;
+                  const { changes, after } = yield* looked;
                   while (true) {
+                    const now = yield* inputAfter(session, after);
+                    if (now !== undefined) return now;
                     yield* Effect.repeat(PubSub.take(changes), {
                       until: (changedSession) => changedSession === session,
                     });
-                    const now = yield* inputAfter(session, first.last);
-                    if (now !== undefined) return now;
                   }
                 });
                 return Option.getOrElse(

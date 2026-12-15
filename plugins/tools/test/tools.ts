@@ -209,7 +209,6 @@ export const EchoApi = Plugin.api("acme/echo", {
   },
 });
 
-// acme/echo exposes the groups it is given and keeps the input of each echo and bare call.
 export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
   const inputs: Array<unknown> = [];
   const definition = Plugin.define(EchoApi, {

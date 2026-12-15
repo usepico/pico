@@ -380,3 +380,10 @@ file = 'plugins/tools/src/model-text.ts'
 find = 'return typeof text === "string" ? { text, output: rest } : undefined;'
 replace = 'return text !== undefined ? { text: String(text), output: rest } : undefined;'
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks, and a text field that its output lacks or holds as a non-string, or a string output, with a warning each, logged once" }
+
+[[mutant]]
+id = "tools: a tool that declares no context gets the context fields its action's input has"
+file = 'plugins/tools/src/registry.ts'
+find = 'const filled = context.filter((field) => Object.hasOwn(fields, field));'
+replace = 'const filled = (["cwd", "session"] as const).filter((field) => Object.hasOwn(fields, field));'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills nothing into a tool on the same action that declares no context, and shows the model its cwd and session" }

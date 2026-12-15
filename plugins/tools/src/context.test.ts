@@ -68,6 +68,62 @@ describe("a tool with context and text", () => {
   );
 
   it.effect(
+    "fills nothing into a tool on the same action that declares no context, and shows the model its cwd and session",
+    () =>
+      Effect.gen(function* () {
+        const echo = echoPlugin([
+          {
+            group: "echo",
+            description: "Echoes paths.",
+            tools: [
+              {
+                tool: "echo",
+                action: EchoApi.actions.echo.name,
+                mode: "eager",
+                context: ["cwd", "session"],
+              },
+              { tool: "echo_own", action: EchoApi.actions.echo.name, mode: "eager" },
+            ],
+          },
+        ]);
+        const { bodies } = yield* withKernel(
+          yield* dataDir,
+          [
+            [
+              called("call_1", "echo", { path: "a" }),
+              called("call_2", "echo_own", { path: "b" }),
+              called("call_3", "echo_own", { path: "c", cwd: "/mine" }),
+            ],
+            [said("好")],
+          ],
+          [echo.definition],
+          Effect.andThen(ask("echo", "/tmp/proj"), until(S1, runEnds(1))),
+        );
+        expect(echo.inputs).toStrictEqual([
+          { path: "a", cwd: "/tmp/proj", session: S1 },
+          { path: "b" },
+          { path: "c", cwd: "/mine" },
+        ]);
+        expect(toolSchemasIn(bodies[0])).toStrictEqual([
+          { name: "echo", input: pathOnly },
+          {
+            name: "echo_own",
+            input: {
+              type: "object",
+              properties: {
+                path: { type: "string" },
+                cwd: { type: "string" },
+                session: { type: "string" },
+              },
+              required: ["path"],
+              additionalProperties: false,
+            },
+          },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran",
     () =>
       Effect.gen(function* () {

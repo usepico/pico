@@ -133,11 +133,12 @@ export const jobs = Plugin.define(JobsApi, {
         list: {
           run: ({ session }) =>
             Effect.gen(function* () {
-              const running = yield* Effect.orDie(store.running(session));
-              const last = yield* Effect.orDie(store.ended(session, endedShown));
-              const older = (yield* Effect.orDie(store.endedCount(session))) - last.length;
+              const { running, ended, endedCount } = yield* Effect.orDie(
+                store.list(session, endedShown),
+              );
               const now = yield* Clock.currentTimeMillis;
-              const shown = [...running, ...last];
+              const shown = [...running, ...ended];
+              const older = endedCount - ended.length;
               return { jobs: shown, older, text: listText(shown, older, now) };
             }),
         },

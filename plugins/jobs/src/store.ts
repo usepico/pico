@@ -19,6 +19,29 @@ const columns = "id, session, owner, title, cancel, state, started, ended";
 
 const endedOf = ({ report, ...job }: Row): Ended => ({ job, report: report ?? "" });
 
+const running = (sql: SqlClient.SqlClient, session: SessionId) =>
+  sql<Job>`
+    SELECT ${sql.literal(columns)} FROM jobs
+    WHERE session = ${session} AND state = 'running'
+    ORDER BY started DESC, id DESC
+  `;
+
+const ended = (sql: SqlClient.SqlClient, session: SessionId, limit: number) =>
+  sql<Job>`
+    SELECT ${sql.literal(columns)} FROM jobs
+    WHERE session = ${session} AND state <> 'running'
+    ORDER BY ended DESC, id DESC
+    LIMIT ${limit}
+  `;
+
+const endedCount = (sql: SqlClient.SqlClient, session: SessionId) =>
+  Effect.map(
+    sql<{ readonly count: number }>`
+      SELECT count(*) AS count FROM jobs WHERE session = ${session} AND state <> 'running'
+    `,
+    ([row]) => row?.count ?? 0,
+  );
+
 const store = (sql: SqlClient.SqlClient) => ({
   insert: (job: Job) =>
     Effect.map(
@@ -55,25 +78,14 @@ const store = (sql: SqlClient.SqlClient) => ({
     `,
     (rows) => rows.map(endedOf),
   ),
-  running: (session: SessionId) =>
-    sql<Job>`
-      SELECT ${sql.literal(columns)} FROM jobs
-      WHERE session = ${session} AND state = 'running'
-      ORDER BY started DESC, id DESC
-    `,
-  ended: (session: SessionId, limit: number) =>
-    sql<Job>`
-      SELECT ${sql.literal(columns)} FROM jobs
-      WHERE session = ${session} AND state <> 'running'
-      ORDER BY ended DESC, id DESC
-      LIMIT ${limit}
-    `,
-  endedCount: (session: SessionId) =>
-    Effect.map(
-      sql<{ readonly count: number }>`
-        SELECT count(*) AS count FROM jobs WHERE session = ${session} AND state <> 'running'
-      `,
-      ([row]) => row?.count ?? 0,
+  running: (session: SessionId) => running(sql, session),
+  list: (session: SessionId, limit: number) =>
+    sql.withTransaction(
+      Effect.all({
+        running: running(sql, session),
+        ended: ended(sql, session, limit),
+        endedCount: endedCount(sql, session),
+      }),
     ),
 });
 

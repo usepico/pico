@@ -242,3 +242,16 @@ replace = """
           Effect.tap((sent) => (sent._tag === "Duplicate" ? Effect.void : store.delivered(job.id))),
 """
 catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report whose notice was written before the daemon stopped is not written again on the next start' }
+
+[[mutant]]
+id = 'jobs: the list reads its running jobs, ended jobs and count apart'
+file = 'plugins/jobs/src/store.ts'
+find = '''
+    sql.withTransaction(
+      Effect.all({
+'''
+replace = '''
+    Effect.uninterruptible(
+      Effect.all({
+'''
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'a job that ends while jobs reads the list shows once, and counts as no hidden job' }

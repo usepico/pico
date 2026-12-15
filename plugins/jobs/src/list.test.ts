@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@pico/kernel-api";
 import { JobId, JobsApi } from "@pico/plugin-jobs/api";
@@ -105,5 +106,43 @@ describe("jobs", () => {
         expect(seen.full.older).toBe(2);
         expect(seen.full.text.split("\n").at(-1)).toBe("2 older ended jobs are not shown.");
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a job that ends while jobs reads the list shows once, and counts as no hidden job",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const ids = Array.from({ length: 10 }, (_, n) =>
+          JobId.make(`01KDVDP00000000000000000${String(n).padStart(2, "0")}`),
+        );
+        const lists = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            for (const id of ids) yield* begin({ id, session: S1, title: "bun test" });
+            return yield* Effect.forEach(ids, (id, n) =>
+              Effect.map(
+                Effect.all(
+                  [
+                    end({ id, state: "done", report: "ok" }),
+                    Effect.andThen(
+                      Effect.repeat(Effect.yieldNow, { times: n }),
+                      Actions.call(JobsApi.actions.list, { session: S1 }),
+                    ),
+                  ],
+                  { concurrency: "unbounded" },
+                ),
+                ([, listed]) => ({
+                  ids: listed.jobs.map((job) => job.id).sort(),
+                  older: listed.older,
+                }),
+              ),
+            );
+          }),
+        );
+        expect(lists).toStrictEqual(ids.map(() => ({ ids: [...ids].sort(), older: 0 })));
+      }).pipe(Effect.scoped, Effect.provideService(Scheduler.MaxOpsBeforeYield, 1)),
   );
 });

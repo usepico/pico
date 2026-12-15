@@ -43,22 +43,29 @@ const textReply = (text: string) =>
     ["message_stop", { type: "message_stop" }],
   ]);
 
-// Answers the base URL that ANTHROPIC_BASE_URL points pi-ai at; the server stops with the scope.
-export const fakeAnthropic = (text: string) =>
-  Effect.map(
+// Answers at the base URL that ANTHROPIC_BASE_URL points pi-ai at and keeps each request's JSON body;
+// the server stops with the scope.
+export const fakeAnthropic = (text: string) => {
+  const bodies: Array<unknown> = [];
+  return Effect.map(
     Effect.acquireRelease(
       Effect.sync(() =>
         Bun.serve({
           port: 0,
           hostname: "127.0.0.1",
-          fetch: () =>
-            new Response(textReply(text), { headers: { "content-type": "text/event-stream" } }),
+          fetch: async (request) => {
+            bodies.push(await request.json());
+            return new Response(textReply(text), {
+              headers: { "content-type": "text/event-stream" },
+            });
+          },
         }),
       ),
       (server) => Effect.promise(() => server.stop(true)),
     ),
-    (server) => `http://127.0.0.1:${server.port}`,
+    (server) => ({ url: `http://127.0.0.1:${server.port}`, bodies }),
   );
+};
 
 // Writes the API key the way omp does, with the pi-ai that pico/models depends on, in a bun process
 // whose working directory is plugins/models, since the runtime's own packages do not depend on pi-ai.

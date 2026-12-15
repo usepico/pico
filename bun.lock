@@ -187,6 +187,22 @@
         "@pico/plugin-transcript": "workspace:*",
       },
     },
+    "plugins/skills": {
+      "name": "@pico/plugin-skills",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@pico/kernel-api": "workspace:*",
+        "@pico/plugin-loop": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@oh-my-pi/pi-ai": "catalog:",
+        "@pico/kernel": "workspace:*",
+        "@pico/plugin-models": "workspace:*",
+        "@pico/plugin-tools": "workspace:*",
+        "@pico/plugin-transcript": "workspace:*",
+      },
+    },
     "plugins/tools": {
       "name": "@pico/plugin-tools",
       "dependencies": {
@@ -406,6 +422,8 @@
     "@pico/plugin-models": ["@pico/plugin-models@workspace:plugins/models"],
 
     "@pico/plugin-server": ["@pico/plugin-server@workspace:plugins/server"],
+
+    "@pico/plugin-skills": ["@pico/plugin-skills@workspace:plugins/skills"],
 
     "@pico/plugin-tools": ["@pico/plugin-tools@workspace:plugins/tools"],
 

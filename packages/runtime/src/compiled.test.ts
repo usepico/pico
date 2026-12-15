@@ -60,6 +60,7 @@ const report = [
   expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
   expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
   expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
+  expect.stringMatching(/^@pico\/plugin-skills +pico\/skills +on$/u),
   expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
   expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
   "pico-daemon ready",
@@ -276,11 +277,13 @@ describe("the compiled pico-runtime", () => {
           `[plugins."@pico/plugin-models"]\nauthFile = "${auth}"\n`,
         );
         const provider = yield* fakeAnthropic("Hello from the fake model.");
+        const skill = `${root}/.agents/skills/greet/SKILL.md`;
+        yield* writeFile(skill, "---\nname: greet\ndescription: Greets the user.\n---\n");
         const daemon = yield* spawned({
           runtime,
           args: ["--home", home, "daemon"],
           root,
-          env: { ANTHROPIC_BASE_URL: provider },
+          env: { ANTHROPIC_BASE_URL: provider.url },
         });
         yield* daemon.ready;
         expect(daemon.stdout().split("\n")).toEqual(report);
@@ -310,6 +313,18 @@ describe("the compiled pico-runtime", () => {
             }),
           },
           { kind: "run-end", data: { _tag: "Done" } },
+        ]);
+        expect(provider.bodies).toMatchObject([
+          {
+            system: [
+              {
+                text: [
+                  "Skills: when a task matches one below, read its SKILL.md first and follow it.",
+                  `- greet: Greets the user. (${skill})`,
+                ].join("\n"),
+              },
+            ],
+          },
         ]);
       }).pipe(Effect.scoped),
     120_000,

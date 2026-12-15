@@ -98,3 +98,15 @@ file = 'scripts/install-plugins.ts'
 find = '      const twin = byHash.get(hash);'
 replace = '      const twin = [...byHash.values()][0];'
 catcher = { test = 'scripts/install-plugins.test.ts', title = 'hard-links a file a version holds beside its bundle to an identical one another installed version holds, and leaves a different one of the same size its own' }
+
+[[mutant]]
+id = 'install-plugins: a temporary link an interrupted install left stays'
+file = 'scripts/install-plugins.ts'
+find = '''
+    if (file.endsWith(linkSuffix)) {
+      rmSync(file, { force: true });
+      continue;
+    }
+'''
+replace = ''
+catcher = { test = 'scripts/install-plugins.test.ts', title = 'removes the temporary link an install stopped while it linked left, and links again' }

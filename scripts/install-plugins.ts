@@ -89,13 +89,20 @@ const written = (file: string, value: object) => {
   renameSync(temp, file);
 };
 
+const linkSuffix = ".pico-link";
+
 // Hard-links each file of an installed version to an identical one another version holds, so the
-// addon several plugins or versions carry takes its space once.
+// addon several plugins or versions carry takes its space once. It runs under the lock, so a file
+// named with linkSuffix is one an interrupted install left.
 const linked = (home: string) => {
   const bySize = new Map<number, Map<number, string>>();
   if (!existsSync(join(home, "plugins"))) return;
   for (const path of new Bun.Glob("**/*").scanSync(join(home, "plugins"))) {
     const file = join(home, "plugins", path);
+    if (file.endsWith(linkSuffix)) {
+      rmSync(file, { force: true });
+      continue;
+    }
     const { size, ino } = statSync(file);
     bySize.set(size, (bySize.get(size) ?? new Map()).set(ino, file));
   }
@@ -107,7 +114,7 @@ const linked = (home: string) => {
       const twin = byHash.get(hash);
       if (twin === undefined) byHash.set(hash, file);
       else {
-        const temp = `${file}.${process.pid}`;
+        const temp = `${file}${linkSuffix}`;
         linkSync(twin, temp);
         renameSync(temp, file);
       }

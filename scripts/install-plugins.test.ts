@@ -220,6 +220,39 @@ describe("installPlugins", () => {
     expect(readFileSync(addonOf("@acme/plugin-b"), "utf8")).toBe("the addon\n");
   });
 
+  it("removes the temporary link an install stopped while it linked left, and links again", async () => {
+    const root = checkout({});
+    write(join(root, "addon.node"), "the addon\n");
+    for (const name of ["@acme/plugin-a", "@acme/plugin-b"]) {
+      edited(root, name, name);
+      const dir = join(root, "plugins", name.split("/")[1] ?? name);
+      write(
+        join(dir, "package.json"),
+        JSON.stringify({ name, exports: { ".": "./src/index.ts" }, pico: { files: "./files.ts" } }),
+      );
+      write(
+        join(dir, "files.ts"),
+        `export const files = () => ({ "native/addon.node": ${JSON.stringify(join(root, "addon.node"))} });\n`,
+      );
+    }
+    const home = temp();
+    await installPlugins(home, root);
+    const json = pluginsJson(home);
+    const addonOf = (name: string) =>
+      join(home, "plugins", name, `${json[name]}`, "native", "addon.node");
+    for (const name of ["@acme/plugin-a", "@acme/plugin-b"]) {
+      rmSync(addonOf(name));
+      write(addonOf(name), "the addon\n");
+      write(`${addonOf(name)}.pico-link`, "the addon\n");
+    }
+    await installPlugins(home, root);
+    for (const name of ["@acme/plugin-a", "@acme/plugin-b"]) {
+      expect(readdirSync(dirname(addonOf(name)))).toEqual(["addon.node"]);
+      expect(readFileSync(addonOf(name), "utf8")).toBe("the addon\n");
+    }
+    expect(statSync(addonOf("@acme/plugin-b")).ino).toBe(statSync(addonOf("@acme/plugin-a")).ino);
+  });
+
   it("when a package fails to build, fails with its error once every other build has ended, and writes no plugins.json", async () => {
     const root = checkout({ "@acme/plugin-b": "b" });
     write(

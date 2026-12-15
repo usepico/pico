@@ -227,15 +227,25 @@ catcher = { test = 'plugins/tools/src/registry.test.ts', title = "skips a number
 [[mutant]]
 id = "tools: context fields are not filled into the action's input"
 file = 'plugins/tools/src/answer.ts'
-find = ': { ...input, ...Object.fromEntries(tool.context.map((field) => [field, value[field]])) };'
-replace = ': input;'
+find = '''
+    : Object.assign(
+        {},
+        input,
+        Object.fromEntries(tool.context.map((field) => [field, value[field]])),
+      );'''
+replace = '''
+    : input;'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
 
 [[mutant]]
 id = "tools: the cwd and session the model gives win over the session's"
 file = 'plugins/tools/src/answer.ts'
-find = ': { ...input, ...Object.fromEntries(tool.context.map((field) => [field, value[field]])) };'
-replace = ': { ...Object.fromEntries(tool.context.map((field) => [field, value[field]])), ...input };'
+find = '''
+        input,
+        Object.fromEntries(tool.context.map((field) => [field, value[field]])),'''
+replace = '''
+        Object.fromEntries(tool.context.map((field) => [field, value[field]])),
+        input,'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran' }
 
 [[mutant]]
@@ -317,3 +327,24 @@ find = '''
 replace = '''
             ...failed(failedText(tool, outcome.code, outcome.message)),'''
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "answers an action's failure with the action it ran and no output" }
+
+[[mutant]]
+id = "tools: an output of null counts as an object"
+file = 'plugins/tools/src/json-object.ts'
+find = 'typeof value === "object" && value !== null && !Array.isArray(value);'
+replace = 'typeof value === "object" && !Array.isArray(value);'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks and a text field its output lacks, with a warning each, logged once" }
+
+[[mutant]]
+id = "tools: expose takes no context field session"
+file = 'plugins/tools/src/api.ts'
+find = 'context: Schema.optionalKey(Schema.Array(Schema.Literals(["cwd", "session"]))),'
+replace = 'context: Schema.optionalKey(Schema.Array(Schema.Literals(["cwd"]))),'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+
+[[mutant]]
+id = "tools: expose drops a tool's text field"
+file = 'plugins/tools/src/api.ts'
+find = '  text: Schema.optionalKey(Schema.String),'
+replace = ''
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }

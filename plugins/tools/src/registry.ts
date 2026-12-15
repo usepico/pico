@@ -4,7 +4,7 @@ import { type Tool, ToolName } from "@pico/plugin-models/api";
 import type { ExposedTool, ToolGroup } from "./api.ts";
 import { isJsonObject } from "./json-object.ts";
 
-export type ContextField = NonNullable<ExposedTool["context"]>[number];
+type ContextField = NonNullable<ExposedTool["context"]>[number];
 
 export interface RegisteredTool {
   readonly tool: ToolName;

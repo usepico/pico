@@ -199,6 +199,7 @@ export const EchoApi = Plugin.api("acme/echo", {
       input: Schema.Struct({ path: Schema.String }),
       output: Schema.Struct({ path: Schema.String }),
     }),
+    nothing: Action.command({ description: "Answer nothing.", output: Schema.Null }),
     fail: Action.command({ description: "Fail.", output: Schema.String }),
   },
 });
@@ -227,6 +228,7 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
                 return { path: input.path };
               }),
           },
+          nothing: { run: () => Effect.succeed(null) },
           fail: { run: () => Effect.fail(ActionFailed.failed("the disk is full")) },
         };
       }),

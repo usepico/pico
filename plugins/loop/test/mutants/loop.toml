@@ -511,3 +511,25 @@ file = 'plugins/loop/src/entry.ts'
 find = 'action: Schema.optionalKey(ActionName),'
 replace = 'action: ActionName,'
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes a run whose tool-results were written before they carried action and output, and sends the model each result's text" }
+
+[[mutant]]
+id = "loop: the request hook's value has no cwd"
+file = 'plugins/loop/src/api.ts'
+find = '''
+        session: SessionId,
+        cwd: Schema.String,
+        model: ModelRef,'''
+replace = '''
+        session: SessionId,
+        model: ModelRef,'''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
+
+[[mutant]]
+id = "loop: the tool-call hook's value has no cwd"
+file = 'plugins/loop/src/api.ts'
+find = '''
+        cwd: Schema.String,
+        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
+replace = '''
+        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }

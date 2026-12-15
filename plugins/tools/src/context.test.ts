@@ -122,6 +122,12 @@ describe("a tool with context and text", () => {
                 context: ["cwd"],
               },
               { tool: "bare_text", action: EchoApi.actions.bare.name, mode: "eager", text: "text" },
+              {
+                tool: "nothing_text",
+                action: EchoApi.actions.nothing.name,
+                mode: "eager",
+                text: "text",
+              },
             ],
           },
         ]);
@@ -132,6 +138,7 @@ describe("a tool with context and text", () => {
               called("call_1", "bare_cwd", { path: "a" }),
               called("call_2", "bare_text", { path: "b" }),
               called("call_3", "bare_text", { path: "c" }),
+              called("call_4", "nothing_text", {}),
             ],
             [said("好")],
           ],
@@ -139,18 +146,26 @@ describe("a tool with context and text", () => {
           Effect.andThen(ask("echo", "/tmp/proj"), until(S1, runEnds(1))),
         ).pipe(Effect.provide(warningsInto(warnings)));
         expect(echo.inputs).toStrictEqual([{ path: "a" }, { path: "b" }, { path: "c" }]);
-        expect(toolResults(entries)).toStrictEqual(
-          ["a", "b", "c"].map((path, at) => ({
+        expect(toolResults(entries)).toStrictEqual([
+          ...["a", "b", "c"].map((path, at) => ({
             call: `call_${at + 1}`,
             failed: false,
             text: `{"path":"${path}"}`,
             action: "acme/echo/bare",
             output: { path },
           })),
-        );
+          {
+            call: "call_4",
+            failed: false,
+            text: "null",
+            action: "acme/echo/nothing",
+            output: null,
+          },
+        ]);
         expect(warnings).toStrictEqual([
           "the tool bare_cwd of the group bare gets no cwd: its action acme/echo/bare has no input field cwd",
           "the tool bare_text of acme/echo/bare answered no string field text: the model reads its whole output",
+          "the tool nothing_text of acme/echo/nothing answered no string field text: the model reads its whole output",
         ]);
       }).pipe(Effect.scoped),
   );

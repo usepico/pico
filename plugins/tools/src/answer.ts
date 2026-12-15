@@ -34,7 +34,11 @@ const failed = (text: string): Answer => ({ failed: true, text });
 const withContext = (tool: RegisteredTool, input: Schema.Json, value: ToolCall): Schema.Json =>
   tool.context.length === 0 || !isJsonObject(input)
     ? input
-    : { ...input, ...Object.fromEntries(tool.context.map((field) => [field, value[field]])) };
+    : Object.assign(
+        {},
+        input,
+        Object.fromEntries(tool.context.map((field) => [field, value[field]])),
+      );
 
 const succeeded = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
   if (tool.text === undefined) return Effect.succeed(shown(output));

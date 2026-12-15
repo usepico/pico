@@ -147,3 +147,34 @@ file = 'package.json'
 find = '"lint:deps": "bun scripts/check-deps.ts"'
 replace = '"lint:deps": "true"'
 catcher = { test = 'scripts/lint-script.test.ts', title = 'runs every lint: check in order and passes when none fails' }
+
+[[mutant]]
+id = 'Node built-in ban'
+file = '.oxlintrc.json'
+find = '"import/no-nodejs-modules": "error",'
+replace = '"import/no-nodejs-modules": "off",'
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans Node built-in modules outside scripts/ and tests' }
+
+[[mutant]]
+id = 'Node built-in ban: scripts too'
+file = '.oxlintrc.json'
+find = '''
+        "eslint/no-console": "off",
+        "import/no-nodejs-modules": "off"
+'''
+replace = '''
+        "eslint/no-console": "off"
+'''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans Node built-in modules outside scripts/ and tests' }
+
+[[mutant]]
+id = 'Node built-in ban: tests too'
+file = '.oxlintrc.json'
+find = '''
+        "import/no-nodejs-modules": "off",
+        "eslint/no-restricted-properties": [
+'''
+replace = '''
+        "eslint/no-restricted-properties": [
+'''
+catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans Node built-in modules outside scripts/ and tests' }

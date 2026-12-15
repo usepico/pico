@@ -12,6 +12,8 @@ import { treeOf } from "../test/tree.ts";
 const script = new URL("../test/own-process.ts", import.meta.url).pathname;
 const slowLoad = new URL("../test/slow-load.ts", import.meta.url).pathname;
 
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
 const Printed = Schema.Struct({
   replies: Schema.Array(Schema.Struct({ _tag: Schema.String })),
   before: Schema.Record(Schema.String, Schema.String),
@@ -136,6 +138,129 @@ describe("pico/models in a process of its own", () => {
       }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
     60_000,
   );
+
+  const homeId = "0b5c2a8e-4f1d-4c3a-9e7b-2d6f8a1c3e5b";
+  const homedirId = "7d1e4f2a-9c3b-4e5d-8a6f-1b2c3d4e5f60";
+  for (const { title, sameHome, configDir, inHome, inHomedir, sent } of [
+    {
+      title:
+        "sends an install id of its own, not the one omp left under HOME, when the homedir pico hands it has none, and writes nothing under HOME",
+      sameHome: false,
+      configDir: undefined,
+      inHome: homeId,
+      inHomedir: undefined,
+      sent: undefined,
+    },
+    {
+      title:
+        "sends the install id omp left under the homedir pico hands it, not the one omp left under HOME",
+      sameHome: false,
+      configDir: undefined,
+      inHome: homeId,
+      inHomedir: homedirId,
+      sent: homedirId,
+    },
+    {
+      title:
+        "sends the install id omp left under the homedir pico hands it, and writes none under HOME, when HOME has none",
+      sameHome: false,
+      configDir: undefined,
+      inHome: undefined,
+      inHomedir: homedirId,
+      sent: homedirId,
+    },
+    {
+      title:
+        "sends the install id omp left in HOME itself when PI_CONFIG_DIR is / and HOME is the homedir, and writes none of its own",
+      sameHome: true,
+      configDir: "/",
+      inHome: undefined,
+      inHomedir: homeId,
+      sent: homeId,
+    },
+  ])
+    it.live(
+      title,
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const fake = yield* fakeModel;
+          // pi-ai keeps the request a provider refused with 400 under omp's directory.
+          fake.answer([
+            reply([{ type: "text", text: "Hello." }]),
+            reply([{ type: "text", text: "Hello." }]),
+            status(400, {}, '{"error":{"type":"invalid_request_error","message":"bad field"}}'),
+          ]);
+          const root = yield* fs.makeTempDirectoryScoped();
+          const data = yield* fs.makeTempDirectoryScoped();
+          const logins = yield* fs.makeTempDirectoryScoped();
+          // own-process.ts hands pico/models `${data}/home` as its homedir. Unless HOME is that
+          // directory, HOME ends in its whole path, so a PI_CONFIG_DIR relative to the homedir
+          // instead of HOME lands under root.
+          const homedir = `${data}/home`;
+          const home = sameHome ? homedir : `${root}${homedir}`;
+          for (const [dir, id] of [
+            [home, inHome],
+            [homedir, inHomedir],
+          ] as const) {
+            const omp = configDir === "/" ? dir : `${dir}/.omp`;
+            yield* fs.makeDirectory(omp, { recursive: true });
+            if (id) yield* fs.writeFileString(`${omp}/install-id`, `${id}\n`);
+          }
+          const file = yield* authFile(logins, {
+            "github-copilot": copilotKey,
+            "openai-codex": "key-1",
+          });
+          const rootBefore = yield* treeOf(root);
+          const homedirBefore = yield* treeOf(homedir);
+          const child = yield* Effect.acquireRelease(
+            Effect.sync(() =>
+              Bun.spawn([process.execPath, script], {
+                cwd: data,
+                stdout: "pipe",
+                stderr: "pipe",
+                env: {
+                  ...Object.fromEntries(
+                    Object.entries(Bun.env).filter(([name]) => !steering.includes(name)),
+                  ),
+                  HOME: home,
+                  ...(configDir === undefined ? {} : { PI_CONFIG_DIR: configDir }),
+                  BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
+                  PICO_TEST_MODEL_URL: fake.url,
+                  PICO_TEST_AUTH_FILE: file,
+                  PICO_TEST_DATA_DIR: data,
+                },
+              }),
+            ),
+            (child) =>
+              Effect.promise(() => {
+                child.kill("SIGKILL");
+                return child.exited;
+              }),
+          );
+          const [err, code] = yield* Effect.promise(() =>
+            Promise.all([
+              new Response(child.stderr).text(),
+              child.exited,
+              new Response(child.stdout).text(),
+            ]),
+          );
+          expect({ code, err }).toMatchObject({ code: 0 });
+          const codex = fake.seen.find(({ path }) => path.endsWith("/codex/responses"));
+          expect(codex?.body).toMatchObject({
+            client_metadata: { "x-codex-installation-id": sent ?? expect.stringMatching(uuid) },
+          });
+          const others = [homeId, homedirId].filter((id) => id !== sent);
+          expect(
+            fake.seen.filter(({ headers, body }) =>
+              others.some((id) => JSON.stringify([...headers, body]).includes(id)),
+            ),
+          ).toEqual([]);
+          expect(yield* treeOf(root)).toEqual(rootBefore);
+          expect(yield* treeOf(homedir)).toEqual(homedirBefore);
+        }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+      60_000,
+    );
 
   it.live(
     "loads pi-ai after the boot, so a load that holds the thread past a setup's deadline leaves the plugin set up next on, and starts it without any call",

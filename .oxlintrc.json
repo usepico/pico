@@ -24,6 +24,7 @@
     ],
     "typescript/no-non-null-assertion": "error",
     "typescript/no-require-imports": "error",
+    "import/no-nodejs-modules": "error",
     "import/no-cycle": [
       "error",
       {
@@ -52,12 +53,14 @@
     {
       "files": ["scripts/**"],
       "rules": {
-        "eslint/no-console": "off"
+        "eslint/no-console": "off",
+        "import/no-nodejs-modules": "off"
       }
     },
     {
       "files": ["**/*.test.ts", "**/*.test.tsx", "**/test/**"],
       "rules": {
+        "import/no-nodejs-modules": "off",
         "eslint/no-restricted-properties": [
           "error",
           {

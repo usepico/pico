@@ -114,7 +114,7 @@ catcher = { test = 'plugins/models/src/settings.test.ts', title = "read omp's ag
 [[mutant]]
 id = "models: omp's agent.db is looked for under HOME"
 file = 'plugins/models/src/index.ts'
-find = '`${yield* Paths.homedir}/.omp/agent/agent.db`'
+find = '`${homedir}/.omp/agent/agent.db`'
 replace = '`${Bun.env.HOME}/.omp/agent/agent.db`'
 catcher = { test = 'plugins/models/src/settings.test.ts', title = "read omp's agent.db under the homedir, not under HOME, when authFile is not set, and authFile when it is" }
 
@@ -405,7 +405,7 @@ catcher = { test = 'plugins/models/src/environment.test.ts', title = "leaves the
 id = "models: pi-ai writes under omp's directories and asks npm for Codex's version"
 file = 'plugins/models/src/index.ts'
 find = '''
-          yield* keepPiFilesOut(Os.homedir());
+          yield* keepPiFilesOut(homedir);
 '''
 replace = ''
 catcher = { test = 'plugins/models/src/environment.test.ts', title = "leaves the process environment as it was, though omp's .env files set variables, and writes no file under omp's directory or the working directory, while it loads and sends" }
@@ -521,3 +521,38 @@ import { pi } from "./pi.ts";
 export const loaded = Effect.runPromise(pi);
 '''
 catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }
+
+[[mutant]]
+id = "models: omp's install id is looked up under HOME, not the homedir"
+file = 'plugins/models/src/index.ts'
+find = 'yield* keepPiFilesOut(homedir);'
+replace = 'yield* keepPiFilesOut(Bun.env.HOME ?? homedir);'
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends the install id omp left under the homedir pico hands it, not the one omp left under HOME" }
+
+[[mutant]]
+id = "models: pi-ai's files go under PI_CONFIG_DIR taken relative to the homedir, not to os.homedir()"
+file = 'plugins/models/src/pi-files.ts'
+find = 'Bun.env.PI_CONFIG_DIR = configDirAt(nowhere);'
+replace = 'Bun.env.PI_CONFIG_DIR = relativeTo(home, nowhere);'
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends an install id of its own, not the one omp left under HOME, when the homedir pico hands it has none, and writes nothing under HOME" }
+
+[[mutant]]
+id = "models: omp's install id is read with PI_CONFIG_DIR taken relative to the homedir, not to os.homedir()"
+file = 'plugins/models/src/pi-files.ts'
+find = 'configDirAt((yield* ompInstallId(omp)) ? omp : nowhere)'
+replace = 'relativeTo(home, (yield* ompInstallId(omp)) ? omp : nowhere)'
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends the install id omp left under the homedir pico hands it, not the one omp left under HOME" }
+
+[[mutant]]
+id = "models: omp's install id under the homedir is never read"
+file = 'plugins/models/src/pi-files.ts'
+find = '(yield* ompInstallId(omp)) ? omp : nowhere'
+replace = 'nowhere'
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends the install id omp left under the homedir pico hands it, and writes none under HOME, when HOME has none" }
+
+[[mutant]]
+id = "models: an empty PI_CONFIG_DIR sends pi-utils to ~/.omp"
+file = 'plugins/models/src/pi-files.ts'
+find = 'relativeTo(expandTilde("~"), dir) || ".";'
+replace = 'relativeTo(expandTilde("~"), dir);'
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends the install id omp left in HOME itself when PI_CONFIG_DIR is / and HOME is the homedir, and writes none of its own" }

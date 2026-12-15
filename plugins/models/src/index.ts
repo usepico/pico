@@ -1,4 +1,3 @@
-import * as Os from "node:os";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -24,7 +23,8 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
       Effect.gen(function* () {
         const dir = yield* Paths.data;
         const scope = yield* Scope.Scope;
-        const file = settings.authFile ?? `${yield* Paths.homedir}/.omp/agent/agent.db`;
+        const homedir = yield* Paths.homedir;
+        const file = settings.authFile ?? `${homedir}/.omp/agent/agent.db`;
         const copies = `${dir}/credentials`;
         yield* Effect.flatMap(FileSystem.FileSystem, (fs) => ownDir(fs, copies)).pipe(
           Effect.provide(BunFileSystem.layer),
@@ -32,8 +32,7 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
         const loaded = Effect.gen(function* () {
           yield* options.beforeLoad ?? Effect.void;
           const { credentials, keepPiFilesOut, modelCaller } = yield* pi;
-          // pi-utils joins PI_CONFIG_DIR to os.homedir(), not to the homedir pico hands its plugins.
-          yield* keepPiFilesOut(Os.homedir());
+          yield* keepPiFilesOut(homedir);
           return modelCaller(yield* credentials(file, copies), options.fetch);
         }).pipe(
           Effect.provide(BunFileSystem.layer),

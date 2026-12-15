@@ -379,6 +379,27 @@ catcher = { test = 'packages/runtime/src/disk-plugins.test.ts', title = 'pico-ru
 [[mutant]]
 id = "daemon: plugins get the pico home as their homedir"
 file = 'packages/daemon/src/daemon.ts'
-find = '    const homedir = Os.homedir();'
+find = '    const homedir = yield* userHome;'
 replace = '    const homedir = home;'
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'hands its plugins the HOME it started with as the homedir' }
+
+[[mutant]]
+id = "daemon: a missing HOME falls back to the root directory"
+file = 'packages/daemon/src/homedir.ts'
+find = 'Effect.mapError((error) => new NoHomedir({ message: error.reason.description ?? error.message })),'
+replace = 'Effect.orElseSucceed(() => "/"),'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming HOME when HOME is not set, rather than taking the homedir from the user database' }
+
+[[mutant]]
+id = "daemon: a missing HOME is reported with the platform error's prefix"
+file = 'packages/daemon/src/homedir.ts'
+find = 'error.reason.description ?? error.message'
+replace = 'error.message'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming HOME when HOME is not set, rather than taking the homedir from the user database' }
+
+[[mutant]]
+id = "daemon: a missing HOME exits 1"
+file = 'packages/daemon/src/exit-code.ts'
+find = 'failure instanceof Host.BadConfig || failure instanceof NoHomedir'
+replace = 'failure instanceof Host.BadConfig'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 78 naming HOME when HOME is not set, rather than taking the homedir from the user database' }

@@ -36,6 +36,7 @@
           "effect/http",
           "effect/net",
           "effect/Path",
+          "effect/persistence/UserDirectories",
           "effect/PlatformError",
           "effect/process",
           "effect/rpc",

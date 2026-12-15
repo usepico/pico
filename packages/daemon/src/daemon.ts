@@ -1,4 +1,3 @@
-import * as Os from "node:os";
 import * as Console from "effect/Console";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
@@ -13,6 +12,7 @@ import * as Host from "@pico/host";
 import { builtins } from "./builtins.ts";
 import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";
+import { userHome } from "./homedir.ts";
 import { recordingLoaded } from "./loaded-plugins.ts";
 import { Restart } from "./restart.ts";
 
@@ -58,7 +58,7 @@ const launcherGone = Effect.gen(function* () {
 export const daemon = (home: string) =>
   Effect.gen(function* () {
     yield* holdHomeLock(home);
-    const homedir = Os.homedir();
+    const homedir = yield* userHome;
     const stop = yield* Deferred.make<Stop>();
     yield* Effect.forkScoped(Effect.andThen(launcherGone, Deferred.succeed(stop, "launcher gone")));
     const scope = yield* Effect.scope;

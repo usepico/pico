@@ -5,6 +5,7 @@ import * as Exit from "effect/Exit";
 import type * as Runtime from "effect/Runtime";
 import * as Host from "@pico/host";
 import { HomeLocked } from "./home-lock.ts";
+import { NoHomedir } from "./homedir.ts";
 import { Restart } from "./restart.ts";
 
 export const ExitCode = {
@@ -21,7 +22,7 @@ const failureCode = (failure: unknown) =>
     ? ExitCode.restart
     : failure instanceof HomeLocked
       ? ExitCode.homeLocked
-      : failure instanceof Host.BadConfig
+      : failure instanceof Host.BadConfig || failure instanceof NoHomedir
         ? ExitCode.badConfig
         : ExitCode.failure;
 

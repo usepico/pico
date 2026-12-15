@@ -320,7 +320,7 @@ export const withKernel = <A>(
             plugins: enabled.map(({ definition, name }) => ({
               definition,
               settings: name === "models" ? settings : {},
-              dataDir: `${dir}/${name}`,
+              paths: { data: `${dir}/${name}`, user: `${dir}/user`, homedir: `${dir}/home` },
             })),
           }),
         ),

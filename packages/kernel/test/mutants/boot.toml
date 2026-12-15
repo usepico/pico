@@ -136,25 +136,25 @@ replace = '  requires: [],'
 catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'turns off a plugin that requires one that is off or was not handed in' }
 
 [[mutant]]
-id = "kernel: the host's data directory is ignored"
+id = "kernel: the host's paths are ignored"
 file = 'packages/kernel/src/boot.ts'
-find = '      const data = pluginData(plugin.entry.dataDir);'
-replace = '      const data = pluginData(`/data/${plugin.name}`);'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the data directory the host handed over' }
+find = '      const paths = pathsOf(plugin.entry.paths);'
+replace = '      const paths = pathsOf({ data: `/data/${plugin.name}`, user: "/user", homedir: "/home" });'
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
-id = 'kernel: PluginData has no directory'
-file = 'packages/kernel/src/plugin-data.ts'
-find = 'PluginData.of({ dir })'
-replace = 'PluginData.of({ dir: "" })'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the data directory the host handed over' }
+id = 'kernel: Paths are empty'
+file = 'packages/kernel/src/paths.ts'
+find = 'Paths.of(given)'
+replace = 'Paths.of({ data: "", user: "", homedir: "" })'
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: a setup sees the caller's services"
 file = 'packages/kernel/src/boot.ts'
 find = 'plugin.setup.pipe(Scope.provide(scope), withOwnServices(services))'
 replace = 'plugin.setup.pipe(Scope.provide(scope), Effect.provide(services))'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the data directory the host handed over' }
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = 'kernel: plugin code sees every service of the caller'
@@ -195,7 +195,7 @@ id = "kernel: a setup gets other settings than the host's"
 file = 'packages/kernel/src/plugin.ts'
 find = 'entry.definition.setup(entry.settings as never)'
 replace = 'entry.definition.setup(structuredClone(entry.settings) as never)'
-catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the data directory the host handed over' }
+catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'gets the settings and the paths the host handed over' }
 
 [[mutant]]
 id = "kernel: a failed setup's scope closes at shutdown"

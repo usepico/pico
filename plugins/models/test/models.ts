@@ -55,7 +55,11 @@ const CallerApi = Plugin.api("test/caller", {});
 
 export const startModels = (
   table: unknown,
-  options: ModelsOptions & { readonly fakeUrl?: string; readonly dir?: string } = {},
+  options: ModelsOptions & {
+    readonly fakeUrl?: string;
+    readonly dir?: string;
+    readonly homedir?: string;
+  } = {},
 ): Effect.Effect<Started, unknown, Scope.Scope> =>
   Effect.gen(function* () {
     const definition = modelsPlugin({
@@ -68,6 +72,11 @@ export const startModels = (
       table,
     );
     const dir = options.dir ?? `${yield* tempDir}/models`;
+    const paths = (data: string) => ({
+      data,
+      user: `${dir}-user`,
+      homedir: options.homedir ?? `${dir}-home`,
+    });
     yield* Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       yield* fs.makeDirectory(dir, { recursive: true });
@@ -85,8 +94,8 @@ export const startModels = (
     yield* Layer.build(
       Kernel.layer({
         plugins: [
-          { definition, settings, dataDir: dir },
-          { definition: caller, settings: {}, dataDir: `${dir}-caller` },
+          { definition, settings, paths: paths(dir) },
+          { definition: caller, settings: {}, paths: paths(`${dir}-caller`) },
         ],
       }),
     );

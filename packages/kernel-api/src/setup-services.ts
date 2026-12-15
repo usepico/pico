@@ -1,4 +1,4 @@
 import type { Hooks } from "./hooks.ts";
-import type { PluginData } from "./plugin-data.ts";
+import type { Paths } from "./paths.ts";
 
-export type SetupServices = PluginData | Hooks;
+export type SetupServices = Paths | Hooks;

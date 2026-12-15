@@ -375,3 +375,10 @@ file = 'packages/daemon/src/loaded-plugins.ts'
 find = '    const readable = installed(home).pipe(Effect.orElseSucceed(Option.none<string>));'
 replace = '    const readable = installed(home);'
 catcher = { test = 'packages/runtime/src/disk-plugins.test.ts', title = 'pico-runtime daemon with plugins installed on disk > exits 78 naming state/plugins.json when it cannot be read, before it writes server.json' }
+
+[[mutant]]
+id = "daemon: plugins get the pico home as their homedir"
+file = 'packages/daemon/src/daemon.ts'
+find = '    const homedir = Os.homedir();'
+replace = '    const homedir = home;'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'hands its plugins the HOME it started with as the homedir' }

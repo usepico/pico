@@ -16,14 +16,14 @@ const decoded = (table: unknown) =>
     );
   });
 
-const withHome = <A, E, R>(home: string, effect: Effect.Effect<A, E, R>) =>
-  Effect.acquireUseRelease(
+// Sets HOME to home until the scope closes.
+const homeVariable = (home: string) =>
+  Effect.acquireRelease(
     Effect.sync(() => {
       const before = Bun.env.HOME;
       Bun.env.HOME = home;
       return before;
     }),
-    () => effect,
     (before) =>
       Effect.sync(() => {
         if (before === undefined) delete Bun.env.HOME;
@@ -43,17 +43,24 @@ describe("pico/models settings", () => {
   );
 
   it.effect(
-    "read omp's agent.db under HOME when authFile is not set, and authFile when it is",
+    "read omp's agent.db under the homedir, not under HOME, when authFile is not set, and authFile when it is",
     () =>
       Effect.gen(function* () {
         const fake = yield* fakeModel;
         fake.answer([reply([{ type: "text", text: "Hello." }])]);
         const home = yield* tempDir;
-        yield* Effect.promise(() => Bun.write(`${home}/.omp/agent/.keep`, ""));
-        yield* authFile(`${home}/.omp/agent`, { openai: "sk-home-0123456789" });
+        const variable = yield* tempDir;
+        for (const [dir, key] of [
+          [home, "sk-home-0123456789"],
+          [variable, "sk-variable-0123456789"],
+        ] as const) {
+          yield* Effect.promise(() => Bun.write(`${dir}/.omp/agent/.keep`, ""));
+          yield* authFile(`${dir}/.omp/agent`, { openai: key });
+        }
+        yield* homeVariable(variable);
         const elsewhere = yield* authFile(yield* tempDir, { openai: "sk-elsewhere-0123456789" });
         const model = { provider: "openai", model: "gpt-5" };
-        const fromHome = yield* withHome(home, startModels({}, { fakeUrl: fake.url }));
+        const fromHome = yield* startModels({}, { fakeUrl: fake.url, homedir: home });
         const fromSetting = yield* startModels({ authFile: elsewhere }, { fakeUrl: fake.url });
         for (const models of [fromHome, fromSetting])
           expect(yield* models.reply({ model, messages: [user("Hi.")] })).toMatchObject({

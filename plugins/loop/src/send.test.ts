@@ -21,6 +21,7 @@ import {
   I2,
   I3,
   nextRequest,
+  pathsIn,
   readAll,
   reply,
   runEnds,
@@ -341,10 +342,14 @@ describe("send", () => {
             }),
         });
         const plugins = [
-          { definition: transcript, settings: {}, dataDir: `${dir}/transcript` },
-          { definition: models.definition, settings: models.settings, dataDir: `${dir}/models` },
-          { definition: loop, settings: {}, dataDir: `${dir}/loop` },
-          { definition: early, settings: {}, dataDir: `${dir}/ui` },
+          { definition: transcript, settings: {}, paths: pathsIn(dir, "transcript") },
+          {
+            definition: models.definition,
+            settings: models.settings,
+            paths: pathsIn(dir, "models"),
+          },
+          { definition: loop, settings: {}, paths: pathsIn(dir, "loop") },
+          { definition: early, settings: {}, paths: pathsIn(dir, "ui") },
         ];
         const seen = yield* Effect.scoped(
           Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),

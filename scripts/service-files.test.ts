@@ -51,13 +51,13 @@ const HooksService = EffectContext.Service<Hooks, {}>()("Hooks");
 export class Hooks extends HooksService {}
 `,
       "packages/kernel-api/src/time.ts": `import { Service } from "effect/Context";
-export const PluginData = Service<{ readonly dir: string }>("PluginData");
+export const PluginStore = Service<{ readonly dir: string }>("PluginStore");
 `,
     }),
   ).toEqual([
     declared("packages/kernel-api/src/services.ts", 2, "Sessions", "sessions.ts"),
     declared("packages/kernel-api/src/services.ts", 3, "Hooks", "hooks.ts"),
-    declared("packages/kernel-api/src/time.ts", 2, "PluginData", "plugin-data.ts"),
+    declared("packages/kernel-api/src/time.ts", 2, "PluginStore", "plugin-store.ts"),
   ]);
 });
 
@@ -69,8 +69,8 @@ it("passes each service declared in the file named for it, in class, const and f
 const HooksService = EffectContext.Service<Hooks, {}>()("Hooks");
 export class Hooks extends HooksService {}
 `,
-      "packages/kernel-api/src/plugin-data.ts": `import * as Context from "effect/Context";
-export const PluginData = Context.Service<{ readonly dir: string }>("PluginData");
+      "packages/kernel-api/src/plugin-store.ts": `import * as Context from "effect/Context";
+export const PluginStore = Context.Service<{ readonly dir: string }>("PluginStore");
 `,
       "packages/kernel/src/store.ts": `import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";

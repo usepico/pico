@@ -21,6 +21,13 @@ const LaterApi = Plugin.api("test/later", {});
 
 type Caller = Actions | Uses<typeof ModelsApi.name>;
 
+// The paths the kernel hands a plugin whose data is root/name.
+const pathsIn = (root: string, name: string) => ({
+  data: `${root}/${name}`,
+  user: `${root}/user`,
+  homedir: `${root}/home`,
+});
+
 const settle = Effect.gen(function* () {
   for (let turn = 0; turn < 50; turn++) yield* Effect.yieldNow;
 });
@@ -50,9 +57,9 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
           {
             definition: modelsPlugin({ beforeLoad, fetch: redirectTo(fake.url) }),
             settings: { authFile: file },
-            dataDir: `${dir}/models`,
+            paths: pathsIn(dir, "models"),
           },
-          { definition: later, settings: {}, dataDir: `${dir}/later` },
+          { definition: later, settings: {}, paths: pathsIn(dir, "later") },
         ],
       }),
       scope,
@@ -114,9 +121,9 @@ describe("pico/models' pi-ai load", () => {
               {
                 definition: modelsPlugin({ fetch: redirectTo(fake.url) }),
                 settings: { authFile: file },
-                dataDir: `${dir}/models`,
+                paths: pathsIn(dir, "models"),
               },
-              { definition: early, settings: {}, dataDir: `${dir}/early` },
+              { definition: early, settings: {}, paths: pathsIn(dir, "early") },
             ],
           }),
           yield* Effect.scope,

@@ -1,6 +1,7 @@
+import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
-import type { AnyAction, HookDef, PluginName, SetupServices, Uses } from "@pico/kernel-api";
+import type { AnyAction, HookDef, Paths, PluginName, SetupServices, Uses } from "@pico/kernel-api";
 
 export interface Definition {
   readonly api: {
@@ -17,7 +18,7 @@ export interface Definition {
 export interface Enabled {
   readonly definition: Definition;
   readonly settings: unknown;
-  readonly dataDir: string;
+  readonly paths: Context.Service.Shape<typeof Paths>;
 }
 
 export interface Plugin {

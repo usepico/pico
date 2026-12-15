@@ -12,7 +12,7 @@ import {
   type ActionName,
   type Hooks,
   KernelApi,
-  type PluginData,
+  type Paths,
   type PluginName,
 } from "@pico/kernel-api";
 import { handlersOf, type Registered } from "./action-table.ts";
@@ -24,7 +24,7 @@ import { dispatcher } from "./dispatch.ts";
 import { hookRegistry } from "./hook-registry.ts";
 import { type HookOwner, hooksFor } from "./hooks.ts";
 import { withOwnServices } from "./own-services.ts";
-import { pluginData } from "./plugin-data.ts";
+import { pathsOf } from "./paths.ts";
 import { type Enabled, enter, type Plugin } from "./plugin.ts";
 import { type OffReason, offMessage, type PluginStatus } from "./plugin-statuses.ts";
 import { runHook } from "./run-hook.ts";
@@ -44,7 +44,7 @@ const messageOf = (cause: Cause.Cause<unknown>) =>
 interface Opened {
   readonly plugin: Plugin;
   readonly scope: Scope.Closeable;
-  readonly services: Context.Context<PluginData | Hooks>;
+  readonly services: Context.Context<Paths | Hooks>;
 }
 
 export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
@@ -108,19 +108,19 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
       if (yield* offForRequires(plugin)) continue;
       yield* onBootStep({ _tag: "SetUp", plugin: plugin.name });
       const scope = yield* Scope.make("sequential");
-      const data = pluginData(plugin.entry.dataDir);
+      const paths = pathsOf(plugin.entry.paths);
       const owner: HookOwner = {
         name: plugin.name,
         hooks: plugin.hooks,
         services: (current) =>
           Context.mergeAll(
-            data,
+            paths,
             hooksFor(owner, registry, lingering, current),
             callerServices(plugin, dispatch, current),
           ),
       };
-      const services: Context.Context<PluginData | Hooks> = Context.merge(
-        data,
+      const services: Context.Context<Paths | Hooks> = Context.merge(
+        paths,
         hooksFor(owner, registry, lingering, undefined),
       );
       const own: Opened = { plugin, scope, services };

@@ -130,7 +130,11 @@ const main = Effect.gen(function* () {
           plugins: plugins.map((definition) => ({
             definition,
             settings: {},
-            dataDir: `/home/me/.pico/data/${definition.api.name}`,
+            paths: {
+              data: `/home/me/.pico/data/${definition.api.name}`,
+              user: "/home/me/.pico/user",
+              homedir: "/home/me",
+            },
           })),
           onBootStep: (step) => note(stepLine(step)),
         }),

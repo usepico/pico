@@ -23,8 +23,8 @@ import {
   Hooks,
   Kernel as KernelService,
   KernelApi,
+  Paths,
   Plugin,
-  PluginData,
   PluginName,
 } from "@pico/kernel-api";
 import { booted, off, on, settle, statusesIn, statusesOf } from "../test/boot.ts";
@@ -43,7 +43,10 @@ class Secret extends Context.Service<Secret, string>()("test/Secret") {}
 
 const callerServices = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
-    Effect.provideService(PluginData, PluginData.of({ dir: "/caller" })),
+    Effect.provideService(
+      Paths,
+      Paths.of({ data: "/caller/data", user: "/caller/user", homedir: "/caller/home" }),
+    ),
     Effect.provideService(
       Hooks,
       Hooks.of({
@@ -73,7 +76,7 @@ const services = Effect.gen(function* () {
   const has = <I, S>(tag: Context.Key<I, S>) =>
     Effect.map(Effect.serviceOption(tag), Option.isSome);
   return {
-    dir: yield* PluginData.dir,
+    paths: [yield* Paths.data, yield* Paths.user, yield* Paths.homedir],
     hooks: yield* has(Hooks),
     actions: yield* has(Actions),
     kernel: yield* has(KernelService),
@@ -83,7 +86,7 @@ const services = Effect.gen(function* () {
 
 describe("a setup", () => {
   it.effect(
-    "gets the settings and the data directory the host handed over, PluginData, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, while a started handler gets Actions and, with KernelApi required, Kernel, without a Scope",
+    "gets the settings and the paths the host handed over, Paths, Hooks and its own Scope, and no Kernel or Actions, even when the caller provides them, while a started handler gets Actions and, with KernelApi required, Kernel, without a Scope",
     () =>
       Effect.gen(function* () {
         const seen: Array<unknown> = [];
@@ -104,11 +107,16 @@ describe("a setup", () => {
             }),
         });
         const statuses = yield* callerServices(
-          statusesOf([entry(definition, { settings, dataDir: "/home/data/@acme/seen" })]),
+          statusesOf([
+            entry(definition, {
+              settings,
+              paths: { data: "/home/data/@acme/seen", user: "/home/user", homedir: "/users/ada" },
+            }),
+          ]),
         );
         expect(statuses).toStrictEqual([[Seen.name, on]]);
         const own = {
-          dir: "/home/data/@acme/seen",
+          paths: ["/home/data/@acme/seen", "/home/user", "/users/ada"],
           hooks: true,
           actions: false,
           kernel: false,

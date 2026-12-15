@@ -99,10 +99,10 @@ id = 'host: a data dir for every plugin, on or off'
 file = 'packages/host/src/layer.ts'
 find = '''
         started.values(),
-        ({ dataDir })'''
+        ({ paths })'''
 replace = '''
-        options.plugins.map((plugin) => ({ dataDir: `${options.home}/data/${plugin.package}` })),
-        ({ dataDir })'''
+        options.plugins.map((plugin) => ({ paths: { data: `${options.home}/data/${plugin.package}` } })),
+        ({ paths })'''
 catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it' }
 
 [[mutant]]
@@ -233,18 +233,18 @@ id = 'host: a data dir keeps the mode it was made with'
 file = 'packages/host/src/layer.ts'
 find = '''
             Effect.andThen(
-              fs.makeDirectory(dataDir, { recursive: true }),
-              fs.chmod(dataDir, 0o700),
+              fs.makeDirectory(paths.data, { recursive: true }),
+              fs.chmod(paths.data, 0o700),
             ),'''
 replace = '''
-            fs.makeDirectory(dataDir, { recursive: true }),'''
+            fs.makeDirectory(paths.data, { recursive: true }),'''
 catcher = { test = 'packages/host/src/boot.test.ts', title = "keeps each plugin's data dir readable only by its owner, tightening one that already exists" }
 
 [[mutant]]
 id = 'host: every plugin shares one data dir'
 file = 'packages/host/src/layer.ts'
-find = 'dataDir: dataDir(options.home, plugin.package),'
-replace = 'dataDir: dataDir(options.home, "shared"),'
+find = 'data: dataDir(options.home, plugin.package),'
+replace = 'data: dataDir(options.home, "shared"),'
 catcher = { test = 'packages/host/src/boot.test.ts', title = "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml" }
 
 [[mutant]]
@@ -253,3 +253,34 @@ file = 'packages/host/src/home.ts'
 find = 'export const dataDir = (home: string, pkg: string) => `${home}/data/${pkg}`;'
 replace = 'export const dataDir = (home: string, pkg: string) => `${home}/${pkg}`;'
 catcher = { test = 'packages/host/src/home.test.ts', title = 'is data/<package> under the home' }
+
+[[mutant]]
+id = "host: a plugin's user dir is its data dir"
+file = 'packages/host/src/layer.ts'
+find = '              user: userDir(options.home),'
+replace = '              user: dataDir(options.home, plugin.package),'
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands each plugin its data dir, the user dir and the homedir it was given' }
+
+[[mutant]]
+id = 'host: the user dir is created'
+file = 'packages/host/src/layer.ts'
+find = '''
+      const fs = yield* FileSystem.FileSystem;'''
+replace = '''
+      const fs = yield* FileSystem.FileSystem;
+      yield* Effect.orDie(fs.makeDirectory(userDir(options.home), { recursive: true }));'''
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands each plugin its data dir, the user dir and the homedir it was given' }
+
+[[mutant]]
+id = "host: a plugin's homedir is the home"
+file = 'packages/host/src/layer.ts'
+find = '              homedir: options.homedir,'
+replace = '              homedir: options.home,'
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands each plugin its data dir, the user dir and the homedir it was given' }
+
+[[mutant]]
+id = 'host: the user dir sits in the data dir'
+file = 'packages/host/src/home.ts'
+find = 'export const userDir = (home: string) => `${home}/user`;'
+replace = 'export const userDir = (home: string) => `${home}/data/user`;'
+catcher = { test = 'packages/host/src/boot.test.ts', title = 'hands each plugin its data dir, the user dir and the homedir it was given' }

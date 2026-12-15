@@ -110,21 +110,28 @@ id = 'files: a relative path without a cwd resolves from undefined'
 file = 'plugins/files/src/paths.ts'
 find = 'place.cwd === undefined && !isAnchored(path)'
 replace = 'false'
-catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under HOME, and reads an absolute path wherever the cwd is' }
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir, and reads an absolute path wherever the cwd is' }
 
 [[mutant]]
 id = 'files: a relative cwd is taken'
 file = 'plugins/files/src/paths.ts'
 find = ': isAnchored(cwd)'
 replace = ': true'
-catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under HOME, and reads an absolute path wherever the cwd is' }
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir, and reads an absolute path wherever the cwd is' }
 
 [[mutant]]
 id = 'files: ~/ is not the home'
 file = 'plugins/files/src/paths.ts'
 find = 'isHomePath(path) ? `${home}${path.slice(1)}` :'
 replace = ''
-catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under HOME, and reads an absolute path wherever the cwd is' }
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relative path without a cwd or with a relative cwd, reads ~/ under the homedir, and reads an absolute path wherever the cwd is' }
+
+[[mutant]]
+id = 'files: ~/ is HOME'
+file = 'plugins/files/src/index.ts'
+find = 'const home = yield* Paths.homedir;'
+replace = 'const home = Bun.env.HOME ?? "";'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'reads ~/ under the homedir the kernel hands pico/files, not under HOME' }
 
 [[mutant]]
 id = 'files: edit takes a patch for two files'

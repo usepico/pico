@@ -115,12 +115,15 @@ type Others = ReadonlyArray<
 export const bootIn = (scope: Scope.Scope, root: string, others: Others = []) =>
   Effect.gen(function* () {
     const dataDir = `${root}/server`;
+    const pathsIn = (data: string) => ({ data, user: `${root}/user`, homedir: `${root}/home` });
     const fs = yield* FileSystem.FileSystem;
     const plugins = [
-      { definition: server, settings: {}, dataDir },
-      ...others.map(({ dir, ...plugin }) => ({ ...plugin, dataDir: `${root}/${dir}` })),
+      { definition: server, settings: {}, paths: pathsIn(dataDir) },
+      ...others.map(({ dir, ...plugin }) => ({ ...plugin, paths: pathsIn(`${root}/${dir}`) })),
     ];
-    yield* Effect.forEach(plugins, (plugin) => fs.makeDirectory(plugin.dataDir), { discard: true });
+    yield* Effect.forEach(plugins, (plugin) => fs.makeDirectory(plugin.paths.data), {
+      discard: true,
+    });
     const context = yield* Layer.buildWithScope(Kernel.layer({ plugins }), scope);
     const endpoint = yield* readEndpoint(dataDir);
     return { dataDir, endpoint, statuses: Context.get(context, Kernel.PluginStatuses) };
@@ -303,24 +306,8 @@ const gatedModels = (root: string) =>
     };
   });
 
-// pico/models reads HOME from the environment, so the test's own directory stands in for it.
-const homeIn = (dir: string) =>
-  Effect.acquireRelease(
-    Effect.sync(() => {
-      const before = Bun.env.HOME;
-      Bun.env.HOME = dir;
-      return before;
-    }),
-    (before) =>
-      Effect.sync(() => {
-        if (before === undefined) delete Bun.env.HOME;
-        else Bun.env.HOME = before;
-      }),
-  );
-
 export const withLoop = Effect.gen(function* () {
   const root = yield* tempDir;
-  yield* homeIn(root);
   const { models, asked, open } = yield* gatedModels(root);
   const boot = yield* bootIn(yield* Effect.scope, root, [
     { definition: transcript, settings: {}, dir: "transcript" },

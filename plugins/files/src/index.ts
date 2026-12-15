@@ -1,7 +1,6 @@
-import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
-import { Hooks, Plugin } from "@pico/kernel-api";
+import { Hooks, Paths, Plugin } from "@pico/kernel-api";
 import { type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
 import { FilesApi } from "./api.ts";
 import { edit } from "./edit.ts";
@@ -25,46 +24,41 @@ const filesGroup: ToolGroup = {
   tools: [tool("read"), tool("edit"), tool("write")],
 };
 
-export interface FilesOptions {
-  readonly home?: string;
-}
+export const files = Plugin.define(FilesApi, {
+  requires: [ToolsApi],
+  setup: () =>
+    Effect.gen(function* () {
+      const home = yield* Paths.homedir;
+      const readsOf = yield* sessionReads;
+      const writes = yield* Semaphore.make(1);
+      const writing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+        writes.withPermit(Effect.uninterruptible(effect));
+      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, filesGroup]));
+      return {
+        read: {
+          run: ({ cwd, session, ...input }) =>
+            Effect.gen(function* () {
+              const place = yield* placeOf(home, cwd);
+              const { store } = yield* readsOf(session);
+              return yield* read(place, store, input);
+            }).pipe(Effect.scoped),
+        },
+        edit: {
+          run: ({ cwd, session, input }) =>
+            Effect.gen(function* () {
+              const place = yield* placeOf(home, cwd);
+              return yield* writing(edit(place, yield* readsOf(session), input));
+            }).pipe(Effect.scoped),
+        },
+        write: {
+          run: ({ cwd, session, ...input }) =>
+            Effect.gen(function* () {
+              const place = yield* placeOf(home, cwd);
+              return yield* writing(write(place, yield* readsOf(session), input));
+            }).pipe(Effect.scoped),
+        },
+      };
+    }),
+});
 
-export const filesPlugin = (options: FilesOptions = {}) =>
-  Plugin.define(FilesApi, {
-    requires: [ToolsApi],
-    setup: () =>
-      Effect.gen(function* () {
-        const home = options.home ?? (yield* Config.String("HOME"));
-        const readsOf = yield* sessionReads;
-        const writes = yield* Semaphore.make(1);
-        const writing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-          writes.withPermit(Effect.uninterruptible(effect));
-        yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, filesGroup]));
-        return {
-          read: {
-            run: ({ cwd, session, ...input }) =>
-              Effect.gen(function* () {
-                const place = yield* placeOf(home, cwd);
-                const { store } = yield* readsOf(session);
-                return yield* read(place, store, input);
-              }).pipe(Effect.scoped),
-          },
-          edit: {
-            run: ({ cwd, session, input }) =>
-              Effect.gen(function* () {
-                const place = yield* placeOf(home, cwd);
-                return yield* writing(edit(place, yield* readsOf(session), input));
-              }).pipe(Effect.scoped),
-          },
-          write: {
-            run: ({ cwd, session, ...input }) =>
-              Effect.gen(function* () {
-                const place = yield* placeOf(home, cwd);
-                return yield* writing(write(place, yield* readsOf(session), input));
-              }).pipe(Effect.scoped),
-          },
-        };
-      }),
-  });
-
-export default filesPlugin();
+export default files;

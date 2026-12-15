@@ -1,5 +1,5 @@
 import type { Actions } from "./actions.ts";
 import type { Hooks } from "./hooks.ts";
-import type { PluginData } from "./plugin-data.ts";
+import type { Paths } from "./paths.ts";
 
-export type HandlerServices = PluginData | Hooks | Actions;
+export type HandlerServices = Paths | Hooks | Actions;

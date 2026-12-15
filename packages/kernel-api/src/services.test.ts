@@ -14,8 +14,8 @@ import {
   Hook,
   Hooks,
   Kernel,
+  Paths,
   Plugin,
-  PluginData,
   PluginName,
   type Uses,
 } from "@pico/kernel-api";
@@ -80,7 +80,7 @@ const kernel = Layer.mergeAll(
       Effect.as(receive("subscribe by name", name, input, options), Stream.make(6)),
     catalog: Effect.as(receive("catalog"), []),
   }),
-  Layer.succeed(PluginData, { dir: "/data/notes" }),
+  Layer.succeed(Paths, { data: "/data/notes", user: "/home/user", homedir: "/users/ada" }),
   Layer.succeed(Hooks, {
     run: (hook, value) => Effect.as(receive("run", hook.name, value), value),
     on: (hook, handler, options) => receive("on", hook.name, handler, options),
@@ -119,10 +119,10 @@ describe("services", () => {
         Stream.unwrap(withoutUses(Kernel.subscribe("pico/notes/added", {}, { under }))),
       );
       const catalog = yield* withoutUses(Kernel.catalog);
-      const dir = yield* PluginData.dir;
+      const paths = [yield* Paths.data, yield* Paths.user, yield* Paths.homedir];
       const title = yield* Hooks.run(Notes.hooks.title, "Groceries");
       yield* Hooks.on(Notes.hooks.title, listener, { timeout: Duration.seconds(1) });
-      return [counted, foundCount, followed, outcome, byName, catalog, dir, title];
+      return [counted, foundCount, followed, outcome, byName, catalog, paths, title];
     }).pipe(Effect.provide(kernel), Effect.runSync);
 
     expect(answers).toStrictEqual([
@@ -132,7 +132,7 @@ describe("services", () => {
       { _tag: "Success", output: 5 },
       [6],
       [],
-      "/data/notes",
+      ["/data/notes", "/home/user", "/users/ada"],
       "Groceries",
     ]);
     expect(received).toStrictEqual([

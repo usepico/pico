@@ -62,8 +62,16 @@ export const asChat = <A>(dir: string, script: Script<A>) =>
         }),
     });
     const plugins = [
-      { definition: transcript, settings: {}, dataDir: dir },
-      { definition: chat, settings: {}, dataDir: `${dir}-chat` },
+      {
+        definition: transcript,
+        settings: {},
+        paths: { data: dir, user: `${dir}-user`, homedir: `${dir}-home` },
+      },
+      {
+        definition: chat,
+        settings: {},
+        paths: { data: `${dir}-chat`, user: `${dir}-user`, homedir: `${dir}-home` },
+      },
     ];
     return yield* Effect.scoped(
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),

@@ -362,7 +362,7 @@ catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harne
 [[mutant]]
 id = 'kernel-api: (setup) a setup reaches every handler service [SetupServices widens to HandlerServices]'
 file = 'packages/kernel-api/src/setup-services.ts'
-find = 'export type SetupServices = PluginData | Hooks;'
+find = 'export type SetupServices = Paths | Hooks;'
 replace = 'export type SetupServices = import("./handler-services.ts").HandlerServices;'
 catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error setup: a call to a declared plugin',
@@ -382,8 +382,8 @@ catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harne
 [[mutant]]
 id = "kernel-api: (services) handlers reach the setup's Scope [HandlerServices widens]"
 file = 'packages/kernel-api/src/handler-services.ts'
-find = 'export type HandlerServices = PluginData | Hooks | Actions;'
-replace = 'export type HandlerServices = PluginData | Hooks | Actions | import("effect/Scope").Scope;'
+find = 'export type HandlerServices = Paths | Hooks | Actions;'
+replace = 'export type HandlerServices = Paths | Hooks | Actions | import("effect/Scope").Scope;'
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
   "  // @ts-expect-error hook handler: the setup's Scope",
 ] }
@@ -391,10 +391,10 @@ catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harne
 [[mutant]]
 id = 'kernel-api: (services) handlers lose Actions [HandlerServices narrows]'
 file = 'packages/kernel-api/src/handler-services.ts'
-find = 'export type HandlerServices = PluginData | Hooks | Actions;'
-replace = 'export type HandlerServices = PluginData | Hooks;'
+find = 'export type HandlerServices = Paths | Hooks | Actions;'
+replace = 'export type HandlerServices = Paths | Hooks;'
 catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
-  'export const handlerServices: Types.Equals<HandlerServices, PluginData | Hooks | Actions> = true;',
+  'export const handlerServices: Types.Equals<HandlerServices, Paths | Hooks | Actions> = true;',
 ] }
 
 [[mutant]]

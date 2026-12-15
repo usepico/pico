@@ -361,3 +361,10 @@ file = 'plugins/transcript/src/migrations/0001-transcript.ts'
 find = 'seq INTEGER PRIMARY KEY AUTOINCREMENT,'
 replace = 'seq INTEGER PRIMARY KEY,'
 catcher = { test = 'plugins/transcript/src/restart.test.ts', title = "keeps sessions and entries, and the next write gets a seq above every seq issued before, a deleted session's included" }
+
+[[mutant]]
+id = 'transcript: its database goes in the user dir'
+file = 'plugins/transcript/src/index.ts'
+find = 'openDatabase(yield* Paths.data)'
+replace = 'openDatabase(yield* Paths.user)'
+catcher = { test = 'plugins/transcript/src/database.test.ts', title = "is transcript.db in the plugin's data dir, whatever that dir is named" }

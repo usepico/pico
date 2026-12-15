@@ -37,8 +37,16 @@ const main = Effect.gen(function* () {
   const context = yield* Layer.build(
     Kernel.layer({
       plugins: [
-        { definition: models, settings: {}, dataDir: `${data}/models` },
-        { definition: later, settings: {}, dataDir: `${data}/later` },
+        {
+          definition: models,
+          settings: {},
+          paths: { data: `${data}/models`, user: `${data}/user`, homedir: `${data}/home` },
+        },
+        {
+          definition: later,
+          settings: {},
+          paths: { data: `${data}/later`, user: `${data}/user`, homedir: `${data}/home` },
+        },
       ],
     }),
   );

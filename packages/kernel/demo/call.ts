@@ -300,7 +300,7 @@ const main = Effect.gen(function* () {
           ].map((definition) => ({
             definition,
             settings: {},
-            dataDir: `/home/me/.pico/data/${definition.api.name}`,
+            paths: { data: `/data/${definition.api.name}`, user: "/user", homedir: "/home/me" },
           })),
         }),
       );

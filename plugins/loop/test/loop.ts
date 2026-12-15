@@ -106,6 +106,13 @@ export const reply = (request: Request, output: ReplyOutput) =>
 export const answer = (models: ScriptedModels, output: ReplyOutput) =>
   Effect.tap(nextRequest(models), (request) => reply(request, output));
 
+// The paths the kernel hands a plugin whose data is root/name.
+export const pathsIn = (root: string, name: string) => ({
+  data: `${root}/${name}`,
+  user: `${root}/user`,
+  homedir: `${root}/home`,
+});
+
 export const dataDir = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const dir = yield* fs.makeTempDirectoryScoped();
@@ -160,12 +167,12 @@ export const asUi = <A>(
       {
         definition: options.transcript ?? transcript,
         settings: {},
-        dataDir: `${dir}/transcript`,
+        paths: pathsIn(dir, "transcript"),
       },
-      { definition: models.definition, settings: models.settings, dataDir: `${dir}/models` },
-      { definition: loop, settings: {}, dataDir: `${dir}/loop` },
-      { definition: ui, settings: {}, dataDir: `${dir}/ui` },
-      ...(options.acme === undefined ? [] : [{ ...options.acme, dataDir: `${dir}/acme` }]),
+      { definition: models.definition, settings: models.settings, paths: pathsIn(dir, "models") },
+      { definition: loop, settings: {}, paths: pathsIn(dir, "loop") },
+      { definition: ui, settings: {}, paths: pathsIn(dir, "ui") },
+      ...(options.acme === undefined ? [] : [{ ...options.acme, paths: pathsIn(dir, "acme") }]),
     ];
     return yield* Effect.scoped(
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),

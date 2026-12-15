@@ -1,6 +1,6 @@
 import type { Message, ModelRef, ReplyPart, ToolCallId } from "@pico/plugin-models/api";
 import type { Seq } from "@pico/plugin-transcript/api";
-import type { LoopEntry, ModelResult } from "./entry.ts";
+import type { Input, LoopEntry, ModelResult } from "./entry.ts";
 
 export type CallPart = Extract<ReplyPart, { readonly type: "call" }>;
 
@@ -32,6 +32,9 @@ export const nothingFolded: Folded = {
   newestInput: undefined,
   run: undefined,
 };
+
+const spoken = ({ from, text, notice }: typeof Input.Type) =>
+  notice ? `[from ${from}]\n${text}` : text;
 
 const callsOf = (parts: ReadonlyArray<Message["parts"][number]>): ReadonlyArray<CallPart> =>
   parts.filter((part): part is CallPart => part.type === "call");
@@ -101,7 +104,7 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
           ...at.said,
           {
             seq: entry.seq,
-            message: { role: "user", parts: [{ type: "text", text: entry.data.text }] },
+            message: { role: "user", parts: [{ type: "text", text: spoken(entry.data) }] },
           },
         ],
       };

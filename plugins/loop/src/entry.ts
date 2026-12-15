@@ -6,7 +6,11 @@ import { InputId } from "./input-id.ts";
 
 export const SessionModel = Schema.Struct({ model: ModelRef });
 
-export const Input = Schema.Struct({ from: PluginName, text: Schema.String });
+export const Input = Schema.Struct({
+  from: PluginName,
+  text: Schema.String,
+  notice: Schema.optionalKey(Schema.Literal(true)),
+});
 
 export const RunStart = Schema.Struct({});
 
@@ -48,8 +52,8 @@ export type LoopEntry = typeof LoopEntry.Type;
 
 export const newEntry = {
   model: (model: ModelRef) => ({ kind: "model", key: "model", data: { model } }) as const,
-  input: (id: InputId, from: PluginName, text: string) =>
-    ({ kind: "input", key: id, data: { from, text } }) as const,
+  input: (id: InputId, input: typeof Input.Type) =>
+    ({ kind: "input", key: id, data: input }) as const,
   runStart: { kind: "run-start", data: {} },
   modelResult: (result: ModelResult) => ({ kind: "model-result", data: result }) as const,
   toolResult: (result: ToolResult) => ({ kind: "tool-result", data: result }) as const,

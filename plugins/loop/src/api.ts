@@ -13,6 +13,8 @@ const Exists = Schema.TaggedStruct("Exists", {});
 const Sent = Schema.TaggedStruct("Sent", { seq: Seq });
 const Duplicate = Schema.TaggedStruct("Duplicate", { seq: Seq });
 const NoSession = Schema.TaggedStruct("NoSession", {});
+const Arrived = Schema.TaggedStruct("Arrived", { seq: Seq });
+const TimedOut = Schema.TaggedStruct("TimedOut", {});
 const Interrupted = Schema.TaggedStruct("Interrupted", { seq: Seq });
 const Idle = Schema.TaggedStruct("Idle", {});
 const Deleted = Schema.TaggedStruct("Deleted", {});
@@ -28,9 +30,24 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     send: Action.command({
       description:
-        "Send a user message to a session. id is a ULID you choose for this input: sending the same id again writes nothing and answers Duplicate with the seq of the first input, so a resend is safe. When the session has no open run, the input starts one, which sends the session's messages to its model and writes the reply to the session's transcript; when a run is open, its next model request includes the input, or a new run starts for it when the run ends. Answers Sent with the input's seq once the input is written, without waiting for the run. Answers NoSession when the session does not exist.",
+        "Send a message a person wrote to a session; for a notice from a plugin, such as a job report, use notify. id is a ULID you choose for this input: sending the same id again writes nothing and answers Duplicate with the seq of the first input, so a resend is safe. When the session has no open run, the input starts one, which sends the session's messages to its model and writes the reply to the session's transcript; when a run is open, its next model request includes the input, or a new run starts for it when the run ends. Answers Sent with the input's seq once the input is written, without waiting for the run. Answers NoSession when the session does not exist.",
       input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
       output: Schema.Union([Sent, Duplicate, NoSession]),
+    }),
+    notify: Action.command({
+      description:
+        "Send a notice from your plugin to a session, such as a report that a job finished; for a message a person wrote, use send. The model reads the text after a first line [from <your plugin's name>]. Otherwise it works as send does, and shares send's ids: sending an id that send or notify already wrote writes nothing and answers Duplicate with the seq of the first input. When the session has no open run, the notice starts one. When a run is open, the notice does not interrupt it: the run's next model request includes the notice after the current reply and the results of that reply's tool calls, or a new run starts for it when the run ends. Answers Sent with the input's seq once the input is written, without waiting for the run. Answers NoSession when the session does not exist.",
+      input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
+      output: Schema.Union([Sent, Duplicate, NoSession]),
+    }),
+    "await-input": Action.query({
+      description:
+        "Wait for an input to the session, one sent with send or notify. Answers Arrived with the seq of the oldest input that came in during this call or that its model has not read, at once when one exists, as when an input came in while the model wrote the reply that led to this call; unread means after the newest model request the session has a reply to, or any input when it has none. Answers TimedOut when none comes in within timeout, in whole seconds from 1 to 3600, and NoSession when the session does not exist or is deleted while waiting. The answer carries no text; the model reads the input as a message of the session.",
+      input: Schema.Struct({
+        session: SessionId,
+        timeout: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3600 })),
+      }),
+      output: Schema.Union([Arrived, TimedOut, NoSession]),
     }),
     interrupt: Action.command({
       description:

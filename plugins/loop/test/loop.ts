@@ -24,7 +24,7 @@ import { loop } from "@pico/plugin-loop";
 import { InputId, LoopApi } from "@pico/plugin-loop/api";
 import { type ModelRef, ModelsApi, type Reply } from "@pico/plugin-models/api";
 import { transcript } from "@pico/plugin-transcript";
-import { type Entry, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { type Entry, type Seq, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
@@ -113,6 +113,7 @@ export const dataDir = Effect.gen(function* () {
   yield* fs.makeDirectory(`${dir}/loop`);
   yield* fs.makeDirectory(`${dir}/models`);
   yield* fs.makeDirectory(`${dir}/ui`);
+  yield* fs.makeDirectory(`${dir}/acme`);
   return dir;
 }).pipe(Effect.provide(BunFileSystem.layer));
 
@@ -130,7 +131,10 @@ export const asUi = <A>(
   dir: string,
   models: Models,
   script: Script<A>,
-  more: (plugin: typeof UiApi) => Effect.Effect<void, never, Hooks> = () => Effect.void,
+  more: (
+    plugin: typeof UiApi,
+  ) => Effect.Effect<void, never, Hooks | Uses<typeof LoopApi.name>> = () => Effect.void,
+  options: { readonly acme?: Models; readonly transcript?: typeof transcript } = {},
 ) =>
   Effect.gen(function* () {
     const done = yield* Deferred.make<A, ActionFailed>();
@@ -153,14 +157,108 @@ export const asUi = <A>(
         }),
     });
     const plugins = [
-      { definition: transcript, settings: {}, dataDir: `${dir}/transcript` },
+      {
+        definition: options.transcript ?? transcript,
+        settings: {},
+        dataDir: `${dir}/transcript`,
+      },
       { definition: models.definition, settings: models.settings, dataDir: `${dir}/models` },
       { definition: loop, settings: {}, dataDir: `${dir}/loop` },
       { definition: ui, settings: {}, dataDir: `${dir}/ui` },
+      ...(options.acme === undefined ? [] : [{ ...options.acme, dataDir: `${dir}/acme` }]),
     ];
     return yield* Effect.scoped(
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
     );
+  });
+
+type AsAcme<A> = Effect.Effect<A, ActionFailed, HandlerServices | Uses<typeof LoopApi.name>>;
+
+const AcmeApi = Plugin.api("acme/notifier", {});
+
+// A plugin named acme/notifier: `as` runs an effect inside it, so the kernel records
+// acme/notifier as the caller of each action the effect calls.
+export const acmeNotifier = Effect.gen(function* () {
+  const work = yield* Queue.unbounded<AsAcme<void>>();
+  const definition = Plugin.define(AcmeApi, {
+    requires: [LoopApi],
+    setup: () =>
+      Effect.gen(function* () {
+        const scope = yield* Scope.Scope;
+        yield* Hooks.on(KernelApi.hooks.started, () =>
+          Effect.asVoid(
+            Effect.forkIn(
+              Effect.forever(Effect.flatMap(Queue.take(work), (job) => Effect.forkIn(job, scope))),
+              scope,
+            ),
+          ),
+        );
+      }),
+  });
+  const as = <A>(effect: AsAcme<A>) =>
+    Effect.gen(function* () {
+      const done = yield* Deferred.make<A, ActionFailed>();
+      yield* Queue.offer(
+        work,
+        Effect.flatMap(Effect.exit(effect), (exit) => Deferred.done(done, exit)).pipe(
+          Effect.asVoid,
+        ),
+      );
+      return yield* Deferred.await(done);
+    });
+  return { plugin: { definition, settings: {} }, as };
+});
+
+// pico/transcript, except that each read of input entries puts its session in inputReads once it
+// answers, and a write of the input with the key hold answers only after release, once the
+// transcript has committed it and put its seqs in committed.
+export const watchedTranscript = (hold?: InputId) =>
+  Effect.gen(function* () {
+    const inputReads = yield* Queue.unbounded<SessionId>();
+    const committed = yield* Deferred.make<ReadonlyArray<Seq>>();
+    const release = yield* Deferred.make<void>();
+    const definition: typeof transcript = {
+      ...transcript,
+      setup: (settings) =>
+        Effect.map(transcript.setup(settings), (handlers) => ({
+          ...handlers,
+          read: {
+            run: (read, call) =>
+              Effect.tap(handlers.read.run(read, call), () =>
+                read.where?.values.includes("input") === true
+                  ? Queue.offer(inputReads, read.session)
+                  : Effect.void,
+              ),
+          },
+          write: {
+            run: (write, call) =>
+              Effect.tap(handlers.write.run(write, call), (written) =>
+                hold !== undefined &&
+                written._tag === "Written" &&
+                write.entries.some((entry) => entry.key === hold)
+                  ? Effect.andThen(
+                      Deferred.succeed(committed, written.seqs),
+                      Deferred.await(release),
+                    )
+                  : Effect.void,
+              ),
+          },
+        })),
+    };
+    return { definition, inputReads, committed, release };
+  });
+
+// Runs start, then waits until a read of input entries answers after start began, such as the
+// first look of an await-input that start leads to, so that what the test writes next comes later.
+export const thenInputRead = <A, E, R>(
+  watched: Effect.Success<ReturnType<typeof watchedTranscript>>,
+  start: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    yield* Queue.clear(watched.inputReads);
+    const started = yield* start;
+    yield* Queue.take(watched.inputReads);
+    return started;
   });
 
 export interface Shown {

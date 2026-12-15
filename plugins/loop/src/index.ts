@@ -1,14 +1,18 @@
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
 import { ModelsApi } from "@pico/plugin-models/api";
-import { type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { type Seq, type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 import { LoopApi } from "./api.ts";
-import { newEntry } from "./entry.ts";
+import { type Input, newEntry } from "./entry.ts";
+import type { InputId } from "./input-id.ts";
 import { driveRun } from "./run.ts";
 import { runFibers } from "./run-fibers.ts";
-import { endOpenRun, openRunOf } from "./run-marks.ts";
+import { endOpenRun, firstInputAfter, openRunOf, seenBy } from "./run-marks.ts";
 
 export const loop = Plugin.define(LoopApi, {
   requires: [TranscriptApi, ModelsApi],
@@ -56,6 +60,50 @@ export const loop = Plugin.define(LoopApi, {
           }),
         { before: "*" },
       );
+      const changed = yield* PubSub.unbounded<SessionId>();
+      const deliver = (session: SessionId, id: InputId, data: typeof Input.Type) =>
+        Effect.gen(function* () {
+          yield* Deferred.await(recovered);
+          const input = newEntry.input(id, data);
+          while (true) {
+            const open = yield* openRunOf(session);
+            const answer = yield* Actions.call(TranscriptApi.actions.write, {
+              session,
+              entries: open.start === undefined ? [input, newEntry.runStart] : [input],
+              expect: { last: open.last },
+            });
+            if (answer._tag === "NoSession") return answer;
+            if (answer._tag === "Duplicate") return { _tag: "Duplicate", seq: answer.seq } as const;
+            if (answer._tag === "Conflict") continue;
+            const [seq, start] = answer.seqs;
+            if (seq === undefined) return yield* Effect.die("the transcript wrote no input");
+            if (start !== undefined) yield* fibers.offer({ session, start, resume: false });
+            return { _tag: "Sent", seq } as const;
+          }
+        }).pipe(
+          Effect.onError(() => fibers.find(session)),
+          Effect.ensuring(PubSub.publish(changed, session)),
+        );
+      const firstLook = (session: SessionId) =>
+        Effect.gen(function* () {
+          const { last: start } = yield* Actions.call(TranscriptApi.actions.read, {
+            session,
+            order: "desc",
+            limit: 1,
+          });
+          const changes = yield* PubSub.subscribe(changed);
+          const seen = yield* Effect.catchTag(seenBy(session), "SchemaError", Effect.die);
+          const after =
+            seen === undefined || start === null ? undefined : seen < start ? seen : start;
+          return { changes, after };
+        });
+      const inputAfter = (session: SessionId, after: Seq | undefined) =>
+        Effect.gen(function* () {
+          if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+            return { _tag: "NoSession" } as const;
+          const input = yield* firstInputAfter(session, after);
+          return input === undefined ? undefined : ({ _tag: "Arrived", seq: input } as const);
+        });
       return {
         create: {
           run: ({ id, cwd, model }) =>
@@ -70,27 +118,34 @@ export const loop = Plugin.define(LoopApi, {
             }),
         },
         send: {
+          run: ({ session, id, text }, call) => deliver(session, id, { from: call.by, text }),
+        },
+        notify: {
           run: ({ session, id, text }, call) =>
-            Effect.gen(function* () {
-              yield* Deferred.await(recovered);
-              const input = newEntry.input(id, call.by, text);
-              while (true) {
-                const open = yield* openRunOf(session);
-                const answer = yield* Actions.call(TranscriptApi.actions.write, {
-                  session,
-                  entries: open.start === undefined ? [input, newEntry.runStart] : [input],
-                  expect: { last: open.last },
+            deliver(session, id, { from: call.by, text, notice: true }),
+        },
+        "await-input": {
+          timeout: ({ timeout }) => Duration.seconds(timeout + 5),
+          run: ({ session, timeout }) =>
+            Effect.scoped(
+              Effect.gen(function* () {
+                const looked = firstLook(session);
+                const arrival = Effect.gen(function* () {
+                  const { changes, after } = yield* looked;
+                  while (true) {
+                    const now = yield* inputAfter(session, after);
+                    if (now !== undefined) return now;
+                    yield* Effect.repeat(PubSub.take(changes), {
+                      until: (changedSession) => changedSession === session,
+                    });
+                  }
                 });
-                if (answer._tag === "NoSession") return answer;
-                if (answer._tag === "Duplicate")
-                  return { _tag: "Duplicate", seq: answer.seq } as const;
-                if (answer._tag === "Conflict") continue;
-                const [seq, start] = answer.seqs;
-                if (seq === undefined) return yield* Effect.die("the transcript wrote no input");
-                if (start !== undefined) yield* fibers.offer({ session, start, resume: false });
-                return { _tag: "Sent", seq } as const;
-              }
-            }).pipe(Effect.onError(() => fibers.find(session))),
+                return Option.getOrElse(
+                  yield* Effect.timeoutOption(arrival, Duration.seconds(timeout)),
+                  () => ({ _tag: "TimedOut" }) as const,
+                );
+              }),
+            ),
         },
         interrupt: {
           run: ({ session }) =>
@@ -106,9 +161,9 @@ export const loop = Plugin.define(LoopApi, {
         },
         delete: {
           run: ({ session }) =>
-            Effect.tap(
-              Actions.call(TranscriptApi.actions.delete, { session }),
-              fibers.stop(session),
+            Actions.call(TranscriptApi.actions.delete, { session }).pipe(
+              Effect.ensuring(PubSub.publish(changed, session)),
+              Effect.tap(fibers.stop(session)),
             ),
         },
       };

@@ -38,7 +38,7 @@ const fixture = Effect.gen(function* () {
   yield* writeText(`${repo}/a/b/c/x.ts`, "export {};\n");
   yield* writeText(`${repo}/a/CLAUDE.md`, "CLAUDE\n");
   yield* writeText(`${home}/user/AGENTS.md`, "USER\n");
-  return { dir, repo, userFile: `${home}/user/AGENTS.md` };
+  return { dir, repo, user: `${home}/user`, userFile: `${home}/user/AGENTS.md` };
 });
 
 // The system parts of the first request of a session in cwd, on a kernel with data of its own.
@@ -58,10 +58,10 @@ describe("the instructions pico/instructions adds to each request", () => {
     "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name",
     () =>
       Effect.gen(function* () {
-        const { repo, userFile } = yield* fixture;
+        const { repo, user, userFile } = yield* fixture;
         const cwd = `${repo}/a/b`;
         const without = yield* firstSystem({ instructions: false }, cwd);
-        const system = yield* firstSystem({ userFile }, cwd);
+        const system = yield* firstSystem({ user }, cwd);
         expect(without).toHaveLength(1);
         expect(without[0]).toContain("notes_list");
         expect(system).toStrictEqual([
@@ -84,7 +84,7 @@ describe("the instructions pico/instructions adds to each request", () => {
         yield* gitInit(`${dir}/R`);
         yield* makeDir(cwd);
         yield* writeText(`${dir}/R/AGENTS.md`, "\n  \n");
-        const setup = { userFile: `${dir}/H/user/AGENTS.md` };
+        const setup = { user: `${dir}/H/user` };
         const without = yield* firstSystem({ instructions: false }, cwd);
         expect(yield* firstSystem(setup, cwd)).toStrictEqual(without);
         yield* writeText(`${cwd}/AGENTS.md`, "A\n");
@@ -99,10 +99,10 @@ describe("the instructions pico/instructions adds to each request", () => {
     "shows each file as it is, trailing whitespace and blank lines included, with the closing tag on a line of its own",
     () =>
       Effect.gen(function* () {
-        const { repo, userFile } = yield* fixture;
+        const { repo, user, userFile } = yield* fixture;
         yield* writeText(userFile, "Keep this exact line  \n\n");
         yield* writeText(`${repo}/AGENTS.md`, "ROOT\n  ");
-        const system = yield* firstSystem({ userFile }, `${repo}/a`);
+        const system = yield* firstSystem({ user }, `${repo}/a`);
         expect(system.at(-1)).toBe(
           [
             header,
@@ -183,7 +183,7 @@ describe("the instructions pico/instructions adds to each request", () => {
       const home = `${dir}/home`;
       yield* gitInit(`${home}/project`);
       yield* writeText(`${home}/project/AGENTS.md`, "P\n");
-      const system = yield* firstSystem({ home }, "~/project");
+      const system = yield* firstSystem({ homedir: home }, "~/project");
       expect(system.at(-1)).toBe(block(file(`${home}/project/AGENTS.md`, "P")));
     }).pipe(Effect.scoped),
   );
@@ -204,11 +204,11 @@ describe("the instructions pico/instructions adds to each request", () => {
 
   it.effect("reads only cwd's own AGENTS.md outside a git repository", () =>
     Effect.gen(function* () {
-      const { dir, userFile } = yield* fixture;
+      const { dir, user, userFile } = yield* fixture;
       const cwd = `${dir}/D`;
       yield* writeText(`${cwd}/AGENTS.md`, "D\n");
       yield* writeText(`${dir}/AGENTS.md`, "UP\n");
-      const system = yield* firstSystem({ userFile }, cwd);
+      const system = yield* firstSystem({ user }, cwd);
       expect(system.at(-1)).toBe(block(file(userFile, "USER"), file(`${cwd}/AGENTS.md`, "D")));
     }).pipe(Effect.scoped),
   );
@@ -217,20 +217,20 @@ describe("the instructions pico/instructions adds to each request", () => {
     "cuts project files over 32000 characters from the file nearest the git root, says how many characters it cut, and keeps the user's file whole",
     () =>
       Effect.gen(function* () {
-        const { repo, userFile } = yield* fixture;
+        const { repo, user, userFile } = yield* fixture;
         const root = "h".repeat(22_000) + "t".repeat(8_000);
         const a = "a".repeat(10_000);
-        const user = "u".repeat(40_000);
+        const long = "u".repeat(40_000);
         yield* writeText(`${repo}/AGENTS.md`, root);
         yield* writeText(`${repo}/a/AGENTS.md`, a);
-        yield* writeText(userFile, user);
+        yield* writeText(userFile, long);
         const warnings: Array<string> = [];
-        const system = yield* firstSystem({ userFile }, `${repo}/a`).pipe(
+        const system = yield* firstSystem({ user }, `${repo}/a`).pipe(
           Effect.provide(warningsInto(warnings)),
         );
         expect(system.at(-1)).toBe(
           block(
-            file(userFile, user),
+            file(userFile, long),
             file(`${repo}/AGENTS.md`, `${"h".repeat(22_000)}\n…8000 chars truncated…`),
             file(`${repo}/a/AGENTS.md`, a),
           ),
@@ -288,10 +288,10 @@ describe("the instructions pico/instructions adds to each request", () => {
     "sends a byte-identical part while the files stay the same, and the new text on the request after a file changes",
     () =>
       Effect.gen(function* () {
-        const { dir, repo, userFile } = yield* fixture;
+        const { dir, repo, user, userFile } = yield* fixture;
         const { bodies } = yield* withInstructions(
           dir,
-          { userFile },
+          { user },
           [[said("一")], [said("二")], [said("三")]],
           Effect.gen(function* () {
             yield* create(`${repo}/a/b`);
@@ -315,10 +315,10 @@ describe("the instructions pico/instructions adds to each request", () => {
 
   it.effect("leaves out the AGENTS.md beside a file a tool call reads below cwd", () =>
     Effect.gen(function* () {
-      const { dir, repo, userFile } = yield* fixture;
+      const { dir, repo, user, userFile } = yield* fixture;
       const { bodies } = yield* withInstructions(
         dir,
-        { userFile },
+        { user },
         [[called("call_1", "read", { path: "c/x.ts" })], [said("好")]],
         Effect.andThen(create(`${repo}/a/b`), sendAndWait(I1, "read x", 1)),
       );
@@ -348,12 +348,12 @@ describe("the instructions pico/instructions adds to each request", () => {
     "skips an AGENTS.md it cannot read, shows the rest, and logs one warning naming it over several requests",
     () =>
       Effect.gen(function* () {
-        const { dir, repo, userFile } = yield* fixture;
+        const { dir, repo, user, userFile } = yield* fixture;
         yield* withMode(`${repo}/a/AGENTS.md`, 0o000);
         const warnings: Array<string> = [];
         const { bodies } = yield* withInstructions(
           dir,
-          { userFile },
+          { user },
           [[called("call_1", "read", { path: "c/x.ts" })], [said("好")]],
           Effect.andThen(create(`${repo}/a/b`), sendAndWait(I1, "hi", 1)),
         ).pipe(Effect.provide(warningsInto(warnings)));

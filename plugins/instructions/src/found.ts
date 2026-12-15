@@ -82,13 +82,13 @@ const foundAt = (file: string, warn: (message: string) => Effect.Effect<void>) =
   );
 
 export const foundFiles = (
-  { home, userFile }: { readonly home: string; readonly userFile: string | undefined },
+  { home, userFile }: { readonly home: string; readonly userFile: string },
   cwd: string,
   warn: (message: string) => Effect.Effect<void>,
 ) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const user = userFile === undefined ? undefined : yield* foundAt(userFile, warn);
+    const user = yield* foundAt(userFile, warn);
     const project = yield* Effect.forEach(yield* projectDirs(home, cwd), (dir) =>
       foundAt(path.join(dir, fileName), warn),
     );

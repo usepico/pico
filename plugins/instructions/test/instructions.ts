@@ -22,8 +22,8 @@ import {
   Plugin,
   type Uses,
 } from "@pico/kernel-api";
-import { filesPlugin } from "@pico/plugin-files";
-import { instructionsPlugin } from "@pico/plugin-instructions";
+import { files } from "@pico/plugin-files";
+import { instructions } from "@pico/plugin-instructions";
 import { loop } from "@pico/plugin-loop";
 import { InputId, LoopApi } from "@pico/plugin-loop/api";
 import { modelsPlugin } from "@pico/plugin-models";
@@ -121,9 +121,10 @@ const authFile = (dir: string) =>
 export interface Setup {
   // Leaves pico/instructions out of the kernel when false.
   readonly instructions?: boolean;
-  readonly userFile?: string;
-  // The home pico/files and pico/instructions start `~` at; dir/home when left out.
-  readonly home?: string;
+  // The user dir the kernel hands every plugin; dir/user, which does not exist, when left out.
+  readonly user?: string;
+  // The homedir the kernel hands every plugin; dir/home when left out.
+  readonly homedir?: string;
 }
 
 // Starts a kernel whose data is under dir/data, with the model endpoint answering `replies`, runs
@@ -136,7 +137,7 @@ export const withInstructions = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const home = setup.home ?? `${dir}/home`;
+    const paths = { user: setup.user ?? `${dir}/user`, homedir: setup.homedir ?? `${dir}/home` };
     const done = yield* Deferred.make<A, ActionFailed>();
     const ui = Plugin.define(UiApi, {
       requires: [LoopApi, TranscriptApi],
@@ -160,18 +161,9 @@ export const withInstructions = <A>(
       { definition: modelsPlugin({ fetch: fake.fetch }), name: "models" },
       { definition: loop, name: "loop" },
       { definition: tools, name: "tools" },
-      { definition: filesPlugin({ home }), name: "files" },
+      { definition: files, name: "files" },
       { definition: notes, name: "notes" },
-      ...(setup.instructions === false
-        ? []
-        : [
-            {
-              definition: instructionsPlugin(
-                setup.userFile === undefined ? { home } : { home, userFile: setup.userFile },
-              ),
-              name: "instructions",
-            },
-          ]),
+      ...(setup.instructions === false ? [] : [{ definition: instructions, name: "instructions" }]),
       { definition: ui, name: "ui" },
     ];
     const data = `${dir}/data`;
@@ -184,7 +176,7 @@ export const withInstructions = <A>(
             plugins: enabled.map(({ definition, name }) => ({
               definition,
               settings: name === "models" ? settings : {},
-              dataDir: `${data}/${name}`,
+              paths: { ...paths, data: `${data}/${name}` },
             })),
           }),
         ),

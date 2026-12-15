@@ -58,6 +58,19 @@ export const isWrapper = (pid: number, id: string) =>
     return (await ps.exited) === 0 && args.includes(id);
   });
 
+// The id is in the wrapper's arguments, which -EncodedCommand hides on Windows.
+export const carrying = (id: string) =>
+  windows
+    ? Effect.succeed(false)
+    : Effect.promise(async () => {
+        const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "args="], {
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+        const args = await new Response(ps.stdout).text();
+        await ps.exited;
+        return args.includes(id);
+      });
+
 export const signalStop = (pid: number) =>
   Effect.try(() => {
     if (windows) Bun.spawnSync(treeKill(pid), { stdio: ["ignore", "ignore", "ignore"] });

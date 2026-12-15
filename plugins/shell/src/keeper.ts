@@ -1,0 +1,152 @@
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import type * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
+import { type ActionFailed, Actions } from "@pico/kernel-api";
+import { type JobId, JobsApi } from "@pico/plugin-jobs/api";
+import type { SessionId } from "@pico/plugin-transcript/api";
+import { ShellApi } from "./api.ts";
+import { type Command, outPath, type Store } from "./commands.ts";
+import { interrupted, killedLine, stateOf } from "./ending.ts";
+import { jobCallTimeout, jobRetry, launchBound, stopWait, watchPoll } from "./limits.ts";
+import { reportText } from "./model-text.ts";
+import { carrying, isWrapper, killGroup, signalStop, windows } from "./platform.ts";
+
+export const keeper = (commands: Store) => {
+  const owned = new Set<JobId>();
+
+  const alive = (command: Command) => isWrapper(command.pid, command.id);
+
+  const untilEnded = (command: Command) =>
+    Effect.gen(function* () {
+      while (!(yield* commands.ended(command.dir)) && (yield* alive(command)))
+        yield* Effect.sleep(watchPoll);
+    });
+
+  const forget = (id: JobId) =>
+    Effect.andThen(
+      commands.settled(id),
+      Effect.sync(() => owned.delete(id)),
+    );
+
+  const stopped = (command: Command, reason: string, exited?: Effect.Effect<void>) =>
+    Effect.gen(function* () {
+      if (yield* commands.ended(command.dir)) return;
+      if (exited === undefined && !(yield* alive(command))) return;
+      yield* commands.stopLine(command.dir, killedLine(reason));
+      yield* signalStop(command.pid);
+      // taskkill ends the wrapper before it can write the exit file.
+      if (windows) yield* commands.exitLine(command.dir, killedLine(reason));
+      const ended = yield* Effect.timeoutOption(exited ?? untilEnded(command), stopWait);
+      if (Option.isSome(ended)) return;
+      yield* commands.exitLine(command.dir, killedLine(reason));
+      yield* killGroup(command.pid);
+    });
+
+  const retried = <A, R>(effect: Effect.Effect<A, ActionFailed, R>, what: string, job: JobId) =>
+    effect.pipe(
+      Effect.tapError((error) =>
+        Effect.logWarning(`pico/shell could not ${what}; it tries again`, error).pipe(
+          Effect.annotateLogs({ job }),
+        ),
+      ),
+      Effect.retry({ schedule: jobRetry }),
+    );
+
+  const finished = (command: Command) =>
+    Effect.gen(function* () {
+      const ending = yield* commands.ending(command.dir);
+      const tail = yield* commands.tail(command.dir);
+      yield* retried(
+        Actions.call(
+          JobsApi.actions.finish,
+          {
+            id: command.id,
+            state: stateOf(ending),
+            report: reportText(tail, outPath(command.dir), ending),
+          },
+          { timeout: jobCallTimeout },
+        ),
+        "finish a command's job",
+        command.id,
+      );
+      yield* forget(command.id);
+    });
+
+  // pico/jobs answers Duplicate to a start it already recorded, so a start whose answer was lost
+  // succeeds when it runs again.
+  const startJob = (command: Command, session: SessionId) =>
+    Effect.gen(function* () {
+      if (yield* commands.isJob(command.dir)) return;
+      yield* retried(
+        Actions.call(
+          JobsApi.actions.start,
+          {
+            id: command.id,
+            session,
+            title: command.meta.command,
+            cancel: ShellApi.actions.stop.name,
+          },
+          { timeout: jobCallTimeout },
+        ),
+        "start a command's job",
+        command.id,
+      );
+      yield* commands.markJob(command.dir);
+    });
+
+  const kept = (
+    command: Command,
+    session: SessionId,
+    ended: Effect.Effect<void, never, FileSystem.FileSystem>,
+    onJob: Effect.Effect<void> = Effect.void,
+  ) =>
+    Effect.gen(function* () {
+      yield* startJob(command, session);
+      yield* onJob;
+      yield* ended;
+      yield* finished(command);
+    }).pipe(Effect.ignore);
+
+  const abandoned = (command: Command, session: SessionId) =>
+    Effect.gen(function* () {
+      const job =
+        (yield* commands.isJob(command.dir)) ||
+        (yield* retried(
+          Actions.call(JobsApi.actions.list, { session }, { timeout: jobCallTimeout }),
+          "list a session's jobs",
+          command.id,
+        )).jobs.some(({ id, state }) => id === command.id && state === "running");
+      yield* job ? finished(command) : forget(command.id);
+    }).pipe(Effect.ignore);
+
+  const recovered = (id: JobId, session: SessionId) =>
+    Effect.gen(function* () {
+      const dir = commands.dir(session, id);
+      let command: Command | undefined;
+      while (command === undefined) {
+        const meta = yield* commands.meta(session, id);
+        if (meta === undefined) return yield* forget(id);
+        const carried = yield* carrying(id);
+        const pid = yield* commands.pid(dir);
+        if (pid !== undefined) command = { id, dir, meta, pid };
+        else if (
+          !carried &&
+          (yield* Clock.currentTimeMillis) - meta.started >= Duration.toMillis(launchBound)
+        )
+          return yield* forget(id);
+        else yield* Effect.sleep(watchPoll);
+      }
+      const ending = yield* commands.endedAs(dir);
+      if (
+        ending?._tag === "Killed" &&
+        ending.reason === interrupted &&
+        !(yield* commands.isJob(dir))
+      )
+        return yield* abandoned(command, session);
+      yield* kept(command, session, untilEnded(command));
+    });
+
+  return { owned, untilEnded, forget, stopped, finished, kept, abandoned, recovered };
+};

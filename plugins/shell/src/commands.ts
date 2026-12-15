@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { JobId } from "@pico/plugin-jobs/api";
 import { SessionId } from "@pico/plugin-transcript/api";
@@ -45,95 +46,125 @@ const missing = (path: string) =>
 
 const textOf = (path: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
-    Effect.flatMap(fs.exists(path), (there) =>
-      there
-        ? Effect.map(fs.readFileString(path), (text): string | undefined => text)
-        : Effect.succeed(undefined),
+    fs.readFileString(path).pipe(
+      Effect.map((text): string | undefined => text),
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.undefined,
+      ),
     ),
   );
 
-export const store = (root: string) => ({
-  made: (id: JobId, meta: Meta) =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const dir = commandDir(root, meta.session ?? undefined, id);
-      yield* fs.makeDirectory(dir, { recursive: true });
-      yield* replaced(fs, `${dir}/meta.json`, Schema.encodeSync(MetaJson)(meta));
-      return dir;
-    }).pipe(Effect.orDie),
-  load: (session: SessionId, id: JobId) =>
-    Effect.gen(function* () {
-      const dir = commandDir(root, session, id);
-      const meta = Schema.decodeUnknownOption(MetaJson)((yield* textOf(`${dir}/meta.json`)) ?? "");
-      const pid = ((yield* textOf(`${dir}/pid`)) ?? "").trim();
-      return meta._tag === "Some" && pidPattern.test(pid)
-        ? ({ id, dir, meta: meta.value, pid: Number(pid) } satisfies Command)
-        : undefined;
-    }).pipe(Effect.orDie),
-  live: (id: JobId, session: SessionId) =>
-    Effect.flatMap(FileSystem.FileSystem, (fs) =>
-      Effect.andThen(
-        fs.makeDirectory(`${root}/${liveDir}`, { recursive: true }),
-        replaced(fs, `${root}/${liveDir}/${id}`, session),
-      ),
-    ).pipe(Effect.orDie),
-  settled: (id: JobId) =>
-    Effect.flatMap(FileSystem.FileSystem, (fs) =>
-      fs.remove(`${root}/${liveDir}/${id}`, { force: true }),
-    ).pipe(Effect.orDie),
-  unsettled: Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const dir = `${root}/${liveDir}`;
-    if (!(yield* fs.exists(dir))) return [];
-    const names = yield* fs.readDirectory(dir);
-    const found: Array<{ readonly id: JobId; readonly session: SessionId }> = [];
-    for (const name of names.toSorted()) {
-      const id = Schema.decodeUnknownOption(JobId)(name);
-      const session = Schema.decodeUnknownOption(SessionId)(
-        ((yield* textOf(`${dir}/${name}`)) ?? "").trim(),
-      );
-      if (id._tag === "Some" && session._tag === "Some")
-        found.push({ id: id.value, session: session.value });
-    }
-    return found;
-  }).pipe(Effect.orDie),
-  markJob: (dir: string) =>
-    Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${dir}/job`, "")).pipe(
-      Effect.orDie,
-    ),
-  isJob: (dir: string) => Effect.map(missing(`${dir}/job`), (gone) => !gone).pipe(Effect.orDie),
-  ending: (dir: string) =>
-    Effect.map(textOf(`${dir}/exit`), (text): Ending =>
-      text === undefined ? lost : (parseEnding(text) ?? { _tag: "Killed", reason: text.trim() }),
-    ).pipe(Effect.orDie),
-  ended: (dir: string) => Effect.map(missing(`${dir}/exit`), (gone) => !gone).pipe(Effect.orDie),
-  stopLine: (dir: string, line: string) =>
-    Effect.flatMap(FileSystem.FileSystem, (fs) =>
-      fs.writeFileString(`${dir}/stop`, `${line}\n`),
-    ).pipe(Effect.orDie),
-  exitLine: (dir: string, line: string) =>
-    Effect.flatMap(FileSystem.FileSystem, (fs) => replaced(fs, `${dir}/exit`, `${line}\n`)).pipe(
-      Effect.orDie,
-    ),
-  tail: (dir: string) =>
-    Effect.scoped(
+const endingOf = (text: string): Ending =>
+  parseEnding(text) ?? { _tag: "Killed", reason: text.trim() };
+
+export const store = (root: string) => {
+  let written = 0;
+  return {
+    made: (id: JobId, meta: Meta) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
-        const path = outPath(dir);
-        if (!(yield* fs.exists(path))) return { text: "", cut: false } satisfies Tail;
-        const size = Number((yield* fs.stat(path)).size);
-        // A character takes at most 4 bytes in UTF-8.
-        const take = Math.min(size, shownLimit * 4);
-        const file = yield* fs.open(path);
-        yield* file.seek(BigInt(size - take), "start");
-        const bytes = yield* file.readAlloc(take);
-        const decoded = new TextDecoder().decode(
-          bytes._tag === "Some" ? bytes.value : new Uint8Array(),
+        const dir = commandDir(root, meta.session ?? undefined, id);
+        yield* fs.makeDirectory(dir, { recursive: true });
+        yield* replaced(fs, `${dir}/meta.json`, Schema.encodeSync(MetaJson)(meta));
+        return dir;
+      }).pipe(Effect.orDie),
+    dir: (session: SessionId, id: JobId) => commandDir(root, session, id),
+    load: (session: SessionId, id: JobId) =>
+      Effect.gen(function* () {
+        const dir = commandDir(root, session, id);
+        const meta = yield* textOf(`${dir}/meta.json`);
+        const pid = ((yield* textOf(`${dir}/pid`)) ?? "").trim();
+        const decoded = Schema.decodeUnknownOption(MetaJson)(meta ?? "");
+        return Option.isSome(decoded) && pidPattern.test(pid)
+          ? ({ id, dir, meta: decoded.value, pid: Number(pid) } satisfies Command)
+          : undefined;
+      }).pipe(Effect.orDie),
+    meta: (session: SessionId, id: JobId) =>
+      Effect.map(textOf(`${commandDir(root, session, id)}/meta.json`), (text) =>
+        Option.getOrUndefined(Schema.decodeUnknownOption(MetaJson)(text ?? "")),
+      ).pipe(Effect.orDie),
+    pid: (dir: string) =>
+      Effect.map(textOf(`${dir}/pid`), (text) => {
+        const pid = (text ?? "").trim();
+        return pidPattern.test(pid) ? Number(pid) : undefined;
+      }).pipe(Effect.orDie),
+    live: (id: JobId, session: SessionId) =>
+      Effect.flatMap(FileSystem.FileSystem, (fs) =>
+        Effect.andThen(
+          fs.makeDirectory(`${root}/${liveDir}`, { recursive: true }),
+          replaced(fs, `${root}/${liveDir}/${id}`, session),
+        ),
+      ).pipe(Effect.orDie),
+    settled: (id: JobId) =>
+      Effect.flatMap(FileSystem.FileSystem, (fs) =>
+        fs.remove(`${root}/${liveDir}/${id}`, { force: true }),
+      ).pipe(Effect.orDie),
+    unsettled: Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const dir = `${root}/${liveDir}`;
+      if (!(yield* fs.exists(dir))) return [];
+      const found: Array<{ readonly id: JobId; readonly session: SessionId }> = [];
+      for (const name of (yield* fs.readDirectory(dir)).toSorted()) {
+        const id = Schema.decodeUnknownOption(JobId)(name);
+        if (Option.isNone(id)) continue;
+        const text = yield* Effect.orElseSucceed(textOf(`${dir}/${name}`), () => undefined);
+        const session = Schema.decodeUnknownOption(SessionId)((text ?? "").trim());
+        if (Option.isSome(session)) found.push({ id: id.value, session: session.value });
+      }
+      return found;
+    }).pipe(Effect.orDie),
+    markJob: (dir: string) =>
+      Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(`${dir}/job`, "")).pipe(
+        Effect.orDie,
+      ),
+    isJob: (dir: string) => Effect.map(missing(`${dir}/job`), (gone) => !gone).pipe(Effect.orDie),
+    ending: (dir: string) =>
+      Effect.map(textOf(`${dir}/exit`), (text): Ending =>
+        text === undefined ? lost : endingOf(text),
+      ).pipe(Effect.orDie),
+    endedAs: (dir: string) =>
+      Effect.map(textOf(`${dir}/exit`), (text) =>
+        text === undefined ? undefined : endingOf(text),
+      ).pipe(Effect.orDie),
+    ended: (dir: string) => Effect.map(missing(`${dir}/exit`), (gone) => !gone).pipe(Effect.orDie),
+    stopLine: (dir: string, line: string) =>
+      Effect.flatMap(FileSystem.FileSystem, (fs) =>
+        fs.writeFileString(`${dir}/stop`, `${line}\n`),
+      ).pipe(Effect.orDie),
+    exitLine: (dir: string, line: string) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const temporary = `${dir}/exit.pico${written++}.tmp`;
+        yield* fs.writeFileString(temporary, `${line}\n`);
+        yield* fs.link(temporary, `${dir}/exit`).pipe(
+          Effect.catchIf(
+            (error) => error.reason._tag === "AlreadyExists",
+            () => Effect.void,
+          ),
         );
-        const cut = take < size || decoded.length > shownLimit;
-        return { text: cut ? decoded.slice(-shownLimit) : decoded, cut } satisfies Tail;
-      }),
-    ).pipe(Effect.orDie),
-});
+        yield* fs.remove(temporary, { force: true });
+      }).pipe(Effect.orDie),
+    tail: (dir: string) =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = outPath(dir);
+          if (!(yield* fs.exists(path))) return { text: "", cut: false } satisfies Tail;
+          const size = Number((yield* fs.stat(path)).size);
+          // A character takes at most 4 bytes in UTF-8.
+          const take = Math.min(size, shownLimit * 4);
+          const file = yield* fs.open(path);
+          yield* file.seek(BigInt(size - take), "start");
+          const bytes = yield* file.readAlloc(take);
+          const decoded = new TextDecoder().decode(
+            bytes._tag === "Some" ? bytes.value : new Uint8Array(),
+          );
+          const cut = take < size || decoded.length > shownLimit;
+          return { text: cut ? decoded.slice(-shownLimit) : decoded, cut } satisfies Tail;
+        }),
+      ).pipe(Effect.orDie),
+  };
+};
 
 export type Store = ReturnType<typeof store>;

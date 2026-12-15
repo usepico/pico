@@ -161,7 +161,7 @@ export const asUi = <A>(
     const plugins = enabled.map(([name, definition]) => ({
       definition,
       settings: {},
-      dataDir: `${dir}/${name}`,
+      paths: { data: `${dir}/${name}`, user: `${dir}/user`, homedir: `${dir}/home` },
     }));
     return yield* Effect.scoped(
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),

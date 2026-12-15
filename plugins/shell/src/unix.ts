@@ -1,7 +1,8 @@
 export const wrapper = `d=$1
 printf '%s\\n' "$$" >"$d/pid.tmp" && mv -f "$d/pid.tmp" "$d/pid"
 end() {
-  printf '%s\\n' "$1" >"$d/exit.tmp" && mv -f "$d/exit.tmp" "$d/exit"
+  printf '%s\\n' "$1" >"$d/exit.$$.tmp" && ln "$d/exit.$$.tmp" "$d/exit" 2>/dev/null
+  rm -f "$d/exit.$$.tmp"
   kill -KILL 0
 }
 stopped() {

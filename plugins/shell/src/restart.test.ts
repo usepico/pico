@@ -8,6 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import { Actions } from "@pico/kernel-api";
 import { JobId, JobsApi } from "@pico/plugin-jobs/api";
 import { LoopApi } from "@pico/plugin-loop/api";
+import { wrapper } from "@pico/plugin-shell/unix";
 import type { SessionId } from "@pico/plugin-transcript/api";
 import {
   answer,
@@ -257,14 +258,14 @@ describe("a daemon restart", () => {
   );
 
   it.live(
-    "settles, with no job, a command pico recorded but whose wrapper never started",
+    "settles, with no job, a command pico recorded 10 seconds ago or more whose wrapper never started",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = yield* tempDir;
         const models = yield* scriptedModels;
         yield* asUi(dir, models, create(S1, cwd));
-        const path = yield* planted(dir, cwd, "echo never");
+        const path = yield* planted(dir, cwd, "echo never", { startedAgo: 60_000 });
         const listed = yield* asUi(
           dir,
           models,
@@ -293,7 +294,7 @@ describe("a daemon restart", () => {
         yield* asUi(dir, models, create(S1, cwd));
         const other = Bun.spawn(["sleep", "60"], { stdio: ["ignore", "ignore", "ignore"] });
         yield* Effect.addFinalizer(() => Effect.sync(() => other.kill("SIGKILL")));
-        const path = yield* planted(dir, cwd, "sleep 60", other.pid);
+        const path = yield* planted(dir, cwd, "sleep 60", { pid: other.pid });
         const texts = yield* second(dir, models, [S1]);
         expect(texts).toStrictEqual([
           [
@@ -370,24 +371,143 @@ describe("a daemon restart", () => {
       }).pipe(Effect.scoped),
     30_000,
   );
+
+  it.live(
+    "adopts a command whose wrapper had not written its pid when pico stopped once the pid is there, and its job ends with one report",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* asUi(dir, models, create(S1, cwd));
+        const path = yield* planted(dir, cwd, "echo late", { startedAgo: 60_000 });
+        const paused = Bun.spawn(
+          ["bash", "-c", `kill -STOP $$\n${wrapper}`, "pico-shell", path, "300", "echo late"],
+          { cwd, detached: true, stdio: ["ignore", "ignore", "ignore"] },
+        );
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            try {
+              process.kill(-paused.pid, "SIGKILL");
+            } catch {}
+          }),
+        );
+        yield* polled(
+          Effect.sync(() =>
+            Bun.spawnSync(["ps", "-o", "state=", "-p", String(paused.pid)])
+              .stdout.toString()
+              .includes("T")
+              ? true
+              : undefined,
+          ),
+        );
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* answering(models);
+            yield* Effect.sleep("3 seconds");
+            const marker = yield* fileExists(`${dir}/shell/live/${P1}`);
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            process.kill(paused.pid, "SIGCONT");
+            yield* noticeTexts(S1);
+            yield* Effect.sleep("2 seconds");
+            return { marker, jobs: listed.jobs, texts: yield* noticeTexts(S1) };
+          }),
+        );
+        expect(seen.marker).toBe(true);
+        expect(seen.jobs).toStrictEqual([]);
+        expect(seen.texts).toStrictEqual([
+          report(P1, "done", "echo late", "late\n[exit code 0]", path),
+        ]);
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.live(
+    "settles, with no job and no report, a command its call's interrupt killed before pico stopped",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* asUi(dir, models, create(S1, cwd));
+        const path = yield* planted(dir, cwd, "sleep 100", {
+          pid: 999_999,
+          exit: "killed interrupted\n",
+        });
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* answering(models);
+            yield* polled(
+              Effect.map(fileExists(`${dir}/shell/live/${P1}`), (there) =>
+                there ? undefined : true,
+              ),
+            );
+            yield* Effect.sleep("1 second");
+            return {
+              listed: yield* Actions.call(JobsApi.actions.list, { session: S1 }),
+              entries: yield* until(S1, () => true),
+            };
+          }),
+        );
+        expect(seen.listed.jobs).toStrictEqual([]);
+        expect(notices(seen.entries)).toStrictEqual([]);
+        expect(yield* fileText(`${path}/exit`)).toBe("killed interrupted\n");
+      }).pipe(Effect.scoped),
+    30_000,
+  );
+
+  it.live(
+    "adopts the other commands when the live marker of one cannot be read",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        const models = yield* scriptedModels;
+        yield* asUi(dir, models, create(S1, cwd));
+        const fs = yield* FileSystem.FileSystem;
+        yield* planted(dir, cwd, "echo unreadable", { id: P0, startedAgo: 60_000 });
+        yield* fs.chmod(`${dir}/shell/live/${P0}`, 0o000);
+        const path = yield* planted(dir, cwd, "echo ended", { pid: 999_999, exit: "exited 0\n" });
+        const texts = yield* second(dir, models, [S1]);
+        expect(texts).toStrictEqual([[report(P1, "done", "echo ended", "[exit code 0]", path)]]);
+      }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer)),
+    30_000,
+  );
 });
 
+const P0 = "01KDVDNB0000000000000000P0";
 const P1 = "01KDVDNB0000000000000000P1";
 
 // Writes what pico/shell leaves on disk for a command of S1 in the foreground: its live marker and
-// meta.json, and, when pid is given, the pid its wrapper records.
-const planted = (dir: string, cwd: string, command: string, pid?: number) =>
+// meta.json, and, when given, the pid its wrapper records and its exit file.
+const planted = (
+  dir: string,
+  cwd: string,
+  command: string,
+  options: {
+    readonly id?: string;
+    readonly pid?: number;
+    readonly exit?: string;
+    readonly startedAgo?: number;
+  } = {},
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const path = `${dir}/shell/${S1}/${P1}`;
+    const id = options.id ?? P1;
+    const path = `${dir}/shell/${S1}/${id}`;
     yield* fs.makeDirectory(path, { recursive: true });
     yield* fs.makeDirectory(`${dir}/shell/live`, { recursive: true });
-    yield* fs.writeFileString(`${dir}/shell/live/${P1}`, S1);
-    const started = yield* Clock.currentTimeMillis;
+    yield* fs.writeFileString(`${dir}/shell/live/${id}`, S1);
+    const started = (yield* Clock.currentTimeMillis) - (options.startedAgo ?? 0);
     yield* fs.writeFileString(
       `${path}/meta.json`,
       `{"command":"${command}","cwd":"${cwd}","timeout":300,"session":"${S1}","started":${started}}`,
     );
-    if (pid !== undefined) yield* fs.writeFileString(`${path}/pid`, `${pid}\n`);
+    if (options.pid !== undefined) yield* fs.writeFileString(`${path}/pid`, `${options.pid}\n`);
+    if (options.exit !== undefined) yield* fs.writeFileString(`${path}/exit`, options.exit);
     return path;
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);

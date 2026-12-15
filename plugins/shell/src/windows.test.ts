@@ -53,9 +53,18 @@ describe("the Windows shell", () => {
       "if ($p.WaitForExit(5000)) { $line = \"exited $($p.ExitCode)\" } else { $line = 'timeout 5' }",
     );
     expect(at("Stop-Tree $p.Id")).toBe(at("if ($p.WaitForExit") + 1);
-    expect(at('Set-Content -LiteralPath "$d\\exit.tmp"')).toBe(at("Stop-Tree $p.Id") + 1);
+    expect(at('Set-Content -LiteralPath "$d\\exit.$PID.tmp"')).toBe(at("Stop-Tree $p.Id") + 1);
     expect(lines[at("function Stop-Tree")]).toContain(
       'Get-CimInstance Win32_Process -Filter "ParentProcessId=$id" | ForEach-Object { Stop-Tree $_.ProcessId }',
     );
+  });
+
+  it("writes the exit file only when no exit file is there yet, from a temporary file of its own", () => {
+    const [, ...args] = windowsLaunch("pwsh", "C:\\data\\c1", 5, "notepad");
+    const lines = decoded(args[3] ?? "").split("\n");
+    expect(lines.slice(-2)).toStrictEqual([
+      'Set-Content -LiteralPath "$d\\exit.$PID.tmp" -Value $line -Encoding ascii',
+      'try { [IO.File]::Move("$d\\exit.$PID.tmp", "$d\\exit") } catch { Remove-Item -LiteralPath "$d\\exit.$PID.tmp" -Force }',
+    ]);
   });
 });

@@ -35,7 +35,7 @@ export const commandScript = (out: string, command: string) =>
   ].join("\n");
 
 // taskkill /T cannot reach the children of a process that has exited, so Stop-Tree finds them by
-// parent pid.
+// parent pid. File.Move fails when the destination exists.
 export const wrapperScript = (shell: string, dir: string, timeout: number, command: string) =>
   [
     `$d = ${quoted(dir)}`,
@@ -50,8 +50,8 @@ export const wrapperScript = (shell: string, dir: string, timeout: number, comma
     "$null = $p.Handle",
     `if ($p.WaitForExit(${timeout * 1000})) { $line = "exited $($p.ExitCode)" } else { $line = 'timeout ${timeout}' }`,
     "Stop-Tree $p.Id",
-    'Set-Content -LiteralPath "$d\\exit.tmp" -Value $line -Encoding ascii',
-    'Move-Item -LiteralPath "$d\\exit.tmp" -Destination "$d\\exit" -Force',
+    'Set-Content -LiteralPath "$d\\exit.$PID.tmp" -Value $line -Encoding ascii',
+    'try { [IO.File]::Move("$d\\exit.$PID.tmp", "$d\\exit") } catch { Remove-Item -LiteralPath "$d\\exit.$PID.tmp" -Force }',
   ].join("\n");
 
 export const windowsLaunch = (shell: string, dir: string, timeout: number, command: string) => [

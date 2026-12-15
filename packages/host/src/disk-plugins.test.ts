@@ -1,4 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Host from "@pico/host";
@@ -173,7 +174,7 @@ describe("plugins installed on disk", () => {
         'invalid type: [], expected an object that maps each plugin package to the version directory in use, such as {"@acme/plugin-todo": "3f2a91c0d4e1"}',
     },
     {
-      what: "an object with a version that is not a string",
+      what: "a map to a number",
       text: '{"@acme/a": "v1", "@acme/b": 2}',
       message:
         '"@acme/b": invalid type: 2, expected the name of a version directory, such as {"@acme/plugin-todo": "3f2a91c0d4e1"}',
@@ -186,9 +187,11 @@ describe("plugins installed on disk", () => {
         const plugin = counted();
         yield* writeFile(`${home}/state/plugins.json`, text);
         const exit = yield* Effect.exit(reportOf(home, [plugin.plugin]));
-        expect(exit).toStrictEqual(
-          Exit.fail(new Host.BadConfig({ file: `${home}/state/plugins.json`, message })),
-        );
+        const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : exit;
+        // toStrictEqual does not compare an error's message.
+        expect(
+          failure instanceof Host.BadConfig && { file: failure.file, message: failure.message },
+        ).toStrictEqual({ file: `${home}/state/plugins.json`, message });
         expect(plugin.setups()).toBe(0);
       }).pipe(Effect.scoped),
   );

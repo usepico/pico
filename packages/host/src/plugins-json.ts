@@ -18,7 +18,7 @@ export const parsedPluginsJson = (
   const json = parsedJson(text);
   if (Result.isFailure(json)) return bad(json.failure);
   const value = json.success;
-  if (!Predicate.isObject(value) || Array.isArray(value))
+  if (!Predicate.isObject(value))
     return bad(
       `invalid type: ${Formatter.format(value)}, expected an object that maps each plugin package to the version directory in use, ${example}`,
     );

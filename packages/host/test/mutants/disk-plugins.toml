@@ -17,8 +17,8 @@ catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with
 [[mutant]]
 id = "host: plugins.json may be an array"
 file = 'packages/host/src/plugins-json.ts'
-find = "if (!Predicate.isObject(value) || Array.isArray(value))"
-replace = "if (!Predicate.isObject(value))"
+find = "if (!Predicate.isObject(value))"
+replace = "if (!Predicate.isObjectOrArray(value))"
 catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is an array, before any setup" }
 
 [[mutant]]
@@ -26,7 +26,7 @@ id = "host: a version in plugins.json may be any value"
 file = 'packages/host/src/plugins-json.ts'
 find = "if (!Predicate.isString(version))"
 replace = "if (false)"
-catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is an object with a version that is not a string, before any setup" }
+catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is a map to a number, before any setup" }
 
 [[mutant]]
 id = "host: plugins.json is read from the home's root"

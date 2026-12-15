@@ -52,13 +52,20 @@ const groupKey = ({ group, description, tools }: ToolGroup) =>
   JSON.stringify([
     group,
     description,
-    tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+    tools
+      .map(({ tool, action, mode, context = [], text = null }) =>
+        JSON.stringify([action, tool, mode, context, text]),
+      )
+      .toSorted(byText),
   ]);
+
+const settings = ({ context, text }: Callable) => JSON.stringify([context, text ?? null]);
 
 const byAction = (a: Callable, b: Callable) =>
   byText(a.action, b.action) ||
   byText(a.tool, b.tool) ||
   byText(a.mode, b.mode) ||
+  byText(settings(a), settings(b)) ||
   byText(groupKey(a.group), groupKey(b.group));
 
 const counts = (names: ReadonlyArray<string>) => {

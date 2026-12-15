@@ -5,6 +5,13 @@
 . dataDir const
 . layer const
 . reportText const
+./compat Built const+type
+./compat Version const
+./compat incompatibility const
+./plugin-module definitionOf const
+./plugin-module imported const
 ./plan Decision type
 ./plan Plan interface
+./plan Unloaded interface
 ./plan planOf const
+./plan switchedOff const

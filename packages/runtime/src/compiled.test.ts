@@ -3,6 +3,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
+import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
 import {
   created,
   createdOutcome,
@@ -221,6 +222,23 @@ describe("the compiled pico-runtime", () => {
           ),
         });
       }),
+    120_000,
+  );
+
+  it.live(
+    "built from this checkout, loads plugins installed on disk beside the builtins, one bundled with an older effect and its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const runtime = yield* built(root, `${root}/build/pico-runtime`);
+        const home = `${root}/home`;
+        yield* everyCase(root, home);
+        const daemon = yield* spawned({ runtime, args: ["--home", home, "daemon"], root });
+        yield* daemon.ready;
+        expect(daemon.stdout().split("\n")).toEqual(everyCaseReport(home));
+        yield* servesEveryCase(home);
+        expect(yield* entries(root)).toEqual(["build", "home"]);
+      }).pipe(Effect.scoped),
     120_000,
   );
 });

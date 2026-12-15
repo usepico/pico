@@ -1,0 +1,12 @@
+{
+  "name": "@acme/plugin-todo",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js"
+  },
+  "dependencies": {
+    "@pico/kernel-api": "workspace:*",
+    "effect": "4.1.7"
+  }
+}

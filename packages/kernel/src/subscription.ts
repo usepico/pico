@@ -9,6 +9,7 @@ import type * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { ActionFailed, type AnyAction, type HandlerServices } from "@pico/kernel-api";
+import { failedMessage } from "./action-failed.ts";
 import type { Admission } from "./admission.ts";
 import type { CallRegistry, Stop } from "./call-registry.ts";
 import { type Failure, failure } from "./failure.ts";
@@ -27,9 +28,8 @@ const failedWith = (
   cause: Cause.Cause<unknown>,
 ): Stream.Stream<never, ActionFailed> => {
   if (Cause.hasInterruptsOnly(cause)) return Stream.empty;
-  const error = Cause.findErrorOption(cause);
-  if (Option.isSome(error) && error.value instanceof ActionFailed)
-    return Stream.fail(ActionFailed.failed(error.value.message));
+  const failed = Option.flatMap(Cause.findErrorOption(cause), failedMessage);
+  if (Option.isSome(failed)) return Stream.fail(ActionFailed.failed(failed.value));
   return Stream.fromEffect(
     Effect.flatMap(unexpected(name, cause), ({ message }) =>
       Effect.fail(ActionFailed.failed(message)),
@@ -73,9 +73,8 @@ const notStarted = (
           ),
         )
       : Effect.succeed(Stream.empty);
-  const error = Cause.findErrorOption(cause);
-  if (Option.isSome(error) && error.value instanceof ActionFailed)
-    return Effect.fail(failure("failed", error.value.message));
+  const failed = Option.flatMap(Cause.findErrorOption(cause), failedMessage);
+  if (Option.isSome(failed)) return Effect.fail(failure("failed", failed.value));
   return Effect.flatMap(unexpected(name, cause), Effect.fail);
 };
 

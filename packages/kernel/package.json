@@ -8,5 +8,8 @@
   "dependencies": {
     "@pico/kernel-api": "workspace:*",
     "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:"
   }
 }

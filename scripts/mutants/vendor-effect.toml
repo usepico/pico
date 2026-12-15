@@ -1,0 +1,11 @@
+select = ['scripts/vendor-effect.ts']
+
+[[mutant]]
+id = 'vendor-effect: a test fixture that pins another effect counts as mixed versions'
+file = 'scripts/vendor-effect.ts'
+find = '''
+      .filter((manifest) => !relative(root, manifest).split(sep).includes("fixtures"))
+'''
+replace = '''
+'''
+catcher = { test = 'scripts/vendor-effect.test.ts', title = 'links the effect the workspaces use, leaving out a test fixture that pins another effect' }

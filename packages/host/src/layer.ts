@@ -3,13 +3,14 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Kernel from "@pico/kernel";
 import type { BadConfig } from "./bad-config.ts";
+import { diskPlugins } from "./disk-plugins.ts";
 import { dataDir } from "./home.ts";
 import type { HostPlugin } from "./host-plugin.ts";
+import { isPackageName } from "./package-name.ts";
 import { readPicoToml } from "./pico-toml.ts";
 import { planOf } from "./plan.ts";
+import { readPluginsJson } from "./plugins-json.ts";
 import { type Report, reportLayer } from "./report.ts";
-
-const npmName = /^(?:@[a-z0-9-][a-z0-9._-]*\/)?[a-z0-9-][a-z0-9._-]*$/;
 
 export const layer = (options: {
   readonly home: string;
@@ -24,15 +25,19 @@ export const layer = (options: {
       if (!options.home.startsWith("/"))
         return yield* Effect.die(`home "${options.home}" is not an absolute path`);
       const packages = options.plugins.map((plugin) => plugin.package);
-      const invalid = packages.find((name) => name.length > 214 || !npmName.test(name));
+      const invalid = packages.find((name) => !isPackageName(name));
       if (invalid !== undefined)
         return yield* Effect.die(`"${invalid}" is not a valid npm package name`);
       const twice = packages.find((name, index) => packages.indexOf(name) !== index);
       if (twice !== undefined) return yield* Effect.die(`two plugins have the package ${twice}`);
-      const plan = yield* planOf(
-        yield* readPicoToml(`${options.home}/user/pico.toml`),
-        options.plugins,
-      );
+      const toml = yield* readPicoToml(`${options.home}/user/pico.toml`);
+      const disk = yield* diskPlugins({
+        home: options.home,
+        installed: yield* readPluginsJson(`${options.home}/state/plugins.json`),
+        builtins: options.plugins,
+        toml,
+      });
+      const plan = yield* planOf(toml, [...options.plugins, ...disk.loaded], disk.unloaded);
       const started = new Map<HostPlugin, Kernel.Enabled>();
       for (const { plugin, decision } of plan.plugins)
         if (decision._tag === "Start")

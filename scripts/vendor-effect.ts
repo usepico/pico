@@ -45,6 +45,8 @@ function installedEffectVersion(): string | null {
       .flatMap((pattern) =>
         Array.from(new Bun.Glob(`${pattern}/package.json`).scanSync({ cwd: root, absolute: true })),
       )
+      // A test fixture may pin another effect on purpose, such as a plugin built against an older one.
+      .filter((manifest) => !relative(root, manifest).split(sep).includes("fixtures"))
       .toSorted(),
   ];
   let installedVersion: string | null = null;

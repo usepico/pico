@@ -5,7 +5,8 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { ActionFailed, type Outcome } from "@pico/kernel-api";
+import type { Outcome } from "@pico/kernel-api";
+import { failedMessage } from "./action-failed.ts";
 import type { Admission } from "./admission.ts";
 import type { CallRegistry, Running, Stop } from "./call-registry.ts";
 import { failure } from "./failure.ts";
@@ -52,9 +53,8 @@ const conclude = (
         ),
       ),
     );
-  const error = Cause.findErrorOption(exit.cause);
-  if (Option.isSome(error) && error.value instanceof ActionFailed)
-    return Effect.succeed(failure("failed", error.value.message));
+  const failed = Option.flatMap(Cause.findErrorOption(exit.cause), failedMessage);
+  if (Option.isSome(failed)) return Effect.succeed(failure("failed", failed.value));
   if (!Cause.hasInterruptsOnly(exit.cause)) return unexpected(action.name, exit.cause);
   const stopped = running.stopped();
   return Effect.succeed(

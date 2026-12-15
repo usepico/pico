@@ -120,9 +120,33 @@ install-home = [
   "Cargo.lock",
   "bun.lock",
 ]
-# runs git and bun build --compile through scripts/build-runtime.ts, then the binary it builds from the same code
+# builds the plugin fixtures with scripts/build-plugin.ts in bun processes of their own, then runs
+# packages/runtime's main from source on homes that install them, with the daemon, packages and builtin
+# plugins it loads
+disk-plugins-process = [
+  "scripts/build-plugin.ts",
+  "packages/host/test/fixtures/**",
+  "packages/runtime/**",
+  "packages/daemon/**",
+  "packages/host/src/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "packages/kernel-api/package.json",
+  "packages/sqlite/src/**",
+  "plugins/loop/src/**",
+  "plugins/models/src/**",
+  "plugins/server/src/**",
+  "plugins/tools/src/**",
+  "plugins/transcript/src/**",
+  "bun.lock",
+]
+# runs git and bun build --compile through scripts/build-runtime.ts, then the binary it builds from the
+# same code, on homes with plugin fixtures that scripts/build-plugin.ts builds
 runtime-build = [
   "scripts/build-runtime.ts",
+  "scripts/build-plugin.ts",
+  "packages/host/test/fixtures/**",
+  "packages/kernel-api/package.json",
   "packages/runtime/**",
   "packages/daemon/**",
   "packages/host/src/**",
@@ -136,6 +160,8 @@ runtime-build = [
   "plugins/transcript/src/**",
   "bun.lock",
 ]
+# runs scripts/vendor-effect.ts in bun processes on fake checkouts
+vendor-effect = ["scripts/vendor-effect.ts"]
 # the Rust workspace: cargo test runs pico-launcher with its fake daemon, then rustfmt, and clippy
 # for this machine and for Windows
 rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
@@ -151,10 +177,12 @@ models-process = ["test:all plugins/models/src/own-process.test.ts"]
 runtime-process = [
   "test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts packages/runtime/src/stop.test.ts",
 ]
+disk-plugins-process = ["test:all packages/runtime/src/disk-plugins.test.ts"]
 runtime-build = ["test:all packages/runtime/src/compiled.test.ts scripts/build-runtime.test.ts"]
 lifecycle-process = ["test:all packages/runtime/src/lifecycle/lifecycle.test.ts"]
 update-process = ["test:all packages/runtime/src/update/update.test.ts"]
 install-home = ["test:all scripts/install-home.test.ts"]
+vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]
 
 [groups]

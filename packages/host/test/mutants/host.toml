@@ -10,7 +10,7 @@ catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = tru
 [[mutant]]
 id = 'host: enabled = false is ignored'
 file = 'packages/host/src/plan.ts'
-find = '  if (enabled === false) return Effect.succeed(off("disabled in pico.toml"));'
+find = '  if (onOff.success.enabled === false) return "disabled in pico.toml";'
 replace = ''
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'lets enabled = true start a plugin that is off by default, and enabled = false stop one that is on' }
 
@@ -24,11 +24,11 @@ catcher = { test = 'packages/host/src/plan.test.ts', title = 'starts each plugin
 [[mutant]]
 id = 'host: a disabled plugin has its settings decoded first'
 file = 'packages/host/src/plan.ts'
-find = '  if (enabled === false) return Effect.succeed(off("disabled in pico.toml"));'
+find = '  if (switched !== undefined) return Effect.succeed(off(switched));'
 replace = '''
   const { enabled: _enabled, ...rest } = table;
   const valid = SchemaParser.decodeUnknownResult(definition.settings ?? NoSettings, strict)(rest);
-  if (enabled === false && Result.isSuccess(valid)) return Effect.succeed(off("disabled in pico.toml"));'''
+  if (switched !== undefined && Result.isSuccess(valid)) return Effect.succeed(off(switched));'''
 catcher = { test = 'packages/host/src/plan.test.ts', title = 'does not decode the settings of a plugin its table disables' }
 
 [[mutant]]
@@ -150,8 +150,8 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a p
 [[mutant]]
 id = 'host: the report keeps the order the plugins came in'
 file = 'packages/host/src/report.ts'
-find = 'plugins: Arr.sort(rows, byPackage)'
-replace = 'plugins: rows'
+find = 'plugins: Arr.sort([...rows, ...unloaded], byPackage)'
+replace = 'plugins: [...rows, ...unloaded]'
 catcher = { test = 'packages/host/src/boot.test.ts', title = "boots every plugin from a home with no pico.toml, keeps each one's data under data/<package>, and writes no pico.toml" }
 
 [[mutant]]
@@ -210,13 +210,13 @@ catcher = { test = 'packages/host/src/pico-toml.test.ts', title = 'turns off a p
 [[mutant]]
 id = 'host: a plugin package may be any path'
 file = 'packages/host/src/layer.ts'
-find = 'name.length > 214 || !npmName.test(name)'
-replace = 'false'
+find = 'packages.find((name) => !isPackageName(name))'
+replace = 'packages.find(() => false)'
 catcher = { test = 'packages/host/src/boot.test.ts', title = "dies when a plugin's package is \"../escaped\", which is not a valid npm package name, before any setup or data dir" }
 
 [[mutant]]
 id = 'host: a plugin package must have a scope'
-file = 'packages/host/src/layer.ts'
+file = 'packages/host/src/package-name.ts'
 find = '(?:@[a-z0-9-][a-z0-9._-]*\/)?'
 replace = '@[a-z0-9-][a-z0-9._-]*\/'
 catcher = { test = 'packages/host/src/boot.test.ts', title = 'boots a plugin whose package is an unscoped npm name' }

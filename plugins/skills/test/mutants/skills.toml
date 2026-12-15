@@ -3,15 +3,15 @@ select = ['plugins/skills/**', '!plugins/skills/test/mutants/**']
 [[mutant]]
 id = 'skills: the farthest skill of a name wins'
 file = 'plugins/skills/src/scan.ts'
-find = 'if (!byName.has(skill.name)) byName.set(skill.name, skill);'
-replace = 'byName.set(skill.name, skill);'
+find = 'if (!byName.has(nameOf(found))) byName.set(nameOf(found), found);'
+replace = 'byName.set(nameOf(found), found);'
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
 id = 'skills: the list keeps the order skills are found in'
 file = 'plugins/skills/src/scan.ts'
-find = 'return [...byName.values()].toSorted((a, b) => byText(a.name, b.name));'
-replace = 'return [...byName.values()];'
+find = '.toSorted((a, b) => byText(a.name, b.name));'
+replace = ';'
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
@@ -26,7 +26,7 @@ catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the neare
 [[mutant]]
 id = 'skills: outside a repository every parent is read'
 file = 'plugins/skills/src/scan.ts'
-find = 'if (path.dirname(dir) === dir) return [cwd];'
+find = 'if (path.dirname(dir) === dir) return [start];'
 replace = 'if (path.dirname(dir) === dir) return walked;'
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "reads only cwd's own .agents/skills when cwd is in no git repository" }
 
@@ -40,7 +40,7 @@ catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the neare
 [[mutant]]
 id = 'skills: a hidden skill is listed'
 file = 'plugins/skills/src/skill-file.ts'
-find = 'if (fields["disable-model-invocation"] === true) return { _tag: "Hidden" };'
+find = 'if (fields["disable-model-invocation"] === true) return { _tag: "Hidden", name };'
 replace = ''
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "leaves out a skill with disable-model-invocation: true, cuts a description at 1024 characters and puts a multi-line one on one line" }
 
@@ -75,8 +75,8 @@ catcher = { test = 'plugins/skills/src/skills.test.ts', title = "leaves out a SK
 [[mutant]]
 id = 'skills: a broken file warns nothing'
 file = 'plugins/skills/src/scan.ts'
-find = 'if (found._tag === "Broken") yield* warnOnce(memory.warned, file, found.reason);'
-replace = 'if (found._tag === "Broken") yield* Effect.void;'
+find = 'yield* warnOnce(warned, file, parsed.reason);'
+replace = ''
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "leaves out a SKILL.md without a description, one without a name and one whose YAML does not parse, warning once for each file, and the run still gets its reply" }
 
 [[mutant]]
@@ -89,13 +89,6 @@ find = '''
 replace = '''
             return { ...request, system: [...request.system, skillsPart(skills)] };'''
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "adds no system part when no skill exists" }
-
-[[mutant]]
-id = 'skills: a changed skill file keeps its first parse'
-file = 'plugins/skills/src/scan.ts'
-find = 'if (cached?.stamp === stamp) return cached.found;'
-replace = 'if (cached !== undefined) return cached.found;'
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "sends the same part while no skill file changes, and the next request lists a skill added or changed since" }
 
 [[mutant]]
 id = 'skills: a skill line leaves out its path'
@@ -117,3 +110,27 @@ file = 'plugins/skills/src/skill-file.ts'
 find = 'if (name === "") return broken("missing field `name`");'
 replace = ''
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "leaves out a SKILL.md without a description, one without a name and one whose YAML does not parse, warning once for each file, and the run still gets its reply" }
+
+[[mutant]]
+id = 'skills: a hidden skill leaves its name to a farther skill'
+file = 'plugins/skills/src/scan.ts'
+find = 'found.push(parsed);'
+replace = 'if (parsed._tag === "Listed") found.push(parsed);'
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "a skill with disable-model-invocation: true hides farther skills of its name, and one without a description is warned about and hides nothing" }
+
+[[mutant]]
+id = 'skills: a hidden skill is not checked for its required fields'
+file = 'plugins/skills/src/skill-file.ts'
+find = '''
+  const name = oneLine(fields.name);'''
+replace = '''
+  if (fields["disable-model-invocation"] === true) return { _tag: "Hidden", name: oneLine(fields.name) };
+  const name = oneLine(fields.name);'''
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "a skill with disable-model-invocation: true hides farther skills of its name, and one without a description is warned about and hides nothing" }
+
+[[mutant]]
+id = 'skills: a cwd starting with ~/ is not under HOME'
+file = 'plugins/skills/src/scan.ts'
+find = 'cwd === "~" || cwd.startsWith("~/")'
+replace = 'false'
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "walks from a cwd that starts with ~/ as the same directory under HOME and lists absolute paths" }

@@ -6,7 +6,7 @@ export interface Skill {
 
 export type SkillFile =
   | { readonly _tag: "Listed"; readonly skill: Skill }
-  | { readonly _tag: "Hidden" }
+  | { readonly _tag: "Hidden"; readonly name: string }
   | { readonly _tag: "Broken"; readonly reason: string };
 
 // The Agent Skills specification caps a description at 1024 characters.
@@ -34,11 +34,11 @@ export const skillFile = (path: string, text: string): SkillFile => {
   const yaml = parsed(block);
   if (typeof yaml === "string") return broken(`invalid YAML: ${yaml}`);
   const { fields } = yaml;
-  if (fields["disable-model-invocation"] === true) return { _tag: "Hidden" };
   const name = oneLine(fields.name);
   if (name === "") return broken("missing field `name`");
   const description = oneLine(fields.description);
   if (description === "") return broken("missing field `description`");
+  if (fields["disable-model-invocation"] === true) return { _tag: "Hidden", name };
   return {
     _tag: "Listed",
     skill: { name, description: Array.from(description).slice(0, maxDescription).join(""), path },

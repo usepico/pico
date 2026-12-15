@@ -95,6 +95,13 @@ export const makeDir = (path: string) =>
     yield* fs.makeDirectory(path, { recursive: true });
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
+// Sets a file's access and modification times to `seconds` since the epoch.
+export const stamp = (path: string, seconds: number) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* fs.utimes(path, seconds, seconds);
+  }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
+
 // Writes <dir>/<folder>/SKILL.md with frontmatter lines.
 export const skill = (dir: string, folder: string, ...frontmatter: ReadonlyArray<string>) =>
   writeText(`${dir}/${folder}/SKILL.md`, ["---", ...frontmatter, "---", "", "Steps."].join("\n"));

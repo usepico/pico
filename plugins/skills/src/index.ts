@@ -4,7 +4,7 @@ import { Hooks, Plugin } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { SkillsApi } from "./api.ts";
 import { skillsPart } from "./model-text.ts";
-import { type Memory, scan, skillRoots } from "./scan.ts";
+import { scan, skillRoots, type Warned } from "./scan.ts";
 
 export interface SkillsOptions {
   readonly home?: string;
@@ -20,11 +20,11 @@ export const skillsPlugin = (options: SkillsOptions = {}) =>
       Effect.gen(function* () {
         const home = options.home ?? (yield* Config.String("HOME"));
         const userSkills = yield* userSkillsDir(options);
-        const memory: Memory = { warned: new Map(), parses: new Map() };
+        const warned: Warned = new Map();
         yield* Hooks.on(LoopApi.hooks.request, (request) =>
           Effect.gen(function* () {
             const roots = yield* skillRoots({ cwd: request.cwd, home, userSkills });
-            const skills = yield* scan(roots, memory);
+            const skills = yield* scan(roots, warned);
             return skills.length === 0
               ? request
               : { ...request, system: [...request.system, skillsPart(skills)] };

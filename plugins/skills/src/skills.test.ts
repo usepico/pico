@@ -6,6 +6,7 @@ import {
   makeDir,
   runs,
   skill,
+  stamp,
   tempDir,
   todoPlugin,
   warningsInto,
@@ -154,12 +155,13 @@ describe("the request pico/skills sends", () => {
   );
 
   it.effect(
-    "sends the same part while no skill file changes, and the next request lists a skill added or changed since",
+    "sends the same part while no skill file changes, and the next request lists a skill added since and one rewritten with the same size and modification time",
     () =>
       Effect.gen(function* () {
         const { data, cwd, F } = yield* places;
         const skills = `${F}/.agents/skills`;
-        yield* skill(skills, "x", "name: x", "description: first");
+        yield* skill(skills, "x", "name: x", "description: before");
+        yield* stamp(`${skills}/x/SKILL.md`, 1_700_000_000);
         const { bodies } = yield* withKernel(
           data,
           { home: F },
@@ -168,16 +170,67 @@ describe("the request pico/skills sends", () => {
             Effect.void,
             Effect.andThen(
               skill(skills, "n", "name: n", "description: new"),
-              skill(skills, "x", "name: x", "description: second"),
+              Effect.andThen(
+                skill(skills, "x", "name: x", "description: after!"),
+                stamp(`${skills}/x/SKILL.md`, 1_700_000_000),
+              ),
             ),
             Effect.void,
           ]),
         );
         const [first, second, third] = bodies.map(systemIn);
         expect(second).toStrictEqual(first);
-        expect(first).toStrictEqual([part(`- x: first (${skills}/x/SKILL.md)`)]);
+        expect(first).toStrictEqual([part(`- x: before (${skills}/x/SKILL.md)`)]);
         expect(third).toStrictEqual([
-          part(`- n: new (${skills}/n/SKILL.md)`, `- x: second (${skills}/x/SKILL.md)`),
+          part(`- n: new (${skills}/n/SKILL.md)`, `- x: after! (${skills}/x/SKILL.md)`),
+        ]);
+      }),
+  );
+
+  it.effect(
+    "a skill with disable-model-invocation: true hides farther skills of its name, and one without a description is warned about and hides nothing",
+    () =>
+      Effect.gen(function* () {
+        const { data, R, cwd, F } = yield* places;
+        yield* skill(
+          `${cwd}/.agents/skills`,
+          "x",
+          "name: x",
+          "description: near hidden x",
+          "disable-model-invocation: true",
+        );
+        yield* skill(`${R}/.agents/skills`, "x", "name: x", "description: far x");
+        yield* skill(`${cwd}/.agents/skills`, "y", "name: y", "disable-model-invocation: true");
+        yield* skill(`${F}/.agents/skills`, "y", "name: y", "description: home y");
+        const warnings: Array<string> = [];
+        const { bodies } = yield* withKernel(data, { home: F }, [], runs(cwd, [Effect.void])).pipe(
+          Effect.provide(warningsInto(warnings)),
+        );
+        expect(bodies.map(systemIn)).toStrictEqual([
+          [part(`- y: home y (${F}/.agents/skills/y/SKILL.md)`)],
+        ]);
+        expect(warnings).toStrictEqual([
+          `skipped skill ${cwd}/.agents/skills/y/SKILL.md: missing field \`description\``,
+        ]);
+      }),
+  );
+
+  it.effect(
+    "walks from a cwd that starts with ~/ as the same directory under HOME and lists absolute paths",
+    () =>
+      Effect.gen(function* () {
+        const { data, F } = yield* places;
+        yield* makeDir(`${F}/R/.git`);
+        yield* skill(`${F}/R/.agents/skills`, "r", "name: r", "description: root r");
+        yield* skill(`${F}/R/a/.agents/skills`, "a", "name: a", "description: cwd a");
+        const { bodies } = yield* withKernel(data, { home: F }, [], runs("~/R/a", [Effect.void]));
+        expect(bodies.map(systemIn)).toStrictEqual([
+          [
+            part(
+              `- a: cwd a (${F}/R/a/.agents/skills/a/SKILL.md)`,
+              `- r: root r (${F}/R/.agents/skills/r/SKILL.md)`,
+            ),
+          ],
         ]);
       }),
   );

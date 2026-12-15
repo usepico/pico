@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import * as TestClock from "effect/testing/TestClock";
-import { type ActionFailed, Actions } from "@pico/kernel-api";
+import { type ActionFailed, Actions, Kernel } from "@pico/kernel-api";
 import { JobsApi } from "@pico/plugin-jobs/api";
 import {
   asUi,
@@ -131,6 +131,35 @@ describe("start and finish", () => {
           "cancel must name an action of test/ui, the plugin that starts the job, such as test/ui/stop; acme/worker/stop is not one",
         );
         expect(seen.listed).toStrictEqual([J1]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "start fails when cancel names no action of the plugin that starts the job, and records no job",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            const refused = yield* Kernel.call("acme/worker/begin", {
+              id: J1,
+              session: S1,
+              title: "bun test",
+              cancel: "acme/worker/missing",
+            });
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            return { refused, listed: listed.jobs.map(({ id }) => id) };
+          }),
+        );
+        expect(seen.refused).toMatchObject({
+          _tag: "Failure",
+          message:
+            "cancel must name an action of acme/worker, the plugin that starts the job, such as acme/worker/stop; acme/worker/missing is not one",
+        });
+        expect(seen.listed).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 });

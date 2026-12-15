@@ -10,9 +10,16 @@ catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answe
 [[mutant]]
 id = 'jobs: start takes a cancel action of another plugin'
 file = 'plugins/jobs/src/index.ts'
-find = 'if (!cancel.startsWith(`${call.by}/`))'
-replace = 'if (cancel.length === 0)'
+find = 'name === cancel && plugin === call.by'
+replace = 'name === cancel'
 catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names an action of another plugin, and records no job' }
+
+[[mutant]]
+id = 'jobs: start takes a cancel action that does not exist'
+file = 'plugins/jobs/src/index.ts'
+find = '!catalog.some(({ name, plugin }) => name === cancel && plugin === call.by)'
+replace = '!cancel.startsWith(`${call.by}/`)'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names no action of the plugin that starts the job, and records no job' }
 
 [[mutant]]
 id = 'jobs: start replaces a job with the same id'

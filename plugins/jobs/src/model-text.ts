@@ -50,7 +50,7 @@ export const cancelText = {
 };
 
 export const startText = {
-  foreignCancel: (owner: string, cancel: string) =>
+  notOwnCancel: (owner: string, cancel: string) =>
     `cancel must name an action of ${owner}, the plugin that starts the job, such as ${owner}/stop; ${cancel} is not one`,
 };
 

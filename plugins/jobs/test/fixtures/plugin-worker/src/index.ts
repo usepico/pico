@@ -1,9 +1,10 @@
 // A plugin that runs jobs through pico/jobs on request: begin starts one, end finishes it, and stop,
-// the cancel action it names, finishes it as cancelled, or fails for a job begun as stubborn.
+// the cancel action it names unless begin names another, finishes it as cancelled, or fails for a
+// job begun as stubborn.
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { Action, ActionFailed, Actions, Plugin, PluginName } from "@pico/kernel-api";
+import { Action, ActionFailed, ActionName, Actions, Plugin, PluginName } from "@pico/kernel-api";
 import { SessionId } from "@pico/plugin-transcript/api";
 import { EndState, JobId, JobsApi } from "../../../../src/api.ts";
 
@@ -16,6 +17,7 @@ export const WorkerApi = Plugin.api("acme/worker", {
         session: SessionId,
         title: Schema.String,
         stubborn: Schema.optionalKey(Schema.Boolean),
+        cancel: Schema.optionalKey(ActionName),
       }),
       output: JobsApi.actions.start.output,
     }),
@@ -44,14 +46,20 @@ export default Plugin.define(WorkerApi, {
       const stops = yield* Ref.make<ReadonlyArray<{ job: JobId; by: PluginName }>>([]);
       return {
         begin: {
-          run: ({ id, session, title, stubborn: refuses = false }) =>
+          run: ({
+            id,
+            session,
+            title,
+            stubborn: refuses = false,
+            cancel = WorkerApi.actions.stop.name,
+          }) =>
             Effect.andThen(
               Ref.update(stubborn, (ids) => (refuses ? new Set([...ids, id]) : ids)),
               Actions.call(JobsApi.actions.start, {
                 id,
                 session,
                 title,
-                cancel: WorkerApi.actions.stop.name,
+                cancel,
               }),
             ),
         },

@@ -3,11 +3,11 @@ import { type EditStore, hashlineFormatHeader } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { ActionFailed } from "@pico/kernel-api";
-import { outputLimit } from "./limits.ts";
+import { outputLimit, snapshotLimit } from "./limits.ts";
 import { type Place, resolve, shown } from "./paths.ts";
-import { fileLines } from "./read.ts";
 import { onDisk, type Reads } from "./reads.ts";
 import { kindOf, unreadable } from "./unreadable.ts";
+import { fileLines, largeFile } from "./window.ts";
 
 export interface WriteInput {
   readonly path: string;
@@ -26,6 +26,10 @@ export const byWrite: Replacer = {
 
 const readInFull = (store: EditStore, path: string, given: string, by: Replacer) =>
   Effect.gen(function* () {
+    if ((yield* largeFile(path)) !== undefined)
+      return yield* ActionFailed.failed(
+        `${given} is larger than ${snapshotLimit / 1024 / 1024} MiB, too large for ${by.name} to replace.`,
+      );
     const disk = onDisk(path);
     if (disk === undefined || disk.text === null) return yield* unreadable(path, given);
     const { tag: current, text: before } = disk;

@@ -4,9 +4,6 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import { ActionFailed } from "@pico/kernel-api";
 
-// pi-natives keeps the text of a file up to 4 MiB; past that it records only its tag.
-const snapshotLimit = 4 * 1024 * 1024;
-
 export type Kind = "missing" | "directory" | "file" | "special" | "other";
 
 export const kindOf = (path: string): Effect.Effect<Kind> =>
@@ -34,9 +31,7 @@ const headOf = (path: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const file = yield* fs.open(path);
-    const info = yield* file.stat;
-    const head = yield* file.readAlloc(12);
-    return { size: Number(info.size), head: Option.getOrElse(head, () => new Uint8Array()) };
+    return Option.getOrElse(yield* file.readAlloc(12), () => new Uint8Array());
   }).pipe(
     Effect.scoped,
     Effect.provide(BunFileSystem.layer),
@@ -49,15 +44,15 @@ const imageIn = (head: Uint8Array) =>
   )?.[0];
 
 export const imageOf = (path: string) =>
-  Effect.map(headOf(path), (opened) => (opened === undefined ? undefined : imageIn(opened.head)));
+  Effect.map(headOf(path), (head) => (head === undefined ? undefined : imageIn(head)));
 
 export const imageFailure = (shown: string, image: string) =>
   ActionFailed.failed(`${shown} cannot be read as text: it is a ${image} image.`);
 
 export const unreadable = Effect.fnUntraced(function* (path: string, shown: string) {
   const kind = yield* kindOf(path);
-  const opened = kind === "file" ? yield* headOf(path) : undefined;
-  const image = opened === undefined ? undefined : imageIn(opened.head);
+  const head = kind === "file" ? yield* headOf(path) : undefined;
+  const image = head === undefined ? undefined : imageIn(head);
   if (image !== undefined) return yield* imageFailure(shown, image);
   return yield* ActionFailed.failed(
     kind === "missing"
@@ -66,8 +61,6 @@ export const unreadable = Effect.fnUntraced(function* (path: string, shown: stri
         ? `${shown} is a directory. Give the path of a file in it.`
         : kind === "special"
           ? `${shown} is not a regular file: it is a device, a FIFO or a socket.`
-          : opened !== undefined && opened.size > snapshotLimit
-            ? `${shown} is larger than ${snapshotLimit / 1024 / 1024} MiB, too large to read.`
-            : `${shown} cannot be read as text: it is binary, or it is not readable.`,
+          : `${shown} cannot be read as text: it is binary, or it is not readable.`,
   );
 });

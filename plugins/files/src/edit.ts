@@ -12,10 +12,11 @@ import type * as PlatformError from "effect/PlatformError";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
 import { ActionFailed } from "@pico/kernel-api";
-import { outputLimit } from "./limits.ts";
+import { outputLimit, snapshotLimit } from "./limits.ts";
 import { type Place, resolve, shown } from "./paths.ts";
 import { onDisk, type Reads } from "./reads.ts";
 import { kindOf, unreadable } from "./unreadable.ts";
+import { largeFile } from "./window.ts";
 import { type Replacer, replaceable } from "./write.ts";
 
 const encodeArgs = Schema.encodeSync(
@@ -198,6 +199,10 @@ export const edit = (place: Place, reads: Reads, input: string) =>
     if (target?.endsWith(".ipynb"))
       return yield* ActionFailed.failed(
         `${shown(place, target)} is a Jupyter notebook, which edit cannot change. Replace the whole file with \`write\`.`,
+      );
+    if (target !== undefined && (yield* largeFile(target)) !== undefined)
+      return yield* ActionFailed.failed(
+        `${shown(place, target)} is larger than ${snapshotLimit / 1024 / 1024} MiB, too large to edit.`,
       );
     yield* unchangedSince(place, store, target, given);
     if (move !== undefined) yield* replaceable(reads, move.path, move.given, byMove);

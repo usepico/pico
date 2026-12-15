@@ -73,8 +73,8 @@ catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 200
 [[mutant]]
 id = 'files: a cut read says nothing of where to continue'
 file = 'plugins/files/src/read.ts'
-find = 'last < lines.length'
-replace = 'false'
+find = 'const rest = fit < rows.length || more ? hint(start, last) : "";'
+replace = 'const rest = "";'
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
 
 [[mutant]]
@@ -86,9 +86,9 @@ catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 200
 
 [[mutant]]
 id = 'files: an offset past the end shows nothing'
-file = 'plugins/files/src/read.ts'
-find = 'if (start > lines.length)'
-replace = 'if (false)'
+file = 'plugins/files/src/window.ts'
+find = 'if (start > all.length) return { pastEnd: all.length };'
+replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
 
 [[mutant]]
@@ -325,7 +325,7 @@ catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 200
 [[mutant]]
 id = 'files: read leaves no room for the continuation hint'
 file = 'plugins/files/src/read.ts'
-find = ': fitting(room - hint(start, lines.length).length);'
+find = ': fitting(room - hint(start, total ?? start - 1 + rows.length).length);'
 replace = ': fitting(room);'
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
 
@@ -353,8 +353,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source 
 [[mutant]]
 id = 'files: a read that fails records its snapshot'
 file = 'plugins/files/src/read.ts'
-find = 'const { tag, text } = disk;'
-replace = 'const { tag, text } = disk; store.recordSnapshot(path, text);'
+find = 'const { tag, text, windowed } = yield* opened(path, input.path, start, limit);'
+replace = 'const { tag, text, windowed } = yield* opened(path, input.path, start, limit); if (text !== null) store.recordSnapshot(path, text);'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses a patch after a session's read that failed, when the file changed and kept its tag since the read that succeeded" }
 
 [[mutant]]
@@ -430,6 +430,97 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses to edit a 
 [[mutant]]
 id = 'files: read shows a file with NUL bytes as text'
 file = 'plugins/files/src/read.ts'
-find = ' || disk.text.includes("\u0000")'
+find = 'if (disk.text.includes("\u0000")) return yield* unreadable(path, given);'
 replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a missing file, a directory, an image and a binary file, and changes no file' }
+
+[[mutant]]
+id = 'files: read refuses a file larger than 4 MiB'
+file = 'plugins/files/src/read.ts'
+find = 'Effect.catch(() => unreadable(path, given)),'
+replace = 'Effect.andThen(() => unreadable(path, given)),'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads its first lines with a hint to continue' }
+
+[[mutant]]
+id = "files: a large file's page ignores limit"
+file = 'plugins/files/src/window.ts'
+find = 'this.full = this.lines.length === this.limit || this.size > outputLimit;'
+replace = 'this.full = this.size > outputLimit;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads its first lines with a hint to continue' }
+
+[[mutant]]
+id = "files: a large file's page says nothing of where to continue"
+file = 'plugins/files/src/window.ts'
+find = 'this.more = piece.length > 0 || at < pieces.length - 1 || this.carry !== "";'
+replace = 'this.more = false;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads its first lines with a hint to continue' }
+
+[[mutant]]
+id = "files: a large file's hint counts undefined lines"
+file = 'plugins/files/src/read.ts'
+find = '${total === undefined ? "" : ` of ${total}`}'
+replace = ' of ${total}'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads its first lines with a hint to continue' }
+
+[[mutant]]
+id = "files: a large file's last page reads past its end"
+file = 'plugins/files/src/window.ts'
+find = 'const total = scanner.more ? undefined : scanner.total();'
+replace = 'const total = undefined;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files: a large file keeps its CRs'
+file = 'plugins/files/src/window.ts'
+find = 'text.replaceAll("\r\n", "\n")'
+replace = 'text'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files: a CR at the end of a chunk stays in its line'
+file = 'plugins/files/src/window.ts'
+find = 'this.carry = !last && text.endsWith("\r") ? "\r" : "";'
+replace = 'this.carry = "";'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a page from its middle, a last page that names its line count, CRLF and BOM files as LF text, and fails past its end' }
+
+[[mutant]]
+id = 'files: a large file with a NUL byte is shown as text'
+file = 'plugins/files/src/window.ts'
+find = 'if (piece.includes("\u0000")) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte' }
+
+[[mutant]]
+id = 'files: edit takes a file too large to snapshot'
+file = 'plugins/files/src/edit.ts'
+find = 'if (target !== undefined && (yield* largeFile(target)) !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/large.test.ts', title = "refuses edit, MV onto it and a session's write as too large, and leaves the file as it was" }
+
+[[mutant]]
+id = 'files: write replaces a large file as if unread'
+file = 'plugins/files/src/write.ts'
+find = 'if ((yield* largeFile(path)) !== undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/files/src/large.test.ts', title = "refuses edit, MV onto it and a session's write as too large, and leaves the file as it was" }
+
+[[mutant]]
+id = 'files: a large file with invalid UTF-8 is shown with replacement characters'
+file = 'plugins/files/src/window.ts'
+find = '{ fatal: true }'
+replace = '{ fatal: false }'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte' }
+
+[[mutant]]
+id = 'files: a file pi-natives does not tag gets one tag forever'
+file = 'plugins/files/src/window.ts'
+find = 'hashlineFileHash(`${info.size} ${Option.getOrUndefined(info.mtime)?.getTime() ?? ""}`)'
+replace = 'hashlineFileHash("")'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }
+
+[[mutant]]
+id = 'files: a file over 64 MiB is unreadable'
+file = 'plugins/files/src/read.ts'
+find = 'return { tag: disk?.tag ?? statTag(large), text: null, windowed };'
+replace = 'return yield* unreadable(path, given);'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }

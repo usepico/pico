@@ -79,6 +79,32 @@ describe("edit", () => {
   );
 
   it.effect(
+    "refuses a patch for a file whose content changed after the session read it, also when its tag did not",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        const tag = hashlineFileHash("line 442\n");
+        expect(hashlineFileHash("line 588\n")).toBe(tag);
+        yield* writeText(`${cwd}/f.txt`, "line 442\n");
+        const { result } = yield* withFiles(
+          dir,
+          Effect.gen(function* () {
+            yield* read({ path: "f.txt", cwd, session: "s1" });
+            yield* writeText(`${cwd}/f.txt`, "line 588\n");
+            return yield* Effect.all([
+              failureOf(edit({ input: `[f.txt#${tag}]\nPUT >1:\n+added\n`, cwd, session: "s1" })),
+              failureOf(edit({ input: `[f.txt#${tag}]\nREM\n`, cwd, session: "s1" })),
+            ]);
+          }),
+        );
+        const changed = `f.txt has changed on disk since the read that showed #${tag}. Show it again with \`read\`, then edit with the tag that read shows.`;
+        expect(result).toStrictEqual([changed, changed]);
+        expect(yield* readText(`${cwd}/f.txt`)).toBe("line 588\n");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "refuses a patch for two files, also when one of its sections is a REM, and changes neither file",
     () =>
       Effect.gen(function* () {

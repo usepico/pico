@@ -1,6 +1,7 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import {
   EditSession,
+  type EditStore,
   type EditWriteRequest,
   editDiffString,
   editInspect,
@@ -65,10 +66,16 @@ const patchArgs = (place: Place, input: string) =>
 const headerTag = (input: string) =>
   /^\[.*#(?<tag>[0-9A-F]{4})\]\s*$/imu.exec(input)?.groups?.["tag"]?.toUpperCase();
 
-const unchangedSince = (place: Place, path: string | undefined, tag: string | undefined) =>
+const unchangedSince = (
+  place: Place,
+  store: EditStore,
+  path: string | undefined,
+  tag: string | undefined,
+) =>
   Effect.gen(function* () {
     const disk = path === undefined ? undefined : onDisk(path);
-    if (path === undefined || tag === undefined || disk === undefined || disk.tag === tag) return;
+    if (path === undefined || tag === undefined || disk === undefined) return;
+    if (disk.tag === tag && (store.byHashText(path, tag) ?? disk.text) === disk.text) return;
     return yield* ActionFailed.failed(
       `${shown(place, path)} has changed on disk since the read that showed #${tag}. Show it again with \`read\`, then edit with the tag that read shows.`,
     );
@@ -77,7 +84,7 @@ const unchangedSince = (place: Place, path: string | undefined, tag: string | un
 export const edit = (place: Place, { store, checked: enforce }: Reads, input: string) =>
   Effect.gen(function* () {
     const { args, target } = yield* patchArgs(place, input);
-    yield* unchangedSince(place, target, headerTag(input));
+    yield* unchangedSince(place, store, target, headerTag(input));
     const context = yield* Effect.context<FileSystem.FileSystem>();
     let deleted = "";
     const outcome = yield* Effect.acquireUseRelease(

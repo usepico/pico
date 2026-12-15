@@ -90,6 +90,29 @@ describe("write", () => {
   );
 
   it.effect(
+    "refuses to replace a file whose content changed after the session read it, also when its tag did not",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        expect(hashlineFileHash("line 442\n")).toBe(hashlineFileHash("line 588\n"));
+        yield* writeText(`${cwd}/f.txt`, "line 442\n");
+        const { result } = yield* withFiles(
+          dir,
+          Effect.gen(function* () {
+            yield* read({ path: "f.txt", cwd, session: "s1" });
+            yield* writeText(`${cwd}/f.txt`, "line 588\n");
+            return yield* failureOf(
+              write({ path: "f.txt", content: "mine\n", cwd, session: "s1" }),
+            );
+          }),
+        );
+        expect(result).toBe(notRead);
+        expect(yield* readText(`${cwd}/f.txt`)).toBe("line 588\n");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "writes a ~/ path under the home without a cwd, and refuses a relative path and a directory",
     () =>
       Effect.gen(function* () {

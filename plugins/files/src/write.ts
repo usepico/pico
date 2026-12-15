@@ -1,12 +1,12 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import { EditStore, hashlineFormatHeader } from "@oh-my-pi/pi-natives";
+import { type EditStore, hashlineFormatHeader } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit } from "./limits.ts";
 import { type Place, resolve, shown } from "./paths.ts";
 import { fileLines } from "./read.ts";
-import type { Reads } from "./reads.ts";
+import { onDisk, type Reads } from "./reads.ts";
 import { kindOf, unreadable } from "./unreadable.ts";
 
 export interface WriteInput {
@@ -16,12 +16,10 @@ export interface WriteInput {
 
 const readInFull = (store: EditStore, path: string, given: string) =>
   Effect.gen(function* () {
-    const disk = new EditStore();
-    const current = disk.recordSnapshotFile(path);
-    const before = disk.headText(path);
-    disk.close();
-    if (current === null || before === null) return yield* unreadable(path, given);
-    if (current !== store.headHash(path))
+    const disk = onDisk(path);
+    if (disk === undefined || disk.text === null) return yield* unreadable(path, given);
+    const { tag: current, text: before } = disk;
+    if (store.byHashText(path, current) !== before)
       return yield* ActionFailed.failed(
         `${given} already exists and this session has not read its current version. Show it with \`read\`, then write again, or change part of it with \`edit\`.`,
       );

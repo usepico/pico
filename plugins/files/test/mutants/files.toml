@@ -206,7 +206,7 @@ catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file o
 [[mutant]]
 id = 'files: write takes a read of an older version'
 file = 'plugins/files/src/write.ts'
-find = 'if (current !== store.headHash(path))'
+find = 'if (store.byHashText(path, current) !== before)'
 replace = 'if (false)'
 catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
 
@@ -276,6 +276,20 @@ catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 200
 [[mutant]]
 id = 'files: edit takes a stale tag whose change on disk is elsewhere'
 file = 'plugins/files/src/edit.ts'
-find = 'disk === undefined || disk.tag === tag) return;'
-replace = 'disk === undefined || true) return;'
+find = 'if (disk.tag === tag && (store'
+replace = 'if (true || (store'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses every patch whose tag is not the file's tag on disk, wherever the file changed, with or without a session" }
+
+[[mutant]]
+id = 'files: write trusts a read whose tag matches but whose text does not'
+file = 'plugins/files/src/write.ts'
+find = 'if (store.byHashText(path, current) !== before)'
+replace = 'if (store.byHashText(path, current) === null)'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'refuses to replace a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files: edit trusts a tag whose text changed on disk'
+file = 'plugins/files/src/edit.ts'
+find = '(store.byHashText(path, tag) ?? disk.text) === disk.text'
+replace = 'true'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch for a file whose content changed after the session read it, also when its tag did not' }

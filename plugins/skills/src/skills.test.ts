@@ -83,7 +83,7 @@ describe("the request pico/skills sends", () => {
           "disable-model-invocation: true",
         );
         yield* skill(skills, "l", "name: l", `description: ${"ab".repeat(750)}`);
-        yield* skill(skills, "m", "name: m", "description: >", "  first line", "  second line");
+        yield* skill(skills, "m", "name: m", "description: |", "  first line", "  second line");
         const { bodies } = yield* withKernel(data, { home: F }, [], runs(cwd, [Effect.void]));
         expect(bodies.map(systemIn)).toStrictEqual([
           [

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit, readLimit } from "./limits.ts";
 import { type Place, resolve, shown } from "./paths.ts";
+import { onDisk } from "./reads.ts";
 import { imageFailure, imageOf, unreadable } from "./unreadable.ts";
 
 export const fileLines = (text: string) =>
@@ -20,9 +21,9 @@ export const read = (place: Place, store: EditStore, input: ReadInput) =>
     const path = yield* resolve(place, input.path);
     const image = yield* imageOf(path);
     if (image !== undefined) return yield* imageFailure(input.path, image);
-    const tag = store.recordSnapshotFile(path);
-    const text = tag === null ? null : store.byHashText(path, tag);
-    if (tag === null || text === null) return yield* unreadable(path, input.path);
+    const disk = onDisk(path);
+    if (disk === undefined || disk.text === null) return yield* unreadable(path, input.path);
+    const { tag, text } = disk;
     const lines = fileLines(text);
     const start = input.offset ?? 1;
     if (start > lines.length)
@@ -58,10 +59,12 @@ export const read = (place: Place, store: EditStore, input: ReadInput) =>
       const note = (kept: number) =>
         `\n\n[line ${start} cut: ${length - row.length + kept} of ${length} characters shown${start < lines.length ? `; continue with offset=${start + 1}` : ""}]`;
       const kept = row.slice(0, room - note(row.length).length);
+      store.recordSnapshot(path, text);
       return { path, tag, text: `${header}\n${kept}${note(kept.length)}` };
     }
     const last = start + fit - 1;
     const body = rows.slice(0, fit).join("\n");
+    store.recordSnapshot(path, text);
     store.recordSeenLinesFromBody(path, tag, body);
     const more = last < lines.length ? hint(start, last) : "";
     return { path, tag, text: `${header}\n${body}${more}` };

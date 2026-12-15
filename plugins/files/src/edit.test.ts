@@ -105,6 +105,34 @@ describe("edit", () => {
   );
 
   it.effect(
+    "refuses a patch after a session's read that failed, when the file changed and kept its tag since the read that succeeded",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        const tag = hashlineFileHash("line 442\n");
+        yield* writeText(`${cwd}/f.txt`, "line 442\n");
+        const { result } = yield* withFiles(
+          dir,
+          Effect.gen(function* () {
+            yield* read({ path: "f.txt", cwd, session: "s1" });
+            yield* writeText(`${cwd}/f.txt`, "line 588\n");
+            const past = yield* failureOf(read({ path: "f.txt", offset: 2, cwd, session: "s1" }));
+            const rem = yield* failureOf(
+              edit({ input: `[f.txt#${tag}]\nREM\n`, cwd, session: "s1" }),
+            );
+            return { past, rem };
+          }),
+        );
+        expect(result).toStrictEqual({
+          past: "offset 2 is past the end of f.txt (1 lines)",
+          rem: `f.txt has changed on disk since the read that showed #${tag}. Show it again with \`read\`, then edit with the tag that read shows.`,
+        });
+        expect(yield* readText(`${cwd}/f.txt`)).toBe("line 588\n");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "refuses a patch for two files, also when one of its sections is a REM, and changes neither file",
     () =>
       Effect.gen(function* () {

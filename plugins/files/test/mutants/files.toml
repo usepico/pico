@@ -328,3 +328,10 @@ file = 'plugins/files/src/read.ts'
 find = '; continue with offset=${start + 1}'
 replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: a read that fails records its snapshot'
+file = 'plugins/files/src/read.ts'
+find = 'const { tag, text } = disk;'
+replace = 'const { tag, text } = disk; store.recordSnapshot(path, text);'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses a patch after a session's read that failed, when the file changed and kept its tag since the read that succeeded" }

@@ -32,7 +32,6 @@ export const modelsPlugin = (options: ModelsOptions = {}) =>
         const loaded = Effect.gen(function* () {
           yield* options.beforeLoad ?? Effect.void;
           const { credentials, keepPiFilesOut, modelCaller } = yield* pi;
-          // pi-utils joins PI_CONFIG_DIR onto os.homedir(), which in the daemon is the HOME that Paths.homedir comes from.
           yield* keepPiFilesOut(homedir);
           return modelCaller(yield* credentials(file, copies), options.fetch);
         }).pipe(

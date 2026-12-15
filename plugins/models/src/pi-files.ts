@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import { getCodexClientVersion } from "@oh-my-pi/pi-catalog/wire/codex-version";
-import { getInstallId, logger, setAgentDir } from "@oh-my-pi/pi-utils";
+import { expandTilde, getInstallId, logger, setAgentDir } from "@oh-my-pi/pi-utils";
 
 // A directory under /dev/null, where no file can be created.
 const nowhere = "/dev/null/pico-models";
@@ -27,13 +27,15 @@ const relativeTo = (home: string, path: string): string => {
   return [...from.slice(shared).map(() => ".."), ...to.slice(shared)].join("/");
 };
 
+// pi-utils joins PI_CONFIG_DIR onto os.homedir(), which need not be the home pico hands the plugin.
+const configDirAt = (dir: string): string => relativeTo(expandTilde("~"), dir);
+
 // pi-ai sends omp's install id with Codex and Claude requests, and pi-utils writes a new one under
 // ~/.omp when omp has none. pico reads omp's id; without one, it keeps a new id in memory.
-const ompInstallId = (home: string) =>
+const ompInstallId = (dir: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const file = `${home}/${Bun.env.PI_CONFIG_DIR || ".omp"}/install-id`;
-    const text = yield* fs.readFileString(file).pipe(Effect.orElseSucceed(() => ""));
+    const text = yield* fs.readFileString(`${dir}/install-id`).pipe(Effect.orElseSucceed(() => ""));
     return uuid.test(text.trim());
   });
 
@@ -44,12 +46,13 @@ const ompInstallId = (home: string) =>
 // see the user's environment.
 export const keepPiFilesOut = (home: string) =>
   Effect.gen(function* () {
-    if (yield* ompInstallId(home)) getInstallId();
+    const omp = `${home}/${Bun.env.PI_CONFIG_DIR || ".omp"}`;
     const saved = changed.map((name) => [name, Bun.env[name]] as const);
-    Bun.env.PI_CONFIG_DIR = relativeTo(home, nowhere);
+    Bun.env.PI_CONFIG_DIR = configDirAt((yield* ompInstallId(omp)) ? omp : nowhere);
+    getInstallId();
+    Bun.env.PI_CONFIG_DIR = configDirAt(nowhere);
     for (const name of ["XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"]) delete Bun.env[name];
     setAgentDir(`${nowhere}/agent`);
-    getInstallId();
     Bun.env.NODE_ENV = "test";
     getCodexClientVersion();
     for (const [name, value] of saved)

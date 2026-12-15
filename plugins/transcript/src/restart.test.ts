@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions } from "@pico/kernel-api";
-import { SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { Actions } from "@usepico/kernel-api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, written } from "../test/chat.ts";
 
 const { create, session, write, read } = TranscriptApi.actions;

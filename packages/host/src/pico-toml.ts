@@ -23,7 +23,7 @@ export const parsedToml = (file: string, text: string): Result.Result<PicoToml, 
   const { plugins = {}, ...rest } = parsed.success;
   if (!isTable(plugins))
     return bad(
-      `plugins: invalid type: ${Formatter.format(plugins)}, expected a table of one table per plugin package, such as [plugins."@pico/plugin-models"]`,
+      `plugins: invalid type: ${Formatter.format(plugins)}, expected a table of one table per plugin package, such as [plugins."@usepico/models"]`,
     );
   const tables = new Map<string, Table>();
   for (const [name, table] of Object.entries(plugins)) {

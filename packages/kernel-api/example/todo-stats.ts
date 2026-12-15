@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Action, Actions, Plugin } from "@pico/kernel-api";
+import { Action, Actions, Plugin } from "@usepico/kernel-api";
 import { TodoApi } from "./todo-api.ts";
 
 export const TodoStatsApi = Plugin.api("acme/todo-stats", {

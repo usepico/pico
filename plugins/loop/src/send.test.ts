@@ -6,12 +6,12 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Kernel from "@pico/kernel";
-import { type ActionFailed, Actions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
-import { loop } from "@pico/plugin-loop";
-import { type InputId, LoopApi } from "@pico/plugin-loop/api";
-import { transcript } from "@pico/plugin-transcript";
-import { type Entry, TranscriptApi } from "@pico/plugin-transcript/api";
+import * as Kernel from "@usepico/kernel";
+import { type ActionFailed, Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import { loop } from "@usepico/loop";
+import { type InputId, LoopApi } from "@usepico/loop/api";
+import { transcript } from "@usepico/transcript";
+import { type Entry, TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,

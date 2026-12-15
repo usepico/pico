@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { Action, Actions, Hooks, KernelApi, Plugin, type PluginName } from "@pico/kernel-api";
+import { Action, Actions, Hooks, KernelApi, Plugin, type PluginName } from "@usepico/kernel-api";
 import {
   answersText,
   Caller,

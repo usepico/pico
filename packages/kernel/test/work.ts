@@ -2,7 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Action, ActionFailed, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
+import { Action, ActionFailed, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
 import type { Lines } from "./plugins.ts";
 
 export const WorkApi = Plugin.api("test/work", {

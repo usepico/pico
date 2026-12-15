@@ -8,7 +8,7 @@ import * as Path from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Schema from "effect/Schema";
-import { loadsInstalled } from "@pico/daemon/loaded-plugins";
+import { loadsInstalled } from "@usepico/daemon/loaded-plugins";
 import { ran } from "../lifecycle/launcher.ts";
 import { ExitCode, failWith } from "../lifecycle/target.ts";
 

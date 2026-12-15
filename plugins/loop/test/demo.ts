@@ -4,10 +4,10 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
-import { Actions } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { modelsPlugin } from "@pico/plugin-models";
-import type { Entry } from "@pico/plugin-transcript/api";
+import { Actions } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { modelsPlugin } from "@usepico/models";
+import type { Entry } from "@usepico/transcript/api";
 import { fakeAnthropic } from "./fake-anthropic.ts";
 import { asUi, authFile, dataDir, fable, I1, I2, readAll, runEnds, S1, until } from "./loop.ts";
 

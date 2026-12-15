@@ -53,17 +53,17 @@ const built = (root: string, outfile: string, checkout?: string) =>
   );
 
 const report = [
-  expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
-  expect.stringMatching(/^@pico\/plugin-files +pico\/files +on$/u),
-  expect.stringMatching(/^@pico\/plugin-instructions +pico\/instructions +on$/u),
-  expect.stringMatching(/^@pico\/plugin-jobs +pico\/jobs +on$/u),
-  expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
-  expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
-  expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
-  expect.stringMatching(/^@pico\/plugin-shell +pico\/shell +on$/u),
-  expect.stringMatching(/^@pico\/plugin-skills +pico\/skills +on$/u),
-  expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
-  expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
+  expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
+  expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
+  expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
+  expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
+  expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
+  expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
+  expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
+  expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
+  expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
+  expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
+  expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
   "pico-daemon ready",
   "",
 ];
@@ -275,7 +275,7 @@ describe("the compiled pico-runtime", () => {
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
         yield* writeFile(
           `${home}/user/pico.toml`,
-          `[plugins."@pico/plugin-models"]\nauthFile = "${auth}"\n`,
+          `[plugins."@usepico/models"]\nauthFile = "${auth}"\n`,
         );
         const provider = yield* fakeAnthropic("Hello from the fake model.");
         const skill = `${root}/.agents/skills/greet/SKILL.md`;

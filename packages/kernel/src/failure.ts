@@ -1,4 +1,4 @@
-import { ActionFailed, Denied, Invalid, type Outcome, Timeout } from "@pico/kernel-api";
+import { ActionFailed, Denied, Invalid, type Outcome, Timeout } from "@usepico/kernel-api";
 
 export type Failure = Extract<Outcome, { readonly _tag: "Failure" }>;
 

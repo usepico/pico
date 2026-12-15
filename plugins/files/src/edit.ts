@@ -5,7 +5,7 @@ import * as FileSystem from "effect/FileSystem";
 import type * as PlatformError from "effect/PlatformError";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
-import { ActionFailed } from "@pico/kernel-api";
+import { ActionFailed } from "@usepico/kernel-api";
 import { outputLimit, snapshotLimit } from "./limits.ts";
 import { type Place, resolve, shown } from "./paths.ts";
 import { onDisk, type Reads } from "./reads.ts";

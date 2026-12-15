@@ -12,9 +12,9 @@ import {
 import { dirname, extname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
-const shared = ["@pico/kernel-api", "effect"] as const;
+const shared = ["@usepico/kernel-api", "effect"] as const;
 
-const sharedImport = /^(?:effect|@pico\/kernel-api)(?:\/|$)/u;
+const sharedImport = /^(?:effect|@usepico\/kernel-api)(?:\/|$)/u;
 
 const manifest = (file: string): { readonly name?: unknown; readonly [key: string]: unknown } =>
   JSON.parse(readFileSync(file, "utf8"));
@@ -34,7 +34,7 @@ const versionFrom = (name: string, dir: string): string => {
   return version;
 };
 
-// Every import of effect or @pico/kernel-api, including kernel-api's own imports of effect, resolves
+// Every import of effect or @usepico/kernel-api, including kernel-api's own imports of effect, resolves
 // from the plugin's directory, so the bundle holds one copy of each: the one package.json records.
 const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
   name: "one-copy-from-the-plugin",

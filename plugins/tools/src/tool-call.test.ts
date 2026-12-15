@@ -2,9 +2,9 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionName, Decision, Hooks, KernelApi } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
+import { ActionName, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import {
   called,
   overloaded,

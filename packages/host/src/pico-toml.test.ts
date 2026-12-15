@@ -7,7 +7,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as SchemaIssue from "effect/SchemaIssue";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import * as Host from "@pico/host";
+import * as Host from "@usepico/host";
 import {
   builtins,
   counted,
@@ -34,43 +34,41 @@ describe("pico.toml", () => {
     "turns off a plugin its table disables, creates no data dir for it, and the kernel turns off the plugins that require it",
     () =>
       Effect.gen(function* () {
-        const { home, report } = yield* reportFor(
-          '[plugins."@pico/plugin-models"]\nenabled = false\n',
-        );
+        const { home, report } = yield* reportFor('[plugins."@usepico/models"]\nenabled = false\n');
         expect(statuses(report)).toStrictEqual({
-          "@pico/plugin-loop": off("it requires pico/models, which is not on"),
-          "@pico/plugin-models": off("disabled in pico.toml"),
-          "@pico/plugin-tools": on,
-          "@pico/plugin-transcript": on,
+          "@usepico/loop": off("it requires pico/models, which is not on"),
+          "@usepico/models": off("disabled in pico.toml"),
+          "@usepico/tools": on,
+          "@usepico/transcript": on,
         });
-        expect(yield* exists(`${home}/data/@pico/plugin-models`)).toBe(false);
-        expect(yield* exists(`${home}/data/@pico/plugin-transcript`)).toBe(true);
+        expect(yield* exists(`${home}/data/@usepico/models`)).toBe(false);
+        expect(yield* exists(`${home}/data/@usepico/transcript`)).toBe(true);
       }).pipe(Effect.scoped),
   );
 
   it.effect.each([
     [
       "a setting of the wrong type",
-      '[plugins."@pico/plugin-models"]\nauthFile = 3\n',
-      "@pico/plugin-models",
+      '[plugins."@usepico/models"]\nauthFile = 3\n',
+      "@usepico/models",
       "bad settings: authFile: Expected string",
     ],
     [
       "a key a plugin without settings does not know",
-      '[plugins."@pico/plugin-transcript"]\nextra = 1\n',
-      "@pico/plugin-transcript",
+      '[plugins."@usepico/transcript"]\nextra = 1\n',
+      "@usepico/transcript",
       "bad settings: extra: Expected no excess property",
     ],
     [
       "a key the settings schema does not know",
-      '[plugins."@pico/plugin-models"]\nauthFile = "/x/agent.db"\nextra = 1\n',
-      "@pico/plugin-models",
+      '[plugins."@usepico/models"]\nauthFile = "/x/agent.db"\nextra = 1\n',
+      "@usepico/models",
       "bad settings: extra: Expected no excess property",
     ],
     [
       "an enabled that is not a boolean",
-      '[plugins."@pico/plugin-transcript"]\nenabled = "no"\n',
-      "@pico/plugin-transcript",
+      '[plugins."@usepico/transcript"]\nenabled = "no"\n',
+      "@usepico/transcript",
       "bad settings: enabled: Expected boolean",
     ],
   ] as const)(
@@ -80,8 +78,7 @@ describe("pico.toml", () => {
         const { report } = yield* reportFor(toml);
         const seen = statuses(report);
         expect(seen[pkg]).toStrictEqual(off(reason));
-        const other =
-          pkg === "@pico/plugin-models" ? "@pico/plugin-transcript" : "@pico/plugin-models";
+        const other = pkg === "@usepico/models" ? "@usepico/transcript" : "@usepico/models";
         expect(seen[other]).toStrictEqual(on);
       }).pipe(Effect.scoped),
   );
@@ -92,7 +89,7 @@ describe("pico.toml", () => {
       const { report: before } = yield* reportFor("", [absent.plugin]);
       const enabled = counted({ defaultEnabled: false });
       const { report: after } = yield* reportFor(
-        '[plugins."@pico/test-counted"]\nenabled = true\n',
+        '[plugins."@usepico/test-counted"]\nenabled = true\n',
         [enabled.plugin],
       );
       expect({
@@ -101,9 +98,9 @@ describe("pico.toml", () => {
         after: statuses(after),
         setupsAfter: enabled.setups(),
       }).toStrictEqual({
-        before: { "@pico/test-counted": off("off by default") },
+        before: { "@usepico/test-counted": off("off by default") },
         setupsBefore: 0,
-        after: { "@pico/test-counted": on },
+        after: { "@usepico/test-counted": on },
         setupsAfter: 1,
       });
     }).pipe(Effect.scoped),
@@ -113,13 +110,13 @@ describe("pico.toml", () => {
     [
       "is an empty struct",
       Schema.Struct({}),
-      '[plugins."@pico/test-counted"]\nextra = 1\n',
+      '[plugins."@usepico/test-counted"]\nextra = 1\n',
       "bad settings: extra: Expected no excess property",
     ],
     [
       "holds an empty struct",
       Schema.Struct({ nested: Schema.optionalKey(Schema.Struct({})) }),
-      '[plugins."@pico/test-counted".nested]\nextra = 1\n',
+      '[plugins."@usepico/test-counted".nested]\nextra = 1\n',
       "bad settings: nested.extra: Expected no excess property",
     ],
   ] as const)(
@@ -128,7 +125,7 @@ describe("pico.toml", () => {
       Effect.gen(function* () {
         const plugin = counted({ settings });
         const { report } = yield* reportFor(toml, [plugin.plugin]);
-        expect(statuses(report)).toStrictEqual({ "@pico/test-counted": off(reason) });
+        expect(statuses(report)).toStrictEqual({ "@usepico/test-counted": off(reason) });
         expect(plugin.setups()).toBe(0);
       }).pipe(Effect.scoped),
   );
@@ -150,12 +147,12 @@ describe("pico.toml", () => {
       const settings = Schema.Struct({ greeting: Loud });
       const good = counted({ settings });
       const { report: goodReport } = yield* reportFor(
-        '[plugins."@pico/test-counted"]\ngreeting = "hi"\n',
+        '[plugins."@usepico/test-counted"]\ngreeting = "hi"\n',
         [good.plugin],
       );
       const bad = counted({ settings });
       const { report: badReport } = yield* reportFor(
-        '[plugins."@pico/test-counted"]\ngreeting = ""\n',
+        '[plugins."@usepico/test-counted"]\ngreeting = ""\n',
         [bad.plugin],
       );
       expect({
@@ -163,9 +160,9 @@ describe("pico.toml", () => {
         received: good.received(),
         bad: statuses(badReport),
       }).toStrictEqual({
-        good: { "@pico/test-counted": on },
+        good: { "@usepico/test-counted": on },
         received: { greeting: "HI" },
-        bad: { "@pico/test-counted": off("bad settings: greeting: empty") },
+        bad: { "@usepico/test-counted": off("bad settings: greeting: empty") },
       });
     }).pipe(Effect.scoped),
   );
@@ -190,11 +187,11 @@ describe("pico.toml", () => {
           }),
         });
         const { report } = yield* reportFor(
-          '[plugins."@pico/test-counted"]\nendless = "x"\n\n[plugins."@pico/test-counted".nested]\nextra = 1\n',
+          '[plugins."@usepico/test-counted"]\nendless = "x"\n\n[plugins."@usepico/test-counted".nested]\nextra = 1\n',
           [plugin.plugin],
         );
         expect(statuses(report)).toStrictEqual({
-          "@pico/test-counted": off("bad settings: nested.extra: Expected no excess property"),
+          "@usepico/test-counted": off("bad settings: nested.extra: Expected no excess property"),
         });
       }).pipe(Effect.scoped),
   );
@@ -213,16 +210,16 @@ describe("pico.toml", () => {
           ),
         );
         const plugin = counted({ settings: Schema.Struct({ greeting: Dying }) });
-        const { report } = yield* reportFor('[plugins."@pico/test-counted"]\ngreeting = "hi"\n', [
-          ...builtins,
-          plugin.plugin,
-        ]);
+        const { report } = yield* reportFor(
+          '[plugins."@usepico/test-counted"]\ngreeting = "hi"\n',
+          [...builtins, plugin.plugin],
+        );
         expect(statuses(report)).toStrictEqual({
-          "@pico/plugin-loop": on,
-          "@pico/plugin-models": on,
-          "@pico/plugin-tools": on,
-          "@pico/plugin-transcript": on,
-          "@pico/test-counted": off("bad settings: decoder died"),
+          "@usepico/loop": on,
+          "@usepico/models": on,
+          "@usepico/tools": on,
+          "@usepico/transcript": on,
+          "@usepico/test-counted": off("bad settings: decoder died"),
         });
         expect(plugin.setups()).toBe(0);
       }).pipe(Effect.scoped),
@@ -236,16 +233,16 @@ describe("pico.toml", () => {
           throw new Error("schema thunk threw");
         });
         const plugin = counted({ settings: Schema.Struct({ greeting: Throwing }) });
-        const { report } = yield* reportFor('[plugins."@pico/test-counted"]\ngreeting = "hi"\n', [
-          ...builtins,
-          plugin.plugin,
-        ]);
+        const { report } = yield* reportFor(
+          '[plugins."@usepico/test-counted"]\ngreeting = "hi"\n',
+          [...builtins, plugin.plugin],
+        );
         expect(statuses(report)).toStrictEqual({
-          "@pico/plugin-loop": on,
-          "@pico/plugin-models": on,
-          "@pico/plugin-tools": on,
-          "@pico/plugin-transcript": on,
-          "@pico/test-counted": off("bad settings: schema thunk threw"),
+          "@usepico/loop": on,
+          "@usepico/models": on,
+          "@usepico/tools": on,
+          "@usepico/transcript": on,
+          "@usepico/test-counted": off("bad settings: schema thunk threw"),
         });
         expect(plugin.setups()).toBe(0);
       }).pipe(Effect.scoped),
@@ -271,12 +268,12 @@ describe("pico.toml", () => {
     [
       "plugins that is not a table",
       "plugins = 3\n",
-      'plugins: invalid type: 3, expected a table of one table per plugin package, such as [plugins."@pico/plugin-models"]',
+      'plugins: invalid type: 3, expected a table of one table per plugin package, such as [plugins."@usepico/models"]',
     ],
     [
       "a plugin's entry that is not a table",
-      '[plugins]\n"@pico/plugin-models" = "on"\n',
-      '[plugins."@pico/plugin-models"]: invalid type: "on", expected a table',
+      '[plugins]\n"@usepico/models" = "on"\n',
+      '[plugins."@usepico/models"]: invalid type: "on", expected a table',
     ],
   ] as const)("fails with BadConfig on %s, before any setup or data dir", ([, toml, message]) =>
     Effect.gen(function* () {
@@ -310,15 +307,15 @@ describe("reportText", () => {
   it.effect("prints one line per plugin sorted by package, then one line per warning", () =>
     Effect.gen(function* () {
       const { report } = yield* reportFor(
-        '[plugins."@pico/plugin-models"]\nenabled = false\n\n[plugins."@pico/plugin-todo"]\n',
+        '[plugins."@usepico/models"]\nenabled = false\n\n[plugins."@usepico/todo"]\n',
       );
       expect(Host.reportText(report)).toBe(
         [
-          "@pico/plugin-loop        pico/loop        off  it requires pico/models, which is not on",
-          "@pico/plugin-models      pico/models      off  disabled in pico.toml",
-          "@pico/plugin-tools       pico/tools       on",
-          "@pico/plugin-transcript  pico/transcript  on",
-          'warning: [plugins."@pico/plugin-todo"] matches no plugin',
+          "@usepico/loop        pico/loop        off  it requires pico/models, which is not on",
+          "@usepico/models      pico/models      off  disabled in pico.toml",
+          "@usepico/tools       pico/tools       on",
+          "@usepico/transcript  pico/transcript  on",
+          'warning: [plugins."@usepico/todo"] matches no plugin',
         ].join("\n"),
       );
     }).pipe(Effect.scoped),

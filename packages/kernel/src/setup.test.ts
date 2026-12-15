@@ -13,7 +13,7 @@ import * as References from "effect/References";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import {
   Action,
   ActionFailed,
@@ -26,7 +26,7 @@ import {
   Paths,
   Plugin,
   PluginName,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { booted, off, on, settle, statusesIn, statusesOf } from "../test/boot.ts";
 import { notes, NotesApi } from "../test/notes.ts";
 import { entry, type Lines, requiring, traced } from "../test/plugins.ts";

@@ -1,6 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { Action, Plugin } from "@pico/kernel-api";
+import { Action, Plugin } from "@usepico/kernel-api";
 import { editGrammarText, editText } from "./edit-text.ts";
 import { outputLimit, readLimit } from "./limits.ts";
 

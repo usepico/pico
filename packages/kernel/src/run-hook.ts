@@ -6,7 +6,7 @@ import * as Fiber from "effect/Fiber";
 import * as FiberSet from "effect/FiberSet";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
-import type { Call, OnFailure } from "@pico/kernel-api";
+import type { Call, OnFailure } from "@usepico/kernel-api";
 import type { Registration } from "./hook-registry.ts";
 import { hookTimeout } from "./hook-timeout.ts";
 import { withOwnServices } from "./own-services.ts";

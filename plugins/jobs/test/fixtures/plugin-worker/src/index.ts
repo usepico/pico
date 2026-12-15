@@ -4,8 +4,8 @@
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import { Action, ActionFailed, ActionName, Actions, Plugin, PluginName } from "@pico/kernel-api";
-import { SessionId } from "@pico/plugin-transcript/api";
+import { Action, ActionFailed, ActionName, Actions, Plugin, PluginName } from "@usepico/kernel-api";
+import { SessionId } from "@usepico/transcript/api";
 import { EndState, JobId, JobsApi } from "../../../../src/api.ts";
 
 export const WorkerApi = Plugin.api("acme/worker", {

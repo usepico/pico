@@ -2,8 +2,8 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { Actions } from "@pico/kernel-api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { Actions } from "@usepico/kernel-api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, S2, S9, written } from "../test/chat.ts";
 
 const { create, session, list, read } = TranscriptApi.actions;

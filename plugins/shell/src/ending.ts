@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import type { EndState } from "@pico/plugin-jobs/api";
+import type { EndState } from "@usepico/jobs/api";
 
 export const Ending = Schema.Union([
   Schema.TaggedStruct("Exited", { code: Schema.Int }),

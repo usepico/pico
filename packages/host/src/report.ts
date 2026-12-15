@@ -3,7 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import type { HostPlugin } from "./host-plugin.ts";
 import type { Plan } from "./plan.ts";
 
@@ -18,7 +18,7 @@ export interface Row {
 export class Report extends Context.Service<
   Report,
   { readonly plugins: ReadonlyArray<Row>; readonly warnings: ReadonlyArray<string> }
->()("@pico/host/Report") {}
+>()("@usepico/host/Report") {}
 
 const byPackage = Order.mapInput(Order.String, (row: Row) => row.package);
 

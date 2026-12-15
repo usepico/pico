@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { Sqlite } from "@pico/sqlite";
+import { Sqlite } from "@usepico/sqlite";
 import transcriptTables from "./migrations/0001-transcript.ts";
 
 export const openDatabase = (dir: string) =>

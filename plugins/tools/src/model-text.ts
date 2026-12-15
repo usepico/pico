@@ -1,5 +1,5 @@
 import type * as Schema from "effect/Schema";
-import { type Tool, ToolName } from "@pico/plugin-models/api";
+import { type Tool, ToolName } from "@usepico/models/api";
 import { isJsonObject } from "./json-object.ts";
 import type { RegisteredGroup, RegisteredTool } from "./registry.ts";
 

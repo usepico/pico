@@ -17,7 +17,7 @@ import {
   KernelApi,
   type Outcome,
   Plugin,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { settle } from "../test/boot.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
 import { errors } from "../test/errors.ts";
@@ -269,7 +269,7 @@ describe("Actions.call", () => {
         expect(logs).toStrictEqual([
           "test/rogue/reach failed with a defect: test/rogue called test/work/echo, but test/work is not in its requires; add the API of test/work to the requires of test/rogue",
           "test/rogue/follow failed with a defect: test/rogue called test/work/ticks, but test/work is not in its requires; add the API of test/work to the requires of test/rogue",
-          "test/rogue/dial failed with a defect: Service not found: @pico/kernel-api/Kernel",
+          "test/rogue/dial failed with a defect: Service not found: @usepico/kernel-api/Kernel",
         ]);
       }),
   );

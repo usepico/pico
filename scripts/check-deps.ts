@@ -25,25 +25,25 @@ interface Layer {
 }
 
 const layers: Readonly<Record<LayerName, Layer>> = {
-  "kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: [] },
-  kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api"] },
-  sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: [] },
+  "kernel-api": { dir: "packages/kernel-api", name: "@usepico/kernel-api", imports: [] },
+  kernel: { dir: "packages/kernel", name: "@usepico/kernel", imports: ["kernel-api"] },
+  sqlite: { dir: "packages/sqlite", name: "@usepico/sqlite", imports: [] },
   plugin: {
     dir: "plugins/*",
-    name: "@pico/plugin-*",
+    name: "@usepico/*",
     imports: ["kernel-api", "sqlite", "plugin"],
     testImports: ["kernel"],
   },
   host: {
     dir: "packages/host",
-    name: "@pico/host",
+    name: "@usepico/host",
     imports: ["kernel-api", "kernel"],
     testImports: ["plugin"],
   },
-  daemon: { dir: "packages/daemon", name: "@pico/daemon", imports: ["host", "kernel-api"] },
+  daemon: { dir: "packages/daemon", name: "@usepico/daemon", imports: ["host", "kernel-api"] },
   runtime: {
     dir: "packages/runtime",
-    name: "@pico/runtime",
+    name: "@usepico/runtime",
     imports: ["daemon"],
     testImports: ["host", "plugin"],
     pluginEntries: true,
@@ -169,7 +169,7 @@ const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] 
       }> = [{ from: file, specifier: reach.specifier, via: chain }];
       for (const { from, specifier, via } of queue) {
         const targets = resolveImports(from, specifier);
-        const plugin = picoName(specifier)?.startsWith("@pico/plugin-")
+        const plugin = picoName(specifier)?.startsWith("@usepico/")
           ? specifier
           : targets.find((target) => target.startsWith("plugins/"));
         if (plugin !== undefined) {

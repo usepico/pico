@@ -48,11 +48,11 @@ const testImport = (file: string, line: number, specifier: string) => ({
 
 describe("test imports", () => {
   const kernel = {
-    "packages/kernel/package.json": { name: "@pico/kernel", exports: { ".": "./src/index.ts" } },
+    "packages/kernel/package.json": { name: "@usepico/kernel", exports: { ".": "./src/index.ts" } },
     "packages/kernel/src/index.ts": "export {};\n",
     "packages/kernel/src/loop.ts": "export {};\n",
     "packages/kernel-api/package.json": {
-      name: "@pico/kernel-api",
+      name: "@usepico/kernel-api",
       exports: { ".": "./src/index.ts" },
     },
   };
@@ -62,7 +62,7 @@ describe("test imports", () => {
       check({
         ...kernel,
         "packages/kernel/src/index.test.ts":
-          'import { it } from "vitest";\nimport * as Effect from "effect/Effect";\nimport { layer } from "@effect/vitest";\nimport "./index.ts";\nimport "./index.js";\nimport "@pico/kernel-api";\n',
+          'import { it } from "vitest";\nimport * as Effect from "effect/Effect";\nimport { layer } from "@effect/vitest";\nimport "./index.ts";\nimport "./index.js";\nimport "@usepico/kernel-api";\n',
       }),
     ).toEqual([]);
   });
@@ -73,11 +73,11 @@ describe("test imports", () => {
       check({
         ...kernel,
         [file]:
-          'import "./loop.ts";\nimport "@pico/kernel-api/src/context.ts";\nimport type { Hidden } from "./loop.ts";\n',
+          'import "./loop.ts";\nimport "@usepico/kernel-api/src/context.ts";\nimport type { Hidden } from "./loop.ts";\n',
       }),
     ).toEqual([
       testImport(file, 1, "./loop.ts"),
-      testImport(file, 2, "@pico/kernel-api/src/context.ts"),
+      testImport(file, 2, "@usepico/kernel-api/src/context.ts"),
       testImport(file, 3, "./loop.ts"),
     ]);
   });
@@ -86,16 +86,16 @@ describe("test imports", () => {
     const file = "plugins/title/src/index.test.ts";
     expect(
       check({
-        [file]: 'import "@pico/plugin-chat/api";\n',
+        [file]: 'import "@usepico/chat/api";\n',
         "plugins/chat/src/api.ts": "export {};\n",
       }),
-    ).toEqual([testImport(file, 1, "@pico/plugin-chat/api")]);
+    ).toEqual([testImport(file, 1, "@usepico/chat/api")]);
   });
 
   it("reads exports entries that hold conditions or fallbacks", () => {
     const conditional = {
       "packages/kernel/package.json": {
-        name: "@pico/kernel",
+        name: "@usepico/kernel",
         exports: {
           ".": { types: "./src/index.ts", import: "./src/index.ts" },
           "./testing": [{ import: "./src/testing.ts" }, "./src/testing.ts"],
@@ -105,7 +105,7 @@ describe("test imports", () => {
       "packages/kernel/src/testing.ts": "export {};\n",
       "packages/kernel/src/loop.ts": "export {};\n",
       "packages/kernel-api/package.json": {
-        name: "@pico/kernel-api",
+        name: "@usepico/kernel-api",
         exports: { types: "./src/index.ts", default: "./src/index.ts" },
       },
     };
@@ -115,11 +115,11 @@ describe("test imports", () => {
         "packages/kernel/src/index.test.ts":
           'import "./index.ts";\nimport "./testing.ts";\nimport "./loop.ts";\n',
         "plugins/title/src/title.test.ts":
-          'import "@pico/kernel";\nimport "@pico/kernel/testing";\nimport "@pico/kernel-api";\nimport "@pico/kernel-api/testing";\n',
+          'import "@usepico/kernel";\nimport "@usepico/kernel/testing";\nimport "@usepico/kernel-api";\nimport "@usepico/kernel-api/testing";\n',
       }),
     ).toEqual([
       testImport("packages/kernel/src/index.test.ts", 3, "./loop.ts"),
-      testImport("plugins/title/src/title.test.ts", 4, "@pico/kernel-api/testing"),
+      testImport("plugins/title/src/title.test.ts", 4, "@usepico/kernel-api/testing"),
     ]);
   });
 
@@ -128,7 +128,7 @@ describe("test imports", () => {
       check({
         ...kernel,
         "packages/kernel-api/package.json": {
-          name: "@pico/kernel-api",
+          name: "@usepico/kernel-api",
           exports: { ".": "./src/index.ts", "./testing": "./src/testing/index.ts" },
         },
         "packages/kernel-api/src/entry.ts": "export {};\n",
@@ -137,13 +137,13 @@ describe("test imports", () => {
         "packages/kernel-api/src/feature.ts":
           'import "./testing/index.ts";\nimport "./testing/s1.ts";\nimport "./entry.ts";\n',
         "scripts/report.ts":
-          'import "@pico/kernel-api/testing";\nimport "../packages/kernel-api/src/testing/s1.ts";\n',
+          'import "@usepico/kernel-api/testing";\nimport "../packages/kernel-api/src/testing/s1.ts";\n',
         "scripts/report.test.ts": 'import "./report.ts";\n',
       }),
     ).toEqual([
       testImport("packages/kernel-api/src/feature.ts", 1, "./testing/index.ts"),
       testImport("packages/kernel-api/src/feature.ts", 2, "./testing/s1.ts"),
-      testImport("scripts/report.ts", 1, "@pico/kernel-api/testing"),
+      testImport("scripts/report.ts", 1, "@usepico/kernel-api/testing"),
       testImport("scripts/report.ts", 2, "../packages/kernel-api/src/testing/s1.ts"),
     ]);
   });
@@ -153,7 +153,7 @@ describe("test imports", () => {
       check({
         ...kernel,
         "packages/kernel-api/package.json": {
-          name: "@pico/kernel-api",
+          name: "@usepico/kernel-api",
           exports: {
             ".": "./src/index.ts",
             "./testing": "./src/testing/index.ts",
@@ -163,13 +163,13 @@ describe("test imports", () => {
         "packages/kernel-api/src/index.ts": "export {};\n",
         "packages/kernel-api/src/testing/index.ts": "export const S1 = {};\n",
         "packages/kernel/src/loop.ts":
-          'import "@pico/kernel-api/fixture";\nimport "@pico/kernel-api";\n',
-        "packages/kernel/src/loop.test.ts": 'import "@pico/kernel-api/fixture";\n',
-        "scripts/report.ts": 'import "@pico/kernel-api/fixture";\n',
+          'import "@usepico/kernel-api/fixture";\nimport "@usepico/kernel-api";\n',
+        "packages/kernel/src/loop.test.ts": 'import "@usepico/kernel-api/fixture";\n',
+        "scripts/report.ts": 'import "@usepico/kernel-api/fixture";\n',
       }),
     ).toEqual([
-      testImport("packages/kernel/src/loop.ts", 1, "@pico/kernel-api/fixture"),
-      testImport("scripts/report.ts", 1, "@pico/kernel-api/fixture"),
+      testImport("packages/kernel/src/loop.ts", 1, "@usepico/kernel-api/fixture"),
+      testImport("scripts/report.ts", 1, "@usepico/kernel-api/fixture"),
     ]);
   });
 
@@ -177,18 +177,18 @@ describe("test imports", () => {
     expect(
       check({
         "plugins/title/package.json": {
-          name: "@pico/plugin-heading",
+          name: "@usepico/heading",
           exports: { ".": "./src/main.ts" },
         },
         "plugins/title/src/main.ts": "export {};\n",
         "plugins/title/src/state.ts": "export {};\n",
         "plugins/title/src/main.test.ts":
-          'import "@pico/plugin-heading";\nimport "@pico/plugin-heading/src/state.ts";\n',
-        "plugins/chat/src/main.ts": 'import "@pico/plugin-heading";\n',
+          'import "@usepico/heading";\nimport "@usepico/heading/src/state.ts";\n',
+        "plugins/chat/src/main.ts": 'import "@usepico/heading";\n',
       }),
     ).toEqual([
-      layer("plugins/chat/src/main.ts", 1, "@pico/plugin-heading"),
-      testImport("plugins/title/src/main.test.ts", 2, "@pico/plugin-heading/src/state.ts"),
+      layer("plugins/chat/src/main.ts", 1, "@usepico/heading"),
+      testImport("plugins/title/src/main.test.ts", 2, "@usepico/heading/src/state.ts"),
     ]);
   });
 
@@ -210,16 +210,16 @@ describe("test imports", () => {
 
 describe("test helpers", () => {
   const packages = {
-    "packages/kernel/package.json": { name: "@pico/kernel", exports: { ".": "./src/index.ts" } },
+    "packages/kernel/package.json": { name: "@usepico/kernel", exports: { ".": "./src/index.ts" } },
     "packages/kernel/src/index.ts": "export {};\n",
     "packages/kernel/src/store.ts": "export {};\n",
-    "packages/kernel/test/fixtures.ts": 'import "@pico/kernel";\n',
+    "packages/kernel/test/fixtures.ts": 'import "@usepico/kernel";\n',
     "packages/kernel-api/package.json": {
-      name: "@pico/kernel-api",
+      name: "@usepico/kernel-api",
       exports: { ".": "./src/index.ts" },
     },
     "packages/kernel-api/src/index.ts": "export {};\n",
-    "packages/kernel-api/test/examples.ts": 'import "@pico/kernel-api";\n',
+    "packages/kernel-api/test/examples.ts": 'import "@usepico/kernel-api";\n',
   };
 
   it("lets a test import its own package's helpers, which import exports entries and each other", () => {
@@ -227,7 +227,7 @@ describe("test helpers", () => {
       check({
         ...packages,
         "packages/kernel/test/clock.ts":
-          'import "@pico/kernel";\nimport "@pico/kernel-api";\nimport "./fixtures.ts";\nimport "../src/index.ts";\n',
+          'import "@usepico/kernel";\nimport "@usepico/kernel-api";\nimport "./fixtures.ts";\nimport "../src/index.ts";\n',
         "packages/kernel/src/contract.test.ts":
           'import "../test/fixtures.ts";\nimport "../test/clock.ts";\nimport "./index.ts";\n',
       }),
@@ -247,11 +247,11 @@ describe("test helpers", () => {
       check({
         ...packages,
         [file]:
-          'import "../src/index.ts";\nimport "../src/store.ts";\nimport "@pico/kernel/src/store.ts";\n',
+          'import "../src/index.ts";\nimport "../src/store.ts";\nimport "@usepico/kernel/src/store.ts";\n',
       }),
     ).toEqual([
       testImport(file, 2, "../src/store.ts"),
-      testImport(file, 3, "@pico/kernel/src/store.ts"),
+      testImport(file, 3, "@usepico/kernel/src/store.ts"),
     ]);
   });
 
@@ -274,7 +274,7 @@ describe("test helpers", () => {
       check({
         ...packages,
         "packages/kernel/test/fixture.js": "export {};\n",
-        "packages/kernel/test/old.test.ts": 'import "@pico/kernel";\n',
+        "packages/kernel/test/old.test.ts": 'import "@usepico/kernel";\n',
         [file]: 'import "../test/fixture.js";\nimport "../test/old.test.ts";\n',
       }),
     ).toEqual([
@@ -289,11 +289,11 @@ describe("test helpers", () => {
       check({
         ...packages,
         [file]:
-          'import "../../kernel-api/test/examples.ts";\nimport "@pico/kernel-api/test/examples.ts";\n',
+          'import "../../kernel-api/test/examples.ts";\nimport "@usepico/kernel-api/test/examples.ts";\n',
       }),
     ).toEqual([
       testImport(file, 1, "../../kernel-api/test/examples.ts"),
-      testImport(file, 2, "@pico/kernel-api/test/examples.ts"),
+      testImport(file, 2, "@usepico/kernel-api/test/examples.ts"),
     ]);
   });
 
@@ -302,7 +302,7 @@ describe("test helpers", () => {
       check({
         ...packages,
         "packages/kernel/package.json": {
-          name: "@pico/kernel",
+          name: "@usepico/kernel",
           exports: { ".": "./src/index.ts", "./fixtures": "./test/fixtures.ts" },
         },
       }),
@@ -314,7 +314,7 @@ describe("test helpers", () => {
       check({
         ...packages,
         "packages/kernel/package.json": {
-          name: "@pico/kernel",
+          name: "@usepico/kernel",
           exports: {
             ".": "./src/index.ts",
             "./fixture": "./test/fixture.js",
@@ -322,7 +322,7 @@ describe("test helpers", () => {
           },
         },
         "packages/kernel/test/fixture.js": "export {};\n",
-        "packages/kernel/test/old.test.ts": 'import "@pico/kernel";\n',
+        "packages/kernel/test/old.test.ts": 'import "@usepico/kernel";\n',
       }),
     ).toEqual([
       { kind: "exportedTestFile", file: "packages/kernel/test/fixture.js" },

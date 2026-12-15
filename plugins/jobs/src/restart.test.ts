@@ -5,8 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions } from "@pico/kernel-api";
-import { JobsApi } from "@pico/plugin-jobs/api";
+import { Actions } from "@usepico/kernel-api";
+import { JobsApi } from "@usepico/jobs/api";
 import {
   asUi,
   begin,

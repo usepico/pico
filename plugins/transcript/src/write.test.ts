@@ -6,8 +6,8 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
 import * as Schema from "effect/Schema";
-import { Actions, type ActionFailed, Kernel } from "@pico/kernel-api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { Actions, type ActionFailed, Kernel } from "@usepico/kernel-api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, S2, S9, written } from "../test/chat.ts";
 
 const { create, read, write } = TranscriptApi.actions;

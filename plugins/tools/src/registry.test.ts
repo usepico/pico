@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ActionName, type CatalogEntry, PluginName } from "@pico/kernel-api";
-import type { ToolGroup } from "@pico/plugin-tools/api";
-import { registryOf } from "@pico/plugin-tools/registry";
+import { ActionName, type CatalogEntry, PluginName } from "@usepico/kernel-api";
+import type { ToolGroup } from "@usepico/tools/api";
+import { registryOf } from "@usepico/tools/registry";
 
 const entry = (name: string, stream = false): CatalogEntry => ({
   name: ActionName.make(name),

@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { ActionFailed, Invalid } from "@pico/kernel-api";
+import { ActionFailed, Invalid } from "@usepico/kernel-api";
 import type { ModelRef } from "./model.ts";
 import { pi } from "./pi.ts";
 

@@ -11,7 +11,7 @@ import {
   CallId,
   type PluginName,
   type StopReason,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 
 export const depthLimit = 16;
 const shutdownWait = Duration.seconds(1);

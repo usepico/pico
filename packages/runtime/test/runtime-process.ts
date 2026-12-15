@@ -3,8 +3,8 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Host from "@pico/host";
-import { connect, readEndpoint } from "@pico/plugin-server/client";
+import * as Host from "@usepico/host";
+import { connect, readEndpoint } from "@usepico/server/client";
 
 const main = `${import.meta.dirname}/../src/main.ts`;
 
@@ -155,7 +155,7 @@ export const shown = (run: { code: number; stdout: string; stderr: string }) => 
   stderr: run.stderr,
 });
 
-export const serverDir = (home: string) => Host.dataDir(home, "@pico/plugin-server");
+export const serverDir = (home: string) => Host.dataDir(home, "@usepico/server");
 
 export const serverFile = (home: string) => `${serverDir(home)}/server.json`;
 

@@ -9,7 +9,7 @@ import * as PubSub from "effect/PubSub";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import type { Enabled } from "@pico/kernel";
+import type { Enabled } from "@usepico/kernel";
 import {
   ActionFailed,
   Actions,
@@ -18,7 +18,7 @@ import {
   KernelApi,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, following, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";

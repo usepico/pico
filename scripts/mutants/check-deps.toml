@@ -11,15 +11,15 @@ select = [
 [[mutant]]
 id = 'layer table: kernel imports sqlite'
 file = 'scripts/check-deps.ts'
-find = 'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api"] }'
-replace = 'kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api", "sqlite"] }'
+find = 'kernel: { dir: "packages/kernel", name: "@usepico/kernel", imports: ["kernel-api"] }'
+replace = 'kernel: { dir: "packages/kernel", name: "@usepico/kernel", imports: ["kernel-api", "sqlite"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes kernel importing kernel-api and effect, and fails it importing any other pico package' }
 
 [[mutant]]
 id = 'layer table: kernel-api imports kernel'
 file = 'scripts/check-deps.ts'
-find = '"kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: [] }'
-replace = '"kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: ["kernel"] }'
+find = '"kernel-api": { dir: "packages/kernel-api", name: "@usepico/kernel-api", imports: [] }'
+replace = '"kernel-api": { dir: "packages/kernel-api", name: "@usepico/kernel-api", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails kernel-api importing any other pico package' }
 
 [[mutant]]
@@ -96,20 +96,20 @@ id = 'layer table: plugin code imports kernel'
 file = 'scripts/check-deps.ts'
 find = '!(testCode && testImports.includes(target.layer))'
 replace = '!testImports.includes(target.layer)'
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing @pico/kernel, which the plugin's code may not" }
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing @usepico/kernel, which the plugin's code may not" }
 
 [[mutant]]
 id = 'layer table: plugin tests may not import kernel'
 file = 'scripts/check-deps.ts'
 find = 'testImports: ["kernel"]'
 replace = 'testImports: []'
-catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing @pico/kernel, which the plugin's code may not" }
+catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's tests and test helpers importing @usepico/kernel, which the plugin's code may not" }
 
 [[mutant]]
 id = 'layer table: sqlite imports kernel'
 file = 'scripts/check-deps.ts'
-find = 'sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: [] }'
-replace = 'sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: ["kernel"] }'
+find = 'sqlite: { dir: "packages/sqlite", name: "@usepico/sqlite", imports: [] }'
+replace = 'sqlite: { dir: "packages/sqlite", name: "@usepico/sqlite", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails sqlite importing any pico package, kernel and kernel-api among them' }
 
 [[mutant]]
@@ -150,8 +150,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon impo
 [[mutant]]
 id = 'layer table: the daemon imports plugins'
 file = 'scripts/check-deps.ts'
-find = 'daemon: { dir: "packages/daemon", name: "@pico/daemon", imports: ["host", "kernel-api"] },'
-replace = 'daemon: { dir: "packages/daemon", name: "@pico/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntries: true },'
+find = 'daemon: { dir: "packages/daemon", name: "@usepico/daemon", imports: ["host", "kernel-api"] },'
+replace = 'daemon: { dir: "packages/daemon", name: "@usepico/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntries: true },'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
@@ -316,16 +316,16 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /a
 [[mutant]]
 id = "api rule: an /api entry may import another plugin's main entry"
 file = 'scripts/api-reaches.ts'
-find = 'const apiImport = /^(?:effect|@pico\/kernel-api|@pico\/plugin-[^/]+\/api)(?:\/|$)/u;'
-replace = 'const apiImport = /^(?:effect|@pico\/)/u;'
+find = 'const apiImport = /^(?:effect|@usepico\/kernel-api|@usepico\/[^/]+\/api)(?:\/|$)/u;'
+replace = 'const apiImport = /^(?:effect|@usepico\/)/u;'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain' }
 
 [[mutant]]
 id = "api rule: an /api entry may not import another plugin's /api entry"
 file = 'scripts/api-reaches.ts'
-find = 'const apiImport = /^(?:effect|@pico\/kernel-api|@pico\/plugin-[^/]+\/api)(?:\/|$)/u;'
-replace = 'const apiImport = /^(?:effect|@pico\/kernel-api)(?:\/|$)/u;'
-catcher = { test = 'scripts/check-deps.test.ts', title = "api rule > passes an /api entry that reaches only effect, @pico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own" }
+find = 'const apiImport = /^(?:effect|@usepico\/kernel-api|@usepico\/[^/]+\/api)(?:\/|$)/u;'
+replace = 'const apiImport = /^(?:effect|@usepico\/kernel-api)(?:\/|$)/u;'
+catcher = { test = 'scripts/check-deps.test.ts', title = "api rule > passes an /api entry that reaches only effect, @usepico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own" }
 
 [[mutant]]
 id = 'api rule: the walk stops at a JavaScript module'

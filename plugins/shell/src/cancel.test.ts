@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Actions, Kernel } from "@pico/kernel-api";
-import { JobId, JobsApi } from "@pico/plugin-jobs/api";
-import { ShellApi } from "@pico/plugin-shell/api";
+import { Actions, Kernel } from "@usepico/kernel-api";
+import { JobId, JobsApi } from "@usepico/jobs/api";
+import { ShellApi } from "@usepico/shell/api";
 import {
   answer,
   asUi,

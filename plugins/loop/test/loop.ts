@@ -10,7 +10,7 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import {
   type ActionFailed,
   Actions,
@@ -19,12 +19,12 @@ import {
   KernelApi,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
-import { loop } from "@pico/plugin-loop";
-import { InputId, LoopApi } from "@pico/plugin-loop/api";
-import { type ModelRef, ModelsApi, type Reply } from "@pico/plugin-models/api";
-import { transcript } from "@pico/plugin-transcript";
-import { type Entry, type Seq, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+} from "@usepico/kernel-api";
+import { loop } from "@usepico/loop";
+import { InputId, LoopApi } from "@usepico/loop/api";
+import { type ModelRef, ModelsApi, type Reply } from "@usepico/models/api";
+import { transcript } from "@usepico/transcript";
+import { type Entry, type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");

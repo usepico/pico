@@ -10,8 +10,8 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo 
 [[mutant]]
 id = 'build-plugin: package.json records each version under the other name'
 file = 'scripts/build-plugin.ts'
-find = 'const shared = ["@pico/kernel-api", "effect"] as const;'
-replace = 'const shared = ["effect", "@pico/kernel-api"] as const;'
+find = 'const shared = ["@usepico/kernel-api", "effect"] as const;'
+replace = 'const shared = ["effect", "@usepico/kernel-api"] as const;'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-audit into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
 
 [[mutant]]

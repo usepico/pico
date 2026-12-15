@@ -3,9 +3,9 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions } from "@pico/kernel-api";
-import { JobsApi } from "@pico/plugin-jobs/api";
-import { LoopApi } from "@pico/plugin-loop/api";
+import { Actions } from "@usepico/kernel-api";
+import { JobsApi } from "@usepico/jobs/api";
+import { LoopApi } from "@usepico/loop/api";
 import {
   answer,
   assistantCalls,

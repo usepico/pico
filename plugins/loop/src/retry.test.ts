@@ -3,9 +3,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { ActionFailed, Actions, Decision, Hooks, Invalid, KernelApi } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { ActionFailed, Actions, Decision, Hooks, Invalid, KernelApi } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,

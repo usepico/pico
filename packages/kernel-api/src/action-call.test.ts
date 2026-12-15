@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { Decision, KernelApi } from "@pico/kernel-api";
+import { Decision, KernelApi } from "@usepico/kernel-api";
 
 describe("Decision", () => {
   it("continues with the input the handler passes on", () => {

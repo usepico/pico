@@ -13,7 +13,7 @@ import * as Exit from "effect/Exit";
 import * as Logger from "effect/Logger";
 import * as Path from "effect/Path";
 import type * as Runtime from "effect/Runtime";
-import { ExitCode, reported, teardown as daemonTeardown } from "@pico/daemon/exit-code";
+import { ExitCode, reported, teardown as daemonTeardown } from "@usepico/daemon/exit-code";
 import {
   type Lifecycle,
   lifecycle,
@@ -74,7 +74,7 @@ const commands = <A, C, E, R>(
 const Home = GlobalFlag.Setting("home")({ flag: homeFlag });
 
 const daemon = (home: string) =>
-  Effect.promise(() => import("@pico/daemon")).pipe(
+  Effect.promise(() => import("@usepico/daemon")).pipe(
     Effect.onError(reported),
     Effect.flatMap((Daemon) => Daemon.daemon(home)),
   );

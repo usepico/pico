@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { connect, ProtocolMismatch } from "@pico/plugin-server/client";
+import { connect, ProtocolMismatch } from "@usepico/server/client";
 import { rawExits, versionDouble, withProbe } from "../test/server.ts";
 
 const request = (id: string, tag: string, payload: Record<string, unknown>) => ({

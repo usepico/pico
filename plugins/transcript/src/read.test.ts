@@ -3,8 +3,8 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scheduler from "effect/Scheduler";
-import { Actions } from "@pico/kernel-api";
-import { type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { Actions } from "@usepico/kernel-api";
+import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, written } from "../test/chat.ts";
 
 const { create, read } = TranscriptApi.actions;

@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import type * as SqlClient from "effect/sql/SqlClient";
-import type { PluginName } from "@pico/kernel-api";
-import { Sqlite } from "@pico/sqlite";
-import type { SessionId } from "@pico/plugin-transcript/api";
+import type { PluginName } from "@usepico/kernel-api";
+import { Sqlite } from "@usepico/sqlite";
+import type { SessionId } from "@usepico/transcript/api";
 import type { EndState, Job, JobId } from "./api.ts";
 import jobsTable from "./migrations/0001-jobs.ts";
 

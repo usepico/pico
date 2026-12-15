@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { getBundledModels, getBundledProviders } from "@oh-my-pi/pi-catalog/models";
 import * as Fiber from "effect/Fiber";
-import type { ModelRef } from "@pico/plugin-models/api";
+import type { ModelRef } from "@usepico/models/api";
 import {
   type Answer,
   deadUrl,

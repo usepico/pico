@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { ActionFailed } from "@pico/kernel-api";
+import { ActionFailed } from "@usepico/kernel-api";
 
 export interface Place {
   readonly home: string;

@@ -3,8 +3,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Scheduler from "effect/Scheduler";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions } from "@pico/kernel-api";
-import { JobId, JobsApi } from "@pico/plugin-jobs/api";
+import { Actions } from "@usepico/kernel-api";
+import { JobId, JobsApi } from "@usepico/jobs/api";
 import {
   asUi,
   begin,

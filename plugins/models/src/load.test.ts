@@ -9,10 +9,10 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as Scope from "effect/Scope";
-import * as Kernel from "@pico/kernel";
-import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@pico/kernel-api";
-import { modelsPlugin } from "@pico/plugin-models";
-import { type ModelRef, ModelsApi } from "@pico/plugin-models/api";
+import * as Kernel from "@usepico/kernel";
+import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
+import { modelsPlugin } from "@usepico/models";
+import { type ModelRef, ModelsApi } from "@usepico/models/api";
 import { fakeModel, redirectTo, reply } from "../test/fake-model.ts";
 import { authFile, type ReplyInput, tempDir, user } from "../test/models.ts";
 

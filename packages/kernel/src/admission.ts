@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { ActionName, type Call, type CallId, CallStop, type StopReason } from "@pico/kernel-api";
+import { ActionName, type Call, type CallId, CallStop, type StopReason } from "@usepico/kernel-api";
 import type { Registered } from "./action-table.ts";
 import type { Admitted, CallRegistry } from "./call-registry.ts";
 import type { Caller } from "./caller.ts";

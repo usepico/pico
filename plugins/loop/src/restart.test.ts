@@ -4,10 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import { ActionName, Actions, Decision, Hooks, KernelApi } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { ToolCallId, ToolName } from "@pico/plugin-models/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { ActionName, Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { ToolCallId, ToolName } from "@usepico/models/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,

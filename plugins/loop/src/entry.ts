@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
-import { ActionName, PluginName } from "@pico/kernel-api";
-import { ModelRef, Reply, ReplyError, ToolCallId } from "@pico/plugin-models/api";
-import { Seq } from "@pico/plugin-transcript/api";
+import { ActionName, PluginName } from "@usepico/kernel-api";
+import { ModelRef, Reply, ReplyError, ToolCallId } from "@usepico/models/api";
+import { Seq } from "@usepico/transcript/api";
 import { InputId } from "./input-id.ts";
 
 export const SessionModel = Schema.Struct({ model: ModelRef });

@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
 import * as Schema from "effect/Schema";
-import * as Host from "@pico/host";
+import * as Host from "@usepico/host";
 import { authFile, commandModel } from "./fake-anthropic.ts";
 import { clientOf, created, finished, writeFile } from "./runtime-process.ts";
 
@@ -48,10 +48,7 @@ const main = Effect.gen(function* () {
   );
   const say = (text: string) => Effect.flatMap(at, (time) => Console.log(`${time} ${shown(text)}`));
   const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
-  yield* writeFile(
-    `${home}/user/pico.toml`,
-    `[plugins."@pico/plugin-models"]\nauthFile = "${auth}"\n`,
-  );
+  yield* writeFile(`${home}/user/pico.toml`, `[plugins."@usepico/models"]\nauthFile = "${auth}"\n`);
   const env = { ANTHROPIC_BASE_URL: yield* commandModel };
   const pico = (command: string) =>
     Effect.gen(function* () {
@@ -99,7 +96,7 @@ const main = Effect.gen(function* () {
         yield* Effect.sleep("200 millis");
       }
     });
-  const shellData = Host.dataDir(home, "@pico/plugin-shell");
+  const shellData = Host.dataDir(home, "@usepico/shell");
   const commandDir = (name: Name) =>
     Effect.gen(function* () {
       const dir = `${shellData}/${sessions[name]}`;

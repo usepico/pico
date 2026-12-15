@@ -2,7 +2,7 @@ import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { ActionFailed, Outcome } from "@pico/kernel-api";
+import { ActionFailed, Outcome } from "@usepico/kernel-api";
 
 export const protocolVersion = 1;
 

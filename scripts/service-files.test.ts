@@ -29,14 +29,14 @@ const implemented = (path: string, line: number, name: string, form: string, fil
 
 const sessions = `import * as EffectContext from "effect/Context";
 export class Sessions extends EffectContext.Service<Sessions, { readonly exists: boolean }>()(
-  "@pico/kernel-api/Sessions",
+  "@usepico/kernel-api/Sessions",
 ) {}
 `;
 const transcript = `import * as Context from "effect/Context";
 export class Transcript extends Context.Service<Transcript, { readonly read: number }>()("Transcript") {}
 `;
 const api = {
-  "packages/kernel-api/package.json": `{ "name": "@pico/kernel-api", "exports": { ".": "./src/index.ts" } }`,
+  "packages/kernel-api/package.json": `{ "name": "@usepico/kernel-api", "exports": { ".": "./src/index.ts" } }`,
   "packages/kernel-api/src/index.ts": `export { Sessions } from "./sessions.ts";\nexport * from "./transcript.ts";\n`,
   "packages/kernel-api/src/sessions.ts": sessions,
   "packages/kernel-api/src/transcript.ts": transcript,
@@ -74,7 +74,7 @@ export const PluginStore = Context.Service<{ readonly dir: string }>("PluginStor
 `,
       "packages/kernel/src/store.ts": `import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
-export class Store extends Context.Service<Store>()("@pico/kernel/Store", { make: 1 }) {
+export class Store extends Context.Service<Store>()("@usepico/kernel/Store", { make: 1 }) {
   static readonly layer = Layer.effect(this, this.make);
 }
 `,
@@ -90,7 +90,7 @@ it("fails a service implemented outside the file named for it, as 9b611b3's core
 import * as Effect from "effect/Effect";
 import { effect } from "effect/Layer";
 import * as Layer from "effect/Layer";
-import { Sessions, Transcript } from "@pico/kernel-api";
+import { Sessions, Transcript } from "@usepico/kernel-api";
 export const layer = Layer.effectContext(
   Effect.succeed(
     Context.make(Sessions, Sessions.of({ exists: true })).pipe(
@@ -118,11 +118,11 @@ it("passes each service implemented in a file named for it, as 624370b's core se
       ...api,
       "packages/kernel/src/sessions.ts": `import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { Sessions } from "@pico/kernel-api";
+import { Sessions } from "@usepico/kernel-api";
 export const sessions = Layer.effect(Sessions, Effect.succeed(Sessions.of({ exists: true })));
 `,
       "packages/kernel/src/transcript.ts": `import * as Layer from "effect/Layer";
-import { Transcript } from "@pico/kernel-api";
+import { Transcript } from "@usepico/kernel-api";
 export const transcript = Layer.succeed(Transcript, Transcript.of({ read: 1 }));
 `,
       "packages/kernel/src/layer.ts": `import * as Layer from "effect/Layer";
@@ -140,11 +140,11 @@ it("lets test code declare and implement services anywhere", () => {
       ...api,
       "packages/kernel-api/src/services.test.ts": `import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
-import { Sessions } from "@pico/kernel-api";
+import { Sessions } from "@usepico/kernel-api";
 class Clock extends Context.Service<Clock, {}>()("Clock") {}
 export const core = Layer.succeed(Sessions, Sessions.of({ exists: true }));
 `,
-      "packages/kernel/test/fake.ts": `import { Sessions } from "@pico/kernel-api";
+      "packages/kernel/test/fake.ts": `import { Sessions } from "@usepico/kernel-api";
 export const fake = Sessions.of({ exists: false });
 `,
     }),
@@ -156,11 +156,11 @@ it("follows an alias, a namespace import and re-exports to the service an implem
   expect(
     check({
       ...api,
-      "packages/kernel/src/api.ts": `export * from "@pico/kernel-api";\n`,
-      "packages/kernel/src/quoted.ts": `export { "Sessions" as Quoted } from "@pico/kernel-api";\n`,
+      "packages/kernel/src/api.ts": `export * from "@usepico/kernel-api";\n`,
+      "packages/kernel/src/quoted.ts": `export { "Sessions" as Quoted } from "@usepico/kernel-api";\n`,
       [layer]: `import * as Layer from "effect/Layer";
 import { Sessions as SessionService } from "./api.ts";
-import * as Api from "@pico/kernel-api";
+import * as Api from "@usepico/kernel-api";
 import { Quoted } from "./quoted.ts";
 export const sessions = Layer.succeed(SessionService, SessionService.of({ exists: true }));
 export const transcript = Layer.succeed(Api.Transcript, Api.Transcript.of({ read: 1 }));
@@ -201,8 +201,8 @@ it("follows a namespace re-export and a default export to the service an impleme
       "packages/kernel-api/src/delegate.ts": `import * as Context from "effect/Context";
 export default class Delegate extends Context.Service<Delegate, { readonly id: string }>()("Delegate") {}
 `,
-      "packages/kernel/src/api.ts": `export * as services from "@pico/kernel-api";\n`,
-      "packages/kernel/src/main-transcript.ts": `import { Transcript } from "@pico/kernel-api";\nexport default Transcript;\n`,
+      "packages/kernel/src/api.ts": `export * as services from "@usepico/kernel-api";\n`,
+      "packages/kernel/src/main-transcript.ts": `import { Transcript } from "@usepico/kernel-api";\nexport default Transcript;\n`,
       [layer]: `import * as Layer from "effect/Layer";
 import { services } from "./api.ts";
 import MainTranscript from "./main-transcript.ts";
@@ -225,7 +225,7 @@ it("passes a parameter or local that shadows an imported service's name, and fai
   expect(
     check({
       ...api,
-      [count]: `import { Sessions } from "@pico/kernel-api";
+      [count]: `import { Sessions } from "@usepico/kernel-api";
 type Counter = { readonly of: (n: number) => number };
 export function byParameter(Sessions: Counter) {
   return Sessions.of(3);
@@ -273,7 +273,7 @@ it("passes a parameter that shadows the Service factory or the Layer and Context
       [build]: `import * as Context from "effect/Context";
 import * as Layer from "effect/Layer";
 import { Service } from "effect/Context";
-import { Sessions } from "@pico/kernel-api";
+import { Sessions } from "@usepico/kernel-api";
 export const label = (Service: (key: string) => string) => {
   const Label = Service("x");
   return Label;

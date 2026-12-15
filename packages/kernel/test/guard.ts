@@ -13,8 +13,8 @@ import {
   type Outcome,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
-import type { Enabled } from "@pico/kernel";
+} from "@usepico/kernel-api";
+import type { Enabled } from "@usepico/kernel";
 import { DriverApi, drive, forkOnStart } from "./drive.ts";
 import { entry, type Lines } from "./plugins.ts";
 

@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Action, ActionFailed, Hook, Kernel, type Outcome, Plugin } from "@pico/kernel-api";
+import { Action, ActionFailed, Hook, Kernel, type Outcome, Plugin } from "@usepico/kernel-api";
 
 const targetParts = {
   actions: {

@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
-import { Action, Plugin } from "@pico/kernel-api";
-import { JobId } from "@pico/plugin-jobs/api";
-import { SessionId } from "@pico/plugin-transcript/api";
+import { Action, Plugin } from "@usepico/kernel-api";
+import { JobId } from "@usepico/jobs/api";
+import { SessionId } from "@usepico/transcript/api";
 import { Ending } from "./ending.ts";
 import { maxTimeout } from "./limits.ts";
 import { absolutePath } from "./platform.ts";

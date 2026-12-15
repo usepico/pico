@@ -1,9 +1,9 @@
 import * as Cause from "effect/Cause";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks } from "@pico/kernel-api";
-import { ModelsApi } from "@pico/plugin-models/api";
-import { type Seq, TranscriptApi } from "@pico/plugin-transcript/api";
+import { Actions, Hooks } from "@usepico/kernel-api";
+import { ModelsApi } from "@usepico/models/api";
+import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
 import { newEntry, type RunEnd } from "./entry.ts";
 import {

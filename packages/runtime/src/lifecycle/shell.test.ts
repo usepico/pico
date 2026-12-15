@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import * as Host from "@pico/host";
+import * as Host from "@usepico/host";
 import { authFile, commandModel } from "../../test/fake-anthropic.ts";
 import { withFirstParty } from "../../test/first-party.ts";
 import { builtInto, leftRunning, pico } from "../../test/lifecycle-process.ts";
@@ -60,7 +60,7 @@ const groupAlive = (pgid: number) => {
 const diagnosis = (home: string) =>
   Effect.gen(function* () {
     const log = Bun.spawnSync(["grep", "-E", "WARN|ERROR|pico/shell", `${home}/logs/launcher.log`]);
-    const files = Bun.spawnSync(["find", Host.dataDir(home, "@pico/plugin-shell"), "-type", "f"]);
+    const files = Bun.spawnSync(["find", Host.dataDir(home, "@usepico/shell"), "-type", "f"]);
     yield* Effect.logError(
       `launcher.log:\n${log.stdout.toString()}\npico/shell files:\n${files.stdout.toString()}`,
     );
@@ -90,7 +90,7 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
           const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
           yield* writeFile(
             `${home}/user/pico.toml`,
-            `[plugins."@pico/plugin-models"]\nauthFile = "${auth}"\n`,
+            `[plugins."@usepico/models"]\nauthFile = "${auth}"\n`,
           );
           const env = { ANTHROPIC_BASE_URL: yield* commandModel };
           const lifecycle = (command: string) =>
@@ -120,7 +120,7 @@ describe("pico/shell on a compiled runtime under pico start, restart and stop", 
                 return notice._tag === "Some" ? [notice.value.text] : [];
               }),
             );
-          const shellData = Host.dataDir(home, "@pico/plugin-shell");
+          const shellData = Host.dataDir(home, "@usepico/shell");
           const commandDir = (name: Name) =>
             Effect.gen(function* () {
               const fs = yield* FileSystem.FileSystem;

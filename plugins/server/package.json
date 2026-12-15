@@ -1,5 +1,5 @@
 {
-  "name": "@pico/plugin-server",
+  "name": "@usepico/server",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,14 +8,14 @@
   },
   "dependencies": {
     "@effect/platform-bun": "catalog:",
-    "@pico/kernel-api": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@oh-my-pi/pi-ai": "catalog:",
-    "@pico/kernel": "workspace:*",
-    "@pico/plugin-loop": "workspace:*",
-    "@pico/plugin-models": "workspace:*",
-    "@pico/plugin-transcript": "workspace:*"
+    "@usepico/kernel": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/transcript": "workspace:*"
   }
 }

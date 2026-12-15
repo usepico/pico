@@ -6,10 +6,10 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Kernel from "@pico/kernel";
-import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@pico/kernel-api";
-import { modelsPlugin } from "@pico/plugin-models";
-import { ModelsApi } from "@pico/plugin-models/api";
+import * as Kernel from "@usepico/kernel";
+import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
+import { modelsPlugin } from "@usepico/models";
+import { ModelsApi } from "@usepico/models/api";
 import { treeOf } from "../test/tree.ts";
 
 const CallerApi = Plugin.api("test/caller", {});

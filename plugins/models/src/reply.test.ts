@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import type { ActionFailed } from "@pico/kernel-api";
-import { type Message, type ModelRef, ModelsApi, ToolName } from "@pico/plugin-models/api";
+import type { ActionFailed } from "@usepico/kernel-api";
+import { type Message, type ModelRef, ModelsApi, ToolName } from "@usepico/models/api";
 import { fakeModel, reply, status } from "../test/fake-model.ts";
 import { authFile, startModels, tempDir, user } from "../test/models.ts";
 

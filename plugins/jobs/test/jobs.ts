@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import {
   ActionFailed,
   Actions,
@@ -22,21 +22,15 @@ import {
   KernelApi,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
-import { jobs } from "@pico/plugin-jobs";
-import { JobId, JobsApi } from "@pico/plugin-jobs/api";
-import { loop } from "@pico/plugin-loop";
-import { InputId, LoopApi } from "@pico/plugin-loop/api";
-import {
-  type ModelRef,
-  ModelsApi,
-  type Reply,
-  ToolCallId,
-  ToolName,
-} from "@pico/plugin-models/api";
-import { tools } from "@pico/plugin-tools";
-import { transcript } from "@pico/plugin-transcript";
-import { type Entry, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+} from "@usepico/kernel-api";
+import { jobs } from "@usepico/jobs";
+import { JobId, JobsApi } from "@usepico/jobs/api";
+import { loop } from "@usepico/loop";
+import { InputId, LoopApi } from "@usepico/loop/api";
+import { type ModelRef, ModelsApi, type Reply, ToolCallId, ToolName } from "@usepico/models/api";
+import { tools } from "@usepico/tools";
+import { transcript } from "@usepico/transcript";
+import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import worker, { WorkerApi } from "./fixtures/plugin-worker/src/index.ts";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Plugin } from "@pico/kernel-api";
-import type { HostPlugin } from "@pico/host";
-import { planOf } from "@pico/host/plan";
+import { Plugin } from "@usepico/kernel-api";
+import type { HostPlugin } from "@usepico/host";
+import { planOf } from "@usepico/host/plan";
 
 const greeter = Plugin.define(Plugin.api("test/greeter", {}), {
   settings: Schema.Struct({ greeting: Schema.optionalKey(Schema.String) }),

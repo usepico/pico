@@ -1,5 +1,5 @@
 {
-  "name": "@pico/plugin-transcript",
+  "name": "@usepico/transcript",
   "private": true,
   "type": "module",
   "exports": {
@@ -7,12 +7,12 @@
     "./api": "./src/api.ts"
   },
   "dependencies": {
-    "@pico/kernel-api": "workspace:*",
-    "@pico/sqlite": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/sqlite": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@pico/kernel": "workspace:*"
+    "@usepico/kernel": "workspace:*"
   }
 }

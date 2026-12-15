@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
-import { Version, incompatibility } from "@pico/host/compat";
+import { Version, incompatibility } from "@usepico/host/compat";
 
 const running = (kernelApi: string, effect = "4.2.0") => ({ kernelApi, effect });
 
@@ -28,12 +28,12 @@ describe("incompatibility", () => {
     ["0.1.0-alpha", "0.1.0-beta", true],
     ["0.1.0", "0.1.0+build.7", true],
   ] as const)(
-    "a plugin built for @pico/kernel-api %s on a host with %s: compatible %s",
+    "a plugin built for @usepico/kernel-api %s on a host with %s: compatible %s",
     (built, host, compatible) => {
       expect(incompatibility({ kernelApi: built, effect: "4.2.0" }, running(host))).toBe(
         compatible
           ? undefined
-          : `it requires @pico/kernel-api ^${built}, but this pico has ${host}`,
+          : `it requires @usepico/kernel-api ^${built}, but this pico has ${host}`,
       );
     },
   );

@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Action, Plugin } from "@pico/kernel-api";
+import { Action, Plugin } from "@usepico/kernel-api";
 
 export class Restart extends Schema.TaggedError<Restart, { readonly brand: unique symbol }>()(
   "Restart",

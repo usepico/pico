@@ -7,7 +7,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import { Hook, type HandlerOptions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
+import { Hook, type HandlerOptions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { booted, off, on, settle, statusesOf } from "../test/boot.ts";
 import { at, entry, type Lines, started, traced } from "../test/plugins.ts";
 import { warnings } from "../test/warnings.ts";

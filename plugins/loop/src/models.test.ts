@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
-import { modelsPlugin } from "@pico/plugin-models";
+import { Actions } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { TranscriptApi } from "@usepico/transcript/api";
+import { modelsPlugin } from "@usepico/models";
 import { fakeAnthropic } from "../test/fake-anthropic.ts";
 import { asUi, authFile, dataDir, fable, I1, runEnds, S1, S2, shown, until } from "../test/loop.ts";
 

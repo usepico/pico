@@ -49,7 +49,7 @@ export const exportEntries = (
 };
 
 export const picoName = (specifier: string): string | undefined =>
-  /^@pico\/[^/]+/u.exec(specifier)?.[0];
+  /^@usepico\/[^/]+/u.exec(specifier)?.[0];
 
 export type Published = {
   readonly name: string | undefined;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import type { ToolGroup } from "@pico/plugin-tools/api";
+import type { ToolGroup } from "@usepico/tools/api";
 import { called, resultsIn, said, toolSchemasIn } from "../test/fake-anthropic.ts";
 import {
   ask,

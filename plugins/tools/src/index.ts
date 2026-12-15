@@ -1,7 +1,7 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { Hooks, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
+import { Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { answer } from "./answer.ts";
 import { ToolsApi } from "./api.ts";
 import { deferredPart, toolRun, toolSearch } from "./model-text.ts";

@@ -3,9 +3,17 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
-import { ActionFailed, Actions, Hooks, Kernel, KernelApi, Paths, Plugin } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { type ExposedTool, type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
+import {
+  ActionFailed,
+  Actions,
+  Hooks,
+  Kernel,
+  KernelApi,
+  Paths,
+  Plugin,
+} from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { type Job, JobsApi } from "./api.ts";
 import { cancelWait, endedShown, idleWait, maxWait } from "./limits.ts";
 import {

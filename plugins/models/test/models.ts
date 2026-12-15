@@ -8,10 +8,17 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import { AuthStorage, type OAuthCredential } from "@oh-my-pi/pi-ai/auth-storage";
-import * as Kernel from "@pico/kernel";
-import { type ActionFailed, Actions, Hooks, KernelApi, Plugin, type Uses } from "@pico/kernel-api";
-import { type ModelsOptions, modelsPlugin } from "@pico/plugin-models";
-import { type Message, type ModelRef, ModelsApi, type Tool } from "@pico/plugin-models/api";
+import * as Kernel from "@usepico/kernel";
+import {
+  type ActionFailed,
+  Actions,
+  Hooks,
+  KernelApi,
+  Plugin,
+  type Uses,
+} from "@usepico/kernel-api";
+import { type ModelsOptions, modelsPlugin } from "@usepico/models";
+import { type Message, type ModelRef, ModelsApi, type Tool } from "@usepico/models/api";
 import { redirectTo } from "./fake-model.ts";
 
 export const copilotKey = "tid=fake;exp=9999999999;proxy-ep=proxy.individual.githubcopilot.com";

@@ -39,7 +39,7 @@ import {
   type SetupServices,
   type Timeout,
   type Uses,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import {
   Caller,
   Declared,

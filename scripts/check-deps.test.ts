@@ -47,11 +47,11 @@ describe("layer table", () => {
     mkdirSync(join(root, "packages/kernel-api/src"), { recursive: true });
     writeFileSync(
       join(root, file),
-      'import * as Effect from "effect/Effect";\nimport "./action.ts";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "../../kernel/src/index.ts";\n',
+      'import * as Effect from "effect/Effect";\nimport "./action.ts";\nimport "@usepico/kernel";\nimport "@usepico/sqlite";\nimport "../../kernel/src/index.ts";\n',
     );
     expect(checkDeps(root, [file]).map(({ message }) => message)).toEqual([
-      "packages/kernel-api/src/index.ts:3 imports @pico/kernel: it is layer kernel, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
-      "packages/kernel-api/src/index.ts:4 imports @pico/sqlite: it is layer sqlite, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
+      "packages/kernel-api/src/index.ts:3 imports @usepico/kernel: it is layer kernel, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
+      "packages/kernel-api/src/index.ts:4 imports @usepico/sqlite: it is layer sqlite, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
       "packages/kernel-api/src/index.ts:5 imports ../../kernel/src/index.ts: it is layer kernel, and layer kernel-api imports no other pico package (the layer table in scripts/check-deps.ts)",
     ]);
   });
@@ -63,11 +63,11 @@ describe("layer table", () => {
     mkdirSync(join(root, "packages/kernel/src"), { recursive: true });
     writeFileSync(
       join(root, file),
-      'import * as Effect from "effect/Effect";\nimport "@pico/kernel-api";\nimport "./plugin.ts";\nimport "@pico/sqlite";\nimport "@pico/plugin-transcript/api";\nimport "../../sqlite/src/index.ts";\n',
+      'import * as Effect from "effect/Effect";\nimport "@usepico/kernel-api";\nimport "./plugin.ts";\nimport "@usepico/sqlite";\nimport "@usepico/transcript/api";\nimport "../../sqlite/src/index.ts";\n',
     );
     expect(checkDeps(root, [file]).map(({ message }) => message)).toEqual([
-      "packages/kernel/src/boot.ts:4 imports @pico/sqlite: it is layer sqlite, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
-      "packages/kernel/src/boot.ts:5 imports @pico/plugin-transcript/api: it is layer plugin, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/kernel/src/boot.ts:4 imports @usepico/sqlite: it is layer sqlite, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/kernel/src/boot.ts:5 imports @usepico/transcript/api: it is layer plugin, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
       "packages/kernel/src/boot.ts:6 imports ../../sqlite/src/index.ts: it is layer sqlite, and layer kernel imports only kernel-api (the layer table in scripts/check-deps.ts)",
     ]);
   });
@@ -75,11 +75,11 @@ describe("layer table", () => {
   it("passes every import direction the layer table allows", () => {
     expect(
       check({
-        "packages/kernel/src/boot.ts": 'import "@pico/kernel-api";\n',
+        "packages/kernel/src/boot.ts": 'import "@usepico/kernel-api";\n',
         "packages/sqlite/src/db.ts":
           'import * as Effect from "effect/Effect";\nimport "./migrate.ts";\n',
         "plugins/title/src/index.ts":
-          'import "@pico/kernel-api";\nimport "@pico/sqlite";\nimport "@pico/plugin-chat/api";\nimport "./api.ts";\nimport "@pico/plugin-title";\n',
+          'import "@usepico/kernel-api";\nimport "@usepico/sqlite";\nimport "@usepico/chat/api";\nimport "./api.ts";\nimport "@usepico/title";\n',
         "packages/kernel-api/src/index.ts":
           'import * as Effect from "effect/Effect";\nimport "node:fs";\nimport "./context.ts";\n',
       }),
@@ -87,45 +87,44 @@ describe("layer table", () => {
   });
 
   it.each([
-    ["kernel-api", "packages/kernel-api/src/index.ts", "@pico/sqlite"],
-    ["kernel", "packages/kernel/src/boot.ts", "@pico/plugin-title/api"],
-    ["sqlite", "packages/sqlite/src/db.ts", "@pico/plugin-title/api"],
-    ["a plugin", "plugins/title/src/index.ts", "@pico/kernel"],
+    ["kernel-api", "packages/kernel-api/src/index.ts", "@usepico/sqlite"],
+    ["kernel", "packages/kernel/src/boot.ts", "@usepico/title/api"],
+    ["sqlite", "packages/sqlite/src/db.ts", "@usepico/title/api"],
+    ["a plugin", "plugins/title/src/index.ts", "@usepico/kernel"],
   ])("fails %s importing %s", (_, file, specifier) => {
     expect(check({ [file]: `import "${specifier}";\n` })).toEqual([layer(file, 1, specifier)]);
   });
 
   it("fails sqlite importing any pico package, kernel and kernel-api among them", () => {
     const file = "packages/sqlite/src/database.ts";
-    expect(check({ [file]: 'import "@pico/kernel";\nimport "@pico/kernel-api";\n' })).toEqual([
-      layer(file, 1, "@pico/kernel"),
-      layer(file, 2, "@pico/kernel-api"),
-    ]);
+    expect(check({ [file]: 'import "@usepico/kernel";\nimport "@usepico/kernel-api";\n' })).toEqual(
+      [layer(file, 1, "@usepico/kernel"), layer(file, 2, "@usepico/kernel-api")],
+    );
   });
 
-  it("passes a plugin's tests and test helpers importing @pico/kernel, which the plugin's code may not", () => {
+  it("passes a plugin's tests and test helpers importing @usepico/kernel, which the plugin's code may not", () => {
     expect(
       check({
         "packages/kernel/package.json": {
-          name: "@pico/kernel",
+          name: "@usepico/kernel",
           exports: { ".": "./src/index.ts" },
         },
         "plugins/title/package.json": {
-          name: "@pico/plugin-title",
+          name: "@usepico/title",
           exports: { ".": "./src/index.ts" },
         },
-        "plugins/title/src/index.ts": 'import "@pico/kernel";\n',
-        "plugins/title/src/title.test.ts": 'import "@pico/kernel";\nimport "../test/boot.ts";\n',
-        "plugins/title/test/boot.ts": 'import "@pico/kernel";\n',
+        "plugins/title/src/index.ts": 'import "@usepico/kernel";\n',
+        "plugins/title/src/title.test.ts": 'import "@usepico/kernel";\nimport "../test/boot.ts";\n',
+        "plugins/title/test/boot.ts": 'import "@usepico/kernel";\n',
       }),
-    ).toEqual([layer("plugins/title/src/index.ts", 1, "@pico/kernel")]);
+    ).toEqual([layer("plugins/title/src/index.ts", 1, "@usepico/kernel")]);
   });
 
   it("fails a plugin reaching another plugin anywhere but its /api entry, another exported entry among them", () => {
     expect(
       check({
         "plugins/chat/package.json": {
-          name: "@pico/plugin-chat",
+          name: "@usepico/chat",
           exports: {
             ".": "./src/index.ts",
             "./api": "./src/api.ts",
@@ -133,13 +132,13 @@ describe("layer table", () => {
           },
         },
         "plugins/title/src/index.ts":
-          'import "@pico/plugin-chat";\nimport "@pico/plugin-chat/src/store.ts";\nimport "../../chat/src/api.ts";\nimport "@pico/plugin-chat/client";\nimport "@pico/plugin-chat/api";\n',
+          'import "@usepico/chat";\nimport "@usepico/chat/src/store.ts";\nimport "../../chat/src/api.ts";\nimport "@usepico/chat/client";\nimport "@usepico/chat/api";\n',
       }),
     ).toEqual([
-      layer("plugins/title/src/index.ts", 1, "@pico/plugin-chat"),
-      layer("plugins/title/src/index.ts", 2, "@pico/plugin-chat/src/store.ts"),
+      layer("plugins/title/src/index.ts", 1, "@usepico/chat"),
+      layer("plugins/title/src/index.ts", 2, "@usepico/chat/src/store.ts"),
       layer("plugins/title/src/index.ts", 3, "../../chat/src/api.ts"),
-      layer("plugins/title/src/index.ts", 4, "@pico/plugin-chat/client"),
+      layer("plugins/title/src/index.ts", 4, "@usepico/chat/client"),
     ]);
   });
 
@@ -147,33 +146,32 @@ describe("layer table", () => {
     expect(
       check({
         "plugins/chat/package.json": {
-          name: "@pico/plugin-chat",
+          name: "@usepico/chat",
           exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
         },
-        "plugins/title/src/index.ts": 'import "@pico/plugin-chat";\n',
-        "plugins/title/src/title.test.ts":
-          'import "@pico/plugin-chat";\nimport "../test/boot.ts";\n',
-        "plugins/title/test/boot.ts": 'import "@pico/plugin-chat";\n',
+        "plugins/title/src/index.ts": 'import "@usepico/chat";\n',
+        "plugins/title/src/title.test.ts": 'import "@usepico/chat";\nimport "../test/boot.ts";\n',
+        "plugins/title/test/boot.ts": 'import "@usepico/chat";\n',
       }),
-    ).toEqual([layer("plugins/title/src/index.ts", 1, "@pico/plugin-chat")]);
+    ).toEqual([layer("plugins/title/src/index.ts", 1, "@usepico/chat")]);
   });
 
   it("passes host importing kernel and kernel-api and its tests importing plugins, and fails host code importing a plugin", () => {
     expect(
       check({
         "plugins/loop/package.json": {
-          name: "@pico/plugin-loop",
+          name: "@usepico/loop",
           exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
         },
         "packages/host/src/layer.ts":
-          'import "@pico/kernel";\nimport "@pico/kernel-api";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\n',
+          'import "@usepico/kernel";\nimport "@usepico/kernel-api";\nimport "@usepico/loop";\nimport "@usepico/loop/api";\n',
         "packages/host/src/boot.test.ts":
-          'import "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\nimport "../test/host.ts";\n',
-        "packages/host/test/host.ts": 'import "@pico/plugin-loop";\n',
+          'import "@usepico/loop";\nimport "@usepico/loop/api";\nimport "../test/host.ts";\n',
+        "packages/host/test/host.ts": 'import "@usepico/loop";\n',
       }),
     ).toEqual([
-      layer("packages/host/src/layer.ts", 3, "@pico/plugin-loop"),
-      layer("packages/host/src/layer.ts", 4, "@pico/plugin-loop/api"),
+      layer("packages/host/src/layer.ts", 3, "@usepico/loop"),
+      layer("packages/host/src/layer.ts", 4, "@usepico/loop/api"),
     ]);
   });
 
@@ -181,17 +179,17 @@ describe("layer table", () => {
     expect(
       check({
         "plugins/loop/package.json": {
-          name: "@pico/plugin-loop",
+          name: "@usepico/loop",
           exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
         },
         "packages/daemon/src/builtins.ts":
-          'import "@pico/host";\nimport "@pico/kernel-api";\nimport "@pico/kernel";\nimport "@pico/sqlite";\nimport "@pico/plugin-loop";\nimport "@pico/plugin-loop/api";\n',
+          'import "@usepico/host";\nimport "@usepico/kernel-api";\nimport "@usepico/kernel";\nimport "@usepico/sqlite";\nimport "@usepico/loop";\nimport "@usepico/loop/api";\n',
       }),
     ).toEqual([
-      layer("packages/daemon/src/builtins.ts", 3, "@pico/kernel"),
-      layer("packages/daemon/src/builtins.ts", 4, "@pico/sqlite"),
-      layer("packages/daemon/src/builtins.ts", 5, "@pico/plugin-loop"),
-      layer("packages/daemon/src/builtins.ts", 6, "@pico/plugin-loop/api"),
+      layer("packages/daemon/src/builtins.ts", 3, "@usepico/kernel"),
+      layer("packages/daemon/src/builtins.ts", 4, "@usepico/sqlite"),
+      layer("packages/daemon/src/builtins.ts", 5, "@usepico/loop"),
+      layer("packages/daemon/src/builtins.ts", 6, "@usepico/loop/api"),
       { kind: "pluginReach", file: "packages/daemon/src/builtins.ts" },
       { kind: "pluginReach", file: "packages/daemon/src/builtins.ts" },
     ]);
@@ -200,19 +198,19 @@ describe("layer table", () => {
   it("fails every other package importing the daemon, its tests among them", () => {
     expect(
       check({
-        "packages/host/src/layer.ts": 'import "@pico/daemon";\n',
-        "packages/host/src/boot.test.ts": 'import "@pico/daemon";\n',
+        "packages/host/src/layer.ts": 'import "@usepico/daemon";\n',
+        "packages/host/src/boot.test.ts": 'import "@usepico/daemon";\n',
         "plugins/loop/src/index.ts": 'import "../../../packages/daemon/src/daemon.ts";\n',
       }),
     ).toEqual([
-      layer("packages/host/src/boot.test.ts", 1, "@pico/daemon"),
+      layer("packages/host/src/boot.test.ts", 1, "@usepico/daemon"),
       {
         kind: "testImport",
         file: "packages/host/src/boot.test.ts",
         line: 1,
-        specifier: "@pico/daemon",
+        specifier: "@usepico/daemon",
       },
-      layer("packages/host/src/layer.ts", 1, "@pico/daemon"),
+      layer("packages/host/src/layer.ts", 1, "@usepico/daemon"),
       layer("plugins/loop/src/index.ts", 1, "../../../packages/daemon/src/daemon.ts"),
     ]);
   });
@@ -221,38 +219,38 @@ describe("layer table", () => {
     expect(
       check({
         "plugins/server/package.json": {
-          name: "@pico/plugin-server",
+          name: "@usepico/server",
           exports: { ".": "./src/index.ts", "./client": "./src/client.ts" },
         },
         "packages/daemon/package.json": {
-          name: "@pico/daemon",
+          name: "@usepico/daemon",
           exports: { ".": "./src/index.ts" },
         },
-        "packages/host/package.json": { name: "@pico/host", exports: { ".": "./src/index.ts" } },
+        "packages/host/package.json": { name: "@usepico/host", exports: { ".": "./src/index.ts" } },
         "packages/runtime/src/main.ts":
-          'import "@pico/daemon";\nimport "@pico/host";\nimport "@pico/kernel";\nimport "@pico/plugin-server/client";\n',
+          'import "@usepico/daemon";\nimport "@usepico/host";\nimport "@usepico/kernel";\nimport "@usepico/server/client";\n',
         "packages/runtime/src/daemon.test.ts":
-          'import "@pico/daemon";\nimport "../test/runtime-process.ts";\n',
+          'import "@usepico/daemon";\nimport "../test/runtime-process.ts";\n',
         "packages/runtime/test/runtime-process.ts":
-          'import "@pico/host";\nimport "@pico/plugin-server/client";\nimport "@pico/plugin-server/api";\nimport "@pico/plugin-server/src/server.ts";\n',
+          'import "@usepico/host";\nimport "@usepico/server/client";\nimport "@usepico/server/api";\nimport "@usepico/server/src/server.ts";\n',
       }),
     ).toEqual([
-      layer("packages/runtime/src/main.ts", 2, "@pico/host"),
-      layer("packages/runtime/src/main.ts", 3, "@pico/kernel"),
-      layer("packages/runtime/src/main.ts", 4, "@pico/plugin-server/client"),
-      layer("packages/runtime/test/runtime-process.ts", 3, "@pico/plugin-server/api"),
+      layer("packages/runtime/src/main.ts", 2, "@usepico/host"),
+      layer("packages/runtime/src/main.ts", 3, "@usepico/kernel"),
+      layer("packages/runtime/src/main.ts", 4, "@usepico/server/client"),
+      layer("packages/runtime/test/runtime-process.ts", 3, "@usepico/server/api"),
       {
         kind: "testImport",
         file: "packages/runtime/test/runtime-process.ts",
         line: 3,
-        specifier: "@pico/plugin-server/api",
+        specifier: "@usepico/server/api",
       },
-      layer("packages/runtime/test/runtime-process.ts", 4, "@pico/plugin-server/src/server.ts"),
+      layer("packages/runtime/test/runtime-process.ts", 4, "@usepico/server/src/server.ts"),
       {
         kind: "testImport",
         file: "packages/runtime/test/runtime-process.ts",
         line: 4,
-        specifier: "@pico/plugin-server/src/server.ts",
+        specifier: "@usepico/server/src/server.ts",
       },
       { kind: "pluginReach", file: "packages/runtime/src/main.ts" },
     ]);
@@ -260,9 +258,9 @@ describe("layer table", () => {
 
   it("fails every other package importing the runtime, the daemon among them", () => {
     const files = {
-      "packages/daemon/src/daemon.ts": 'import "@pico/runtime";\n',
+      "packages/daemon/src/daemon.ts": 'import "@usepico/runtime";\n',
       "packages/daemon/src/exit-code.ts": 'import "../../runtime/src/main.ts";\n',
-      "packages/host/src/layer.ts": 'import "@pico/runtime";\n',
+      "packages/host/src/layer.ts": 'import "@usepico/runtime";\n',
     };
     const root = mkdtempSync(join(tmpdir(), "check-deps-"));
     roots.push(root);
@@ -271,9 +269,9 @@ describe("layer table", () => {
       writeFileSync(join(root, path), content);
     }
     expect(checkDeps(root, Object.keys(files)).map(({ message }) => message)).toEqual([
-      "packages/daemon/src/daemon.ts:1 imports @pico/runtime: it is layer runtime, and layer daemon imports only host, kernel-api (the layer table in scripts/check-deps.ts)",
+      "packages/daemon/src/daemon.ts:1 imports @usepico/runtime: it is layer runtime, and layer daemon imports only host, kernel-api (the layer table in scripts/check-deps.ts)",
       "packages/daemon/src/exit-code.ts:1 imports ../../runtime/src/main.ts: it is layer runtime, and layer daemon imports only host, kernel-api (the layer table in scripts/check-deps.ts)",
-      "packages/host/src/layer.ts:1 imports @pico/runtime: it is layer runtime, and layer host imports only kernel-api, kernel (the layer table in scripts/check-deps.ts)",
+      "packages/host/src/layer.ts:1 imports @usepico/runtime: it is layer runtime, and layer host imports only kernel-api, kernel (the layer table in scripts/check-deps.ts)",
     ]);
   });
 
@@ -295,23 +293,23 @@ describe("layer table", () => {
     expect(
       check({
         [file]:
-          'import type { Loop } from "@pico/kernel";\nexport * from "@pico/plugin-loop";\nexport const late = () => import("@pico/sqlite");\nexport type Wire = import("@pico/plugin-transcript").Wire;\nexport const a = require("@pico/kernel");\nexport const b = module.require("@pico/plugin-loop");\nexport const c = import.meta.require("../../sqlite/src/db.ts");\nexport const d = module["require"]("@pico/plugin-transcript");\n',
+          'import type { Loop } from "@usepico/kernel";\nexport * from "@usepico/loop";\nexport const late = () => import("@usepico/sqlite");\nexport type Wire = import("@usepico/transcript").Wire;\nexport const a = require("@usepico/kernel");\nexport const b = module.require("@usepico/loop");\nexport const c = import.meta.require("../../sqlite/src/db.ts");\nexport const d = module["require"]("@usepico/transcript");\n',
       }),
     ).toEqual([
-      layer(file, 1, "@pico/kernel"),
-      layer(file, 2, "@pico/plugin-loop"),
-      layer(file, 3, "@pico/sqlite"),
-      layer(file, 4, "@pico/plugin-transcript"),
-      layer(file, 5, "@pico/kernel"),
-      layer(file, 6, "@pico/plugin-loop"),
+      layer(file, 1, "@usepico/kernel"),
+      layer(file, 2, "@usepico/loop"),
+      layer(file, 3, "@usepico/sqlite"),
+      layer(file, 4, "@usepico/transcript"),
+      layer(file, 5, "@usepico/kernel"),
+      layer(file, 6, "@usepico/loop"),
       layer(file, 7, "../../sqlite/src/db.ts"),
-      layer(file, 8, "@pico/plugin-transcript"),
+      layer(file, 8, "@usepico/transcript"),
     ]);
   });
 
   it("fails a pico package that belongs to no layer", () => {
-    expect(check({ "plugins/title/src/index.ts": 'import "@pico/agent";\n' })).toEqual([
-      layer("plugins/title/src/index.ts", 1, "@pico/agent"),
+    expect(check({ "plugins/title/src/index.ts": 'import "@usepico/agent";\n' })).toEqual([
+      layer("plugins/title/src/index.ts", 1, "@usepico/agent"),
     ]);
   });
 
@@ -319,7 +317,7 @@ describe("layer table", () => {
     const root = mkdtempSync(join(tmpdir(), "check-deps-"));
     roots.push(root);
     mkdirSync(join(root, "packages/foo/src"), { recursive: true });
-    writeFileSync(join(root, "packages/foo/src/a.ts"), 'import "@pico/kernel";\n');
+    writeFileSync(join(root, "packages/foo/src/a.ts"), 'import "@usepico/kernel";\n');
     writeFileSync(join(root, "packages/foo/src/b.ts"), "export {};\n");
     expect(checkDeps(root, ["packages/foo/src/a.ts", "packages/foo/src/b.ts"])).toEqual([
       {
@@ -386,19 +384,19 @@ describe("plugin-free rule", () => {
     "code under packages/daemon/ reaches no plugin (the plugin-free rule in scripts/check-deps.ts)";
   const workspace = {
     "plugins/server/package.json": {
-      name: "@pico/plugin-server",
+      name: "@usepico/server",
       exports: { ".": "./src/index.ts", "./client": "./src/client.ts" },
     },
     "plugins/server/src/client.ts": "export {};\n",
     "plugins/server/src/index.ts": "export {};\n",
     "packages/daemon/package.json": {
-      name: "@pico/daemon",
+      name: "@usepico/daemon",
       exports: { ".": "./src/index.ts", "./exit-code": "./src/exit-code.ts" },
     },
     "packages/daemon/src/index.ts": 'import "./builtins.ts";\n',
-    "packages/daemon/src/builtins.ts": 'import "@pico/host";\n',
-    "packages/daemon/src/exit-code.ts": 'import "@pico/host";\n',
-    "packages/host/package.json": { name: "@pico/host", exports: { ".": "./src/index.ts" } },
+    "packages/daemon/src/builtins.ts": 'import "@usepico/host";\n',
+    "packages/daemon/src/exit-code.ts": 'import "@usepico/host";\n',
+    "packages/host/package.json": { name: "@usepico/host", exports: { ".": "./src/index.ts" } },
     "packages/host/src/index.ts": 'import * as Effect from "effect/Effect";\n',
   };
 
@@ -407,15 +405,15 @@ describe("plugin-free rule", () => {
       pluginReaches({
         ...workspace,
         "packages/runtime/src/lifecycle/start.ts":
-          'import * as Effect from "effect/Effect";\nimport { connect } from "@pico/plugin-server/client";\nimport "../../../../plugins/server/src/client.ts";\nimport type { Server } from "@pico/plugin-server";\n',
-        "packages/daemon/src/builtins.ts": 'import server from "@pico/plugin-server";\n',
+          'import * as Effect from "effect/Effect";\nimport { connect } from "@usepico/server/client";\nimport "../../../../plugins/server/src/client.ts";\nimport type { Server } from "@usepico/server";\n',
+        "packages/daemon/src/builtins.ts": 'import server from "@usepico/server";\n',
       }),
     ).toEqual([
-      `packages/daemon/src/builtins.ts:1 imports @pico/plugin-server, which reaches @pico/plugin-server (packages/daemon/src/builtins.ts -> @pico/plugin-server): ${daemonRule}`,
-      `packages/daemon/src/index.ts:1 imports ./builtins.ts, which reaches @pico/plugin-server (packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${daemonRule}`,
-      `packages/runtime/src/lifecycle/start.ts:2 imports @pico/plugin-server/client, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> @pico/plugin-server/client): ${rule}`,
+      `packages/daemon/src/builtins.ts:1 imports @usepico/server, which reaches @usepico/server (packages/daemon/src/builtins.ts -> @usepico/server): ${daemonRule}`,
+      `packages/daemon/src/index.ts:1 imports ./builtins.ts, which reaches @usepico/server (packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @usepico/server): ${daemonRule}`,
+      `packages/runtime/src/lifecycle/start.ts:2 imports @usepico/server/client, which reaches @usepico/server/client (packages/runtime/src/lifecycle/start.ts -> @usepico/server/client): ${rule}`,
       `packages/runtime/src/lifecycle/start.ts:3 imports ../../../../plugins/server/src/client.ts, which reaches plugins/server/src/client.ts (packages/runtime/src/lifecycle/start.ts -> plugins/server/src/client.ts): ${rule}`,
-      `packages/runtime/src/lifecycle/start.ts:4 imports @pico/plugin-server, which reaches @pico/plugin-server (packages/runtime/src/lifecycle/start.ts -> @pico/plugin-server): ${rule}`,
+      `packages/runtime/src/lifecycle/start.ts:4 imports @usepico/server, which reaches @usepico/server (packages/runtime/src/lifecycle/start.ts -> @usepico/server): ${rule}`,
     ]);
   });
 
@@ -423,15 +421,15 @@ describe("plugin-free rule", () => {
     expect(
       pluginReaches({
         ...workspace,
-        "packages/daemon/src/builtins.ts": 'export * from "@pico/plugin-server";\n',
+        "packages/daemon/src/builtins.ts": 'export * from "@usepico/server";\n',
         "packages/runtime/src/main.ts": 'import "./update/update.ts";\n',
-        "packages/runtime/src/update/update.ts": 'export * from "@pico/daemon";\n',
+        "packages/runtime/src/update/update.ts": 'export * from "@usepico/daemon";\n',
       }),
     ).toEqual([
-      `packages/daemon/src/builtins.ts:1 imports @pico/plugin-server, which reaches @pico/plugin-server (packages/daemon/src/builtins.ts -> @pico/plugin-server): ${daemonRule}`,
-      `packages/daemon/src/index.ts:1 imports ./builtins.ts, which reaches @pico/plugin-server (packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${daemonRule}`,
-      `packages/runtime/src/main.ts:1 imports ./update/update.ts, which reaches @pico/plugin-server (packages/runtime/src/main.ts -> packages/runtime/src/update/update.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
-      `packages/runtime/src/update/update.ts:1 imports @pico/daemon, which reaches @pico/plugin-server (packages/runtime/src/update/update.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @pico/plugin-server): ${rule}`,
+      `packages/daemon/src/builtins.ts:1 imports @usepico/server, which reaches @usepico/server (packages/daemon/src/builtins.ts -> @usepico/server): ${daemonRule}`,
+      `packages/daemon/src/index.ts:1 imports ./builtins.ts, which reaches @usepico/server (packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @usepico/server): ${daemonRule}`,
+      `packages/runtime/src/main.ts:1 imports ./update/update.ts, which reaches @usepico/server (packages/runtime/src/main.ts -> packages/runtime/src/update/update.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @usepico/server): ${rule}`,
+      `packages/runtime/src/update/update.ts:1 imports @usepico/daemon, which reaches @usepico/server (packages/runtime/src/update/update.ts -> packages/daemon/src/index.ts -> packages/daemon/src/builtins.ts -> @usepico/server): ${rule}`,
     ]);
   });
 
@@ -440,17 +438,17 @@ describe("plugin-free rule", () => {
       pluginReaches({
         ...workspace,
         "packages/daemon/package.json": {
-          name: "@pico/daemon",
+          name: "@usepico/daemon",
           exports: { "./entry": { types: "./src/safe.ts", default: "./src/bad.ts" } },
         },
         "packages/daemon/src/safe.ts": "export {};\n",
-        "packages/daemon/src/bad.test.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/daemon/src/bad.test.ts": 'import "@usepico/server/client";\n',
         "packages/daemon/src/bad.ts": 'import "./bad.test.ts";\n',
-        "packages/runtime/src/lifecycle/start.ts": 'import "@pico/daemon/entry";\n',
+        "packages/runtime/src/lifecycle/start.ts": 'import "@usepico/daemon/entry";\n',
       }),
     ).toEqual([
-      `packages/daemon/src/bad.ts:1 imports ./bad.test.ts, which reaches @pico/plugin-server/client (packages/daemon/src/bad.ts -> packages/daemon/src/bad.test.ts -> @pico/plugin-server/client): ${daemonRule}`,
-      `packages/runtime/src/lifecycle/start.ts:1 imports @pico/daemon/entry, which reaches @pico/plugin-server/client (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/bad.ts -> packages/daemon/src/bad.test.ts -> @pico/plugin-server/client): ${rule}`,
+      `packages/daemon/src/bad.ts:1 imports ./bad.test.ts, which reaches @usepico/server/client (packages/daemon/src/bad.ts -> packages/daemon/src/bad.test.ts -> @usepico/server/client): ${daemonRule}`,
+      `packages/runtime/src/lifecycle/start.ts:1 imports @usepico/daemon/entry, which reaches @usepico/server/client (packages/runtime/src/lifecycle/start.ts -> packages/daemon/src/bad.ts -> packages/daemon/src/bad.test.ts -> @usepico/server/client): ${rule}`,
     ]);
   });
 
@@ -459,13 +457,14 @@ describe("plugin-free rule", () => {
       pluginReaches({
         ...workspace,
         "packages/runtime/src/lifecycle/status.ts":
-          'import "@pico/daemon/exit-code";\nimport "./start.ts";\n',
+          'import "@usepico/daemon/exit-code";\nimport "./start.ts";\n',
         "packages/runtime/src/lifecycle/start.ts": 'import * as Effect from "effect/Effect";\n',
-        "packages/runtime/src/lifecycle/start.test.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/runtime/src/lifecycle/start.test.ts": 'import "@usepico/server/client";\n',
         "packages/runtime/src/update/update.ts": 'import "../lifecycle/status.ts";\n',
-        "packages/runtime/src/main.ts": 'import "@pico/daemon";\nimport "./lifecycle/status.ts";\n',
-        "packages/runtime/test/runtime-process.ts": 'import "@pico/plugin-server/client";\n',
-        "packages/daemon/src/launcher.test.ts": 'import "@pico/plugin-server/client";\n',
+        "packages/runtime/src/main.ts":
+          'import "@usepico/daemon";\nimport "./lifecycle/status.ts";\n',
+        "packages/runtime/test/runtime-process.ts": 'import "@usepico/server/client";\n',
+        "packages/daemon/src/launcher.test.ts": 'import "@usepico/server/client";\n',
       }),
     ).toEqual([]);
   });
@@ -474,10 +473,10 @@ describe("plugin-free rule", () => {
 describe("api rule", () => {
   const apiReaches = (files: Record<string, string | object>) => violations("apiReach", files);
   const rule =
-    "a plugin's /api entry reaches only effect, @pico/kernel-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
+    "a plugin's /api entry reaches only effect, @usepico/kernel-api and other plugins' /api entries, so a plugin that imports it bundles no other package (the api rule in scripts/check-deps.ts)";
   const models = {
     "plugins/models/package.json": {
-      name: "@pico/plugin-models",
+      name: "@usepico/models",
       exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
     },
     "plugins/models/src/index.ts":
@@ -491,16 +490,16 @@ describe("api rule", () => {
       apiReaches({
         ...models,
         "plugins/models/src/api.ts":
-          'import { Action } from "@pico/kernel-api";\nimport { ModelRef } from "./model.ts";\nexport { inCatalog } from "./in-catalog.ts";\nexport type { Api } from "@oh-my-pi/pi-ai/types";\n',
+          'import { Action } from "@usepico/kernel-api";\nimport { ModelRef } from "./model.ts";\nexport { inCatalog } from "./in-catalog.ts";\nexport type { Api } from "@oh-my-pi/pi-ai/types";\n',
         "plugins/models/src/in-catalog.ts":
-          'import * as Effect from "effect/Effect";\nexport const pi = () => import("./pi.ts");\nimport "@pico/plugin-loop";\n',
+          'import * as Effect from "effect/Effect";\nexport const pi = () => import("./pi.ts");\nimport "@usepico/loop";\n',
         "plugins/models/src/pi.ts":
           'import { getBundledModel } from "@oh-my-pi/pi-catalog/models";\nimport "node:fs";\n',
       }),
     ).toEqual([
       `plugins/models/src/api.ts:4 imports @oh-my-pi/pi-ai/types, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> @oh-my-pi/pi-ai/types): ${rule}`,
       `plugins/models/src/model.ts:2 imports @oh-my-pi/pi-catalog/types, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/model.ts -> @oh-my-pi/pi-catalog/types): ${rule}`,
-      `plugins/models/src/in-catalog.ts:3 imports @pico/plugin-loop, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> @pico/plugin-loop): ${rule}`,
+      `plugins/models/src/in-catalog.ts:3 imports @usepico/loop, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> @usepico/loop): ${rule}`,
       `plugins/models/src/pi.ts:1 imports @oh-my-pi/pi-catalog/models, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> plugins/models/src/pi.ts -> @oh-my-pi/pi-catalog/models): ${rule}`,
       `plugins/models/src/pi.ts:2 imports node:fs, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> plugins/models/src/pi.ts -> node:fs): ${rule}`,
     ]);
@@ -519,15 +518,15 @@ describe("api rule", () => {
     ]);
   });
 
-  it("passes an /api entry that reaches only effect, @pico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own", () => {
+  it("passes an /api entry that reaches only effect, @usepico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own", () => {
     const loop = {
       "plugins/loop/package.json": {
-        name: "@pico/plugin-loop",
+        name: "@usepico/loop",
         exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
       },
       "plugins/loop/src/index.ts": 'import "@oh-my-pi/pi-ai";\n',
       "plugins/loop/src/api.ts":
-        'import * as Schema from "effect/Schema";\nimport { Plugin } from "@pico/kernel-api/plugin";\nimport { ModelRef } from "@pico/plugin-models/api";\nimport "./entry.ts";\n',
+        'import * as Schema from "effect/Schema";\nimport { Plugin } from "@usepico/kernel-api/plugin";\nimport { ModelRef } from "@usepico/models/api";\nimport "./entry.ts";\n',
       "plugins/loop/src/entry.ts": 'import * as Option from "effect/Option";\n',
     };
     expect(

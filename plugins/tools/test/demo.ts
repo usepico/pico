@@ -5,9 +5,9 @@
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
-import { type CatalogEntry, Hooks, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
-import type { ToolGroup } from "@pico/plugin-tools/api";
-import type { Entry } from "@pico/plugin-transcript/api";
+import { type CatalogEntry, Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
+import type { ToolGroup } from "@usepico/tools/api";
+import type { Entry } from "@usepico/transcript/api";
 import { called, resultsIn, said, toolSchemasIn } from "./fake-anthropic.ts";
 import { ask, dataDir, EchoApi, echoPlugin, runEnds, S1, until, withKernel } from "./tools.ts";
 

@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@pico/kernel-api";
+import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@usepico/kernel-api";
 import { booted, settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";

@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ActionFailed, Actions, Hooks, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
+import { ActionFailed, Actions, Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
 import {
   answersText,
   Caller,

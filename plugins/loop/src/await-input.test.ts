@@ -5,10 +5,10 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions, Hooks } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { ToolCallId, ToolName } from "@pico/plugin-models/api";
-import { transcript } from "@pico/plugin-transcript";
+import { Actions, Hooks } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { ToolCallId, ToolName } from "@usepico/models/api";
+import { transcript } from "@usepico/transcript";
 import {
   acmeNotifier,
   answer,

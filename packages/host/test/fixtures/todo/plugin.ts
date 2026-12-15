@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Hooks, Plugin } from "@pico/kernel-api";
+import { Hooks, Plugin } from "@usepico/kernel-api";
 import { TodoApi } from "./api.ts";
 
 // A marker beside the bundle shows whether the daemon imported it.

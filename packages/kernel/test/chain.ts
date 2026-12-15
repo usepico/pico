@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Action, type Call, CallId, Kernel, KernelApi, Outcome, Plugin } from "@pico/kernel-api";
+import { Action, type Call, CallId, Kernel, KernelApi, Outcome, Plugin } from "@usepico/kernel-api";
 import type { Lines } from "./plugins.ts";
 
 const Frame = Schema.Struct({ id: Schema.String, action: Schema.String, by: Schema.String });

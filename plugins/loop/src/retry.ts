@@ -1,5 +1,5 @@
 import * as Duration from "effect/Duration";
-import type { ModelError } from "@pico/plugin-models/api";
+import type { ModelError } from "@usepico/models/api";
 
 export const stallCap = 5;
 

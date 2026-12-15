@@ -1,7 +1,7 @@
 // Compiled by `bun run typecheck` and never run.
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { Action, Hook, Plugin } from "@pico/kernel-api";
+import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { Caller } from "./plugins.ts";
 
 const Text = Schema.Struct({ text: Schema.String });

@@ -241,7 +241,7 @@ catcher = { test = 'packages/runtime/src/stop.test.ts', title = 'on pico/daemon/
 id = 'daemon: pico/daemon is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''
-  { package: "@pico/daemon", definition: daemonPlugin(restart) },
+  { package: "@usepico/daemon", definition: daemonPlugin(restart) },
 '''
 replace = ''
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp" }

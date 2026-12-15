@@ -6,7 +6,7 @@ import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
-import { ActionName, PluginName } from "@pico/kernel-api";
+import { ActionName, PluginName } from "@usepico/kernel-api";
 import type { HostPlugin } from "./host-plugin.ts";
 import { messageOf } from "./issue-message.ts";
 

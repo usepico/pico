@@ -13,7 +13,7 @@ import {
   KernelApi,
   type OnFailure,
   type PluginName,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { issueOf } from "./failure.ts";
 import type { HookRegistry, Registration } from "./hook-registry.ts";
 import { type Broken, causeOf, runHook, why } from "./run-hook.ts";

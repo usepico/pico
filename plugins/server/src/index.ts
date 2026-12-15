@@ -1,7 +1,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
-import { Hooks, KernelApi, Paths, Plugin } from "@pico/kernel-api";
+import { Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { ServerApi } from "./api.ts";
 import { serve } from "./serve.ts";
 import { makeToken } from "./token.ts";

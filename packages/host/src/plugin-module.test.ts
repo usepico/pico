@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Action, Hook, Plugin } from "@pico/kernel-api";
-import { definitionOf, imported } from "@pico/host/plugin-module";
+import { Action, Hook, Plugin } from "@usepico/kernel-api";
+import { definitionOf, imported } from "@usepico/host/plugin-module";
 
 const NotesApi = Plugin.api("acme/notes", {
   actions: {

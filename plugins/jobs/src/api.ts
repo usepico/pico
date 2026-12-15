@@ -1,8 +1,8 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { Action, ActionName, Plugin, PluginName } from "@pico/kernel-api";
-import { InputId } from "@pico/plugin-loop/api";
-import { SessionId } from "@pico/plugin-transcript/api";
+import { Action, ActionName, Plugin, PluginName } from "@usepico/kernel-api";
+import { InputId } from "@usepico/loop/api";
+import { SessionId } from "@usepico/transcript/api";
 import { endedShown, maxWait } from "./limits.ts";
 
 export const JobId = InputId;

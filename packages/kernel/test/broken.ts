@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Stream from "effect/Stream";
-import { Action, ActionFailed, Plugin } from "@pico/kernel-api";
+import { Action, ActionFailed, Plugin } from "@usepico/kernel-api";
 
 const Crashing = Schema.String.pipe(
   Schema.decodeTo(

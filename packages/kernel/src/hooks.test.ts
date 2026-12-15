@@ -8,7 +8,7 @@ import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
-import type { Enabled } from "@pico/kernel";
+import type { Enabled } from "@usepico/kernel";
 import {
   Action,
   ActionFailed,
@@ -20,7 +20,7 @@ import {
   type Outcome,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";

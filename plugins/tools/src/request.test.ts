@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Hooks } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { type Tool, ToolName } from "@pico/plugin-models/api";
-import { ToolsApi } from "@pico/plugin-tools/api";
+import { Hooks } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { type Tool, ToolName } from "@usepico/models/api";
+import { ToolsApi } from "@usepico/tools/api";
 import { said, systemIn, toolNamesIn } from "../test/fake-anthropic.ts";
 import {
   ask,

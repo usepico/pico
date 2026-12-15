@@ -14,7 +14,7 @@ import {
   KernelApi,
   type Paths,
   type PluginName,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { handlersOf, type Registered } from "./action-table.ts";
 import type { OnBootStep } from "./boot-step.ts";
 import { checkCall } from "./action-call.ts";

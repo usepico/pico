@@ -5,7 +5,7 @@ import * as Fiber from "effect/Fiber";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { connect } from "@pico/plugin-server/client";
+import { connect } from "@usepico/server/client";
 import { withProbe } from "../test/server.ts";
 
 const settle = Effect.repeat(Effect.yieldNow, { times: 100 });

@@ -12,7 +12,7 @@ import {
   KernelApi,
   type Outcome,
   Plugin,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
 import { errors } from "../test/errors.ts";
 import { entry, type Lines, requiring } from "../test/plugins.ts";

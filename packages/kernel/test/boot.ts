@@ -1,7 +1,7 @@
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import type { Lines } from "./plugins.ts";
 
 const stepLine = (step: Kernel.BootStep) =>

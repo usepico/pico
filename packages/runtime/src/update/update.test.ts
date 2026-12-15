@@ -50,7 +50,7 @@ describe("pico update --checkout", () => {
         yield* Effect.addFinalizer(() => leftRunning(binaries, home));
         yield* writeFile(
           `${home}/user/pico.toml`,
-          '[plugins."@pico/plugin-server"]\nenabled = false\n',
+          '[plugins."@usepico/server"]\nenabled = false\n',
         );
         const checkout = yield* fakeCheckout(root);
         yield* willBuild(checkout, { version: "v1" });

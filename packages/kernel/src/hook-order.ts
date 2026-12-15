@@ -1,5 +1,5 @@
 import * as Result from "effect/Result";
-import type { HandlerOptions, PluginName } from "@pico/kernel-api";
+import type { HandlerOptions, PluginName } from "@usepico/kernel-api";
 import type { OffReason } from "./plugin-statuses.ts";
 import { topoSort } from "./topo-sort.ts";
 

@@ -1,5 +1,5 @@
 {
-  "name": "@pico/plugin-jobs",
+  "name": "@usepico/jobs",
   "private": true,
   "type": "module",
   "exports": {
@@ -7,16 +7,16 @@
     "./api": "./src/api.ts"
   },
   "dependencies": {
-    "@pico/kernel-api": "workspace:*",
-    "@pico/plugin-loop": "workspace:*",
-    "@pico/plugin-tools": "workspace:*",
-    "@pico/plugin-transcript": "workspace:*",
-    "@pico/sqlite": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/sqlite": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@pico/kernel": "workspace:*",
-    "@pico/plugin-models": "workspace:*"
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*"
   }
 }

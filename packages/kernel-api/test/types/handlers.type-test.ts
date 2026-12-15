@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Action, Actions, type AnyAction, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
+import { Action, Actions, type AnyAction, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { answersText, Caller, Declared, recordsEntries, streamsText } from "./plugins.ts";
 
 // A setup returns one handler for each action, keyed by the action's key.

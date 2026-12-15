@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
-import { connect } from "@pico/plugin-server/client";
+import { connect } from "@usepico/server/client";
 import { rawSocket, withLoop, withProbe } from "../test/server.ts";
 
 const S1 = "01KDVDNA006WS0A7AS7VS1T4TR";

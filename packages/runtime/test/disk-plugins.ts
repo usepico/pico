@@ -37,8 +37,8 @@ export const installed = (root: string, home: string, plugins: Readonly<Record<s
       yield* Effect.forEach(
         Object.entries({
           ...plugins,
-          "@pico/plugin-server": `${firstParty}/server`,
-          "@pico/plugin-transcript": `${firstParty}/transcript`,
+          "@usepico/server": `${firstParty}/server`,
+          "@usepico/transcript": `${firstParty}/transcript`,
         }),
         ([pkg, fixture]) =>
           Effect.map(
@@ -72,7 +72,7 @@ export const everyCase = (root: string, home: string) =>
       "@acme/plugin-getter": "plugin-getter",
       "@acme/plugin-hijack": "plugin-hijack",
       "@acme/plugin-impostor": "plugin-impostor",
-      "@pico/daemon": "plugin-todo",
+      "@usepico/daemon": "plugin-todo",
       "@acme/plugin-void-setup": "plugin-void-setup",
       "@acme/plugin-refuse": "plugin-refuse",
       "@acme/plugin-quiet": "plugin-quiet",
@@ -109,9 +109,9 @@ export const row = (pkg: string, name: string, status: string) =>
   );
 
 export const picoRows = [
-  row("@pico/daemon", "pico/daemon", "on"),
-  row("@pico/plugin-server", "pico/server", "on"),
-  row("@pico/plugin-transcript", "pico/transcript", "on"),
+  row("@usepico/daemon", "pico/daemon", "on"),
+  row("@usepico/server", "pico/server", "on"),
+  row("@usepico/transcript", "pico/transcript", "on"),
 ];
 
 // The lines the daemon prints for the home everyCase wrote, up to and with its ready line.
@@ -133,7 +133,7 @@ export const everyCaseReport = (home: string) => [
   row(
     "@acme/plugin-next-api",
     "-",
-    "off  it requires @pico/kernel-api ^1.0.0, but this pico has 0.1.0",
+    "off  it requires @usepico/kernel-api ^1.0.0, but this pico has 0.1.0",
   ),
   row(
     "@acme/plugin-next-effect",
@@ -159,7 +159,7 @@ export const everyCaseReport = (home: string) => [
     "off  its setup failed: its result is not a handler for each action: Expected object",
   ),
   ...picoRows.slice(0, 1),
-  row("@pico/daemon", "-", "off  a builtin plugin also has the package @pico/daemon"),
+  row("@usepico/daemon", "-", "off  a builtin plugin also has the package @usepico/daemon"),
   ...picoRows.slice(1),
   "pico-daemon ready",
   "",

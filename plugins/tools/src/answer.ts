@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { Kernel } from "@pico/kernel-api";
-import type { LoopApi } from "@pico/plugin-loop/api";
+import { Kernel } from "@usepico/kernel-api";
+import type { LoopApi } from "@usepico/loop/api";
 import { closest } from "./closest.ts";
 import {
   failedText,

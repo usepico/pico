@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
-import { Hooks, Plugin } from "@pico/kernel-api";
+import { Hooks, Plugin } from "@usepico/kernel-api";
 import { type Todo, TodoApi } from "./todo-api.ts";
 
 export const todo = Plugin.define(TodoApi, {

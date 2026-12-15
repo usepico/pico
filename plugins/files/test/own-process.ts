@@ -6,11 +6,11 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
-import * as Kernel from "@pico/kernel";
-import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@pico/kernel-api";
-import { files } from "@pico/plugin-files";
-import { FilesApi } from "@pico/plugin-files/api";
-import { tools } from "@pico/plugin-tools";
+import * as Kernel from "@usepico/kernel";
+import { Actions, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
+import { files } from "@usepico/files";
+import { FilesApi } from "@usepico/files/api";
+import { tools } from "@usepico/tools";
 
 const before = { ...Bun.env };
 const data = Bun.env.PICO_TEST_DATA_DIR ?? "";

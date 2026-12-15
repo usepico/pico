@@ -170,8 +170,8 @@ catcher = { test = 'packages/runtime/src/compiled.test.ts', title = 'prints the 
 [[mutant]]
 id = 'runtime: the entry loads a daemon module that does not exist'
 file = 'packages/runtime/src/main.ts'
-find = 'import("@pico/daemon")'
-replace = 'import("@pico/daemon/missing")'
+find = 'import("@usepico/daemon")'
+replace = 'import("@usepico/daemon/missing")'
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'exits 75 on a home another daemon holds, naming the home, and leaves that daemon serving' }
 
 [[mutant]]

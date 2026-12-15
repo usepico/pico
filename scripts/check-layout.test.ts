@@ -118,10 +118,10 @@ describe("package.json", () => {
   it("fails an imports field and a pattern in an exports key or target", () => {
     expect(
       check({
-        "plugins/daemon/package.json": `{ "name": "@pico/plugin-daemon", "imports": { "#store": "./src/store.ts" } }`,
-        "plugins/desktop/package.json": `{ "name": "@pico/plugin-desktop", "exports": { ".": "./src/main.ts", "./*": "./src/*.ts" } }`,
-        "plugins/web/package.json": `{ "name": "@pico/plugin-web", "exports": { "./internal": { "import": ["./src/*.ts"] } } }`,
-        "plugins/cli/package.json": `{ "name": "@pico/plugin-cli", "exports": { ".": { "import": "./src/main.ts" } } }`,
+        "plugins/daemon/package.json": `{ "name": "@usepico/daemon", "imports": { "#store": "./src/store.ts" } }`,
+        "plugins/desktop/package.json": `{ "name": "@usepico/desktop", "exports": { ".": "./src/main.ts", "./*": "./src/*.ts" } }`,
+        "plugins/web/package.json": `{ "name": "@usepico/web", "exports": { "./internal": { "import": ["./src/*.ts"] } } }`,
+        "plugins/cli/package.json": `{ "name": "@usepico/cli", "exports": { ".": { "import": "./src/main.ts" } } }`,
       }),
     ).toEqual([
       'plugins/daemon/package.json has an "imports" field, whose #names reach files around the package\'s exports; import each file by a relative path or through an exports entry.',

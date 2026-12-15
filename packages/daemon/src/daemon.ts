@@ -8,7 +8,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
-import * as Host from "@pico/host";
+import * as Host from "@usepico/host";
 import { builtins } from "./builtins.ts";
 import { ExitCode, reported } from "./exit-code.ts";
 import { holdHomeLock } from "./home-lock.ts";

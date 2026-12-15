@@ -282,6 +282,7 @@ describe("pico.toml", () => {
       const plugin = counted();
       const exit = yield* Effect.exit(reportOf(home, [...builtins, plugin.plugin]));
       expect(exit).toStrictEqual(Exit.fail(new Host.BadConfig({ file: tomlFile(home), message })));
+      expect(Exit.isFailure(exit) && Cause.squash(exit.cause)).toMatchObject({ message });
       expect(plugin.setups()).toBe(0);
       expect(yield* exists(`${home}/data`)).toBe(false);
     }).pipe(Effect.scoped),

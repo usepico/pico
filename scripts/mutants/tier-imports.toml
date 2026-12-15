@@ -61,13 +61,6 @@ replace = '        `${test} ${from} ${specifier}`,'
 catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'reports each @usepico package import it cannot follow to a file once' }
 
 [[mutant]]
-id = "tier rules: a package's own name is read only from the layer table"
-file = 'scripts/check-deps.ts'
-find = 'own !== undefined && publishedBy(own.root).name === name ? own : packageOfName(name)'
-replace = 'packageOfName(name)'
-catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'follows a @usepico package import through the exports of the package it names' }
-
-[[mutant]]
 id = 'tier rules: a test file that an import or exports target names is not followed'
 file = 'scripts/check-test-tiers.ts'
 find = 'if (codeFile.test(path) || extname(path) === "") return { paths: [path] };'
@@ -130,3 +123,17 @@ file = 'scripts/check-test-tiers.ts'
 find = '  return { why: `unknown file extension "${extname(path)}" for ${path}` };'
 replace = '  return { paths: [] };'
 catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'and an import or exports target with an unknown file extension' }
+
+[[mutant]]
+id = "tier rules: a name with no package under plugins/ counts as a plugin"
+file = 'scripts/check-deps.ts'
+find = 'existsSync(join(root, dir, "package.json"))'
+replace = 'true'
+catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'reports each @usepico package import it cannot follow to a file once' }
+
+[[mutant]]
+id = "tier rules: a package import reaches no file of the package it names"
+file = 'scripts/test-import-rules.ts'
+find = 'const named = name === undefined ? undefined : packages.packageNamed(name);'
+replace = 'const named = undefined;'
+catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails production code anywhere that reaches a file under src/testing/ by an exports entry or by path' }

@@ -239,3 +239,10 @@ file = 'scripts/check-test-tiers.ts'
 find = 'from @effect/vitest.`'
 replace = 'from @effect/vitest. See the test rules.`'
 catcher = { test = 'scripts/real-clock.test.ts', title = 'fails a small test whose helper under a test/ dir sleeps' }
+
+[[mutant]]
+id = "tier rules: the browser plugin is still known by its prefixed name"
+file = 'scripts/process-starts.ts'
+find = '/^@usepico\/browser(?:\/|$)/u,'
+replace = '/^@usepico\/plugin-browser(?:\/|$)/u,'
+catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'follows relative imports into helpers under a test/ dir and into repo modules' }

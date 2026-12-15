@@ -192,6 +192,8 @@ runtime-build = [
 ]
 # runs scripts/vendor-effect.ts in bun processes on fake checkouts
 vendor-effect = ["scripts/vendor-effect.ts"]
+# runs git ls-files and reads every tracked file for the package name rule in scripts/package-names.ts
+repo-package-names = ["**"]
 # the Rust workspace: cargo test runs pico-launcher with its fake daemon, then rustfmt, and clippy
 # for this machine and for Windows
 rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
@@ -221,6 +223,7 @@ update-process = [
 ]
 install-home = ["test:all scripts/install-home.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
+repo-package-names = ["test:all scripts/repo-package-names.test.ts"]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]
 
 [groups]

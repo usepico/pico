@@ -271,7 +271,7 @@ it("reports each @usepico package import it cannot follow to a file once, with t
       `import { x } from "@usepico/nope";`,
       `import { y } from "@usepico/kernel/missing";`,
       `import { z } from "@usepico/gone";`,
-      `import { w } from "@usepico/bare";`,
+      `import { w } from "@usepico/host";`,
       `import { v } from "./shared.ts";`,
     ].join("\n"),
     "plugins/a/src/b.test.ts": `import { v } from "./shared.ts";\n`,
@@ -295,8 +295,8 @@ it("reports each @usepico package import it cannot follow to a file once, with t
     ),
     unfollowed(
       "plugins/a/src/a.test.ts",
-      "@usepico/bare",
-      "plugins/bare/package.json does not exist",
+      "@usepico/host",
+      "packages/host/package.json does not exist",
     ),
     unfollowed(
       "plugins/a/src/shared.ts",

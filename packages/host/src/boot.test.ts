@@ -96,9 +96,9 @@ describe("Host.layer", () => {
           plugins: [
             { package: "@usepico/loop", name: "pico/loop", status: on },
             { package: "@usepico/models", name: "pico/models", status: on },
+            { package: "@usepico/test-ui", name: "test/ui", status: on },
             { package: "@usepico/tools", name: "pico/tools", status: on },
             { package: "@usepico/transcript", name: "pico/transcript", status: on },
-            { package: "@usepico/test-ui", name: "test/ui", status: on },
           ],
           warnings: [],
         });

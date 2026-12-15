@@ -87,6 +87,7 @@ describe("test imports", () => {
     expect(
       check({
         [file]: 'import "@usepico/chat/api";\n',
+        "plugins/chat/package.json": { name: "@usepico/chat" },
         "plugins/chat/src/api.ts": "export {};\n",
       }),
     ).toEqual([testImport(file, 1, "@usepico/chat/api")]);
@@ -173,22 +174,22 @@ describe("test imports", () => {
     ]);
   });
 
-  it("lets a package import itself by its package.json name, and still fails another plugin importing it", () => {
+  it("lets a package import itself by its name, and still fails another plugin importing it", () => {
     expect(
       check({
         "plugins/title/package.json": {
-          name: "@usepico/heading",
+          name: "@usepico/title",
           exports: { ".": "./src/main.ts" },
         },
         "plugins/title/src/main.ts": "export {};\n",
         "plugins/title/src/state.ts": "export {};\n",
         "plugins/title/src/main.test.ts":
-          'import "@usepico/heading";\nimport "@usepico/heading/src/state.ts";\n',
-        "plugins/chat/src/main.ts": 'import "@usepico/heading";\n',
+          'import "@usepico/title";\nimport "@usepico/title/src/state.ts";\n',
+        "plugins/chat/src/main.ts": 'import "@usepico/title";\n',
       }),
     ).toEqual([
-      layer("plugins/chat/src/main.ts", 1, "@usepico/heading"),
-      testImport("plugins/title/src/main.test.ts", 2, "@usepico/heading/src/state.ts"),
+      layer("plugins/chat/src/main.ts", 1, "@usepico/title"),
+      testImport("plugins/title/src/main.test.ts", 2, "@usepico/title/src/state.ts"),
     ]);
   });
 

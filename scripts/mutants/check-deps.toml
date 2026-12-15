@@ -4,6 +4,8 @@ select = [
   'scripts/api-reaches.ts',
   'scripts/module-reaches.ts',
   'scripts/package-exports.ts',
+  'scripts/package-names.test.ts',
+  'scripts/package-names.ts',
   'scripts/test-import-rules.test.ts',
   'scripts/test-import-rules.ts',
 ]
@@ -11,15 +13,15 @@ select = [
 [[mutant]]
 id = 'layer table: kernel imports sqlite'
 file = 'scripts/check-deps.ts'
-find = 'kernel: { dir: "packages/kernel", name: "@usepico/kernel", imports: ["kernel-api"] }'
-replace = 'kernel: { dir: "packages/kernel", name: "@usepico/kernel", imports: ["kernel-api", "sqlite"] }'
+find = 'kernel: { dir: "packages/kernel", imports: ["kernel-api"] }'
+replace = 'kernel: { dir: "packages/kernel", imports: ["kernel-api", "sqlite"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'passes kernel importing kernel-api and effect, and fails it importing any other pico package' }
 
 [[mutant]]
 id = 'layer table: kernel-api imports kernel'
 file = 'scripts/check-deps.ts'
-find = '"kernel-api": { dir: "packages/kernel-api", name: "@usepico/kernel-api", imports: [] }'
-replace = '"kernel-api": { dir: "packages/kernel-api", name: "@usepico/kernel-api", imports: ["kernel"] }'
+find = '"kernel-api": { dir: "packages/kernel-api", imports: [] }'
+replace = '"kernel-api": { dir: "packages/kernel-api", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails kernel-api importing any other pico package' }
 
 [[mutant]]
@@ -56,13 +58,6 @@ file = 'scripts/check-deps.ts'
 find = 'rest.length === 1'
 replace = 'false'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a source file directly in packages/ or plugins/, outside any package directory' }
-
-[[mutant]]
-id = 'test-import rule: self-import by package.json name'
-file = 'scripts/check-deps.ts'
-find = 'own !== undefined && publishedBy(own.root).name === name ? own : packageOfName(name)'
-replace = 'packageOfName(name)'
-catcher = { test = 'scripts/test-import-rules.test.ts', title = 'lets a package import itself by its package.json name, and still fails another plugin importing it' }
 
 [[mutant]]
 id = 'a helper is not test code'
@@ -108,8 +103,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes a plugin's test
 [[mutant]]
 id = 'layer table: sqlite imports kernel'
 file = 'scripts/check-deps.ts'
-find = 'sqlite: { dir: "packages/sqlite", name: "@usepico/sqlite", imports: [] }'
-replace = 'sqlite: { dir: "packages/sqlite", name: "@usepico/sqlite", imports: ["kernel"] }'
+find = 'sqlite: { dir: "packages/sqlite", imports: [] }'
+replace = 'sqlite: { dir: "packages/sqlite", imports: ["kernel"] }'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails sqlite importing any pico package, kernel and kernel-api among them' }
 
 [[mutant]]
@@ -150,8 +145,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon impo
 [[mutant]]
 id = 'layer table: the daemon imports plugins'
 file = 'scripts/check-deps.ts'
-find = 'daemon: { dir: "packages/daemon", name: "@usepico/daemon", imports: ["host", "kernel-api"] },'
-replace = 'daemon: { dir: "packages/daemon", name: "@usepico/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntries: true },'
+find = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api"] },'
+replace = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntries: true },'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
@@ -232,8 +227,10 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other pack
 [[mutant]]
 id = 'plugin-free rule: runtime code is never checked'
 file = 'scripts/check-deps.ts'
-find = '  return [...violations, ...pluginReaches(root, files), ...apiReaches(root, files)];'
-replace = '  return [...violations, ...apiReaches(root, files)];'
+find = '''
+    ...pluginReaches(root, files),
+'''
+replace = ''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
 
 [[mutant]]
@@ -293,8 +290,10 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fai
 [[mutant]]
 id = 'api rule: an /api entry is never checked'
 file = 'scripts/check-deps.ts'
-find = '  return [...violations, ...pluginReaches(root, files), ...apiReaches(root, files)];'
-replace = '  return [...violations, ...pluginReaches(root, files)];'
+find = '''
+    ...apiReaches(root, files),
+'''
+replace = ''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain' }
 
 [[mutant]]
@@ -309,22 +308,22 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /a
 [[mutant]]
 id = 'api rule: a type-only import passes'
 file = 'scripts/api-reaches.ts'
-find = 'if (apiImport.test(found.specifier)) continue;'
-replace = 'if (found.typeOnly || apiImport.test(found.specifier)) continue;'
+find = 'if (allowed(found.specifier)) continue;'
+replace = 'if (found.typeOnly || allowed(found.specifier)) continue;'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain' }
 
 [[mutant]]
 id = "api rule: an /api entry may import another plugin's main entry"
 file = 'scripts/api-reaches.ts'
-find = 'const apiImport = /^(?:effect|@usepico\/kernel-api|@usepico\/[^/]+\/api)(?:\/|$)/u;'
-replace = 'const apiImport = /^(?:effect|@usepico\/)/u;'
+find = 'apiEntries.some((entry) => specifier === entry || specifier.startsWith(`${entry}/`))'
+replace = 'specifier.startsWith("@usepico/")'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that reaches another package, through its own modules too and by type-only imports and re-exports, naming the chain' }
 
 [[mutant]]
 id = "api rule: an /api entry may not import another plugin's /api entry"
 file = 'scripts/api-reaches.ts'
-find = 'const apiImport = /^(?:effect|@usepico\/kernel-api|@usepico\/[^/]+\/api)(?:\/|$)/u;'
-replace = 'const apiImport = /^(?:effect|@usepico\/kernel-api)(?:\/|$)/u;'
+find = 'const apiEntries = plugins.map((dir) => `${packageName(dir)}/api`);'
+replace = 'const apiEntries: string[] = [];'
 catcher = { test = 'scripts/check-deps.test.ts', title = "api rule > passes an /api entry that reaches only effect, @usepico/kernel-api, its own modules and other plugins' /api entries, and checks each of those entries as its own" }
 
 [[mutant]]
@@ -333,3 +332,61 @@ file = 'scripts/api-reaches.ts'
 find = 'const moduleFile = /\.[cm]?[jt]sx?$/u;'
 replace = 'const moduleFile = /\.tsx?$/u;'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > follows an /api entry through the JavaScript modules it imports' }
+
+[[mutant]]
+id = "api rule: an /api entry may import the /api entry of a package outside plugins/"
+file = 'scripts/api-reaches.ts'
+find = 'apiEntries.some((entry) => specifier === entry || specifier.startsWith(`${entry}/`))'
+replace = '/^@usepico\/[^/]+\/api(?:\/|$)/u.test(specifier)'
+catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /api entry that imports the /api entry of a package outside plugins/' }
+
+[[mutant]]
+id = "plugin-free rule: every @usepico package counts as a plugin"
+file = 'scripts/check-deps.ts'
+find = 'named !== undefined && packageOfName(root, named)?.layer === "plugin"'
+replace = 'named !== undefined'
+catcher = { test = 'scripts/check-deps.test.ts', title = "plugin-free rule > passes runtime and daemon code that reaches packages without plugins" }
+
+[[mutant]]
+id = "layer table: a pico package import is read in the retired scope"
+file = 'scripts/package-exports.ts'
+find = '/^@usepico\/[^/]+/u'
+replace = "/^\u0040pico\\/[^/]+/u"
+catcher = { test = 'scripts/check-deps.test.ts', title = 'layer table > fails kernel-api importing any other pico package' }
+
+[[mutant]]
+id = "package name rule: a package's name is never checked"
+file = 'scripts/check-deps.ts'
+find = """
+    ...packageNames(root, files),
+"""
+replace = ''
+catcher = { test = 'scripts/package-names.test.ts', title = 'fails a package under packages/ or plugins/ whose name is not @usepico/<directory>' }
+
+[[mutant]]
+id = "package name rule: a misnamed package passes when it has a name"
+file = 'scripts/package-names.ts'
+find = 'if (name !== expected)'
+replace = 'if (name === undefined)'
+catcher = { test = 'scripts/package-names.test.ts', title = 'fails a package under packages/ or plugins/ whose name is not @usepico/<directory>' }
+
+[[mutant]]
+id = "package name rule: fixture packages deeper down are held to it too"
+file = 'scripts/package-names.ts'
+find = 'const manifestFile = /^(?:packages|plugins)\/[^/]+\/package\.json$/u;'
+replace = 'const manifestFile = /^(?:packages|plugins)\/.+\/package\.json$/u;'
+catcher = { test = 'scripts/package-names.test.ts', title = 'passes packages named @usepico/<directory>, and leaves fixture packages deeper down to their own names' }
+
+[[mutant]]
+id = "package name rule: the retired scope escaped in a regex passes"
+file = 'scripts/package-names.ts'
+find = 'const retiredScope = /@pic[o]\\?\//u;'
+replace = 'const retiredScope = /@pic[o]\//u;'
+catcher = { test = 'scripts/package-names.test.ts', title = 'fails every line of any file that names a package in the retired scope, escaped in a regex too' }
+
+[[mutant]]
+id = "package name rule: only the first line of a file is read for the retired scope"
+file = 'scripts/package-names.ts'
+find = 'text.split("\n").forEach'
+replace = 'text.split("\n").slice(0, 1).forEach'
+catcher = { test = 'scripts/package-names.test.ts', title = 'fails every line of any file that names a package in the retired scope, escaped in a regex too' }

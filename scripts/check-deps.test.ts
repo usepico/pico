@@ -61,6 +61,11 @@ describe("layer table", () => {
     const root = mkdtempSync(join(tmpdir(), "check-deps-"));
     roots.push(root);
     mkdirSync(join(root, "packages/kernel/src"), { recursive: true });
+    mkdirSync(join(root, "plugins/transcript"), { recursive: true });
+    writeFileSync(
+      join(root, "plugins/transcript/package.json"),
+      '{ "name": "@usepico/transcript" }',
+    );
     writeFileSync(
       join(root, file),
       'import * as Effect from "effect/Effect";\nimport "@usepico/kernel-api";\nimport "./plugin.ts";\nimport "@usepico/sqlite";\nimport "@usepico/transcript/api";\nimport "../../sqlite/src/index.ts";\n',
@@ -76,6 +81,8 @@ describe("layer table", () => {
     expect(
       check({
         "packages/kernel/src/boot.ts": 'import "@usepico/kernel-api";\n',
+        "plugins/chat/package.json": { name: "@usepico/chat" },
+        "plugins/title/package.json": { name: "@usepico/title" },
         "packages/sqlite/src/db.ts":
           'import * as Effect from "effect/Effect";\nimport "./migrate.ts";\n',
         "plugins/title/src/index.ts":
@@ -502,6 +509,14 @@ describe("api rule", () => {
       `plugins/models/src/in-catalog.ts:3 imports @usepico/loop, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> @usepico/loop): ${rule}`,
       `plugins/models/src/pi.ts:1 imports @oh-my-pi/pi-catalog/models, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> plugins/models/src/pi.ts -> @oh-my-pi/pi-catalog/models): ${rule}`,
       `plugins/models/src/pi.ts:2 imports node:fs, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> plugins/models/src/in-catalog.ts -> plugins/models/src/pi.ts -> node:fs): ${rule}`,
+    ]);
+  });
+
+  it("fails an /api entry that imports the /api entry of a package outside plugins/", () => {
+    expect(
+      apiReaches({ ...models, "plugins/models/src/api.ts": 'import "@usepico/host/api";\n' }),
+    ).toEqual([
+      `plugins/models/src/api.ts:1 imports @usepico/host/api, which plugins/models/src/api.ts reaches (plugins/models/src/api.ts -> @usepico/host/api): ${rule}`,
     ]);
   });
 

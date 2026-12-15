@@ -318,3 +318,38 @@ file = 'packages/kernel-api/src/call-stop.ts'
 find = '  reason: Read.useSync((read) => read()),'
 replace = '  reason: Read.useSync(() => undefined),'
 catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }
+
+[[mutant]]
+id = "kernel-api: the Actions service key keeps the retired scope"
+file = 'packages/kernel-api/src/actions.ts'
+find = '"@usepico/kernel-api/Actions"'
+replace = "\"\u0040pico/kernel-api/Actions\""
+catcher = { test = 'scripts/repo-package-names.test.ts', title = 'names every package under packages/ and plugins/ @usepico/<directory>, and no tracked file names the retired scope' }
+
+[[mutant]]
+id = "kernel-api: the CallStop reference key keeps the retired scope"
+file = 'packages/kernel-api/src/call-stop.ts'
+find = '"@usepico/kernel-api/CallStop"'
+replace = "\"\u0040pico/kernel-api/CallStop\""
+catcher = { test = 'scripts/repo-package-names.test.ts', title = 'names every package under packages/ and plugins/ @usepico/<directory>, and no tracked file names the retired scope' }
+
+[[mutant]]
+id = "kernel-api: the Hooks service key keeps the retired scope"
+file = 'packages/kernel-api/src/hooks.ts'
+find = '"@usepico/kernel-api/Hooks"'
+replace = "\"\u0040pico/kernel-api/Hooks\""
+catcher = { test = 'scripts/repo-package-names.test.ts', title = 'names every package under packages/ and plugins/ @usepico/<directory>, and no tracked file names the retired scope' }
+
+[[mutant]]
+id = "kernel-api: the Kernel service key keeps the retired scope"
+file = 'packages/kernel-api/src/kernel.ts'
+find = '"@usepico/kernel-api/Kernel"'
+replace = "\"\u0040pico/kernel-api/Kernel\""
+catcher = { test = 'scripts/repo-package-names.test.ts', title = 'names every package under packages/ and plugins/ @usepico/<directory>, and no tracked file names the retired scope' }
+
+[[mutant]]
+id = "kernel-api: the Paths service key keeps the retired scope"
+file = 'packages/kernel-api/src/paths.ts'
+find = '"@usepico/kernel-api/Paths"'
+replace = "\"\u0040pico/kernel-api/Paths\""
+catcher = { test = 'scripts/repo-package-names.test.ts', title = 'names every package under packages/ and plugins/ @usepico/<directory>, and no tracked file names the retired scope' }

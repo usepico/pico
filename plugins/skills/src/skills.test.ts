@@ -18,11 +18,11 @@ const header = "Skills: when a task matches one below, read its SKILL.md first a
 
 const part = (...lines: ReadonlyArray<string>) => [header, ...lines].join("\n");
 
-// P holds the repository R, whose cwd is R/a; H is the user's skills directory and F is HOME.
+// P holds the repository R, whose cwd is R/a; H/user is the user dir and F is the homedir.
 const places = Effect.gen(function* () {
   const dir = yield* tempDir;
   const places = {
-    data: `${dir}/data`,
+    paths: { data: `${dir}/data`, user: `${dir}/H/user`, homedir: `${dir}/F` },
     P: `${dir}/P`,
     R: `${dir}/P/R`,
     cwd: `${dir}/P/R/a`,
@@ -37,10 +37,10 @@ const places = Effect.gen(function* () {
 
 describe("the request pico/skills sends", () => {
   it.effect(
-    "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part",
+    "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part",
     () =>
       Effect.gen(function* () {
-        const { data, P, R, cwd, H, F } = yield* places;
+        const { paths, P, R, cwd, H, F } = yield* places;
         yield* skill(`${P}/.agents/skills`, "v", "name: v", "description: above the repository");
         yield* skill(`${R}/.agents/skills`, "x", "name: x", "description: far x");
         yield* skill(`${R}/.agents/skills`, "w", "name: w", "description: root w");
@@ -49,12 +49,7 @@ describe("the request pico/skills sends", () => {
         yield* skill(`${F}/.agents/skills`, "z", "name: z", "description: home z");
         yield* skill(`${F}/.agents/skills`, "y", "name: y", "description: home y");
         yield* writeText(`${F}/.agents/skills/README.md`, "Not a skill.");
-        const { result, bodies } = yield* withKernel(
-          data,
-          { home: F, userSkills: H },
-          [todoPlugin],
-          runs(cwd, [Effect.void]),
-        );
+        const { result, bodies } = yield* withKernel(paths, [todoPlugin], runs(cwd, [Effect.void]));
         expect(result).toBe(1);
         expect(bodies.map(systemIn)).toStrictEqual([
           [
@@ -74,7 +69,7 @@ describe("the request pico/skills sends", () => {
     "leaves out a skill with disable-model-invocation: true, cuts a description at 1024 characters and puts a multi-line one on one line",
     () =>
       Effect.gen(function* () {
-        const { data, cwd, F } = yield* places;
+        const { paths, cwd, F } = yield* places;
         const skills = `${F}/.agents/skills`;
         yield* skill(
           skills,
@@ -85,7 +80,7 @@ describe("the request pico/skills sends", () => {
         );
         yield* skill(skills, "l", "name: l", `description: ${"ab".repeat(750)}`);
         yield* skill(skills, "m", "name: m", "description: |", "  first line", "  second line");
-        const { bodies } = yield* withKernel(data, { home: F }, [], runs(cwd, [Effect.void]));
+        const { bodies } = yield* withKernel(paths, [], runs(cwd, [Effect.void]));
         expect(bodies.map(systemIn)).toStrictEqual([
           [
             part(
@@ -101,7 +96,7 @@ describe("the request pico/skills sends", () => {
     "leaves out a SKILL.md without a description, one without a name and one whose YAML does not parse, warning once for each file, and the run still gets its reply",
     () =>
       Effect.gen(function* () {
-        const { data, cwd, F } = yield* places;
+        const { paths, cwd, F } = yield* places;
         const skills = `${F}/.agents/skills`;
         yield* skill(skills, "good", "name: good", "description: works");
         yield* skill(skills, "nodesc", "name: nodesc");
@@ -109,8 +104,7 @@ describe("the request pico/skills sends", () => {
         yield* skill(skills, "broken", "name: broken", "description: [unclosed");
         const warnings: Array<string> = [];
         const { result, bodies } = yield* withKernel(
-          data,
-          { home: F },
+          paths,
           [],
           runs(cwd, [Effect.void, Effect.void]),
         ).pipe(Effect.provide(warningsInto(warnings)));
@@ -129,11 +123,11 @@ describe("the request pico/skills sends", () => {
 
   it.effect("reads only cwd's own .agents/skills when cwd is in no git repository", () =>
     Effect.gen(function* () {
-      const { data, P, F } = yield* places;
+      const { paths, P } = yield* places;
       const cwd = `${P}/c`;
       yield* skill(`${P}/.agents/skills`, "v", "name: v", "description: a parent's");
       yield* skill(`${cwd}/.agents/skills`, "c", "name: c", "description: cwd's own");
-      const { bodies } = yield* withKernel(data, { home: F }, [], runs(cwd, [Effect.void]));
+      const { bodies } = yield* withKernel(paths, [], runs(cwd, [Effect.void]));
       expect(bodies.map(systemIn)).toStrictEqual([
         [part(`- c: cwd's own (${cwd}/.agents/skills/c/SKILL.md)`)],
       ]);
@@ -142,14 +136,9 @@ describe("the request pico/skills sends", () => {
 
   it.effect("adds no system part when no skill exists", () =>
     Effect.gen(function* () {
-      const { data, cwd, H, F } = yield* places;
+      const { paths, cwd, H } = yield* places;
       yield* makeDir(H);
-      const { bodies } = yield* withKernel(
-        data,
-        { home: F, userSkills: H },
-        [],
-        runs(cwd, [Effect.void]),
-      );
+      const { bodies } = yield* withKernel(paths, [], runs(cwd, [Effect.void]));
       expect(bodies.map(systemIn)).toStrictEqual([[]]);
     }),
   );
@@ -158,13 +147,12 @@ describe("the request pico/skills sends", () => {
     "sends the same part while no skill file changes, and the next request lists a skill added since and one rewritten with the same size and modification time",
     () =>
       Effect.gen(function* () {
-        const { data, cwd, F } = yield* places;
+        const { paths, cwd, F } = yield* places;
         const skills = `${F}/.agents/skills`;
         yield* skill(skills, "x", "name: x", "description: before");
         yield* stamp(`${skills}/x/SKILL.md`, 1_700_000_000);
         const { bodies } = yield* withKernel(
-          data,
-          { home: F },
+          paths,
           [],
           runs(cwd, [
             Effect.void,
@@ -191,7 +179,7 @@ describe("the request pico/skills sends", () => {
     "a skill with disable-model-invocation: true hides farther skills of its name, and one without a description is warned about and hides nothing",
     () =>
       Effect.gen(function* () {
-        const { data, R, cwd, F } = yield* places;
+        const { paths, R, cwd, F } = yield* places;
         yield* skill(
           `${cwd}/.agents/skills`,
           "x",
@@ -203,7 +191,7 @@ describe("the request pico/skills sends", () => {
         yield* skill(`${cwd}/.agents/skills`, "y", "name: y", "disable-model-invocation: true");
         yield* skill(`${F}/.agents/skills`, "y", "name: y", "description: home y");
         const warnings: Array<string> = [];
-        const { bodies } = yield* withKernel(data, { home: F }, [], runs(cwd, [Effect.void])).pipe(
+        const { bodies } = yield* withKernel(paths, [], runs(cwd, [Effect.void])).pipe(
           Effect.provide(warningsInto(warnings)),
         );
         expect(bodies.map(systemIn)).toStrictEqual([
@@ -216,14 +204,14 @@ describe("the request pico/skills sends", () => {
   );
 
   it.effect(
-    "walks from a cwd that starts with ~/ as the same directory under HOME and lists absolute paths",
+    "walks from a cwd that starts with ~/ as the same directory under the homedir and lists absolute paths",
     () =>
       Effect.gen(function* () {
-        const { data, F } = yield* places;
+        const { paths, F } = yield* places;
         yield* makeDir(`${F}/R/.git`);
         yield* skill(`${F}/R/.agents/skills`, "r", "name: r", "description: root r");
         yield* skill(`${F}/R/a/.agents/skills`, "a", "name: a", "description: cwd a");
-        const { bodies } = yield* withKernel(data, { home: F }, [], runs("~/R/a", [Effect.void]));
+        const { bodies } = yield* withKernel(paths, [], runs("~/R/a", [Effect.void]));
         expect(bodies.map(systemIn)).toStrictEqual([
           [
             part(

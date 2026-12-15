@@ -5,14 +5,14 @@ id = 'skills: the farthest skill of a name wins'
 file = 'plugins/skills/src/scan.ts'
 find = 'if (!byName.has(nameOf(found))) byName.set(nameOf(found), found);'
 replace = 'byName.set(nameOf(found), found);'
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
 id = 'skills: the list keeps the order skills are found in'
 file = 'plugins/skills/src/scan.ts'
 find = '.toSorted((a, b) => byText(a.name, b.name));'
 replace = ';'
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
 id = 'skills: a repository reads only cwd'
@@ -21,7 +21,7 @@ find = '''
       if (yield* Effect.orElseSucceed(fs.exists(path.join(dir, ".git")), () => false))
         return walked;'''
 replace = ''
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
 id = 'skills: outside a repository every parent is read'
@@ -33,9 +33,9 @@ catcher = { test = 'plugins/skills/src/skills.test.ts', title = "reads only cwd'
 [[mutant]]
 id = 'skills: the user skills directory is not read'
 file = 'plugins/skills/src/scan.ts'
-find = '...(userSkills === undefined ? [] : [userSkills]),'
+find = 'path.join(user, "skills"),'
 replace = ''
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
 id = 'skills: a hidden skill is listed'
@@ -83,11 +83,11 @@ catcher = { test = 'plugins/skills/src/skills.test.ts', title = "leaves out a SK
 id = 'skills: no skills still adds a part'
 file = 'plugins/skills/src/index.ts'
 find = '''
-            return skills.length === 0
-              ? request
-              : { ...request, system: [...request.system, skillsPart(skills)] };'''
+          return listed.length === 0
+            ? request
+            : { ...request, system: [...request.system, skillsPart(listed)] };'''
 replace = '''
-            return { ...request, system: [...request.system, skillsPart(skills)] };'''
+          return { ...request, system: [...request.system, skillsPart(listed)] };'''
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "adds no system part when no skill exists" }
 
 [[mutant]]
@@ -95,14 +95,14 @@ id = 'skills: a skill line leaves out its path'
 file = 'plugins/skills/src/model-text.ts'
 find = '`- ${name}: ${description} (${path})`'
 replace = '`- ${name}: ${description}`'
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
 id = 'skills: a plugin name after pico/tools puts the part after the deferred-tools part'
 file = 'plugins/skills/src/api.ts'
 find = 'Plugin.api("pico/skills", {})'
 replace = 'Plugin.api("pico/zskills", {})'
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and HOME's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
 id = 'skills: a skill without a name is listed'
@@ -129,8 +129,15 @@ replace = '''
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "a skill with disable-model-invocation: true hides farther skills of its name, and one without a description is warned about and hides nothing" }
 
 [[mutant]]
-id = 'skills: a cwd starting with ~/ is not under HOME'
+id = 'skills: a cwd starting with ~/ is not under the homedir'
 file = 'plugins/skills/src/scan.ts'
 find = 'cwd === "~" || cwd.startsWith("~/")'
 replace = 'false'
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "walks from a cwd that starts with ~/ as the same directory under HOME and lists absolute paths" }
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "walks from a cwd that starts with ~/ as the same directory under the homedir and lists absolute paths" }
+
+[[mutant]]
+id = 'skills: the homedir skills come from the user dir'
+file = 'plugins/skills/src/index.ts'
+find = 'const homedir = yield* Paths.homedir;'
+replace = 'const homedir = yield* Paths.user;'
+catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }

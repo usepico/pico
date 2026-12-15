@@ -25,7 +25,7 @@ import {
 import { loop } from "@pico/plugin-loop";
 import { InputId, LoopApi } from "@pico/plugin-loop/api";
 import { modelsPlugin } from "@pico/plugin-models";
-import { type SkillsOptions, skillsPlugin } from "@pico/plugin-skills";
+import { skills } from "@pico/plugin-skills";
 import { tools } from "@pico/plugin-tools";
 import { ToolsApi } from "@pico/plugin-tools/api";
 import { transcript } from "@pico/plugin-transcript";
@@ -159,11 +159,17 @@ export const runs = (cwd: string, steps: ReadonlyArray<Effect.Effect<void>>) =>
     return runEnds(yield* readAll(S1));
   });
 
-// Starts a kernel on dir with pico/skills on `options` and `plugins`, runs script as test/ui once
-// every plugin is up, and stops the kernel when the script ends.
+// The directories the kernel hands every plugin: data holds one directory per plugin.
+export interface KernelPaths {
+  readonly data: string;
+  readonly user: string;
+  readonly homedir: string;
+}
+
+// Starts a kernel on `paths` with pico/skills and `plugins`, runs script as test/ui once every
+// plugin is up, and stops the kernel when the script ends.
 export const withKernel = <A>(
-  dir: string,
-  options: SkillsOptions,
+  paths: KernelPaths,
   plugins: ReadonlyArray<Definition>,
   script: Script<A>,
 ) =>
@@ -192,12 +198,13 @@ export const withKernel = <A>(
       { definition: modelsPlugin({ fetch: fake.fetch }), name: "models" },
       { definition: loop, name: "loop" },
       { definition: tools, name: "tools" },
-      { definition: skillsPlugin(options), name: "skills" },
+      { definition: skills, name: "skills" },
       ...plugins.map((definition, at) => ({ definition, name: `plugin-${at}` })),
       { definition: ui, name: "ui" },
     ];
-    const settings = { authFile: yield* authFile(dir) };
-    for (const { name } of enabled) yield* makeDir(`${dir}/${name}`);
+    const { data, user, homedir } = paths;
+    const settings = { authFile: yield* authFile(data) };
+    for (const { name } of enabled) yield* makeDir(`${data}/${name}`);
     const result = yield* Effect.scoped(
       Effect.andThen(
         Layer.build(
@@ -205,7 +212,7 @@ export const withKernel = <A>(
             plugins: enabled.map(({ definition, name }) => ({
               definition,
               settings: name === "models" ? settings : {},
-              dataDir: `${dir}/${name}`,
+              paths: { data: `${data}/${name}`, user, homedir },
             })),
           }),
         ),

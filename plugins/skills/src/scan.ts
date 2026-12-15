@@ -8,8 +8,8 @@ import { type Skill, type SkillFile, skillFile } from "./skill-file.ts";
 
 export interface Places {
   readonly cwd: string;
-  readonly home: string;
-  readonly userSkills: string | undefined;
+  readonly user: string;
+  readonly homedir: string;
 }
 
 export type Warned = Map<string, string>;
@@ -28,9 +28,9 @@ const warnOnce = (warned: Warned, path: string, reason: string) =>
     return Effect.logWarning(`skipped skill ${path}: ${reason}`);
   });
 
-const anchored = (path: Path.Path, cwd: string, home: string) =>
+const anchored = (path: Path.Path, cwd: string, homedir: string) =>
   cwd === "~" || cwd.startsWith("~/")
-    ? path.join(home, cwd.slice(1))
+    ? path.join(homedir, cwd.slice(1))
     : path.isAbsolute(cwd)
       ? path.normalize(cwd)
       : undefined;
@@ -48,15 +48,15 @@ const projectDirs = (start: string) =>
     }
   });
 
-export const skillRoots = ({ cwd, home, userSkills }: Places) =>
+export const skillRoots = ({ cwd, user, homedir }: Places) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const start = anchored(path, cwd, home);
+    const start = anchored(path, cwd, homedir);
     const projects = start === undefined ? [] : yield* projectDirs(start);
     return [
       ...projects.map((dir) => path.join(dir, ".agents", "skills")),
-      ...(userSkills === undefined ? [] : [userSkills]),
-      path.join(home, ".agents", "skills"),
+      path.join(user, "skills"),
+      path.join(homedir, ".agents", "skills"),
     ];
   }).pipe(Effect.provide([BunFileSystem.layer, BunPath.layer]));
 

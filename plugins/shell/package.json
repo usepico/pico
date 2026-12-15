@@ -1,0 +1,23 @@
+{
+  "name": "@pico/plugin-shell",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./windows": "./src/windows.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@pico/kernel-api": "workspace:*",
+    "@pico/plugin-jobs": "workspace:*",
+    "@pico/plugin-tools": "workspace:*",
+    "@pico/plugin-transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@pico/kernel": "workspace:*",
+    "@pico/plugin-loop": "workspace:*",
+    "@pico/plugin-models": "workspace:*"
+  }
+}

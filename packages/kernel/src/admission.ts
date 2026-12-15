@@ -1,12 +1,13 @@
 import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { ActionName, type Call, type CallId } from "@pico/kernel-api";
+import { ActionName, type Call, type CallId, CallStop, type StopReason } from "@pico/kernel-api";
 import type { Registered } from "./action-table.ts";
-import type { Admitted, CallRegistry, Stop } from "./call-registry.ts";
+import type { Admitted, CallRegistry } from "./call-registry.ts";
 import type { Caller } from "./caller.ts";
 import { type Failure, failure, issueOf } from "./failure.ts";
 import { jsonForm } from "./json-form.ts";
@@ -30,6 +31,12 @@ export interface Request {
   readonly mode: "call" | "subscribe";
 }
 
+export const handlerServices = ({ registered, call, live }: Admission) =>
+  Context.merge(
+    registered.services(call),
+    CallStop.context(() => live.stopped),
+  );
+
 const isActionName = Schema.is(ActionName);
 
 const wrongMode = (name: string, mode: Request["mode"]) =>
@@ -37,7 +44,7 @@ const wrongMode = (name: string, mode: Request["mode"]) =>
     ? `${name} streams its output, so it cannot be called; subscribe to it instead`
     : `${name} does not stream its output, so it cannot be subscribed to; call it instead`;
 
-const notRun = (name: string, stop: Stop, parent: CallId | undefined) =>
+const notRun = (name: string, stop: StopReason, parent: CallId | undefined) =>
   failure(
     "interrupted",
     stop === "parent"

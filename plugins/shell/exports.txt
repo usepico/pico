@@ -1,0 +1,11 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. default value
+. shell const
+./api ShellApi const
+./windows commandScript const
+./windows encodedCommand const
+./windows shellArgs const
+./windows treeKill const
+./windows windowsLaunch const
+./windows windowsShell const
+./windows wrapperScript const

@@ -1,0 +1,234 @@
+select = ['plugins/shell/**', '!plugins/shell/test/mutants/**']
+
+[[mutant]]
+id = 'shell: processes a command leaves behind outlive it'
+file = 'plugins/shell/src/unix.ts'
+find = '  kill -KILL 0'
+replace = '  true'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command that leaves a process behind with & answers as soon as it exits, and the process is gone' }
+
+[[mutant]]
+id = 'shell: the wrapper ignores the timeout'
+file = 'plugins/shell/src/unix.ts'
+find = 'sleep "$2" && printf'
+replace = 'sleep 1000 && printf'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command past its timeout ends as TimedOut, and its whole process group is gone' }
+
+[[mutant]]
+id = 'shell: a job ends failed on exit code 0'
+file = 'plugins/shell/src/ending.ts'
+find = 'return ending.code === 0 ? "done" : "failed";'
+replace = 'return "failed";'
+catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
+
+[[mutant]]
+id = 'shell: a cancelled job ends failed'
+file = 'plugins/shell/src/ending.ts'
+find = 'return ending.reason === cancelled ? "cancelled" : "failed";'
+replace = 'return "failed";'
+catcher = { test = 'plugins/shell/src/cancel.test.ts', title = "cancelling a command's job kills its process group" }
+
+[[mutant]]
+id = 'shell: a daemon shutdown kills the commands in the foreground'
+file = 'plugins/shell/src/index.ts'
+find = 'reason === "shutdown"'
+replace = 'reason === "never"'
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+
+[[mutant]]
+id = 'shell: an interrupted call leaves its command running'
+file = 'plugins/shell/src/index.ts'
+find = ': Effect.andThen(stopped(command, interrupted, exited), commands.settled(command.id)),'
+replace = ': Effect.void,'
+catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'interrupting the run while a command runs in the foreground kills its process group within a second' }
+
+[[mutant]]
+id = 'shell: a command never moves to the background'
+file = 'plugins/shell/src/index.ts'
+find = ': Effect.timeoutOption(spawned.exited, foregroundWait)'
+replace = ': Effect.asSome(spawned.exited)'
+catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
+
+[[mutant]]
+id = 'shell: no command becomes a job'
+file = 'plugins/shell/src/index.ts'
+find = 'if (yield* commands.isJob(command.dir)) return;'
+replace = 'return;'
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+
+[[mutant]]
+id = 'shell: long output is never cut'
+file = 'plugins/shell/src/commands.ts'
+find = 'const cut = take < size || decoded.length > shownLimit;'
+replace = 'const cut = false;'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'output past 30000 characters shows its last 30000' }
+
+[[mutant]]
+id = 'shell: a settled command stays in live/'
+file = 'plugins/shell/src/commands.ts'
+find = 'fs.remove(`${root}/${liveDir}/${id}`, { force: true }),'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'echo hi answers Done with exit code 0' }
+
+[[mutant]]
+id = 'shell: the start scan takes every running command for one that ended'
+file = 'plugins/shell/src/platform.ts'
+find = 'return (await ps.exited) === 0 && args.includes(id);'
+replace = 'return false;'
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+
+[[mutant]]
+id = "shell: the model's text leaves out the exit code"
+file = 'plugins/shell/src/model-text.ts'
+find = 'return `[exit code ${ending.code}]`;'
+replace = 'return "[exited]";'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = "a command's non-zero exit code shows in its output and in the model's text" }
+
+[[mutant]]
+id = 'shell: cut output does not name its file'
+file = 'plugins/shell/src/model-text.ts'
+find = '? `[output cut to its last ${shownLimit} characters; all of it is in ${log}]\n${tail.text}`'
+replace = '? tail.text'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'output past 30000 characters shows its last 30000' }
+
+[[mutant]]
+id = 'shell: output is cut at 20000 characters'
+file = 'plugins/shell/src/limits.ts'
+find = 'export const shownLimit = 30000;'
+replace = 'export const shownLimit = 20000;'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'output past 30000 characters shows its last 30000' }
+
+[[mutant]]
+id = 'shell: a command moves to the background after 10 seconds'
+file = 'plugins/shell/src/limits.ts'
+find = 'export const foregroundWait = Duration.seconds(30);'
+replace = 'export const foregroundWait = Duration.seconds(10);'
+catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
+
+[[mutant]]
+id = 'shell: command ids are not ULIDs'
+file = 'plugins/shell/src/ulid.ts'
+find = 'const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";'
+replace = 'const alphabet = "0123456789abcdefghjkmnpqrstvwxyz";'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'echo hi answers Done with exit code 0' }
+
+[[mutant]]
+id = 'shell: Windows never picks pwsh'
+file = 'plugins/shell/src/windows.ts'
+find = 'onPath("pwsh") ?? "powershell.exe";'
+replace = '"powershell.exe";'
+catcher = { test = 'plugins/shell/src/windows.test.ts', title = 'is pwsh when PATH has it, else Windows PowerShell' }
+
+[[mutant]]
+id = 'shell: -EncodedCommand is big-endian'
+file = 'plugins/shell/src/windows.ts'
+find = 'bytes[at * 2] = unit & 0xff;'
+replace = 'bytes[at * 2 + 1] = unit & 0xff;'
+catcher = { test = 'plugins/shell/src/windows.test.ts', title = 'takes the script as -EncodedCommand' }
+
+[[mutant]]
+id = 'shell: a relative cwd is valid input'
+file = 'plugins/shell/src/api.ts'
+find = 'Schema.isPattern(absolutePath, { expected: "an absolute path" }),'
+replace = 'Schema.isPattern(/.*/u, { expected: "an absolute path" }),'
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a relative or missing cwd is invalid input naming cwd' }
+
+[[mutant]]
+id = 'shell: a command whose processes were killed from outside ends its job done'
+file = 'plugins/shell/src/ending.ts'
+find = '''
+    case "Lost":
+      return "failed";'''
+replace = '''
+    case "Lost":
+      return "done";'''
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'finishes as failed, once, the job of a command whose processes were killed while pico was stopped' }
+
+[[mutant]]
+id = "shell: a job's finish that fails is not tried again until the next start"
+file = 'plugins/shell/src/index.ts'
+find = 'Effect.retry({ schedule: Schedule.spaced(jobRetry.every), times: jobRetry.times }),'
+replace = 'Effect.retry({ schedule: Schedule.spaced(jobRetry.every), times: 0 }),'
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = "tries a job's finish again when pico/jobs fails it" }
+
+[[mutant]]
+id = 'shell: the job file is written before pico/jobs has the job'
+file = 'plugins/shell/src/index.ts'
+find = """
+          if (yield* commands.isJob(command.dir)) return;
+          yield* retried("""
+replace = """
+          if (yield* commands.isJob(command.dir)) return;
+          yield* commands.markJob(command.dir);
+          yield* retried("""
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'starts the job on the next start when pico stopped while the scan was starting it' }
+
+[[mutant]]
+id = 'shell: a start whose answer was lost is not tried again'
+file = 'plugins/shell/src/index.ts'
+find = """
+          yield* retried(
+            Actions.call(
+              JobsApi.actions.start,"""
+replace = """
+          yield* ((effect: Effect.Effect<unknown, unknown, unknown>, ..._: ReadonlyArray<unknown>) => effect)(
+            Actions.call(
+              JobsApi.actions.start,"""
+catcher = { test = 'plugins/shell/src/handoff.test.ts', title = 'starts its job again when the answer to the first start is lost' }
+
+[[mutant]]
+id = 'shell: a forced stop leaves no exit record'
+file = 'plugins/shell/src/index.ts'
+find = """
+          yield* commands.exitLine(command.dir, killedLine(reason));
+          yield* killGroup(command.pid);"""
+replace = """
+          yield* killGroup(command.pid);"""
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'cancelling an adopted job whose wrapper does not answer' }
+
+[[mutant]]
+id = 'shell: the wrapper records no pid'
+file = 'plugins/shell/src/unix.ts'
+find = """printf '%s\\\\n' "$$" >"$d/pid.tmp" && mv -f "$d/pid.tmp" "$d/pid"
+"""
+replace = ""
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }
+
+[[mutant]]
+id = 'shell: the start scan keeps the marker of a command that never started'
+file = 'plugins/shell/src/index.ts'
+find = 'if (command === undefined) yield* commands.settled(id);'
+replace = 'if (command === undefined) yield* Effect.void;'
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'settles, with no job, a command pico recorded but whose wrapper never started' }
+
+[[mutant]]
+id = 'shell: a missing cwd is valid input'
+file = 'plugins/shell/src/api.ts'
+find = """
+        cwd: Schema.String.check(
+          Schema.isPattern(absolutePath, { expected: "an absolute path" }),
+        ).annotate({ description: runText.cwd }),"""
+replace = """
+        cwd: Schema.optionalKey(
+          Schema.String.check(
+            Schema.isPattern(absolutePath, { expected: "an absolute path" }),
+          ).annotate({ description: runText.cwd }),
+        ),"""
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a relative or missing cwd is invalid input naming cwd' }
+
+[[mutant]]
+id = 'shell: Windows kills the process tree only on timeout'
+file = 'plugins/shell/src/windows.ts'
+find = """
+    "Stop-Tree $p.Id",
+"""
+replace = """
+"""
+catcher = { test = 'plugins/shell/src/windows.test.ts', title = "records its pid first, and kills the command's process tree" }
+
+[[mutant]]
+id = 'shell: any process with the pid counts as the wrapper'
+file = 'plugins/shell/src/platform.ts'
+find = 'return (await ps.exited) === 0 && args.includes(id);'
+replace = 'return (await ps.exited) === 0;'
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'finishes as failed, once, the job of a command whose pid now names another process' }

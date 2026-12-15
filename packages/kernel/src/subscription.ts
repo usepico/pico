@@ -8,10 +8,15 @@ import * as Queue from "effect/Queue";
 import type * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { ActionFailed, type AnyAction, type HandlerServices } from "@pico/kernel-api";
+import {
+  ActionFailed,
+  type AnyAction,
+  type HandlerServices,
+  type StopReason,
+} from "@pico/kernel-api";
 import { failedMessage } from "./action-failed.ts";
-import type { Admission } from "./admission.ts";
-import type { CallRegistry, Stop } from "./call-registry.ts";
+import { type Admission, handlerServices } from "./admission.ts";
+import type { CallRegistry } from "./call-registry.ts";
 import { type Failure, failure } from "./failure.ts";
 import { encodeOutput } from "./output-encoding.ts";
 import { withOwnServices } from "./own-services.ts";
@@ -61,7 +66,7 @@ const itemsOf = (action: AnyAction, stream: Stream.Stream<unknown, unknown, Hand
 
 const notStarted = (
   name: string,
-  stopped: Stop | undefined,
+  stopped: StopReason | undefined,
   cause: Cause.Cause<unknown>,
 ): Effect.Effect<Stream.Stream<never>, Failure> => {
   if (Cause.hasInterruptsOnly(cause))
@@ -83,7 +88,7 @@ export const subscription = (
   admission: Admission,
 ): Effect.Effect<Stream.Stream<Schema.Json, ActionFailed>, Failure, Scope.Scope> =>
   Effect.gen(function* () {
-    const { registered, call } = admission;
+    const { registered } = admission;
     const { action } = registered;
     const queue = yield* Queue.bounded<Schema.Json, ActionFailed | Cause.Done>(1);
     const ready = yield* Deferred.make<Exit.Exit<void, unknown>>();
@@ -104,7 +109,7 @@ export const subscription = (
             : Effect.void,
         ),
       ),
-      withOwnServices(registered.services(call)),
+      withOwnServices(handlerServices(admission)),
     );
     const running = yield* Effect.acquireRelease(registry.start(admission, run), (running) =>
       running.stop("caller"),

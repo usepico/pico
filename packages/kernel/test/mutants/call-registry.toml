@@ -186,3 +186,31 @@ replace = '''
       return Effect.void;
 '''
 catcher = { test = 'packages/kernel/src/subscription.test.ts', title = "ends its handler's stream at shutdown before plugin scopes close" }
+
+[[mutant]]
+id = 'kernel: a call made by a call that shutdown stopped first reads caller, not shutdown'
+file = 'packages/kernel/src/call-registry.ts'
+find = '      for (const entry of live.values()) entry.stopped ??= "shutdown";'
+replace = ''
+catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = 'a handler and the call it made both read shutdown when the kernel shuts down, and undefined while they run' }
+
+[[mutant]]
+id = 'kernel: a handler cannot read why its call was stopped'
+file = 'packages/kernel/src/admission.ts'
+find = '    CallStop.context(() => live.stopped),'
+replace = '    CallStop.context(() => undefined),'
+catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }
+
+[[mutant]]
+id = 'kernel: a call handler runs without the reason its call was stopped'
+file = 'packages/kernel/src/run-call.ts'
+find = '    }).pipe(withOwnServices(handlerServices(admission)));'
+replace = '    }).pipe(withOwnServices(registered.services(call)));'
+catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = 'a handler reads timeout when its call runs past its timeout' }
+
+[[mutant]]
+id = "kernel: a stream's setup runs without the reason its subscription was stopped"
+file = 'packages/kernel/src/subscription.ts'
+find = '      withOwnServices(handlerServices(admission)),'
+replace = '      withOwnServices(registered.services(admission.call)),'
+catcher = { test = 'packages/kernel/src/call-stop.test.ts', title = "a stream's setup reads shutdown when the kernel shuts down" }

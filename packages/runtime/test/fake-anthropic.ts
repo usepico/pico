@@ -87,3 +87,78 @@ auth.close();`,
         ? Effect.succeed(file)
         : Effect.die(`writing ${file} exited ${run.code}: ${run.stderr}`),
   );
+
+const toolCallReply = (id: string, name: string, input: unknown) =>
+  sse([
+    ["message_start", { type: "message_start", message }],
+    [
+      "content_block_start",
+      {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "tool_use", id, name, input: {} },
+      },
+    ],
+    [
+      "content_block_delta",
+      {
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: JSON.stringify(input) },
+      },
+    ],
+    ["content_block_stop", { type: "content_block_stop", index: 0 }],
+    [
+      "message_delta",
+      {
+        type: "message_delta",
+        delta: { stop_reason: "tool_use", stop_sequence: null },
+        usage: { output_tokens: 5 },
+      },
+    ],
+    ["message_stop", { type: "message_stop" }],
+  ]);
+
+interface Block {
+  readonly type?: string;
+  readonly text?: string;
+}
+
+const lastUserText = (body: unknown) => {
+  const messages = (body as { messages?: ReadonlyArray<{ role?: string; content?: unknown }> })
+    .messages;
+  const last = messages?.at(-1);
+  if (last?.role !== "user") return undefined;
+  if (typeof last.content === "string") return last.content;
+  const blocks = Array.isArray(last.content) ? (last.content as ReadonlyArray<Block>) : [];
+  if (blocks.some(({ type }) => type === "tool_result")) return undefined;
+  return blocks.map(({ text = "" }) => text).join("");
+};
+
+// A model that calls bash with the command when the last message is a user's `run: <command>`, and
+// answers "ok" to anything else, such as a tool result or a notice.
+export const commandModel = Effect.map(
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      let calls = 0;
+      return Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        fetch: async (request) => {
+          const raw = new Uint8Array(await request.arrayBuffer());
+          const bytes =
+            request.headers.get("content-encoding") === "gzip" ? Bun.gunzipSync(raw) : raw;
+          const said = lastUserText(JSON.parse(new TextDecoder().decode(bytes)));
+          const command = said?.match(/^run: (.*)$/su)?.[1];
+          const body =
+            command === undefined
+              ? textReply("ok")
+              : toolCallReply(`toolu_${++calls}`, "bash", { command });
+          return new Response(body, { headers: { "content-type": "text/event-stream" } });
+        },
+      });
+    }),
+    (server) => Effect.promise(() => server.stop(true)),
+  ),
+  (server) => `http://127.0.0.1:${server.port}`,
+);

@@ -5,10 +5,10 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import type { Outcome } from "@pico/kernel-api";
+import type { Outcome, StopReason } from "@pico/kernel-api";
 import { failedMessage } from "./action-failed.ts";
-import type { Admission } from "./admission.ts";
-import type { CallRegistry, Running, Stop } from "./call-registry.ts";
+import { type Admission, handlerServices } from "./admission.ts";
+import type { CallRegistry, Running } from "./call-registry.ts";
 import { failure } from "./failure.ts";
 import { isolated } from "./isolated.ts";
 import { encodeOutput } from "./output-encoding.ts";
@@ -16,7 +16,7 @@ import { withOwnServices } from "./own-services.ts";
 
 export const defaultTimeout = Duration.seconds(5);
 
-const interrupted = (name: string, stopped: Stop | undefined, parent: string | undefined) => {
+const interrupted = (name: string, stopped: StopReason | undefined, parent: string | undefined) => {
   const reason =
     stopped === "parent"
       ? `, because the call ${parent} it ran under ended`
@@ -78,7 +78,7 @@ export const runCall = (
       return Stream.isStream(result)
         ? Effect.die(new Error(`the handler of ${action.name} returned a stream`))
         : result;
-    }).pipe(withOwnServices(registered.services(call)));
+    }).pipe(withOwnServices(handlerServices(admission)));
     const running = yield* registry.start(admission, run);
     const waited = yield* Effect.exit(
       Effect.interruptible(Effect.timeoutOption(Fiber.await(running.fiber), limit)),

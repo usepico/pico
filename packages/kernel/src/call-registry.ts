@@ -5,21 +5,25 @@ import type * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FiberSet from "effect/FiberSet";
 import * as Result from "effect/Result";
-import { type ActionName, type Call, CallId, type PluginName } from "@pico/kernel-api";
+import {
+  type ActionName,
+  type Call,
+  CallId,
+  type PluginName,
+  type StopReason,
+} from "@pico/kernel-api";
 
 export const depthLimit = 16;
 const shutdownWait = Duration.seconds(1);
-
-export type Stop = "caller" | "timeout" | "parent" | "shutdown";
 
 interface Live {
   readonly call: Call;
   readonly plugin: PluginName;
   readonly parent: Live | undefined;
   readonly children: Set<Live>;
-  readonly signal: Deferred.Deferred<Stop>;
+  readonly signal: Deferred.Deferred<StopReason>;
   fiber: Fiber.Fiber<unknown, unknown> | undefined;
-  stopped: Stop | undefined;
+  stopped: StopReason | undefined;
   born: number;
 }
 
@@ -30,8 +34,8 @@ export interface Admitted {
 
 export interface Running<A, E> {
   readonly fiber: Fiber.Fiber<A, E>;
-  readonly stopped: () => Stop | undefined;
-  readonly stop: (reason: Stop) => Effect.Effect<Exit.Exit<A, E>>;
+  readonly stopped: () => StopReason | undefined;
+  readonly stop: (reason: StopReason) => Effect.Effect<Exit.Exit<A, E>>;
 }
 
 export interface Request {
@@ -47,7 +51,7 @@ export interface CallRegistry {
   readonly isOpen: () => boolean;
   readonly admit: (request: Request) => Result.Result<Admitted, string>;
   readonly abandon: (admitted: Admitted) => Effect.Effect<void>;
-  readonly whenStopped: (admitted: Admitted) => Effect.Effect<Stop>;
+  readonly whenStopped: (admitted: Admitted) => Effect.Effect<StopReason>;
   readonly start: <A, E>(
     admitted: Admitted,
     run: Effect.Effect<A, E>,
@@ -92,7 +96,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
     for (const child of entry.children) stopUnsafe(child, "parent");
     if (!open && live.size === 0) Deferred.doneUnsafe(drained, Effect.void);
   };
-  const stopUnsafe = (entry: Live, reason: Stop) => {
+  const stopUnsafe = (entry: Live, reason: StopReason) => {
     entry.stopped ??= reason;
     Deferred.doneUnsafe(entry.signal, Effect.succeed(entry.stopped));
     entry.fiber?.interruptUnsafe();
@@ -131,7 +135,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
           plugin: request.plugin,
           parent,
           children: new Set(),
-          signal: Deferred.makeUnsafe<Stop>(),
+          signal: Deferred.makeUnsafe<StopReason>(),
           fiber: undefined,
           stopped: undefined,
           born: 0,
@@ -164,6 +168,7 @@ export const callRegistry = (fibers: FiberSet.FiberSet<unknown, unknown>): CallR
     shutdown: Effect.suspend(() => {
       open = false;
       if (live.size === 0) return Effect.void;
+      for (const entry of live.values()) entry.stopped ??= "shutdown";
       for (const entry of live.values()) stopUnsafe(entry, "shutdown");
       return Effect.asVoid(Effect.timeoutOption(Deferred.await(drained), shutdownWait));
     }),

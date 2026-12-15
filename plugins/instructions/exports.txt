@@ -1,0 +1,4 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. InstructionsOptions interface
+. default value
+. instructionsPlugin const

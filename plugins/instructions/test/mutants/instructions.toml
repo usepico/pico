@@ -1,0 +1,136 @@
+select = ['plugins/instructions/**', '!plugins/instructions/test/mutants/**']
+
+[[mutant]]
+id = 'instructions: the part goes where the plugin name sorts, not last'
+file = 'plugins/instructions/src/index.ts'
+find = '{ after: "*" },'
+replace = '{},'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name" }
+
+[[mutant]]
+id = 'instructions: a request with no files gets an empty part'
+file = 'plugins/instructions/src/index.ts'
+find = '''return part === undefined
+                ? request
+                : { ...request, system: [...request.system, part] };'''
+replace = 'return { ...request, system: [...request.system, part ?? ""] };'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace" }
+
+[[mutant]]
+id = 'instructions: a warning repeats on every request'
+file = 'plugins/instructions/src/index.ts'
+find = 'if (warned.has(warning)) return Effect.void;'
+replace = ''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "skips an AGENTS.md it cannot read, shows the rest, and logs one warning naming it over several requests" }
+
+[[mutant]]
+id = 'instructions: a cut file logs no warning'
+file = 'plugins/instructions/src/index.ts'
+find = 'cuts,'
+replace = '[],'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts project files over 32000 characters from the file nearest the git root, says how many characters it cut, and keeps the user's file whole" }
+
+[[mutant]]
+id = 'instructions: the project budget is larger'
+file = 'plugins/instructions/src/block.ts'
+find = 'export const projectBudget = 32_000;'
+replace = 'export const projectBudget = 40_000;'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts project files over 32000 characters from the file nearest the git root, says how many characters it cut, and keeps the user's file whole" }
+
+[[mutant]]
+id = 'instructions: the user file is cut with the project files'
+file = 'plugins/instructions/src/block.ts'
+find = '''let over = project.reduce('''
+replace = '''let over = [...(user === undefined ? [] : [user]), ...project].reduce('''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts project files over 32000 characters from the file nearest the git root, says how many characters it cut, and keeps the user's file whole" }
+
+[[mutant]]
+id = 'instructions: the cut starts from the file nearest cwd'
+file = 'plugins/instructions/src/block.ts'
+find = '''const shown = project.map('''
+replace = '''const shown = project.toReversed().map('''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts the whole file nearest the git root before the next one, and keeps the project files whole at exactly 32000 characters" }
+
+[[mutant]]
+id = 'instructions: a cut file keeps its tail'
+file = 'plugins/instructions/src/block.ts'
+find = '''`${text.slice(0, kept)}\n${truncated(cut)}`'''
+replace = '''`${text.slice(cut)}\n${truncated(cut)}`'''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts project files over 32000 characters from the file nearest the git root, says how many characters it cut, and keeps the user's file whole" }
+
+[[mutant]]
+id = 'instructions: the marker leaves out the count'
+file = 'plugins/instructions/src/block.ts'
+find = '''const truncated = (count: number) => `…${count} chars truncated…`;'''
+replace = '''const truncated = (_count: number) => "…truncated…";'''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts project files over 32000 characters from the file nearest the git root, says how many characters it cut, and keeps the user's file whole" }
+
+[[mutant]]
+id = 'instructions: files at exactly the budget are cut'
+file = 'plugins/instructions/src/block.ts'
+find = '''if (over <= 0) return element(path, text);'''
+replace = '''if (over < 0) return element(path, text);'''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts the whole file nearest the git root before the next one, and keeps the project files whole at exactly 32000 characters" }
+
+[[mutant]]
+id = 'instructions: a cut splits a surrogate pair'
+file = 'plugins/instructions/src/block.ts'
+find = '''const kept = isHighSurrogate(text.charCodeAt(end - 1)) ? end - 1 : end;'''
+replace = '''const kept = end;'''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts one character more rather than split a surrogate pair" }
+
+[[mutant]]
+id = 'instructions: the user file comes after the project files'
+file = 'plugins/instructions/src/block.ts'
+find = 'const files = [...(user === undefined ? [] : [element(user.path, user.text)]), ...shown];'
+replace = 'const files = [...shown, ...(user === undefined ? [] : [element(user.path, user.text)])];'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name" }
+
+[[mutant]]
+id = 'instructions: the walk ignores the git root'
+file = 'plugins/instructions/src/found.ts'
+find = 'path.join(dir, ".git")'
+replace = 'path.join(dir, ".no-git")'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name" }
+
+[[mutant]]
+id = 'instructions: outside a repository the walk reaches the filesystem root'
+file = 'plugins/instructions/src/found.ts'
+find = 'if (path.dirname(dir) === dir) return [cwd];'
+replace = 'if (path.dirname(dir) === dir) return walked;'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "reads only cwd's own AGENTS.md outside a git repository" }
+
+[[mutant]]
+id = 'instructions: a relative cwd reads the daemon working directory'
+file = 'plugins/instructions/src/found.ts'
+find = 'if (!path.isAbsolute(cwd)) return [];'
+replace = ''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "reads no AGENTS.md for a relative cwd, as the daemon's working directory has one" }
+
+[[mutant]]
+id = 'instructions: a missing file logs a warning'
+file = 'plugins/instructions/src/found.ts'
+find = 'error.reason._tag === "NotFound"'
+replace = 'false'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "skips an AGENTS.md it cannot read, shows the rest, and logs one warning naming it over several requests" }
+
+[[mutant]]
+id = 'instructions: a whitespace-only file shows'
+file = 'plugins/instructions/src/found.ts'
+find = 'return text === "" ? undefined : { path: file, text };'
+replace = 'return { path: file, text };'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace" }
+
+[[mutant]]
+id = 'instructions: a file keeps its trailing newline'
+file = 'plugins/instructions/src/found.ts'
+find = 'const text = read.trimEnd();'
+replace = 'const text = read;'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name" }
+
+[[mutant]]
+id = 'instructions: the user file is not read'
+file = 'plugins/instructions/src/found.ts'
+find = 'const user = userFile === undefined ? undefined : yield* foundAt(userFile, warn);'
+replace = 'const user = undefined;'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name" }

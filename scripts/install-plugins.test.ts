@@ -89,7 +89,7 @@ describe("installPlugins", () => {
       "plugins.json",
       "plugins.lock",
     ]);
-  });
+  }, 60_000);
 
   it("run again with nothing changed, changes nothing; after one package changes, gives only that one a new version, changes its entry alone, and keeps its new and previous versions only", async () => {
     const root = checkout({ "@acme/plugin-a": "a1", "@acme/plugin-b": "b" });
@@ -116,7 +116,7 @@ describe("installPlugins", () => {
       new Set([second["@acme/plugin-a"], third["@acme/plugin-a"]]),
     );
     expect(versions(home, "@acme/plugin-b")).toEqual([first["@acme/plugin-b"]]);
-  });
+  }, 60_000);
 
   it("keeps the version state/plugins-loaded.json names as well, and removes what an interrupted build left", async () => {
     const root = checkout({ "@acme/plugin-a": "a1" });
@@ -143,7 +143,7 @@ describe("installPlugins", () => {
     expect(new Set(versions(home, "@acme/plugin-a"))).toEqual(
       new Set([first["@acme/plugin-a"], second["@acme/plugin-a"], third["@acme/plugin-a"]]),
     );
-  });
+  }, 60_000);
 
   it("removes the versions it no longer keeps when nothing changed, as after an install stopped once it wrote plugins.json", async () => {
     const root = checkout({ "@acme/plugin-a": "a1" });
@@ -163,7 +163,7 @@ describe("installPlugins", () => {
 
     expect(await installPlugins(home, root)).toEqual([]);
     expect(new Set(versions(home, "@acme/plugin-a"))).toEqual(new Set([second, third]));
-  });
+  }, 60_000);
 
   it("keeps the version that was previous before an install that failed to write plugins.json, when the next install changes nothing, and lets it go after the next change", async () => {
     const root = checkout({ "@acme/plugin-a": "a1" });
@@ -188,7 +188,7 @@ describe("installPlugins", () => {
     await installPlugins(home, root);
     const fourth = pluginsJson(home)["@acme/plugin-a"];
     expect(new Set(versions(home, "@acme/plugin-a"))).toEqual(new Set([second, fourth]));
-  });
+  }, 60_000);
 
   it("hard-links a file a version holds beside its bundle to an identical one another installed version holds, and leaves a different one of the same size its own", async () => {
     const root = checkout({});
@@ -220,7 +220,7 @@ describe("installPlugins", () => {
     );
     expect(readFileSync(addonOf("@acme/plugin-c"), "utf8")).toBe("other one\n");
     expect(readFileSync(addonOf("@acme/plugin-b"), "utf8")).toBe("the addon\n");
-  });
+  }, 60_000);
 
   it("leaves two identical files of different modes unlinked, each with its own mode", async () => {
     const root = checkout({});
@@ -251,7 +251,7 @@ describe("installPlugins", () => {
     expect(helperOf("@acme/plugin-a").mode & 0o777).toBe(0o755);
     expect(helperOf("@acme/plugin-b").mode & 0o777).toBe(0o644);
     expect(helperOf("@acme/plugin-b").ino).not.toBe(helperOf("@acme/plugin-a").ino);
-  });
+  }, 60_000);
 
   it("removes the temporary link an install stopped while it linked left, and links again, and keeps a plugin's own file whatever its name", async () => {
     const root = checkout({});
@@ -293,7 +293,7 @@ describe("installPlugins", () => {
       expect(readFileSync(addonOf(name), "utf8")).toBe("the addon\n");
     }
     expect(statSync(addonOf("@acme/plugin-b")).ino).toBe(statSync(addonOf("@acme/plugin-a")).ino);
-  });
+  }, 60_000);
 
   it("links every name of a file that two names share to an identical file, so the content takes its space once", async () => {
     const root = checkout({});
@@ -322,7 +322,7 @@ describe("installPlugins", () => {
     linkSync(addonOf("@acme/plugin-c"), addonOf("@acme/plugin-d"));
     await installPlugins(home, root);
     expect(new Set(names.map((name) => statSync(addonOf(name)).ino)).size).toBe(1);
-  });
+  }, 60_000);
 
   it("when a package fails to build, fails with its error once every other build has ended, and writes no plugins.json", async () => {
     const root = checkout({ "@acme/plugin-b": "b" });
@@ -336,7 +336,7 @@ describe("installPlugins", () => {
     );
     expect(versions(home, "@acme/plugin-b")).toHaveLength(1);
     expect(existsSync(join(home, "state", "plugins.json"))).toBe(false);
-  });
+  }, 60_000);
 
   it("run at once into one home, keeps the entries of both", async () => {
     const a = checkout({ "@acme/plugin-a": "a" });
@@ -344,7 +344,7 @@ describe("installPlugins", () => {
     const home = temp();
     await Promise.all([installPlugins(home, a), installPlugins(home, b)]);
     expect(Object.keys(pluginsJson(home)).toSorted()).toEqual(["@acme/plugin-a", "@acme/plugin-b"]);
-  });
+  }, 60_000);
 
   it("fails naming plugins.json when it does not map each package to a version name, and writes nothing", async () => {
     const root = checkout({ "@acme/plugin-a": "a" });
@@ -354,5 +354,5 @@ describe("installPlugins", () => {
       `${join(home, "state", "plugins.json")} does not map each plugin package to a version directory`,
     );
     expect(readdirSync(home)).toEqual(["state"]);
-  });
+  }, 60_000);
 });

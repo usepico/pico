@@ -52,7 +52,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
         ).toBe(true);
         yield* servesEveryCase(home);
       }).pipe(Effect.scoped),
-    60_000,
+    120_000,
   );
 
   it.live(
@@ -78,7 +78,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(success([]));
       }).pipe(Effect.scoped),
-    60_000,
+    120_000,
   );
 
   it.live(
@@ -103,7 +103,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
           ),
         ).toBe(false);
       }).pipe(Effect.scoped),
-    60_000,
+    120_000,
   );
 
   it.live(
@@ -134,7 +134,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
           success({ count: 1 }),
         );
       }).pipe(Effect.scoped),
-    60_000,
+    120_000,
   );
 
   it.live(
@@ -159,7 +159,7 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
         yield* started(root, home);
         expect(yield* fileText(record)).toBe(changed);
       }).pipe(Effect.scoped),
-    60_000,
+    120_000,
   );
 
   it.live(

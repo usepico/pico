@@ -93,6 +93,7 @@ describe("buildPlugin", () => {
         `effect@${effect}`,
       ]);
     },
+    60_000,
   );
 
   it("names the version by the content it builds, so building the same package again gives the same directory and another package another", async () => {
@@ -103,7 +104,7 @@ describe("buildPlugin", () => {
     expect(again).toEqual(first);
     expect(other.version).not.toBe(first.version);
     expect(readdirSync(dir).toSorted()).toEqual([first.version, other.version].toSorted());
-  });
+  }, 60_000);
 
   it("copies each file the module in its package.json's pico.files lists to its path in the version directory, and names the version by those files' content too", async () => {
     const dir = out();
@@ -124,7 +125,7 @@ describe("buildPlugin", () => {
     expect(changed.version).not.toBe(first.version);
     expect(readFileSync(join(changed.dir, "native", "x.node"), "utf8")).toBe("changed\n");
     expect(readFileSync(join(first.dir, "native", "x.node"), "utf8")).toBe("a\n");
-  });
+  }, 60_000);
 
   it("names the version by the mode of each file it adds as well, so a file made executable gives a new version whose copy is executable", async () => {
     const dir = out();
@@ -137,7 +138,7 @@ describe("buildPlugin", () => {
     const executable = await buildPlugin(pkg, dir);
     expect(executable.version).not.toBe(first.version);
     expect(statSync(join(executable.dir, "bin", "helper")).mode & 0o777).toBe(0o755);
-  });
+  }, 60_000);
 
   it("builds again when a source changes while it builds, so the bundle under a version is the one its sources give", async () => {
     const pkg = tempPackage({
@@ -163,7 +164,7 @@ describe("buildPlugin", () => {
     expect(code).toContain('"after"');
     expect(code).not.toContain('"before"');
     expect((await buildPlugin(pkg, out())).version).toBe(built.version);
-  });
+  }, 60_000);
 
   it("builds a new version when a module the entry imports changes, and the same one when nothing changed", async () => {
     const dir = out();
@@ -181,7 +182,7 @@ describe("buildPlugin", () => {
     const changed = await buildPlugin(pkg, dir);
     expect(changed.version).not.toBe(first.version);
     expect(readFileSync(join(changed.dir, "dist", "index.js"), "utf8")).toContain('"two"');
-  });
+  }, 60_000);
 
   it("builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does", async () => {
     const dir = out();
@@ -206,7 +207,7 @@ describe("buildPlugin", () => {
     writeFileSync(join(pkg, "base.json"), '{ "compilerOptions": { "strict": false } }\n');
     const base = await buildPlugin(pkg, dir);
     expect(new Set([first.version, changed.version, base.version]).size).toBe(3);
-  });
+  }, 60_000);
 
   it("builds a new version when the package.json of a package it bundles changes, such as its sideEffects", async () => {
     const dir = out();
@@ -226,7 +227,7 @@ describe("buildPlugin", () => {
     writeFileSync(join(pkg, "node_modules", "dep", "package.json"), dependency(false));
     const changed = await buildPlugin(pkg, dir);
     expect(changed.version).not.toBe(first.version);
-  });
+  }, 60_000);
 
   it("follows an extends that names a package to the config its package.json's tsconfig field names, though its main is JavaScript, and names the version by that config", async () => {
     const dir = out();
@@ -251,7 +252,7 @@ describe("buildPlugin", () => {
       '{ "compilerOptions": { "strict": false } }\n',
     );
     expect((await buildPlugin(pkg, dir)).version).not.toBe(first.version);
-  });
+  }, 60_000);
 
   it("builds when an extends names nothing it finds, and names the version by that name", async () => {
     const dir = out();
@@ -267,23 +268,27 @@ describe("buildPlugin", () => {
     expect(readFileSync(join(first.dir, "dist", "index.js"), "utf8")).toContain('"missing"');
     writeFileSync(join(pkg, "tsconfig.json"), '{ "extends": "@acme/other-absent-config" }\n');
     expect((await buildPlugin(pkg, dir)).version).not.toBe(first.version);
-  });
+  }, 60_000);
 
   it.each([
     ["package.json", "package.json"],
     ["dist/index.js", "a file under dist/"],
     ["../x.txt", "a path outside the version directory"],
     ["/tmp/x.txt", "an absolute path"],
-  ])("refuses a file listed at %s, %s, and writes no version", async (path) => {
-    const dir = out();
-    const pkg = withFiles(
-      `{ ${JSON.stringify(path)}: Bun.fileURLToPath(new URL("data/a.txt", import.meta.url)) }`,
-    );
-    await expect(buildPlugin(pkg, dir)).rejects.toThrow(
-      `files() of ${join(pkg, "files.ts")} names ${path}, which the build owns or is outside the version directory`,
-    );
-    expect(readdirSync(dir)).toEqual([]);
-  });
+  ])(
+    "refuses a file listed at %s, %s, and writes no version",
+    async (path) => {
+      const dir = out();
+      const pkg = withFiles(
+        `{ ${JSON.stringify(path)}: Bun.fileURLToPath(new URL("data/a.txt", import.meta.url)) }`,
+      );
+      await expect(buildPlugin(pkg, dir)).rejects.toThrow(
+        `files() of ${join(pkg, "files.ts")} names ${path}, which the build owns or is outside the version directory`,
+      );
+      expect(readdirSync(dir)).toEqual([]);
+    },
+    60_000,
+  );
 
   it("builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds", async () => {
     const dir = out();

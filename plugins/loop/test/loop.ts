@@ -113,6 +113,7 @@ export const dataDir = Effect.gen(function* () {
   yield* fs.makeDirectory(`${dir}/loop`);
   yield* fs.makeDirectory(`${dir}/models`);
   yield* fs.makeDirectory(`${dir}/ui`);
+  yield* fs.makeDirectory(`${dir}/acme`);
   return dir;
 }).pipe(Effect.provide(BunFileSystem.layer));
 
@@ -125,12 +126,15 @@ type Script<A> = Effect.Effect<
 type Models = Pick<Kernel.Enabled, "definition" | "settings">;
 
 // Starts a kernel on dir, runs script as test/ui once every plugin is up, and stops the kernel
-// when the script ends.
+// when the script ends. acme is a plugin from acmeNotifier, started beside the others.
 export const asUi = <A>(
   dir: string,
   models: Models,
   script: Script<A>,
-  more: (plugin: typeof UiApi) => Effect.Effect<void, never, Hooks> = () => Effect.void,
+  more: (
+    plugin: typeof UiApi,
+  ) => Effect.Effect<void, never, Hooks | Uses<typeof LoopApi.name>> = () => Effect.void,
+  acme?: Models,
 ) =>
   Effect.gen(function* () {
     const done = yield* Deferred.make<A, ActionFailed>();
@@ -157,11 +161,49 @@ export const asUi = <A>(
       { definition: models.definition, settings: models.settings, dataDir: `${dir}/models` },
       { definition: loop, settings: {}, dataDir: `${dir}/loop` },
       { definition: ui, settings: {}, dataDir: `${dir}/ui` },
+      ...(acme === undefined ? [] : [{ ...acme, dataDir: `${dir}/acme` }]),
     ];
     return yield* Effect.scoped(
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
     );
   });
+
+type AsAcme<A> = Effect.Effect<A, ActionFailed, HandlerServices | Uses<typeof LoopApi.name>>;
+
+export const AcmeApi = Plugin.api("acme/notifier", {});
+
+// A plugin named acme/notifier: `as` runs an effect inside it, so the kernel records
+// acme/notifier as the caller of each action the effect calls.
+export const acmeNotifier = Effect.gen(function* () {
+  const work = yield* Queue.unbounded<AsAcme<void>>();
+  const definition = Plugin.define(AcmeApi, {
+    requires: [LoopApi],
+    setup: () =>
+      Effect.gen(function* () {
+        const scope = yield* Scope.Scope;
+        yield* Hooks.on(KernelApi.hooks.started, () =>
+          Effect.asVoid(
+            Effect.forkIn(
+              Effect.forever(Effect.flatMap(Queue.take(work), (job) => Effect.forkIn(job, scope))),
+              scope,
+            ),
+          ),
+        );
+      }),
+  });
+  const as = <A>(effect: AsAcme<A>) =>
+    Effect.gen(function* () {
+      const done = yield* Deferred.make<A, ActionFailed>();
+      yield* Queue.offer(
+        work,
+        Effect.flatMap(Effect.exit(effect), (exit) => Deferred.done(done, exit)).pipe(
+          Effect.asVoid,
+        ),
+      );
+      return yield* Deferred.await(done);
+    });
+  return { plugin: { definition, settings: {} }, as };
+});
 
 export interface Shown {
   readonly kind: string;

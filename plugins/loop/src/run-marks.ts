@@ -23,26 +23,31 @@ export const openRunOf = (session: SessionId) =>
 
 const decodeSeen = Schema.decodeUnknownEffect(Schema.Struct({ seen: Seq }));
 
-export const hasWaitingInputAfter = (session: SessionId, start: Seq) =>
+export const firstUnreadInput = (session: SessionId, since?: Seq) =>
   Effect.gen(function* () {
     const {
       entries: [result],
     } = yield* Actions.call(TranscriptApi.actions.read, {
       session,
-      after: start,
+      ...(since === undefined ? {} : { after: since }),
       where: kinds(["model-result"]),
       order: "desc",
       limit: 1,
     });
-    const since = result === undefined ? start : (yield* decodeSeen(result.data)).seen;
-    const { entries } = yield* Actions.call(TranscriptApi.actions.read, {
+    const seen = result === undefined ? since : (yield* decodeSeen(result.data)).seen;
+    const {
+      entries: [input],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
       session,
-      after: since,
+      ...(seen === undefined ? {} : { after: seen }),
       where: kinds(["input"]),
       limit: 1,
     });
-    return entries.length > 0;
+    return input?.seq;
   });
+
+export const hasWaitingInputAfter = (session: SessionId, start: Seq) =>
+  Effect.map(firstUnreadInput(session, start), (seq) => seq !== undefined);
 
 export const endOpenRun = <E = never, R = never>(
   session: SessionId,

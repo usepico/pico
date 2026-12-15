@@ -11,19 +11,19 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input an
 id = 'loop: send writes without expect'
 file = 'plugins/loop/src/index.ts'
 find = '''
-                  entries: open.start === undefined ? [input, newEntry.runStart] : [input],
-                  expect: { last: open.last },
+              entries: open.start === undefined ? [input, newEntry.runStart] : [input],
+              expect: { last: open.last },
 '''
 replace = '''
-                  entries: open.start === undefined ? [input, newEntry.runStart] : [input],
+              entries: open.start === undefined ? [input, newEntry.runStart] : [input],
 '''
 catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input whose write races the run's end starts the next run" }
 
 [[mutant]]
 id = 'loop: send stamps the input as sent by the loop'
 file = 'plugins/loop/src/index.ts'
-find = 'newEntry.input(id, call.by, text)'
-replace = 'newEntry.input(id, LoopApi.name, text)'
+find = 'deliver(session, id, { from: call.by, text })'
+replace = 'deliver(session, id, { from: LoopApi.name, text })'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
 
 [[mutant]]
@@ -353,8 +353,8 @@ catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fail
 [[mutant]]
 id = "loop: a send that fails leaves an open run it may have written without a fiber"
 file = 'plugins/loop/src/index.ts'
-find = '}).pipe(Effect.onError(() => fibers.find(session))),'
-replace = '}),'
+find = '}).pipe(Effect.onError(() => fibers.find(session)));'
+replace = '});'
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
 
 [[mutant]]
@@ -590,3 +590,90 @@ file = 'plugins/loop/src/api.ts'
 find = 'input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: ModelRef }),'
 replace = 'input: Schema.Struct({ id: SessionId, cwd: Schema.String, model: Schema.String }),'
 catcher = { test = 'plugins/loop/src/create.test.ts', title = 'answers Created and writes the model entry, then Exists without changing the model' }
+
+[[mutant]]
+id = 'loop: notify writes no notice mark'
+file = 'plugins/loop/src/index.ts'
+find = 'deliver(session, id, { from: call.by, text, notice: true })'
+replace = 'deliver(session, id, { from: call.by, text })'
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'writes the input marked as a notice from its caller, starts a run on an idle session, and the model reads it after a [from <caller>] line' }
+
+[[mutant]]
+id = 'loop: notify stamps the notice as sent by the loop'
+file = 'plugins/loop/src/index.ts'
+find = 'deliver(session, id, { from: call.by, text, notice: true })'
+replace = 'deliver(session, id, { from: LoopApi.name, text, notice: true })'
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'writes the input marked as a notice from its caller, starts a run on an idle session, and the model reads it after a [from <caller>] line' }
+
+[[mutant]]
+id = 'loop: the model reads a notice without its sender'
+file = 'plugins/loop/src/fold.ts'
+find = 'notice ? `[from ${from}]\n${text}` : text;'
+replace = 'text;'
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'a restarted run folds an input stored without notice as the plain text and one with notice after its [from] line' }
+
+[[mutant]]
+id = "loop: the model reads a person's message with a sender line"
+file = 'plugins/loop/src/fold.ts'
+find = 'notice ? `[from ${from}]\n${text}` : text;'
+replace = '`[from ${from}]\n${text}`;'
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'leaves a sent message unmarked and unprefixed beside a notice in the same request' }
+
+[[mutant]]
+id = 'loop: await-input runs under the kernel default timeout'
+file = 'plugins/loop/src/index.ts'
+find = 'timeout: ({ timeout }) => Duration.seconds(timeout + 5),'
+replace = ''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "does not count the input the model already read or an input to another session, and answers TimedOut once its own timeout passes, past the kernel's default of 5 seconds" }
+
+[[mutant]]
+id = 'loop: await-input wakes on an input to any session'
+file = 'plugins/loop/src/index.ts'
+find = 'if (input.session === session) return input.seq;'
+replace = 'return input.seq;'
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "does not count the input the model already read or an input to another session, and answers TimedOut once its own timeout passes, past the kernel's default of 5 seconds" }
+
+[[mutant]]
+id = 'loop: await-input counts inputs the model already read'
+file = 'plugins/loop/src/run-marks.ts'
+find = 'const seen = result === undefined ? since : (yield* decodeSeen(result.data)).seen;'
+replace = 'const seen = since;'
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "does not count the input the model already read or an input to another session, and answers TimedOut once its own timeout passes, past the kernel's default of 5 seconds" }
+
+[[mutant]]
+id = 'loop: await-input answers the newest unread input'
+file = 'plugins/loop/src/run-marks.ts'
+find = '''
+      where: kinds(["input"]),
+      limit: 1,
+'''
+replace = '''
+      where: kinds(["input"]),
+      order: "desc",
+      limit: 1,
+'''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived at once with the oldest input sent while the model wrote the reply that called it' }
+
+[[mutant]]
+id = 'loop: send and notify wake no waiting await-input'
+file = 'plugins/loop/src/index.ts'
+find = 'yield* PubSub.publish(written, { session, seq });'
+replace = ''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'called during a run with nothing unread, waits until an input is sent and answers Arrived with its seq at once' }
+
+[[mutant]]
+id = 'loop: await-input ignores an input that is already unread'
+file = 'plugins/loop/src/index.ts'
+find = 'if (unread !== undefined) return { _tag: "Arrived", seq: unread } as const;'
+replace = ''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived at once with the oldest input sent while the model wrote the reply that called it' }
+
+[[mutant]]
+id = 'loop: await-input waits on a session that does not exist'
+file = 'plugins/loop/src/index.ts'
+find = '''
+                if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+                  return { _tag: "NoSession" } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply" }

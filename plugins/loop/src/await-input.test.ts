@@ -1,0 +1,289 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as TestClock from "effect/testing/TestClock";
+import { Actions, Hooks } from "@pico/kernel-api";
+import { LoopApi } from "@pico/plugin-loop/api";
+import { ToolCallId, ToolName } from "@pico/plugin-models/api";
+import {
+  answer,
+  asUi,
+  dataDir,
+  fable,
+  I1,
+  I2,
+  I3,
+  nextRequest,
+  readAll,
+  reply,
+  replyWith,
+  runEnds,
+  S1,
+  S2,
+  S9,
+  scriptedModels,
+  shown,
+  text,
+  until,
+  untilSleeping,
+  user,
+} from "../test/loop.ts";
+
+const { create, interrupt, send } = LoopApi.actions;
+const awaitInput = LoopApi.actions["await-input"];
+type Awaited = typeof awaitInput.output.Type;
+const toolCall = LoopApi.hooks["tool-call"];
+
+const started = Effect.gen(function* () {
+  yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+  yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+});
+
+const waitCall = {
+  type: "call",
+  id: ToolCallId.make("call_1"),
+  name: ToolName.make("wait"),
+  input: {},
+} as const;
+
+interface Waited {
+  readonly answer: Awaited | { readonly failed: string };
+  readonly millis: number;
+}
+
+// A tool-call handler that answers every call by calling await-input for the call's session, and
+// records what await-input answered, or the code it failed with, and how much clock time it took.
+const waiting = (timeout: number, waited: Deferred.Deferred<Waited>) => () =>
+  Hooks.on(
+    toolCall,
+    (value) =>
+      Effect.gen(function* () {
+        const from = yield* Clock.currentTimeMillis;
+        const outcome = yield* Effect.result(
+          Actions.call(awaitInput, { session: value.session, timeout }),
+        );
+        const answer =
+          outcome._tag === "Success" ? outcome.success : { failed: outcome.failure.reason._tag };
+        const millis = (yield* Clock.currentTimeMillis) - from;
+        yield* Deferred.succeed(waited, { answer, millis });
+        const said = "_tag" in answer ? answer._tag : answer.failed;
+        return { ...value, result: { failed: false, text: said } };
+      }),
+    { timeout: Duration.hours(1) },
+  );
+
+const result = (said: string) => ({
+  role: "result",
+  call: "call_1",
+  failed: false,
+  parts: [{ type: "text", text: said }],
+});
+
+const assistantCalls = { role: "assistant", model: fable, parts: [waitCall] };
+
+describe("await-input", () => {
+  it.effect(
+    "called during a run with nothing unread, waits until an input is sent and answers Arrived with its seq at once",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const waited = yield* Deferred.make<Waited>();
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, replyWith([waitCall]));
+            yield* untilSleeping(60_000);
+            yield* TestClock.adjust(Duration.seconds(1));
+            const early = yield* Deferred.isDone(waited);
+            const sent = yield* Actions.call(send, { session: S1, id: I2, text: "job j1 done" });
+            const got = yield* Deferred.await(waited);
+            const next = yield* answer(models, text("好的"));
+            yield* until(S1, runEnds(1));
+            return { early, sent, got, next: next.input };
+          }),
+          waiting(60, waited),
+        );
+        expect(seen.early).toBe(false);
+        expect(seen.sent._tag).toBe("Sent");
+        expect(seen.got).toStrictEqual({
+          answer: { _tag: "Arrived", seq: seen.sent._tag === "Sent" ? seen.sent.seq : -1 },
+          millis: 1000,
+        });
+        expect(seen.next.messages).toStrictEqual([
+          user("打印机打印不了"),
+          assistantCalls,
+          result("Arrived"),
+          user("job j1 done"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers Arrived at once with the oldest input sent while the model wrote the reply that called it",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const waited = yield* Deferred.make<Waited>();
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            const first = yield* nextRequest(models);
+            const sent = yield* Actions.call(send, { session: S1, id: I2, text: "job j1 done" });
+            yield* Actions.call(send, { session: S1, id: I3, text: "job j2 done" });
+            yield* reply(first, replyWith([waitCall]));
+            const got = yield* Deferred.await(waited);
+            const next = yield* answer(models, text("好的"));
+            yield* until(S1, runEnds(1));
+            return { sent, got, next: next.input };
+          }),
+          waiting(60, waited),
+        );
+        expect(seen.got).toStrictEqual({
+          answer: { _tag: "Arrived", seq: seen.sent._tag === "Sent" ? seen.sent.seq : -1 },
+          millis: 0,
+        });
+        expect(seen.next.messages).toStrictEqual([
+          user("打印机打印不了"),
+          assistantCalls,
+          result("Arrived"),
+          user("job j1 done"),
+          user("job j2 done"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "does not count the input the model already read or an input to another session, and answers TimedOut once its own timeout passes, past the kernel's default of 5 seconds",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const waited = yield* Deferred.make<Waited>();
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* Actions.call(create, { id: S2, cwd: "/tmp/w", model: fable });
+            yield* answer(models, replyWith([waitCall]));
+            yield* untilSleeping(8000);
+            yield* TestClock.adjust(Duration.seconds(1));
+            yield* Actions.call(send, { session: S2, id: I2, text: "别的会话" });
+            yield* nextRequest(models);
+            yield* TestClock.adjust(Duration.seconds(5));
+            const at6 = yield* Deferred.isDone(waited);
+            yield* TestClock.adjust(Duration.seconds(2));
+            const got = yield* Deferred.await(waited);
+            yield* answer(models, text("好的"));
+            yield* until(S1, runEnds(1));
+            return { at6, got };
+          }),
+          waiting(8, waited),
+        );
+        expect(seen).toStrictEqual({
+          at6: false,
+          got: { answer: { _tag: "TimedOut" }, millis: 8000 },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "ends with the run when the run is interrupted while it waits, and the run ends Interrupted without the clock moving",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const ended = yield* Deferred.make<string>();
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, replyWith([waitCall]));
+            yield* untilSleeping(60_000);
+            const from = yield* Clock.currentTimeMillis;
+            const interrupted = yield* Actions.call(interrupt, { session: S1 });
+            const call = yield* Deferred.await(ended);
+            const millis = (yield* Clock.currentTimeMillis) - from;
+            return { interrupted: interrupted._tag, call, millis, entries: yield* readAll(S1) };
+          }),
+          () =>
+            Hooks.on(
+              toolCall,
+              (value) =>
+                Actions.call(awaitInput, { session: value.session, timeout: 60 }).pipe(
+                  Effect.onExit((exit) =>
+                    Deferred.succeed(
+                      ended,
+                      exit._tag === "Success" ? exit.value._tag : "interrupted",
+                    ),
+                  ),
+                  Effect.as(value),
+                ),
+              { timeout: Duration.hours(1) },
+            ),
+        );
+        expect(seen.interrupted).toBe("Interrupted");
+        expect(seen.call).toBe("interrupted");
+        expect(seen.millis).toBe(0);
+        expect(shown(seen.entries).at(-1)).toStrictEqual({
+          kind: "run-end",
+          key: null,
+          data: { _tag: "Interrupted" },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            const from = yield* Clock.currentTimeMillis;
+            const missing = yield* Actions.call(awaitInput, { session: S9, timeout: 60 });
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const sent = yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* nextRequest(models);
+            const unread = yield* Actions.call(awaitInput, { session: S1, timeout: 60 });
+            const millis = (yield* Clock.currentTimeMillis) - from;
+            return { missing, sent, unread, millis };
+          }),
+        );
+        expect(seen.sent._tag).toBe("Sent");
+        expect(seen).toStrictEqual({
+          missing: { _tag: "NoSession" },
+          sent: seen.sent,
+          unread: { _tag: "Arrived", seq: seen.sent._tag === "Sent" ? seen.sent.seq : -1 },
+          millis: 0,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses a timeout that is not a whole number of seconds from 1 to 3600", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          const refused = (timeout: number) =>
+            Effect.map(
+              Effect.result(Actions.call(awaitInput, { session: S1, timeout })),
+              (outcome) => (outcome._tag === "Failure" ? outcome.failure.reason._tag : "answered"),
+            );
+          return [yield* refused(0), yield* refused(3601), yield* refused(1.5)];
+        }),
+      );
+      expect(seen).toStrictEqual(["Invalid", "Invalid", "Invalid"]);
+    }).pipe(Effect.scoped),
+  );
+});

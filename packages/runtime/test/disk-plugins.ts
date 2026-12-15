@@ -66,6 +66,7 @@ export const everyCase = (root: string, home: string) =>
       "@pico/plugin-loop": "plugin-todo",
       "@acme/plugin-void-setup": "plugin-void-setup",
       "@acme/plugin-refuse": "plugin-refuse",
+      "@acme/plugin-quiet": "plugin-quiet",
     });
     const boom = `${home}/plugins/@acme/plugin-boom/${versions["@acme/plugin-boom"]}`;
     yield* copied(boom, `${home}/plugins/@acme/plugin-next-api/v1`, (text) =>
@@ -132,6 +133,7 @@ export const everyCaseReport = (home: string) => [
     "-",
     "off  its default export is not a plugin definition: requires: Missing key; setup: Missing key; defaultEnabled: Missing key; settings: Missing key",
   ),
+  row("@acme/plugin-quiet", "acme/quiet", "on"),
   row("@acme/plugin-refuse", "acme/refuse", "on"),
   row(
     "@acme/plugin-renamed",

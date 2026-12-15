@@ -370,3 +370,10 @@ file = 'packages/host/src/plugin-module.ts'
 find = "Stream.isStream(stream) ? Stream.mapError(stream, hostFailure) : stream"
 replace = "stream"
 catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+
+[[mutant]]
+id = "host: a disk plugin with no actions must return a handler map"
+file = 'packages/host/src/plugin-module.ts'
+find = "if (Record.isEmptyRecord(actions)) return definition.setup;"
+replace = ""
+catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }

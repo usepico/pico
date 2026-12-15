@@ -113,11 +113,12 @@ const ofHost = (action: AnyAction, handler: Handler): Handler => ({
 });
 
 // The kernel reads a handler for each action from the setup's result as soon as the setup ends,
-// outside the part of the boot that turns a failing setup's plugin off.
-const checkedSetup =
-  (definition: HostPlugin["definition"]): HostPlugin["definition"]["setup"] =>
-  (settings) => {
-    const { actions } = definition.api;
+// outside the part of the boot that turns a failing setup's plugin off. A plugin with no actions
+// may return anything.
+const checkedSetup = (definition: HostPlugin["definition"]): HostPlugin["definition"]["setup"] => {
+  const { actions } = definition.api;
+  if (Record.isEmptyRecord(actions)) return definition.setup;
+  return (settings) => {
     const handlers = Schema.Struct(Record.map(actions, () => Handler));
     return Effect.flatMap(definition.setup(settings), (result) =>
       SchemaParser.decodeUnknownEffect(handlers, { errors: "all" })(result).pipe(
@@ -132,6 +133,7 @@ const checkedSetup =
       ),
     );
   };
+};
 
 // The plugin may throw anything, and printing some values throws again, such as Object.create(null).
 const failure = (error: unknown): string =>

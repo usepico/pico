@@ -677,3 +677,17 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply" }
+
+[[mutant]]
+id = 'loop: await-input takes a timeout of 0 seconds'
+file = 'plugins/loop/src/api.ts'
+find = 'Schema.isBetween({ minimum: 1, maximum: 3600 })'
+replace = 'Schema.isBetween({ minimum: 0, maximum: 3600 })'
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'refuses a timeout that is not a whole number of seconds from 1 to 3600' }
+
+[[mutant]]
+id = 'loop: a stored input loses its notice mark when the loop reads it'
+file = 'plugins/loop/src/entry.ts'
+find = 'notice: Schema.optionalKey(Schema.Literal(true)),'
+replace = ''
+catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'a restarted run folds an input stored without notice as the plain text and one with notice after its [from] line' }

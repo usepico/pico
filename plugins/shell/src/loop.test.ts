@@ -1,0 +1,141 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+import { Actions } from "@pico/kernel-api";
+import { JobsApi } from "@pico/plugin-jobs/api";
+import { LoopApi } from "@pico/plugin-loop/api";
+import {
+  answer,
+  asUi,
+  calls,
+  commandDirs,
+  fileExists,
+  fileText,
+  groupPids,
+  nextRequest,
+  notices,
+  reply,
+  runEnds,
+  S1,
+  scriptedModels,
+  started,
+  tempDir,
+  text,
+  toolResults,
+  until,
+} from "../test/shell.ts";
+
+// Polls every 20 ms until check answers a value other than undefined.
+const polled = <A>(check: Effect.Effect<A | undefined>) =>
+  Effect.gen(function* () {
+    for (;;) {
+      const value = yield* check;
+      if (value !== undefined) return value;
+      yield* Effect.sleep("20 millis");
+    }
+  });
+
+describe("the bash tool", () => {
+  it.live(
+    "a command still running after 30 seconds returns Running with its job, which jobs lists; when it ends, the session gets one notice with its output and exit code, and a pending wait wakes",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(cwd);
+            const first = yield* answer(models, calls("bash", { command: "sleep 35; echo done" }));
+            const from = yield* Clock.currentTimeMillis;
+            const second = yield* nextRequest(models);
+            const millis = (yield* Clock.currentTimeMillis) - from;
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            yield* reply(second, calls("wait", {}, "call_2"));
+            const third = yield* nextRequest(models);
+            const woke = (yield* Clock.currentTimeMillis) - from;
+            yield* reply(third, text("好"));
+            yield* until(S1, runEnds(1));
+            yield* Effect.sleep("2 seconds");
+            return { first, millis, woke, listed, entries: yield* until(S1, runEnds(1)) };
+          }),
+        );
+        const [command] = yield* commandDirs(dir);
+        const job = command?.path.split("/").at(-1) ?? "";
+        const log = `${command?.path}/out`;
+        const bash = seen.first.input.tools?.find(({ name }) => name === "bash");
+        expect(Object.keys(bash?.input.properties ?? {})).toStrictEqual(["command", "timeout"]);
+        expect(bash?.input.required).toStrictEqual(["command"]);
+        expect(seen.millis).toBeGreaterThanOrEqual(29_000);
+        expect(seen.millis).toBeLessThan(32_000);
+        expect(seen.woke).toBeGreaterThanOrEqual(35_000);
+        expect(seen.woke).toBeLessThan(38_000);
+        expect(
+          seen.listed.jobs.map(({ id, state, title }) => ({ id, state, title })),
+        ).toStrictEqual([{ id: job, state: "running", title: "sleep 35; echo done" }]);
+        expect(toolResults(seen.entries)).toStrictEqual([
+          {
+            call: "call_1",
+            failed: false,
+            action: "pico/shell/run",
+            text: `[still running after 30s: now job ${job}, whose report arrives as a notice when it ends; its output goes to ${log}]`,
+            output: { _tag: "Running", job, output: "", log },
+          },
+          {
+            call: "call_2",
+            failed: false,
+            action: "pico/jobs/wait",
+            text: "New input came in; it follows this result.",
+            output: { woke: "input" },
+          },
+        ]);
+        expect(notices(seen.entries).map(({ data }) => data)).toStrictEqual([
+          {
+            from: "pico/jobs",
+            notice: true,
+            text: `job ${job} done: pico/shell "sleep 35; echo done"\ndone\n[exit code 0]\n[output: ${log}]`,
+          },
+        ]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "interrupting the run while a command runs in the foreground kills its process group within a second, and makes no job",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* started(cwd);
+            yield* answer(models, calls("bash", { command: "sleep 100 & sleep 100" }));
+            const command = yield* polled(Effect.map(commandDirs(dir), (all) => all.at(0)));
+            const pids = yield* polled(
+              Effect.map(groupPids(command.pgid), (all) => (all.length >= 4 ? all : undefined)),
+            );
+            const from = yield* Clock.currentTimeMillis;
+            yield* Actions.call(LoopApi.actions.interrupt, { session: S1 });
+            yield* polled(
+              Effect.map(groupPids(command.pgid), (all) => (all.length === 0 ? true : undefined)),
+            );
+            const millis = (yield* Clock.currentTimeMillis) - from;
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            return { command, pids, millis, jobs: listed.jobs };
+          }),
+        );
+        expect(seen.pids.length).toBeGreaterThanOrEqual(4);
+        expect(seen.millis).toBeLessThan(1000);
+        expect(seen.jobs).toStrictEqual([]);
+        expect(yield* fileText(`${seen.command.path}/exit`)).toBe("killed interrupted\n");
+        expect(yield* fileExists(`${dir}/shell/live/${seen.command.path.split("/").at(-1)}`)).toBe(
+          false,
+        );
+      }).pipe(Effect.scoped),
+  );
+});

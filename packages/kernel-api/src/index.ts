@@ -13,6 +13,7 @@ export {
   Timeout,
 } from "./call.ts";
 export { Decision } from "./action-call.ts";
+export { CallStop, type StopReason } from "./call-stop.ts";
 export type { HandlerServices } from "./handler-services.ts";
 export {
   type HandlerOptions,

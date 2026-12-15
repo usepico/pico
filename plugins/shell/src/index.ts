@@ -1,0 +1,223 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Clock from "effect/Clock";
+import type * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Scope from "effect/Scope";
+import {
+  ActionFailed,
+  Actions,
+  CallStop,
+  Hooks,
+  KernelApi,
+  Plugin,
+  Paths,
+  type Uses,
+} from "@pico/kernel-api";
+import { JobId, JobsApi } from "@pico/plugin-jobs/api";
+import { type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
+import type { SessionId } from "@pico/plugin-transcript/api";
+import { ShellApi } from "./api.ts";
+import { type Command, outPath, store } from "./commands.ts";
+import { cancelled, interrupted } from "./ending.ts";
+import { callMargin, defaultTimeout, foregroundWait, jobCallTimeout } from "./limits.ts";
+import { cwdText, doneText, runningText, stopText } from "./model-text.ts";
+import { shellName, spawn, toolName } from "./platform.ts";
+import { keeper } from "./keeper.ts";
+import { newUlid } from "./ulid.ts";
+
+const shellGroup: ToolGroup = {
+  group: "shell",
+  description: `Run ${shellName} commands.`,
+  tools: [
+    {
+      tool: toolName,
+      action: ShellApi.actions.run.name,
+      mode: "eager",
+      context: ["cwd", "session"],
+      text: "text",
+    },
+  ],
+};
+
+type RootServices = Actions | Uses<typeof JobsApi.name>;
+
+type Phase =
+  | { readonly _tag: "Foreground" }
+  | {
+      readonly _tag: "Handoff";
+      readonly keeper: Fiber.Fiber<void>;
+      readonly session: SessionId;
+    }
+  | { readonly _tag: "Job" };
+
+const foreground: Phase = { _tag: "Foreground" };
+const jobPhase: Phase = { _tag: "Job" };
+
+export const shell = Plugin.define(ShellApi, {
+  requires: [KernelApi, ToolsApi, JobsApi],
+  setup: () =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.Scope;
+      const commands = store(yield* Paths.data);
+      // The kernel stops a call's calls when it ends, so calls that outlive a run call run as roots.
+      const root = yield* Deferred.make<Context.Context<RootServices>>();
+
+      const {
+        owned,
+        forget,
+        stopped,
+        finished,
+        kept,
+        abandoned,
+        recovered,
+        isRunningJob,
+        endingOf,
+      } = keeper(commands);
+
+      const inBackground = <R>(watched: Effect.Effect<void, never, R>) =>
+        Effect.forkIn(
+          Effect.flatMap(Deferred.await(root), (context) =>
+            watched.pipe(Effect.provide(BunFileSystem.layer), Effect.provideContext(context)),
+          ),
+          scope,
+        );
+
+      const adopt = Effect.gen(function* () {
+        for (const { id, session } of yield* commands.unsettled) {
+          if (owned.has(id)) continue;
+          owned.add(id);
+          yield* inBackground(recovered(id, session));
+        }
+      }).pipe(Effect.provide(BunFileSystem.layer));
+
+      const whenCallStopped = (
+        command: Command,
+        exited: Effect.Effect<void>,
+        phase: Ref.Ref<Phase>,
+      ) =>
+        Effect.gen(function* () {
+          if ((yield* CallStop.reason) === "shutdown") return;
+          const now = yield* Ref.get(phase);
+          if (now._tag === "Job") return;
+          yield* stopped(command, interrupted, exited);
+          if (now._tag === "Foreground") return yield* forget(command.id);
+          yield* inBackground(
+            Effect.andThen(Fiber.interrupt(now.keeper), abandoned(command, now.session)),
+          );
+        });
+
+      yield* Hooks.on(KernelApi.hooks.started, () =>
+        Effect.gen(function* () {
+          yield* Deferred.succeed(root, yield* Effect.context<RootServices>());
+          yield* inBackground(adopt);
+        }),
+      );
+      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, shellGroup]));
+
+      return {
+        run: {
+          timeout: ({ timeout = defaultTimeout, session }) =>
+            session === undefined
+              ? Duration.sum(Duration.seconds(timeout), callMargin)
+              : Duration.sum(Duration.sum(foregroundWait, jobCallTimeout), callMargin),
+          run: ({ command, timeout = defaultTimeout, cwd, session }) =>
+            Effect.gen(function* () {
+              const id = JobId.make(yield* newUlid);
+              const started = yield* Clock.currentTimeMillis;
+              const meta = { command, cwd, timeout, session: session ?? null, started };
+              owned.add(id);
+              return yield* Effect.uninterruptibleMask((restore) =>
+                Effect.gen(function* () {
+                  const dir = yield* commands.made(id, meta);
+                  if (session !== undefined) yield* commands.live(id, session);
+                  const spawned = yield* spawn(dir, cwd, timeout, command).pipe(
+                    Effect.tapError(() => forget(id)),
+                    Effect.mapError((message) =>
+                      ActionFailed.failed(cwdText.unstarted(cwd, message)),
+                    ),
+                  );
+                  const running: Command = { id, dir, meta, pid: spawned.pid };
+                  const phase = yield* Ref.make<Phase>(foreground);
+                  return yield* restore(
+                    Effect.gen(function* () {
+                      const log = outPath(dir);
+                      const ended =
+                        session === undefined
+                          ? yield* Effect.asSome(spawned.exited)
+                          : yield* Effect.timeoutOption(spawned.exited, foregroundWait);
+                      if (Option.isSome(ended) || session === undefined) {
+                        const exit = yield* endingOf(running);
+                        const tail = yield* commands.tail(dir);
+                        const done = {
+                          _tag: "Done",
+                          exit,
+                          output: tail.text,
+                          cut: tail.cut,
+                          ...(tail.cut ? { log } : {}),
+                          text: doneText(tail, log, exit),
+                        } as const;
+                        yield* forget(id);
+                        return done;
+                      }
+                      const jobStarted = yield* Deferred.make<void>();
+                      yield* Effect.uninterruptible(
+                        Effect.flatMap(
+                          inBackground(
+                            kept(
+                              running,
+                              session,
+                              spawned.exited,
+                              Effect.andThen(
+                                Ref.set(phase, jobPhase),
+                                Deferred.succeed(jobStarted, undefined),
+                              ),
+                            ),
+                          ),
+                          (keeper) =>
+                            Ref.update(phase, (now): Phase =>
+                              now._tag === "Job" ? now : { _tag: "Handoff", keeper, session },
+                            ),
+                        ),
+                      );
+                      yield* Deferred.await(jobStarted);
+                      const tail = yield* commands.tail(dir);
+                      return {
+                        _tag: "Running",
+                        job: id,
+                        output: tail.text,
+                        log,
+                        text: runningText(tail, log, id),
+                      } as const;
+                    }),
+                  ).pipe(Effect.onInterrupt(() => whenCallStopped(running, spawned.exited, phase)));
+                }),
+              );
+            }).pipe(Effect.provide(BunFileSystem.layer)),
+        },
+        stop: {
+          run: ({ job }) =>
+            Effect.gen(function* () {
+              const entry = (yield* commands.unsettled).find(({ id }) => id === job);
+              const command =
+                entry === undefined ? undefined : yield* commands.load(entry.session, job);
+              if (
+                entry === undefined ||
+                command === undefined ||
+                !(yield* Effect.orElseSucceed(isRunningJob(command, entry.session), () => false))
+              )
+                return yield* ActionFailed.failed(stopText.unknown(job));
+              yield* stopped(command, cancelled);
+              yield* finished(command);
+              return { _tag: "Stopped" } as const;
+            }).pipe(Effect.provide(BunFileSystem.layer)),
+        },
+      };
+    }),
+});
+
+export default shell;

@@ -57,6 +57,18 @@ files-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
+# runs pico/shell on a kernel with pico/transcript, pico/loop, pico/tools and pico/jobs, whose bash
+# commands run as processes of their own that outlive the kernel
+shell-process = [
+  "plugins/shell/**",
+  "plugins/jobs/**",
+  "plugins/tools/**",
+  "plugins/loop/**",
+  "plugins/transcript/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "bun.lock",
+]
 # installs this checkout's plugins with scripts/install-plugins.ts, then runs packages/runtime's main from
 # source in bun processes of their own on homes that hold them, with the daemon and packages it loads
 runtime-process = [
@@ -77,6 +89,25 @@ runtime-process = [
 lifecycle-process = [
   "scripts/install-plugins.ts",
   "scripts/build-plugin.ts",
+  "plugins/**",
+  "packages/runtime/**",
+  "packages/daemon/**",
+  "packages/host/src/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "packages/sqlite/src/**",
+  "packages/launcher/**",
+  "Cargo.toml",
+  "Cargo.lock",
+  "bun.lock",
+]
+# builds pico and pico-launcher with cargo, pico-runtime with scripts/build-runtime.ts and this checkout's
+# plugins with scripts/install-plugins.ts, then runs pico start, restart and stop on a home that holds them,
+# whose pico/shell runs bash commands that outlive the daemon
+shell-lifecycle = [
+  "scripts/install-plugins.ts",
+  "scripts/build-plugin.ts",
+  "scripts/build-runtime.ts",
   "plugins/**",
   "packages/runtime/**",
   "packages/daemon/**",
@@ -175,12 +206,16 @@ catchwire-copy = ["test:all scripts/catchwire-copy.test.ts"]
 lint-script = ["test:all scripts/lint-script.test.ts"]
 models-process = ["test:all plugins/models/src/own-process.test.ts"]
 files-process = ["test:all plugins/files/src/own-process.test.ts"]
+shell-process = [
+  "test:all plugins/shell/src/run.test.ts plugins/shell/src/loop.test.ts plugins/shell/src/cancel.test.ts plugins/shell/src/restart.test.ts plugins/shell/src/handoff.test.ts plugins/shell/src/wrapper.test.ts",
+]
 runtime-process = [
   "test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts packages/runtime/src/stop.test.ts",
 ]
 disk-plugins-process = ["test:all packages/runtime/src/disk-plugins.test.ts"]
 runtime-build = ["test:all packages/runtime/src/compiled.test.ts scripts/build-runtime.test.ts"]
 lifecycle-process = ["test:all packages/runtime/src/lifecycle/lifecycle.test.ts"]
+shell-lifecycle = ["test:all packages/runtime/src/lifecycle/shell.test.ts"]
 update-process = [
   "test:all packages/runtime/src/update/update.test.ts packages/runtime/src/update/plugins.test.ts",
 ]

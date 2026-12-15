@@ -3,6 +3,7 @@
 // finishes jobs, and a test plugin that runs the test's script.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -182,12 +183,13 @@ export const asUi = <A>(
   }).pipe(Effect.provide(BunFileSystem.layer));
 
 // pico/loop, except that notify fails for each input id in failing: before it writes the notice, as
-// when the daemon stops between a job's end and its notice, or after it wrote it, as when the daemon
-// stops before pico/jobs marks the report delivered. It records in notified the id of each notify
-// call it gets, and in answered each answer the real notify gave.
+// when the daemon stops between a job's end and its notice; after it wrote it, as when the daemon
+// stops before pico/jobs marks the report delivered; or slowly, three seconds after the call. It
+// records in notified the id of each notify call it gets, and in answered each answer the real
+// notify gave.
 export const watchedLoop = (
   failing: ReadonlyArray<string> = [],
-  fails: "before" | "after" = "before",
+  fails: "before" | "after" | "slow" = "before",
 ) => {
   const notified: Array<string> = [];
   const answered: Array<string> = [];
@@ -205,7 +207,14 @@ export const watchedLoop = (
             return Effect.suspend(() => {
               notified.push(input.id);
               if (!failing.includes(input.id)) return notify;
-              return fails === "before" ? stopping : Effect.andThen(notify, stopping);
+              switch (fails) {
+                case "before":
+                  return stopping;
+                case "after":
+                  return Effect.andThen(notify, stopping);
+                case "slow":
+                  return Effect.andThen(Effect.sleep(Duration.seconds(3)), stopping);
+              }
             });
           },
         },

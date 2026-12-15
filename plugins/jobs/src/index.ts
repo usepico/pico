@@ -1,8 +1,8 @@
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
-import * as Semaphore from "effect/Semaphore";
 import {
   ActionFailed,
   Actions,
@@ -54,28 +54,44 @@ export const jobs = Plugin.define(JobsApi, {
           text: noticeText(job, report),
         }).pipe(
           Effect.andThen(store.delivered(job.id)),
+          Effect.as(true),
           Effect.catchCause((cause) =>
-            Effect.logWarning(
-              "pico/jobs could not deliver a job's report; it tries again when another job ends or when it next starts",
-              cause,
+            Effect.as(
+              Effect.logWarning(
+                "pico/jobs could not deliver a job's report; it tries again when another job's report goes out or when it next starts",
+                cause,
+              ),
+              false,
             ),
           ),
           Effect.annotateLogs({ job: job.id, session: job.session }),
         );
-      const deliveries = yield* Semaphore.make(1);
-      const deliver = deliveries.withPermit(
-        Effect.flatMap(Effect.orDie(store.undelivered), (all) =>
-          Effect.forEach(all, send, { discard: true }),
-        ),
+      const resendAll = Effect.flatMap(Effect.orDie(store.undelivered), (all) =>
+        Effect.forEach(all, send, { discard: true }),
       );
+      const resends = yield* Queue.dropping<void>(1);
+      const deliver = (ended: Ended) =>
+        Effect.flatMap(send(ended), (sent) =>
+          sent ? Effect.asVoid(Queue.offer(resends, undefined)) : Effect.void,
+        );
       const forceCancel = (job: Job, message: string) =>
         Effect.gen(function* () {
           const at = yield* Clock.currentTimeMillis;
           const report = forcedReport(job, message);
-          if (yield* Effect.orDie(store.end(job.id, { state: "cancelled", report, at })))
-            yield* deliver;
+          const ended = yield* Effect.orDie(store.end(job.id, { state: "cancelled", report, at }));
+          if (ended !== undefined) yield* deliver(ended);
         }).pipe(Effect.uninterruptible);
-      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(deliver, scope)));
+      yield* Hooks.on(KernelApi.hooks.started, () =>
+        Effect.asVoid(
+          Effect.forkIn(
+            Effect.andThen(
+              resendAll,
+              Effect.forever(Effect.andThen(Queue.take(resends), resendAll)),
+            ),
+            scope,
+          ),
+        ),
+      );
       yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, jobsGroup]));
       return {
         start: {
@@ -100,8 +116,9 @@ export const jobs = Plugin.define(JobsApi, {
           run: ({ id, state, report }, call) =>
             Effect.gen(function* () {
               const at = yield* Clock.currentTimeMillis;
-              if (yield* Effect.orDie(store.end(id, { state, report, at }, call.by))) {
-                yield* deliver;
+              const ended = yield* Effect.orDie(store.end(id, { state, report, at }, call.by));
+              if (ended !== undefined) {
+                yield* deliver(ended);
                 return { _tag: "Finished" } as const;
               }
               const job = yield* Effect.orDie(store.find(id));

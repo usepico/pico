@@ -65,8 +65,14 @@ catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/lo
 [[mutant]]
 id = 'jobs: start resends no undelivered report'
 file = 'plugins/jobs/src/index.ts'
-find = 'Effect.asVoid(Effect.forkIn(deliver, scope))'
-replace = 'Effect.void'
+find = '''
+            Effect.andThen(
+              resendAll,
+'''
+replace = '''
+            Effect.andThen(
+              Effect.void,
+'''
 catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
 
 [[mutant]]
@@ -192,19 +198,32 @@ replace = ''
 catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names an action of another plugin, and records no job, but answers Duplicate for an id that exists' }
 
 [[mutant]]
-id = 'jobs: a finish sends only its own report'
+id = 'jobs: a report that goes out sends no older one'
 file = 'plugins/jobs/src/index.ts'
-find = """
-                yield* deliver;
-                return { _tag: "Finished" } as const;
-"""
-replace = """
-                yield* Effect.flatMap(Effect.orDie(store.undelivered), (all) =>
-                  Effect.forEach(all.filter(({ job }) => job.id === id), send, { discard: true }),
-                );
-                return { _tag: "Finished" } as const;
-"""
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = "a report pico/loop did not take goes out once when another job ends, after that job's own report" }
+find = 'sent ? Effect.asVoid(Queue.offer(resends, undefined)) : Effect.void,'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = "a report pico/loop did not take goes out once when another job's report goes out, after that report" }
+
+[[mutant]]
+id = 'jobs: a report that goes out waits for the older ones'
+file = 'plugins/jobs/src/index.ts'
+find = 'sent ? Effect.asVoid(Queue.offer(resends, undefined)) : Effect.void,'
+replace = 'sent ? resendAll : Effect.void,'
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = "a finish answers at once, its own report sent, while older reports take three seconds each to fail; after them the older reports go out once more, not once per finish" }
+
+[[mutant]]
+id = 'jobs: a report that did not go out sends the older ones'
+file = 'plugins/jobs/src/index.ts'
+find = 'sent ? Effect.asVoid(Queue.offer(resends, undefined)) : Effect.void,'
+replace = 'Effect.asVoid(Queue.offer(resends, undefined)),'
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = "a report pico/loop did not take goes out once when another job's report goes out, after that report" }
+
+[[mutant]]
+id = 'jobs: resends pile up, one for each report that goes out'
+file = 'plugins/jobs/src/index.ts'
+find = 'Queue.dropping<void>(1)'
+replace = 'Queue.unbounded<void>()'
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = "a finish answers at once, its own report sent, while older reports take three seconds each to fail; after them the older reports go out once more, not once per finish" }
 
 [[mutant]]
 id = 'jobs: a report pico/loop already took stays undelivered'
@@ -215,11 +234,4 @@ find = """
 replace = """
           Effect.tap((sent) => (sent._tag === "Duplicate" ? Effect.void : store.delivered(job.id))),
 """
-catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report whose notice was written before the daemon stopped is not written again on the next start' }
-
-[[mutant]]
-id = 'jobs: deliveries overlap'
-file = 'plugins/jobs/src/index.ts'
-find = 'const deliver = deliveries.withPermit('
-replace = 'const deliver = Effect.uninterruptible('
 catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report whose notice was written before the daemon stopped is not written again on the next start' }

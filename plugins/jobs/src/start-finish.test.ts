@@ -111,10 +111,22 @@ describe("start and finish", () => {
               } as typeof start.input.Type),
             );
             const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
-            return { again: again._tag, refused, listed: listed.jobs.map(({ id }) => id) };
+            return { again, refused, listed: listed.jobs.map(({ id }) => id) };
           }),
         );
-        expect(seen.again).toBe("Duplicate");
+        expect(seen.again).toStrictEqual({
+          _tag: "Duplicate",
+          job: {
+            id: J1,
+            session: S1,
+            owner: "acme/worker",
+            title: "bun test",
+            cancel: "acme/worker/stop",
+            state: "running",
+            started: 0,
+            ended: null,
+          },
+        });
         expect(seen.refused).toBe(
           "cancel must name an action of test/ui, the plugin that starts the job, such as test/ui/stop; acme/worker/stop is not one",
         );

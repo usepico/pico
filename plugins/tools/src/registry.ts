@@ -72,7 +72,7 @@ const propertiesOf = (input: Tool["input"]) => {
   return isJsonObject(properties) ? properties : {};
 };
 
-const without = (input: Tool["input"], fields: ReadonlyArray<string>): Tool["input"] => {
+const without = (input: Tool["input"], fields: ReadonlyArray<Schema.Json>): Tool["input"] => {
   if (fields.length === 0) return input;
   const required = input["required"];
   return {
@@ -81,11 +81,7 @@ const without = (input: Tool["input"], fields: ReadonlyArray<string>): Tool["inp
       Object.entries(propertiesOf(input)).filter(([field]) => !fields.includes(field)),
     ),
     ...(Array.isArray(required)
-      ? {
-          required: required.filter(
-            (field) => typeof field !== "string" || !fields.includes(field),
-          ),
-        }
+      ? { required: required.filter((field) => !fields.includes(field)) }
       : {}),
   };
 };

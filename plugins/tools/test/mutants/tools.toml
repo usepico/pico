@@ -258,8 +258,8 @@ catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred t
 [[mutant]]
 id = "tools: a context field stays in the schema's required list"
 file = 'plugins/tools/src/registry.ts'
-find = '(field) => typeof field !== "string" || !fields.includes(field),'
-replace = '() => true,'
+find = '? { required: required.filter((field) => !fields.includes(field)) }'
+replace = '? { required }'
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = "leaves each context field its action's input has out of the tool's schema, from properties and required, and ignores one the input lacks, with a warning" }
 
 [[mutant]]

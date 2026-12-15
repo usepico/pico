@@ -100,25 +100,71 @@ class Scanner {
     if (this.length > 0) this.endLine();
     return this.line - 1;
   }
+
+  undecodable() {
+    if (this.full) this.more = true;
+    else this.binary = true;
+  }
 }
+
+const decodes = (decoder: TextDecoder, bytes: Uint8Array) => {
+  try {
+    return decoder.decode(bytes, { stream: true });
+  } catch {
+    return undefined;
+  }
+};
+
+const openTail = (bytes: Uint8Array) => {
+  for (let back = 1; back <= Math.min(3, bytes.length); back++) {
+    const byte = bytes[bytes.length - back] ?? 0;
+    if ((byte & 0xc0) !== 0x80) {
+      const length = byte >= 0xf0 ? 4 : byte >= 0xe0 ? 3 : byte >= 0xc0 ? 2 : 1;
+      return length > back ? back : 0;
+    }
+  }
+  return 0;
+};
+
+const validPrefix = (bytes: Uint8Array, atStart: boolean) => {
+  const valid = (end: number) =>
+    decodes(new TextDecoder("utf-8", { fatal: true }), bytes.subarray(0, end)) !== undefined;
+  let low = 0;
+  let high = bytes.length;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (valid(middle)) low = middle;
+    else high = middle - 1;
+  }
+  return decodes(new TextDecoder("utf-8", { ignoreBOM: !atStart }), bytes.subarray(0, low)) ?? "";
+};
 
 export const streamWindow = (path: string, start: number, limit: number) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const decoder = new TextDecoder("utf-8", { fatal: true });
-    const decoded = (bytes?: Uint8Array) =>
-      Effect.try({
-        try: () =>
-          bytes === undefined ? decoder.decode() : decoder.decode(bytes, { stream: true }),
-        catch: () => "binary" as const,
-      });
     const scanner = new Scanner(start, limit);
-    yield* fs
-      .stream(path)
-      .pipe(
-        Stream.runForEachWhile((bytes) => Effect.map(decoded(bytes), (text) => scanner.take(text))),
-      );
-    if (!scanner.binary && !scanner.more) scanner.take(yield* decoded(), true);
+    let pending = new Uint8Array(0);
+    let atStart = true;
+    const take = (chunk: Uint8Array) => {
+      const bytes = new Uint8Array(pending.length + chunk.length);
+      bytes.set(pending);
+      bytes.set(chunk, pending.length);
+      const whole = bytes.subarray(0, bytes.length - openTail(bytes));
+      pending = bytes.slice(whole.length);
+      const text = decodes(decoder, whole);
+      if (text === undefined) {
+        if (scanner.take(validPrefix(whole, atStart))) scanner.undecodable();
+        return false;
+      }
+      atStart = false;
+      return scanner.take(text);
+    };
+    yield* fs.stream(path).pipe(Stream.runForEachWhile((chunk) => Effect.sync(() => take(chunk))));
+    if (!scanner.binary && !scanner.more) {
+      if (pending.length > 0) scanner.undecodable();
+      else scanner.take("", true);
+    }
     if (scanner.binary) return yield* Effect.fail("binary" as const);
     const total = scanner.more ? undefined : scanner.total();
     if (total !== undefined && start > total) return { pastEnd: total } satisfies Windowed;

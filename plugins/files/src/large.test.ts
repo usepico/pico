@@ -126,6 +126,63 @@ describe("a file larger than 4 MiB", () => {
   );
 
   it.effect(
+    "reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const encoded = (text: string) => new TextEncoder().encode(text);
+        const after = encoded(`ok\n${"a".repeat(4 * 1024 * 1024 + 100)}`);
+        after[4] = 0xff;
+        yield* writeBytes(`${dir}/after.log`, after);
+        const next = encoded(`\uFEFFok\n${"a".repeat(4 * 1024 * 1024 + 100)}`);
+        next[6] = 0xff;
+        yield* writeBytes(`${dir}/next.log`, next);
+        const lines = encoded("short line\n".repeat(400_000));
+        const cut = new Uint8Array(lines.length + 1);
+        cut.set(lines);
+        cut[lines.length] = 0xe2;
+        yield* writeBytes(`${dir}/cut.log`, cut);
+        yield* writeText(`${dir}/wide.log`, "x\u20AC\u{1F600}\u00E9\n".repeat(400_000));
+        const { result } = yield* withFiles(
+          dir,
+          Effect.all([
+            read({ path: "after.log", offset: 1, limit: 1, cwd: dir }),
+            failureOf(read({ path: "after.log", offset: 2, limit: 1, cwd: dir })),
+            read({ path: "next.log", offset: 1, limit: 1, cwd: dir }),
+            read({ path: "cut.log", offset: 399_999, limit: 2, cwd: dir }),
+            failureOf(read({ path: "cut.log", offset: 400_001, cwd: dir })),
+            read({ path: "wide.log", offset: 399_999, limit: 2, cwd: dir }),
+          ]),
+        );
+        const [shown, binary, beforeNext, beforeCut, cutBinary, wide] = result;
+        expect(shown?.text.split("\n").slice(1)).toStrictEqual([
+          "1:ok",
+          "",
+          "[showing lines 1-1; continue with offset=2]",
+        ]);
+        expect(beforeNext?.text.split("\n").slice(1)).toStrictEqual([
+          "1:ok",
+          "",
+          "[showing lines 1-1; continue with offset=2]",
+        ]);
+        expect(beforeCut?.text.split("\n").slice(1)).toStrictEqual([
+          "399999:short line",
+          "400000:short line",
+          "",
+          "[showing lines 399999-400000; continue with offset=400001]",
+        ]);
+        expect([binary, cutBinary]).toStrictEqual([
+          "after.log cannot be read as text: it is binary, or it is not readable.",
+          "cut.log cannot be read as text: it is binary, or it is not readable.",
+        ]);
+        expect(wide?.text.split("\n").slice(1)).toStrictEqual([
+          "399999:x\u20AC\u{1F600}\u00E9",
+          "400000:x\u20AC\u{1F600}\u00E9",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
     "refuses edit, MV onto it and a session's write as too large, and leaves the file as it was",
     () =>
       Effect.gen(function* () {

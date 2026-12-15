@@ -507,8 +507,8 @@ catcher = { test = 'plugins/files/src/large.test.ts', title = "refuses edit, MV 
 [[mutant]]
 id = 'files: a large file with invalid UTF-8 is shown with replacement characters'
 file = 'plugins/files/src/window.ts'
-find = '{ fatal: true }'
-replace = '{ fatal: false }'
+find = 'const decoder = new TextDecoder("utf-8", { fatal: true });'
+replace = 'const decoder = new TextDecoder("utf-8", { fatal: false });'
 catcher = { test = 'plugins/files/src/large.test.ts', title = 'fails as binary on invalid UTF-8 or on a NUL byte up to the page it reads, and reads the lines before the NUL byte' }
 
 [[mutant]]
@@ -524,3 +524,45 @@ file = 'plugins/files/src/read.ts'
 find = 'return { tag: disk?.tag ?? statTag(large), text: null, windowed };'
 replace = 'return yield* unreadable(path, given);'
 catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }
+
+[[mutant]]
+id = "files: invalid UTF-8 after a large file's page fails the read as binary"
+file = 'plugins/files/src/window.ts'
+find = 'if (this.full) this.more = true;'
+replace = 'if (false) this.more = true;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = "files: a large file's page before invalid UTF-8 is dropped"
+file = 'plugins/files/src/window.ts'
+find = 'if (scanner.take(validPrefix(whole, atStart))) scanner.undecodable();'
+replace = 'if (scanner.take("")) scanner.undecodable();'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: a character split across chunks is decoded in two halves'
+file = 'plugins/files/src/window.ts'
+find = 'return length > back ? back : 0;'
+replace = 'return 0;'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: the second half of a split character loses its first half'
+file = 'plugins/files/src/window.ts'
+find = 'pending = bytes.slice(whole.length);'
+replace = 'pending = new Uint8Array(0);'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: an incomplete character at the end of a large file is dropped'
+file = 'plugins/files/src/window.ts'
+find = 'if (pending.length > 0) scanner.undecodable();'
+replace = 'if (false) scanner.undecodable();'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }
+
+[[mutant]]
+id = 'files: a BOM before invalid UTF-8 shows in the first line'
+file = 'plugins/files/src/window.ts'
+find = 'new TextDecoder("utf-8", { ignoreBOM: !atStart })'
+replace = 'new TextDecoder("utf-8", { ignoreBOM: true })'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads the page before invalid UTF-8, also in the same chunk, and fails as binary from there' }

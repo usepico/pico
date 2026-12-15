@@ -25,6 +25,7 @@
       "dependencies": {
         "@pico/host": "workspace:*",
         "@pico/kernel-api": "workspace:*",
+        "@pico/plugin-files": "workspace:*",
         "@pico/plugin-loop": "workspace:*",
         "@pico/plugin-models": "workspace:*",
         "@pico/plugin-server": "workspace:*",
@@ -97,6 +98,23 @@
         "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
         "effect": "catalog:",
+      },
+    },
+    "plugins/files": {
+      "name": "@pico/plugin-files",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@oh-my-pi/pi-natives": "catalog:",
+        "@pico/kernel-api": "workspace:*",
+        "@pico/plugin-tools": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@oh-my-pi/pi-ai": "catalog:",
+        "@pico/kernel": "workspace:*",
+        "@pico/plugin-loop": "workspace:*",
+        "@pico/plugin-models": "workspace:*",
+        "@pico/plugin-transcript": "workspace:*",
       },
     },
     "plugins/loop": {
@@ -177,6 +195,7 @@
     "@effect/vitest": "4.2.0",
     "@oh-my-pi/pi-ai": "19.4.7",
     "@oh-my-pi/pi-catalog": "19.4.7",
+    "@oh-my-pi/pi-natives": "19.4.7",
     "@oh-my-pi/pi-utils": "19.4.7",
     "@types/bun": "1.4.5",
     "effect": "4.2.0",
@@ -348,6 +367,8 @@
     "@pico/kernel": ["@pico/kernel@workspace:packages/kernel"],
 
     "@pico/kernel-api": ["@pico/kernel-api@workspace:packages/kernel-api"],
+
+    "@pico/plugin-files": ["@pico/plugin-files@workspace:plugins/files"],
 
     "@pico/plugin-loop": ["@pico/plugin-loop@workspace:plugins/loop"],
 

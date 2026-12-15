@@ -1,0 +1,79 @@
+import * as Duration from "effect/Duration";
+import * as Schema from "effect/Schema";
+import { Action, Plugin } from "@pico/kernel-api";
+import { editGrammarText, editText } from "./edit-text.ts";
+import { outputLimit, readLimit } from "./limits.ts";
+
+const Where = {
+  cwd: Schema.optionalKey(
+    Schema.String.annotate({ description: "The directory a relative path starts at" }),
+  ),
+  session: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "The session whose reads this call checks and records",
+    }),
+  ),
+};
+
+const FilePath = Schema.String.annotate({
+  description: "Absolute, relative to the working directory, or starting with `~/`",
+});
+
+const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+
+const timeout = Duration.minutes(1);
+
+export const FilesApi = Plugin.api("pico/files", {
+  actions: {
+    read: Action.query({
+      description: [
+        "Read a text file. Lines show as `N:text` under a `[path#TAG]` header; `edit` takes both.",
+        `One call shows at most ${readLimit} lines and ${outputLimit} characters; continue with \`offset\` and \`limit\`.`,
+      ].join(" "),
+      timeout,
+      input: Schema.Struct({
+        path: FilePath,
+        offset: Schema.optionalKey(
+          PositiveInt.annotate({ description: "First line to show, from 1" }),
+        ),
+        limit: Schema.optionalKey(PositiveInt.annotate({ description: "Number of lines to show" })),
+        ...Where,
+      }),
+      output: Schema.Struct({ path: Schema.String, tag: Schema.String, text: Schema.String }),
+    }),
+    edit: Action.command({
+      description: editText,
+      timeout,
+      input: Schema.Struct({
+        input: Schema.String.annotate({
+          description: `Patch text in this Lark grammar:\n${editGrammarText}`,
+        }),
+        ...Where,
+      }),
+      output: Schema.Struct({
+        path: Schema.String,
+        tag: Schema.String,
+        diff: Schema.String,
+        text: Schema.String,
+      }),
+    }),
+    write: Action.command({
+      description: [
+        "Create a file, or replace a whole file this session has read in full, with `content`; missing parent directories are created.",
+        "Change part of an existing file with `edit`.",
+      ].join(" "),
+      timeout,
+      input: Schema.Struct({
+        path: FilePath,
+        content: Schema.String.annotate({ description: "The whole new file content" }),
+        ...Where,
+      }),
+      output: Schema.Struct({
+        path: Schema.String,
+        tag: Schema.String,
+        created: Schema.Boolean,
+        text: Schema.String,
+      }),
+    }),
+  },
+});

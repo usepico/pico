@@ -1,0 +1,156 @@
+import { describe, expect, it } from "@effect/vitest";
+import { hashlineFileHash } from "@oh-my-pi/pi-natives";
+import * as Effect from "effect/Effect";
+import { Actions } from "@pico/kernel-api";
+import { FilesApi } from "@pico/plugin-files/api";
+import { exists, failureOf, readText, tempDir, withFiles, writeText } from "../test/files.ts";
+
+const read = (input: typeof FilesApi.actions.read.input.Type) =>
+  Actions.call(FilesApi.actions.read, input);
+
+const edit = (input: typeof FilesApi.actions.edit.input.Type) =>
+  Actions.call(FilesApi.actions.edit, input);
+
+describe("edit", () => {
+  it.effect("changes exactly the lines a patch targets and answers the diff and the new tag", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      yield* writeText(`${cwd}/f.txt`, "a\nb\nc\nd\n");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.gen(function* () {
+          const { tag } = yield* read({ path: "f.txt", cwd, session: "s1" });
+          return yield* edit({ input: `[f.txt#${tag}]\nPUT 2.=3:\n+B\n+C\n`, cwd, session: "s1" });
+        }),
+      );
+      const tag = hashlineFileHash("a\nB\nC\nd\n");
+      expect(yield* readText(`${cwd}/f.txt`)).toBe("a\nB\nC\nd\n");
+      expect(result.path).toBe(`${cwd}/f.txt`);
+      expect(result.tag).toBe(tag);
+      expect(result.diff.split("\n").filter((line) => /^[-+]/u.test(line))).toStrictEqual([
+        "-2|b",
+        "-3|c",
+        "+2|B",
+        "+3|C",
+      ]);
+      expect(result.text).toBe(`[f.txt#${tag}]\n1:a\n2:B\n3:C\n4:d`);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "refuses a patch whose tag is stale because the file changed after the read, with or without a session",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        yield* writeText(`${cwd}/f.txt`, "a\nb\nc\n");
+        yield* writeText(`${cwd}/g.txt`, "x\ny\n");
+        const { result } = yield* withFiles(
+          dir,
+          Effect.gen(function* () {
+            const f = yield* read({ path: "f.txt", cwd, session: "s1" });
+            const g = yield* read({ path: "g.txt", cwd });
+            yield* writeText(`${cwd}/f.txt`, "a\nB on disk\nc\n");
+            yield* writeText(`${cwd}/g.txt`, "x\nY on disk\n");
+            return yield* Effect.all([
+              failureOf(edit({ input: `[f.txt#${f.tag}]\nPUT 2.=2:\n+b2\n`, cwd, session: "s1" })),
+              failureOf(edit({ input: `[g.txt#${g.tag}]\nPUT 2.=2:\n+y2\n`, cwd })),
+            ]);
+          }),
+        );
+        expect(result[0]).toContain("Edit rejected for f.txt");
+        expect(result[1]).toContain("Edit rejected for g.txt");
+        expect(yield* readText(`${cwd}/f.txt`)).toBe("a\nB on disk\nc\n");
+        expect(yield* readText(`${cwd}/g.txt`)).toBe("x\nY on disk\n");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "refuses a patch for two files and a patch that deletes a file, and changes neither file",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        yield* writeText(`${cwd}/f.txt`, "a\n");
+        yield* writeText(`${cwd}/g.txt`, "x\n");
+        const f = hashlineFileHash("a\n");
+        const g = hashlineFileHash("x\n");
+        const { result } = yield* withFiles(
+          dir,
+          Effect.all([
+            failureOf(
+              edit({ input: `[f.txt#${f}]\nPUT 1.=1:\n+A\n[g.txt#${g}]\nPUT 1.=1:\n+X\n`, cwd }),
+            ),
+            failureOf(edit({ input: `[f.txt#${f}]\nREM\n`, cwd })),
+          ]),
+        );
+        expect(result).toStrictEqual([
+          "This patch has 2 sections, for f.txt, g.txt; send one edit per file.",
+          "`edit` deletes no file; leave `REM` out of the patch.",
+        ]);
+        expect(yield* readText(`${cwd}/f.txt`)).toBe("a\n");
+        expect(yield* readText(`${cwd}/g.txt`)).toBe("x\n");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("moves a file with MV and answers its new path and tag", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      yield* writeText(`${cwd}/f.txt`, "a\nb\n");
+      const { result } = yield* withFiles(
+        dir,
+        edit({ input: `[f.txt#${hashlineFileHash("a\nb\n")}]\nPUT 1.=1:\n+A\nMV d/e.txt\n`, cwd }),
+      );
+      expect(yield* exists(`${cwd}/f.txt`)).toBe(false);
+      expect(yield* readText(`${cwd}/d/e.txt`)).toBe("A\nb\n");
+      expect({ path: result.path, tag: result.tag }).toStrictEqual({
+        path: `${cwd}/d/e.txt`,
+        tag: hashlineFileHash("A\nb\n"),
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses lines the session's read did not show, and takes them without a session", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      yield* writeText(`${cwd}/f.txt`, "a\nb\nc\n");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.gen(function* () {
+          const { tag } = yield* read({ path: "f.txt", limit: 1, cwd, session: "s1" });
+          const patch = `[f.txt#${tag}]\nPUT 3.=3:\n+C\n`;
+          const refused = yield* failureOf(edit({ input: patch, cwd, session: "s1" }));
+          const unchanged = yield* readText(`${cwd}/f.txt`);
+          yield* edit({ input: patch, cwd });
+          return { refused, unchanged };
+        }),
+      );
+      expect(result.refused).toContain("never displayed");
+      expect(result.unchanged).toBe("a\nb\nc\n");
+      expect(yield* readText(`${cwd}/f.txt`)).toBe("a\nb\nC\n");
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("refuses a relative path without a cwd and edits a ~/ path under the home", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      yield* writeText(`${dir}/home/h.txt`, "h\n");
+      const tag = hashlineFileHash("h\n");
+      const { result } = yield* withFiles(
+        dir,
+        Effect.all([
+          failureOf(edit({ input: `[h.txt#${tag}]\nPUT 1.=1:\n+H\n` })),
+          edit({ input: `[~/h.txt#${tag}]\nPUT 1.=1:\n+H\n` }),
+        ]),
+      );
+      expect(result[0]).toBe(
+        "h.txt is a relative path, and this call has no working directory; give an absolute path or one starting with `~/`.",
+      );
+      expect(result[1].path).toBe(`${dir}/home/h.txt`);
+      expect(yield* readText(`${dir}/home/h.txt`)).toBe("H\n");
+    }).pipe(Effect.scoped),
+  );
+});

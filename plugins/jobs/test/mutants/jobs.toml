@@ -1,0 +1,169 @@
+select = ['plugins/jobs/**', '!plugins/jobs/test/mutants/**']
+
+[[mutant]]
+id = 'jobs: finish ends a job another plugin owns'
+file = 'plugins/jobs/src/index.ts'
+find = 'store.end(id, { state, report, at }, call.by)'
+replace = 'store.end(id, { state, report, at })'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs" }
+
+[[mutant]]
+id = 'jobs: start takes a cancel action of another plugin'
+file = 'plugins/jobs/src/index.ts'
+find = 'if (!cancel.startsWith(`${call.by}/`))'
+replace = 'if (cancel.length === 0)'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names an action of another plugin, and records no job' }
+
+[[mutant]]
+id = 'jobs: start replaces a job with the same id'
+file = 'plugins/jobs/src/store.ts'
+find = 'ON CONFLICT (id) DO NOTHING'
+replace = 'ON CONFLICT (id) DO UPDATE SET title = excluded.title'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs" }
+
+[[mutant]]
+id = 'jobs: an ended job ends again'
+file = 'plugins/jobs/src/store.ts'
+find = "WHERE id = ${id} AND state = 'running'"
+replace = 'WHERE id = ${id}'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs" }
+
+[[mutant]]
+id = 'jobs: the report goes out as a user message'
+file = 'plugins/jobs/src/index.ts'
+find = 'Actions.call(LoopApi.actions.notify, {'
+replace = 'Actions.call(LoopApi.actions.send, {'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs" }
+
+[[mutant]]
+id = 'jobs: the notice leaves out the report'
+file = 'plugins/jobs/src/model-text.ts'
+find = '`job ${job.id} ${job.state}: ${work(job)}\n${report}`'
+replace = '`job ${job.id} ${job.state}: ${work(job)}`'
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs" }
+
+[[mutant]]
+id = 'jobs: a delivered report stays undelivered'
+file = 'plugins/jobs/src/index.ts'
+find = '''
+          Effect.andThen(store.delivered(job.id)),
+'''
+replace = ''
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
+
+[[mutant]]
+id = 'jobs: a report for a missing session stays undelivered'
+file = 'plugins/jobs/src/index.ts'
+find = '''
+          Effect.andThen(store.delivered(job.id)),
+'''
+replace = '''
+          Effect.tap((sent) => (sent._tag === "NoSession" ? Effect.void : store.delivered(job.id))),
+'''
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
+
+[[mutant]]
+id = 'jobs: start resends no undelivered report'
+file = 'plugins/jobs/src/index.ts'
+find = 'Effect.asVoid(Effect.forkIn(resend, scope))'
+replace = 'Effect.void'
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
+
+[[mutant]]
+id = 'jobs: wait with a running job waits one second'
+file = 'plugins/jobs/src/index.ts'
+find = 'timeout: running ? timeout : idleWait,'
+replace = 'timeout: idleWait,'
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "called while a job runs, returns once the job's report comes in two seconds later, carries no report, and the next request holds its result and then the notice" }
+
+[[mutant]]
+id = 'jobs: wait with nothing to wait for times out quietly'
+file = 'plugins/jobs/src/index.ts'
+find = ': yield* ActionFailed.failed(waitText.nothing);'
+replace = ': ({ woke: "timeout", text: waitText.timedOut(timeout) } as const);'
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = 'with no job running and no input waiting, fails after one second saying there is nothing to wait for' }
+
+[[mutant]]
+id = "jobs: wait keeps the kernel's default timeout"
+file = 'plugins/jobs/src/index.ts'
+find = '''
+          timeout: ({ timeout = maxWait }) => Duration.seconds(timeout + 10),
+'''
+replace = ''
+catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "with a timeout of 8 seconds, still waits after the kernel's default of 5 seconds and says it timed out after 8" }
+
+[[mutant]]
+id = 'jobs: cancel passes the job under another name'
+file = 'plugins/jobs/src/index.ts'
+find = 'Kernel.call(job.cancel, { job: id }, { timeout: cancelWait })'
+replace = 'Kernel.call(job.cancel, { id }, { timeout: cancelWait })'
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result" }
+
+[[mutant]]
+id = 'jobs: a failed cancel action leaves the job running'
+file = 'plugins/jobs/src/index.ts'
+find = 'if (outcome._tag === "Failure") yield* forceCancel(job, outcome.message);'
+replace = ''
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "when the owner's cancel action fails, ends the job as cancelled with the reason and delivers it once; the owner's late finish answers AlreadyEnded" }
+
+[[mutant]]
+id = 'jobs: cancel takes a job of another session'
+file = 'plugins/jobs/src/index.ts'
+find = 'if (job === undefined || job.session !== session)'
+replace = 'if (job === undefined)'
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = 'fails for a job of another session, an id no job has and a job that already ended, and calls no cancel action' }
+
+[[mutant]]
+id = 'jobs: cancel calls the cancel action of an ended job'
+file = 'plugins/jobs/src/index.ts'
+find = 'if (job.state !== "running") return yield* ActionFailed.failed(cancelText.over(job));'
+replace = ''
+catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = 'fails for a job of another session, an id no job has and a job that already ended, and calls no cancel action' }
+
+[[mutant]]
+id = "jobs: the list shows other sessions' running jobs"
+file = 'plugins/jobs/src/store.ts'
+find = "WHERE session = ${session} AND state = 'running'"
+replace = "WHERE state = 'running'"
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first" }
+
+[[mutant]]
+id = 'jobs: the model sees the session field'
+file = 'plugins/jobs/src/index.ts'
+find = '''
+  context: ["session"],
+'''
+replace = ''
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first" }
+
+[[mutant]]
+id = 'jobs: the list shows the run time from the epoch'
+file = 'plugins/jobs/src/model-text.ts'
+find = '`running for ${span(now - job.started)}`'
+replace = '`running for ${span(now)}`'
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first" }
+
+[[mutant]]
+id = 'jobs: the list shows more ended jobs'
+file = 'plugins/jobs/src/limits.ts'
+find = 'export const endedShown = 20;'
+replace = 'export const endedShown = 25;'
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out' }
+
+[[mutant]]
+id = 'jobs: the list shows the oldest ended jobs'
+file = 'plugins/jobs/src/store.ts'
+find = 'ORDER BY ended DESC, id DESC'
+replace = 'ORDER BY ended, id'
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out' }
+
+[[mutant]]
+id = 'jobs: the list hides how many it leaves out'
+file = 'plugins/jobs/src/model-text.ts'
+find = '''
+        ...(older === 0
+'''
+replace = '''
+        ...(older >= 0
+'''
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'lists every running job and the 20 jobs that ended last, newest first, and says how many older ones it leaves out' }

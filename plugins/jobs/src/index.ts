@@ -1,0 +1,161 @@
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Scope from "effect/Scope";
+import {
+  ActionFailed,
+  Actions,
+  Hooks,
+  Kernel,
+  KernelApi,
+  Plugin,
+  PluginData,
+} from "@pico/kernel-api";
+import { LoopApi } from "@pico/plugin-loop/api";
+import { type ExposedTool, type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
+import { type Job, JobsApi } from "./api.ts";
+import { cancelWait, endedShown, idleWait, maxWait } from "./limits.ts";
+import {
+  cancelText,
+  finishText,
+  forcedReport,
+  listText,
+  noticeText,
+  startText,
+  waitText,
+} from "./model-text.ts";
+import { type Ended, openStore } from "./store.ts";
+
+const tool = (name: string, action: "list" | "wait" | "cancel"): ExposedTool => ({
+  tool: name,
+  action: JobsApi.actions[action].name,
+  mode: "eager",
+  context: ["session"],
+  text: "text",
+});
+
+const jobsGroup: ToolGroup = {
+  group: "jobs",
+  description: "List, wait for and cancel this session's background jobs.",
+  tools: [tool("jobs", "list"), tool("wait", "wait"), tool("cancel", "cancel")],
+};
+
+export const jobs = Plugin.define(JobsApi, {
+  requires: [KernelApi, LoopApi, ToolsApi],
+  setup: () =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.Scope;
+      const store = yield* openStore(yield* PluginData.dir);
+      const deliver = ({ job, report }: Ended) =>
+        Actions.call(LoopApi.actions.notify, {
+          session: job.session,
+          id: job.id,
+          text: noticeText(job, report),
+        }).pipe(
+          Effect.andThen(store.delivered(job.id)),
+          Effect.catchCause((cause) =>
+            Effect.logWarning(
+              "pico/jobs could not deliver a job's report; it sends it again when it next starts",
+              cause,
+            ),
+          ),
+          Effect.annotateLogs({ job: job.id, session: job.session }),
+        );
+      const forceCancel = (job: Job, message: string) =>
+        Effect.gen(function* () {
+          const at = yield* Clock.currentTimeMillis;
+          const report = forcedReport(job, message);
+          const done = yield* Effect.orDie(store.end(job.id, { state: "cancelled", report, at }));
+          if (done !== undefined) yield* deliver(done);
+        }).pipe(Effect.uninterruptible);
+      const resend = Effect.flatMap(Effect.orDie(store.undelivered), (all) =>
+        Effect.forEach(all, deliver, { discard: true }),
+      );
+      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(resend, scope)));
+      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, jobsGroup]));
+      return {
+        start: {
+          run: ({ id, session, title, cancel }, call) =>
+            Effect.gen(function* () {
+              if (!cancel.startsWith(`${call.by}/`))
+                return yield* ActionFailed.failed(startText.foreignCancel(call.by, cancel));
+              const started = yield* Clock.currentTimeMillis;
+              const job = { id, session, owner: call.by, title, cancel, started } as const;
+              if (yield* Effect.orDie(store.insert({ ...job, state: "running", ended: null })))
+                return { _tag: "Started" } as const;
+              const existing = yield* Effect.orDie(store.find(id));
+              if (existing === undefined)
+                return yield* Effect.die("a job vanished after its insert");
+              return { _tag: "Duplicate", job: existing } as const;
+            }),
+        },
+        finish: {
+          run: ({ id, state, report }, call) =>
+            Effect.gen(function* () {
+              const at = yield* Clock.currentTimeMillis;
+              const done = yield* Effect.orDie(store.end(id, { state, report, at }, call.by));
+              if (done !== undefined) {
+                yield* deliver(done);
+                return { _tag: "Finished" } as const;
+              }
+              const job = yield* Effect.orDie(store.find(id));
+              if (job === undefined) return yield* ActionFailed.failed(finishText.unknown(id));
+              if (job.owner !== call.by) return { _tag: "NotOwner", owner: job.owner } as const;
+              if (job.state === "running")
+                return yield* Effect.die("the owner's running job did not end");
+              return { _tag: "AlreadyEnded", state: job.state } as const;
+            }).pipe(Effect.uninterruptible),
+        },
+        list: {
+          run: ({ session }) =>
+            Effect.gen(function* () {
+              const running = yield* Effect.orDie(store.running(session));
+              const last = yield* Effect.orDie(store.ended(session, endedShown));
+              const older = (yield* Effect.orDie(store.endedCount(session))) - last.length;
+              const now = yield* Clock.currentTimeMillis;
+              const shown = [...running, ...last];
+              return { jobs: shown, older, text: listText(shown, older, now) };
+            }),
+        },
+        wait: {
+          timeout: ({ timeout = maxWait }) => Duration.seconds(timeout + 10),
+          run: ({ timeout = maxWait, session }) =>
+            Effect.gen(function* () {
+              const running = (yield* Effect.orDie(store.running(session))).length > 0;
+              const answer = yield* Actions.call(LoopApi.actions["await-input"], {
+                session,
+                timeout: running ? timeout : idleWait,
+              });
+              switch (answer._tag) {
+                case "Arrived":
+                  return { woke: "input", text: waitText.arrived } as const;
+                case "NoSession":
+                  return yield* ActionFailed.failed(waitText.noSession(session));
+                case "TimedOut":
+                  return running
+                    ? ({ woke: "timeout", text: waitText.timedOut(timeout) } as const)
+                    : yield* ActionFailed.failed(waitText.nothing);
+              }
+            }),
+        },
+        cancel: {
+          run: ({ job: id, session }) =>
+            Effect.gen(function* () {
+              const job = yield* Effect.orDie(store.find(id));
+              if (job === undefined || job.session !== session)
+                return yield* ActionFailed.failed(cancelText.unknown(id));
+              if (job.state !== "running") return yield* ActionFailed.failed(cancelText.over(job));
+              const outcome = yield* Kernel.call(job.cancel, { job: id }, { timeout: cancelWait });
+              if (outcome._tag === "Failure") yield* forceCancel(job, outcome.message);
+              const now = (yield* Effect.orDie(store.find(id))) ?? job;
+              return {
+                job: now,
+                text: now.state === "running" ? cancelText.asked(now) : cancelText.ended(now),
+              };
+            }),
+        },
+      };
+    }),
+});
+
+export default jobs;

@@ -1,0 +1,23 @@
+{
+  "name": "@pico/plugin-jobs",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@pico/kernel-api": "workspace:*",
+    "@pico/plugin-loop": "workspace:*",
+    "@pico/plugin-tools": "workspace:*",
+    "@pico/plugin-transcript": "workspace:*",
+    "@pico/sqlite": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@pico/kernel": "workspace:*",
+    "@pico/plugin-models": "workspace:*",
+    "@pico/plugin-server": "workspace:*"
+  }
+}

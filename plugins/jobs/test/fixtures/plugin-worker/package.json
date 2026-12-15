@@ -1,0 +1,8 @@
+{
+  "name": "@acme/plugin-worker",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

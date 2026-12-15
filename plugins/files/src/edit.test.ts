@@ -215,11 +215,35 @@ describe("edit", () => {
           ]),
         );
         expect(result).toStrictEqual([
-          "This patch has 2 sections, for f.txt, g.txt; send one edit per file.",
-          "This patch has 2 sections, for f.txt, g.txt; send one edit per file.",
+          "This patch has 2 sections, for f.txt, g.txt; send one `[PATH#TAG]` section per edit.",
+          "This patch has 2 sections, for f.txt, g.txt; send one `[PATH#TAG]` section per edit.",
         ]);
         expect(yield* readText(`${cwd}/f.txt`)).toBe("a\n");
         expect(yield* readText(`${cwd}/g.txt`)).toBe("x\n");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "refuses a patch with two sections for the same file and leaves the file as it was",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        yield* writeText(`${cwd}/a`, "a\nb\n");
+        const tag = hashlineFileHash("a\nb\n");
+        const { result } = yield* withFiles(
+          dir,
+          failureOf(
+            edit({
+              input: `*** Begin Patch\n[a#${tag}]\nPUT 1.=1:\n+X\n[a#${tag}]\nPUT 2.=2:\n+Y\n*** End Patch\n`,
+              cwd,
+            }),
+          ),
+        );
+        expect(result).toBe(
+          "This patch has 2 sections, for a, a; send one `[PATH#TAG]` section per edit.",
+        );
+        expect(yield* readText(`${cwd}/a`)).toBe("a\nb\n");
       }).pipe(Effect.scoped),
   );
 
@@ -518,7 +542,7 @@ describe("edit", () => {
         ),
       );
       expect(result).toBe(
-        "This patch has 2 sections, for f.txt, app/[b]/y.ts; send one edit per file.",
+        "This patch has 2 sections, for f.txt, app/[b]/y.ts; send one `[PATH#TAG]` section per edit.",
       );
       expect(yield* readText(`${cwd}/f.txt`)).toBe("a\n");
       expect(yield* readText(`${cwd}/app/[b]/y.ts`)).toBe("y\n");

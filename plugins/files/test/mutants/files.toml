@@ -129,9 +129,16 @@ catcher = { test = 'plugins/files/src/read.test.ts', title = 'fails on a relativ
 [[mutant]]
 id = 'files: edit takes a patch for two files'
 file = 'plugins/files/src/edit.ts'
-find = 'if (paths.length > 1)'
-replace = 'if (paths.length > 2)'
+find = 'if (headers.length > 1)'
+replace = 'if (headers.length > 2)'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch for two files, also when one of its sections is a REM, and changes neither file' }
+
+[[mutant]]
+id = 'files: edit takes two sections for the same file'
+file = 'plugins/files/src/edit.ts'
+find = 'if (headers.length > 1)'
+replace = 'if (new Set(headers.map(({ path }) => path)).size > 1)'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch with two sections for the same file and leaves the file as it was' }
 
 [[mutant]]
 id = 'files: REM leaves the file'
@@ -409,8 +416,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'edits a file whose
 [[mutant]]
 id = 'files: a section with a bracketed path is not counted'
 file = 'plugins/files/src/edit.ts'
-find = 'const paths = [...new Set(headers.map(({ path }) => path))];'
-replace = 'const paths = [...new Set(headers.map(({ path }) => path))].filter((path) => !path.includes("["));'
+find = 'if (headers.length > 1)'
+replace = 'if (headers.filter(({ path }) => !path.includes("[")).length > 1)'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a two-file patch before writing when a path has brackets' }
 
 [[mutant]]

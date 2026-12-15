@@ -156,10 +156,9 @@ const patchArgs = (place: Place, input: string) =>
   Effect.gen(function* () {
     const args = encodeArgs({ input });
     const headers = headersOf(input);
-    const paths = [...new Set(headers.map(({ path }) => path))];
-    if (paths.length > 1)
+    if (headers.length > 1)
       return yield* ActionFailed.failed(
-        `This patch has ${paths.length} sections, for ${paths.join(", ")}; send one edit per file.`,
+        `This patch has ${headers.length} sections, for ${headers.map(({ path }) => path).join(", ")}; send one \`[PATH#TAG]\` section per edit.`,
       );
     const { fileOps } = yield* Effect.try({
       try: () => editInspect("hashline", args),

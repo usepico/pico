@@ -15,7 +15,9 @@ const header = "Follow these files. When they conflict, a later file wins.";
 
 const truncated = (count: number) => `…${count} chars truncated…`;
 
-const element = (path: string, text: string) => `<file path="${path}">\n${text}\n</file>`;
+const lineEnded = (text: string) => (text === "" || text.endsWith("\n") ? text : `${text}\n`);
+
+const element = (path: string, text: string) => `<file path="${path}">\n${lineEnded(text)}</file>`;
 
 const isHighSurrogate = (code: number) => code >= 0xd800 && code <= 0xdbff;
 
@@ -32,7 +34,7 @@ export const blockOf = (
     const cut = text.length - kept;
     over -= cut;
     cuts.push({ path, kept, size: text.length });
-    return element(path, kept === 0 ? truncated(cut) : `${text.slice(0, kept)}\n${truncated(cut)}`);
+    return element(path, `${lineEnded(text.slice(0, kept))}${truncated(cut)}`);
   });
   const files = [...(user === undefined ? [] : [element(user.path, user.text)]), ...shown];
   return { part: files.length === 0 ? undefined : [header, ...files].join("\n\n"), cuts };

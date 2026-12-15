@@ -89,6 +89,16 @@ export const writeText = (path: string, text: string) =>
 
 export const makeDir = (path: string) => fsDo((fs) => fs.makeDirectory(path, { recursive: true }));
 
+export const symlink = (target: string, path: string) => fsDo((fs) => fs.symlink(target, path));
+
+// Lays out the git directory `git init` makes at dir/.git, as far as git looks to call dir a
+// repository: HEAD, objects and refs.
+export const gitInit = (dir: string) =>
+  Effect.andThen(
+    writeText(`${dir}/.git/HEAD`, "ref: refs/heads/main\n"),
+    Effect.andThen(makeDir(`${dir}/.git/objects`), makeDir(`${dir}/.git/refs/heads`)),
+  );
+
 // Sets path's mode until the scope closes, then gives it back 0o644.
 export const withMode = (path: string, mode: number) =>
   Effect.acquireRelease(
@@ -110,6 +120,8 @@ export interface Setup {
   // Leaves pico/instructions out of the kernel when false.
   readonly instructions?: boolean;
   readonly userFile?: string;
+  // The home pico/files and pico/instructions start `~` at; dir/home when left out.
+  readonly home?: string;
 }
 
 // Starts a kernel whose data is under dir/data, with the model endpoint answering `replies`, runs
@@ -122,6 +134,7 @@ export const withInstructions = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
+    const home = setup.home ?? `${dir}/home`;
     const done = yield* Deferred.make<A, ActionFailed>();
     const ui = Plugin.define(UiApi, {
       requires: [LoopApi, TranscriptApi],
@@ -145,14 +158,14 @@ export const withInstructions = <A>(
       { definition: modelsPlugin({ fetch: fake.fetch }), name: "models" },
       { definition: loop, name: "loop" },
       { definition: tools, name: "tools" },
-      { definition: filesPlugin({ home: `${dir}/files-home` }), name: "files" },
+      { definition: filesPlugin({ home }), name: "files" },
       { definition: notes, name: "notes" },
       ...(setup.instructions === false
         ? []
         : [
             {
               definition: instructionsPlugin(
-                setup.userFile === undefined ? {} : { userFile: setup.userFile },
+                setup.userFile === undefined ? { home } : { home, userFile: setup.userFile },
               ),
               name: "instructions",
             },

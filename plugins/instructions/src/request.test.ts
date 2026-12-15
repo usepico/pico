@@ -3,11 +3,13 @@ import * as Effect from "effect/Effect";
 import { called, resultsIn, said, systemIn } from "../test/fake-anthropic.ts";
 import {
   create,
+  gitInit,
   I1,
   I2,
   I3,
   makeDir,
   sendAndWait,
+  symlink,
   tempDir,
   warningsInto,
   withInstructions,
@@ -27,7 +29,7 @@ const fixture = Effect.gen(function* () {
   const dir = yield* tempDir;
   const home = `${dir}/H`;
   const repo = `${dir}/R`;
-  yield* makeDir(`${repo}/.git`);
+  yield* gitInit(repo);
   yield* writeText(`${repo}/AGENTS.md`, "ROOT\n");
   yield* writeText(`${repo}/a/AGENTS.md`, "A\n");
   yield* makeDir(`${repo}/a/b`);
@@ -73,18 +75,110 @@ describe("the instructions pico/instructions adds to each request", () => {
   );
 
   it.effect(
-    "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace",
+    "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace, and one once an AGENTS.md appears",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
         const cwd = `${dir}/R/a`;
-        yield* makeDir(`${dir}/R/.git`);
+        yield* gitInit(`${dir}/R`);
         yield* makeDir(cwd);
         yield* writeText(`${dir}/R/AGENTS.md`, "\n  \n");
         const setup = { userFile: `${dir}/H/user/AGENTS.md` };
         const without = yield* firstSystem({ instructions: false }, cwd);
         expect(yield* firstSystem(setup, cwd)).toStrictEqual(without);
+        yield* writeText(`${cwd}/AGENTS.md`, "A\n");
+        expect(yield* firstSystem(setup, cwd)).toStrictEqual([
+          ...without,
+          block(file(`${cwd}/AGENTS.md`, "A")),
+        ]);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows each file as it is, trailing whitespace and blank lines included, with the closing tag on a line of its own",
+    () =>
+      Effect.gen(function* () {
+        const { repo, userFile } = yield* fixture;
+        yield* writeText(userFile, "Keep this exact line  \n\n");
+        yield* writeText(`${repo}/AGENTS.md`, "ROOT\n  ");
+        const system = yield* firstSystem({ userFile }, `${repo}/a`);
+        expect(system.at(-1)).toBe(
+          [
+            header,
+            `<file path="${userFile}">\nKeep this exact line  \n\n</file>`,
+            `<file path="${repo}/AGENTS.md">\nROOT\n  \n</file>`,
+            `<file path="${repo}/a/AGENTS.md">\nA\n</file>`,
+          ].join("\n\n"),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file",
+    () =>
+      Effect.gen(function* () {
+        const { dir, repo } = yield* fixture;
+        const head = (inside: string) => writeText(`${inside}/.git/HEAD`, "ref: refs/heads/main\n");
+        const broken = {
+          empty: (inside: string) => makeDir(`${inside}/.git`),
+          head: (inside: string) =>
+            Effect.all([
+              writeText(`${inside}/.git/HEAD`, "main\n"),
+              makeDir(`${inside}/.git/objects`),
+              makeDir(`${inside}/.git/refs`),
+            ]),
+          objects: (inside: string) => Effect.all([head(inside), makeDir(`${inside}/.git/refs`)]),
+          refs: (inside: string) => Effect.all([head(inside), makeDir(`${inside}/.git/objects`)]),
+        };
+        for (const [name, layout] of Object.entries(broken)) {
+          const inside = `${repo}/${name}`;
+          yield* layout(inside);
+          yield* writeText(`${inside}/AGENTS.md`, `${name}\n`);
+          const nested = yield* firstSystem({}, inside);
+          expect(nested.at(-1)).toBe(
+            block(file(`${repo}/AGENTS.md`, "ROOT"), file(`${inside}/AGENTS.md`, name)),
+          );
+        }
+        const tree = `${dir}/W`;
+        yield* writeText(`${repo}/.git/worktrees/w/HEAD`, "ref: refs/heads/w\n");
+        yield* writeText(`${repo}/.git/worktrees/w/commondir`, "../..\n");
+        yield* writeText(`${tree}/.git`, `gitdir: ${repo}/.git/worktrees/w\n`);
+        yield* writeText(`${tree}/AGENTS.md`, "W\n");
+        yield* writeText(`${tree}/x/AGENTS.md`, "X\n");
+        yield* writeText(`${dir}/AGENTS.md`, "UP\n");
+        const worktree = yield* firstSystem({}, `${tree}/x`);
+        expect(worktree.at(-1)).toBe(
+          block(file(`${tree}/AGENTS.md`, "W"), file(`${tree}/x/AGENTS.md`, "X")),
+        );
+        yield* writeText(`${dir}/D/.git`, "not a gitdir\n");
+        yield* writeText(`${dir}/D/AGENTS.md`, "D\n");
+        const outside = yield* firstSystem({}, `${dir}/D`);
+        expect(outside.at(-1)).toBe(block(file(`${dir}/D/AGENTS.md`, "D")));
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "walks from the directory a symlinked cwd points at, and shows the files under their real paths",
+    () =>
+      Effect.gen(function* () {
+        const { dir, repo } = yield* fixture;
+        yield* symlink(`${repo}/a/b`, `${dir}/link`);
+        const system = yield* firstSystem({}, `${dir}/link`);
+        expect(system.at(-1)).toBe(
+          block(file(`${repo}/AGENTS.md`, "ROOT"), file(`${repo}/a/AGENTS.md`, "A")),
+        );
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("starts a cwd of `~/…` at the home pico/files starts it at", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const home = `${dir}/home`;
+      yield* gitInit(`${home}/project`);
+      yield* writeText(`${home}/project/AGENTS.md`, "P\n");
+      const system = yield* firstSystem({ home }, "~/project");
+      expect(system.at(-1)).toBe(block(file(`${home}/project/AGENTS.md`, "P")));
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

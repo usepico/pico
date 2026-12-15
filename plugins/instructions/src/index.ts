@@ -1,3 +1,4 @@
+import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
@@ -8,16 +9,21 @@ const InstructionsApi = Plugin.api("pico/instructions", {});
 
 export interface InstructionsOptions {
   readonly userFile?: string;
+  readonly home?: string;
 }
 
 // TODO: answer Paths.user + "/AGENTS.md" once kernel-api's PluginData becomes Paths with a user field.
 const userFileOf = (options: InstructionsOptions): string | undefined => options.userFile;
 
+// TODO: answer Paths.homedir once kernel-api's PluginData becomes Paths with a homedir field.
+const homeOf = (options: InstructionsOptions) =>
+  options.home === undefined ? Config.String("HOME") : Effect.succeed(options.home);
+
 export const instructionsPlugin = (options: InstructionsOptions = {}) =>
   Plugin.define(InstructionsApi, {
     setup: () =>
       Effect.gen(function* () {
-        const userFile = userFileOf(options);
+        const places = { home: yield* homeOf(options), userFile: userFileOf(options) };
         const warned = new Set<string>();
         const warn = (warning: string) =>
           Effect.suspend(() => {
@@ -29,7 +35,7 @@ export const instructionsPlugin = (options: InstructionsOptions = {}) =>
           LoopApi.hooks.request,
           (request) =>
             Effect.gen(function* () {
-              const { user, project } = yield* foundFiles(userFile, request.cwd, warn);
+              const { user, project } = yield* foundFiles(places, request.cwd, warn);
               const { part, cuts } = blockOf(user, project);
               yield* Effect.forEach(
                 cuts,

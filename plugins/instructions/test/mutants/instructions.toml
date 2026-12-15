@@ -14,7 +14,7 @@ find = '''return part === undefined
                 ? request
                 : { ...request, system: [...request.system, part] };'''
 replace = 'return { ...request, system: [...request.system, part ?? "Follow these files."] };'
-catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace" }
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace, and one once an AGENTS.md appears" }
 
 [[mutant]]
 id = 'instructions: a warning repeats on every request'
@@ -54,8 +54,8 @@ catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts the
 [[mutant]]
 id = 'instructions: a cut file keeps its tail'
 file = 'plugins/instructions/src/block.ts'
-find = '''`${text.slice(0, kept)}\n${truncated(cut)}`'''
-replace = '''`${text.slice(cut)}\n${truncated(cut)}`'''
+find = 'lineEnded(text.slice(0, kept))'
+replace = 'lineEnded(text.slice(cut))'
 catcher = { test = 'plugins/instructions/src/request.test.ts', title = "cuts project files over 32000 characters from the file nearest the git root, says how many characters it cut, and keeps the user's file whole" }
 
 [[mutant]]
@@ -96,15 +96,17 @@ catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one
 [[mutant]]
 id = 'instructions: outside a repository the walk reaches the filesystem root'
 file = 'plugins/instructions/src/found.ts'
-find = 'if (path.dirname(dir) === dir) return [cwd];'
+find = 'if (path.dirname(dir) === dir) return [place];'
 replace = 'if (path.dirname(dir) === dir) return walked;'
 catcher = { test = 'plugins/instructions/src/request.test.ts', title = "reads only cwd's own AGENTS.md outside a git repository" }
 
 [[mutant]]
 id = 'instructions: a relative cwd reads the daemon working directory'
 file = 'plugins/instructions/src/found.ts'
-find = 'if (!path.isAbsolute(cwd)) return [];'
-replace = ''
+find = '''? cwd
+          : undefined;'''
+replace = '''? cwd
+          : cwd;'''
 catcher = { test = 'plugins/instructions/src/request.test.ts', title = "reads no AGENTS.md for a relative cwd, as the daemon's working directory has one" }
 
 [[mutant]]
@@ -117,16 +119,86 @@ catcher = { test = 'plugins/instructions/src/request.test.ts', title = "skips an
 [[mutant]]
 id = 'instructions: a whitespace-only file shows'
 file = 'plugins/instructions/src/found.ts'
-find = 'return text === "" ? undefined : { path: file, text };'
-replace = 'return { path: file, text };'
-catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace" }
+find = 'text.trim() === "" ? undefined : { path: file, text },'
+replace = '{ path: file, text },'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace, and one once an AGENTS.md appears" }
 
 [[mutant]]
-id = 'instructions: a file keeps its trailing newline'
+id = 'instructions: a file loses its trailing whitespace'
 file = 'plugins/instructions/src/found.ts'
-find = 'const text = read.trimEnd();'
-replace = 'const text = read;'
-catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name" }
+find = 'text.trim() === "" ? undefined : { path: file, text },'
+replace = 'text.trim() === "" ? undefined : { path: file, text: text.trimEnd() },'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "shows each file as it is, trailing whitespace and blank lines included, with the closing tag on a line of its own" }
+
+[[mutant]]
+id = 'instructions: a file that ends in a newline gets a blank line before its closing tag'
+file = 'plugins/instructions/src/block.ts'
+find = '(text === "" || text.endsWith("\n") ? text : `${text}\n`)'
+replace = '(text === "" ? text : `${text}\n`)'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "shows each file as it is, trailing whitespace and blank lines included, with the closing tag on a line of its own" }
+
+[[mutant]]
+id = 'instructions: any .git directory is a repository'
+file = 'plugins/instructions/src/found.ts'
+find = 'return yield* isGitDirectory(dotGit);'
+replace = 'return true;'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
+
+[[mutant]]
+id = 'instructions: a HEAD of any content counts'
+file = 'plugins/instructions/src/found.ts'
+find = 'if (!/^(?:ref:\s*refs\/|[0-9a-f]{40})/u.test(head)) return false;'
+replace = ''
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
+
+[[mutant]]
+id = 'instructions: a git directory needs no objects'
+file = 'plugins/instructions/src/found.ts'
+find = '(yield* fs.exists(path.join(common, "objects"))) &&'
+replace = 'true &&'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
+
+[[mutant]]
+id = 'instructions: a git directory needs no refs'
+file = 'plugins/instructions/src/found.ts'
+find = '(yield* fs.exists(path.join(common, "refs")))'
+replace = 'true'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
+
+[[mutant]]
+id = 'instructions: a worktree reads objects from its own git directory'
+file = 'plugins/instructions/src/found.ts'
+find = 'Effect.map((text) => path.resolve(gitDir, text.trim())),'
+replace = 'Effect.map(() => gitDir),'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
+
+[[mutant]]
+id = 'instructions: a .git file is no repository'
+file = 'plugins/instructions/src/found.ts'
+find = 'return link.startsWith("gitdir: ")'
+replace = 'return false && link.startsWith("gitdir: ")'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "finds the git root as git does: past a .git that holds no repository, and at a worktree's .git file" }
+
+[[mutant]]
+id = 'instructions: the walk starts at the symlinked path'
+file = 'plugins/instructions/src/found.ts'
+find = 'return yield* fs.realPath(normalized).pipe(Effect.orElseSucceed(() => normalized));'
+replace = 'return normalized;'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "walks from the directory a symlinked cwd points at, and shows the files under their real paths" }
+
+[[mutant]]
+id = 'instructions: a ~/ cwd has no place'
+file = 'plugins/instructions/src/found.ts'
+find = 'cwd === "~" || cwd.startsWith("~/")'
+replace = 'false'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "starts a cwd of `~/…` at the home pico/files starts it at" }
+
+[[mutant]]
+id = 'instructions: the home option is ignored'
+file = 'plugins/instructions/src/index.ts'
+find = 'options.home === undefined ? Config.String("HOME") : Effect.succeed(options.home)'
+replace = 'Config.String("HOME")'
+catcher = { test = 'plugins/instructions/src/request.test.ts', title = "starts a cwd of `~/…` at the home pico/files starts it at" }
 
 [[mutant]]
 id = 'instructions: the user file is not read'

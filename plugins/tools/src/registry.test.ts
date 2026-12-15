@@ -68,6 +68,49 @@ describe("the registry", () => {
     });
   });
 
+  it("leaves each context field its action's input has out of the tool's schema, from properties and required, and ignores one the input lacks, with a warning", () => {
+    const groups: ReadonlyArray<ToolGroup> = [
+      {
+        group: "fs",
+        description: "The fs tools.",
+        tools: [
+          {
+            tool: "read",
+            action: ActionName.make("acme/fs/read"),
+            mode: "eager",
+            context: ["cwd", "session"],
+          },
+        ],
+      },
+    ];
+    const catalog = [
+      {
+        ...entry("acme/fs/read"),
+        input: {
+          type: "object",
+          properties: { path: { type: "string" }, cwd: { type: "string" } },
+          required: ["path", "cwd"],
+          additionalProperties: false,
+        },
+      },
+    ];
+    const { registry, warnings } = registryOf(groups, catalog);
+    expect(registry.tools.map(({ input, context }) => ({ input, context }))).toStrictEqual([
+      {
+        input: {
+          type: "object",
+          properties: { path: { type: "string" } },
+          required: ["path"],
+          additionalProperties: false,
+        },
+        context: ["cwd"],
+      },
+    ]);
+    expect(warnings).toStrictEqual([
+      "the tool read of the group fs gets no session: its action acme/fs/read has no input field session",
+    ]);
+  });
+
   it("keeps a valid name one tool has, and renames after its action every tool of a clash, a tool with an invalid name and one named tool_search or tool_run, with a warning each", () => {
     const groups = [
       group("fs", [

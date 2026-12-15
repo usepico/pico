@@ -52,11 +52,7 @@ const groupKey = ({ group, description, tools }: ToolGroup) =>
   JSON.stringify([
     group,
     description,
-    tools
-      .map(({ tool, action, mode, context, text }) =>
-        JSON.stringify([action, tool, mode, context, text]),
-      )
-      .toSorted(byText),
+    tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
   ]);
 
 const byAction = (a: Callable, b: Callable) =>
@@ -109,7 +105,7 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
         // The kernel makes a catalog entry's input with Schema.toJsonSchemaDocument, so it is JSON.
         const input = entry.input as Tool["input"];
         const fields = propertiesOf(input);
-        const filled = [...new Set(context)].filter((field) => Object.hasOwn(fields, field));
+        const filled = context.filter((field) => Object.hasOwn(fields, field));
         for (const field of context)
           if (!filled.includes(field))
             warnings.push(

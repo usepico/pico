@@ -98,8 +98,8 @@ catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'tool_run runs
 [[mutant]]
 id = 'tools: a string output is answered as JSON'
 file = 'plugins/tools/src/model-text.ts'
-find = 'typeof output === "string" ? output : JSON.stringify(output);'
-replace = 'JSON.stringify(output);'
+find = 'typeof output === "string" ? { text: output } : { text: JSON.stringify(output), output };'
+replace = '{ text: JSON.stringify(output), output };'
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'tool_run runs an eager or a deferred tool, a string output is answered as it is and any other as JSON, and an unknown name gets the 3 closest names' }
 
 [[mutant]]
@@ -140,8 +140,8 @@ catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "waits for an 
 [[mutant]]
 id = 'tools: a warning is logged on every request'
 file = 'plugins/tools/src/index.ts'
-find = '          if (!warned.has(warning)) {'
-replace = '          if (true) {'
+find = '          if (warned.has(warning)) return Effect.void;'
+replace = ''
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'renames clashing tools and groups after their actions, leaves out a tool with no action or a stream action, logs each warning once, and answers a call to an old name with the new names' }
 
 [[mutant]]
@@ -210,16 +210,11 @@ catcher = { test = 'plugins/tools/src/registry.test.ts', title = 'numbers same-n
 id = 'tools: a warning two groups share is logged twice'
 file = 'plugins/tools/src/index.ts'
 find = '''
-        for (const warning of warnings)
-          if (!warned.has(warning)) {
-            warned.add(warning);
-            yield* Effect.logWarning(warning);
-          }'''
+        yield* Effect.forEach(warnings, warn, { discard: true });'''
 replace = '''
-        for (const warning of warnings.filter((each) => !warned.has(each))) {
-          warned.add(warning);
-          yield* Effect.logWarning(warning);
-        }'''
+        const fresh = warnings.filter((each) => !warned.has(each));
+        for (const each of fresh) warned.add(each);
+        yield* Effect.forEach(fresh, (each) => Effect.logWarning(each), { discard: true });'''
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'names tools and groups and logs warnings the same whichever plugin exposes its groups first, and logs a warning two groups share once' }
 
 [[mutant]]
@@ -228,3 +223,97 @@ file = 'plugins/tools/src/registry.ts'
 find = '    while (taken.has(`${group.group}_${n}`)) n++;'
 replace = ''
 catcher = { test = 'plugins/tools/src/registry.test.ts', title = "skips a number another group's name already has when it numbers same-name groups" }
+
+[[mutant]]
+id = "tools: context fields are not filled into the action's input"
+file = 'plugins/tools/src/answer.ts'
+find = ': { ...input, ...Object.fromEntries(tool.context.map((field) => [field, value[field]])) };'
+replace = ': input;'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+
+[[mutant]]
+id = "tools: the cwd and session the model gives win over the session's"
+file = 'plugins/tools/src/answer.ts'
+find = ': { ...input, ...Object.fromEntries(tool.context.map((field) => [field, value[field]])) };'
+replace = ': { ...Object.fromEntries(tool.context.map((field) => [field, value[field]])), ...input };'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran' }
+
+[[mutant]]
+id = "tools: the model sees the context fields in the tool's schema"
+file = 'plugins/tools/src/registry.ts'
+find = 'input: without(input, filled),'
+replace = 'input,'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran' }
+
+[[mutant]]
+id = "tools: a context field stays in the schema's required list"
+file = 'plugins/tools/src/registry.ts'
+find = '(field) => typeof field !== "string" || !fields.includes(field),'
+replace = '() => true,'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "leaves each context field its action's input has out of the tool's schema, from properties and required, and ignores one the input lacks, with a warning" }
+
+[[mutant]]
+id = "tools: a context field the action's input lacks is kept"
+file = 'plugins/tools/src/registry.ts'
+find = 'const filled = context.filter((field) => Object.hasOwn(fields, field));'
+replace = 'const filled = context;'
+catcher = { test = 'plugins/tools/src/registry.test.ts', title = "leaves each context field its action's input has out of the tool's schema, from properties and required, and ignores one the input lacks, with a warning" }
+
+[[mutant]]
+id = "tools: a context field the action's input lacks is ignored without a warning"
+file = 'plugins/tools/src/registry.ts'
+find = 'if (!filled.includes(field))'
+replace = 'if (false)'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks and a text field its output lacks, with a warning each, logged once" }
+
+[[mutant]]
+id = "tools: a declared text field is not what the model reads"
+file = 'plugins/tools/src/answer.ts'
+find = 'if (tool.text === undefined) return Effect.succeed(shown(output));'
+replace = 'return Effect.succeed(shown(output));'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+
+[[mutant]]
+id = "tools: the stored output keeps the text field"
+file = 'plugins/tools/src/model-text.ts'
+find = 'return typeof text === "string" ? { text, output: rest } : undefined;'
+replace = 'return typeof text === "string" ? { text, output } : undefined;'
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills cwd and session into the action's input, shows the model a schema without them, and stores the action and its output without the text field" }
+
+[[mutant]]
+id = "tools: a string output is stored as the output too"
+file = 'plugins/tools/src/model-text.ts'
+find = 'typeof output === "string" ? { text: output } : { text: JSON.stringify(output), output };'
+replace = 'typeof output === "string" ? { text: output, output } : { text: JSON.stringify(output), output };'
+catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'answers the calls of one reply in their order and writes a tool-result for each before the next request' }
+
+[[mutant]]
+id = "tools: an output without the text field is answered without a warning"
+file = 'plugins/tools/src/answer.ts'
+find = '''
+    ? Effect.as(
+        warn('''
+replace = '''
+    ? Effect.as(
+        ((_: string) => Effect.void)('''
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "ignores a context field the action's input lacks and a text field its output lacks, with a warning each, logged once" }
+
+[[mutant]]
+id = "tools: a successful answer names no action"
+file = 'plugins/tools/src/answer.ts'
+find = '''
+            failed: false,
+            action: tool.action,'''
+replace = '''
+            failed: false,'''
+catcher = { test = 'plugins/tools/src/context.test.ts', title = 'as a deferred tool, tool_search shows its schema without cwd and session, and tool_run replaces the cwd and session the model gives and stores the action it ran' }
+
+[[mutant]]
+id = "tools: a failed answer names no action"
+file = 'plugins/tools/src/answer.ts'
+find = '''
+            ...failed(failedText(tool, outcome.code, outcome.message)),
+            action: tool.action,'''
+replace = '''
+            ...failed(failedText(tool, outcome.code, outcome.message)),'''
+catcher = { test = 'plugins/tools/src/context.test.ts', title = "answers an action's failure with the action it ran and no output" }

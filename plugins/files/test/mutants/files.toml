@@ -66,7 +66,7 @@ catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 200
 [[mutant]]
 id = 'files: read shows more than 30000 characters'
 file = 'plugins/files/src/read.ts'
-find = 'if (size > outputLimit) break;'
+find = 'if (size > budget) break;'
 replace = ''
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
 
@@ -80,7 +80,7 @@ catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 200
 [[mutant]]
 id = 'files: a line too long to show is shown whole'
 file = 'plugins/files/src/read.ts'
-find = 'const kept = row.slice(0, outputLimit);'
+find = 'const kept = row.slice(0, room - note(row.length).length);'
 replace = 'const kept = row;'
 catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
 
@@ -307,3 +307,24 @@ file = 'plugins/files/src/edit.ts'
 find = 'Effect.mapError(({ message }) => new Error(message)),'
 replace = ''
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source as it was when a MV cannot write its destination' }
+
+[[mutant]]
+id = 'files: read leaves no room for the header'
+file = 'plugins/files/src/read.ts'
+find = 'const room = outputLimit - header.length - 1;'
+replace = 'const room = outputLimit;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: read leaves no room for the continuation hint'
+file = 'plugins/files/src/read.ts'
+find = ': fitting(room - hint(start, lines.length).length);'
+replace = ': fitting(room);'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: a cut line says nothing of where to continue'
+file = 'plugins/files/src/read.ts'
+find = '; continue with offset=${start + 1}'
+replace = ''
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }

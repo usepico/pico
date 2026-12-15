@@ -33,30 +33,36 @@ export const read = (place: Place, store: EditStore, input: ReadInput) =>
     const rows = hashlineFormatNumberedLines(lines.slice(start - 1, end).join("\n"), start).split(
       "\n",
     );
-    let fit = 0;
-    let size = -1;
-    for (const row of rows) {
-      size += row.length + 1;
-      if (size > outputLimit) break;
-      fit++;
-    }
     const header = hashlineFormatHeader(shown(place, path), tag);
+    const room = outputLimit - header.length - 1;
+    const fitting = (budget: number) => {
+      let fit = 0;
+      let size = -1;
+      for (const row of rows) {
+        size += row.length + 1;
+        if (size > budget) break;
+        fit++;
+      }
+      return fit;
+    };
+    const hint = (from: number, to: number) =>
+      `\n\n[showing lines ${from}-${to} of ${lines.length}; continue with offset=${to + 1}]`;
+    const whole = fitting(room);
+    const fit =
+      whole === rows.length && end === lines.length
+        ? whole
+        : fitting(room - hint(start, lines.length).length);
     if (fit === 0) {
       const length = lines[start - 1]?.length ?? 0;
       const row = rows[0] ?? "";
-      const kept = row.slice(0, outputLimit);
-      return {
-        path,
-        tag,
-        text: `${header}\n${kept}\n\n[line ${start} cut: ${length - row.length + kept.length} of ${length} characters shown]`,
-      };
+      const note = (kept: number) =>
+        `\n\n[line ${start} cut: ${length - row.length + kept} of ${length} characters shown${start < lines.length ? `; continue with offset=${start + 1}` : ""}]`;
+      const kept = row.slice(0, room - note(row.length).length);
+      return { path, tag, text: `${header}\n${kept}${note(kept.length)}` };
     }
     const last = start + fit - 1;
     const body = rows.slice(0, fit).join("\n");
     store.recordSeenLinesFromBody(path, tag, body);
-    const more =
-      last < lines.length
-        ? `\n\n[showing lines ${start}-${last} of ${lines.length}; continue with offset=${last + 1}]`
-        : "";
+    const more = last < lines.length ? hint(start, last) : "";
     return { path, tag, text: `${header}\n${body}${more}` };
   });

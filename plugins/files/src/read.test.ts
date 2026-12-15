@@ -62,20 +62,33 @@ describe("read", () => {
         lines(100, (n) => `${n}`.padEnd(400, "x")),
       );
       yield* writeText(`${dir}/long.txt`, `${"y".repeat(40_000)}\nshort\n`);
+      yield* writeText(`${dir}/last.txt`, `short\n${"z".repeat(40_000)}\n`);
+      yield* writeText(`${dir}/exact.txt`, `${"e".repeat(29_981)}\nnext\n`);
       const { result } = yield* withFiles(
         dir,
         Effect.all([
           read({ path: `${dir}/many.txt` }),
-          read({ path: `${dir}/wide.txt` }),
+          read({ path: "wide.txt", cwd: dir }),
           read({ path: `${dir}/long.txt` }),
+          read({ path: `${dir}/last.txt`, offset: 2 }),
+          read({ path: "exact.txt", cwd: dir }),
         ]),
       );
-      const [many, wide, long] = result.map(({ text }) => text.split("\n"));
-      expect(long?.slice(1)).toStrictEqual([
-        `1:${"y".repeat(29_998)}`,
-        "",
-        "[line 1 cut: 29998 of 40000 characters shown]",
-      ]);
+      for (const { text } of result) expect(text.length).toBeLessThanOrEqual(30_000);
+      expect([result[2]?.text.length, result[3]?.text.length]).toStrictEqual([30_000, 30_000]);
+      const [many, wide, long, last, exact] = result.map(({ text }) => text.split("\n"));
+      for (const [cut, letter, at, length, hint] of [
+        [long, "y", 1, 40_000, "; continue with offset=2"],
+        [last, "z", 2, 40_000, ""],
+        [exact, "e", 1, 29_981, "; continue with offset=2"],
+      ] as const) {
+        const shown = (cut?.[1]?.length ?? 0) - `${at}:`.length;
+        expect(cut?.[1]).toBe(`${at}:${letter.repeat(shown)}`);
+        expect(cut?.slice(2)).toStrictEqual([
+          "",
+          `[line ${at} cut: ${shown} of ${length} characters shown${hint}]`,
+        ]);
+      }
       expect(many?.slice(1, 2001)).toStrictEqual(
         Array.from({ length: 2000 }, (_, at) => `${at + 1}:line ${at + 1}`),
       );
@@ -86,8 +99,7 @@ describe("read", () => {
       const row = (n: number) => `${n}:${`${n}`.padEnd(400, "x")}`;
       const rows = wide?.slice(1, -2) ?? [];
       expect(rows).toStrictEqual(Array.from({ length: rows.length }, (_, at) => row(at + 1)));
-      expect(rows.join("\n").length).toBeLessThanOrEqual(30_000);
-      expect([...rows, row(rows.length + 1)].join("\n").length).toBeGreaterThan(30_000);
+      expect([...(wide ?? []), row(rows.length + 1)].join("\n").length).toBeGreaterThan(30_000);
       expect(wide?.slice(-2)).toStrictEqual([
         "",
         `[showing lines 1-${rows.length} of 100; continue with offset=${rows.length + 1}]`,

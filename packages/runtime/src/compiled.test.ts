@@ -3,9 +3,8 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
-import { installed } from "../test/disk-plugins.ts";
+import { everyCase, everyCaseReport, servesEveryCase } from "../test/disk-plugins.ts";
 import {
-  clientOf,
   created,
   createdOutcome,
   entries,
@@ -227,37 +226,17 @@ describe("the compiled pico-runtime", () => {
   );
 
   it.live(
-    "built from this checkout, loads plugins installed on disk, one bundled with an older effect and its pico.toml setting decoded, serves their actions to a client, and writes nothing outside the home",
+    "built from this checkout, loads plugins installed on disk beside the builtins, one bundled with an older effect and its pico.toml setting decoded, reports why each other one is off, serves their actions and streams to a client, and writes nothing outside the home",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const runtime = yield* built(root, `${root}/build/pico-runtime`);
         const home = `${root}/home`;
-        yield* installed(root, home, {
-          "@acme/plugin-todo": "plugin-todo",
-          "@acme/plugin-audit": "plugin-audit",
-        });
-        yield* writeFile(`${home}/user/pico.toml`, '[plugins."@acme/plugin-todo"]\nlimit = "3"\n');
+        yield* everyCase(root, home);
         const daemon = yield* spawned({ runtime, args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
-        expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(/^@acme\/plugin-audit +acme\/audit +on$/u),
-          expect.stringMatching(/^@acme\/plugin-todo +acme\/todo +on$/u),
-          ...report,
-        ]);
-        const client = yield* clientOf(home);
-        expect(yield* client.call("acme/todo/add", { title: "x" })).toStrictEqual({
-          _tag: "Success",
-          output: { count: 1 },
-        });
-        expect(yield* client.call("acme/audit/log", {})).toStrictEqual({
-          _tag: "Success",
-          output: ["added x"],
-        });
-        expect(yield* client.call("acme/todo/list", {})).toStrictEqual({
-          _tag: "Success",
-          output: { titles: ["x"], limit: 3 },
-        });
+        expect(daemon.stdout().split("\n")).toEqual(everyCaseReport(home));
+        yield* servesEveryCase(home);
         expect(yield* entries(root)).toEqual(["build", "home"]);
       }).pipe(Effect.scoped),
     120_000,

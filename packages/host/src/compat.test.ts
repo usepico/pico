@@ -21,6 +21,11 @@ describe("incompatibility", () => {
     ["1.2.0", "1.1.9", false],
     ["1.0.0", "2.0.0", false],
     ["2.0.0", "1.9.9", false],
+    ["0.1.0", "0.1.0-alpha", false],
+    ["0.1.0", "0.1.1-alpha", false],
+    ["0.1.0-alpha", "0.1.0", true],
+    ["0.1.0-alpha", "0.1.0-beta", true],
+    ["0.1.0", "0.1.0+build.7", true],
   ] as const)(
     "a plugin built for @pico/kernel-api %s on a host with %s: compatible %s",
     (built, host, compatible) => {

@@ -1,8 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Stream from "effect/Stream";
-import { installed } from "../test/disk-plugins.ts";
+import {
+  builtins,
+  everyCase,
+  everyCaseReport,
+  installed,
+  row,
+  servesEveryCase,
+} from "../test/disk-plugins.ts";
 import {
   clientOf,
   exists,
@@ -13,28 +19,12 @@ import {
   writeFile,
 } from "../test/runtime-process.ts";
 
-const S1 = "01KDVDNA006WS0A7AS7VS1T4TR";
-
 const started = (root: string, home: string) =>
   Effect.gen(function* () {
     const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
     yield* daemon.ready;
     return daemon;
   });
-
-const row = (pkg: string, name: string, status: string) =>
-  expect.stringMatching(
-    new RegExp(`^${RegExp.escape(pkg)} +${RegExp.escape(name)} +${RegExp.escape(status)}$`, "u"),
-  );
-
-const builtins = [
-  row("@pico/daemon", "pico/daemon", "on"),
-  row("@pico/plugin-loop", "pico/loop", "on"),
-  row("@pico/plugin-models", "pico/models", "on"),
-  row("@pico/plugin-server", "pico/server", "on"),
-  row("@pico/plugin-tools", "pico/tools", "on"),
-  row("@pico/plugin-transcript", "pico/transcript", "on"),
-];
 
 const todoSettings = (table: string) => `[plugins."@acme/plugin-todo"]\n${table}\n`;
 
@@ -49,63 +39,15 @@ describe("pico-runtime daemon with plugins installed on disk", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        const versions = yield* installed(root, home, {
-          ...todoAndAudit,
-          "@acme/plugin-boom": "plugin-boom",
-          "@acme/plugin-not-plugin": "plugin-not-plugin",
-          "@acme/plugin-impostor": "plugin-impostor",
-          "@pico/plugin-loop": "plugin-todo",
-        });
-        yield* writeFile(`${home}/user/pico.toml`, todoSettings('limit = "3"'));
+        const versions = yield* everyCase(root, home);
         const daemon = yield* started(root, home);
-        expect(daemon.stdout().split("\n")).toEqual([
-          row("@acme/plugin-audit", "acme/audit", "on"),
-          row("@acme/plugin-boom", "-", "off  its module failed to load: boom"),
-          row("@acme/plugin-impostor", "-", "off  a builtin plugin is also named pico/loop"),
-          row(
-            "@acme/plugin-not-plugin",
-            "-",
-            "off  its default export is not a plugin definition: requires: Missing key; setup: Missing key; defaultEnabled: Missing key; settings: Missing key",
-          ),
-          row("@acme/plugin-todo", "acme/todo", "on"),
-          ...builtins.slice(0, 2),
-          row(
-            "@pico/plugin-loop",
-            "-",
-            "off  a builtin plugin also has the package @pico/plugin-loop",
-          ),
-          ...builtins.slice(2),
-          "pico-daemon ready",
-          "",
-        ]);
+        expect(daemon.stdout().split("\n")).toEqual(everyCaseReport(home));
         expect(
           yield* exists(
             `${home}/plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}/imported`,
           ),
         ).toBe(true);
-
-        const client = yield* clientOf(home);
-        expect(yield* client.call("acme/todo/add", { title: "x" })).toStrictEqual(
-          success({ count: 1 }),
-        );
-        expect(yield* client.call("acme/todo/add", { title: "y" })).toStrictEqual(
-          success({ count: 2 }),
-        );
-        expect(yield* client.call("acme/audit/log", {})).toStrictEqual(
-          success(["added x", "added y"]),
-        );
-        expect(yield* client.call("acme/todo/list", {})).toStrictEqual(
-          success({ titles: ["x", "y"], limit: 3 }),
-        );
-        expect(
-          yield* Stream.runCollect(yield* client.subscribe("acme/todo/count", { n: "3" })),
-        ).toEqual([1, 2, 3]);
-        expect(yield* client.call("acme/audit/session", { id: S1, cwd: "/tmp/w" })).toStrictEqual(
-          success({ created: { _tag: "Created" }, found: { id: S1, cwd: "/tmp/w" } }),
-        );
-        expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(
-          success([{ id: S1, cwd: "/tmp/w" }]),
-        );
+        yield* servesEveryCase(home);
       }).pipe(Effect.scoped),
     60_000,
   );

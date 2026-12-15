@@ -8,7 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
 import * as Stream from "effect/Stream";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import { installed } from "./disk-plugins.ts";
+import { everyCase, installed } from "./disk-plugins.ts";
 import {
   clientOf,
   exists,
@@ -20,19 +20,6 @@ import {
 } from "./runtime-process.ts";
 
 const jsonText = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
-
-// A copy of a build whose package.json says another package or other versions, as a build by
-// another kernel-api or effect would.
-const copied = (from: string, to: string, edit: (text: string) => string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    yield* fs.makeDirectory(to, { recursive: true });
-    yield* fs.copyFile(`${from}/index.js`, `${to}/index.js`);
-    yield* fs.writeFileString(
-      `${to}/package.json`,
-      edit(yield* fs.readFileString(`${from}/package.json`)),
-    );
-  }).pipe(Effect.provide(BunFileSystem.layer));
 
 const main = Effect.gen(function* () {
   const root = yield* tempDir;
@@ -56,31 +43,7 @@ const main = Effect.gen(function* () {
     });
 
   const home = `${root}/home`;
-  const versions = yield* installed(root, home, {
-    "@acme/plugin-todo": "plugin-todo",
-    "@acme/plugin-audit": "plugin-audit",
-    "@acme/plugin-boom": "plugin-boom",
-    "@acme/plugin-not-plugin": "plugin-not-plugin",
-    "@acme/plugin-impostor": "plugin-impostor",
-    "@pico/plugin-loop": "plugin-todo",
-  });
-  const boom = `${home}/plugins/@acme/plugin-boom/${versions["@acme/plugin-boom"]}`;
-  yield* copied(boom, `${home}/plugins/@acme/plugin-next-api/v1`, (text) =>
-    text.replace("plugin-boom", "plugin-next-api").replace('"0.1.0"', '"1.0.0"'),
-  );
-  yield* copied(boom, `${home}/plugins/@acme/plugin-next-effect/v1`, (text) =>
-    text.replace("plugin-boom", "plugin-next-effect").replace('"4.2.0"', '"5.0.0"'),
-  );
-  yield* copied(boom, `${home}/plugins/@acme/plugin-renamed/v1`, (text) => text);
-  const all = {
-    ...versions,
-    "@acme/plugin-next-api": "v1",
-    "@acme/plugin-next-effect": "v1",
-    "@acme/plugin-renamed": "v1",
-    "@acme/plugin-missing": "0123456789ab",
-  };
-  yield* writeFile(`${home}/state/plugins.json`, jsonText(all));
-  yield* writeFile(`${home}/user/pico.toml`, '[plugins."@acme/plugin-todo"]\nlimit = "3"\n');
+  const versions = yield* everyCase(root, home);
   const todo = `plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}`;
   for (const file of ["state/plugins.json", "user/pico.toml", `${todo}/package.json`])
     yield* Console.log(`# <tmp>/home/${file}\n${(yield* fileText(`${home}/${file}`)).trimEnd()}`);
@@ -105,6 +68,7 @@ const main = Effect.gen(function* () {
     `subscribe acme/todo/count { n: "3" }\n  → ${Formatter.format(yield* Stream.runCollect(counted))}`,
   );
   yield* call("acme/audit/session", { id: "01KDVDNA006WS0A7AS7VS1T4TR", cwd: "/tmp/w" });
+  yield* call("pico/transcript/list", {});
   yield* daemon.signal("SIGTERM");
   yield* Console.log(`$ kill -TERM <daemon>  → exit ${yield* daemon.exited}`);
 

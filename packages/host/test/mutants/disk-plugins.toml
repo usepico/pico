@@ -176,59 +176,31 @@ replace = "effect: \"5.0.0\""
 catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "turns off each plugin plugins.json installs that the host cannot load, naming why, reads pico.toml's enabled before the disk, and boots the builtins" }
 
 [[mutant]]
-id = "host: a 0.x kernel-api accepts the next minor"
+id = "host: any newer kernel-api satisfies a plugin"
 file = 'packages/host/src/compat.ts'
-find = "const fixed = major > 0 ? 1 : minor > 0 ? 2 : 3;"
-replace = "const fixed = major > 0 ? 1 : minor > 0 ? 1 : 3;"
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 0.1.0 on a host with 0.2.0: compatible false" }
-
-[[mutant]]
-id = "host: a 0.0.x kernel-api accepts the next patch"
-file = 'packages/host/src/compat.ts'
-find = "const fixed = major > 0 ? 1 : minor > 0 ? 2 : 3;"
-replace = "const fixed = major > 0 ? 1 : minor > 0 ? 2 : 2;"
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 0.0.3 on a host with 0.0.4: compatible false" }
-
-[[mutant]]
-id = "host: a kernel-api accepts any minor of its major and newer ones"
-file = 'packages/host/src/compat.ts'
-find = "const fixed = major > 0 ? 1 : minor > 0 ? 2 : 3;"
-replace = "const fixed = major > 0 ? 0 : minor > 0 ? 2 : 3;"
+find = "`^${built.kernelApi}`"
+replace = "`>=${built.kernelApi}`"
 catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 1.0.0 on a host with 2.0.0: compatible false" }
 
 [[mutant]]
-id = "host: an older host kernel-api patch is accepted"
+id = "host: a prerelease host kernel-api counts as its release"
 file = 'packages/host/src/compat.ts'
-find = "hasPatch >= patch"
-replace = "true"
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 0.1.3 on a host with 0.1.2: compatible false" }
-
-[[mutant]]
-id = "host: an older host kernel-api minor is accepted"
-file = 'packages/host/src/compat.ts'
-find = "? hasMinor > minor"
-replace = "? true"
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 1.2.0 on a host with 1.1.9: compatible false" }
-
-[[mutant]]
-id = "host: a newer host kernel-api minor is refused"
-file = 'packages/host/src/compat.ts'
-find = "? hasMinor > minor"
-replace = "? false"
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 1.2.5 on a host with 1.3.0: compatible true" }
+find = "Bun.semver.satisfies(running.kernelApi,"
+replace = "Bun.semver.satisfies(running.kernelApi.split(\"-\")[0] ?? \"\","
+catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 0.1.0 on a host with 0.1.0-alpha: compatible false" }
 
 [[mutant]]
 id = "host: effect's major goes unchecked"
 file = 'packages/host/src/compat.ts'
-find = "if (numbers(built.effect)[0] !== numbers(running.effect)[0])"
+find = "if (major(built.effect) !== major(running.effect))"
 replace = "if (false)"
 catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built with effect 5.0.0 on a host with effect 4.2.0: compatible false" }
 
 [[mutant]]
 id = "host: effect must match to the minor"
 file = 'packages/host/src/compat.ts'
-find = "if (numbers(built.effect)[0] !== numbers(running.effect)[0])"
-replace = "if (numbers(built.effect).slice(0, 2).join() !== numbers(running.effect).slice(0, 2).join())"
+find = 'const major = (version: string) => version.split(".", 1)[0];'
+replace = 'const major = (version: string) => version.split(".", 2).join(".");'
 catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built with effect 4.1.7 on a host with effect 4.2.0: compatible true" }
 
 [[mutant]]
@@ -248,8 +220,8 @@ catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "goes on
 [[mutant]]
 id = "host: any default export passes for a plugin definition"
 file = 'packages/host/src/plugin-module.ts'
-find = "const shape = SchemaParser.decodeUnknownResult(Definition, { errors: \"all\" })(exported);"
-replace = "const shape = Result.succeed(exported);"
+find = "    yield* SchemaParser.decodeUnknownEffect(Definition, { errors: \"all\" })(exported).pipe(\n      Effect.mapError(\n        (issue) => `its default export is not a plugin definition: ${messageOf(issue)}`,\n      ),\n    );\n"
+replace = ""
 catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
 
 [[mutant]]
@@ -286,3 +258,52 @@ file = 'packages/host/src/parsed-json.ts'
 find = "error instanceof Error ? error.message : String(error)"
 replace = "\"not JSON\""
 catcher = { test = "packages/host/src/disk-plugins.test.ts", title = "fails with BadConfig naming plugins.json when it is not JSON, before any setup" }
+
+[[mutant]]
+id = "host: a disk plugin's actions and hooks may carry any names"
+file = 'packages/host/src/plugin-module.ts'
+find = "  }).check(Schema.makeFilter(owned)),"
+replace = "  }),"
+catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }
+
+[[mutant]]
+id = "host: an action's name need not be its plugin's name and its key"
+file = 'packages/host/src/plugin-module.ts'
+find = "member.name === `${api.name}/${key}`"
+replace = "true"
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has an action whose name is not its key, naming why" }
+
+[[mutant]]
+id = "host: an action may name another plugin as its own"
+file = 'packages/host/src/plugin-module.ts'
+find = "member.plugin === api.name"
+replace = "true"
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has an action that names another plugin, naming why" }
+
+[[mutant]]
+id = "host: a hook may carry any name"
+file = 'packages/host/src/plugin-module.ts'
+find = '(["actions", "hooks"] as const)'
+replace = '(["actions"] as const)'
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has a hook named for another plugin, naming why" }
+
+[[mutant]]
+id = "host: a disk plugin's name may be any string"
+file = 'packages/host/src/plugin-module.ts'
+find = "    name: PluginName,"
+replace = "    name: Schema.String,"
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has a plugin name that is not a plugin name, naming why" }
+
+[[mutant]]
+id = "host: a disk plugin may require any string"
+file = 'packages/host/src/plugin-module.ts'
+find = "requires: Schema.Array(Schema.Struct({ name: PluginName })),"
+replace = "requires: Schema.Array(Schema.Struct({ name: Schema.String })),"
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has a requirement that is not a plugin name, naming why" }
+
+[[mutant]]
+id = "host: a default export that throws while it is read fails the boot"
+file = 'packages/host/src/plugin-module.ts'
+find = "    Effect.catchDefect((defect) =>\n      Effect.fail(`reading its default export failed: ${failure(defect)}`),\n    ),\n"
+replace = ""
+catcher = { test = "packages/runtime/src/disk-plugins.test.ts", title = "loads each plugin state/plugins.json installs beside the builtins, reports why each other one is off, and a client calls their actions and streams: a hook runs from one disk plugin into another, a disk plugin calls a builtin, and a pico.toml setting reaches a plugin bundled with an older effect, decoded" }

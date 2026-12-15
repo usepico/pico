@@ -7,6 +7,8 @@
 . reportText const
 ./compat Built interface
 ./compat incompatibility const
+./plugin-module definitionOf const
+./plugin-module imported const
 ./plan Decision type
 ./plan Plan interface
 ./plan Unloaded interface

@@ -37,11 +37,11 @@
       "name": "@pico/host",
       "dependencies": {
         "@pico/kernel": "workspace:*",
+        "@pico/kernel-api": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/kernel-api": "workspace:*",
         "@pico/plugin-loop": "workspace:*",
         "@pico/plugin-models": "workspace:*",
         "@pico/plugin-tools": "workspace:*",

@@ -1,11 +1,16 @@
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import { EditSession, type EditWriteRequest, editInspect } from "@oh-my-pi/pi-natives";
+import {
+  EditSession,
+  type EditWriteRequest,
+  editDiffString,
+  editInspect,
+} from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit } from "./limits.ts";
-import { isAnchored, type Place, relativePathFailure } from "./paths.ts";
+import { isAnchored, type Place, relativePathFailure, shown } from "./paths.ts";
 import type { Reads } from "./reads.ts";
 
 const encodeArgs = Schema.encodeSync(
@@ -14,9 +19,14 @@ const encodeArgs = Schema.encodeSync(
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 
-const writeRequest = (request: EditWriteRequest) =>
+const writeRequest = (request: EditWriteRequest, removed: (text: string) => void) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    if (request.op === "delete") {
+      removed(yield* fs.readFileString(request.path));
+      yield* fs.remove(request.path);
+      return { written: "" };
+    }
     const content = request.content ?? "";
     yield* fs.writeFileString(request.path, content);
     if (request.op === "move" && request.moveTo !== undefined) {
@@ -25,6 +35,11 @@ const writeRequest = (request: EditWriteRequest) =>
     }
     return { written: content };
   });
+
+const cut = (diff: string) =>
+  diff.length > outputLimit
+    ? `${diff.slice(0, outputLimit)}\n[diff cut: ${outputLimit} of ${diff.length} characters shown]`
+    : diff;
 
 const patchArgs = (place: Place, input: string) =>
   Effect.gen(function* () {
@@ -37,8 +52,6 @@ const patchArgs = (place: Place, input: string) =>
       return yield* ActionFailed.failed(
         `This patch has ${paths.length} sections, for ${paths.join(", ")}; send one edit per file.`,
       );
-    if (fileOps.some(({ kind }) => kind === "delete"))
-      return yield* ActionFailed.failed("`edit` deletes no file; leave `REM` out of the patch.");
     const relative = [
       ...paths,
       ...fileOps.flatMap(({ to }) => (to === undefined ? [] : [to])),
@@ -52,6 +65,7 @@ export const edit = (place: Place, { store, checked: enforce }: Reads, input: st
   Effect.gen(function* () {
     const args = yield* patchArgs(place, input);
     const context = yield* Effect.context<FileSystem.FileSystem>();
+    let deleted = "";
     const outcome = yield* Effect.acquireUseRelease(
       Effect.sync(
         () =>
@@ -77,7 +91,11 @@ export const edit = (place: Place, { store, checked: enforce }: Reads, input: st
             session.setArgsJson(args);
             session.finish();
             return session.apply({ lspFlush: false }, (_error, request) =>
-              Effect.runPromiseWith(context)(writeRequest(request)),
+              Effect.runPromiseWith(context)(
+                writeRequest(request, (text) => {
+                  deleted = text;
+                }),
+              ),
             );
           },
           catch: (cause) => ActionFailed.failed(String(cause)),
@@ -86,6 +104,12 @@ export const edit = (place: Place, { store, checked: enforce }: Reads, input: st
     );
     const [file] = outcome.files;
     if (outcome.isError || file === undefined) return yield* ActionFailed.failed(outcome.text);
+    if (file.op === "delete")
+      return {
+        path: file.path,
+        diff: cut(editDiffString(deleted, "").diff),
+        text: `Deleted ${shown(place, file.path)}.`,
+      };
     const path = file.moveTo ?? file.path;
     const tag = store.headHash(path);
     if (tag === null) return yield* Effect.die(new Error(`pi-natives recorded no tag for ${path}`));

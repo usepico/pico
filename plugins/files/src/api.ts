@@ -52,7 +52,7 @@ export const FilesApi = Plugin.api("pico/files", {
       }),
       output: Schema.Struct({
         path: Schema.String,
-        tag: Schema.String,
+        tag: Schema.optionalKey(Schema.String),
         diff: Schema.String,
         text: Schema.String,
       }),

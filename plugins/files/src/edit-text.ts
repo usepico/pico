@@ -1,7 +1,7 @@
 import { editDescription, editGrammar } from "@oh-my-pi/pi-natives";
 
-// pico/files/edit takes one file per call and deletes no file, so the text pi writes for a
-// multi-file edit tool with REM is changed to match.
+// pico/files/edit takes one file per call, so the text pi writes for a multi-file edit tool is
+// changed to match.
 const replaced = (text: string, changes: ReadonlyArray<readonly [string, string]>) =>
   changes.reduce((result, [from, to]) => {
     if (!result.includes(from)) throw new Error(`pi's edit text no longer contains ${from}`);
@@ -11,7 +11,7 @@ const replaced = (text: string, changes: ReadonlyArray<readonly [string, string]
 export const editText = replaced(editDescription("hashline"), [
   ["Each file: `[PATH#TAG]`, `TAG`", "One file per call: one `[PATH#TAG]` section, `TAG`"],
   ["`read`/`grep`", "`read`"],
-  ["\n`REM` delete file; `MV DEST`", "\n`MV DEST`"],
+  ["`REM` delete file;", "`REM` delete this patch's file;"],
   [
     "`…`, `..`, collapsed `N-M:` and out-of-window lines UNSEEN",
     "lines `read` has not shown are UNSEEN",
@@ -25,6 +25,4 @@ export const editText = replaced(editDescription("hashline"), [
 
 export const editGrammarText = replaced(editGrammar("hashline") ?? "", [
   ["begin_patch file_patch+ end_patch", "begin_patch file_patch end_patch"],
-  ["hunk: put_hunk | cut_hunk | rem_hunk | mv_hunk", "hunk: put_hunk | cut_hunk | mv_hunk"],
-  ['rem_hunk: "REM" LF\n', ""],
 ]);

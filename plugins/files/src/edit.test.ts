@@ -67,7 +67,7 @@ describe("edit", () => {
   );
 
   it.effect(
-    "refuses a patch for two files and a patch that deletes a file, and changes neither file",
+    "refuses a patch for two files, also when one of its sections is a REM, and changes neither file",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -82,15 +82,47 @@ describe("edit", () => {
             failureOf(
               edit({ input: `[f.txt#${f}]\nPUT 1.=1:\n+A\n[g.txt#${g}]\nPUT 1.=1:\n+X\n`, cwd }),
             ),
-            failureOf(edit({ input: `[f.txt#${f}]\nREM\n`, cwd })),
+            failureOf(edit({ input: `[f.txt#${f}]\nREM\n[g.txt#${g}]\nPUT 1.=1:\n+X\n`, cwd })),
           ]),
         );
         expect(result).toStrictEqual([
           "This patch has 2 sections, for f.txt, g.txt; send one edit per file.",
-          "`edit` deletes no file; leave `REM` out of the patch.",
+          "This patch has 2 sections, for f.txt, g.txt; send one edit per file.",
         ]);
         expect(yield* readText(`${cwd}/f.txt`)).toBe("a\n");
         expect(yield* readText(`${cwd}/g.txt`)).toBe("x\n");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "deletes the file a REM names and answers its path, the removed lines as a diff, and no tag",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        const long = Array.from({ length: 4000 }, (_, at) => `row ${at + 1}\n`).join("");
+        yield* writeText(`${cwd}/f.txt`, "a\nb\n");
+        yield* writeText(`${cwd}/long.txt`, long);
+        const { result } = yield* withFiles(
+          dir,
+          Effect.all([
+            edit({ input: `[f.txt#${hashlineFileHash("a\nb\n")}]\nREM\n`, cwd }),
+            edit({ input: `[long.txt#${hashlineFileHash(long)}]\nREM\n`, cwd }),
+          ]),
+        );
+        expect(yield* exists(`${cwd}/f.txt`)).toBe(false);
+        expect(yield* exists(`${cwd}/long.txt`)).toBe(false);
+        expect(result[0]).toStrictEqual({
+          path: `${cwd}/f.txt`,
+          diff: "-1|a\n-2|b",
+          text: "Deleted f.txt.",
+        });
+        const rows = result[1].diff.split("\n");
+        expect(rows.at(-1)).toMatch(/^\[diff cut: 30000 of \d+ characters shown\]$/u);
+        expect(rows.slice(0, 100)).toStrictEqual(
+          Array.from({ length: 100 }, (_, at) => `-${at + 1}|row ${at + 1}`),
+        );
+        expect(rows.slice(0, -1).join("\n").length).toBe(30_000);
       }).pipe(Effect.scoped),
   );
 

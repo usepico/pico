@@ -2,7 +2,15 @@ import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import { called, resultsIn, said, toolSchemasIn } from "../test/fake-anthropic.ts";
-import { askAndWait, readText, tempDir, toolResults, withFiles, writeText } from "../test/files.ts";
+import {
+  askAndWait,
+  exists,
+  readText,
+  tempDir,
+  toolResults,
+  withFiles,
+  writeText,
+} from "../test/files.ts";
 
 const numbered = /^\[src\/a\.ts#([0-9A-F]{4})\]\n1:one\n2:two$/u;
 
@@ -52,7 +60,7 @@ describe("the files tools through the loop", () => {
   );
 
   it.effect(
-    "describes edit to the model as one file per call that deletes no file, in its text and its grammar",
+    "describes edit to the model as one file per call that may delete that file, in its text and its grammar",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -64,12 +72,44 @@ describe("the files tools through the loop", () => {
         );
         expect(description).toContain("One file per call: one `[PATH#TAG]` section");
         expect(description).toContain("lines `read` has not shown are UNSEEN");
+        expect(description).toContain("`REM` delete this patch's file; `MV DEST` rename");
         expect(description).toContain(
           "Cross-file move: `CUT 1* @fn` in an edit of the source, then `PUT <1 @fn` in an edit of the destination.",
         );
         expect(description.match(/^\[[^\]]+#[0-9A-F]{4}\]$/gmu)).toStrictEqual(["[greet.py#A1B2]"]);
         expect(grammar).toContain("start: begin_patch file_patch end_patch");
-        expect(`${description}\n${grammar}`).not.toMatch(/REM|rem_hunk|grep/u);
+        expect(grammar).toContain("hunk: put_hunk | cut_hunk | rem_hunk | mv_hunk");
+        expect(grammar).toContain('rem_hunk: "REM" LF');
+        expect(`${description}\n${grammar}`).not.toMatch(/grep|`REM` delete file/u);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "deletes a file the session read with a REM, and stores the edit action and the deleted path",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/proj`;
+        const text = "old\nnotes\n";
+        yield* writeText(`${cwd}/old.txt`, text);
+        const { result: entries, bodies } = yield* withFiles(dir, askAndWait("drop it", cwd), [
+          [called("call_1", "read", { path: "old.txt" })],
+          [called("call_2", "edit", { input: `[old.txt#${hashlineFileHash(text)}]\nREM\n` })],
+          [said("好")],
+        ]);
+        expect(yield* exists(`${cwd}/old.txt`)).toBe(false);
+        expect(resultsIn(bodies[2]).find(({ call }) => call === "call_2")).toStrictEqual({
+          call: "call_2",
+          failed: false,
+          text: "Deleted old.txt.",
+        });
+        expect(toolResults(entries)[1]).toStrictEqual({
+          call: "call_2",
+          failed: false,
+          text: "Deleted old.txt.",
+          action: "pico/files/edit",
+          output: { path: `${cwd}/old.txt`, diff: "-1|old\n-2|notes" },
+        });
       }).pipe(Effect.scoped),
   );
 

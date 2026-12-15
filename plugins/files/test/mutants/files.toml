@@ -29,25 +29,25 @@ replace = 'false'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = "reads a file relative to the session's cwd, shows the model the numbered text, and stores the action and the output without the text" }
 
 [[mutant]]
-id = 'files: edit text still offers REM'
+id = 'files: edit text lets REM delete any file'
 file = 'plugins/files/src/edit-text.ts'
-find = '["\n`REM` delete file; `MV DEST`", "\n`MV DEST`"],'
+find = '''["`REM` delete file;", "`REM` delete this patch's file;"],'''
 replace = ''
-catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that deletes no file, in its text and its grammar' }
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
 id = 'files: edit grammar still takes several files'
 file = 'plugins/files/src/edit-text.ts'
 find = '["begin_patch file_patch+ end_patch", "begin_patch file_patch end_patch"],'
 replace = ''
-catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that deletes no file, in its text and its grammar' }
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
 id = 'files: edit example still shows two files'
 file = 'plugins/files/src/edit-text.ts'
 find = '["\n[PLAN.md#3C4D]\nPUT >2:\n+- task\n", "\n"],'
 replace = ''
-catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that deletes no file, in its text and its grammar' }
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'describes edit to the model as one file per call that may delete that file, in its text and its grammar' }
 
 [[mutant]]
 id = 'files: read ignores limit'
@@ -131,14 +131,35 @@ id = 'files: edit takes a patch for two files'
 file = 'plugins/files/src/edit.ts'
 find = 'if (paths.length > 1)'
 replace = 'if (paths.length > 2)'
-catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch for two files and a patch that deletes a file, and changes neither file' }
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch for two files, also when one of its sections is a REM, and changes neither file' }
 
 [[mutant]]
-id = 'files: edit takes REM'
+id = 'files: REM leaves the file'
 file = 'plugins/files/src/edit.ts'
-find = 'if (fileOps.some(({ kind }) => kind === "delete"))'
-replace = 'if (false)'
-catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch for two files and a patch that deletes a file, and changes neither file' }
+find = 'yield* fs.remove(request.path);'
+replace = ''
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'deletes a file the session read with a REM, and stores the edit action and the deleted path' }
+
+[[mutant]]
+id = 'files: a REM answers no diff'
+file = 'plugins/files/src/edit.ts'
+find = 'diff: cut(editDiffString(deleted, "").diff),'
+replace = 'diff: "",'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'deletes the file a REM names and answers its path, the removed lines as a diff, and no tag' }
+
+[[mutant]]
+id = 'files: a long REM diff is shown whole'
+file = 'plugins/files/src/edit.ts'
+find = 'diff.length > outputLimit'
+replace = 'false'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'deletes the file a REM names and answers its path, the removed lines as a diff, and no tag' }
+
+[[mutant]]
+id = 'files: a REM answers the engine text'
+file = 'plugins/files/src/edit.ts'
+find = 'text: `Deleted ${shown(place, file.path)}.`,'
+replace = 'text: outcome.text,'
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'deletes a file the session read with a REM, and stores the edit action and the deleted path' }
 
 [[mutant]]
 id = 'files: edit resolves a relative patch path without a cwd'

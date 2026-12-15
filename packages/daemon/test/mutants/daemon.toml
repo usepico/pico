@@ -135,6 +135,15 @@ replace = 'onFailure: (message) => { throw new Error(message); },'
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = 'runs with a plugin its settings turn off, and the report says why' }
 
 [[mutant]]
+id = 'daemon: pico/files is missing from the builtins'
+file = 'packages/daemon/src/builtins.ts'
+find = '''
+  { package: "@pico/plugin-files", definition: files },
+'''
+replace = ''
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots an empty home: prints the report with every builtin on and then the ready line, writes no daemon.json, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from node_modules, writing no addon into the home and no ~/.omp" }
+
+[[mutant]]
 id = 'daemon: pico/server is missing from the builtins'
 file = 'packages/daemon/src/builtins.ts'
 find = '''

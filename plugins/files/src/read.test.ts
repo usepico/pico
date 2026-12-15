@@ -33,6 +33,7 @@ describe("read", () => {
           read({ path: "f.txt", offset: 2, limit: 2, cwd: `${dir}/w` }),
           read({ path: "f.txt", offset: 4, cwd: `${dir}/w` }),
           failureOf(read({ path: "f.txt", offset: 6, cwd: `${dir}/w` })),
+          failureOf(read({ path: "f.txt", offset: 0, cwd: `${dir}/w` })),
         ]),
       );
       const tag = hashlineFileHash(text);
@@ -44,6 +45,7 @@ describe("read", () => {
         },
         { path: `${dir}/w/f.txt`, tag, text: `[f.txt#${tag}]\n4:d\n5:e` },
         "offset 6 is past the end of f.txt (5 lines)",
+        expect.stringContaining("offset"),
       ]);
     }).pipe(Effect.scoped),
   );
@@ -59,11 +61,21 @@ describe("read", () => {
         `${dir}/wide.txt`,
         lines(100, (n) => `${n}`.padEnd(400, "x")),
       );
+      yield* writeText(`${dir}/long.txt`, `${"y".repeat(40_000)}\nshort\n`);
       const { result } = yield* withFiles(
         dir,
-        Effect.all([read({ path: `${dir}/many.txt` }), read({ path: `${dir}/wide.txt` })]),
+        Effect.all([
+          read({ path: `${dir}/many.txt` }),
+          read({ path: `${dir}/wide.txt` }),
+          read({ path: `${dir}/long.txt` }),
+        ]),
       );
-      const [many, wide] = result.map(({ text }) => text.split("\n"));
+      const [many, wide, long] = result.map(({ text }) => text.split("\n"));
+      expect(long?.slice(1)).toStrictEqual([
+        `1:${"y".repeat(29_998)}`,
+        "",
+        "[line 1 cut: 29998 of 40000 characters shown]",
+      ]);
       expect(many?.slice(1, 2001)).toStrictEqual(
         Array.from({ length: 2000 }, (_, at) => `${at + 1}:line ${at + 1}`),
       );

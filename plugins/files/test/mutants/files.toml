@@ -166,7 +166,7 @@ id = 'files: a call without a session checks seen lines'
 file = 'plugins/files/src/reads.ts'
 find = '({ store: new EditStore(), checked: false })'
 replace = '({ store: new EditStore(), checked: true })'
-catcher = { test = 'plugins/files/src/edit.test.ts', title = "refuses lines the session's read did not show, and takes them without a session" }
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file only after this session read all of it, and without a session at once' }
 
 [[mutant]]
 id = 'files: sessions share what they read'
@@ -230,3 +230,24 @@ file = 'plugins/files/src/edit.ts'
 find = 'yield* fs.rename(request.path, request.moveTo);'
 replace = ''
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves a file with MV and answers its new path and tag' }
+
+[[mutant]]
+id = 'files: read takes an offset of 0'
+file = 'plugins/files/src/api.ts'
+find = 'const PositiveInt = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));'
+replace = 'const PositiveInt = Schema.Int;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files: read shows one line fewer than 2000'
+file = 'plugins/files/src/limits.ts'
+find = 'export const readLimit = 2000;'
+replace = 'export const readLimit = 1999;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }
+
+[[mutant]]
+id = 'files: read shows one character fewer than 30000'
+file = 'plugins/files/src/limits.ts'
+find = 'export const outputLimit = 30_000;'
+replace = 'export const outputLimit = 29_999;'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'cuts a file at 2000 lines or 30000 characters and says where to continue' }

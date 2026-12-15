@@ -8,18 +8,20 @@ import {
   failedText,
   found,
   invalidText,
-  outputText,
   renamedText,
+  shown,
+  shownBy,
   toolRun,
   toolSearch,
   unknownText,
 } from "./model-text.ts";
+import { isJsonObject } from "./json-object.ts";
 import type { Registry, RegisteredTool } from "./registry.ts";
 import { search } from "./search.ts";
 
 type ToolCall = (typeof LoopApi.hooks)["tool-call"]["value"]["Type"];
-type Call = ToolCall["call"];
 type Answer = NonNullable<ToolCall["result"]>;
+type Warn = (warning: string) => Effect.Effect<void>;
 
 const SearchInput = Schema.Struct({ query: Schema.String });
 const RunInput = Schema.Struct({
@@ -29,11 +31,38 @@ const RunInput = Schema.Struct({
 
 const failed = (text: string): Answer => ({ failed: true, text });
 
-const run = (tool: RegisteredTool, input: Schema.Json) =>
-  Effect.map(Kernel.call(tool.action, input), (outcome): Answer =>
-    outcome._tag === "Success"
-      ? { failed: false, text: outputText(outcome.output) }
-      : failed(failedText(tool, outcome.code, outcome.message)),
+const withContext = (tool: RegisteredTool, input: Schema.Json, value: ToolCall): Schema.Json =>
+  tool.context.length === 0 || !isJsonObject(input)
+    ? input
+    : { ...input, ...Object.fromEntries(tool.context.map((field) => [field, value[field]])) };
+
+const succeeded = (tool: RegisteredTool, output: Schema.Json, warn: Warn) => {
+  if (tool.text === undefined) return Effect.succeed(shown(output));
+  const picked = shownBy(tool.text, output);
+  return picked === undefined
+    ? Effect.as(
+        warn(
+          `the tool ${tool.tool} of ${tool.action} answered no string field ${tool.text}: the model reads its whole output`,
+        ),
+        shown(output),
+      )
+    : Effect.succeed(picked);
+};
+
+const run = (tool: RegisteredTool, input: Schema.Json, value: ToolCall, warn: Warn) =>
+  Effect.flatMap(
+    Kernel.call(tool.action, withContext(tool, input, value)),
+    (outcome): Effect.Effect<Answer> =>
+      outcome._tag === "Success"
+        ? Effect.map(succeeded(tool, outcome.output, warn), (seen) => ({
+            failed: false,
+            action: tool.action,
+            ...seen,
+          }))
+        : Effect.succeed({
+            ...failed(failedText(tool, outcome.code, outcome.message)),
+            action: tool.action,
+          }),
   );
 
 const decoded = <A>(schema: Schema.Codec<A, unknown>, tool: string, input: Schema.Json) =>
@@ -41,7 +70,8 @@ const decoded = <A>(schema: Schema.Codec<A, unknown>, tool: string, input: Schem
     failed(invalidText(tool, message)),
   );
 
-export const answer = (registry: Registry, { name, input }: Call) => {
+export const answer = (registry: Registry, value: ToolCall, warn: Warn) => {
+  const { name, input } = value.call;
   const named = (tool: string) => registry.tools.find((each) => each.tool === tool);
   const renamed = (tool: string) => {
     const now = registry.renamed.get(tool);
@@ -67,7 +97,7 @@ export const answer = (registry: Registry, { name, input }: Call) => {
     const call = decoded(RunInput, name, input);
     if (Result.isFailure(call)) return Effect.succeed(call.failure);
     const tool = named(call.success.name);
-    if (tool !== undefined) return run(tool, call.success.args);
+    if (tool !== undefined) return run(tool, call.success.args, value, warn);
     const known = registry.tools.map(({ tool }) => tool);
     return Effect.succeed(
       renamed(call.success.name) ??
@@ -75,5 +105,5 @@ export const answer = (registry: Registry, { name, input }: Call) => {
     );
   }
   const tool = named(name);
-  return tool === undefined ? Effect.succeed(renamed(name) ?? null) : run(tool, input);
+  return tool === undefined ? Effect.succeed(renamed(name) ?? null) : run(tool, input, value, warn);
 };

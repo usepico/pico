@@ -52,6 +52,7 @@ describe("the registry", () => {
             group: "fs",
             description: "Runs acme/fs/read.",
             input: { type: "object", properties: { path: { type: "string" } } },
+            context: [],
           },
         ],
         groups: [

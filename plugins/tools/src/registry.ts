@@ -2,6 +2,9 @@ import * as Schema from "effect/Schema";
 import type { ActionName, CatalogEntry } from "@pico/kernel-api";
 import { type Tool, ToolName } from "@pico/plugin-models/api";
 import type { ExposedTool, ToolGroup } from "./api.ts";
+import { isJsonObject } from "./json-object.ts";
+
+export type ContextField = NonNullable<ExposedTool["context"]>[number];
 
 export interface RegisteredTool {
   readonly tool: ToolName;
@@ -10,6 +13,8 @@ export interface RegisteredTool {
   readonly group: string;
   readonly description: string;
   readonly input: Tool["input"];
+  readonly context: ReadonlyArray<ContextField>;
+  readonly text?: string;
 }
 
 export interface RegisteredGroup {
@@ -37,6 +42,8 @@ interface Callable {
   readonly group: ToolGroup;
   readonly description: string;
   readonly input: Tool["input"];
+  readonly context: ReadonlyArray<ContextField>;
+  readonly text: string | undefined;
 }
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -45,7 +52,11 @@ const groupKey = ({ group, description, tools }: ToolGroup) =>
   JSON.stringify([
     group,
     description,
-    tools.map(({ tool, action, mode }) => JSON.stringify([action, tool, mode])).toSorted(byText),
+    tools
+      .map(({ tool, action, mode, context, text }) =>
+        JSON.stringify([action, tool, mode, context, text]),
+      )
+      .toSorted(byText),
   ]);
 
 const byAction = (a: Callable, b: Callable) =>
@@ -60,19 +71,50 @@ const counts = (names: ReadonlyArray<string>) => {
   return counted;
 };
 
+const propertiesOf = (input: Tool["input"]) => {
+  const properties = input["properties"];
+  return isJsonObject(properties) ? properties : {};
+};
+
+const without = (input: Tool["input"], fields: ReadonlyArray<string>): Tool["input"] => {
+  if (fields.length === 0) return input;
+  const required = input["required"];
+  return {
+    ...input,
+    properties: Object.fromEntries(
+      Object.entries(propertiesOf(input)).filter(([field]) => !fields.includes(field)),
+    ),
+    ...(Array.isArray(required)
+      ? {
+          required: required.filter(
+            (field) => typeof field !== "string" || !fields.includes(field),
+          ),
+        }
+      : {}),
+  };
+};
+
 const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<CatalogEntry>) => {
   const actions = new Map(catalog.map((entry) => [entry.name, entry]));
   const warnings: Array<string> = [];
   const tools: Array<Callable> = [];
   for (const [at, group] of groups.entries())
-    for (const { tool, action, mode } of group.tools) {
+    for (const { tool, action, mode, context = [], text } of group.tools) {
       const entry = actions.get(action);
       const left = `the tool ${tool} of the group ${group.group} is left out`;
       if (entry === undefined) warnings.push(`${left}: no plugin defines its action ${action}`);
       else if (entry.stream)
         warnings.push(`${left}: its action ${action} is a stream, which a tool cannot call`);
-      // The kernel makes a catalog entry's input with Schema.toJsonSchemaDocument, so it is JSON.
-      else
+      else {
+        // The kernel makes a catalog entry's input with Schema.toJsonSchemaDocument, so it is JSON.
+        const input = entry.input as Tool["input"];
+        const fields = propertiesOf(input);
+        const filled = [...new Set(context)].filter((field) => Object.hasOwn(fields, field));
+        for (const field of context)
+          if (!filled.includes(field))
+            warnings.push(
+              `the tool ${tool} of the group ${group.group} gets no ${field}: its action ${action} has no input field ${field}`,
+            );
         tools.push({
           tool,
           action,
@@ -80,8 +122,11 @@ const callable = (groups: ReadonlyArray<ToolGroup>, catalog: ReadonlyArray<Catal
           at,
           group,
           description: entry.description,
-          input: entry.input as Tool["input"],
+          input: without(input, filled),
+          context: filled,
+          text,
         });
+      }
     }
   return { tools, warnings };
 };
@@ -175,6 +220,8 @@ export const registryOf = (
         group: groupName.get(each.at)?.name ?? each.group.group,
         description: each.description,
         input: each.input,
+        context: each.context,
+        ...(each.text === undefined ? {} : { text: each.text }),
       },
     ]),
   );

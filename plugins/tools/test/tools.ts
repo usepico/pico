@@ -15,7 +15,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import * as Kernel from "@pico/kernel";
 import {
-  type ActionFailed,
+  ActionFailed,
   Action,
   Actions,
   type HandlerOptions,
@@ -182,6 +182,58 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
     return { definition, hanging, stopped, hangs: () => hangs };
   });
 
+const Where = {
+  cwd: Schema.optionalKey(Schema.String),
+  session: Schema.optionalKey(Schema.String),
+};
+
+export const EchoApi = Plugin.api("acme/echo", {
+  actions: {
+    echo: Action.command({
+      description: "Echo a path and where it was asked from.",
+      input: Schema.Struct({ path: Schema.String, ...Where }),
+      output: Schema.Struct({ path: Schema.String, ...Where, text: Schema.String }),
+    }),
+    bare: Action.command({
+      description: "Echo a path.",
+      input: Schema.Struct({ path: Schema.String }),
+      output: Schema.Struct({ path: Schema.String }),
+    }),
+    fail: Action.command({ description: "Fail.", output: Schema.String }),
+  },
+});
+
+// acme/echo exposes the groups it is given and keeps the input of each echo and bare call.
+export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
+  const inputs: Array<unknown> = [];
+  const definition = Plugin.define(EchoApi, {
+    setup: () =>
+      Effect.gen(function* () {
+        yield* Hooks.on(ToolsApi.hooks.expose, (exposed) =>
+          Effect.succeed([...exposed, ...groups]),
+        );
+        return {
+          echo: {
+            run: (input) =>
+              Effect.sync(() => {
+                inputs.push(input);
+                return { ...input, text: `echoed ${input.path}` };
+              }),
+          },
+          bare: {
+            run: (input) =>
+              Effect.sync(() => {
+                inputs.push(input);
+                return { path: input.path };
+              }),
+          },
+          fail: { run: () => Effect.fail(ActionFailed.failed("the disk is full")) },
+        };
+      }),
+  });
+  return { definition, inputs };
+};
+
 export const UiApi = Plugin.api("test/ui", {});
 
 type Script<A> = Effect.Effect<
@@ -294,10 +346,10 @@ export const until = (session: SessionId, done: (entries: ReadonlyArray<Entry>) 
 export const runEnds = (count: number) => (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "run-end").length >= count;
 
-// Creates S1 and sends it one input.
-export const ask = (text: string) =>
+// Creates S1 in cwd and sends it one input.
+export const ask = (text: string, cwd = "/tmp/w") =>
   Effect.gen(function* () {
-    yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: "/tmp/w", model: fable });
+    yield* Actions.call(LoopApi.actions.create, { id: S1, cwd, model: fable });
     yield* Actions.call(LoopApi.actions.send, { session: S1, id: I1, text });
   });
 

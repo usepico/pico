@@ -159,7 +159,9 @@ const success = (output: unknown) => ({ _tag: "Success", output });
 
 // A client of the daemon on the home everyCase wrote calls the disk plugins' actions and stream: a
 // hook runs from todo into audit, audit calls a builtin, todo gets its setting decoded, the
-// builtin keeps its own action names, and refuse's failures keep their messages.
+// builtin keeps its own action names, and refuse's failures keep their messages. A hook handler's
+// failure reaches the plugin that ran the hook as the kernel's HookFailed, whose message points at
+// pico's log.
 export const servesEveryCase = (home: string) =>
   Effect.gen(function* () {
     const client = yield* clientOf(home);
@@ -187,9 +189,19 @@ export const servesEveryCase = (home: string) =>
       code: "failed",
       message: "quota exceeded",
     });
-    expect((yield* Effect.flip(client.subscribe("acme/refuse/gate", {}))).message).toBe(
-      "gate closed",
+    const failed = (message: string) => ({
+      _tag: "ActionFailed",
+      reason: expect.objectContaining({ _tag: "Failed", message }),
+    });
+    expect(yield* Effect.flip(client.subscribe("acme/refuse/gate", {}))).toMatchObject(
+      failed("gate closed"),
     );
     const feed = yield* client.subscribe("acme/refuse/feed", {});
-    expect((yield* Effect.flip(Stream.runCollect(feed))).message).toBe("feed broke");
+    expect(yield* Effect.flip(Stream.runCollect(feed))).toMatchObject(failed("feed broke"));
+    expect(yield* client.call("acme/refuse/check", {})).toStrictEqual({
+      _tag: "Failure",
+      code: "failed",
+      message:
+        "the hook acme/refuse/checked failed, because the handler of acme/refuse failed; the details are in pico's log",
+    });
   });

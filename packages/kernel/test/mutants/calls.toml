@@ -79,8 +79,8 @@ catcher = { test = 'packages/kernel/src/run-call.test.ts', title = "is the kerne
 [[mutant]]
 id = "kernel: a handler's failure message is lost"
 file = 'packages/kernel/src/run-call.ts'
-find = '    return Effect.succeed(failure("failed", error.value.message));'
-replace = '    return Effect.succeed(failure("failed", "failed"));'
+find = '  if (Option.isSome(failed)) return Effect.succeed(failure("failed", failed.value));'
+replace = '  if (Option.isSome(failed)) return Effect.succeed(failure("failed", "failed"));'
 catcher = { test = 'packages/kernel/src/kernel.test.ts', title = 'returns every outcome as a value' }
 
 [[mutant]]
@@ -371,8 +371,8 @@ catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'stops th
 [[mutant]]
 id = "kernel: a setup's failure loses its message"
 file = 'packages/kernel/src/subscription.ts'
-find = '    return Effect.fail(failure("failed", error.value.message));'
-replace = '    return Effect.fail(failure("failed", "failed"));'
+find = '  if (Option.isSome(failed)) return Effect.fail(failure("failed", failed.value));'
+replace = '  if (Option.isSome(failed)) return Effect.fail(failure("failed", "failed"));'
 catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Failed, and returns no stream, when the setup fails' }
 
 [[mutant]]
@@ -476,8 +476,8 @@ catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails wi
 [[mutant]]
 id = 'kernel: a failed stream loses its message'
 file = 'packages/kernel/src/subscription.ts'
-find = '    return Stream.fail(ActionFailed.failed(error.value.message));'
-replace = '    return Stream.fail(ActionFailed.failed("failed"));'
+find = '  if (Option.isSome(failed)) return Stream.fail(ActionFailed.failed(failed.value));'
+replace = '  if (Option.isSome(failed)) return Stream.fail(ActionFailed.failed("failed"));'
 catcher = { test = 'packages/kernel/src/subscription.test.ts', title = 'fails with Invalid for an action that does not stream' }
 
 [[mutant]]
@@ -569,3 +569,17 @@ file = 'packages/kernel/src/run-call.ts'
 find = '        : yield* running.stop(Exit.isSuccess(waited) ? "timeout" : "caller");'
 replace = '        : yield* Effect.as(running.stop(Exit.isSuccess(waited) ? "timeout" : "caller"), Exit.interrupt());'
 catcher = { test = 'packages/kernel/src/run-call.test.ts', title = 'gives that result as the outcome, past its timeout and once its caller is interrupted' }
+
+[[mutant]]
+id = "kernel: only the kernel's own ActionFailed class is an expected failure"
+file = 'packages/kernel/src/action-failed.ts'
+find = '  Option.map(decoded(error), ({ reason }) => reason.message);'
+replace = '  error instanceof ActionFailed ? Option.some(error.message) : Option.none();'
+catcher = { test = 'packages/kernel/src/kernel-api-copy.test.ts', title = 'fails a call or a stream with the message of its own ActionFailed, and any other failure, even one tagged ActionFailed, is unexpected' }
+
+[[mutant]]
+id = "kernel: any class named ActionFailed is an expected failure, whatever its reason"
+file = 'packages/kernel/src/action-failed.ts'
+find = '  Option.map(decoded(error), ({ reason }) => reason.message);'
+replace = '  Schema.is(ActionFailed)(error) ? Option.some(String(error.message)) : Option.none();'
+catcher = { test = 'packages/kernel/src/kernel-api-copy.test.ts', title = 'fails a call or a stream with the message of its own ActionFailed, and any other failure, even one tagged ActionFailed, is unexpected' }

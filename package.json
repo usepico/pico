@@ -4,6 +4,7 @@
   "workspaces": {
     "packages": [
       "packages/*",
+      "packages/host/test/fixtures/plugin-refuse",
       "packages/host/test/fixtures/plugin-todo",
       "plugins/*"
     ],

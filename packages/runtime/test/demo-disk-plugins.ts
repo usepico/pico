@@ -45,7 +45,13 @@ const main = Effect.gen(function* () {
   const home = `${root}/home`;
   const versions = yield* everyCase(root, home);
   const todo = `plugins/@acme/plugin-todo/${versions["@acme/plugin-todo"]}`;
-  for (const file of ["state/plugins.json", "user/pico.toml", `${todo}/package.json`])
+  const refuse = `plugins/@acme/plugin-refuse/${versions["@acme/plugin-refuse"]}`;
+  for (const file of [
+    "state/plugins.json",
+    "user/pico.toml",
+    `${todo}/package.json`,
+    `${refuse}/package.json`,
+  ])
     yield* Console.log(`# <tmp>/home/${file}\n${(yield* fileText(`${home}/${file}`)).trimEnd()}`);
   const { daemon } = yield* daemonOn(home);
 
@@ -69,6 +75,21 @@ const main = Effect.gen(function* () {
   );
   yield* call("acme/audit/session", { id: "01KDVDNA006WS0A7AS7VS1T4TR", cwd: "/tmp/w" });
   yield* call("pico/transcript/list", {});
+  yield* call("acme/refuse/add", {});
+  const failedStream = (action: string) =>
+    Effect.gen(function* () {
+      const failure = yield* Effect.flip(
+        Effect.flatMap(client.subscribe(action, {}), Stream.runCollect),
+      );
+      const shownFailure =
+        failure._tag === "ActionFailed"
+          ? { _tag: failure._tag, reason: failure.reason._tag, message: failure.message }
+          : failure;
+      yield* Console.log(`subscribe ${action} {}\n  → ${Formatter.format(shownFailure)}`);
+    });
+  yield* failedStream("acme/refuse/gate");
+  yield* failedStream("acme/refuse/feed");
+  yield* call("acme/refuse/check", {});
   yield* daemon.signal("SIGTERM");
   yield* Console.log(`$ kill -TERM <daemon>  → exit ${yield* daemon.exited}`);
 

@@ -6,8 +6,7 @@ import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as SchemaParser from "effect/SchemaParser";
-import * as Stream from "effect/Stream";
-import { ActionFailed, ActionName, type AnyAction, PluginName } from "@pico/kernel-api";
+import { ActionName, PluginName } from "@pico/kernel-api";
 import type { HostPlugin } from "./host-plugin.ts";
 import { messageOf } from "./issue-message.ts";
 
@@ -84,34 +83,6 @@ const Handler = Schema.Struct({
   run: Schema.declare(Predicate.isFunction, { expected: "a function" }),
 });
 
-interface Handler {
-  readonly run: (input: unknown, call: unknown) => unknown;
-  readonly timeout?: unknown;
-}
-
-// The kernel tells an expected failure by the ActionFailed class of its own kernel-api copy and
-// reports any other failure as unexpected, so the plugin's ActionFailed is made again as the host's.
-const hostFailure = (error: unknown) =>
-  Predicate.isTagged(error, "ActionFailed") &&
-  Predicate.hasProperty(error, "message") &&
-  Predicate.isString(error.message)
-    ? ActionFailed.failed(error.message)
-    : error;
-
-const ofHost = (action: AnyAction, handler: Handler): Handler => ({
-  timeout: handler.timeout,
-  run: (input, call) => {
-    const result = handler.run(input, call);
-    if (!Effect.isEffect(result)) return result;
-    const ran = Effect.mapError(result, hostFailure);
-    return action.stream
-      ? Effect.map(ran, (stream) =>
-          Stream.isStream(stream) ? Stream.mapError(stream, hostFailure) : stream,
-        )
-      : ran;
-  },
-});
-
 // The kernel reads a handler for each action from the setup's result as soon as the setup ends,
 // outside the part of the boot that turns a failing setup's plugin off. A plugin with no actions
 // may return anything.
@@ -120,15 +91,10 @@ const checkedSetup = (definition: HostPlugin["definition"]): HostPlugin["definit
   if (Record.isEmptyRecord(actions)) return definition.setup;
   return (settings) => {
     const handlers = Schema.Struct(Record.map(actions, () => Handler));
-    return Effect.flatMap(definition.setup(settings), (result) =>
+    return Effect.tap(definition.setup(settings), (result) =>
       SchemaParser.decodeUnknownEffect(handlers, { errors: "all" })(result).pipe(
         Effect.mapError(
           (issue) => `its result is not a handler for each action: ${messageOf(issue)}`,
-        ),
-        Effect.map(() =>
-          Record.map(actions, (action, key) =>
-            ofHost(action, (result as Record.ReadonlyRecord<string, Handler>)[key] as Handler),
-          ),
         ),
       ),
     );

@@ -318,6 +318,18 @@ catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command whose wra
 [[mutant]]
 id = 'shell: the timeout misses a command whose wrapper died'
 file = 'plugins/shell/src/unix.ts'
-find = 'kill -TERM $$ 2>/dev/null || end "timeout $2";'
-replace = 'kill -TERM $$ 2>/dev/null;'
+find = 'sleep 5; end "timeout $2";'
+replace = 'true;'
 catcher = { test = 'plugins/shell/src/wrapper.test.ts', title = "kills its command's process group at the timeout and records it, even when the wrapper alone was killed" }
+
+[[mutant]]
+id = 'shell: stop kills a command that runs in the foreground'
+file = 'plugins/shell/src/index.ts'
+find = '''                entry === undefined ||
+                command === undefined ||
+                !(yield* Effect.orElseSucceed(isRunningJob(command, entry.session), () => false))
+'''
+replace = '''                entry === undefined ||
+                command === undefined
+'''
+catcher = { test = 'plugins/shell/src/cancel.test.ts', title = 'stop refuses a command that runs in the foreground, and leaves it running' }

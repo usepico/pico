@@ -1,12 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions } from "@pico/kernel-api";
-import { JobsApi } from "@pico/plugin-jobs/api";
+import * as Fiber from "effect/Fiber";
+import { Actions, Kernel } from "@pico/kernel-api";
+import { JobId, JobsApi } from "@pico/plugin-jobs/api";
+import { ShellApi } from "@pico/plugin-shell/api";
 import {
   answer,
   asUi,
   calls,
   commandDirs,
+  create,
   fileText,
   groupPids,
   nextRequest,
@@ -64,5 +67,34 @@ describe("cancel", () => {
         ]);
       }).pipe(Effect.scoped),
     60_000,
+  );
+
+  it.live("stop refuses a command that runs in the foreground, and leaves it running", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = yield* tempDir;
+      const seen = yield* asUi(
+        dir,
+        yield* scriptedModels,
+        Effect.gen(function* () {
+          yield* create(S1, cwd);
+          const call = yield* Effect.forkScoped(
+            Actions.call(ShellApi.actions.run, { command: "sleep 3", cwd, session: S1 }),
+          );
+          let command = (yield* commandDirs(dir)).at(0);
+          while (command === undefined) {
+            yield* Effect.sleep("20 millis");
+            command = (yield* commandDirs(dir)).at(0);
+          }
+          const job = JobId.make(command.path.split("/").at(-1) ?? "");
+          const stop = yield* Kernel.call(ShellApi.actions.stop.name, { job });
+          const alive = yield* groupPids(command.pgid);
+          return { stop, alive, done: yield* Fiber.join(call) };
+        }),
+      );
+      expect(seen.stop).toMatchObject({ _tag: "Failure", code: "failed" });
+      expect(seen.alive.length).toBeGreaterThan(0);
+      expect(seen.done).toMatchObject({ _tag: "Done", exit: { _tag: "Exited", code: 0 } });
+    }).pipe(Effect.scoped),
   );
 });

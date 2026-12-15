@@ -313,7 +313,7 @@ id = "host: an action or hook key may be any string"
 file = 'packages/host/src/plugin-module.ts'
 find = "isMemberName(`${api.name}/${key}`)"
 replace = "true"
-catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has an action key that is not lowercase kebab, naming why" }
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has an action key not in lowercase kebab, naming why" }
 
 [[mutant]]
 id = "host: a hook may share its key with an action"
@@ -334,7 +334,7 @@ id = "host: printing a thrown value may throw again"
 file = 'packages/host/src/plugin-module.ts'
 find = "    () => \"a value that cannot be printed\",\n"
 replace = "    (error) => {\n      throw error;\n    },\n"
-catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has a getter that throws an error whose message throws, naming why" }
+catcher = { test = "packages/host/src/plugin-module.test.ts", title = "turns off a plugin whose default export has an error whose message throws, naming why" }
 
 [[mutant]]
 id = "host: a version number may have leading zeros"

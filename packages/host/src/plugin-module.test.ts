@@ -85,12 +85,12 @@ describe("definitionOf", () => {
       ),
     },
     {
-      what: "an action key that is not lowercase kebab",
+      what: "an action key not in lowercase kebab",
       exported: withApi({ actions: { "Bad!": { ...list, name: "acme/notes/Bad!" } } }),
       reason: notAPlugin('api.actions.Bad!: Expected a key in lowercase kebab, got "Bad!"'),
     },
     {
-      what: "a hook key that is not lowercase kebab",
+      what: "a hook key not in lowercase kebab",
       exported: withApi({ hooks: { Added: { ...added, name: "acme/notes/Added" } } }),
       reason: notAPlugin('api.hooks.Added: Expected a key in lowercase kebab, got "Added"'),
     },
@@ -121,7 +121,7 @@ describe("definitionOf", () => {
       reason: "reading its default export failed: no peeking",
     },
     {
-      what: "a getter that throws an error whose message throws",
+      what: "an error whose message throws",
       exported: {
         get api() {
           throw Object.defineProperty(new Error(), "message", {
@@ -134,7 +134,7 @@ describe("definitionOf", () => {
       reason: "reading its default export failed: a value that cannot be printed",
     },
     {
-      what: "a getter that throws a value String cannot print",
+      what: "a getter throwing Object.create(null)",
       exported: {
         get api() {
           throw unprintable;

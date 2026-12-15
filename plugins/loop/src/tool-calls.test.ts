@@ -475,13 +475,19 @@ describe("the request and tool-call hooks", () => {
         yield* asUi(
           dir,
           models2,
-          Effect.andThen(answer(models2, text("打印机好了")), until(S1, runEnds(1))),
+          Effect.gen(function* () {
+            yield* answer(models2, replyWith([callOf("call_2", "lpstat")]));
+            yield* answer(models2, text("打印机好了"));
+            yield* until(S1, runEnds(1));
+          }),
           recording,
         );
         expect(seen).toStrictEqual([
           ["request", "/tmp/proj"],
           ["tool-call", "/tmp/proj"],
           ["request", "/tmp/proj"],
+          ["request", "/tmp/proj"],
+          ["tool-call", "/tmp/proj"],
           ["request", "/tmp/proj"],
         ]);
       }).pipe(Effect.scoped),

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import { Actions, Decision, Hooks, KernelApi } from "@pico/kernel-api";
+import { ActionName, Actions, Decision, Hooks, KernelApi } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { ToolCallId, ToolName } from "@pico/plugin-models/api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
@@ -406,7 +406,7 @@ describe("a restart on the same data dir", () => {
   );
 
   it.effect(
-    "resumes a run whose tool-results were written before they carried action and output, and sends the model each result's text",
+    "resumes a run whose tool-results were written before they carried action and output, sends the model each result's text, and stores action and output for a call it answers after the restart",
     () =>
       Effect.gen(function* () {
         const dir = yield* dataDir;
@@ -438,27 +438,40 @@ describe("a restart on the same data dir", () => {
               entries: [
                 { kind: "model-result", data: { ...asked, seen } },
                 { kind: "tool-result", data: { call: "call_1", failed: false, text: "hp idle" } },
-                {
-                  kind: "tool-result",
-                  data: {
-                    call: "call_2",
-                    failed: false,
-                    text: "cancelled 1 job",
-                    action: "acme/cups/cancel",
-                    output: { cancelled: 1 },
-                  },
-                },
+                { kind: "tool-result", data: { call: "call_2", failed: true, text: "no job" } },
               ],
             });
           }),
         );
+        const answering = () =>
+          Hooks.on(LoopApi.hooks["tool-call"], (value) =>
+            Effect.succeed({
+              ...value,
+              result: {
+                failed: false,
+                text: "hp printing",
+                action: ActionName.make("acme/cups/lpstat"),
+                output: { printing: true },
+              },
+            }),
+          );
         const models = yield* scriptedModels;
-        const request = yield* asUi(
+        const seen = yield* asUi(
           dir,
           models,
-          Effect.map(answer(models, text("打印机好了")), ({ input }) => input),
+          Effect.gen(function* () {
+            const first = yield* answer(models, replyWith([call("call_3", "lpstat")]));
+            const second = yield* answer(models, text("打印机好了"));
+            const entries = yield* until(S1, runEnds(1));
+            return {
+              first: first.input.messages,
+              second: second.input.messages,
+              stored: shown(entries).filter(({ kind }) => kind === "tool-result"),
+            };
+          }),
+          answering,
         );
-        expect(request.messages).toStrictEqual([
+        const old = [
           user("打印机打印不了"),
           { role: "assistant", model: fable, parts: asked.content },
           {
@@ -470,8 +483,42 @@ describe("a restart on the same data dir", () => {
           {
             role: "result",
             call: "call_2",
+            failed: true,
+            parts: [{ type: "text", text: "no job" }],
+          },
+        ];
+        expect(seen.first).toStrictEqual(old);
+        expect(seen.second).toStrictEqual([
+          ...old,
+          { role: "assistant", model: fable, parts: [call("call_3", "lpstat")] },
+          {
+            role: "result",
+            call: "call_3",
             failed: false,
-            parts: [{ type: "text", text: "cancelled 1 job" }],
+            parts: [{ type: "text", text: "hp printing" }],
+          },
+        ]);
+        expect(seen.stored).toStrictEqual([
+          {
+            kind: "tool-result",
+            key: null,
+            data: { call: "call_1", failed: false, text: "hp idle" },
+          },
+          {
+            kind: "tool-result",
+            key: null,
+            data: { call: "call_2", failed: true, text: "no job" },
+          },
+          {
+            kind: "tool-result",
+            key: null,
+            data: {
+              call: "call_3",
+              failed: false,
+              text: "hp printing",
+              action: "acme/cups/lpstat",
+              output: { printing: true },
+            },
           },
         ]);
       }).pipe(Effect.scoped),

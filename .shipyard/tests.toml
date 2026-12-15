@@ -175,7 +175,9 @@ runtime-process = [
 disk-plugins-process = ["test:all packages/runtime/src/disk-plugins.test.ts"]
 runtime-build = ["test:all packages/runtime/src/compiled.test.ts scripts/build-runtime.test.ts"]
 lifecycle-process = ["test:all packages/runtime/src/lifecycle/lifecycle.test.ts"]
-update-process = ["test:all packages/runtime/src/update/update.test.ts"]
+update-process = [
+  "test:all packages/runtime/src/update/update.test.ts packages/runtime/src/update/plugins.test.ts",
+]
 install-home = ["test:all scripts/install-home.test.ts"]
 vendor-effect = ["test:all scripts/vendor-effect.test.ts"]
 rust = ["test:rust", "fmt:check:rust", "clippy:rust", "check:rust:windows"]

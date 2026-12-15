@@ -299,21 +299,21 @@ id = 'update: a change to the plugins alone restarts nothing'
 file = 'packages/runtime/src/update/update.ts'
 find = 'if (already !== undefined && built.pluginsLoaded)'
 replace = 'if (already !== undefined)'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's plugins after its build passes its check: a change to them alone restarts pico on the version it runs, and an update that changes neither restarts nothing" }
+catcher = { test = 'packages/runtime/src/update/plugins.test.ts', title = "pico update --checkout > installs the checkout's plugins after its build passes its check: a change to them alone restarts pico on the version it runs, and an update that changes neither restarts nothing" }
 
 [[mutant]]
 id = 'update: every update counts the plugins as not loaded'
 file = 'packages/runtime/src/update/checkout.ts'
 find = 'return { file, version, pluginsLoaded } satisfies Built;'
 replace = 'return { file, version, pluginsLoaded: false } satisfies Built;'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > installs the checkout's plugins after its build passes its check: a change to them alone restarts pico on the version it runs, and an update that changes neither restarts nothing" }
+catcher = { test = 'packages/runtime/src/update/plugins.test.ts', title = "pico update --checkout > installs the checkout's plugins after its build passes its check: a change to them alone restarts pico on the version it runs, and an update that changes neither restarts nothing" }
 
 [[mutant]]
 id = 'update: plugins.json that the running pico did not load counts as loaded'
 file = 'packages/runtime/src/update/checkout.ts'
 find = 'return { file, version, pluginsLoaded } satisfies Built;'
 replace = 'return { file, version, pluginsLoaded: true } satisfies Built;'
-catcher = { test = 'packages/runtime/src/update/update.test.ts', title = "pico update --checkout > restarts pico when it runs other plugins than state/plugins.json names, as after an update stopped before its restart, though nothing changed, and then restarts nothing" }
+catcher = { test = 'packages/runtime/src/update/plugins.test.ts', title = "pico update --checkout > restarts pico when it runs other plugins than state/plugins.json names, as after an update stopped before its restart, though nothing changed, and then restarts nothing" }
 
 [[mutant]]
 id = 'update: the plugins install before the runtime builds'

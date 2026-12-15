@@ -136,8 +136,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch fo
 [[mutant]]
 id = 'files: REM leaves the file'
 file = 'plugins/files/src/edit.ts'
-find = 'yield* fs.remove(request.path);'
-replace = ''
+find = "yield* fs.remove(path);\n      }).pipe(failsAs("
+replace = "}).pipe(failsAs("
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'deletes a file the session read with a REM, and stores the edit action and the deleted path' }
 
 [[mutant]]
@@ -160,13 +160,6 @@ file = 'plugins/files/src/edit.ts'
 find = 'text: `Deleted ${shown(place, file.path)}.`,'
 replace = 'text: outcome.text,'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'deletes a file the session read with a REM, and stores the edit action and the deleted path' }
-
-[[mutant]]
-id = 'files: edit resolves a relative patch path without a cwd'
-file = 'plugins/files/src/edit.ts'
-find = 'if (place.cwd === undefined && relative !== undefined)'
-replace = 'if (false)'
-catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a relative path without a cwd and edits a ~/ path under the home' }
 
 [[mutant]]
 id = 'files: a moved file answers its old path'
@@ -227,7 +220,7 @@ catcher = { test = 'plugins/files/src/write.test.ts', title = 'replaces a file o
 [[mutant]]
 id = 'files: write onto a directory fails with the platform error'
 file = 'plugins/files/src/write.ts'
-find = 'if (kind === "directory") return yield* unreadable(path, input.path);'
+find = 'if (kind === "directory") return yield* unreadable(path, given);'
 replace = ''
 catcher = { test = 'plugins/files/src/write.test.ts', title = 'writes a ~/ path under the home without a cwd, and refuses a relative path and a directory' }
 
@@ -248,8 +241,8 @@ catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a relative
 [[mutant]]
 id = 'files: MV leaves the file where it was'
 file = 'plugins/files/src/edit.ts'
-find = 'yield* fs.rename(request.path, request.moveTo);'
-replace = ''
+find = "yield* fs.remove(path);\n      }).pipe(\n"
+replace = "}).pipe(\n"
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves a file with MV and answers its new path and tag' }
 
 [[mutant]]
@@ -293,3 +286,24 @@ file = 'plugins/files/src/edit.ts'
 find = '(store.byHashText(path, tag) ?? disk.text) === disk.text'
 replace = 'true'
 catcher = { test = 'plugins/files/src/edit.test.ts', title = 'refuses a patch for a file whose content changed after the session read it, also when its tag did not' }
+
+[[mutant]]
+id = 'files: MV replaces a destination the session has not read'
+file = 'plugins/files/src/edit.ts'
+find = 'if (move !== undefined) yield* replaceable(reads, move.path, move.given, byMove);'
+replace = ''
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'moves onto an existing file only after this session read all of it, and without a session at once' }
+
+[[mutant]]
+id = 'files: MV writes the source before it reaches the destination'
+file = 'plugins/files/src/edit.ts'
+find = 'yield* fs.makeDirectory(parentOf(moveTo), { recursive: true });'
+replace = 'yield* fs.writeFileString(path, content); yield* fs.makeDirectory(parentOf(moveTo), { recursive: true });'
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source as it was when a MV cannot write its destination' }
+
+[[mutant]]
+id = 'files: a failed edit write reaches the model as JavaScript Error'
+file = 'plugins/files/src/edit.ts'
+find = 'Effect.mapError(({ message }) => new Error(message)),'
+replace = ''
+catcher = { test = 'plugins/files/src/edit.test.ts', title = 'leaves the source as it was when a MV cannot write its destination' }

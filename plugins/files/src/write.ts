@@ -14,32 +14,49 @@ export interface WriteInput {
   readonly content: string;
 }
 
-const readInFull = (store: EditStore, path: string, given: string) =>
+export interface Replacer {
+  readonly name: string;
+  readonly retry: string;
+}
+
+export const byWrite: Replacer = {
+  name: "`write`",
+  retry: "then write again, or change part of it with `edit`",
+};
+
+const readInFull = (store: EditStore, path: string, given: string, by: Replacer) =>
   Effect.gen(function* () {
     const disk = onDisk(path);
     if (disk === undefined || disk.text === null) return yield* unreadable(path, given);
     const { tag: current, text: before } = disk;
     if (store.byHashText(path, current) !== before)
       return yield* ActionFailed.failed(
-        `${given} already exists and this session has not read its current version. Show it with \`read\`, then write again, or change part of it with \`edit\`.`,
+        `${given} already exists and this session has not read its current version. Show it with \`read\`, ${by.retry}.`,
       );
     const seen = new Set(store.seenLines(path, current));
     const unseen = fileLines(before).findIndex((_, index) => !seen.has(index + 1)) + 1;
     if (unseen > 0)
       return yield* ActionFailed.failed(
-        `This session has not seen line ${unseen} of ${given}, and \`write\` replaces the whole file. Show the rest with \`read\` (offset=${unseen}), then write again, or change part of it with \`edit\`. A line longer than ${outputLimit} characters cannot be shown in full.`,
+        `This session has not seen line ${unseen} of ${given}, and ${by.name} replaces the whole file. Show the rest with \`read\` (offset=${unseen}), ${by.retry}. A line longer than ${outputLimit} characters cannot be shown in full.`,
       );
+  });
+
+export const replaceable = ({ store, checked }: Reads, path: string, given: string, by: Replacer) =>
+  Effect.gen(function* () {
+    const kind = yield* kindOf(path);
+    if (kind === "directory") return yield* unreadable(path, given);
+    if (kind !== "missing" && checked) yield* readInFull(store, path, given, by);
+    return kind;
   });
 
 const failure = (error: { readonly message: string }) => ActionFailed.failed(error.message);
 
-export const write = (place: Place, { store, checked }: Reads, input: WriteInput) =>
+export const write = (place: Place, reads: Reads, input: WriteInput) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const { store } = reads;
     const path = yield* resolve(place, input.path);
-    const kind = yield* kindOf(path);
-    if (kind === "directory") return yield* unreadable(path, input.path);
-    if (kind !== "missing" && checked) yield* readInFull(store, path, input.path);
+    const kind = yield* replaceable(reads, path, input.path, byWrite);
     yield* fs
       .makeDirectory(path.slice(0, path.lastIndexOf("/")) || "/", { recursive: true })
       .pipe(Effect.mapError(failure));

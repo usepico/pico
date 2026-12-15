@@ -8,7 +8,7 @@ export interface Place {
 
 const isHomePath = (path: string) => path === "~" || path.startsWith("~/");
 
-export const isAnchored = (path: string) => path.startsWith("/") || isHomePath(path);
+const isAnchored = (path: string) => path.startsWith("/") || isHomePath(path);
 
 const normalized = (path: string) => {
   const parts: Array<string> = [];
@@ -37,7 +37,7 @@ export const placeOf = (
           ),
         );
 
-export const relativePathFailure = (path: string) =>
+const relativePathFailure = (path: string) =>
   ActionFailed.failed(
     `${path} is a relative path, and this call has no working directory; give an absolute path or one starting with \`~/\`.`,
   );

@@ -8,11 +8,13 @@ import {
 } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import type * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import { ActionFailed } from "@pico/kernel-api";
 import { outputLimit } from "./limits.ts";
-import { isAnchored, type Place, relativePathFailure, resolve, shown } from "./paths.ts";
+import { type Place, resolve, shown } from "./paths.ts";
 import { onDisk, type Reads } from "./reads.ts";
+import { type Replacer, replaceable } from "./write.ts";
 
 const encodeArgs = Schema.encodeSync(
   Schema.fromJsonString(Schema.Struct({ input: Schema.String })),
@@ -20,22 +22,39 @@ const encodeArgs = Schema.encodeSync(
 
 const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
 
-const writeRequest = (request: EditWriteRequest, removed: (text: string) => void) =>
+const failsAs =
+  (what: string) =>
+  <A, R>(effect: Effect.Effect<A, PlatformError.PlatformError, R>) =>
+    Effect.mapError(effect, ({ message }) => ActionFailed.failed(`${what}: ${message}`));
+
+const writeRequest = (place: Place, request: EditWriteRequest, removed: (text: string) => void) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    if (request.op === "delete") {
-      removed(yield* fs.readFileString(request.path));
-      yield* fs.remove(request.path);
-      return { written: "" };
-    }
+    const { path, moveTo } = request;
     const content = request.content ?? "";
-    yield* fs.writeFileString(request.path, content);
-    if (request.op === "move" && request.moveTo !== undefined) {
-      yield* fs.makeDirectory(parentOf(request.moveTo), { recursive: true });
-      yield* fs.rename(request.path, request.moveTo);
-    }
+    if (request.op === "delete")
+      yield* Effect.gen(function* () {
+        removed(yield* fs.readFileString(path));
+        yield* fs.remove(path);
+      }).pipe(failsAs(`${shown(place, path)} could not be deleted`));
+    else if (request.op === "move" && moveTo !== undefined)
+      yield* Effect.gen(function* () {
+        yield* fs.makeDirectory(parentOf(moveTo), { recursive: true });
+        yield* fs.writeFileString(moveTo, content);
+        yield* fs.remove(path);
+      }).pipe(
+        failsAs(
+          `${shown(place, moveTo)} could not be written, so ${shown(place, path)} was not moved`,
+        ),
+      );
+    else
+      yield* fs
+        .writeFileString(path, content)
+        .pipe(failsAs(`${shown(place, path)} could not be written`));
     return { written: content };
   });
+
+const byMove: Replacer = { name: "`MV`", retry: "then send the MV again" };
 
 const cut = (diff: string) =>
   diff.length > outputLimit
@@ -53,14 +72,13 @@ const patchArgs = (place: Place, input: string) =>
       return yield* ActionFailed.failed(
         `This patch has ${paths.length} sections, for ${paths.join(", ")}; send one edit per file.`,
       );
-    const relative = [
-      ...paths,
-      ...fileOps.flatMap(({ to }) => (to === undefined ? [] : [to])),
-    ].find((path) => !isAnchored(path));
-    if (place.cwd === undefined && relative !== undefined)
-      return yield* relativePathFailure(relative);
     const [target] = paths;
-    return { args, target: target === undefined ? undefined : yield* resolve(place, target) };
+    const move = fileOps.find(({ kind }) => kind === "move")?.to;
+    return {
+      args,
+      target: target === undefined ? undefined : yield* resolve(place, target),
+      move: move === undefined ? undefined : { given: move, path: yield* resolve(place, move) },
+    };
   });
 
 const headerTag = (input: string) =>
@@ -81,10 +99,12 @@ const unchangedSince = (
     );
   });
 
-export const edit = (place: Place, { store, checked: enforce }: Reads, input: string) =>
+export const edit = (place: Place, reads: Reads, input: string) =>
   Effect.gen(function* () {
-    const { args, target } = yield* patchArgs(place, input);
+    const { store, checked: enforce } = reads;
+    const { args, target, move } = yield* patchArgs(place, input);
     yield* unchangedSince(place, store, target, headerTag(input));
+    if (move !== undefined) yield* replaceable(reads, move.path, move.given, byMove);
     const context = yield* Effect.context<FileSystem.FileSystem>();
     let deleted = "";
     const outcome = yield* Effect.acquireUseRelease(
@@ -113,9 +133,13 @@ export const edit = (place: Place, { store, checked: enforce }: Reads, input: st
             session.finish();
             return session.apply({ lspFlush: false }, (_error, request) =>
               Effect.runPromiseWith(context)(
-                writeRequest(request, (text) => {
+                writeRequest(place, request, (text) => {
                   deleted = text;
-                }),
+                }).pipe(
+                  // pi-natives reads the message of a plain Error only; it shows any other rejection as "JavaScript Error".
+                  Effect.mapError(({ message }) => new Error(message)),
+                  Effect.orDie,
+                ),
               ),
             );
           },

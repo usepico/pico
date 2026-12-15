@@ -182,6 +182,82 @@ describe("edit", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "moves onto an existing file only after this session read all of it, and without a session at once",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = `${dir}/w`;
+        yield* writeText(`${cwd}/source.txt`, "source\n");
+        yield* writeText(`${cwd}/dest.txt`, "unread 1\nunread 2\n");
+        yield* writeText(`${cwd}/bare.txt`, "bare\n");
+        yield* writeText(`${cwd}/dir/keep.txt`, "keep\n");
+        const mv = (session: string | undefined, dest: string) =>
+          edit({
+            input: `[source.txt#${hashlineFileHash("source\n")}]\nPUT 1.=1:\n+moved\nMV ${dest}\n`,
+            cwd,
+            ...(session === undefined ? {} : { session }),
+          });
+        const { result } = yield* withFiles(
+          dir,
+          Effect.gen(function* () {
+            yield* read({ path: "source.txt", cwd, session: "s1" });
+            const unread = yield* failureOf(mv("s1", "dest.txt"));
+            yield* read({ path: "dest.txt", limit: 1, cwd, session: "s1" });
+            const partly = yield* failureOf(mv("s1", "dest.txt"));
+            const directory = yield* failureOf(mv(undefined, "dir"));
+            const files = yield* Effect.all([
+              readText(`${cwd}/source.txt`),
+              readText(`${cwd}/dest.txt`),
+              readText(`${cwd}/dir/keep.txt`),
+            ]);
+            yield* read({ path: "dest.txt", cwd, session: "s1" });
+            const moved = yield* mv("s1", "dest.txt");
+            const bare = yield* edit({
+              input: `[dest.txt#${moved.tag}]\nMV bare.txt\n`,
+              cwd,
+            });
+            return { unread, partly, directory, files, bare: bare.path };
+          }),
+        );
+        expect(result).toStrictEqual({
+          unread:
+            "dest.txt already exists and this session has not read its current version. Show it with `read`, then send the MV again.",
+          partly:
+            "This session has not seen line 2 of dest.txt, and `MV` replaces the whole file. Show the rest with `read` (offset=2), then send the MV again. A line longer than 30000 characters cannot be shown in full.",
+          directory: "dir is a directory. Give the path of a file in it.",
+          files: ["source\n", "unread 1\nunread 2\n", "keep\n"],
+          bare: `${cwd}/bare.txt`,
+        });
+        expect(yield* exists(`${cwd}/source.txt`)).toBe(false);
+        expect(yield* exists(`${cwd}/dest.txt`)).toBe(false);
+        expect(yield* readText(`${cwd}/bare.txt`)).toBe("moved\n");
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("leaves the source as it was when a MV cannot write its destination", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const cwd = `${dir}/w`;
+      yield* writeText(`${cwd}/source.txt`, "before\n");
+      yield* writeText(`${cwd}/notdir`, "a file\n");
+      const { result } = yield* withFiles(
+        dir,
+        failureOf(
+          edit({
+            input: `[source.txt#${hashlineFileHash("before\n")}]\nPUT 1.=1:\n+after\nMV notdir/dest.txt\n`,
+            cwd,
+          }),
+        ),
+      );
+      expect(result).toMatch(
+        /^notdir\/dest\.txt could not be written, so source\.txt was not moved: /u,
+      );
+      expect(yield* readText(`${cwd}/source.txt`)).toBe("before\n");
+      expect(yield* readText(`${cwd}/notdir`)).toBe("a file\n");
+    }).pipe(Effect.scoped),
+  );
+
   it.effect("refuses lines the session's read did not show, and takes them without a session", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;

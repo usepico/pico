@@ -27,8 +27,9 @@ const relativeTo = (home: string, path: string): string => {
   return [...from.slice(shared).map(() => ".."), ...to.slice(shared)].join("/");
 };
 
-// pi-utils joins PI_CONFIG_DIR onto os.homedir(), which need not be the home pico hands the plugin.
-const configDirAt = (dir: string): string => relativeTo(expandTilde("~"), dir);
+// pi-utils joins PI_CONFIG_DIR onto os.homedir(), which need not be the home pico hands the plugin,
+// and takes an empty PI_CONFIG_DIR for an unset one.
+const configDirAt = (dir: string): string => relativeTo(expandTilde("~"), dir) || ".";
 
 // pi-ai sends omp's install id with Codex and Claude requests, and pi-utils writes a new one under
 // ~/.omp when omp has none. pico reads omp's id; without one, it keeps a new id in memory.

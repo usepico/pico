@@ -549,3 +549,10 @@ file = 'plugins/models/src/pi-files.ts'
 find = '(yield* ompInstallId(omp)) ? omp : nowhere'
 replace = 'nowhere'
 catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends the install id omp left under the homedir pico hands it, and writes none under HOME, when HOME has none" }
+
+[[mutant]]
+id = "models: an empty PI_CONFIG_DIR sends pi-utils to ~/.omp"
+file = 'plugins/models/src/pi-files.ts'
+find = 'relativeTo(expandTilde("~"), dir) || ".";'
+replace = 'relativeTo(expandTilde("~"), dir);'
+catcher = { test = 'plugins/models/src/own-process.test.ts', title = "sends the install id omp left in HOME itself when PI_CONFIG_DIR is / and HOME is the homedir, and writes none of its own" }

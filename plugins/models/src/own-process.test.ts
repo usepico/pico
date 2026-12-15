@@ -141,10 +141,12 @@ describe("pico/models in a process of its own", () => {
 
   const homeId = "0b5c2a8e-4f1d-4c3a-9e7b-2d6f8a1c3e5b";
   const homedirId = "7d1e4f2a-9c3b-4e5d-8a6f-1b2c3d4e5f60";
-  for (const { title, inHome, inHomedir, sent } of [
+  for (const { title, sameHome, configDir, inHome, inHomedir, sent } of [
     {
       title:
         "sends an install id of its own, not the one omp left under HOME, when the homedir pico hands it has none, and writes nothing under HOME",
+      sameHome: false,
+      configDir: undefined,
       inHome: homeId,
       inHomedir: undefined,
       sent: undefined,
@@ -152,6 +154,8 @@ describe("pico/models in a process of its own", () => {
     {
       title:
         "sends the install id omp left under the homedir pico hands it, not the one omp left under HOME",
+      sameHome: false,
+      configDir: undefined,
       inHome: homeId,
       inHomedir: homedirId,
       sent: homedirId,
@@ -159,9 +163,20 @@ describe("pico/models in a process of its own", () => {
     {
       title:
         "sends the install id omp left under the homedir pico hands it, and writes none under HOME, when HOME has none",
+      sameHome: false,
+      configDir: undefined,
       inHome: undefined,
       inHomedir: homedirId,
       sent: homedirId,
+    },
+    {
+      title:
+        "sends the install id omp left in HOME itself when PI_CONFIG_DIR is / and HOME is the homedir, and writes none of its own",
+      sameHome: true,
+      configDir: "/",
+      inHome: undefined,
+      inHomedir: homeId,
+      sent: homeId,
     },
   ])
     it.live(
@@ -179,16 +194,18 @@ describe("pico/models in a process of its own", () => {
           const root = yield* fs.makeTempDirectoryScoped();
           const data = yield* fs.makeTempDirectoryScoped();
           const logins = yield* fs.makeTempDirectoryScoped();
-          // own-process.ts hands pico/models `${data}/home` as its homedir. HOME ends in that whole
-          // path, so a PI_CONFIG_DIR relative to the homedir instead of HOME lands under root.
+          // own-process.ts hands pico/models `${data}/home` as its homedir. Unless HOME is that
+          // directory, HOME ends in its whole path, so a PI_CONFIG_DIR relative to the homedir
+          // instead of HOME lands under root.
           const homedir = `${data}/home`;
-          const home = `${root}${homedir}`;
+          const home = sameHome ? homedir : `${root}${homedir}`;
           for (const [dir, id] of [
             [home, inHome],
             [homedir, inHomedir],
           ] as const) {
-            yield* fs.makeDirectory(`${dir}/.omp`, { recursive: true });
-            if (id) yield* fs.writeFileString(`${dir}/.omp/install-id`, `${id}\n`);
+            const omp = configDir === "/" ? dir : `${dir}/.omp`;
+            yield* fs.makeDirectory(omp, { recursive: true });
+            if (id) yield* fs.writeFileString(`${omp}/install-id`, `${id}\n`);
           }
           const file = yield* authFile(logins, {
             "github-copilot": copilotKey,
@@ -207,6 +224,7 @@ describe("pico/models in a process of its own", () => {
                     Object.entries(Bun.env).filter(([name]) => !steering.includes(name)),
                   ),
                   HOME: home,
+                  ...(configDir === undefined ? {} : { PI_CONFIG_DIR: configDir }),
                   BUN_RUNTIME_TRANSPILER_CACHE_PATH: "0",
                   PICO_TEST_MODEL_URL: fake.url,
                   PICO_TEST_AUTH_FILE: file,

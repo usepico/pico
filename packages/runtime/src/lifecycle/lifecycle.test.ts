@@ -289,6 +289,31 @@ describe("pico start, stop, restart and status", () => {
   );
 
   it.live(
+    "stop returns once its launcher has exited, though the daemon takes two seconds to stop",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const binaries = yield* built;
+        const home = yield* installed(root, binaries, "slow-stop");
+        yield* Effect.addFinalizer(() => leftRunning(binaries, home));
+        expect((yield* pico(binaries, root, ["--home", home, "start"])).code).toBe(0);
+        const old = launcherStatus(binaries, home).launcher;
+        expect(yield* pico(binaries, root, ["--home", home, "stop"])).toEqual({
+          code: 0,
+          stdout: `stopping pico for ${home}\npico stopped\n`,
+          stderr: "",
+        });
+        expect(yield* exists(`${root}/stopping`)).toBe(true);
+        expect(launcherStatus(binaries, home)).toMatchObject({
+          launcher: null,
+          exited: { pid: old?.pid, code: 0 },
+        });
+        expect(processesOf(home)).toEqual([]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
     "stop returns once the launcher it signalled exits, though another launcher takes the home at once",
     () =>
       Effect.gen(function* () {

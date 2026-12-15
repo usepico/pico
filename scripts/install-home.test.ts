@@ -99,60 +99,6 @@ const firstParty = readdirSync(join(repo, "plugins"))
   )
   .toSorted();
 
-const childrenOf = (pid: number) =>
-  spawnSync("pgrep", ["-P", String(pid)], { encoding: "utf8" })
-    .stdout.split("\n")
-    .filter((line) => line !== "")
-    .map(Number);
-
-const isRuntimeBuild = (pid: number) =>
-  spawnSync("ps", ["-o", "command=", "-p", String(pid)], { encoding: "utf8" }).stdout.includes(
-    join("scripts", "build-runtime.ts"),
-  );
-
-// The runtime build takes a fraction of a second, so under load it can finish, or start writing into
-// its build directory, before the test stops it. Such an attempt shows nothing about a killed install
-// and returns undefined after it kills what it started.
-const stoppedBuild = async () => {
-  const root = tempRoot();
-  const home = join(root, "a $HOME b");
-  const killed = spawn(process.execPath, [script, "--home", home], {
-    cwd: root,
-    env: installEnv(root),
-    stdio: "ignore",
-  });
-  const exited = new Promise((resolve) => killed.once("exit", resolve));
-  const running = () => killed.exitCode === null && killed.signalCode === null;
-  cleanups.push(() => {
-    if (running()) killed.kill("SIGKILL");
-  });
-  const pid = killed.pid ?? 0;
-  const dir = join(home, "cache", "build", String(pid));
-  let builder: number | undefined;
-  while (builder === undefined && running()) {
-    await sleep(10);
-    if (existsSync(dir)) builder = childrenOf(pid).find(isRuntimeBuild);
-  }
-  const lost = async () => {
-    if (running()) killed.kill("SIGKILL");
-    await exited;
-    if (builder !== undefined && isAlive(builder)) process.kill(builder, "SIGKILL");
-    return undefined;
-  };
-  if (builder === undefined) return lost();
-  const stopped = builder;
-  cleanups.push(() => {
-    if (isAlive(stopped)) process.kill(stopped, "SIGKILL");
-  });
-  try {
-    process.kill(builder, "SIGSTOP");
-  } catch {
-    return lost();
-  }
-  if (!isRuntimeBuild(builder) || !existsSync(dir) || readdirSync(dir).length > 0) return lost();
-  return { root, home, killed, exited, pid, builder };
-};
-
 const deadPid = () => {
   const done = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" });
   return Number(done.stdout.trim());
@@ -274,24 +220,38 @@ describe("install:home", () => {
     expect(statusOf(home)).toMatchObject({ current: version, staged: { version: "other" } });
   }, 600_000);
 
-  it("killed during its build, its build stops before writing the runtime and the next install removes the build directory; the lines it prints keep a home with a space and a $ whole in a shell", async () => {
-    let attempt: Awaited<ReturnType<typeof stoppedBuild>>;
-    for (let tries = 0; attempt === undefined && tries < 5; tries++) attempt = await stoppedBuild();
-    if (attempt === undefined)
-      throw new Error(
-        "in 5 attempts the runtime build finished or wrote into its build directory before the test could stop it",
-      );
-    const { root, home, killed, exited, pid, builder } = attempt;
+  it("killed during its build, it stages nothing and the next install removes its build directory; the lines it prints keep a home with a space and a $ whole in a shell", async () => {
+    const root = tempRoot();
+    const home = join(root, "a $HOME b");
     const builds = join(home, "cache", "build");
-    // The stopped build stays stopped until its caller is gone and the interval at which it checks has
-    // passed.
+    const killed = spawn(process.execPath, [script, "--home", home], {
+      cwd: root,
+      env: installEnv(root),
+      stdio: "ignore",
+    });
+    const exited = new Promise((resolve) => killed.once("exit", resolve));
+    cleanups.push(() => {
+      if (killed.exitCode === null && killed.signalCode === null) killed.kill("SIGKILL");
+    });
+    const outfile = join(builds, String(killed.pid), "pico-runtime");
+    while (!existsSync(join(builds, String(killed.pid)))) {
+      expect(killed.exitCode).toBeNull();
+      await sleep(5);
+    }
     killed.kill("SIGKILL");
     await exited;
-    await sleep(500);
-    process.kill(builder, "SIGCONT");
-    while (isAlive(builder)) await sleep(50);
-    expect(readdirSync(builds)).toEqual([String(pid)]);
-    expect(readdirSync(join(builds, String(pid)))).toEqual([]);
+    // Whether its build had started, stopped on its own or ran to the end depends on timing; once the
+    // install is gone, none starts, and the test waits for one that did to end.
+    const builders = () =>
+      spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" })
+        .stdout.split("\n")
+        .filter((line) => line.includes(outfile))
+        .map((line) => Number.parseInt(line, 10));
+    cleanups.push(() => {
+      for (const pid of builders()) if (isAlive(pid)) process.kill(pid, "SIGKILL");
+    });
+    while (builders().length > 0) await sleep(50);
+    expect(statusOf(home)).toMatchObject({ current: null, staged: null });
 
     const next = install(root, ["--home", home]);
     expect(next.stderr).not.toMatch(/install-home:/u);

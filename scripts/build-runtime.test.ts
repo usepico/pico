@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -225,4 +226,27 @@ describe("runtimeVersion", () => {
     roots.push(root);
     expect(() => runtimeVersion(root)).toThrow(/git rev-parse HEAD failed/u);
   });
+});
+
+describe("build-runtime.ts", () => {
+  const built = (parent: number) => {
+    const root = mkdtempSync(join(tmpdir(), "build-runtime-"));
+    roots.push(root);
+    const outfile = join(root, "build", "pico-runtime");
+    const run = Bun.spawnSync(
+      [process.execPath, join(import.meta.dirname, "build-runtime.ts"), "--outfile", outfile],
+      {
+        env: { ...process.env, PICO_BUILD_PARENT: String(parent) },
+        stdout: "ignore",
+        stderr: "ignore",
+      },
+    );
+    return { code: run.exitCode, written: existsSync(outfile) };
+  };
+
+  it("builds no runtime when the caller that PICO_BUILD_PARENT names is gone, and builds one while it lives", () => {
+    const gone = Bun.spawnSync(["sh", "-c", "echo $$"]).stdout.toString().trim();
+    expect(built(Number(gone))).toEqual({ code: 1, written: false });
+    expect(built(process.pid)).toEqual({ code: 0, written: true });
+  }, 120_000);
 });

@@ -6,6 +6,7 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import { Actions, Decision, Hooks, KernelApi } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
+import { ToolCallId, ToolName } from "@pico/plugin-models/api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
 import {
   answer,
@@ -17,6 +18,7 @@ import {
   I3,
   nextRequest,
   readAll,
+  replyWith,
   runEnds,
   S1,
   S2,
@@ -400,6 +402,78 @@ describe("a restart on the same data dir", () => {
             { kind: "run-end", key: null, data: { _tag: "Done" } },
           ],
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "resumes a run whose tool-results were written before they carried action and output, and sends the model each result's text",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const call = (id: string, name: string) =>
+          ({
+            type: "call",
+            id: ToolCallId.make(id),
+            name: ToolName.make(name),
+            input: {},
+          }) as const;
+        const asked = replyWith([call("call_1", "lpstat"), call("call_2", "cancel")]);
+        const models1 = yield* scriptedModels;
+        yield* asUi(
+          dir,
+          models1,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const written = yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [
+                { kind: "input", key: I1, data: { from: "test/ui", text: "打印机打印不了" } },
+                { kind: "run-start", data: {} },
+              ],
+            });
+            const seen = written._tag === "Written" ? written.seqs[0] : undefined;
+            if (seen === undefined) return yield* Effect.die("the transcript wrote no input");
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [
+                { kind: "model-result", data: { ...asked, seen } },
+                { kind: "tool-result", data: { call: "call_1", failed: false, text: "hp idle" } },
+                {
+                  kind: "tool-result",
+                  data: {
+                    call: "call_2",
+                    failed: false,
+                    text: "cancelled 1 job",
+                    action: "acme/cups/cancel",
+                    output: { cancelled: 1 },
+                  },
+                },
+              ],
+            });
+          }),
+        );
+        const models = yield* scriptedModels;
+        const request = yield* asUi(
+          dir,
+          models,
+          Effect.map(answer(models, text("打印机好了")), ({ input }) => input),
+        );
+        expect(request.messages).toStrictEqual([
+          user("打印机打印不了"),
+          { role: "assistant", model: fable, parts: asked.content },
+          {
+            role: "result",
+            call: "call_1",
+            failed: false,
+            parts: [{ type: "text", text: "hp idle" }],
+          },
+          {
+            role: "result",
+            call: "call_2",
+            failed: false,
+            parts: [{ type: "text", text: "cancelled 1 job" }],
+          },
+        ]);
       }).pipe(Effect.scoped),
   );
 

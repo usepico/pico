@@ -104,9 +104,11 @@ or removed.
 
 A PR that adds or changes a behavior adds a mutant for it to its package's catalog
 (`test/mutants/*.toml`, `scripts/mutants/*.toml` for scripts), and the test that pins the behavior catches it. Shipyard runs
-`bun run mutate changed <base>`, catchwire's `changed`: it fails when a source file's code changed
+`bun run mutate changed --direct <base>`, catchwire's `changed`: it fails when a source file's code changed
 and no added or changed mutant points at that file, and it runs every added or changed mutant. It
-also reruns the mutants whose files, catcher tests or `select` globs the PR touches.
+runs with `--direct`, so it also reruns the mutants whose files or catcher tests the PR touches, but
+not those only a `select` glob reaches; the nightly CI run runs every mutant and catches a change
+that weakens a mutant's catcher through another file.
 Reviewers check that each new behavior has its own mutant.
 
 ## Pull requests

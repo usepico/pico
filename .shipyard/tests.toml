@@ -197,7 +197,7 @@ vendor-effect = ["scripts/vendor-effect.ts"]
 rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
 
 [tests]
-"*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed {base}"]
+"*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed --direct {base}"]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]

@@ -121,17 +121,19 @@ export const loop = Plugin.define(LoopApi, {
             Effect.scoped(
               Effect.gen(function* () {
                 const changes = yield* PubSub.subscribe(changed);
-                const answer = Effect.gen(function* () {
+                const unread = yield* unreadOf(session);
+                if (unread !== undefined) return unread;
+                const next = Effect.gen(function* () {
                   while (true) {
-                    const now = yield* unreadOf(session);
-                    if (now !== undefined) return now;
                     yield* Effect.repeat(PubSub.take(changes), {
                       until: (changedSession) => changedSession === session,
                     });
+                    const now = yield* unreadOf(session);
+                    if (now !== undefined) return now;
                   }
                 });
                 return Option.getOrElse(
-                  yield* Effect.timeoutOption(answer, Duration.seconds(timeout)),
+                  yield* Effect.timeoutOption(next, Duration.seconds(timeout)),
                   () => ({ _tag: "TimedOut" }) as const,
                 );
               }),

@@ -687,20 +687,8 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arri
 [[mutant]]
 id = 'loop: await-input ignores an input that is already unread'
 file = 'plugins/loop/src/index.ts'
-find = '''
-                    const now = yield* unreadOf(session);
-                    if (now !== undefined) return now;
-                    yield* Effect.repeat(PubSub.take(changes), {
-                      until: (changedSession) => changedSession === session,
-                    });
-'''
-replace = '''
-                    yield* Effect.repeat(PubSub.take(changes), {
-                      until: (changedSession) => changedSession === session,
-                    });
-                    const now = yield* unreadOf(session);
-                    if (now !== undefined) return now;
-'''
+find = 'if (unread !== undefined) return unread;'
+replace = ''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived at once with the oldest input sent while the model wrote the reply that called it' }
 
 [[mutant]]

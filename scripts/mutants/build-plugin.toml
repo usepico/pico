@@ -1,0 +1,22 @@
+select = ['scripts/build-plugin.ts', 'packages/host/test/fixtures/**']
+
+[[mutant]]
+id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
+file = 'scripts/build-plugin.ts'
+find = '    plugins: [oneCopyFrom(dir)],'
+replace = ''
+catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
+
+[[mutant]]
+id = 'build-plugin: package.json records each version under the other name'
+file = 'scripts/build-plugin.ts'
+find = 'const shared = ["@pico/kernel-api", "effect"] as const;'
+replace = 'const shared = ["effect", "@pico/kernel-api"] as const;'
+catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-audit into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
+
+[[mutant]]
+id = 'build-plugin: each build gets a new version'
+file = 'scripts/build-plugin.ts'
+find = '.update("\0").update(pkg)'
+replace = '.update(String(Math.random())).update(pkg)'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by the content it builds, so building the same package again gives the same directory and another package another' }

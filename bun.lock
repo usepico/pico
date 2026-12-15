@@ -48,6 +48,13 @@
         "@pico/plugin-transcript": "workspace:*",
       },
     },
+    "packages/host/test/fixtures/plugin-todo": {
+      "name": "@acme/plugin-todo",
+      "dependencies": {
+        "@pico/kernel-api": "workspace:*",
+        "effect": "4.1.7",
+      },
+    },
     "packages/kernel": {
       "name": "@pico/kernel",
       "dependencies": {
@@ -57,6 +64,7 @@
     },
     "packages/kernel-api": {
       "name": "@pico/kernel-api",
+      "version": "0.1.0",
       "dependencies": {
         "effect": "catalog:",
       },
@@ -167,6 +175,8 @@
     "vitest": "5.1.2",
   },
   "packages": {
+    "@acme/plugin-todo": ["@acme/plugin-todo@workspace:packages/host/test/fixtures/plugin-todo"],
+
     "@babel/helper-string-parser": ["@babel/helper-string-parser@8.1.5", "", {}, "sha512-Bum324sUteUXxK0d5sAEyeuXxevfBamn+SmZL6PCD9dn7qq7kjItMBIPl4Eh2lrg/Geuzncz/VSb4gAh5EmDVA=="],
 
     "@babel/helper-validator-identifier": ["@babel/helper-validator-identifier@8.1.5", "", {}, "sha512-NRlPW1cWEuh3BRjDsro0vFFjKyqRKP4Xkan1CDcYu5igr4mXgnQ3xjWRTBl7gXyEX3UUvZl1MBbPPdqsTvPflg=="],
@@ -522,5 +532,7 @@
     "why-is-node-running": ["why-is-node-running@3.2.1", "", { "bin": { "why-is-node-running": "cli.js" } }, "sha512-Tb2FUhB4vUsGQlfSquQLYkApkuPAFQXGFzxWKHHumVz2dK+X1RUm/HnID4+TfIGYJ1kTcwOaCk/buYCEJr6YjQ=="],
 
     "ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
+
+    "@acme/plugin-todo/effect": ["effect@4.1.7", "", {}, "sha512-8QUe2XO3auHF5r7+bfIDWxyXlLA0sso4Sia1QYP+vrYA7qb3sq1u2eJmhyXGmKc8yZ+TY2SNxPozeMdyKmWing=="],
   }
 }

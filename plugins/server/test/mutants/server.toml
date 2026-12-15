@@ -343,3 +343,10 @@ file = 'plugins/server/src/index.ts'
 find = 'Deferred.done(listening, exit)'
 replace = 'Deferred.succeed(listening, undefined)'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = "fails its started handler when it cannot write server.json, so the kernel logs the failure for pico/server and its boot goes on" }
+
+[[mutant]]
+id = 'server: server.json goes in the user dir'
+file = 'plugins/server/src/index.ts'
+find = 'const dataDir = yield* Paths.data;'
+replace = 'const dataDir = yield* Paths.user;'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up' }

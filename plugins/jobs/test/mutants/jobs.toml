@@ -255,3 +255,10 @@ replace = '''
       Effect.all({
 '''
 catcher = { test = 'plugins/jobs/src/list.test.ts', title = 'a job that ends while jobs reads the list shows once, and counts as no hidden job' }
+
+[[mutant]]
+id = 'jobs: the store goes in the user dir'
+file = 'plugins/jobs/src/index.ts'
+find = 'openStore(yield* Paths.data)'
+replace = 'openStore(yield* Paths.user)'
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again' }

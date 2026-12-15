@@ -65,12 +65,12 @@ export const asChat = <A>(dir: string, script: Script<A>) =>
       {
         definition: transcript,
         settings: {},
-        paths: { data: dir, user: `${dir}/user`, homedir: `${dir}/home` },
+        paths: { data: dir, user: `${dir}-user`, homedir: `${dir}-home` },
       },
       {
         definition: chat,
         settings: {},
-        paths: { data: `${dir}-chat`, user: `${dir}/user`, homedir: `${dir}/home` },
+        paths: { data: `${dir}-chat`, user: `${dir}-user`, homedir: `${dir}-home` },
       },
     ];
     return yield* Effect.scoped(

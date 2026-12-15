@@ -587,3 +587,24 @@ file = 'plugins/files/src/edit-text.ts'
 find = 'Hashline patches existing files;'
 replace = 'Hashline patches files;'
 catcher = { test = 'plugins/files/src/edit-text.test.ts', title = "is pi-natives' hashline edit description and grammar, changed for one file per call" }
+
+[[mutant]]
+id = 'files: read numbers its lines from 1 whatever the offset'
+file = 'plugins/files/src/read.ts'
+find = 'natives().hashlineFormatNumberedLines(lines.join("\n"), start)'
+replace = 'natives().hashlineFormatNumberedLines(lines.join("\n"), 1)'
+catcher = { test = 'plugins/files/src/read.test.ts', title = 'shows the lines from offset, at most limit of them, and how to go on' }
+
+[[mutant]]
+id = 'files: a file pi-natives does not tag gets the tag of a fixed text'
+file = 'plugins/files/src/window.ts'
+find = 'natives().hashlineFileHash(`'
+replace = 'natives().hashlineFileHash("fixed") || (`'
+catcher = { test = 'plugins/files/src/large.test.ts', title = 'reads a file over 64 MiB, which pi-natives does not tag, with a tag that changes with the file, and refuses to edit it' }
+
+[[mutant]]
+id = 'files: write shows a header with another tag'
+file = 'plugins/files/src/write.ts'
+find = 'natives().hashlineFormatHeader(display, tag)'
+replace = 'natives().hashlineFormatHeader(display, "0000")'
+catcher = { test = 'plugins/files/src/write.test.ts', title = 'creates a file and its missing directories with the exact content' }

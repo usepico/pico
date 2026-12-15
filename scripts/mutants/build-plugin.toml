@@ -68,13 +68,6 @@ replace = 'return { [`dist/${addon}`]: `${leaf}${addon}` };'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
 
 [[mutant]]
-id = 'build-plugin: the version names the bundle, which bun build does not make the same each time'
-file = 'scripts/build-plugin.ts'
-find = '    .update(readFileSync(import.meta.filename))'
-replace = '    .update(code)'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
-
-[[mutant]]
 id = "build-plugin: the version names the entry module alone"
 file = 'scripts/build-plugin.ts'
 find = '      if (isAbsolute(resolved)) queue.push(resolved);'

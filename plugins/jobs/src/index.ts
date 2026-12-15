@@ -84,10 +84,11 @@ export const jobs = Plugin.define(JobsApi, {
               const duplicate = Effect.map(Effect.orDie(store.find(id)), (job) =>
                 job === undefined ? undefined : ({ _tag: "Duplicate", job } as const),
               );
-              const existing = yield* duplicate;
-              if (existing !== undefined) return existing;
               if (!cancel.startsWith(`${call.by}/`))
-                return yield* ActionFailed.failed(startText.foreignCancel(call.by, cancel));
+                return (
+                  (yield* duplicate) ??
+                  (yield* ActionFailed.failed(startText.foreignCancel(call.by, cancel)))
+                );
               const started = yield* Clock.currentTimeMillis;
               const job = { id, session, owner: call.by, title, cancel, started } as const;
               if (yield* Effect.orDie(store.insert({ ...job, state: "running", ended: null })))

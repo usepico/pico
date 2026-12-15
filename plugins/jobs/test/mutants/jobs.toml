@@ -186,7 +186,7 @@ catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answe
 id = 'jobs: start checks cancel before it looks for the id'
 file = 'plugins/jobs/src/index.ts'
 find = """
-              if (existing !== undefined) return existing;
+                  (yield* duplicate) ??
 """
 replace = ''
 catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names an action of another plugin, and records no job, but answers Duplicate for an id that exists' }

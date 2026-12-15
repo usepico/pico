@@ -181,27 +181,37 @@ export const asUi = <A>(
     );
   }).pipe(Effect.provide(BunFileSystem.layer));
 
-// pico/loop, except that notify fails for each input id in failing, as when the daemon stops between
-// a job's end and its notice, and records in notified the id of each notify call it gets.
-export const watchedLoop = (failing: ReadonlyArray<string> = []) => {
+// pico/loop, except that notify fails for each input id in failing: before it writes the notice, as
+// when the daemon stops between a job's end and its notice, or after it wrote it, as when the daemon
+// stops before pico/jobs marks the report delivered. It records in notified the id of each notify
+// call it gets, and in answered each answer the real notify gave.
+export const watchedLoop = (
+  failing: ReadonlyArray<string> = [],
+  fails: "before" | "after" = "before",
+) => {
   const notified: Array<string> = [];
+  const answered: Array<string> = [];
   const definition: typeof loop = {
     ...loop,
     setup: (settings) =>
       Effect.map(loop.setup(settings), (handlers) => ({
         ...handlers,
         notify: {
-          run: (input, call) =>
-            Effect.suspend(() => {
+          run: (input, call) => {
+            const notify = Effect.tap(handlers.notify.run(input, call), ({ _tag }) =>
+              Effect.sync(() => answered.push(`${input.id} ${_tag}`)),
+            );
+            const stopping = ActionFailed.failed("pico/loop is stopping");
+            return Effect.suspend(() => {
               notified.push(input.id);
-              return failing.includes(input.id)
-                ? ActionFailed.failed("pico/loop is stopping")
-                : handlers.notify.run(input, call);
-            }),
+              if (!failing.includes(input.id)) return notify;
+              return fails === "before" ? stopping : Effect.andThen(notify, stopping);
+            });
+          },
         },
       })),
   };
-  return { definition, notified };
+  return { definition, notified, answered };
 };
 
 // pico/transcript, except that each read of input entries that pico/loop/await-input makes puts its

@@ -85,30 +85,40 @@ describe("start and finish", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("start fails when cancel names an action of another plugin, and records no job", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        yield* dataDir,
-        models,
-        Effect.gen(function* () {
-          yield* create(S1);
-          const refused = yield* failureOf(
-            Actions.call(start, {
-              id: J2,
+  it.effect(
+    "start fails when cancel names an action of another plugin, and records no job, but answers Duplicate for an id that exists",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* begin({ id: J1, session: S1, title: "bun test" });
+            const again = yield* Actions.call(start, {
+              id: J1,
               session: S1,
-              title: "bun test",
+              title: "bun lint",
               cancel: "acme/worker/stop",
-            } as typeof start.input.Type),
-          );
-          const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
-          return { refused, listed: listed.jobs };
-        }),
-      );
-      expect(seen.refused).toBe(
-        "cancel must name an action of test/ui, the plugin that starts the job, such as test/ui/stop; acme/worker/stop is not one",
-      );
-      expect(seen.listed).toStrictEqual([]);
-    }).pipe(Effect.scoped),
+            } as typeof start.input.Type);
+            const refused = yield* failureOf(
+              Actions.call(start, {
+                id: J2,
+                session: S1,
+                title: "bun test",
+                cancel: "acme/worker/stop",
+              } as typeof start.input.Type),
+            );
+            const listed = yield* Actions.call(JobsApi.actions.list, { session: S1 });
+            return { again: again._tag, refused, listed: listed.jobs.map(({ id }) => id) };
+          }),
+        );
+        expect(seen.again).toBe("Duplicate");
+        expect(seen.refused).toBe(
+          "cancel must name an action of test/ui, the plugin that starts the job, such as test/ui/stop; acme/worker/stop is not one",
+        );
+        expect(seen.listed).toStrictEqual([J1]);
+      }).pipe(Effect.scoped),
   );
 });

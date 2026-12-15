@@ -2,6 +2,7 @@ import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
+import * as Semaphore from "effect/Semaphore";
 import {
   ActionFailed,
   Actions,
@@ -46,7 +47,7 @@ export const jobs = Plugin.define(JobsApi, {
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
       const store = yield* openStore(yield* PluginData.dir);
-      const deliver = ({ job, report }: Ended) =>
+      const send = ({ job, report }: Ended) =>
         Actions.call(LoopApi.actions.notify, {
           session: job.session,
           id: job.id,
@@ -55,47 +56,51 @@ export const jobs = Plugin.define(JobsApi, {
           Effect.andThen(store.delivered(job.id)),
           Effect.catchCause((cause) =>
             Effect.logWarning(
-              "pico/jobs could not deliver a job's report; it sends it again when it next starts",
+              "pico/jobs could not deliver a job's report; it tries again when another job ends or when it next starts",
               cause,
             ),
           ),
           Effect.annotateLogs({ job: job.id, session: job.session }),
         );
+      const deliveries = yield* Semaphore.make(1);
+      const deliver = deliveries.withPermit(
+        Effect.flatMap(Effect.orDie(store.undelivered), (all) =>
+          Effect.forEach(all, send, { discard: true }),
+        ),
+      );
       const forceCancel = (job: Job, message: string) =>
         Effect.gen(function* () {
           const at = yield* Clock.currentTimeMillis;
           const report = forcedReport(job, message);
-          const done = yield* Effect.orDie(store.end(job.id, { state: "cancelled", report, at }));
-          if (done !== undefined) yield* deliver(done);
+          if (yield* Effect.orDie(store.end(job.id, { state: "cancelled", report, at })))
+            yield* deliver;
         }).pipe(Effect.uninterruptible);
-      const resend = Effect.flatMap(Effect.orDie(store.undelivered), (all) =>
-        Effect.forEach(all, deliver, { discard: true }),
-      );
-      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(resend, scope)));
+      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(deliver, scope)));
       yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, jobsGroup]));
       return {
         start: {
           run: ({ id, session, title, cancel }, call) =>
             Effect.gen(function* () {
+              const duplicate = Effect.map(Effect.orDie(store.find(id)), (job) =>
+                job === undefined ? undefined : ({ _tag: "Duplicate", job } as const),
+              );
+              const existing = yield* duplicate;
+              if (existing !== undefined) return existing;
               if (!cancel.startsWith(`${call.by}/`))
                 return yield* ActionFailed.failed(startText.foreignCancel(call.by, cancel));
               const started = yield* Clock.currentTimeMillis;
               const job = { id, session, owner: call.by, title, cancel, started } as const;
               if (yield* Effect.orDie(store.insert({ ...job, state: "running", ended: null })))
                 return { _tag: "Started" } as const;
-              const existing = yield* Effect.orDie(store.find(id));
-              if (existing === undefined)
-                return yield* Effect.die("a job vanished after its insert");
-              return { _tag: "Duplicate", job: existing } as const;
+              return (yield* duplicate) ?? (yield* Effect.die("a job vanished after its insert"));
             }),
         },
         finish: {
           run: ({ id, state, report }, call) =>
             Effect.gen(function* () {
               const at = yield* Clock.currentTimeMillis;
-              const done = yield* Effect.orDie(store.end(id, { state, report, at }, call.by));
-              if (done !== undefined) {
-                yield* deliver(done);
+              if (yield* Effect.orDie(store.end(id, { state, report, at }, call.by))) {
+                yield* deliver;
                 return { _tag: "Finished" } as const;
               }
               const job = yield* Effect.orDie(store.find(id));

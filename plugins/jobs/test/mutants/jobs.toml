@@ -65,7 +65,7 @@ catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/lo
 [[mutant]]
 id = 'jobs: start resends no undelivered report'
 file = 'plugins/jobs/src/index.ts'
-find = 'Effect.asVoid(Effect.forkIn(resend, scope))'
+find = 'Effect.asVoid(Effect.forkIn(deliver, scope))'
 replace = 'Effect.void'
 catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
 
@@ -181,3 +181,45 @@ file = 'plugins/jobs/src/migrations/0001-jobs.ts'
 find = 'id TEXT PRIMARY KEY,'
 replace = 'id TEXT NOT NULL,'
 catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = "start answers Started, then Duplicate with the job for the same id; a finish by another plugin answers NotOwner, the owner's answers Finished and its second AlreadyEnded; the session gets the report as one notice from pico/jobs" }
+
+[[mutant]]
+id = 'jobs: start checks cancel before it looks for the id'
+file = 'plugins/jobs/src/index.ts'
+find = """
+              if (existing !== undefined) return existing;
+"""
+replace = ''
+catcher = { test = 'plugins/jobs/src/start-finish.test.ts', title = 'start fails when cancel names an action of another plugin, and records no job, but answers Duplicate for an id that exists' }
+
+[[mutant]]
+id = 'jobs: a finish sends only its own report'
+file = 'plugins/jobs/src/index.ts'
+find = """
+                yield* deliver;
+                return { _tag: "Finished" } as const;
+"""
+replace = """
+                yield* Effect.flatMap(Effect.orDie(store.undelivered), (all) =>
+                  Effect.forEach(all.filter(({ job }) => job.id === id), send, { discard: true }),
+                );
+                return { _tag: "Finished" } as const;
+"""
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = "a report pico/loop did not take goes out once when another job ends, after that job's own report" }
+
+[[mutant]]
+id = 'jobs: a report pico/loop already took stays undelivered'
+file = 'plugins/jobs/src/index.ts'
+find = """
+          Effect.andThen(store.delivered(job.id)),
+"""
+replace = """
+          Effect.tap((sent) => (sent._tag === "Duplicate" ? Effect.void : store.delivered(job.id))),
+"""
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report whose notice was written before the daemon stopped is not written again on the next start' }
+
+[[mutant]]
+id = 'jobs: deliveries overlap'
+file = 'plugins/jobs/src/index.ts'
+find = 'const deliver = deliveries.withPermit('
+replace = 'const deliver = Effect.uninterruptible('
+catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report whose notice was written before the daemon stopped is not written again on the next start' }

@@ -21,7 +21,7 @@ import {
   watchedLoop,
 } from "../test/jobs.ts";
 
-describe("restart", () => {
+describe("delivery", () => {
   it.effect(
     "a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running",
     () =>
@@ -76,9 +76,85 @@ describe("restart", () => {
             notice: true,
           },
         ]);
-        expect(second.notified).toStrictEqual([J1, J3, J4]);
+        expect(second.notified).toStrictEqual([J1, J3, J3, J4]);
         expect(third.notified).toStrictEqual([J3]);
         expect(last).toStrictEqual({ notices: [1, 1], running: [J2] });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a report pico/loop did not take goes out once when another job ends, after that job's own report",
+    () =>
+      Effect.gen(function* () {
+        const failing = [J1];
+        const loop = watchedLoop(failing);
+        const seen = yield* asUi(
+          yield* dataDir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* begin({ id: J1, session: S1, title: "bun test" });
+            yield* begin({ id: J2, session: S1, title: "bun lint" });
+            yield* end({ id: J1, state: "done", report: "12 passed" });
+            const before = inputsKeyed(J1)(yield* readAll(S1)).length;
+            failing.length = 0;
+            yield* end({ id: J2, state: "done", report: "clean" });
+            yield* begin({ id: J3, session: S1, title: "bun build" });
+            yield* end({ id: J3, state: "done", report: "built" });
+            const entries = yield* readAll(S1);
+            const inputs = entries.filter(({ kind }) => kind === "input").map(({ key }) => key);
+            return { before, inputs };
+          }),
+          { loop: loop.definition },
+        );
+        expect(seen).toStrictEqual({ before: 0, inputs: [J1, J2, J3] });
+        expect(loop.notified).toStrictEqual([J1, J1, J2, J3]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a report whose notice was written before the daemon stopped is not written again on the next start",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const dir = yield* dataDir;
+        const first = watchedLoop([J1], "after");
+        yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(S1);
+            yield* begin({ id: J1, session: S1, title: "bun test" });
+            yield* end({ id: J1, state: "done", report: "12 passed" });
+          }),
+          { loop: first.definition },
+        );
+        const second = watchedLoop();
+        const notices = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* begin({ id: J2, session: S1, title: "bun lint" });
+            yield* end({ id: J2, state: "done", report: "clean" });
+            const entries = yield* readAll(S1);
+            return [J1, J2].map((id) => inputsKeyed(id)(entries).length);
+          }),
+          { loop: second.definition },
+        );
+        const third = watchedLoop();
+        yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* begin({ id: J3, session: S1, title: "bun build" });
+            yield* end({ id: J3, state: "done", report: "built" });
+          }),
+          { loop: third.definition },
+        );
+        expect(first.answered).toStrictEqual([`${J1} Sent`]);
+        expect(second.answered).toStrictEqual([`${J1} Duplicate`, `${J2} Sent`]);
+        expect(notices).toStrictEqual([1, 1]);
+        expect(third.answered).toStrictEqual([`${J3} Sent`]);
       }).pipe(Effect.scoped),
   );
 });

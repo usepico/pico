@@ -38,13 +38,13 @@ const store = (sql: SqlClient.SqlClient) => ({
     owner?: PluginName,
   ) =>
     Effect.map(
-      sql<Row>`
+      sql`
         UPDATE jobs SET state = ${end.state}, report = ${end.report}, ended = ${end.at}
         WHERE id = ${id} AND state = 'running'
         ${owner === undefined ? sql.literal("") : sql`AND owner = ${owner}`}
-        RETURNING ${sql.literal(columns)}, report
+        RETURNING id
       `,
-      ([row]) => (row === undefined ? undefined : endedOf(row)),
+      (rows) => rows.length > 0,
     ),
   delivered: (id: JobId) => sql`UPDATE jobs SET delivered = 1 WHERE id = ${id}`,
   undelivered: Effect.map(

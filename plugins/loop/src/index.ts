@@ -6,7 +6,7 @@ import * as PubSub from "effect/PubSub";
 import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
 import { ModelsApi } from "@pico/plugin-models/api";
-import { type Seq, type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { type SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 import { LoopApi } from "./api.ts";
 import { type Input, newEntry } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
@@ -60,7 +60,7 @@ export const loop = Plugin.define(LoopApi, {
           }),
         { before: "*" },
       );
-      const written = yield* PubSub.unbounded<{ readonly session: SessionId; readonly seq: Seq }>();
+      const changed = yield* PubSub.unbounded<SessionId>();
       const deliver = (session: SessionId, id: InputId, data: typeof Input.Type) =>
         Effect.gen(function* () {
           yield* Deferred.await(recovered);
@@ -77,11 +77,24 @@ export const loop = Plugin.define(LoopApi, {
             if (answer._tag === "Conflict") continue;
             const [seq, start] = answer.seqs;
             if (seq === undefined) return yield* Effect.die("the transcript wrote no input");
-            yield* PubSub.publish(written, { session, seq });
             if (start !== undefined) yield* fibers.offer({ session, start, resume: false });
             return { _tag: "Sent", seq } as const;
           }
-        }).pipe(Effect.onError(() => fibers.find(session)));
+        }).pipe(
+          Effect.onError(() => fibers.find(session)),
+          Effect.ensuring(PubSub.publish(changed, session)),
+        );
+      const unreadOf = (session: SessionId) =>
+        Effect.gen(function* () {
+          if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+            return { _tag: "NoSession" } as const;
+          const unread = yield* Effect.catchTag(
+            firstUnreadInput(session),
+            "SchemaError",
+            Effect.die,
+          );
+          return unread === undefined ? undefined : ({ _tag: "Arrived", seq: unread } as const);
+        });
       return {
         create: {
           run: ({ id, cwd, model }) =>
@@ -107,25 +120,20 @@ export const loop = Plugin.define(LoopApi, {
           run: ({ session, timeout }) =>
             Effect.scoped(
               Effect.gen(function* () {
-                const arrivals = yield* PubSub.subscribe(written);
-                if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
-                  return { _tag: "NoSession" } as const;
-                const unread = yield* Effect.catchTag(
-                  firstUnreadInput(session),
-                  "SchemaError",
-                  Effect.die,
-                );
-                if (unread !== undefined) return { _tag: "Arrived", seq: unread } as const;
-                const arrival = Effect.gen(function* () {
+                const changes = yield* PubSub.subscribe(changed);
+                const answer = Effect.gen(function* () {
                   while (true) {
-                    const input = yield* PubSub.take(arrivals);
-                    if (input.session === session) return input.seq;
+                    const now = yield* unreadOf(session);
+                    if (now !== undefined) return now;
+                    yield* Effect.repeat(PubSub.take(changes), {
+                      until: (changedSession) => changedSession === session,
+                    });
                   }
                 });
-                const seq = yield* Effect.timeoutOption(arrival, Duration.seconds(timeout));
-                return Option.isSome(seq)
-                  ? ({ _tag: "Arrived", seq: seq.value } as const)
-                  : ({ _tag: "TimedOut" } as const);
+                return Option.getOrElse(
+                  yield* Effect.timeoutOption(answer, Duration.seconds(timeout)),
+                  () => ({ _tag: "TimedOut" }) as const,
+                );
               }),
             ),
         },
@@ -146,7 +154,7 @@ export const loop = Plugin.define(LoopApi, {
             Effect.tap(
               Actions.call(TranscriptApi.actions.delete, { session }),
               fibers.stop(session),
-            ),
+            ).pipe(Effect.ensuring(PubSub.publish(changed, session))),
         },
       };
     }),

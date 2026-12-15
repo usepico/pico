@@ -3,15 +3,18 @@ import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
 import { Actions, Hooks } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { ToolCallId, ToolName } from "@pico/plugin-models/api";
 import {
+  acmeNotifier,
   answer,
   asUi,
   dataDir,
   fable,
+  holdingWrite,
   I1,
   I2,
   I3,
@@ -31,7 +34,7 @@ import {
   user,
 } from "../test/loop.ts";
 
-const { create, interrupt, send } = LoopApi.actions;
+const { create, interrupt, notify, send } = LoopApi.actions;
 const awaitInput = LoopApi.actions["await-input"];
 type Awaited = typeof awaitInput.output.Type;
 const toolCall = LoopApi.hooks["tool-call"];
@@ -81,14 +84,22 @@ const result = (said: string) => ({
   parts: [{ type: "text", text: said }],
 });
 
+const timed = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.gen(function* () {
+    const from = yield* Clock.currentTimeMillis;
+    const answer = yield* effect;
+    return { answer, millis: (yield* Clock.currentTimeMillis) - from };
+  });
+
 const assistantCalls = { role: "assistant", model: fable, parts: [waitCall] };
 
 describe("await-input", () => {
   it.effect(
-    "called during a run with nothing unread, waits until an input is sent and answers Arrived with its seq at once",
+    "called during a run with nothing unread, waits until a notice arrives and answers Arrived with its seq at once",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
+        const acme = yield* acmeNotifier;
         const waited = yield* Deferred.make<Waited>();
         const seen = yield* asUi(
           yield* dataDir,
@@ -99,13 +110,16 @@ describe("await-input", () => {
             yield* untilSleeping(60_000);
             yield* TestClock.adjust(Duration.seconds(1));
             const early = yield* Deferred.isDone(waited);
-            const sent = yield* Actions.call(send, { session: S1, id: I2, text: "job j1 done" });
+            const sent = yield* acme.as(
+              Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
+            );
             const got = yield* Deferred.await(waited);
             const next = yield* answer(models, text("好的"));
             yield* until(S1, runEnds(1));
             return { early, sent, got, next: next.input };
           }),
           waiting(60, waited),
+          { acme: acme.plugin },
         );
         expect(seen.early).toBe(false);
         expect(seen.sent._tag).toBe("Sent");
@@ -117,7 +131,7 @@ describe("await-input", () => {
           user("打印机打印不了"),
           assistantCalls,
           result("Arrived"),
-          user("job j1 done"),
+          user("[from acme/notifier]\njob j1 done"),
         ]);
       }).pipe(Effect.scoped),
   );
@@ -265,6 +279,110 @@ describe("await-input", () => {
           millis: 0,
         });
       }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers Arrived with an input the transcript wrote whose send was interrupted before it answered",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const held = yield* holdingWrite(I2);
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, text("先看一下电源"));
+            yield* until(S1, runEnds(1));
+            const waiter = yield* Effect.forkChild(
+              timed(Actions.call(awaitInput, { session: S1, timeout: 60 })),
+            );
+            yield* untilSleeping(60_000);
+            const sending = yield* Effect.forkChild(
+              Actions.call(send, { session: S1, id: I2, text: "job j1 done" }),
+            );
+            const [written] = yield* Deferred.await(held.committed);
+            yield* Fiber.interrupt(sending);
+            const got = yield* Fiber.join(waiter);
+            yield* answer(models, text("好的"));
+            yield* until(S1, runEnds(2));
+            return { written, got };
+          }),
+          undefined,
+          { transcript: held.definition },
+        );
+        expect(seen.got).toStrictEqual({
+          answer: { _tag: "Arrived", seq: seen.written },
+          millis: 0,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers Arrived with the older of two inputs when the newer one's send answers first",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const held = yield* holdingWrite(I2);
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, text("先看一下电源"));
+            yield* until(S1, runEnds(1));
+            const waiter = yield* Effect.forkChild(
+              timed(Actions.call(awaitInput, { session: S1, timeout: 60 })),
+            );
+            yield* untilSleeping(60_000);
+            const sending = yield* Effect.forkChild(
+              Actions.call(send, { session: S1, id: I2, text: "job j1 done" }),
+            );
+            const [older] = yield* Deferred.await(held.committed);
+            const newer = yield* Actions.call(send, { session: S1, id: I3, text: "job j2 done" });
+            const got = yield* Fiber.join(waiter);
+            yield* Deferred.succeed(held.release, undefined);
+            const sent = yield* Fiber.join(sending);
+            const next = yield* answer(models, text("好的"));
+            yield* until(S1, runEnds(2));
+            return { older, newer, sent, got, next: next.input };
+          }),
+          undefined,
+          { transcript: held.definition },
+        );
+        expect(seen.sent).toStrictEqual({ _tag: "Sent", seq: seen.older });
+        expect(seen.newer._tag === "Sent" && seen.newer.seq > (seen.older ?? 0)).toBe(true);
+        expect(seen.got).toStrictEqual({ answer: { _tag: "Arrived", seq: seen.older }, millis: 0 });
+        expect(seen.next.messages.slice(-2)).toStrictEqual([
+          user("job j1 done"),
+          user("job j2 done"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers NoSession at once when its session is deleted while it waits", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* started;
+          yield* answer(models, text("先看一下电源"));
+          yield* until(S1, runEnds(1));
+          const waiter = yield* Effect.forkChild(
+            timed(Actions.call(awaitInput, { session: S1, timeout: 60 })),
+          );
+          yield* untilSleeping(60_000);
+          const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+          return { deleted, got: yield* Fiber.join(waiter) };
+        }),
+      );
+      expect(seen).toStrictEqual({
+        deleted: { _tag: "Deleted" },
+        got: { answer: { _tag: "NoSession" }, millis: 0 },
+      });
+    }).pipe(Effect.scoped),
   );
 
   it.effect("refuses a timeout that is not a whole number of seconds from 1 to 3600", () =>

@@ -66,7 +66,7 @@ describe("notify", () => {
             return { sent, request: request.input, entries: yield* until(S1, runEnds(1)) };
           }),
           undefined,
-          acme.plugin,
+          { acme: acme.plugin },
         );
         const [, input, runStart] = seen.entries;
         expect(seen.sent).toStrictEqual({ _tag: "Sent", seq: input?.seq });
@@ -103,7 +103,7 @@ describe("notify", () => {
             return { second: second.input, entries: yield* until(S1, runEnds(2)) };
           }),
           undefined,
-          acme.plugin,
+          { acme: acme.plugin },
         );
         expect(shown(seen.entries).filter(({ kind }) => kind === "input")).toStrictEqual([
           { kind: "input", key: I1, data: { from: "test/ui", text: "hello" } },
@@ -183,7 +183,7 @@ describe("notify", () => {
             return { noticed, sent, again, before, after: yield* readAll(S1) };
           }),
           undefined,
-          acme.plugin,
+          { acme: acme.plugin },
         );
         expect(seen.noticed._tag).toBe("Sent");
         expect(seen.sent._tag).toBe("Sent");
@@ -217,7 +217,7 @@ describe("notify", () => {
           };
         }),
         undefined,
-        acme.plugin,
+        { acme: acme.plugin },
       );
       expect(seen).toStrictEqual({ missing: { _tag: "NoSession" }, session: null, entries: [] });
     }).pipe(Effect.scoped),
@@ -264,7 +264,7 @@ describe("notify", () => {
                 ),
               ),
             ),
-          acme.plugin,
+          { acme: acme.plugin },
         );
         expect(seen.noticed).toBe("Sent");
         expect(seen.ended).toBe("returned");

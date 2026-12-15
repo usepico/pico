@@ -24,7 +24,7 @@ import { loop } from "@pico/plugin-loop";
 import { InputId, LoopApi } from "@pico/plugin-loop/api";
 import { type ModelRef, ModelsApi, type Reply } from "@pico/plugin-models/api";
 import { transcript } from "@pico/plugin-transcript";
-import { type Entry, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { type Entry, type Seq, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");
@@ -126,7 +126,7 @@ type Script<A> = Effect.Effect<
 type Models = Pick<Kernel.Enabled, "definition" | "settings">;
 
 // Starts a kernel on dir, runs script as test/ui once every plugin is up, and stops the kernel
-// when the script ends. acme is a plugin from acmeNotifier, started beside the others.
+// when the script ends.
 export const asUi = <A>(
   dir: string,
   models: Models,
@@ -134,7 +134,7 @@ export const asUi = <A>(
   more: (
     plugin: typeof UiApi,
   ) => Effect.Effect<void, never, Hooks | Uses<typeof LoopApi.name>> = () => Effect.void,
-  acme?: Models,
+  options: { readonly acme?: Models; readonly transcript?: typeof transcript } = {},
 ) =>
   Effect.gen(function* () {
     const done = yield* Deferred.make<A, ActionFailed>();
@@ -157,11 +157,15 @@ export const asUi = <A>(
         }),
     });
     const plugins = [
-      { definition: transcript, settings: {}, dataDir: `${dir}/transcript` },
+      {
+        definition: options.transcript ?? transcript,
+        settings: {},
+        dataDir: `${dir}/transcript`,
+      },
       { definition: models.definition, settings: models.settings, dataDir: `${dir}/models` },
       { definition: loop, settings: {}, dataDir: `${dir}/loop` },
       { definition: ui, settings: {}, dataDir: `${dir}/ui` },
-      ...(acme === undefined ? [] : [{ ...acme, dataDir: `${dir}/acme` }]),
+      ...(options.acme === undefined ? [] : [{ ...options.acme, dataDir: `${dir}/acme` }]),
     ];
     return yield* Effect.scoped(
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
@@ -204,6 +208,33 @@ export const acmeNotifier = Effect.gen(function* () {
     });
   return { plugin: { definition, settings: {} }, as };
 });
+
+// pico/transcript, except that a write of the input with this key answers only after release,
+// once the transcript has committed it and put its seqs in committed.
+export const holdingWrite = (key: InputId) =>
+  Effect.gen(function* () {
+    const committed = yield* Deferred.make<ReadonlyArray<Seq>>();
+    const release = yield* Deferred.make<void>();
+    const definition: typeof transcript = {
+      ...transcript,
+      setup: (settings) =>
+        Effect.map(transcript.setup(settings), (handlers) => ({
+          ...handlers,
+          write: {
+            run: (write, call) =>
+              Effect.tap(handlers.write.run(write, call), (written) =>
+                written._tag === "Written" && write.entries.some((entry) => entry.key === key)
+                  ? Effect.andThen(
+                      Deferred.succeed(committed, written.seqs),
+                      Deferred.await(release),
+                    )
+                  : Effect.void,
+              ),
+          },
+        })),
+    };
+    return { definition, committed, release };
+  });
 
 export interface Shown {
   readonly kind: string;

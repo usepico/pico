@@ -333,13 +333,11 @@ find = '''
             Effect.tap(
               Actions.call(TranscriptApi.actions.delete, { session }),
               fibers.stop(session),
-            ),
 '''
 replace = '''
             Effect.andThen(
               fibers.stop(session),
               Actions.call(TranscriptApi.actions.delete, { session }),
-            ),
 '''
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends a run that a send starts while the delete is under way before it answers' }
 
@@ -353,8 +351,8 @@ catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fail
 [[mutant]]
 id = "loop: a send that fails leaves an open run it may have written without a fiber"
 file = 'plugins/loop/src/index.ts'
-find = '}).pipe(Effect.onError(() => fibers.find(session)));'
-replace = '});'
+find = 'Effect.onError(() => fibers.find(session)),'
+replace = ''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
 
 [[mutant]]
@@ -627,13 +625,6 @@ replace = ''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "does not count the input the model already read or an input to another session, and answers TimedOut once its own timeout passes, past the kernel's default of 5 seconds" }
 
 [[mutant]]
-id = 'loop: await-input wakes on an input to any session'
-file = 'plugins/loop/src/index.ts'
-find = 'if (input.session === session) return input.seq;'
-replace = 'return input.seq;'
-catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "does not count the input the model already read or an input to another session, and answers TimedOut once its own timeout passes, past the kernel's default of 5 seconds" }
-
-[[mutant]]
 id = 'loop: await-input counts inputs the model already read'
 file = 'plugins/loop/src/run-marks.ts'
 find = 'const seen = result === undefined ? since : (yield* decodeSeen(result.data)).seen;'
@@ -655,30 +646,6 @@ replace = '''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived at once with the oldest input sent while the model wrote the reply that called it' }
 
 [[mutant]]
-id = 'loop: send and notify wake no waiting await-input'
-file = 'plugins/loop/src/index.ts'
-find = 'yield* PubSub.publish(written, { session, seq });'
-replace = ''
-catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'called during a run with nothing unread, waits until an input is sent and answers Arrived with its seq at once' }
-
-[[mutant]]
-id = 'loop: await-input ignores an input that is already unread'
-file = 'plugins/loop/src/index.ts'
-find = 'if (unread !== undefined) return { _tag: "Arrived", seq: unread } as const;'
-replace = ''
-catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived at once with the oldest input sent while the model wrote the reply that called it' }
-
-[[mutant]]
-id = 'loop: await-input waits on a session that does not exist'
-file = 'plugins/loop/src/index.ts'
-find = '''
-                if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
-                  return { _tag: "NoSession" } as const;
-'''
-replace = ''
-catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply" }
-
-[[mutant]]
 id = 'loop: await-input takes a timeout of 0 seconds'
 file = 'plugins/loop/src/api.ts'
 find = 'Schema.isBetween({ minimum: 1, maximum: 3600 })'
@@ -691,3 +658,64 @@ file = 'plugins/loop/src/entry.ts'
 find = 'notice: Schema.optionalKey(Schema.Literal(true)),'
 replace = ''
 catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'a restarted run folds an input stored without notice as the plain text and one with notice after its [from] line' }
+
+[[mutant]]
+id = 'loop: send and notify wake no waiting await-input'
+file = 'plugins/loop/src/index.ts'
+find = '''
+          Effect.ensuring(PubSub.publish(changed, session)),
+        );
+'''
+replace = '''
+        );
+'''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'called during a run with nothing unread, waits until a notice arrives and answers Arrived with its seq at once' }
+
+[[mutant]]
+id = 'loop: a send interrupted after the transcript wrote its input wakes no waiting await-input'
+file = 'plugins/loop/src/index.ts'
+find = '''
+          Effect.ensuring(PubSub.publish(changed, session)),
+        );
+'''
+replace = '''
+          Effect.tap(() => PubSub.publish(changed, session)),
+        );
+'''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived with an input the transcript wrote whose send was interrupted before it answered' }
+
+[[mutant]]
+id = 'loop: await-input ignores an input that is already unread'
+file = 'plugins/loop/src/index.ts'
+find = '''
+                    const now = yield* unreadOf(session);
+                    if (now !== undefined) return now;
+                    yield* Effect.repeat(PubSub.take(changes), {
+                      until: (changedSession) => changedSession === session,
+                    });
+'''
+replace = '''
+                    yield* Effect.repeat(PubSub.take(changes), {
+                      until: (changedSession) => changedSession === session,
+                    });
+                    const now = yield* unreadOf(session);
+                    if (now !== undefined) return now;
+'''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived at once with the oldest input sent while the model wrote the reply that called it' }
+
+[[mutant]]
+id = 'loop: await-input waits on a session that does not exist'
+file = 'plugins/loop/src/index.ts'
+find = '''
+          if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+            return { _tag: "NoSession" } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at once: NoSession for a session that does not exist, and Arrived for an input sent before the session's first model reply" }
+
+[[mutant]]
+id = 'loop: a delete wakes no waiting await-input'
+file = 'plugins/loop/src/index.ts'
+find = '            ).pipe(Effect.ensuring(PubSub.publish(changed, session))),'
+replace = '            ),'
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers NoSession at once when its session is deleted while it waits' }

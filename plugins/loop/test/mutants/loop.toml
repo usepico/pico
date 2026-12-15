@@ -473,3 +473,98 @@ file = 'plugins/loop/src/fold.ts'
 find = 'return calls.filter((_, at) => at !== first);'
 replace = 'return calls.filter(({ id }) => id !== call);'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers each call of a Reply even when two calls share an id' }
+
+[[mutant]]
+id = "loop: the request hook gets no cwd"
+file = 'plugins/loop/src/run.ts'
+find = '''
+        session,
+        cwd,
+        model: step.model,'''
+replace = '''
+        session,
+        cwd: "",
+        model: step.model,'''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
+
+[[mutant]]
+id = "loop: the tool-call hook gets no cwd"
+file = 'plugins/loop/src/run.ts'
+find = '''
+        cwd,
+        call: { id, name, input },'''
+replace = '''
+        cwd: "",
+        call: { id, name, input },'''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }
+
+[[mutant]]
+id = "loop: a tool-result drops the action the handler set"
+file = 'plugins/loop/src/run.ts'
+find = '...(action === undefined ? {} : { action }),'
+replace = ''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
+
+[[mutant]]
+id = "loop: a tool-result drops the output the handler set"
+file = 'plugins/loop/src/run.ts'
+find = '...(output === undefined ? {} : { output }),'
+replace = ''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers its calls one at a time in order through the tool-call hook, writes a tool-result for each, then sends the next request with the results after the reply' }
+
+[[mutant]]
+id = "loop: a tool-result takes its call and extra fields from the handler's result"
+file = 'plugins/loop/src/run.ts'
+find = 'call: id,'
+replace = 'call: id, ...result,'
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "records a handler's result against the call it answers and stores only the result's fields" }
+
+[[mutant]]
+id = "loop: a tool-result written without an action no longer decodes"
+file = 'plugins/loop/src/entry.ts'
+find = 'action: Schema.optionalKey(ActionName),'
+replace = 'action: ActionName,'
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes a run whose tool-results were written before they carried action and output, sends the model each result's text, and stores action and output for a call it answers after the restart" }
+
+[[mutant]]
+id = "loop: the request hook's value has no cwd"
+file = 'plugins/loop/src/api.ts'
+find = '''
+        session: SessionId,
+        cwd: Schema.String,
+        model: ModelRef,'''
+replace = '''
+        session: SessionId,
+        model: ModelRef,'''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', harness = 'typecheck', lines = [
+  '                seen.push(["request", value.cwd]);',
+] }
+
+[[mutant]]
+id = "loop: the tool-call hook's value has no cwd"
+file = 'plugins/loop/src/api.ts'
+find = '''
+        cwd: Schema.String,
+        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
+replace = '''
+        call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', harness = 'typecheck', lines = [
+  '                seen.push(["tool-call", value.cwd]);',
+] }
+
+[[mutant]]
+id = 'loop: a run whose session is deleted before it reads the cwd stops on an error'
+file = 'plugins/loop/src/run.ts'
+find = '''
+    if (found === null) return yield* new RunClosed();
+    const { cwd } = found;'''
+replace = '''
+    const { cwd } = found!;'''
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends the run quietly: no hook runs, no model request, no error logged' }
+
+[[mutant]]
+id = "loop: a resumed run's tool calls get no cwd"
+file = 'plugins/loop/src/run.ts'
+find = 'yield* answerCall(cwd, step.call);'
+replace = 'yield* answerCall(run.resume ? "" : cwd, step.call);'
+catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes" }

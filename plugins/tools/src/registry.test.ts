@@ -52,6 +52,7 @@ describe("the registry", () => {
             group: "fs",
             description: "Runs acme/fs/read.",
             input: { type: "object", properties: { path: { type: "string" } } },
+            context: [],
           },
         ],
         groups: [
@@ -65,6 +66,49 @@ describe("the registry", () => {
       },
       warnings: [],
     });
+  });
+
+  it("leaves each context field its action's input has out of the tool's schema, from properties and required, and ignores one the input lacks, with a warning", () => {
+    const groups: ReadonlyArray<ToolGroup> = [
+      {
+        group: "fs",
+        description: "The fs tools.",
+        tools: [
+          {
+            tool: "read",
+            action: ActionName.make("acme/fs/read"),
+            mode: "eager",
+            context: ["cwd", "session"],
+          },
+        ],
+      },
+    ];
+    const catalog = [
+      {
+        ...entry("acme/fs/read"),
+        input: {
+          type: "object",
+          properties: { path: { type: "string" }, cwd: { type: "string" } },
+          required: ["path", "cwd"],
+          additionalProperties: false,
+        },
+      },
+    ];
+    const { registry, warnings } = registryOf(groups, catalog);
+    expect(registry.tools.map(({ input, context }) => ({ input, context }))).toStrictEqual([
+      {
+        input: {
+          type: "object",
+          properties: { path: { type: "string" } },
+          required: ["path"],
+          additionalProperties: false,
+        },
+        context: ["cwd"],
+      },
+    ]);
+    expect(warnings).toStrictEqual([
+      "the tool read of the group fs gets no session: its action acme/fs/read has no input field session",
+    ]);
   });
 
   it("keeps a valid name one tool has, and renames after its action every tool of a clash, a tool with an invalid name and one named tool_search or tool_run, with a warning each", () => {
@@ -236,7 +280,7 @@ describe("the registry", () => {
     const list = ["list", "acme/todo/list"] as const;
     const one = {
       ...group("todo", [list]),
-      description: 'D\n["acme/todo/list","list","deferred"]',
+      description: 'D\n["acme/todo/list","list","deferred",[],null]',
     };
     const two = { ...group("todo", [list, list]), description: "D" };
     const catalog = catalogOf([one, two]);
@@ -245,7 +289,7 @@ describe("the registry", () => {
       forward.registry.groups.map(({ group, description }) => [group, description]),
     ).toStrictEqual([
       ["todo_1", "D"],
-      ["todo_2", 'D\n["acme/todo/list","list","deferred"]'],
+      ["todo_2", 'D\n["acme/todo/list","list","deferred",[],null]'],
     ]);
     expect(registryOf([two, one], catalog)).toStrictEqual(forward);
   });
@@ -268,6 +312,46 @@ describe("the registry", () => {
       "the group files of acme/a/gone is renamed files_1: 2 groups have this name",
     );
     expect(registryOf([b, a], catalog)).toStrictEqual(registryOf([a, b], catalog));
+  });
+
+  it("gives the same registry whatever order tools that differ only in context and text come in", () => {
+    const read = ActionName.make("acme/fs/read");
+    const catalog = [
+      {
+        ...entry(read),
+        input: {
+          type: "object",
+          properties: { path: { type: "string" }, cwd: { type: "string" } },
+        },
+      },
+    ];
+    const files = (tools: ToolGroup["tools"]): ToolGroup => ({
+      group: "files",
+      description: "The files tools.",
+      tools,
+    });
+    const plain = { tool: "read", action: read, mode: "deferred" } as const;
+    const groups = [
+      files([{ ...plain, context: ["cwd"] }]),
+      files([plain]),
+      files([
+        { ...plain, text: "text" },
+        { ...plain, text: "body" },
+      ]),
+    ];
+    const forward = registryOf(groups, catalog);
+    expect(
+      forward.registry.tools.map(({ context, text = null }) => JSON.stringify([context, text])),
+    ).toHaveLength(4);
+    expect(
+      new Set(
+        forward.registry.tools.map(({ context, text = null }) => JSON.stringify([context, text])),
+      ),
+    ).toStrictEqual(new Set(['[["cwd"],null]', "[[],null]", '[[],"text"]', '[[],"body"]']));
+    const reversed = groups
+      .map((each) => ({ ...each, tools: each.tools.toReversed() }))
+      .toReversed();
+    expect(registryOf(reversed, catalog)).toStrictEqual(forward);
   });
 
   it("skips a number another group's name already has when it numbers same-name groups", () => {

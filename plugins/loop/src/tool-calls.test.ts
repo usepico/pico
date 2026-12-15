@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
-import { Actions, Hooks } from "@pico/kernel-api";
+import { ActionName, Actions, Hooks } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { type Reply, type Tool, ToolCallId, ToolName } from "@pico/plugin-models/api";
 import {
@@ -68,7 +68,15 @@ const answering = (seen: Array<ToolCall>) =>
   onToolCall((value) =>
     Effect.sync(() => {
       seen.push(value);
-      return { ...value, result: { failed: false, text: `${value.call.name} ran` } };
+      return {
+        ...value,
+        result: {
+          failed: false,
+          text: `${value.call.name} ran`,
+          action: ActionName.make(`acme/cups/${value.call.name}`),
+          output: { ran: value.call.name },
+        },
+      };
     }),
   );
 
@@ -97,22 +105,40 @@ describe("a Reply with tool calls", () => {
         expect(calls).toStrictEqual([
           {
             session: S1,
+            cwd: "/tmp/w",
             call: { id: "call_1", name: "lpstat", input: { printer: "hp" } },
             result: null,
           },
-          { session: S1, call: { id: "call_2", name: "cancel", input: {} }, result: null },
+          {
+            session: S1,
+            cwd: "/tmp/w",
+            call: { id: "call_2", name: "cancel", input: {} },
+            result: null,
+          },
         ]);
         expect(shown(seen.entries).slice(3)).toStrictEqual([
           { kind: "model-result", key: null, data: { ...asked, seen: seen.entries[2]?.seq } },
           {
             kind: "tool-result",
             key: null,
-            data: { call: "call_1", failed: false, text: "lpstat ran" },
+            data: {
+              call: "call_1",
+              failed: false,
+              text: "lpstat ran",
+              action: "acme/cups/lpstat",
+              output: { ran: "lpstat" },
+            },
           },
           {
             kind: "tool-result",
             key: null,
-            data: { call: "call_2", failed: false, text: "cancel ran" },
+            data: {
+              call: "call_2",
+              failed: false,
+              text: "cancel ran",
+              action: "acme/cups/cancel",
+              output: { ran: "cancel" },
+            },
           },
           {
             kind: "model-result",
@@ -167,6 +193,41 @@ describe("a Reply with tool calls", () => {
         result("same", false, "lpstat ran"),
       ]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "records a handler's result against the call it answers and stores only the result's fields",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const cached = {
+          call: "call_0",
+          failed: false,
+          text: "lpstat ran",
+          action: ActionName.make("acme/cups/lpstat"),
+          output: { ran: "lpstat" },
+          cachedAt: 1,
+        };
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, replyWith([lpstat]));
+            const second = yield* answer(models, text("打印机好了"));
+            return { second: second.input, entries: yield* until(S1, runEnds(1)) };
+          }),
+          onToolCall((value) => Effect.succeed({ ...value, result: cached })),
+        );
+        expect(seen.entries[4]?.data).toStrictEqual({
+          call: "call_1",
+          failed: false,
+          text: "lpstat ran",
+          action: "acme/cups/lpstat",
+          output: { ran: "lpstat" },
+        });
+        expect(seen.second.messages.at(-1)).toStrictEqual(result("call_1", false, "lpstat ran"));
+      }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -397,6 +458,7 @@ describe("the request hook", () => {
         expect(values.map(({ messages }) => messages.length)).toStrictEqual([1, 3]);
         expect(values[0]).toStrictEqual({
           session: S1,
+          cwd: "/tmp/w",
           model: fable,
           system: [],
           tools: [],
@@ -405,6 +467,63 @@ describe("the request hook", () => {
         expect(models.seen.map(({ system, tools }) => ({ system, tools }))).toStrictEqual([
           { system: ["Be brief."], tools: [lpstat] },
           { system: ["Be brief."], tools: [lpstat] },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("the request and tool-call hooks", () => {
+  it.effect(
+    "carry the session's working directory as cwd on every request and call of a run, and of the run a restart resumes",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const seen: Array<readonly [hook: string, cwd: string]> = [];
+        const recording = () =>
+          Effect.andThen(
+            Hooks.on(LoopApi.hooks.request, (value) =>
+              Effect.sync(() => {
+                seen.push(["request", value.cwd]);
+                return value;
+              }),
+            ),
+            Hooks.on(toolCall, (value) =>
+              Effect.sync(() => {
+                seen.push(["tool-call", value.cwd]);
+                return { ...value, result: { failed: false, text: "hp idle" } };
+              }),
+            ),
+          );
+        const models1 = yield* scriptedModels;
+        yield* asUi(
+          dir,
+          models1,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/proj", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* answer(models1, replyWith([callOf("call_1", "lpstat")]));
+            yield* nextRequest(models1);
+          }),
+          recording,
+        );
+        const models2 = yield* scriptedModels;
+        yield* asUi(
+          dir,
+          models2,
+          Effect.gen(function* () {
+            yield* answer(models2, replyWith([callOf("call_2", "lpstat")]));
+            yield* answer(models2, text("打印机好了"));
+            yield* until(S1, runEnds(1));
+          }),
+          recording,
+        );
+        expect(seen).toStrictEqual([
+          ["request", "/tmp/proj"],
+          ["tool-call", "/tmp/proj"],
+          ["request", "/tmp/proj"],
+          ["request", "/tmp/proj"],
+          ["tool-call", "/tmp/proj"],
+          ["request", "/tmp/proj"],
         ]);
       }).pipe(Effect.scoped),
   );

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
 import { Actions, Hooks, KernelApi } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { TranscriptApi } from "@pico/plugin-transcript/api";
@@ -166,6 +167,71 @@ describe("delete", () => {
         requestWhenAnswered: false,
         session: null,
       });
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("a session pico/transcript deletes before its run reads the session's cwd", () => {
+  it.effect("ends the run quietly: no hook runs, no model request, no error logged", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const paused = yield* Deferred.make<void>();
+      const gate = yield* Deferred.make<void>();
+      const hooks: Array<string> = [];
+      const errors: Array<unknown> = [];
+      const holdSessionLookup = () =>
+        Effect.andThen(
+          Hooks.on(KernelApi.hooks["action-call"], (value) =>
+            value.call.action === TranscriptApi.actions.session.name &&
+            value.call.by === LoopApi.name
+              ? Effect.as(
+                  Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                  value,
+                )
+              : Effect.succeed(value),
+          ),
+          Effect.andThen(
+            Hooks.on(LoopApi.hooks.request, (value) =>
+              Effect.sync(() => {
+                hooks.push("request");
+                return value;
+              }),
+            ),
+            Hooks.on(LoopApi.hooks["tool-call"], (value) =>
+              Effect.sync(() => {
+                hooks.push("tool-call");
+                return value;
+              }),
+            ),
+          ),
+        );
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* Deferred.await(paused);
+          const deleted = yield* Actions.call(TranscriptApi.actions.delete, { session: S1 });
+          yield* Deferred.succeed(gate, undefined);
+          yield* settle;
+          return { deleted, interrupted: yield* Actions.call(interrupt, { session: S1 }) };
+        }),
+        holdSessionLookup,
+      ).pipe(
+        Effect.provide(
+          Logger.layer([
+            Logger.make<unknown, void>(({ logLevel, message }) => {
+              if (logLevel === "Error" || logLevel === "Fatal") errors.push(message);
+            }),
+          ]),
+        ),
+      );
+      expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
+      expect(seen.interrupted).toStrictEqual({ _tag: "Idle" });
+      expect(hooks).toStrictEqual([]);
+      expect(models.seen).toHaveLength(0);
+      expect(errors).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
 });

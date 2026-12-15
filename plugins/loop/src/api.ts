@@ -9,6 +9,7 @@ import {
   ToolName,
 } from "@pico/plugin-models/api";
 import { Seq, SessionId } from "@pico/plugin-transcript/api";
+import { Answer } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
 export { Input, ModelResult, Resume, RunEnd, RunStart, SessionModel, ToolResult } from "./entry.ts";
@@ -23,8 +24,6 @@ const Interrupted = Schema.TaggedStruct("Interrupted", { seq: Seq });
 const Idle = Schema.TaggedStruct("Idle", {});
 const Deleted = Schema.TaggedStruct("Deleted", {});
 const NotFound = Schema.TaggedStruct("NotFound", {});
-
-const Answer = Schema.Struct({ failed: Schema.Boolean, text: Schema.String });
 
 export const LoopApi = Plugin.api("pico/loop", {
   actions: {
@@ -56,9 +55,10 @@ export const LoopApi = Plugin.api("pico/loop", {
   hooks: {
     request: Hook.define({
       description:
-        "Runs before each model request of a run. The value is the session and the request: model, system parts, tools and messages. The loop starts it with the session's model, no system parts, no tools and the session's messages, and sends what the last handler returns to pico/models/reply. A handler appends to system and tools and keeps what earlier handlers put there.",
+        "Runs before each model request of a run. The value is the session, the session's working directory as cwd, and the request: model, system parts, tools and messages. The loop reads cwd from pico/transcript once when the run starts and passes that value to every hook of the run. The loop starts the request with the session's model, no system parts, no tools and the session's messages, and sends what the last handler returns to pico/models/reply. A handler appends to system and tools and keeps what earlier handlers put there.",
       value: Schema.Struct({
         session: SessionId,
+        cwd: Schema.String,
         model: ModelRef,
         system: Schema.Array(Schema.String),
         tools: Schema.Array(Tool),
@@ -68,9 +68,10 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     "tool-call": Hook.define({
       description:
-        "Runs for each tool call of a model reply, one call at a time in the reply's order, before the next model request. The value is the session, the call, and result, which starts as null. A handler that runs the call sets result to the text the model reads and whether the call failed; a handler leaves a result already set unchanged. A call whose result is still null after the last handler is answered as failed, because no plugin ran it. Interrupting the run interrupts the handler.",
+        "Runs for each tool call of a model reply, one call at a time in the reply's order, before the next model request. The value is the session, the session's working directory as cwd, the call, and result, which starts as null. cwd is the value the run's request hooks get. A handler that runs the call sets result: text, the exact text the model reads; failed, whether the call failed; action, the name of the action that ran, whenever the handler called one, even when the call failed; and output, the action's JSON output when the call succeeded, minus what text already holds. A handler leaves output out when text is the whole output, as for a string output, and leaves out of output a field that text was taken from; a failed result has no output. The loop writes result to the session as the call's tool-result entry and sends text to the model. A handler leaves a result already set unchanged. A call whose result is still null after the last handler is answered as failed, because no plugin ran it, with no action and no output. Interrupting the run interrupts the handler.",
       value: Schema.Struct({
         session: SessionId,
+        cwd: Schema.String,
         call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),
         result: Schema.NullOr(Answer),
       }),

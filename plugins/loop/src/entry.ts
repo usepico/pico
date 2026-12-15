@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { PluginName } from "@pico/kernel-api";
+import { ActionName, PluginName } from "@pico/kernel-api";
 import { ModelRef, Reply, ReplyError, ToolCallId } from "@pico/plugin-models/api";
 import { Seq } from "@pico/plugin-transcript/api";
 import { InputId } from "./input-id.ts";
@@ -16,11 +16,14 @@ export const ModelResult = Schema.Union([
 ]);
 export type ModelResult = typeof ModelResult.Type;
 
-export const ToolResult = Schema.Struct({
-  call: ToolCallId,
+export const Answer = Schema.Struct({
   failed: Schema.Boolean,
   text: Schema.String,
+  action: Schema.optionalKey(ActionName),
+  output: Schema.optionalKey(Schema.Json),
 });
+
+export const ToolResult = Schema.Struct({ call: ToolCallId, ...Answer.fields });
 export type ToolResult = typeof ToolResult.Type;
 
 export const Resume = Schema.Struct({});

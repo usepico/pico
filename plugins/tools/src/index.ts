@@ -14,14 +14,16 @@ export const tools = Plugin.define(ToolsApi, {
   setup: () =>
     Effect.gen(function* () {
       const warned = new Set<string>();
+      const warn = (warning: string) =>
+        Effect.suspend(() => {
+          if (warned.has(warning)) return Effect.void;
+          warned.add(warning);
+          return Effect.logWarning(warning);
+        });
       const current = Effect.gen(function* () {
         const groups = yield* Hooks.run(ToolsApi.hooks.expose, []);
         const { registry, warnings } = registryOf(groups, yield* Kernel.catalog);
-        for (const warning of warnings)
-          if (!warned.has(warning)) {
-            warned.add(warning);
-            yield* Effect.logWarning(warning);
-          }
+        yield* Effect.forEach(warnings, warn, { discard: true });
         return registry;
       });
       yield* Hooks.on(LoopApi.hooks.request, (request) =>
@@ -50,7 +52,7 @@ export const tools = Plugin.define(ToolsApi, {
           value.result !== null
             ? Effect.succeed(value)
             : Effect.map(
-                Effect.flatMap(current, (registry) => answer(registry, value.call)),
+                Effect.flatMap(current, (registry) => answer(registry, value, warn)),
                 (result) => ({ ...value, result }),
               ),
         { timeout: Duration.hours(1) },

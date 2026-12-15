@@ -55,7 +55,13 @@ describe("a model call to a tool", () => {
           "run-end",
         ]);
         expect(toolResults(entries)).toStrictEqual([
-          { call: "call_1", failed: false, text: '{"id":1}' },
+          {
+            call: "call_1",
+            failed: false,
+            text: '{"id":1}',
+            action: "acme/todo/add",
+            output: { id: 1 },
+          },
         ]);
         expect(resultsIn(bodies[1])).toStrictEqual([
           { call: "call_1", failed: false, text: '{"id":1}' },
@@ -77,7 +83,7 @@ describe("a model call to a tool", () => {
           [todoPlugin().definition],
           Effect.andThen(ask("加个待办：买墨盒，再列出来"), until(S1, runEnds(1))),
         );
-        const answered = [
+        const sent = [
           { call: "call_1", failed: false, text: '{"id":1}' },
           { call: "call_2", failed: false, text: "1. 买墨盒" },
         ];
@@ -88,9 +94,12 @@ describe("a model call to a tool", () => {
           "model-result",
           "run-end",
         ]);
-        expect(toolResults(entries)).toStrictEqual(answered);
+        expect(toolResults(entries)).toStrictEqual([
+          { ...sent[0], action: "acme/todo/add", output: { id: 1 } },
+          { ...sent[1], action: "acme/todo/list" },
+        ]);
         expect(bodies).toHaveLength(2);
-        expect(resultsIn(bodies[1])).toStrictEqual(answered);
+        expect(resultsIn(bodies[1])).toStrictEqual(sent);
       }).pipe(Effect.scoped),
   );
 
@@ -158,8 +167,14 @@ describe("a model call to a tool", () => {
         );
         const [add, list, unknown, direct, invalid] = toolResults(entries);
         expect([add, list, unknown, direct]).toStrictEqual([
-          { call: "call_1", failed: false, text: '{"id":1}' },
-          { call: "call_2", failed: false, text: "1. 买墨盒" },
+          {
+            call: "call_1",
+            failed: false,
+            text: '{"id":1}',
+            action: "acme/todo/add",
+            output: { id: 1 },
+          },
+          { call: "call_2", failed: false, text: "1. 买墨盒", action: "acme/todo/list" },
           {
             call: "call_3",
             failed: true,
@@ -218,17 +233,20 @@ describe("a model call to a tool", () => {
           call: "call_1",
           failed: true,
           text: 'todo_add (acme/todo/add) invalid: invalid input for acme/todo/add: Missing key at ["title"]',
+          action: "acme/todo/add",
         });
         expect([timedOut, denied]).toStrictEqual([
           {
             call: "call_2",
             failed: true,
             text: "kit_hang (acme/kit/hang) timeout: acme/kit/hang timed out after 5s",
+            action: "acme/kit/hang",
           },
           {
             call: "call_3",
             failed: true,
             text: "todo_archive (acme/todo/archive) denied: archiving is off",
+            action: "acme/todo/archive",
           },
         ]);
       }).pipe(Effect.scoped),
@@ -278,7 +296,9 @@ describe("the tool-call hook", () => {
           return yield* until(S1, runEnds(1));
         }),
       );
-      expect(toolResults(entries)).toStrictEqual([{ call: "call_1", failed: false, text: "done" }]);
+      expect(toolResults(entries)).toStrictEqual([
+        { call: "call_1", failed: false, text: "done", action: "acme/kit/slow" },
+      ]);
     }).pipe(Effect.scoped),
   );
 });
@@ -340,7 +360,7 @@ describe("names that clash", () => {
         expect(toolResults(entries)).toStrictEqual([
           { call: "call_1", failed: true, text: renamed },
           { call: "call_2", failed: true, text: renamed },
-          { call: "call_3", failed: false, text: "no threads" },
+          { call: "call_3", failed: false, text: "no threads", action: "acme/mail/list" },
         ]);
         expect(systemIn(bodies[0])).toStrictEqual([
           [

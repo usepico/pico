@@ -1,4 +1,6 @@
+import type * as Schema from "effect/Schema";
 import { type Tool, ToolName } from "@pico/plugin-models/api";
+import { isJsonObject } from "./json-object.ts";
 import type { RegisteredGroup, RegisteredTool } from "./registry.ts";
 
 export const toolSearch: Tool = {
@@ -39,8 +41,19 @@ export const found = (tools: ReadonlyArray<RegisteredTool>): string =>
         )
         .join("\n\n");
 
-export const outputText = (output: unknown): string =>
-  typeof output === "string" ? output : JSON.stringify(output);
+export interface Shown {
+  readonly text: string;
+  readonly output?: Schema.Json;
+}
+
+export const shown = (output: Schema.Json): Shown =>
+  typeof output === "string" ? { text: output } : { text: JSON.stringify(output), output };
+
+export const shownBy = (field: string, output: Schema.Json): Shown | undefined => {
+  if (!isJsonObject(output)) return undefined;
+  const { [field]: text, ...rest } = output;
+  return typeof text === "string" ? { text, output: rest } : undefined;
+};
 
 export const failedText = ({ tool, action }: RegisteredTool, code: string, message: string) =>
   `${tool} (${action}) ${code}: ${message}`;

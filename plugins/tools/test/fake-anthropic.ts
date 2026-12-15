@@ -116,6 +116,12 @@ const listOf = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value)
 export const toolNamesIn = (body: unknown): ReadonlyArray<unknown> =>
   listOf(fieldOf(body, "tools")).map((tool) => fieldOf(tool, "name"));
 
+export const toolSchemasIn = (body: unknown) =>
+  listOf(fieldOf(body, "tools")).map((tool) => ({
+    name: fieldOf(tool, "name"),
+    input: fieldOf(tool, "input_schema"),
+  }));
+
 export const systemIn = (body: unknown): ReadonlyArray<unknown> =>
   listOf(fieldOf(body, "system")).map((part) => fieldOf(part, "text"));
 

@@ -68,18 +68,33 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       if (nextStart !== undefined) yield* next({ session, start: nextStart, resume: false });
     });
 
-  const answerCall = ({ id, name, input }: CallPart) =>
+  const answerCall = (cwd: string, { id, name, input }: CallPart) =>
     Effect.gen(function* () {
       const { result } = yield* Hooks.run(LoopApi.hooks["tool-call"], {
         session,
+        cwd,
         call: { id, name, input },
         result: null,
       });
-      const { failed, text } = result ?? { failed: true, text: `no plugin ran the tool ${name}` };
-      yield* write(() => [newEntry.toolResult({ call: id, failed, text })]);
+      const { failed, text, action, output } = result ?? {
+        failed: true,
+        text: `no plugin ran the tool ${name}`,
+      };
+      yield* write(() => [
+        newEntry.toolResult({
+          call: id,
+          failed,
+          text,
+          ...(action === undefined ? {} : { action }),
+          ...(output === undefined ? {} : { output }),
+        }),
+      ]);
     });
 
   const steps = Effect.gen(function* () {
+    const found = yield* Actions.call(TranscriptApi.actions.session, { session });
+    if (found === null) return yield* new RunClosed();
+    const { cwd } = found;
     if (run.resume) {
       yield* sync;
       yield* write(() => [newEntry.resume]);
@@ -89,7 +104,7 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       const step = nextStep(folded.model, open);
       if (step._tag === "End") return step.end;
       if (step._tag === "Answer") {
-        yield* answerCall(step.call);
+        yield* answerCall(cwd, step.call);
         continue;
       }
       if (step.after !== undefined) {
@@ -100,6 +115,7 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       if (seen === null) return yield* new RunClosed();
       const request = yield* Hooks.run(LoopApi.hooks.request, {
         session,
+        cwd,
         model: step.model,
         system: [],
         tools: [],

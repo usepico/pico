@@ -183,4 +183,51 @@ describe("moving a command to the background", () => {
       }).pipe(Effect.scoped),
     60_000,
   );
+
+  it.live(
+    "cancelling a job whose start was recorded but whose answer was lost kills the command and ends the job cancelled with one report",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* create(S1, cwd);
+            yield* Effect.forkScoped(
+              Actions.call(ShellApi.actions.run, {
+                command: "echo begun; sleep 100",
+                cwd,
+                session: S1,
+              }),
+            );
+            const command = yield* polled(Effect.map(commandDirs(dir), (all) => all.at(0)));
+            const job = yield* polled(
+              Effect.map(
+                Actions.call(JobsApi.actions.list, { session: S1 }),
+                ({ jobs }) => jobs.at(0)?.id,
+              ),
+            );
+            const cancel = yield* Actions.call(JobsApi.actions.cancel, { job, session: S1 });
+            const alive = yield* groupPids(command.pgid);
+            yield* until(S1, (all) => notices(all).length > 0);
+            yield* Effect.sleep("2 seconds");
+            return { command, job, cancel, alive, entries: yield* until(S1, () => true) };
+          }),
+          { jobs: lostStart(1) },
+        );
+        expect(seen.cancel.job.state).toBe("cancelled");
+        expect(seen.alive).toStrictEqual([]);
+        expect(yield* fileText(`${seen.command.path}/exit`)).toBe("killed cancelled\n");
+        expect(notices(seen.entries).map(({ data }) => data)).toStrictEqual([
+          {
+            from: "pico/jobs",
+            notice: true,
+            text: `job ${seen.job} cancelled: pico/shell "echo begun; sleep 100"\nbegun\n[killed: cancelled]\n[output: ${seen.command.path}/out]`,
+          },
+        ]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
 });

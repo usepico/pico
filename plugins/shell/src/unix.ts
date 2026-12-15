@@ -16,7 +16,7 @@ stopped() {
 trap stopped TERM
 bash -c "$3" </dev/null >"$d/out" 2>&1 &
 cmd=$!
-(trap - TERM; sleep "$2" && printf 'timeout %s\\n' "$2" >"$d/stop" && kill -TERM $$) &
+(trap - TERM; sleep "$2" && printf 'timeout %s\\n' "$2" >"$d/stop" && { kill -TERM $$ 2>/dev/null || end "timeout $2"; }) &
 wait "$cmd"
 end "exited $?"
 `;

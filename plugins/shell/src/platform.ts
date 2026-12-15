@@ -71,6 +71,23 @@ export const carrying = (id: string) =>
         return args.includes(id);
       });
 
+// A group outlives its leader while any member lives, and its id names no other group until then.
+export const reap = (pgid: number, id: string) =>
+  windows
+    ? Effect.void
+    : Effect.promise(async () => {
+        const ps = Bun.spawn(["ps", "-A", "-ww", "-o", "pgid=,args="], {
+          stdio: ["ignore", "pipe", "ignore"],
+        });
+        const lines = (await new Response(ps.stdout).text()).split("\n");
+        await ps.exited;
+        const ours = lines.some((line) => {
+          const [, group, args] = /^\s*(\d+)\s+(.*)$/u.exec(line) ?? [];
+          return Number(group) === pgid && args?.includes(id) === true;
+        });
+        if (ours) process.kill(-pgid, "SIGKILL");
+      }).pipe(Effect.ignore);
+
 export const signalStop = (pid: number) =>
   Effect.try(() => {
     if (windows) Bun.spawnSync(treeKill(pid), { stdio: ["ignore", "ignore", "ignore"] });

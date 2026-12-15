@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { Actions, Kernel } from "@pico/kernel-api";
 import { ShellApi } from "@pico/plugin-shell/api";
 import {
@@ -166,6 +167,34 @@ describe("a command that ends within 30 seconds", () => {
       expect(yield* groupPids(command?.pgid ?? 0)).toStrictEqual([]);
       expect(yield* fileText(`${command?.path}/exit`)).toBe("timeout 2\n");
     }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "a command whose wrapper alone is killed from outside ends as Lost, and the rest of its process group is gone",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const cwd = yield* tempDir;
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const call = yield* Effect.forkScoped(
+              Actions.call(run, { command: "sleep 100 & sleep 100", cwd, timeout: 100 }),
+            );
+            let command = (yield* commandDirs(dir)).at(0);
+            while (command === undefined || (yield* groupPids(command.pgid)).length < 4) {
+              yield* Effect.sleep("20 millis");
+              command = (yield* commandDirs(dir)).at(0);
+            }
+            process.kill(command.pid, "SIGKILL");
+            const done = yield* Fiber.join(call);
+            return { done, command, left: yield* groupPids(command.pgid) };
+          }),
+        );
+        expect(seen.done).toMatchObject({ _tag: "Done", exit: { _tag: "Lost" } });
+        expect(seen.left).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 });
 

@@ -11,7 +11,7 @@ import { type Command, outPath, type Store } from "./commands.ts";
 import { interrupted, killedLine, stateOf } from "./ending.ts";
 import { jobCallTimeout, jobRetry, launchBound, stopWait, watchPoll } from "./limits.ts";
 import { reportText } from "./model-text.ts";
-import { carrying, isWrapper, killGroup, signalStop, windows } from "./platform.ts";
+import { carrying, isWrapper, killGroup, reap, signalStop, windows } from "./platform.ts";
 
 export const keeper = (commands: Store) => {
   const owned = new Set<JobId>();
@@ -54,9 +54,15 @@ export const keeper = (commands: Store) => {
       Effect.retry({ schedule: jobRetry }),
     );
 
+  const endingOf = (command: Command) =>
+    Effect.gen(function* () {
+      if (!(yield* commands.ended(command.dir))) yield* reap(command.pid, command.id);
+      return yield* commands.ending(command.dir);
+    });
+
   const finished = (command: Command) =>
     Effect.gen(function* () {
-      const ending = yield* commands.ending(command.dir);
+      const ending = yield* endingOf(command);
       const tail = yield* commands.tail(command.dir);
       yield* retried(
         Actions.call(
@@ -109,15 +115,28 @@ export const keeper = (commands: Store) => {
       yield* finished(command);
     }).pipe(Effect.ignore);
 
+  const listedRunning = <E, R>(
+    command: Command,
+    listed: Effect.Effect<{ readonly jobs: ReadonlyArray<{ id: JobId; state: string }> }, E, R>,
+  ) =>
+    Effect.gen(function* () {
+      if (yield* commands.isJob(command.dir)) return true;
+      return (yield* listed).jobs.some(({ id, state }) => id === command.id && state === "running");
+    });
+
+  const listJobs = (session: SessionId) =>
+    Actions.call(JobsApi.actions.list, { session }, { timeout: jobCallTimeout });
+
+  // pico/jobs lists a job whose start it recorded even when the answer to that start was lost.
+  const isRunningJob = (command: Command, session: SessionId) =>
+    listedRunning(command, listJobs(session));
+
   const abandoned = (command: Command, session: SessionId) =>
     Effect.gen(function* () {
-      const job =
-        (yield* commands.isJob(command.dir)) ||
-        (yield* retried(
-          Actions.call(JobsApi.actions.list, { session }, { timeout: jobCallTimeout }),
-          "list a session's jobs",
-          command.id,
-        )).jobs.some(({ id, state }) => id === command.id && state === "running");
+      const job = yield* listedRunning(
+        command,
+        retried(listJobs(session), "list a session's jobs", command.id),
+      );
       yield* job ? finished(command) : forget(command.id);
     }).pipe(Effect.ignore);
 
@@ -148,5 +167,16 @@ export const keeper = (commands: Store) => {
       yield* kept(command, session, untilEnded(command));
     });
 
-  return { owned, untilEnded, forget, stopped, finished, kept, abandoned, recovered };
+  return {
+    owned,
+    untilEnded,
+    forget,
+    stopped,
+    finished,
+    kept,
+    abandoned,
+    recovered,
+    isRunningJob,
+    endingOf,
+  };
 };

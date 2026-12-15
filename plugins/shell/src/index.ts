@@ -67,7 +67,17 @@ export const shell = Plugin.define(ShellApi, {
       // The kernel stops a call's calls when it ends, so calls that outlive a run call run as roots.
       const root = yield* Deferred.make<Context.Context<RootServices>>();
 
-      const { owned, forget, stopped, finished, kept, abandoned, recovered } = keeper(commands);
+      const {
+        owned,
+        forget,
+        stopped,
+        finished,
+        kept,
+        abandoned,
+        recovered,
+        isRunningJob,
+        endingOf,
+      } = keeper(commands);
 
       const inBackground = <R>(watched: Effect.Effect<void, never, R>) =>
         Effect.forkIn(
@@ -141,7 +151,7 @@ export const shell = Plugin.define(ShellApi, {
                           ? yield* Effect.asSome(spawned.exited)
                           : yield* Effect.timeoutOption(spawned.exited, foregroundWait);
                       if (Option.isSome(ended) || session === undefined) {
-                        const exit = yield* commands.ending(dir);
+                        const exit = yield* endingOf(running);
                         const tail = yield* commands.tail(dir);
                         const done = {
                           _tag: "Done",
@@ -195,7 +205,11 @@ export const shell = Plugin.define(ShellApi, {
               const entry = (yield* commands.unsettled).find(({ id }) => id === job);
               const command =
                 entry === undefined ? undefined : yield* commands.load(entry.session, job);
-              if (command === undefined || !(yield* commands.isJob(command.dir)))
+              if (
+                entry === undefined ||
+                command === undefined ||
+                !(yield* Effect.orElseSucceed(isRunningJob(command, entry.session), () => false))
+              )
                 return yield* ActionFailed.failed(stopText.unknown(job));
               yield* stopped(command, cancelled);
               yield* finished(command);

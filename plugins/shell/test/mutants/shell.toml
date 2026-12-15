@@ -300,3 +300,24 @@ file = 'plugins/shell/src/limits.ts'
 find = '  Schedule.spaced(Duration.seconds(60)),'
 replace = '  Schedule.recurs(0),'
 catcher = { test = 'plugins/shell/src/retry.test.ts', title = 'is tried again every 5 seconds 60 times, then every 60 seconds without end' }
+
+[[mutant]]
+id = 'shell: stop refuses a job whose start answer was lost'
+file = 'plugins/shell/src/index.ts'
+find = '!(yield* Effect.orElseSucceed(isRunningJob(command, entry.session), () => false))'
+replace = '!(yield* commands.isJob(command.dir))'
+catcher = { test = 'plugins/shell/src/handoff.test.ts', title = 'cancelling a job whose start was recorded but whose answer was lost' }
+
+[[mutant]]
+id = 'shell: a command whose wrapper dies alone keeps running'
+file = 'plugins/shell/src/keeper.ts'
+find = 'if (!(yield* commands.ended(command.dir))) yield* reap(command.pid, command.id);'
+replace = ''
+catcher = { test = 'plugins/shell/src/run.test.ts', title = 'a command whose wrapper alone is killed from outside ends as Lost' }
+
+[[mutant]]
+id = 'shell: the timeout misses a command whose wrapper died'
+file = 'plugins/shell/src/unix.ts'
+find = 'kill -TERM $$ 2>/dev/null || end "timeout $2";'
+replace = 'kill -TERM $$ 2>/dev/null;'
+catcher = { test = 'plugins/shell/src/wrapper.test.ts', title = "kills its command's process group at the timeout and records it, even when the wrapper alone was killed" }

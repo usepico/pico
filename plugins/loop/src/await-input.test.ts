@@ -8,13 +8,13 @@ import * as TestClock from "effect/testing/TestClock";
 import { Actions, Hooks } from "@pico/kernel-api";
 import { LoopApi } from "@pico/plugin-loop/api";
 import { ToolCallId, ToolName } from "@pico/plugin-models/api";
+import { transcript } from "@pico/plugin-transcript";
 import {
   acmeNotifier,
   answer,
   asUi,
   dataDir,
   fable,
-  holdingWrite,
   I1,
   I2,
   I3,
@@ -29,9 +29,11 @@ import {
   scriptedModels,
   shown,
   text,
+  thenInputRead,
   until,
   untilSleeping,
   user,
+  watchedTranscript,
 } from "../test/loop.ts";
 
 const { create, interrupt, notify, send } = LoopApi.actions;
@@ -100,13 +102,14 @@ describe("await-input", () => {
       Effect.gen(function* () {
         const models = yield* scriptedModels;
         const acme = yield* acmeNotifier;
+        const watched = yield* watchedTranscript();
         const waited = yield* Deferred.make<Waited>();
         const seen = yield* asUi(
           yield* dataDir,
           models,
           Effect.gen(function* () {
             yield* started;
-            yield* answer(models, replyWith([waitCall]));
+            yield* thenInputRead(watched, answer(models, replyWith([waitCall])));
             yield* untilSleeping(60_000);
             yield* TestClock.adjust(Duration.seconds(1));
             const early = yield* Deferred.isDone(waited);
@@ -119,7 +122,7 @@ describe("await-input", () => {
             return { early, sent, got, next: next.input };
           }),
           waiting(60, waited),
-          { acme: acme.plugin },
+          { acme: acme.plugin, transcript: watched.definition },
         );
         expect(seen.early).toBe(false);
         expect(seen.sent._tag).toBe("Sent");
@@ -286,7 +289,7 @@ describe("await-input", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const held = yield* holdingWrite(I2);
+        const held = yield* watchedTranscript(I2);
         const seen = yield* asUi(
           yield* dataDir,
           models,
@@ -294,10 +297,10 @@ describe("await-input", () => {
             yield* started;
             yield* answer(models, text("先看一下电源"));
             yield* until(S1, runEnds(1));
-            const waiter = yield* Effect.forkChild(
-              timed(Actions.call(awaitInput, { session: S1, timeout: 60 })),
+            const waiter = yield* thenInputRead(
+              held,
+              Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
             );
-            yield* untilSleeping(60_000);
             const sending = yield* Effect.forkChild(
               Actions.call(send, { session: S1, id: I2, text: "job j1 done" }),
             );
@@ -323,7 +326,7 @@ describe("await-input", () => {
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
-        const held = yield* holdingWrite(I2);
+        const held = yield* watchedTranscript(I2);
         const seen = yield* asUi(
           yield* dataDir,
           models,
@@ -331,10 +334,10 @@ describe("await-input", () => {
             yield* started;
             yield* answer(models, text("先看一下电源"));
             yield* until(S1, runEnds(1));
-            const waiter = yield* Effect.forkChild(
-              timed(Actions.call(awaitInput, { session: S1, timeout: 60 })),
+            const waiter = yield* thenInputRead(
+              held,
+              Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
             );
-            yield* untilSleeping(60_000);
             const sending = yield* Effect.forkChild(
               Actions.call(send, { session: S1, id: I2, text: "job j1 done" }),
             );
@@ -363,6 +366,7 @@ describe("await-input", () => {
   it.effect("answers NoSession at once when its session is deleted while it waits", () =>
     Effect.gen(function* () {
       const models = yield* scriptedModels;
+      const watched = yield* watchedTranscript();
       const seen = yield* asUi(
         yield* dataDir,
         models,
@@ -370,19 +374,153 @@ describe("await-input", () => {
           yield* started;
           yield* answer(models, text("先看一下电源"));
           yield* until(S1, runEnds(1));
-          const waiter = yield* Effect.forkChild(
-            timed(Actions.call(awaitInput, { session: S1, timeout: 60 })),
+          const waiter = yield* thenInputRead(
+            watched,
+            Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
           );
-          yield* untilSleeping(60_000);
           const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
           return { deleted, got: yield* Fiber.join(waiter) };
         }),
+        undefined,
+        { transcript: watched.definition },
       );
       expect(seen).toStrictEqual({
         deleted: { _tag: "Deleted" },
         got: { answer: { _tag: "NoSession" }, millis: 0 },
       });
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers Arrived with an input that comes in while it waits, even when the model reads that input before the wake reaches it",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const held = yield* watchedTranscript(I2);
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, replyWith([waitCall]));
+            const second = yield* nextRequest(models);
+            const waiter = yield* thenInputRead(
+              held,
+              Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
+            );
+            const sending = yield* Effect.forkChild(
+              Actions.call(send, { session: S1, id: I2, text: "job j1 done" }),
+            );
+            const [written] = yield* Deferred.await(held.committed);
+            yield* reply(second, text("先看一下电源"));
+            const third = yield* answer(models, text("好的"));
+            yield* until(S1, runEnds(2));
+            yield* Deferred.succeed(held.release, undefined);
+            yield* Fiber.join(sending);
+            return { written, read: third.input.messages.at(-1), got: yield* Fiber.join(waiter) };
+          }),
+          undefined,
+          { transcript: held.definition },
+        );
+        expect(seen).toStrictEqual({
+          written: seen.written,
+          read: user("job j1 done"),
+          got: { answer: { _tag: "Arrived", seq: seen.written }, millis: 0 },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers NoSession as soon as its session is deleted, before the delete has stopped the session's run",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const watched = yield* watchedTranscript();
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            const first = yield* nextRequest(models);
+            models.stubborn.add(S1);
+            yield* reply(first, replyWith([waitCall]));
+            const second = yield* nextRequest(models);
+            const waiter = yield* thenInputRead(
+              watched,
+              Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
+            );
+            const deleting = yield* Effect.forkChild(
+              Actions.call(LoopApi.actions.delete, { session: S1 }),
+            );
+            const got = yield* Fiber.join(waiter);
+            const deletingWhenAnswered = deleting.pollUnsafe() === undefined;
+            yield* reply(second, text("先看一下电源"));
+            return { got, deletingWhenAnswered, deleted: yield* Fiber.join(deleting) };
+          }),
+          undefined,
+          { transcript: watched.definition },
+        );
+        expect(seen).toStrictEqual({
+          got: { answer: { _tag: "NoSession" }, millis: 0 },
+          deletingWhenAnswered: true,
+          deleted: { _tag: "Deleted" },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers TimedOut once its timeout passes when its first look at the transcript takes that long",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const reads = { slow: false };
+        const slowed: typeof transcript = {
+          ...transcript,
+          setup: (settings) =>
+            Effect.map(transcript.setup(settings), (handlers) => ({
+              ...handlers,
+              read: {
+                run: (read, call) =>
+                  reads.slow
+                    ? Effect.andThen(
+                        Effect.sleep(Duration.seconds(4)),
+                        handlers.read.run(read, call),
+                      )
+                    : handlers.read.run(read, call),
+              },
+            })),
+        };
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* started;
+            yield* answer(models, text("先看一下电源"));
+            yield* until(S1, runEnds(1));
+            reads.slow = true;
+            const waiter = yield* Effect.forkChild(
+              timed(
+                Effect.map(
+                  Effect.result(Actions.call(awaitInput, { session: S1, timeout: 8 })),
+                  (outcome) =>
+                    outcome._tag === "Success"
+                      ? outcome.success
+                      : { failed: outcome.failure.reason._tag },
+                ),
+              ),
+            );
+            yield* untilSleeping(4000);
+            yield* TestClock.adjust(Duration.seconds(4));
+            yield* untilSleeping(4000);
+            yield* TestClock.adjust(Duration.seconds(4));
+            yield* TestClock.adjust(Duration.seconds(10));
+            return yield* Fiber.join(waiter);
+          }),
+          undefined,
+          { transcript: slowed },
+        );
+        expect(seen).toStrictEqual({ answer: { _tag: "TimedOut" }, millis: 8000 });
+      }).pipe(Effect.scoped),
   );
 
   it.effect("refuses a timeout that is not a whole number of seconds from 1 to 3600", () =>

@@ -42,7 +42,7 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     "await-input": Action.query({
       description:
-        "Wait until the session has an input its model has not read: one sent with send or notify after the newest model request the session has a reply to, or any input when it has none. Answers Arrived with the seq of the oldest such input, at once when one already exists, as when an input came in while the model wrote the reply that led to this call. Answers TimedOut when none arrives within timeout, in whole seconds from 1 to 3600. Answers NoSession when the session does not exist. The answer carries no text; the session's next model request includes the input.",
+        "Wait for an input to the session, one sent with send or notify. When the session already has an input its model has not read, answers Arrived at once with the seq of the oldest one, as when an input came in while the model wrote the reply that led to this call; unread means after the newest model request the session has a reply to, or any input when it has none. Otherwise answers Arrived with the seq of the first input that comes in. Answers TimedOut when none comes in within timeout, in whole seconds from 1 to 3600, and NoSession when the session does not exist or is deleted while waiting. The answer carries no text; the model reads the input as a message of the session.",
       input: Schema.Struct({
         session: SessionId,
         timeout: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 3600 })),

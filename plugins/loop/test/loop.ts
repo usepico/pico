@@ -209,10 +209,12 @@ export const acmeNotifier = Effect.gen(function* () {
   return { plugin: { definition, settings: {} }, as };
 });
 
-// pico/transcript, except that a write of the input with this key answers only after release,
-// once the transcript has committed it and put its seqs in committed.
-export const holdingWrite = (key: InputId) =>
+// pico/transcript, except that each read of input entries puts its session in inputReads once it
+// answers, and a write of the input with the key hold answers only after release, once the
+// transcript has committed it and put its seqs in committed.
+export const watchedTranscript = (hold?: InputId) =>
   Effect.gen(function* () {
+    const inputReads = yield* Queue.unbounded<SessionId>();
     const committed = yield* Deferred.make<ReadonlyArray<Seq>>();
     const release = yield* Deferred.make<void>();
     const definition: typeof transcript = {
@@ -220,10 +222,20 @@ export const holdingWrite = (key: InputId) =>
       setup: (settings) =>
         Effect.map(transcript.setup(settings), (handlers) => ({
           ...handlers,
+          read: {
+            run: (read, call) =>
+              Effect.tap(handlers.read.run(read, call), () =>
+                read.where?.values.includes("input") === true
+                  ? Queue.offer(inputReads, read.session)
+                  : Effect.void,
+              ),
+          },
           write: {
             run: (write, call) =>
               Effect.tap(handlers.write.run(write, call), (written) =>
-                written._tag === "Written" && write.entries.some((entry) => entry.key === key)
+                hold !== undefined &&
+                written._tag === "Written" &&
+                write.entries.some((entry) => entry.key === hold)
                   ? Effect.andThen(
                       Deferred.succeed(committed, written.seqs),
                       Deferred.await(release),
@@ -233,7 +245,20 @@ export const holdingWrite = (key: InputId) =>
           },
         })),
     };
-    return { definition, committed, release };
+    return { definition, inputReads, committed, release };
+  });
+
+// Runs start, then waits until a read of input entries answers after start began, such as the
+// first look of an await-input that start leads to, so that what the test writes next comes later.
+export const thenInputRead = <A, E, R>(
+  watched: Effect.Success<ReturnType<typeof watchedTranscript>>,
+  start: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    yield* Queue.clear(watched.inputReads);
+    const started = yield* start;
+    yield* Queue.take(watched.inputReads);
+    return started;
   });
 
 export interface Shown {

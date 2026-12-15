@@ -51,10 +51,10 @@ catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends the open 
 id = "loop: delete leaves the session's run fiber running"
 file = 'plugins/loop/src/index.ts'
 find = '''
-              fibers.stop(session),
+              Effect.tap(fibers.stop(session)),
 '''
 replace = '''
-              Effect.void,
+              Effect.tap(Effect.void),
 '''
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = "ends the session's model request and deletes the session, then answers NotFound" }
 
@@ -330,14 +330,13 @@ catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a later 
 id = "loop: delete stops the session's run fibers before it deletes the session"
 file = 'plugins/loop/src/index.ts'
 find = '''
-            Effect.tap(
-              Actions.call(TranscriptApi.actions.delete, { session }),
-              fibers.stop(session),
+            Actions.call(TranscriptApi.actions.delete, { session }).pipe(
+              Effect.ensuring(PubSub.publish(changed, session)),
+              Effect.tap(fibers.stop(session)),
 '''
 replace = '''
-            Effect.andThen(
-              fibers.stop(session),
-              Actions.call(TranscriptApi.actions.delete, { session }),
+            Effect.andThen(fibers.stop(session), Actions.call(TranscriptApi.actions.delete, { session })).pipe(
+              Effect.ensuring(PubSub.publish(changed, session)),
 '''
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends a run that a send starts while the delete is under way before it answers' }
 
@@ -687,8 +686,14 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arri
 [[mutant]]
 id = 'loop: await-input ignores an input that is already unread'
 file = 'plugins/loop/src/index.ts'
-find = 'if (unread !== undefined) return unread;'
-replace = ''
+find = '''
+          return input === undefined
+            ? ({ _tag: "Waiting", last } as const)
+'''
+replace = '''
+          return input === input
+            ? ({ _tag: "Waiting", last } as const)
+'''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived at once with the oldest input sent while the model wrote the reply that called it' }
 
 [[mutant]]
@@ -704,6 +709,48 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at o
 [[mutant]]
 id = 'loop: a delete wakes no waiting await-input'
 file = 'plugins/loop/src/index.ts'
-find = '            ).pipe(Effect.ensuring(PubSub.publish(changed, session))),'
-replace = '            ),'
+find = '''
+              Effect.ensuring(PubSub.publish(changed, session)),
+              Effect.tap(fibers.stop(session)),
+'''
+replace = '''
+              Effect.tap(fibers.stop(session)),
+'''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers NoSession at once when its session is deleted while it waits' }
+
+[[mutant]]
+id = 'loop: a delete wakes a waiting await-input only after it stopped the run'
+file = 'plugins/loop/src/index.ts'
+find = '''
+              Effect.ensuring(PubSub.publish(changed, session)),
+              Effect.tap(fibers.stop(session)),
+'''
+replace = '''
+              Effect.tap(fibers.stop(session)),
+              Effect.ensuring(PubSub.publish(changed, session)),
+'''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers NoSession as soon as its session is deleted, before the delete has stopped the session's run" }
+
+[[mutant]]
+id = 'loop: a waiting await-input keeps waiting after its session is deleted'
+file = 'plugins/loop/src/index.ts'
+find = '''
+          const found = yield* Actions.call(TranscriptApi.actions.session, { session });
+          if (found === null) return { _tag: "NoSession" } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers NoSession at once when its session is deleted while it waits' }
+
+[[mutant]]
+id = 'loop: a waiting await-input misses an input the model read before the wake reached it'
+file = 'plugins/loop/src/index.ts'
+find = 'const now = yield* inputAfter(session, first.last);'
+replace = 'const now = yield* Effect.map(unreadOf(session), (found) => (found._tag === "Waiting" ? undefined : found));'
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers Arrived with an input that comes in while it waits, even when the model reads that input before the wake reaches it' }
+
+[[mutant]]
+id = 'loop: await-input reads the transcript before its timeout starts'
+file = 'plugins/loop/src/index.ts'
+find = 'const unread = unreadOf(session);'
+replace = 'const unread = Effect.succeed(yield* unreadOf(session));'
+catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers TimedOut once its timeout passes when its first look at the transcript takes that long' }

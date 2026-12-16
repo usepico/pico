@@ -37,6 +37,7 @@ import { fakeAnthropic, type Reply } from "./fake-anthropic.ts";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA00Y5ZJ9J6DJ1N2CK3M");
+export const S3 = SessionId.make("01KDVDNA00Z8Q2M3N4P5R6S7T8");
 const inputs = {
   1: InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK"),
   2: InputId.make("01KDVDNAZFKHP1DQ6EJXHTHPZS"),
@@ -332,10 +333,10 @@ export const until = (session: SessionId, done: (entries: ReadonlyArray<Entry>) 
 export const runEnds = (count: number) => (entries: ReadonlyArray<Entry>) =>
   entries.filter(({ kind }) => kind === "run-end").length >= count;
 
-// Creates the session, unless it exists, sends it its nth input and waits for the run it starts to end.
-export const turn = (session: SessionId, n: Turn, text = "有什么工具") =>
+// Creates the session in cwd, unless it exists, sends it its nth input and waits for the run it starts to end.
+export const turn = (session: SessionId, n: Turn, text = "有什么工具", cwd = "/tmp/w") =>
   Effect.gen(function* () {
-    yield* Actions.call(LoopApi.actions.create, { id: session, cwd: "/tmp/w", model: fable });
+    yield* Actions.call(LoopApi.actions.create, { id: session, cwd, model: fable });
     yield* Actions.call(LoopApi.actions.send, { session, id: inputs[n], text });
     return yield* until(session, runEnds(n));
   });

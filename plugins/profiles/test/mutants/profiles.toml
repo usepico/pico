@@ -39,10 +39,8 @@ catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'keeps only th
 id = 'profiles: a session with no profile is filtered'
 file = 'plugins/profiles/src/index.ts'
 find = '''
-          const name = assigned.get(exposed.session);
-          if (name === undefined) return Effect.succeed(exposed);'''
-replace = '''
-          const name = assigned.get(exposed.session) ?? "";'''
+          if (!assigned.has(exposed.session)) return Effect.succeed(exposed);'''
+replace = ''
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'leaves out the tools whose action a deny pattern matches, eager and deferred, and shows a session with no profile every tool' }
 
 [[mutant]]
@@ -55,12 +53,8 @@ catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like 
 [[mutant]]
 id = 'profiles: a profile that is not defined gets no notice'
 file = 'plugins/profiles/src/index.ts'
-find = '''
-            profiles.has(name)
-              ? request'''
-replace = '''
-            true
-              ? request'''
+find = 'name === undefined || profile !== undefined'
+replace = 'true'
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off' }
 
 [[mutant]]
@@ -167,3 +161,27 @@ file = 'plugins/profiles/src/index.ts'
 find = 'const filterTimeout = Duration.seconds(5);'
 replace = 'const filterTimeout = Duration.seconds(2);'
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a session with a profile no tools while a define handler runs longer than 3 seconds, and shows one without a profile every tool' }
+
+[[mutant]]
+id = 'profiles: the filter reads the profile from before the profiles arrived'
+file = 'plugins/profiles/src/index.ts'
+find = '''
+        Effect.map(defined, (profiles) => {
+          const name = assigned.get(session);
+          return { name, profile: name === undefined ? undefined : profiles.get(name) };
+        });'''
+replace = '''
+        ((name) =>
+          Effect.map(defined, (profiles) => ({
+            name,
+            profile: name === undefined ? undefined : profiles.get(name),
+          })))(assigned.get(session));'''
+catcher = { test = 'plugins/profiles/src/assign.test.ts', title = 'a later assign that returns while a tool call waits for the profiles applies to that call' }
+
+[[mutant]]
+id = 'profiles: a filter that fails shows every tool'
+file = 'plugins/profiles/src/index.ts'
+find = '''
+            Effect.catchCause(() => Effect.succeed(kept(() => false))),'''
+replace = ''
+catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a session with a profile no tools when logging that the profiles did not arrive fails' }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Logger from "effect/Logger";
 import * as TestClock from "effect/testing/TestClock";
 import { said, toolNamesIn } from "../test/fake-anthropic.ts";
 import {
@@ -143,6 +144,38 @@ describe("the profiles plugins define", () => {
         );
         expect(toolNamesIn(bodies[0])).toStrictEqual([]);
         expect(requests[0]?.system).toStrictEqual([notice("acme/ro")]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves a session with a profile no tools when logging that the profiles did not arrive fails",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
+        yield* withKernel(dir, [], settings, [], assign(S1, "worker"));
+        const hanging = yield* Deferred.make<void>();
+        const hang = kitPlugin(() =>
+          Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never),
+        );
+        const broken = Logger.layer([
+          Logger.make<unknown, void>(({ message }) => {
+            const text = String(Array.isArray(message) ? message[0] : message);
+            if (text.includes("defines none")) throw new Error("the log file is full");
+          }),
+        ]);
+        const run = yield* Effect.forkChild(
+          withKernel(dir, [[said("好")]], settings, [hang, ...withTools], turn(S1, 1)).pipe(
+            Effect.provide(broken),
+          ),
+        );
+        yield* Deferred.await(hanging);
+        yield* untilSleeping(3000);
+        yield* TestClock.adjust("3 seconds");
+        yield* untilSleeping(3000);
+        yield* TestClock.adjust("3 seconds");
+        const { bodies } = yield* Fiber.join(run);
+        expect(toolNamesIn(bodies[0])).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 });

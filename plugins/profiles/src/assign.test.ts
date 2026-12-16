@@ -1,6 +1,11 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import { said, toolNamesIn } from "../test/fake-anthropic.ts";
+import * as Fiber from "effect/Fiber";
+import { Hooks, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { ProfilesApi } from "@usepico/profiles/api";
+import { called, said, toolNamesIn } from "../test/fake-anthropic.ts";
 import {
   appending,
   assign,
@@ -11,6 +16,7 @@ import {
   S1,
   S2,
   shellPlugin,
+  toolResults,
   turn,
   withKernel,
 } from "../test/profiles.ts";
@@ -79,6 +85,59 @@ describe("assign and of", () => {
         );
         expect(result).toBe("reviewer");
         expect(toolNamesIn(bodies[0])).toStrictEqual(["notes_read"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a later assign that returns while a tool call waits for the profiles applies to that call",
+    () =>
+      Effect.gen(function* () {
+        const waiting = yield* Deferred.make<void>();
+        const go = yield* Deferred.make<void>();
+        // Once a request has its tools, acme/gate holds the next run of define, the tool call's.
+        let armed = false;
+        const gate = Plugin.define(Plugin.api("acme/gate", {}), {
+          requires: [ProfilesApi, LoopApi],
+          setup: () =>
+            Effect.gen(function* () {
+              yield* Hooks.on(
+                ProfilesApi.hooks.define,
+                (all) => {
+                  if (!armed) return Effect.succeed(all);
+                  armed = false;
+                  return Effect.as(
+                    Effect.andThen(Deferred.succeed(waiting, undefined), Deferred.await(go)),
+                    all,
+                  );
+                },
+                { stage: "extend" },
+              );
+              yield* Hooks.on(
+                LoopApi.hooks.request,
+                (request) => Effect.sync(() => ((armed = true), request)),
+                { stage: "check" },
+              );
+            }),
+        });
+        const shell = shellPlugin();
+        const { result } = yield* withKernel(
+          yield* dataDir,
+          [[called("call_1", "shell_run", {})], [said("好")]],
+          { profiles: { open: {}, worker: { deny: ["acme/shell/*"] } } },
+          [gate, notesPlugin, shell.definition],
+          Effect.gen(function* () {
+            yield* assign(S1, "open");
+            const running = yield* Effect.forkChild(turn(S1, 1));
+            yield* Deferred.await(waiting);
+            expect(yield* assign(S1, "worker")).toStrictEqual({ _tag: "Assigned" });
+            yield* Deferred.succeed(go, undefined);
+            return yield* Fiber.join(running);
+          }),
+        );
+        expect(shell.ran()).toBe(0);
+        expect(toolResults(result)).toStrictEqual([
+          expect.objectContaining({ call: "call_1", failed: true }),
+        ]);
       }).pipe(Effect.scoped),
   );
 });

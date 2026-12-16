@@ -2,7 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
-import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { type ActionName, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
@@ -19,6 +19,8 @@ const filterTimeout = Duration.seconds(5);
 const noticePriority = 160;
 
 const none: ReadonlyMap<string, Profile> = new Map();
+
+type Exposed = typeof ToolsApi.hooks.expose.value.Type;
 
 export const profiles = Plugin.define(ProfilesApi, {
   requires: [LoopApi, ToolsApi],
@@ -69,33 +71,38 @@ export const profiles = Plugin.define(ProfilesApi, {
           ),
         ),
       );
+      // assign may replace the session's profile while the profiles arrive, so the name is read after.
+      const assignedNow = (session: SessionId) =>
+        Effect.map(defined, (profiles) => {
+          const name = assigned.get(session);
+          return { name, profile: name === undefined ? undefined : profiles.get(name) };
+        });
       yield* Hooks.on(
         ToolsApi.hooks.expose,
         (exposed) => {
-          const name = assigned.get(exposed.session);
-          if (name === undefined) return Effect.succeed(exposed);
-          return Effect.map(defined, (profiles) => {
-            const profile = profiles.get(name);
-            return {
-              ...exposed,
-              groups: exposed.groups.map((group) => ({
-                ...group,
-                tools: group.tools.filter(
-                  ({ action }) => profile !== undefined && visible(profile, action),
-                ),
-              })),
-            };
+          if (!assigned.has(exposed.session)) return Effect.succeed(exposed);
+          const kept = (keep: (action: ActionName) => boolean): Exposed => ({
+            ...exposed,
+            groups: exposed.groups.map((group) => ({
+              ...group,
+              tools: group.tools.filter(({ action }) => keep(action)),
+            })),
           });
+          return assignedNow(exposed.session).pipe(
+            Effect.map(({ profile }) =>
+              kept((action) => profile !== undefined && visible(profile, action)),
+            ),
+            Effect.catchCause(() => Effect.succeed(kept(() => false))),
+          );
         },
         { stage: "filter", timeout: filterTimeout },
       );
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) => {
-          const name = assigned.get(request.session);
-          if (name === undefined) return Effect.succeed(request);
-          return Effect.map(defined, (profiles) =>
-            profiles.has(name)
+          if (!assigned.has(request.session)) return Effect.succeed(request);
+          return Effect.map(assignedNow(request.session), ({ name, profile }) =>
+            name === undefined || profile !== undefined
               ? request
               : {
                   ...request,

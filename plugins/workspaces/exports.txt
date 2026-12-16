@@ -4,3 +4,4 @@
 ./api Workspace const+type
 ./api WorkspaceId const+type
 ./api WorkspacesApi const
+./project absoluteProject const

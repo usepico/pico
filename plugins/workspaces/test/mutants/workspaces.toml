@@ -16,16 +16,51 @@ catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'refuse
 
 [[mutant]]
 id = 'workspaces: a relative project path passes'
-file = 'plugins/workspaces/src/api.ts'
-find = ': Schema.isPattern(/^\//u,'
-replace = ': Schema.isPattern(/^/u,'
+file = 'plugins/workspaces/src/project.ts'
+find = ': Schema.isPattern(/^\//u, {'
+replace = ': Schema.isPattern(/^/u, {'
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'refuses at input decode a name of only spaces and a relative project path' }
 
 [[mutant]]
-id = 'workspaces: a Windows drive path is absolute on every platform'
+id = 'workspaces: a Windows drive path is absolute on macOS and Linux'
+file = 'plugins/workspaces/src/project.ts'
+find = ': Schema.isPattern(/^\//u, {'
+replace = ': Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on macOS and Linux only a path starting with /' }
+
+[[mutant]]
+id = 'workspaces: a path starting with / is absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
+replace = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: a drive path is not absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
+replace = '? Schema.isPattern(/^(?:\\\\)/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: a UNC path is not absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
+replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/])/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: a drive letter without a separator is absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
+replace = '? Schema.isPattern(/^(?:[A-Za-z]:|\\\\)/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: create checks paths with the Windows rule on every platform'
 file = 'plugins/workspaces/src/api.ts'
-find = ': Schema.isPattern(/^\//u,'
-replace = ': Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/u,'
+find = 'absoluteProject(process.platform)'
+replace = 'absoluteProject("win32")'
 catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'refuses at input decode a path that is absolute only on another platform' }
 
 [[mutant]]

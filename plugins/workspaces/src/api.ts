@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { Action, Plugin } from "@usepico/kernel-api";
 import { SessionId } from "@usepico/transcript/api";
+import { absoluteProject } from "./project.ts";
 
 export const WorkspaceId = Schema.String.check(
   Schema.isPattern(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u, {
@@ -28,15 +29,7 @@ const Name = Schema.String.annotate({
   ),
 );
 
-const windows = process.platform === "win32";
-
-const Project = Schema.String.check(
-  windows
-    ? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {
-        expected: "an absolute path, such as C:\\Users\\me\\app",
-      })
-    : Schema.isPattern(/^\//u, { expected: "an absolute path, such as /Users/me/app" }),
-);
+const Project = absoluteProject(process.platform);
 
 const Projects = Schema.Array(Project)
   .annotate({

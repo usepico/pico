@@ -5,15 +5,15 @@ import { Actions, Hooks } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type Seq, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
-import { newEntry, type RunEnd } from "./entry.ts";
+import { type LoopEntry, newEntry, type RunEnd } from "./entry.ts";
 import {
   type CallPart,
   type Folded,
   hasWaitingInput,
-  messagesOf,
   nothingFolded,
   type OpenRun,
 } from "./fold.ts";
+import { messagesOf } from "./messages.ts";
 import { nextStep } from "./next-step.ts";
 import { endOpenRun, hasWaitingInputAfter } from "./run-marks.ts";
 import type { Run } from "./run-fibers.ts";
@@ -30,6 +30,7 @@ const quietly = (cause: Cause.Cause<unknown>) =>
 export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
   const { session } = run;
   let folded: Folded = nothingFolded;
+  const entries: Array<LoopEntry> = [];
 
   const openRun = Effect.suspend(() =>
     folded.run?.start === run.start ? Effect.succeed(folded.run) : Effect.fail(new RunClosed()),
@@ -38,7 +39,8 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
   const sync = Effect.andThen(
     Effect.suspend(() => catchUp(session, folded)),
     (caught) => {
-      folded = caught;
+      folded = caught.folded;
+      for (const entry of caught.read) entries.push(entry);
       return openRun;
     },
   );
@@ -119,14 +121,14 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
         model: step.model,
         system: [],
         tools: [],
-        messages: messagesOf(folded),
+        entries: entries.slice(),
       });
       const answer = yield* Effect.result(
         Actions.call(ModelsApi.actions.reply, {
           model: request.model,
           system: request.system,
           tools: request.tools,
-          messages: request.messages,
+          messages: messagesOf(request.entries),
           cacheKey: session,
         }),
       );

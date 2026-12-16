@@ -1,0 +1,22 @@
+{
+  "name": "@usepico/workspaces",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/sqlite": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*"
+  }
+}

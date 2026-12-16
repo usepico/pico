@@ -1,0 +1,6 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. default value
+. workspaces const
+./api Workspace const+type
+./api WorkspaceId const+type
+./api WorkspacesApi const

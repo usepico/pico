@@ -91,3 +91,27 @@ file = 'packages/ui-api/src/palette.ts'
 find = '  "diff-deletion": "rgba(229,138,138,0.12)",'
 replace = ''
 catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'gives every base color a value in both schemes that decodes as a Color' }
+
+[[mutant]]
+id = 'ui-api: (theme) a reference reads inherited properties'
+file = 'packages/ui-api/src/theme.ts'
+find = '    value = Object.hasOwn(colors, name) ? colors[name] : undefined;'
+replace = '    value = colors[name];'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'falls back to foreground for a token name an object inherits' }
+
+[[mutant]]
+id = 'ui-api: (theme) a layer drops a color whose name is no token'
+file = 'packages/ui-api/src/theme.ts'
+find = '    Schema.Record(Schema.String, Color).check(Schema.isPropertyNames(TokenName)),'
+replace = '    Schema.Record(TokenName, Color),'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'fails a layer whose color names a token badly' }
+
+[[mutant]]
+id = 'ui-api: (theme) a base color is missing from the list'
+file = 'packages/ui-api/src/theme.ts'
+find = '''
+  "diff-deletion",
+  "syntax.keyword",'''
+replace = '''
+  "syntax.keyword",'''
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'names the base colors the contract lists' }

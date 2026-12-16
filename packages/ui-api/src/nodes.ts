@@ -4,7 +4,7 @@ import { Color } from "./color.ts";
 import { TextStyle, ViewStyle } from "./style.ts";
 import { ThemeLayer } from "./theme.ts";
 
-interface TextNode {
+type TextNode = {
   readonly t: "Text";
   readonly p?: {
     readonly style?: TextStyle;
@@ -12,7 +12,7 @@ interface TextNode {
     readonly selectable?: boolean;
   };
   readonly c?: ReadonlyArray<string | TextNode>;
-}
+};
 const TextNode: Schema.Codec<TextNode> = Schema.Struct({
   t: Schema.Literal("Text"),
   p: Schema.optionalKey(
@@ -66,17 +66,25 @@ type ActivityIndicatorNode = typeof ActivityIndicatorNode.Type;
 type Leaf = string | TextNode | ImageNode | SvgNode | ActivityIndicatorNode;
 const leaves = [Schema.String, TextNode, ImageNode, SvgNode, ActivityIndicatorNode] as const;
 
-interface ViewNode<N> {
+// Object type aliases, unlike interfaces, are assignable to Schema.Json; indexing Trees keeps
+// the recursion through these generic aliases legal.
+interface Trees {
+  readonly daemon: Node;
+  readonly device: DeviceTree;
+}
+type Kind = keyof Trees;
+
+type ViewNode<K extends Kind> = {
   readonly t: "View";
   readonly p?: { readonly style?: ViewStyle };
-  readonly c?: ReadonlyArray<N>;
-}
-interface ScrollViewNode<N> {
+  readonly c?: ReadonlyArray<Trees[K]>;
+};
+type ScrollViewNode<K extends Kind> = {
   readonly t: "ScrollView";
   readonly p?: { readonly horizontal?: boolean; readonly style?: ViewStyle };
-  readonly c?: ReadonlyArray<N>;
-}
-interface PressableNode<N, Press> {
+  readonly c?: ReadonlyArray<Trees[K]>;
+};
+type PressableNode<K extends Kind, Press> = {
   readonly t: "Pressable";
   readonly p: {
     readonly onPress: Press;
@@ -85,13 +93,13 @@ interface PressableNode<N, Press> {
     readonly pressedStyle?: ViewStyle;
     readonly label?: string;
   };
-  readonly c?: ReadonlyArray<N>;
-}
-interface ThemeNode<N> {
+  readonly c?: ReadonlyArray<Trees[K]>;
+};
+type ThemeNode<K extends Kind> = {
   readonly t: "Theme";
   readonly p: ThemeLayer;
-  readonly c?: ReadonlyArray<N>;
-}
+  readonly c?: ReadonlyArray<Trees[K]>;
+};
 
 const containers = <N, Press>(node: Schema.Codec<N>, onPress: Schema.Codec<Press>) => {
   const c = Schema.optionalKey(Schema.Array(node));
@@ -126,21 +134,21 @@ const containers = <N, Press>(node: Schema.Codec<N>, onPress: Schema.Codec<Press
   ] as const;
 };
 
-interface SubscribeNode {
+type SubscribeNode = {
   readonly t: "Subscribe";
   readonly p: Call;
-}
-interface DeviceNode {
+};
+type DeviceNode = {
   readonly t: "Device";
   readonly p: { readonly module: Fetch; readonly export: string; readonly props: Schema.Json };
-}
+};
 
 export type Node =
   | Leaf
-  | ViewNode<Node>
-  | ScrollViewNode<Node>
-  | PressableNode<Node, { readonly call: Call }>
-  | ThemeNode<Node>
+  | ViewNode<"daemon">
+  | ScrollViewNode<"daemon">
+  | PressableNode<"daemon", { readonly call: Call }>
+  | ThemeNode<"daemon">
   | SubscribeNode
   | DeviceNode;
 
@@ -183,10 +191,10 @@ type SwitchNode = typeof SwitchNode.Type;
 
 export type DeviceTree =
   | Leaf
-  | ViewNode<DeviceTree>
-  | ScrollViewNode<DeviceTree>
-  | PressableNode<DeviceTree, { readonly event: string }>
-  | ThemeNode<DeviceTree>
+  | ViewNode<"device">
+  | ScrollViewNode<"device">
+  | PressableNode<"device", { readonly event: string }>
+  | ThemeNode<"device">
   | TextInputNode
   | SwitchNode;
 

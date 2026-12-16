@@ -26,11 +26,14 @@ const device = {
 };
 
 describe("tree kinds", () => {
-  it("takes TextInput and Switch only in device trees", () => {
-    for (const node of [textInput, toggle]) {
-      expect(decodes(Node, node)).toBe(false);
-      expect(decoded(DeviceTree, node)).toEqual(node);
-    }
+  it("takes TextInput only in device trees", () => {
+    expect(decodes(Node, textInput)).toBe(false);
+    expect(decoded(DeviceTree, textInput)).toEqual(textInput);
+  });
+
+  it("takes Switch only in device trees", () => {
+    expect(decodes(Node, toggle)).toBe(false);
+    expect(decoded(DeviceTree, toggle)).toEqual(toggle);
   });
 
   it("presses name an action in daemon trees and an event in device trees", () => {
@@ -40,11 +43,14 @@ describe("tree kinds", () => {
     expect(decoded(DeviceTree, pressEvent)).toEqual(pressEvent);
   });
 
-  it("takes Subscribe and Device only in daemon trees", () => {
-    for (const node of [subscribe, device]) {
-      expect(decoded(Node, node)).toEqual(node);
-      expect(decodes(DeviceTree, node)).toBe(false);
-    }
+  it("takes Subscribe only in daemon trees", () => {
+    expect(decoded(Node, subscribe)).toEqual(subscribe);
+    expect(decodes(DeviceTree, subscribe)).toBe(false);
+  });
+
+  it("takes Device only in daemon trees", () => {
+    expect(decoded(Node, device)).toEqual(device);
+    expect(decodes(DeviceTree, device)).toBe(false);
   });
 
   it("checks children against the tree kind of their parent", () => {
@@ -89,12 +95,26 @@ describe("leaves", () => {
       ).toBe(false);
   });
 
-  it("takes Svg and ActivityIndicator in both tree kinds", () => {
+  it("takes Svg in both tree kinds", () => {
     const svg = { t: "Svg", p: { xml: "<svg/>", width: 10, height: 10, color: "$foreground" } };
+    expect(decoded(Node, svg)).toEqual(svg);
+    expect(decoded(DeviceTree, svg)).toEqual(svg);
+  });
+
+  it("takes ActivityIndicator in both tree kinds", () => {
     const spinner = { t: "ActivityIndicator", p: { size: "small" } };
-    for (const node of [svg, spinner, "plain text"]) {
-      expect(decoded(Node, node)).toEqual(node);
-      expect(decoded(DeviceTree, node)).toEqual(node);
-    }
+    expect(decoded(Node, spinner)).toEqual(spinner);
+    expect(decoded(DeviceTree, spinner)).toEqual(spinner);
+  });
+
+  it("takes a plain string in both tree kinds", () => {
+    expect(decoded(Node, "plain text")).toBe("plain text");
+    expect(decoded(DeviceTree, "plain text")).toBe("plain text");
+  });
+
+  it("drops a prop it does not know", () => {
+    expect(
+      decoded(Node, { t: "Text", p: { numberOfLines: 2, ellipsizeMode: "tail" }, c: ["log"] }),
+    ).toEqual({ t: "Text", p: { numberOfLines: 2 }, c: ["log"] });
   });
 });

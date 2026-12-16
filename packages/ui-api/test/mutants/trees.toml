@@ -6,9 +6,17 @@ file = 'packages/ui-api/src/nodes.ts'
 find = '  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),'
 replace = '''
   Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),
-  Schema.Struct({ t: Schema.Literal("TextInput"), p: Schema.Unknown }),
+  Schema.Struct({ t: Schema.Literal("TextInput"), p: Schema.Unknown }),'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes TextInput only in device trees' }
+
+[[mutant]]
+id = 'ui-api: (trees) a daemon tree takes Switch'
+file = 'packages/ui-api/src/nodes.ts'
+find = '  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),'
+replace = '''
+  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),
   Schema.Struct({ t: Schema.Literal("Switch"), p: Schema.Unknown }),'''
-catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes TextInput and Switch only in device trees' }
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Switch only in device trees' }
 
 [[mutant]]
 id = 'ui-api: (trees) a device tree takes Subscribe'
@@ -21,9 +29,22 @@ replace = '''
   TextInputNode,
   SwitchNode,
   Schema.Struct({ t: Schema.Literal("Subscribe"), p: Schema.Unknown }),
+]);'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Subscribe only in daemon trees' }
+
+[[mutant]]
+id = 'ui-api: (trees) a device tree takes Device'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  TextInputNode,
+  SwitchNode,
+]);'''
+replace = '''
+  TextInputNode,
+  SwitchNode,
   Schema.Struct({ t: Schema.Literal("Device"), p: Schema.Unknown }),
 ]);'''
-catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Subscribe and Device only in daemon trees' }
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Device only in daemon trees' }
 
 [[mutant]]
 id = 'ui-api: (trees) a daemon-tree press names an event'
@@ -93,8 +114,42 @@ catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'needs alt text 
 id = 'ui-api: (trees) Svg is missing'
 file = 'packages/ui-api/src/nodes.ts'
 find = 'const leaves = [Schema.String, TextNode, ImageNode, SvgNode, ActivityIndicatorNode] as const;'
-replace = 'const leaves = [Schema.String, TextNode, ImageNode] as const;'
-catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Svg and ActivityIndicator in both tree kinds' }
+replace = 'const leaves = [Schema.String, TextNode, ImageNode, ActivityIndicatorNode] as const;'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Svg in both tree kinds' }
+
+[[mutant]]
+id = 'ui-api: (trees) ActivityIndicator is missing'
+file = 'packages/ui-api/src/nodes.ts'
+find = 'const leaves = [Schema.String, TextNode, ImageNode, SvgNode, ActivityIndicatorNode] as const;'
+replace = 'const leaves = [Schema.String, TextNode, ImageNode, SvgNode] as const;'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes ActivityIndicator in both tree kinds' }
+
+[[mutant]]
+id = 'ui-api: (trees) a plain string is no node'
+file = 'packages/ui-api/src/nodes.ts'
+find = 'const leaves = [Schema.String, TextNode, ImageNode, SvgNode, ActivityIndicatorNode] as const;'
+replace = 'const leaves = [TextNode, ImageNode, SvgNode, ActivityIndicatorNode] as const;'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes a plain string in both tree kinds' }
+
+[[mutant]]
+id = 'ui-api: (trees) Text props keep keys they do not know'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+    Schema.Struct({
+      style: Schema.optionalKey(TextStyle),
+      numberOfLines: Schema.optionalKey(Schema.Int),
+      selectable: Schema.optionalKey(Schema.Boolean),
+    }),'''
+replace = '''
+    Schema.StructWithRest(
+      Schema.Struct({
+        style: Schema.optionalKey(TextStyle),
+        numberOfLines: Schema.optionalKey(Schema.Int),
+        selectable: Schema.optionalKey(Schema.Boolean),
+      }),
+      [Schema.Record(Schema.String, Schema.Unknown)],
+    ),'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'drops a prop it does not know' }
 
 [[mutant]]
 id = 'ui-api: (trees) a View style keeps keys it does not know'

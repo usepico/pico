@@ -8,10 +8,62 @@ const layerB = { dark: { colors: { card: "#073642" }, radius: 4 } } as const;
 const darkForeground = defaults.dark.colors["foreground"];
 const darkCard = defaults.dark.colors["card"];
 
+const required = [
+  "background",
+  "foreground",
+  "card",
+  "card-foreground",
+  "popover",
+  "popover-foreground",
+  "primary",
+  "primary-foreground",
+  "secondary",
+  "secondary-foreground",
+  "muted",
+  "muted-foreground",
+  "accent",
+  "accent-foreground",
+  "destructive",
+  "destructive-foreground",
+  "border",
+  "input",
+  "ring",
+  "chart-1",
+  "chart-2",
+  "chart-3",
+  "chart-4",
+  "chart-5",
+  "success",
+  "success-foreground",
+  "warning",
+  "warning-foreground",
+  "info",
+  "info-foreground",
+  "code",
+  "code-foreground",
+  "diff-addition",
+  "diff-deletion",
+  "syntax.keyword",
+  "syntax.string",
+  "syntax.function",
+  "syntax.type",
+  "syntax.constant",
+  "syntax.number",
+  "syntax.comment",
+  "syntax.operator",
+  "syntax.tag",
+  "syntax.property",
+  "syntax.punctuation",
+];
+
 describe("default theme", () => {
+  it("names the base colors the contract lists", () => {
+    expect(baseColors).toEqual(required);
+  });
+
   it("gives every base color a value in both schemes that decodes as a Color", () => {
     for (const scheme of ["light", "dark"] as const)
-      for (const name of baseColors) {
+      for (const name of required) {
         const value = defaults[scheme].colors[name];
         expect(value, `${scheme} ${name}`).toBeDefined();
         expect(Exit.isSuccess(Schema.decodeUnknownExit(Color)(value)), `${scheme} ${name}`).toBe(
@@ -53,6 +105,12 @@ describe("resolveColor", () => {
     );
   });
 
+  it("falls back to foreground for a token name an object inherits", () => {
+    expect(resolveColor(defaults, "dark", "$constructor")).toBe(darkForeground);
+    const chained = merge(defaults, { dark: { colors: { a: "$constructor" } } });
+    expect(resolveColor(chained, "dark", "$a")).toBe(darkForeground);
+  });
+
   it("falls back to foreground for references that loop", () => {
     const looped = merge(defaults, { dark: { colors: { a: "$b", b: "$a" } } });
     expect(resolveColor(looped, "dark", "$a")).toBe(darkForeground);
@@ -84,6 +142,12 @@ describe("merge", () => {
     const merged = merge(defaults, { light: { fonts: { mono: "JetBrains Mono" } } });
     expect(merged.light.fonts).toEqual({ sans: defaults.light.fonts.sans, mono: "JetBrains Mono" });
     expect(merged.dark.fonts).toEqual(defaults.dark.fonts);
+  });
+
+  it("fails a layer whose color names a token badly", () => {
+    expect(
+      Exit.isFailure(Schema.decodeUnknownExit(ThemeLayer)({ dark: { colors: { Bad: "#fff" } } })),
+    ).toBe(true);
   });
 
   it("takes a Theme layer decoded from a Theme node", () => {

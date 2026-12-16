@@ -55,7 +55,9 @@ export const Scheme = Schema.Literals(["light", "dark"]);
 export type Scheme = typeof Scheme.Type;
 
 export const ThemeMode = Schema.Struct({
-  colors: Schema.optionalKey(Schema.Record(TokenName, Color)),
+  colors: Schema.optionalKey(
+    Schema.Record(Schema.String, Color).check(Schema.isPropertyNames(TokenName)),
+  ),
   radius: Schema.optionalKey(Schema.Finite),
   fonts: Schema.optionalKey(
     Schema.Struct({
@@ -96,7 +98,8 @@ const follow = (colors: SchemeTable["colors"], color: Color): string | undefined
   while (value !== undefined && value.startsWith("$")) {
     if (seen.has(value)) return undefined;
     seen.add(value);
-    value = colors[value.slice(1)];
+    const name = value.slice(1);
+    value = Object.hasOwn(colors, name) ? colors[name] : undefined;
   }
   return value;
 };

@@ -60,6 +60,7 @@ const report = [
   expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
   expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
   expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
+  expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
   expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
   expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
   expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
@@ -332,6 +333,11 @@ describe("the compiled pico-runtime", () => {
                   "Skills: when a task matches one below, read its SKILL.md first and follow it.",
                   `- greet: Greets the user. (${skill})`,
                 ].join("\n"),
+              },
+              {
+                text: expect.stringContaining(
+                  `append to ${home}/data/@usepico/prune/${S1}/INDEX.md one line per finding`,
+                ),
               },
             ],
           },

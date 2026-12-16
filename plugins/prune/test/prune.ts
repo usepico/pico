@@ -194,7 +194,7 @@ export interface Session {
   readonly data: string;
   // The session's INDEX.md, which pico/prune reads.
   readonly index: string;
-  // Starts one request: answers the next request with reply, and returns that request's input.
+  // Answers the next request with reply, and returns that request's input.
   readonly answer: (reply: ReplyOutput) => Effect.Effect<ReplyInput>;
   // The next request, left unanswered.
   readonly next: Effect.Effect<Request>;
@@ -214,7 +214,7 @@ export interface Options {
 
 // The calls the tool-call handler of test/ui holds until the run is interrupted; it answers every
 // other call with "ok".
-const heldCalls = ["c2", "c3", "held"];
+const heldCalls = ["c2", "c3"];
 
 // Starts a kernel in a temp directory, runs script as test/ui once every plugin is up, and stops
 // the kernel when the script ends.

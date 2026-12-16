@@ -1,9 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import { Actions } from "@usepico/kernel-api";
 import type { SessionId } from "@usepico/transcript/api";
 import { WorkspaceId, WorkspacesApi } from "@usepico/workspaces/api";
-import { asUi, create, isDirectory, list, S1, S2, tempDir } from "../test/workspaces.ts";
+import { asUi, create, isDirectory, list, S1, S2, tempDir, writeFile } from "../test/workspaces.ts";
 
 const open = (workspace: WorkspaceId, session: SessionId) =>
   Actions.call(WorkspacesApi.actions.open, { workspace, session });
@@ -80,6 +81,44 @@ describe("open", () => {
         expect(after).toBeNull();
         expect(yield* isDirectory(`${dir}/workspaces/${w}/${S2}`)).toBe(true);
         expect(unarchived).toStrictEqual({ _tag: "Opened", cwd: `${dir}/workspaces/${w}/${S2}` });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers SessionInOtherWorkspace, not WorkspaceArchived, for a session in another workspace when this one is archived",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const { w1, answer } = yield* asUi(dir, () =>
+          Effect.gen(function* () {
+            const w1 = yield* create("one", []);
+            const w2 = yield* create("two", []);
+            yield* open(w1, S1);
+            yield* archive(w2);
+            return { w1, answer: yield* open(w2, S1) };
+          }),
+        );
+        expect(answer).toStrictEqual({ _tag: "SessionInOtherWorkspace", workspace: w1 });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "fails and leaves the session in no workspace when it cannot make the directory, so the session can open elsewhere",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const { failed, after, elsewhere, w2 } = yield* asUi(dir, () =>
+          Effect.gen(function* () {
+            const w1 = yield* create("one", []);
+            const w2 = yield* create("two", []);
+            yield* writeFile(`${dir}/workspaces/${w1}`);
+            const failed = yield* Effect.exit(open(w1, S1));
+            return { failed, after: yield* of(S1), elsewhere: yield* open(w2, S1), w2 };
+          }),
+        );
+        expect(Exit.isFailure(failed)).toBe(true);
+        expect(after).toBeNull();
+        expect(elsewhere).toStrictEqual({ _tag: "Opened", cwd: `${dir}/workspaces/${w2}/${S1}` });
       }).pipe(Effect.scoped),
   );
 

@@ -67,16 +67,26 @@ describe("create", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("takes a Windows drive path or a UNC path as absolute", () =>
+  it.effect("refuses at input decode a path that is absolute only on another platform", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;
-      const projects = yield* asUi(dir, () =>
+      const [native, foreign] =
+        process.platform === "win32" ? ["C:\\app", "/app"] : ["/app", "C:\\app"];
+      const { refused, listed } = yield* asUi(dir, () =>
         Effect.gen(function* () {
-          yield* create("w", ["C:\\app", "d:/web", "\\\\host\\share"]);
-          return (yield* list()).map((workspace) => workspace.projects);
+          const refused = yield* called("pico/workspaces/create", {
+            name: "x",
+            projects: [native, foreign],
+          });
+          return { refused, listed: yield* list() };
         }),
       );
-      expect(projects).toStrictEqual([["C:\\app", "d:/web", "\\\\host\\share"]]);
+      expect(refused).toMatchObject({
+        _tag: "Failure",
+        code: "invalid",
+        message: expect.stringContaining('["projects"][1]'),
+      });
+      expect(listed).toStrictEqual([]);
     }).pipe(Effect.scoped),
   );
 });

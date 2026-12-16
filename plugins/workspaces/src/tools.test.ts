@@ -8,6 +8,7 @@ import {
   calls,
   create,
   I2,
+  list,
   results,
   runEnds,
   S1,
@@ -22,12 +23,12 @@ const deferredPart = [
   "- workspaces (workspace_create, workspace_list, workspace_patch): Create, list and change workspaces: named groups of sessions, each with the project folders its sessions work on.",
 ].join("\n");
 
-// The tool names a tool_search answer lists, one per tool, each before its action's name.
+const json = (result: string | undefined) =>
+  Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(result ?? "");
+
 const foundTools = (found: string) =>
   [...found.matchAll(/^(\S+) \(pico\/[^)]+\): /gmu)].map(([, tool = ""]) => tool);
 
-// A session whose model searches the deferred tools for "workspace", then calls workspace_list
-// through tool_run, and the next request; answers what the model saw and the tools' results.
 const searchAndList = (settings: Settings) =>
   Effect.gen(function* () {
     const dir = yield* tempDir;
@@ -42,6 +43,15 @@ const searchAndList = (settings: Settings) =>
           yield* runEnds(S1, 1);
           yield* Actions.call(LoopApi.actions.send, { session: S1, id: I2, text: "list" });
           yield* answer(calls("tool_run", { name: "workspace_list", args: {} }));
+          yield* answer(
+            calls("tool_run", {
+              name: "workspace_create",
+              args: { name: "made", projects: ["/m"] },
+            }),
+          );
+          yield* answer(
+            calls("tool_run", { name: "workspace_patch", args: { id: w, name: "renamed" } }),
+          );
           yield* answer(text("好"));
           yield* runEnds(S1, 2);
           return {
@@ -49,6 +59,7 @@ const searchAndList = (settings: Settings) =>
             system: first.system ?? [],
             tools: (first.tools ?? []).map(({ name }) => name),
             results: yield* results(S1),
+            stored: yield* list(),
           };
         }),
       settings,
@@ -60,18 +71,25 @@ describe("the workspaces tools", () => {
     "are deferred tools under one workspaces group with tools = true: tool_search finds create, list and patch, and tool_run of workspace_list answers the workspaces",
     () =>
       Effect.gen(function* () {
-        const { w, system, tools, results } = yield* searchAndList({ tools: true });
+        const { w, system, tools, results, stored } = yield* searchAndList({ tools: true });
         expect(system).toStrictEqual([deferredPart]);
         expect(tools).toStrictEqual(["tool_search", "tool_run"]);
-        const [found, listed] = results;
+        const [found, listed, created, patched] = results;
         expect(foundTools(found ?? "").toSorted((a, b) => a.localeCompare(b))).toStrictEqual([
           "workspace_create",
           "workspace_list",
           "workspace_patch",
         ]);
-        expect(
-          yield* Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))(listed ?? ""),
-        ).toStrictEqual([{ id: w, name: "pico", projects: ["/x"], archived: false }]);
+        expect(yield* json(listed)).toStrictEqual([
+          { id: w, name: "pico", projects: ["/x"], archived: false },
+        ]);
+        const made = stored.find(({ name }) => name === "made")?.id;
+        expect(yield* json(created)).toStrictEqual({ id: made });
+        expect(yield* json(patched)).toStrictEqual({ _tag: "Patched" });
+        expect(stored).toStrictEqual([
+          { id: w, name: "renamed", projects: ["/x"], archived: false },
+          { id: made, name: "made", projects: ["/m"], archived: false },
+        ]);
       }).pipe(Effect.scoped),
   );
 
@@ -79,10 +97,16 @@ describe("the workspaces tools", () => {
     "are not tools at all by default: tool_search finds none and tool_run finds no workspace_list",
     () =>
       Effect.gen(function* () {
-        const { system, tools, results } = yield* searchAndList({});
+        const { w, system, tools, results, stored } = yield* searchAndList({});
         expect(system).toStrictEqual([]);
         expect(tools).toStrictEqual([]);
-        expect(results).toStrictEqual(["No match.", "No tool workspace_list."]);
+        expect(results).toStrictEqual([
+          "No match.",
+          "No tool workspace_list.",
+          "No tool workspace_create.",
+          "No tool workspace_patch.",
+        ]);
+        expect(stored).toStrictEqual([{ id: w, name: "pico", projects: ["/x"], archived: false }]);
       }).pipe(Effect.scoped),
   );
 

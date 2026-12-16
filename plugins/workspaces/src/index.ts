@@ -80,13 +80,11 @@ export const workspaces = Plugin.define(WorkspacesApi, {
             Effect.gen(function* () {
               if ((yield* store.find(workspace)) === undefined)
                 return { _tag: "WorkspaceNotFound" } as const;
-              yield* store.join(session, workspace);
-              const recorded = yield* store.workspaceOf(session);
+              const cwd = `${data}/${workspace}/${session}`;
+              const recorded = yield* store.join(session, workspace, made(cwd));
               if (recorded === undefined) return { _tag: "WorkspaceArchived" } as const;
               if (recorded !== workspace)
                 return { _tag: "SessionInOtherWorkspace", workspace: recorded } as const;
-              const cwd = `${data}/${workspace}/${session}`;
-              yield* made(cwd);
               return { _tag: "Opened", cwd } as const;
             }),
         },

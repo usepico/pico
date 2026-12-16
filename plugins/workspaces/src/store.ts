@@ -63,21 +63,23 @@ const store = (sql: SqlClient.SqlClient) => {
         `),
         (rows) => rows.length > 0,
       ),
-    join: (session: SessionId, workspace: WorkspaceId) =>
-      Effect.orDie(sql`
-        INSERT INTO sessions (session, workspace)
-        SELECT ${session}, id FROM workspaces WHERE id = ${workspace} AND archived = 0
-        ON CONFLICT (session) DO NOTHING
-      `),
-    workspaceOf: (session: SessionId) =>
-      Effect.map(
-        Effect.orDie(
-          sql<{ readonly workspace: WorkspaceId }>`
-            SELECT workspace FROM sessions WHERE session = ${session}
-          `,
-        ),
-        ([row]) => row?.workspace,
-      ),
+    join: (session: SessionId, workspace: WorkspaceId, enter: Effect.Effect<void>) =>
+      sql
+        .withTransaction(
+          Effect.gen(function* () {
+            yield* sql`
+              INSERT INTO sessions (session, workspace)
+              SELECT ${session}, id FROM workspaces WHERE id = ${workspace} AND archived = 0
+              ON CONFLICT (session) DO NOTHING
+            `;
+            const [recorded] = yield* sql<{ readonly workspace: WorkspaceId }>`
+              SELECT workspace FROM sessions WHERE session = ${session}
+            `;
+            if (recorded?.workspace === workspace) yield* enter;
+            return recorded?.workspace;
+          }),
+        )
+        .pipe(Effect.orDie),
     of: (session: SessionId) =>
       Effect.map(
         workspaces(sql`

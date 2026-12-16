@@ -33,7 +33,6 @@ const firstParty = [
   "pico/workspaces",
 ];
 
-// Puts the first session in a workspace with one project, /x, before it starts.
 const inWorkspace = Effect.gen(function* () {
   const { id } = yield* Actions.call(WorkspacesApi.actions.create, {
     name: "pico",

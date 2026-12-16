@@ -1,5 +1,3 @@
-// Runs pico/workspaces on a real kernel with the real pico/transcript, pico/loop and pico/tools, a
-// pico/models double whose requests the test answers, and a test plugin that runs the test's script.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -47,7 +45,6 @@ interface Request {
   readonly answer: Deferred.Deferred<ReplyOutput, ActionFailed>;
 }
 
-// A pico/models double that takes every model: each request waits until the test answers it.
 const scriptedModels = Effect.gen(function* () {
   const requests = yield* Queue.unbounded<Request>();
   const definition = Plugin.define(ModelsApi, {
@@ -94,12 +91,16 @@ export const isDirectory = (path: string) =>
     Effect.orElseSucceed(() => false),
   );
 
+export const writeFile = (path: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, "")).pipe(
+    Effect.provide(BunFileSystem.layer),
+    Effect.orDie,
+  );
+
 export type SystemPart = (typeof LoopApi.hooks.request.value.Type)["system"][number];
 
 export interface Session {
-  // Answers the session's next model request with output and returns that request's input.
   readonly answer: (output: ReplyOutput) => Effect.Effect<ReplyInput>;
-  // The system parts of each request, with their priorities, as a filter handler sees them.
   readonly seen: ReadonlyArray<ReadonlyArray<SystemPart>>;
 }
 
@@ -119,9 +120,6 @@ export interface Settings {
   readonly tools?: boolean;
 }
 
-// Starts a kernel on dir with pico/workspaces' settings, runs script as test/ui once every plugin is
-// up, and stops the kernel when the script ends. Each plugin keeps its data under dir/<name>, so a
-// second call on the same dir restarts on that data.
 export const asUi = <A>(
   dir: string,
   script: (session: Session) => Script<A>,
@@ -196,7 +194,6 @@ export const list = (archived?: boolean) =>
 // Calls an action by name with raw JSON, as a client does, so the action's input decoder sees it.
 export const called = (name: string, input: Schema.Json) => KernelService.call(name, input);
 
-// Creates a session in cwd and sends it a user message, which starts a run.
 export const started = (session: SessionId, cwd: string, input = I1) =>
   Effect.andThen(
     Actions.call(LoopApi.actions.create, { id: session, cwd, model: fable }),
@@ -209,7 +206,6 @@ const readAll = (session: SessionId) =>
     ({ entries }) => entries,
   );
 
-// Waits, without polling, until the session has `count` run-end entries.
 export const runEnds = (session: SessionId, count: number) =>
   Effect.scoped(
     Effect.gen(function* () {
@@ -227,7 +223,6 @@ export const runEnds = (session: SessionId, count: number) =>
 
 const resultOf = Schema.decodeUnknownSync(Schema.Struct({ text: Schema.String }));
 
-// The text of each tool result of the session, in order.
 export const results = (session: SessionId) =>
   Effect.map(readAll(session), (entries) =>
     entries.flatMap(({ kind, data }) => (kind === "tool-result" ? [resultOf(data).text] : [])),

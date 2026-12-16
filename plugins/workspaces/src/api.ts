@@ -28,10 +28,14 @@ const Name = Schema.String.annotate({
   ),
 );
 
+const windows = process.platform === "win32";
+
 const Project = Schema.String.check(
-  Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/u, {
-    expected: "an absolute path, such as /Users/me/app or C:\\app",
-  }),
+  windows
+    ? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {
+        expected: "an absolute path, such as C:\\Users\\me\\app",
+      })
+    : Schema.isPattern(/^\//u, { expected: "an absolute path, such as /Users/me/app" }),
 );
 
 const Projects = Schema.Array(Project)

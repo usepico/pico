@@ -33,9 +33,11 @@ export const instructions = Plugin.define(InstructionsApi, {
                 ),
               { discard: true },
             );
-            return part === undefined ? request : { ...request, system: [...request.system, part] };
+            return part === undefined
+              ? request
+              : { ...request, system: [...request.system, { priority: 400, text: part }] };
           }),
-        { after: "*" },
+        { stage: "extend" },
       );
     }),
 });

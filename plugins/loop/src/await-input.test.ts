@@ -76,7 +76,7 @@ const waiting = (timeout: number, waited: Deferred.Deferred<Waited>) => () =>
         const said = "_tag" in answer ? answer._tag : answer.failed;
         return { ...value, result: { failed: false, text: said } };
       }),
-    { timeout: Duration.hours(1) },
+    { stage: "extend", timeout: Duration.hours(1) },
   );
 
 const result = (said: string) => ({
@@ -241,7 +241,7 @@ describe("await-input", () => {
                   ),
                   Effect.as(value),
                 ),
-              { timeout: Duration.hours(1) },
+              { stage: "extend", timeout: Duration.hours(1) },
             ),
         );
         expect(seen.interrupted).toBe("Interrupted");

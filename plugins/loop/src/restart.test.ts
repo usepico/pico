@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import { ActionName, Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
+import { ActionName, Actions, Decision, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { ToolCallId, ToolName } from "@usepico/models/api";
 import { TranscriptApi } from "@usepico/transcript/api";
@@ -17,6 +17,7 @@ import {
   I2,
   I3,
   nextRequest,
+  onActionCall,
   readAll,
   replyWith,
   runEnds,
@@ -172,7 +173,7 @@ describe("a restart on the same data dir", () => {
       );
       const isS1 = Schema.is(Schema.Struct({ session: Schema.Literal(S1) }));
       const denyLoopReadingS1 = () =>
-        Hooks.on(KernelApi.hooks["action-call"], (value) =>
+        onActionCall((value) =>
           Effect.succeed(
             value.call.action === TranscriptApi.actions.read.name &&
               value.call.by === LoopApi.name &&
@@ -289,7 +290,7 @@ describe("a restart on the same data dir", () => {
       let denied = 0;
       const isS1 = Schema.is(Schema.Struct({ session: Schema.Literal(S1) }));
       const denyLoopReadingS1Twice = () =>
-        Hooks.on(KernelApi.hooks["action-call"], (value) =>
+        onActionCall((value) =>
           Effect.sync(() => {
             if (
               denied === 2 ||
@@ -352,7 +353,7 @@ describe("a restart on the same data dir", () => {
         let held = false;
         const isS1 = Schema.is(Schema.Struct({ session: Schema.Literal(S1) }));
         const holdRecoveryRead = () =>
-          Hooks.on(KernelApi.hooks["action-call"], (value) => {
+          onActionCall((value) => {
             if (
               held ||
               value.call.action !== TranscriptApi.actions.read.name ||
@@ -444,16 +445,19 @@ describe("a restart on the same data dir", () => {
           }),
         );
         const answering = () =>
-          Hooks.on(LoopApi.hooks["tool-call"], (value) =>
-            Effect.succeed({
-              ...value,
-              result: {
-                failed: false,
-                text: "hp printing",
-                action: ActionName.make("acme/cups/lpstat"),
-                output: { printing: true },
-              },
-            }),
+          Hooks.on(
+            LoopApi.hooks["tool-call"],
+            (value) =>
+              Effect.succeed({
+                ...value,
+                result: {
+                  failed: false,
+                  text: "hp printing",
+                  action: ActionName.make("acme/cups/lpstat"),
+                  output: { printing: true },
+                },
+              }),
+            { stage: "extend" },
           );
         const models = yield* scriptedModels;
         const seen = yield* asUi(
@@ -534,7 +538,7 @@ describe("a restart on the same data dir", () => {
       }),
     );
     const holdRunEnd = () =>
-      Hooks.on(KernelApi.hooks["action-call"], (value) =>
+      onActionCall((value) =>
         value.call.action === TranscriptApi.actions.write.name &&
         value.decision._tag === "Continue" &&
         leadsWithRunEnd(value.decision.input)

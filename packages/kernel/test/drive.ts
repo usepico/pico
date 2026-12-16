@@ -20,7 +20,9 @@ export const forkOnStart =
   () =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(script, scope)));
+      yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(script, scope)), {
+        stage: "extend",
+      });
     });
 
 export const drive = <A>(

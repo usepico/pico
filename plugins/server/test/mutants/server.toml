@@ -350,3 +350,10 @@ file = 'plugins/server/src/index.ts'
 find = 'const dataDir = yield* Paths.data;'
 replace = 'const dataDir = yield* Paths.user;'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up' }
+
+[[mutant]]
+id = 'server: the started handler never starts the server'
+file = 'plugins/server/src/index.ts'
+find = '        () => Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening)),'
+replace = '        () => Effect.void,'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = "has written server.json and listens by the time the kernel's boot returns, so a client connects at once" }

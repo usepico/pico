@@ -46,7 +46,7 @@ const CycleReport = Plugin.api("acme/cycle-report", {});
 const Flaky = Plugin.api("acme/flaky", {});
 const FlakyReport = Plugin.api("acme/flaky-report", {});
 const Slow = Plugin.api("acme/slow", {});
-const First = Plugin.api("acme/first", {});
+const Audit = Plugin.api("acme/audit", {});
 const Eager = Plugin.api("acme/eager", {});
 const EagerPanel = Plugin.api("acme/eager-panel", {});
 const BrokenStart = Plugin.api("acme/broken-start", {});
@@ -60,7 +60,7 @@ const RingC = Plugin.api("acme/ring-c", {});
 
 const impostor = Plugin.define(Impostor, { setup: traced("acme/impostor") });
 const eager = Plugin.define(Eager, {
-  setup: traced("acme/eager", { started: { before: [First.name] } }),
+  setup: traced("acme/eager", { started: { stage: "init" } }),
 });
 
 const plugins: ReadonlyArray<Kernel.Enabled["definition"]> = [
@@ -79,22 +79,22 @@ const plugins: ReadonlyArray<Kernel.Enabled["definition"]> = [
   }),
   Plugin.define(FlakyReport, { requires: [Flaky], setup: traced("acme/flaky-report") }),
   Plugin.define(Slow, { setup: traced("acme/slow", { setup: Effect.never }) }),
-  Plugin.define(First, { setup: traced("acme/first", { started: { before: [Eager.name] } }) }),
+  Plugin.define(Audit, { setup: traced("acme/audit", { started: { stage: "check" } }) }),
   eager,
   Plugin.define(EagerPanel, { requires: [Eager], setup: traced("acme/eager-panel") }),
   Plugin.define(BrokenStart, {
     setup: traced("acme/broken-start", {
-      started: {},
+      started: { stage: "extend" },
       onStarted: Effect.fail("the cache is cold"),
     }),
   }),
   Plugin.define(SlowStart, {
     setup: traced("acme/slow-start", {
-      started: { timeout: Duration.seconds(1) },
+      started: { stage: "extend", timeout: Duration.seconds(1) },
       onStarted: Effect.sleep("5 seconds"),
     }),
   }),
-  Plugin.define(Greeter, { setup: traced("acme/greeter", { started: {} }) }),
+  Plugin.define(Greeter, { setup: traced("acme/greeter", { started: { stage: "extend" } }) }),
   Plugin.define(Twin, { setup: traced("acme/twin (1)") }),
   Plugin.define(Twin, { setup: traced("acme/twin (2)") }),
   { ...impostor, api: { ...impostor.api, name: KernelApi.name } },
@@ -104,8 +104,6 @@ const stepLine = (step: Kernel.BootStep) => {
   switch (step._tag) {
     case "SetUp":
       return `boot step: setting up ${step.plugin}`;
-    case "Stop":
-      return `boot step: stopping ${step.plugin}`;
     case "Started":
       return "boot step: running pico/kernel/started";
   }

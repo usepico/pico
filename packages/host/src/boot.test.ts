@@ -59,12 +59,15 @@ const probed = (home: string, homedir: string) =>
     const caller = Plugin.define(Plugin.api("test/caller", {}), {
       requires: [ProbeApi, KernelApi],
       setup: () =>
-        Hooks.on(KernelApi.hooks.started, () =>
-          Effect.asVoid(
-            Effect.exit(Actions.call(ProbeApi.actions.paths, {})).pipe(
-              Effect.flatMap((exit) => Deferred.done(inHandler, exit)),
+        Hooks.on(
+          KernelApi.hooks.started,
+          () =>
+            Effect.asVoid(
+              Effect.exit(Actions.call(ProbeApi.actions.paths, {})).pipe(
+                Effect.flatMap((exit) => Deferred.done(inHandler, exit)),
+              ),
             ),
-          ),
+          { stage: "extend" },
         ),
     });
     const context = yield* booted(

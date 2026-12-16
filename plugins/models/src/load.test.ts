@@ -43,12 +43,15 @@ const boot = (beforeLoad: Effect.Effect<void>, scope: Scope.Scope) =>
     const later = Plugin.define(LaterApi, {
       requires: [ModelsApi, KernelApi],
       setup: () =>
-        Hooks.on(KernelApi.hooks.started, () =>
-          Effect.asVoid(
-            Effect.flatMap(Effect.context<Caller>(), (context) =>
-              Deferred.succeed(caller, context),
+        Hooks.on(
+          KernelApi.hooks.started,
+          () =>
+            Effect.asVoid(
+              Effect.flatMap(Effect.context<Caller>(), (context) =>
+                Deferred.succeed(caller, context),
+              ),
             ),
-          ),
+          { stage: "extend" },
         ),
     });
     yield* Layer.buildWithScope(
@@ -111,7 +114,7 @@ describe("pico/models' pi-ai load", () => {
           requires: [ModelsApi, KernelApi],
           setup: () =>
             Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Deferred.into(ask, answered)), {
-              before: [ModelsApi.name],
+              stage: "init",
             }),
         });
         fake.answer([reply([{ type: "text", text: "先看一下电源" }])]);

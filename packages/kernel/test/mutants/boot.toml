@@ -212,13 +212,6 @@ replace = 'const setupTimeout = Duration.seconds(2);'
 catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that takes 1.5 seconds turns its plugin off and the plugins that require it' }
 
 [[mutant]]
-id = 'kernel: a plugin stopped at boot has 2 seconds to close'
-file = 'packages/kernel/src/boot.ts'
-find = 'const closeTimeout = Duration.seconds(1);'
-replace = 'const closeTimeout = Duration.seconds(2);'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'gives a plugin it stops 1 second to close, then goes on, and shutdown waits for it' }
-
-[[mutant]]
 id = 'kernel: a setup past its deadline is not interrupted'
 file = 'packages/kernel/src/boot.ts'
 find = '            Effect.sync(() => fiber.interruptUnsafe()),'
@@ -249,57 +242,11 @@ replace = '        void action;'
 catcher = { test = 'packages/kernel/src/setup.test.ts', title = "go into the action table under each action's name" }
 
 [[mutant]]
-id = 'kernel: a hook-order conflict is a defect'
-file = 'packages/kernel/src/boot.ts'
-find = '        if (reason !== undefined) yield* off(plugin, reason);'
-replace = '        if (reason !== undefined) return yield* Effect.die("a hook-order conflict");'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
-
-[[mutant]]
-id = 'kernel: a plugin keeps the last hook-order conflict it is in'
-file = 'packages/kernel/src/boot.ts'
-find = 'if (!turned.has(plugin)) turned.set(plugin, reason);'
-replace = 'turned.set(plugin, reason);'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off the plugins whose own constraint before' }
-
-[[mutant]]
 id = "kernel: a handler's timeout is not registered"
 file = 'packages/kernel/src/action-table.ts'
 find = '[action, handlers[key] as Handler]'
 replace = '[action, { run: handlers[key]?.run } as Handler]'
 catcher = { test = 'packages/kernel/src/setup.test.ts', title = "go into the action table under each action's name" }
-
-[[mutant]]
-id = 'kernel: the actions of a plugin stopped at boot stay in the table'
-file = 'packages/kernel/src/boot.ts'
-find = '''
-    for (const [name, { action }] of actions) if (!on(action.plugin)) actions.delete(name);
-'''
-replace = ''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
-
-[[mutant]]
-id = 'kernel: boot stops plugins in setup order'
-file = 'packages/kernel/src/boot.ts'
-find = '    for (const stopping of setUp.toReversed()) {'
-replace = '    for (const stopping of setUp) {'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
-
-[[mutant]]
-id = 'kernel: a plugin that requires one stopped at boot stays on'
-file = 'packages/kernel/src/boot.ts'
-find = '''
-      for (const plugin of order) if (isOn(plugin)) yield* offForRequires(plugin);
-      conflicts'''
-replace = '      conflicts'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
-
-[[mutant]]
-id = 'kernel: boot waits for a plugin it stops to close'
-file = 'packages/kernel/src/boot.ts'
-find = '      if (Option.isNone(yield* Effect.timeoutOption(Fiber.await(closing), closeTimeout)))'
-replace = '      if (Option.isNone(yield* Effect.asSome(Fiber.await(closing))))'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'gives a plugin it stops 1 second to close, then goes on, and shutdown waits for it' }
 
 [[mutant]]
 id = 'kernel: no boot step for a setup'
@@ -309,15 +256,6 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'packages/kernel/src/requires.test.ts', title = 'sets plugins up one at a time, each after the plugins it requires' }
-
-[[mutant]]
-id = 'kernel: no boot step for a stop'
-file = 'packages/kernel/src/boot.ts'
-find = '''
-      yield* onBootStep({ _tag: "Stop", plugin: plugin.name });
-'''
-replace = ''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
 
 [[mutant]]
 id = 'kernel: no boot step for the started hook'
@@ -351,25 +289,14 @@ find = '''
 replace = '''
       return false
 '''
-catcher = { test = 'packages/kernel/src/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins and the hook involved' }
+catcher = { test = 'packages/kernel/src/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins involved' }
 
 [[mutant]]
 id = 'kernel: Requires names only its first plugin'
 file = 'packages/kernel/src/plugin-statuses.ts'
 find = '      return `it requires ${reason.plugins.join(" and ")}, which'
 replace = '      return `it requires ${reason.plugins[0]}, which'
-catcher = { test = 'packages/kernel/src/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins and the hook involved' }
-
-[[mutant]]
-id = 'kernel: HookOrder names no hook'
-file = 'packages/kernel/src/plugin-statuses.ts'
-find = '''
-      ? `its ${reason.hook} handlers`
-'''
-replace = '''
-      ? `its handlers`
-'''
-catcher = { test = 'packages/kernel/src/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins and the hook involved' }
+catcher = { test = 'packages/kernel/src/plugin-statuses.test.ts', title = 'says why a plugin is off, naming the plugins involved' }
 
 [[mutant]]
 id = 'kernel: a setup logs no setup time'

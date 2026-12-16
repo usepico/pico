@@ -1,8 +1,7 @@
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Result from "effect/Result";
 import type { Call, HandlerOptions, HandlerServices, PluginName } from "@usepico/kernel-api";
-import { type HookConflicts, hookOrder } from "./hook-order.ts";
+import { hookOrder } from "./hook-order.ts";
 
 export interface Registration {
   readonly owner: PluginName;
@@ -16,7 +15,7 @@ export interface HookRegistry {
   readonly open: (owner: PluginName) => Effect.Effect<void>;
   readonly close: (owner: PluginName) => Effect.Effect<void>;
   readonly register: (registration: Registration) => Effect.Effect<void>;
-  readonly order: (on: (plugin: PluginName) => boolean) => Effect.Effect<HookConflicts>;
+  readonly order: (on: (plugin: PluginName) => boolean) => Effect.Effect<void>;
   readonly isOrdered: () => boolean;
   readonly handlers: (hook: string) => ReadonlyArray<Registration>;
 }
@@ -42,19 +41,12 @@ export const hookRegistry = (): HookRegistry => {
     order: (on) =>
       Effect.sync(() => {
         const kept = registered.filter(({ owner }) => on(owner));
-        const hooks = [...new Set(kept.map(({ hook }) => hook))].toSorted();
-        const next = new Map<string, ReadonlyArray<Registration>>();
-        const conflicts: Array<HookConflicts[number]> = [];
-        for (const hook of hooks) {
-          const result = hookOrder(
+        ordered = new Map(
+          [...new Set(kept.map(({ hook }) => hook))].map((hook) => [
             hook,
-            kept.filter((registration) => registration.hook === hook),
-          );
-          if (Result.isSuccess(result)) next.set(hook, result.success);
-          else conflicts.push(...result.failure);
-        }
-        if (conflicts.length === 0) ordered = next;
-        return conflicts;
+            hookOrder(kept.filter((registration) => registration.hook === hook)),
+          ]),
+        );
       }),
     isOrdered: () => ordered !== undefined,
     handlers: (hook) => ordered?.get(hook) ?? [],

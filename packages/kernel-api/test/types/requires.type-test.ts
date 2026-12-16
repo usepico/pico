@@ -44,7 +44,9 @@ export const undeclaredCallInHookHandler = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error undeclared call in a hook handler
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordUndeclared(text), text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordUndeclared(text), text), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -55,8 +57,10 @@ export const undeclaredCallInActionCallHandler = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error undeclared call in an action-call handler
     Effect.as(
-      Hooks.on(KernelApi.hooks["action-call"], (value) =>
-        Effect.as(recordUndeclared(value.call.action), value),
+      Hooks.on(
+        KernelApi.hooks["action-call"],
+        (value) => Effect.as(recordUndeclared(value.call.action), value),
+        { stage: "extend" },
       ),
       callerHandlers,
     ),
@@ -69,8 +73,10 @@ export const undeclaredCallInStartedWork = Plugin.define(Caller, {
     // @ts-expect-error undeclared call in work a started handler forks
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.asVoid(Effect.forkIn(recordUndeclared("started"), scope)),
+      yield* Hooks.on(
+        KernelApi.hooks.started,
+        () => Effect.asVoid(Effect.forkIn(recordUndeclared("started"), scope)),
+        { stage: "extend" },
       );
       return callerHandlers;
     }),
@@ -136,7 +142,9 @@ export const undeclaredCallThroughHooks = Plugin.define(Caller, {
     // @ts-expect-error undeclared call in a handler registered through the Hooks service
     Effect.gen(function* () {
       const hooks = yield* Hooks;
-      yield* hooks.on(Declared.hooks.text, (text) => Effect.as(recordUndeclared(text), text));
+      yield* hooks.on(Declared.hooks.text, (text) => Effect.as(recordUndeclared(text), text), {
+        stage: "extend",
+      });
       return callerHandlers;
     }),
 });

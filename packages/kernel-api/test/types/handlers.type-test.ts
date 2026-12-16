@@ -203,37 +203,70 @@ export const numberHandlerTimeout = Hooks.on(
   Declared.hooks.text,
   Effect.succeed,
   // @ts-expect-error handler options timeout: a number
-  { timeout: 10_000 },
+  { stage: "extend", timeout: 10_000 },
 );
+
+// A handler names its stage, and nothing else orders it.
+// @ts-expect-error handler options: missing
+export const noOptions = Hooks.on(Declared.hooks.text, Effect.succeed);
+export const noStage = Hooks.on(
+  Declared.hooks.text,
+  Effect.succeed,
+  // @ts-expect-error handler options: no stage
+  {},
+);
+export const unknownStage = Hooks.on(
+  Declared.hooks.text,
+  Effect.succeed,
+  // @ts-expect-error handler options: a stage that is not one of the four
+  { stage: "first" },
+);
+export const stageWithBefore = Hooks.on(Declared.hooks.text, Effect.succeed, {
+  stage: "extend",
+  // @ts-expect-error handler options: before
+  before: "*",
+});
+export const stageWithAfter = Hooks.on(Declared.hooks.text, Effect.succeed, {
+  stage: "extend",
+  // @ts-expect-error handler options: after
+  after: ["test/caller"],
+});
 
 // Hooks.run takes the hook and its value, and no options.
 export const runWithOptions = Hooks.run(
   Declared.hooks.text,
   "text",
   // @ts-expect-error Hooks.run: options
-  { timeout: Duration.seconds(1) },
+  { stage: "extend", timeout: Duration.seconds(1) },
 );
 
 // A hook handler returns the hook's value type.
-export const hookHandlerReturnsOther = Hooks.on(Declared.hooks.text, (text) =>
-  // @ts-expect-error hook handler: another type
-  Effect.succeed(text.length),
+export const hookHandlerReturnsOther = Hooks.on(
+  Declared.hooks.text,
+  (text) =>
+    // @ts-expect-error hook handler: another type
+    Effect.succeed(text.length),
+  { stage: "extend" },
 );
 export const actionCallHandlerReturnsOutcome = Hooks.on(
   KernelApi.hooks["action-call"],
   ({ decision }) =>
     // @ts-expect-error action-call handler: an outcome
     Effect.succeed({ _tag: "Success", output: decision }),
+  { stage: "extend" },
 );
 
 // A hook handler gets the handler services, not the setup's Scope.
 // @effect-diagnostics missingEffectContext:off
-export const hookHandlerNeedsScope = Hooks.on(Declared.hooks.text, (text) =>
-  // @ts-expect-error hook handler: the setup's Scope
-  Effect.as(
-    Effect.addFinalizer(() => Effect.logInfo("the text hook handler ended")),
-    text,
-  ),
+export const hookHandlerNeedsScope = Hooks.on(
+  Declared.hooks.text,
+  (text) =>
+    // @ts-expect-error hook handler: the setup's Scope
+    Effect.as(
+      Effect.addFinalizer(() => Effect.logInfo("the text hook handler ended")),
+      text,
+    ),
+  { stage: "extend" },
 );
 // @effect-diagnostics missingEffectContext:error
 

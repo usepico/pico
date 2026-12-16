@@ -108,7 +108,9 @@ export const hookHandlerCallsThroughServiceOption = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a hook handler: serviceOption, then call
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordThroughServiceOption(text), text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordThroughServiceOption(text), text), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -119,7 +121,9 @@ export const hookHandlerCallsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a hook handler: Kernel.call
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordByName(text), text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordByName(text), text), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -128,7 +132,9 @@ export const hookHandlerFollowsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a hook handler: Kernel.subscribe
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordFollowedTexts, text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordFollowedTexts, text), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -137,7 +143,9 @@ export const hookHandlerReadsCatalog = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a hook handler: Kernel.catalog
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordCatalogSize, text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(recordCatalogSize, text), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -147,7 +155,7 @@ export const hookHandlerTakesKernel = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a hook handler: the Kernel service
     Effect.as(
-      Hooks.on(Declared.hooks.text, (text) => Effect.as(takeKernel, text)),
+      Hooks.on(Declared.hooks.text, (text) => Effect.as(takeKernel, text), { stage: "extend" }),
       callerHandlers,
     ),
 });
@@ -158,8 +166,10 @@ export const actionCallHandlerCallsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in an action-call handler: Kernel.call
     Effect.as(
-      Hooks.on(KernelApi.hooks["action-call"], (value) =>
-        Effect.as(recordByName(value.call.action), value),
+      Hooks.on(
+        KernelApi.hooks["action-call"],
+        (value) => Effect.as(recordByName(value.call.action), value),
+        { stage: "extend" },
       ),
       callerHandlers,
     ),
@@ -169,7 +179,9 @@ export const actionCallHandlerFollowsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in an action-call handler: Kernel.subscribe
     Effect.as(
-      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(recordFollowedTexts, value)),
+      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(recordFollowedTexts, value), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -178,7 +190,9 @@ export const actionCallHandlerReadsCatalog = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in an action-call handler: Kernel.catalog
     Effect.as(
-      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(recordCatalogSize, value)),
+      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(recordCatalogSize, value), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -188,7 +202,9 @@ export const actionCallHandlerTakesKernel = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in an action-call handler: the Kernel service
     Effect.as(
-      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(takeKernel, value)),
+      Hooks.on(KernelApi.hooks["action-call"], (value) => Effect.as(takeKernel, value), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -199,7 +215,7 @@ export const startedHandlerCallsByName = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a started handler: Kernel.call
     Effect.as(
-      Hooks.on(KernelApi.hooks.started, () => recordByName("started")),
+      Hooks.on(KernelApi.hooks.started, () => recordByName("started"), { stage: "extend" }),
       callerHandlers,
     ),
 });
@@ -211,8 +227,10 @@ export const startedHandlerFollowsByName = Plugin.define(Caller, {
     // @ts-expect-error kernel in a started handler: Kernel.subscribe
     Effect.gen(function* () {
       const scope = yield* Scope.Scope;
-      yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.asVoid(Effect.forkIn(recordFollowedTexts, scope)),
+      yield* Hooks.on(
+        KernelApi.hooks.started,
+        () => Effect.asVoid(Effect.forkIn(recordFollowedTexts, scope)),
+        { stage: "extend" },
       );
       return callerHandlers;
     }),
@@ -222,7 +240,9 @@ export const startedHandlerReadsCatalog = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a started handler: Kernel.catalog
     Effect.as(
-      Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(recordCatalogSize)),
+      Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(recordCatalogSize), {
+        stage: "extend",
+      }),
       callerHandlers,
     ),
 });
@@ -232,7 +252,7 @@ export const startedHandlerTakesKernel = Plugin.define(Caller, {
   setup: () =>
     // @ts-expect-error kernel in a started handler: the Kernel service
     Effect.as(
-      Hooks.on(KernelApi.hooks.started, () => takeKernel),
+      Hooks.on(KernelApi.hooks.started, () => takeKernel, { stage: "extend" }),
       callerHandlers,
     ),
 });

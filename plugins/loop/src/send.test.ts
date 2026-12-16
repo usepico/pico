@@ -199,15 +199,18 @@ describe("send", () => {
         Schema.Struct({ entries: Schema.Tuple([Schema.Struct({ key: Schema.Literal(I2) })]) }),
       );
       const holdSecondInput = () =>
-        Hooks.on(KernelApi.hooks["action-call"], (value) =>
-          value.call.action === TranscriptApi.actions.write.name &&
-          value.decision._tag === "Continue" &&
-          isSecondInput(value.decision.input)
-            ? Effect.as(
-                Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                value,
-              )
-            : Effect.succeed(value),
+        Hooks.on(
+          KernelApi.hooks["action-call"],
+          (value) =>
+            value.call.action === TranscriptApi.actions.write.name &&
+            value.decision._tag === "Continue" &&
+            isSecondInput(value.decision.input)
+              ? Effect.as(
+                  Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                  value,
+                )
+              : Effect.succeed(value),
+          { stage: "extend" },
         );
       const seen = yield* asUi(
         yield* dataDir,
@@ -259,12 +262,15 @@ describe("send", () => {
           }),
         );
         const holdLoneRunStart = () =>
-          Hooks.on(KernelApi.hooks["action-call"], (value) =>
-            value.call.action === TranscriptApi.actions.write.name &&
-            value.decision._tag === "Continue" &&
-            leadsWithRunStart(value.decision.input)
-              ? Effect.as(Deferred.await(gate), value)
-              : Effect.succeed(value),
+          Hooks.on(
+            KernelApi.hooks["action-call"],
+            (value) =>
+              value.call.action === TranscriptApi.actions.write.name &&
+              value.decision._tag === "Continue" &&
+              leadsWithRunStart(value.decision.input)
+                ? Effect.as(Deferred.await(gate), value)
+                : Effect.succeed(value),
+            { stage: "extend" },
           );
         const seen = yield* asUi(
           yield* dataDir,
@@ -315,29 +321,35 @@ describe("send", () => {
           setup: () =>
             Effect.gen(function* () {
               const scope = yield* Scope.Scope;
-              yield* Hooks.on(KernelApi.hooks.started, () =>
-                Effect.gen(function* () {
-                  const sent = yield* Effect.exit(
-                    Effect.andThen(
-                      Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable }),
-                      Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" }),
-                    ),
-                  );
-                  if (Exit.isFailure(sent)) return yield* Deferred.failCause(done, sent.cause);
-                  yield* Effect.forkIn(
-                    Effect.flatMap(
-                      Effect.exit(
-                        Effect.andThen(answer(models, text("先看一下电源")), until(S1, runEnds(1))),
+              yield* Hooks.on(
+                KernelApi.hooks.started,
+                () =>
+                  Effect.gen(function* () {
+                    const sent = yield* Effect.exit(
+                      Effect.andThen(
+                        Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable }),
+                        Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" }),
                       ),
-                      (entries) =>
-                        Deferred.done(
-                          done,
-                          Exit.map(entries, (entries) => ({ sent: sent.value._tag, entries })),
+                    );
+                    if (Exit.isFailure(sent)) return yield* Deferred.failCause(done, sent.cause);
+                    yield* Effect.forkIn(
+                      Effect.flatMap(
+                        Effect.exit(
+                          Effect.andThen(
+                            answer(models, text("先看一下电源")),
+                            until(S1, runEnds(1)),
+                          ),
                         ),
-                    ),
-                    scope,
-                  );
-                }).pipe(Effect.asVoid),
+                        (entries) =>
+                          Deferred.done(
+                            done,
+                            Exit.map(entries, (entries) => ({ sent: sent.value._tag, entries })),
+                          ),
+                      ),
+                      scope,
+                    );
+                  }).pipe(Effect.asVoid),
+                { stage: "extend" },
               );
             }),
         });

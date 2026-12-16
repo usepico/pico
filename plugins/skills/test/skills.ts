@@ -52,15 +52,18 @@ const TodoApi = Plugin.api("acme/todo", {
 export const todoPlugin = Plugin.define(TodoApi, {
   setup: () =>
     Effect.andThen(
-      Hooks.on(ToolsApi.hooks.expose, (groups) =>
-        Effect.succeed([
-          ...groups,
-          {
-            group: "todo",
-            description: "Tracks the user's todos.",
-            tools: [{ tool: "todo_list", action: TodoApi.actions.list.name, mode: "deferred" }],
-          } as const,
-        ]),
+      Hooks.on(
+        ToolsApi.hooks.expose,
+        (groups) =>
+          Effect.succeed([
+            ...groups,
+            {
+              group: "todo",
+              description: "Tracks the user's todos.",
+              tools: [{ tool: "todo_list", action: TodoApi.actions.list.name, mode: "deferred" }],
+            } as const,
+          ]),
+        { stage: "extend" },
       ),
       Effect.succeed({ list: { run: () => Effect.succeed("") } }),
     ),
@@ -181,15 +184,18 @@ export const withKernel = <A>(
       setup: () =>
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
-          yield* Hooks.on(KernelApi.hooks.started, () =>
-            Effect.asVoid(
-              Effect.forkIn(
-                Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                  Deferred.done(done, exit),
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
+                    Deferred.done(done, exit),
+                  ),
+                  scope,
                 ),
-                scope,
               ),
-            ),
+            { stage: "extend" },
           );
         }),
     });

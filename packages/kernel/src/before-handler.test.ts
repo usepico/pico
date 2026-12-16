@@ -113,7 +113,7 @@ describe("a call whose caller is interrupted while an action-call handler runs",
                 value,
               ),
             ),
-            { timeout: Duration.seconds(2) },
+            { stage: "extend", timeout: Duration.seconds(2) },
           );
         const outer = yield* Deferred.make<Outcome>();
         const driver = Plugin.define(DriverApi, {

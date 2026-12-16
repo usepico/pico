@@ -126,3 +126,21 @@ file = 'packages/kernel-api/src/kernel.ts'
 find = 'The handlers of the plugin that makes the call do not run for it.'
 replace = 'The handlers of the plugin that makes the call run for it too.'
 catcher = { test = 'packages/kernel-api/src/plugin.test.ts', title = 'describes pico/kernel/action-call with the rules' }
+
+[[mutant]]
+id = 'kernel-api: (stage) filter runs before extend'
+file = 'packages/kernel-api/src/hooks.ts'
+find = '''
+    { stage: "extend", rule: "Only appends to the value and keeps what is already there." },
+    {
+      stage: "filter",'''
+replace = '''
+    {
+      stage: "filter",'''
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+
+[[mutant.also]]
+find = '    { stage: "check", rule: "Returns the value unchanged, or fails." },'
+replace = '''
+    { stage: "extend", rule: "Only appends to the value and keeps what is already there." },
+    { stage: "check", rule: "Returns the value unchanged, or fails." },'''

@@ -203,7 +203,7 @@ describe("the request pico/prune passes on", () => {
                     passed.push(request.entries);
                     return request;
                   }),
-                { after: "*" },
+                { stage: "check" },
               ),
           },
         );
@@ -217,6 +217,37 @@ describe("the request pico/prune passes on", () => {
           })),
         );
         expect(passed.at(-1)?.[1]?.data).toMatchObject({ content: [{ type: "text", text: "c1" }] });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "drops entries in filter, so an extend handler of a plugin whose name sorts after pico/prune sees every entry of the transcript",
+    () =>
+      Effect.gen(function* () {
+        const extended: Array<ReadonlyArray<LoopEntry>> = [];
+        const { value } = yield* withSession(
+          (session) =>
+            Effect.gen(function* () {
+              yield* threeRuns(session);
+              yield* session.next;
+              return yield* readAll(S1);
+            }),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.request,
+                (request) =>
+                  Effect.sync(() => {
+                    extended.push(request.entries);
+                    return request;
+                  }),
+                { stage: "extend" },
+              ),
+          },
+        );
+        expect(extended.at(-1)?.map(({ seq, kind }) => ({ seq, kind }))).toStrictEqual(
+          value.map(({ seq, kind }) => ({ seq, kind })),
+        );
       }).pipe(Effect.scoped),
   );
 });

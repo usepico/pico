@@ -65,7 +65,9 @@ describe("a cycle in requires", () => {
       Effect.gen(function* () {
         const lines: Lines = [];
         const { a, b, c, d } = plugins(lines);
-        const e = Plugin.define(E, { setup: traced(lines, E.name, { started: {} }) });
+        const e = Plugin.define(E, {
+          setup: traced(lines, E.name, { started: { stage: "extend" } }),
+        });
         expect(
           yield* statusesOf([
             entry(requiring(a, b)),

@@ -139,7 +139,7 @@ const guard = Plugin.define(GuardApi, {
         if (text === "slow") return Effect.as(Effect.never, value);
         return Effect.succeed(value);
       },
-      { timeout: Duration.seconds(1) },
+      { stage: "extend", timeout: Duration.seconds(1) },
     ),
 });
 
@@ -155,13 +155,13 @@ const notes = Plugin.define(NotesApi, {
     }),
 });
 
+const redacted = (text: string) =>
+  text.includes("password")
+    ? Effect.fail("the redaction rules are missing")
+    : Effect.succeed(text.replaceAll(/\d{4}-\d{4}/gu, "****-****"));
+
 const redact = Plugin.define(RedactApi, {
-  setup: () =>
-    Hooks.on(NotesApi.hooks["before-save"], (text) =>
-      text.includes("password")
-        ? Effect.fail("the redaction rules are missing")
-        : Effect.succeed(text.replaceAll(/\d{4}-\d{4}/gu, "****-****")),
-    ),
+  setup: () => Hooks.on(NotesApi.hooks["before-save"], redacted, { stage: "filter" }),
 });
 
 const mailer = Plugin.define(MailerApi, {
@@ -266,7 +266,8 @@ const demo = (batchChild: Deferred.Deferred<Outcome>, inFlight: Deferred.Deferre
           yield* Deferred.succeed(inFlight, undefined);
           yield* Fiber.await(sleeping);
         }).pipe(Effect.catch((error) => say(`the demo failed: ${error.message}`)));
-        yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(Effect.forkIn(script, scope)));
+        const start = () => Effect.asVoid(Effect.forkIn(script, scope));
+        yield* Hooks.on(KernelApi.hooks.started, start, { stage: "extend" });
       }),
   });
 

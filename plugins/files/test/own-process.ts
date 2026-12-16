@@ -29,10 +29,13 @@ const main = Effect.gen(function* () {
   const caller = Plugin.define(CallerApi, {
     requires: [FilesApi, KernelApi],
     setup: () =>
-      Hooks.on(KernelApi.hooks.started, () =>
-        Effect.flatMap(Effect.context<Actions | Uses<typeof FilesApi.name>>(), (context) =>
-          Deferred.succeed(ready, context),
-        ),
+      Hooks.on(
+        KernelApi.hooks.started,
+        () =>
+          Effect.flatMap(Effect.context<Actions | Uses<typeof FilesApi.name>>(), (context) =>
+            Deferred.succeed(ready, context),
+          ),
+        { stage: "extend" },
       ),
   });
   yield* Layer.build(

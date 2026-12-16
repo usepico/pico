@@ -253,16 +253,19 @@ describe("notify", () => {
             };
           }),
           () =>
-            Hooks.on(toolCall, (value) =>
-              Effect.gen(function* () {
-                yield* Deferred.succeed(calling, undefined);
-                yield* Deferred.await(release);
-                return { ...value, result: { failed: false, text: "hp: idle" } };
-              }).pipe(
-                Effect.onExit((exit) =>
-                  Deferred.succeed(ended, exit._tag === "Success" ? "returned" : "interrupted"),
+            Hooks.on(
+              toolCall,
+              (value) =>
+                Effect.gen(function* () {
+                  yield* Deferred.succeed(calling, undefined);
+                  yield* Deferred.await(release);
+                  return { ...value, result: { failed: false, text: "hp: idle" } };
+                }).pipe(
+                  Effect.onExit((exit) =>
+                    Deferred.succeed(ended, exit._tag === "Success" ? "returned" : "interrupted"),
+                  ),
                 ),
-              ),
+              { stage: "extend" },
             ),
           { acme: acme.plugin },
         );

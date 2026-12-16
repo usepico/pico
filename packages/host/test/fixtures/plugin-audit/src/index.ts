@@ -24,11 +24,14 @@ export default Plugin.define(AuditApi, {
   setup: () =>
     Effect.gen(function* () {
       const log = yield* Ref.make<ReadonlyArray<string>>([]);
-      yield* Hooks.on(TodoApi.hooks.added, (todo) =>
-        Effect.as(
-          Ref.update(log, (all) => [...all, `added ${todo.title}`]),
-          todo,
-        ),
+      yield* Hooks.on(
+        TodoApi.hooks.added,
+        (todo) =>
+          Effect.as(
+            Ref.update(log, (all) => [...all, `added ${todo.title}`]),
+            todo,
+          ),
+        { stage: "extend" },
       );
       return {
         log: { run: () => Ref.get(log) },

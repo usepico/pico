@@ -104,3 +104,7 @@ const listOf = (value: unknown): ReadonlyArray<unknown> => (Array.isArray(value)
 // The text of each system part the request sends, in order.
 export const systemIn = (body: unknown): ReadonlyArray<unknown> =>
   listOf(fieldOf(body, "system")).map((part) => fieldOf(part, "text"));
+
+// The name of each tool the request sends, in order.
+export const toolsIn = (body: unknown): ReadonlyArray<unknown> =>
+  listOf(fieldOf(body, "tools")).map((tool) => fieldOf(tool, "name"));

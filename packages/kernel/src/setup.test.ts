@@ -101,8 +101,11 @@ describe("a setup", () => {
           setup: (given) =>
             Effect.gen(function* () {
               seen.push({ setup: yield* services, settings: given });
-              yield* Hooks.on(KernelApi.hooks.started, () =>
-                Effect.flatMap(services, (started) => Effect.sync(() => seen.push({ started }))),
+              yield* Hooks.on(
+                KernelApi.hooks.started,
+                () =>
+                  Effect.flatMap(services, (started) => Effect.sync(() => seen.push({ started }))),
+                { stage: "extend" },
               );
             }),
         });
@@ -149,8 +152,10 @@ describe("a setup", () => {
               yield* Effect.log("logged in setup");
               yield* Effect.addFinalizer(() => secret("finalizer"));
               yield* Scope.addFinalizer(yield* Scope.Scope, secret("scope finalizer"));
-              yield* Hooks.on(KernelApi.hooks.started, () =>
-                Effect.andThen(secret("started"), Effect.log("logged in started")),
+              yield* Hooks.on(
+                KernelApi.hooks.started,
+                () => Effect.andThen(secret("started"), Effect.log("logged in started")),
+                { stage: "extend" },
               );
             }),
         });
@@ -187,7 +192,7 @@ describe("a setup", () => {
         const lines: Lines = [];
         const failing = Plugin.define(B, {
           setup: traced(lines, B.name, {
-            started: {},
+            started: { stage: "extend" },
             setup: Effect.fail("the config server is unreachable"),
           }),
         });

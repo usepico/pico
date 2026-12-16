@@ -9,13 +9,7 @@ export type OffReason =
   | { readonly _tag: "RequiresCycle"; readonly plugins: ReadonlyArray<PluginName> }
   | { readonly _tag: "Requires"; readonly plugins: Arr.NonEmptyReadonlyArray<PluginName> }
   | { readonly _tag: "SetupFailed"; readonly message: string }
-  | { readonly _tag: "SetupTimedOut"; readonly after: Duration.Duration }
-  | {
-      readonly _tag: "HookOrder";
-      readonly hook: string;
-      readonly conflict: "cycle" | "wildcard";
-      readonly plugins: ReadonlyArray<PluginName>;
-    };
+  | { readonly _tag: "SetupTimedOut"; readonly after: Duration.Duration };
 
 export type PluginStatus =
   | { readonly _tag: "On" }
@@ -29,16 +23,6 @@ export class PluginStatuses extends Context.Service<
 export const pluginStatuses = (
   statuses: PluginStatuses["Service"],
 ): Context.Context<PluginStatuses> => Context.make(PluginStatuses, statuses);
-
-const hookOrderMessage = (reason: Extract<OffReason, { readonly _tag: "HookOrder" }>) => {
-  const handlers =
-    reason.plugins.length === 0
-      ? `its ${reason.hook} handlers`
-      : `its ${reason.hook} handlers and those of ${reason.plugins.join(" and ")}`;
-  return reason.conflict === "cycle"
-    ? `${handlers} order each other in a cycle`
-    : `${handlers} ask for an order that before: "*" or after: "*" contradicts`;
-};
 
 export const offMessage = (reason: OffReason): string => {
   switch (reason._tag) {
@@ -56,7 +40,5 @@ export const offMessage = (reason: OffReason): string => {
       return `its setup failed: ${reason.message}`;
     case "SetupTimedOut":
       return `its setup ran longer than ${Duration.format(reason.after)}`;
-    case "HookOrder":
-      return hookOrderMessage(reason);
   }
 };

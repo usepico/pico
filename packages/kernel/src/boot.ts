@@ -31,7 +31,6 @@ import { runHook } from "./run-hook.ts";
 import { setupOrder } from "./setup-order.ts";
 
 const setupTimeout = Duration.seconds(1);
-const closeTimeout = Duration.seconds(1);
 
 const warn = (plugin: PluginName, message: string, cause: Cause.Cause<unknown>) =>
   Effect.logWarning(message, cause).pipe(Effect.annotateLogs({ plugin }));
@@ -102,7 +101,6 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
           ? Effect.succeed(false)
           : Effect.as(off(plugin, { _tag: "Requires", plugins: [first, ...rest] }), true);
       });
-    const setUp: Array<Opened> = [];
     for (const [plugin, reason] of early) yield* off(plugin, reason);
     for (const plugin of order) {
       if (yield* offForRequires(plugin)) continue;
@@ -168,31 +166,10 @@ export const boot = (enabled: ReadonlyArray<Enabled>, onBootStep: OnBootStep) =>
         continue;
       }
       statuses.set(plugin, { _tag: "On" });
-      setUp.push(own);
       for (const [action, handler] of handlersOf(plugin.entry.definition.api.actions, exit.value))
         actions.set(action.name, { action, handler, services: owner.services });
     }
-    for (let conflicts = yield* registry.order(on); conflicts.length > 0;) {
-      const turned = new Map<PluginName, OffReason>();
-      for (const [plugin, reason] of conflicts) if (!turned.has(plugin)) turned.set(plugin, reason);
-      for (const plugin of order) {
-        const reason = turned.get(plugin.name);
-        if (reason !== undefined) yield* off(plugin, reason);
-      }
-      for (const plugin of order) if (isOn(plugin)) yield* offForRequires(plugin);
-      conflicts = yield* registry.order(on);
-    }
-    for (const [name, { action }] of actions) if (!on(action.plugin)) actions.delete(name);
-    for (const stopping of setUp.toReversed()) {
-      const { plugin } = stopping;
-      if (isOn(plugin)) continue;
-      yield* onBootStep({ _tag: "Stop", plugin: plugin.name });
-      const closing = yield* FiberSet.run(lingering, cleanup(stopping, Exit.interrupt()));
-      if (Option.isNone(yield* Effect.timeoutOption(Fiber.await(closing), closeTimeout)))
-        yield* Effect.logWarning(
-          `the cleanup of ${plugin.name} still runs after ${Duration.format(closeTimeout)}; the boot goes on without waiting for it`,
-        ).pipe(Effect.annotateLogs({ plugin: plugin.name }));
-    }
+    yield* registry.order(on);
     const recorded = [...statuses]
       .toSorted(([a], [b]) => a.index - b.index)
       .map(([plugin, status]) => ({ plugin: plugin.entry, status }));

@@ -57,10 +57,13 @@ describe("the messages of a session's request", () => {
       Effect.gen(function* () {
         const dir = yield* dataDir;
         const answeringC1 = (running: Deferred.Deferred<void>) => () =>
-          Hooks.on(LoopApi.hooks["tool-call"], (value) =>
-            value.call.id === "c1"
-              ? Effect.succeed({ ...value, result: { failed: false, text: "hp idle" } })
-              : Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
+          Hooks.on(
+            LoopApi.hooks["tool-call"],
+            (value) =>
+              value.call.id === "c1"
+                ? Effect.succeed({ ...value, result: { failed: false, text: "hp idle" } })
+                : Effect.andThen(Deferred.succeed(running, undefined), Effect.never),
+            { stage: "extend" },
           );
         const models1 = yield* scriptedModels;
         const running1 = yield* Deferred.make<void>();
@@ -153,7 +156,10 @@ const messagesFor = (entries: ReadonlyArray<LoopEntry>) =>
         yield* until(S1, runEnds(1));
         return sent.input;
       }),
-      () => Hooks.on(LoopApi.hooks.request, (value) => Effect.succeed({ ...value, entries })),
+      () =>
+        Hooks.on(LoopApi.hooks.request, (value) => Effect.succeed({ ...value, entries }), {
+          stage: "extend",
+        }),
     );
     return request.messages;
   });

@@ -111,13 +111,18 @@ export const shell = Plugin.define(ShellApi, {
           );
         });
 
-      yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.gen(function* () {
-          yield* Deferred.succeed(root, yield* Effect.context<RootServices>());
-          yield* inBackground(adopt);
-        }),
+      yield* Hooks.on(
+        KernelApi.hooks.started,
+        () =>
+          Effect.gen(function* () {
+            yield* Deferred.succeed(root, yield* Effect.context<RootServices>());
+            yield* inBackground(adopt);
+          }),
+        { stage: "extend" },
       );
-      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, shellGroup]));
+      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, shellGroup]), {
+        stage: "extend",
+      });
 
       return {
         run: {

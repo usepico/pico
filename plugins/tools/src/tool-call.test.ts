@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { ActionName, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import type { ToolGroup } from "@usepico/tools/api";
 import {
   called,
   overloaded,
@@ -220,12 +220,15 @@ describe("a model call to a tool", () => {
             yield* TestClock.adjust(5000);
             return yield* until(S1, runEnds(1));
           }),
-          Hooks.on(KernelApi.hooks["action-call"], (value) =>
-            Effect.succeed(
-              value.call.action === TodoApi.actions.archive.name
-                ? { call: value.call, decision: Decision.block("archiving is off") }
-                : value,
-            ),
+          Hooks.on(
+            KernelApi.hooks["action-call"],
+            (value) =>
+              Effect.succeed(
+                value.call.action === TodoApi.actions.archive.name
+                  ? { call: value.call, decision: Decision.block("archiving is off") }
+                  : value,
+              ),
+            { stage: "extend" },
           ),
         );
         const [invalid, timedOut, denied] = toolResults(entries);
@@ -266,7 +269,7 @@ describe("the tool-call hook", () => {
           LoopApi.hooks["tool-call"],
           (value) =>
             Effect.succeed({ ...value, result: { failed: false, text: "test/ui ran it" } }),
-          { before: [ToolsApi.name] },
+          { stage: "init" },
         ),
       );
       expect(todo.titles).toStrictEqual([]);
@@ -407,7 +410,10 @@ describe("names that clash", () => {
         const seen = (todoFirst: boolean) =>
           Effect.gen(function* () {
             const warnings: Array<string> = [];
-            const todo = todoPlugin([todoInbox], todoFirst ? { before: "*" } : {});
+            const todo = todoPlugin(
+              [todoInbox],
+              todoFirst ? { stage: "init" } : { stage: "extend" },
+            );
             const { bodies } = yield* withKernel(
               yield* dataDir,
               [[said("好")]],

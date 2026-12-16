@@ -11,14 +11,20 @@ export const skills = Plugin.define(SkillsApi, {
       const user = yield* Paths.user;
       const homedir = yield* Paths.homedir;
       const warned: Warned = new Map();
-      yield* Hooks.on(LoopApi.hooks.request, (request) =>
-        Effect.gen(function* () {
-          const roots = yield* skillRoots({ cwd: request.cwd, user, homedir });
-          const listed = yield* scan(roots, warned);
-          return listed.length === 0
-            ? request
-            : { ...request, system: [...request.system, skillsPart(listed)] };
-        }),
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.gen(function* () {
+            const roots = yield* skillRoots({ cwd: request.cwd, user, homedir });
+            const listed = yield* scan(roots, warned);
+            return listed.length === 0
+              ? request
+              : {
+                  ...request,
+                  system: [...request.system, { priority: 200, text: skillsPart(listed) }],
+                };
+          }),
+        { stage: "extend" },
       );
     }),
 });

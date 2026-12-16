@@ -1,6 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Actions } from "@usepico/kernel-api";
+import { Actions, Hooks } from "@usepico/kernel-api";
+import { LoopApi, type LoopEntry } from "@usepico/loop/api";
 import {
   assistant,
   call,
@@ -9,6 +10,7 @@ import {
   input,
   interrupt,
   notify,
+  readAll,
   replyWith,
   result,
   S1,
@@ -175,6 +177,46 @@ describe("the entries pico/prune keeps up to the last run that ended Done", () =
           said("c2"),
           user("U3"),
         ]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("the request pico/prune passes on", () => {
+  it.effect(
+    "holds each kept entry, the rewritten reply included, at its seq in the transcript",
+    () =>
+      Effect.gen(function* () {
+        const passed: Array<ReadonlyArray<LoopEntry>> = [];
+        const { value } = yield* withSession(
+          (session) =>
+            Effect.gen(function* () {
+              yield* threeRuns(session);
+              yield* session.next;
+              return yield* readAll(S1);
+            }),
+          {
+            more: () =>
+              Hooks.on(
+                LoopApi.hooks.request,
+                (request) =>
+                  Effect.sync(() => {
+                    passed.push(request.entries);
+                    return request;
+                  }),
+                { after: "*" },
+              ),
+          },
+        );
+        const cut = value.findIndex(({ kind }) => kind === "run-end");
+        const u1 = value.find(({ kind }) => kind === "input");
+        const c1 = value.slice(0, cut).findLast(({ kind }) => kind === "model-result");
+        expect(passed.at(-1)?.map(({ seq, kind }) => ({ seq, kind }))).toStrictEqual(
+          [u1, c1, ...value.slice(cut + 1)].map((entry) => ({
+            seq: entry?.seq,
+            kind: entry?.kind,
+          })),
+        );
+        expect(passed.at(-1)?.[1]?.data).toMatchObject({ content: [{ type: "text", text: "c1" }] });
       }).pipe(Effect.scoped),
   );
 });

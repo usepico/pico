@@ -102,6 +102,24 @@ describe("the INDEX notice pico/prune appends to each request", () => {
     }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "of a file over 8192 bytes counts the kept lines' bytes as they lie in the file, with a newline only where the file has one",
+    () =>
+      Effect.gen(function* () {
+        const newest = "x".repeat(8192);
+        const unended = yield* firstRequest(`old\n${newest}`);
+        expect(unended.messages).toStrictEqual([
+          user("U1"),
+          notice(`${unended.index}, newest 1 of 2 lines\n${newest}`),
+        ]);
+        const ended = yield* firstRequest(`old\n${newest}\n`);
+        expect(ended.messages).toStrictEqual([
+          user("U1"),
+          notice(`${ended.index}, newest 0 of 2 lines`),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("of a file whose newest line alone is over 8192 bytes holds no line", () =>
     Effect.gen(function* () {
       const sent = yield* firstRequest(`- old\n${"x".repeat(9000)}\n`);

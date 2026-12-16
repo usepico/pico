@@ -75,6 +75,18 @@ replace = """
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = "keep a notice that came in while the run's last reply was written after that reply" }
 
 [[mutant]]
+id = 'prune: the rewritten reply is renumbered'
+file = 'plugins/prune/src/pruned.ts'
+find = """
+  ...entry,
+  data: { ...data, content:"""
+replace = """
+  ...entry,
+  seq: 0 as ReplyEntry["seq"],
+  data: { ...data, content:"""
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'holds each kept entry, the rewritten reply included, at its seq in the transcript' }
+
+[[mutant]]
 id = 'prune: a blank INDEX.md gets a notice'
 file = 'plugins/prune/src/index-notice.ts'
 find = 'if (file.trim() === "") return undefined;'
@@ -84,7 +96,7 @@ catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = 'is left ou
 [[mutant]]
 id = 'prune: the newline that ends INDEX.md counts as a line'
 file = 'plugins/prune/src/index-notice.ts'
-find = '(file.endsWith("\n") ? file.slice(0, -1) : file).split("\n")'
+find = '(ended ? file.slice(0, -1) : file).split("\n")'
 replace = 'file.split("\n")'
 catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message: the file's path, then its lines" }
 
@@ -112,9 +124,23 @@ catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = 'of a file 
 [[mutant]]
 id = 'prune: kept lines count without their newlines'
 file = 'plugins/prune/src/index-notice.ts'
-find = 'size += bytes(lines[from - 1] ?? "") + 1;'
+find = 'size += bytes(lines[from - 1] ?? "") + (from < lines.length ? 1 : 0);'
 replace = 'size += bytes(lines[from - 1] ?? "");'
 catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = 'of a file over 8192 bytes holds the newest whole lines whose bytes with their newlines total at most 8192, under a line that counts them, and leaves the file as it was' }
+
+[[mutant]]
+id = 'prune: the last kept line counts a newline the file does not end with'
+file = 'plugins/prune/src/index-notice.ts'
+find = 'size += bytes(lines[from - 1] ?? "") + (from < lines.length ? 1 : 0);'
+replace = 'size += bytes(lines[from - 1] ?? "") + 1;'
+catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "of a file over 8192 bytes counts the kept lines' bytes as they lie in the file, with a newline only where the file has one" }
+
+[[mutant]]
+id = 'prune: the newline that ends INDEX.md does not count toward the cap'
+file = 'plugins/prune/src/index-notice.ts'
+find = 'for (let size = ended ? 1 : 0;'
+replace = 'for (let size = 0;'
+catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "of a file over 8192 bytes counts the kept lines' bytes as they lie in the file, with a newline only where the file has one" }
 
 [[mutant]]
 id = 'prune: the cap counts characters, not UTF-8 bytes'

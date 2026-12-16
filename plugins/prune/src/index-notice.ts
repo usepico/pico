@@ -9,11 +9,12 @@ const bytes = (text: string) => encoder.encode(text).length;
 
 const noticeText = (path: string, file: string): string | undefined => {
   if (file.trim() === "") return undefined;
-  const lines = (file.endsWith("\n") ? file.slice(0, -1) : file).split("\n");
+  const ended = file.endsWith("\n");
+  const lines = (ended ? file.slice(0, -1) : file).split("\n");
   if (bytes(file) <= cap) return [path, ...lines].join("\n");
   let from = lines.length;
-  for (let size = 0; from > 0; from--) {
-    size += bytes(lines[from - 1] ?? "") + 1;
+  for (let size = ended ? 1 : 0; from > 0; from--) {
+    size += bytes(lines[from - 1] ?? "") + (from < lines.length ? 1 : 0);
     if (size > cap) break;
   }
   const kept = lines.slice(from);

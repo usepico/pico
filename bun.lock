@@ -10,7 +10,7 @@
         "@effect/tsgo": "catalog:",
         "@effect/vitest": "catalog:",
         "@types/bun": "catalog:",
-        "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.3/usepico-catchwire-0.1.3.tgz",
+        "@usepico/catchwire": "https://github.com/usepico/catchwire/releases/download/v0.1.4/usepico-catchwire-0.1.4.tgz",
         "effect": "catalog:",
         "oxfmt": "0.81.0",
         "oxlint": "1.96.0",
@@ -505,7 +505,7 @@
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
-    "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.3/usepico-catchwire-0.1.3.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-lj38owSnM465qOfP8OombIUaSMImMKZRj7BYz+UP3AM21C/QFxdaxEoGBczpCpro+/1XgObQfBKIFtpqmvsI4Q=="],
+    "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.4/usepico-catchwire-0.1.4.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-3926MZIkoYlkVZNoMiP8HDiZjnp2Cd28UmDP3P2N+BnXLbcWOj/0/ut9gm5NzSJTybM6R8ZV/m8JU7ZHwVHrNw=="],
 
     "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
 

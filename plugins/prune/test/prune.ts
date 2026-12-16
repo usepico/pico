@@ -208,6 +208,8 @@ export interface Options {
   readonly withoutPrune?: boolean;
   // More handlers test/ui registers, which sorts after pico/prune.
   readonly more?: () => Effect.Effect<void, never, Hooks>;
+  // The pico/models in the kernel in place of the double, such as the real one.
+  readonly models?: Pick<Kernel.Enabled, "definition" | "settings">;
 }
 
 // The calls the tool-call handler of test/ui holds until the run is interrupted; it answers every
@@ -277,7 +279,10 @@ export const withSession = <A>(
     });
     const plugins = [
       { definition: transcript, settings: {}, paths: paths("transcript") },
-      { definition: models.definition, settings: {}, paths: paths("models") },
+      {
+        ...(options.models ?? { definition: models.definition, settings: {} }),
+        paths: paths("models"),
+      },
       { definition: loop, settings: {}, paths: paths("loop") },
       ...(options.withoutPrune === true
         ? []

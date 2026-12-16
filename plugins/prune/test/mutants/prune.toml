@@ -167,3 +167,10 @@ file = 'plugins/prune/src/index.ts'
 find = "export const prune = Plugin.define(PruneApi, {\n"
 replace = "export const prune = Plugin.define(PruneApi, {\n  requires: [LoopApi],\n"
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'writes no entry to the transcript, though the model reads its INDEX notice, and requires no plugin, so the kernel refuses any action call it makes to pico/loop or pico/transcript' }
+
+[[mutant]]
+id = 'prune: the notice key has 27 characters, so it is no ULID'
+file = 'plugins/prune/src/ulid.ts'
+find = 'for (let at = 0; at < 10; at++) {'
+replace = 'for (let at = 0; at < 11; at++) {'
+catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message: the file's path, then its lines" }

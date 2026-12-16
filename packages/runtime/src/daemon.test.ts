@@ -66,6 +66,7 @@ describe("pico-runtime daemon", () => {
         const home = `${root}/home`;
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
           expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
@@ -290,6 +291,7 @@ describe("pico-runtime daemon", () => {
         yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/models"]\nauthFile = 3\n');
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
           expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
@@ -330,6 +332,7 @@ describe("pico-runtime daemon", () => {
         );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
+          expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
           expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
           expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),

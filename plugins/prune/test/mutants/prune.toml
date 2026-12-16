@@ -167,14 +167,25 @@ catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is left ou
 id = 'prune: entries are dropped in extend'
 file = 'plugins/prune/src/index.ts'
 find = '''
-        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
+              : request,
+          );
+        },
         { stage: "filter" },
 '''
 replace = '''
-        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
+              : request,
+          );
+        },
         { stage: "extend" },
 '''
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'drops entries in filter, so an extend handler of a plugin whose name sorts after pico/prune sees every entry of the transcript' }
+
+[[mutant]]
+id = 'prune: drops entries of a request whose rule its extend handler did not add'
+file = 'plugins/prune/src/index.ts'
+find = 'request.system.some(({ text }) => text === rule)'
+replace = 'true'
+catcher = { test = 'plugins/prune/src/system.test.ts', title = 'drops no entry of a request whose extend handler failed, so the model gets the whole history without the rule' }
 
 [[mutant]]
 id = 'prune: the rule and the notice are appended in filter'
@@ -198,7 +209,7 @@ id = 'prune: the rule goes before the AGENTS.md files'
 file = 'plugins/prune/src/index.ts'
 find = '{ priority: 500, text: ruleFor(index) }'
 replace = '{ priority: 350, text: ruleFor(index) }'
-catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first' }
 
 [[mutant]]
 id = 'prune: no system part'
@@ -234,7 +245,7 @@ file = 'plugins/prune/src/index.ts'
 find = '''
 import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
-import { Seq } from "@usepico/transcript/api";
+import { Seq, type SessionId } from "@usepico/transcript/api";
 import { indexNotice } from "./index-notice.ts";
 import { pruned } from "./pruned.ts";
 import { ruleFor } from "./rule.ts";
@@ -246,18 +257,19 @@ export const prune = Plugin.define(PruneApi, {
   setup: () =>
     Effect.gen(function* () {
       const data = yield* Paths.data;
+      const indexOf = (session: SessionId) => `${data}/${session}/INDEX.md`;
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
           Effect.gen(function* () {
             const dir = `${data}/${request.session}`;
-            const index = `${dir}/INDEX.md`;
+            const index = indexOf(request.session);
             const text = yield* indexNotice(dir, index);
 '''
 replace = '''
 import { Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
-import { Seq } from "@usepico/transcript/api";
+import { Seq, type SessionId } from "@usepico/transcript/api";
 import { indexNotice } from "./index-notice.ts";
 import { pruned } from "./pruned.ts";
 import { ruleFor } from "./rule.ts";
@@ -270,12 +282,13 @@ export const prune = Plugin.define(PruneApi, {
   setup: () =>
     Effect.gen(function* () {
       const data = yield* Paths.data;
+      const indexOf = (session: SessionId) => `${data}/${session}/INDEX.md`;
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
           Effect.gen(function* () {
             const dir = `${data}/${request.session}`;
-            const index = `${dir}/INDEX.md`;
+            const index = indexOf(request.session);
             const text = yield* indexNotice(dir, index);
             if (text !== undefined)
               yield* Actions.call(LoopApi.actions.notify, {

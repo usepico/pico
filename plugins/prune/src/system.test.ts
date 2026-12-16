@@ -4,12 +4,15 @@ import { Actions, Hooks, PluginName } from "@usepico/kernel-api";
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { Seq } from "@usepico/transcript/api";
 import {
+  assistant,
   call,
   create,
   fable,
   input,
   replyWith,
+  result,
   S1,
+  said,
   send,
   text,
   untilRunEnds,
@@ -47,6 +50,28 @@ const appendingLate = () =>
         ],
       }),
     { stage: "extend" },
+  );
+
+// An init handler of test/ui that appends an input entry at the highest seq, so pico/prune's extend
+// handler fails when it numbers its INDEX notice one past it.
+const lastSeq = InputId.make("01KDVDNC7Q2YJ4TW0N8X9PRB5N");
+const appendingLastSeq = () =>
+  Hooks.on(
+    LoopApi.hooks.request,
+    (request) =>
+      Effect.succeed({
+        ...request,
+        entries: [
+          ...request.entries,
+          {
+            seq: Seq.make(Number.MAX_SAFE_INTEGER),
+            kind: "input",
+            key: lastSeq,
+            data: { from: PluginName.make("test/ui"), notice: true, text: "last" },
+          } satisfies LoopEntry,
+        ],
+      }),
+    { stage: "init" },
   );
 
 describe("the system part pico/prune adds", () => {
@@ -114,6 +139,35 @@ describe("pico/prune's request handler", () => {
         expect(before).toHaveLength(3);
         expect(second?.messages.slice(0, before.length)).toStrictEqual(before);
         expect(second?.system).toStrictEqual(first?.system);
+      }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "drops no entry of a request whose extend handler failed, so the model gets the whole history without the rule",
+    () =>
+      Effect.gen(function* () {
+        const { seen } = yield* withSession(
+          ({ answer, index, next }) =>
+            Effect.gen(function* () {
+              yield* writeText(index, "- a\n");
+              yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+              yield* Actions.call(send, { session: S1, id: input(1), text: "U1" });
+              yield* answer(replyWith([call("c1")]));
+              yield* answer(text("R1"));
+              yield* untilRunEnds(S1, 1);
+              yield* Actions.call(send, { session: S1, id: input(2), text: "U2" });
+              yield* next;
+            }),
+          { more: appendingLastSeq },
+        );
+        expect(seen.at(-1)?.system).toStrictEqual([]);
+        expect(seen.at(-1)?.messages).toStrictEqual([
+          user("U1"),
+          assistant([call("c1")]),
+          result("c1", false, "ok"),
+          said("R1"),
+          user("U2"),
+          user("[from test/ui]\nlast"),
+        ]);
       }).pipe(Effect.scoped),
   );
 });

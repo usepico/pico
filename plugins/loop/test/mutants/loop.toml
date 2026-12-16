@@ -158,8 +158,8 @@ catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'counts the resum
 [[mutant]]
 id = 'loop: an input that arrived during a request stays before its reply'
 file = 'plugins/loop/src/messages.ts'
-find = 'if (said.seq > result.seen) back.push(said);'
-replace = 'if (said.seq > said.seq) back.push(said);'
+find = 'said !== undefined && said.seq <= result.seen;'
+replace = 'said !== undefined;'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input sent during a run joins it, and the run's end starts the next run, whose request has the input after the reply" }
 
 [[mutant]]
@@ -472,7 +472,7 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'a restart wri
 [[mutant]]
 id = "loop: a run's end leaves its unanswered calls without a result"
 file = 'plugins/loop/src/messages.ts'
-find = 'interrupted(folded, "interrupted: the run ended");'
+find = 'if (run !== undefined) interrupted(run, "interrupted: the run ended");'
 replace = ''
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "an interrupt stops the handler and writes no tool-result; the next run's request answers the call as failed, the run ended" }
 
@@ -841,3 +841,24 @@ file = 'plugins/loop/src/api.ts'
 find = 'entries: Schema.Array(LoopEntry),'
 replace = 'entries: Schema.Array(Schema.Any),'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that are not loop entries skip the handler that returned them, and the request goes on without them' }
+
+[[mutant]]
+id = "loop: a tool-result answers no call of its run, so the run's end answers them all"
+file = 'plugins/loop/src/messages.ts'
+find = 'if (call !== undefined) call.answered = true;'
+replace = ''
+catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'put each result of a reply after it in the order the results came, then answer the calls left' }
+
+[[mutant]]
+id = 'loop: a tool-result answers the last unanswered call with its id'
+file = 'plugins/loop/src/messages.ts'
+find = 'for (const call of calls.toReversed()) {'
+replace = 'for (const call of calls) {'
+catcher = { test = 'plugins/loop/src/conversation.test.ts', title = "answer the first unanswered call with a tool-result's id, and the rest in reply order when the run ends" }
+
+[[mutant]]
+id = 'loop: a reply places only the inputs before the first one it did not see'
+file = 'plugins/loop/src/messages.ts'
+find = 'if (waitingAscending) {'
+replace = 'if (true) {'
+catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'put an input a reply saw before it even when an earlier input has a higher seq' }

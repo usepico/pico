@@ -167,20 +167,78 @@ describe("the messages of a request handler's entries", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("answer the second of two calls that share an id when one tool-result came", () =>
+  it.effect(
+    "answer the first unanswered call with a tool-result's id, and the rest in reply order when the run ends",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* messagesFor([
+            runStart(1),
+            replied(2, 1, [call("a"), call("b"), call("a")]),
+            toolResult(3, "a", "one"),
+            runEnd(4),
+          ]),
+        ).toStrictEqual([
+          assistant([call("a"), call("b"), call("a")]),
+          result("a", false, "one"),
+          result("b", true, "interrupted: the run ended"),
+          result("a", true, "interrupted: the run ended"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "put each result of a reply after it in the order the results came, then answer the calls left",
+    () =>
+      Effect.gen(function* () {
+        expect(
+          yield* messagesFor([
+            runStart(1),
+            replied(2, 1, [call("c1"), call("c2"), call("c3"), call("c4")]),
+            toolResult(3, "c3", "three"),
+            toolResult(4, "c1", "one"),
+            resume(5),
+          ]),
+        ).toStrictEqual([
+          assistant([call("c1"), call("c2"), call("c3"), call("c4")]),
+          result("c3", false, "three"),
+          result("c1", false, "one"),
+          result("c2", true, "interrupted: pico restarted while this ran"),
+          result("c4", true, "interrupted: pico restarted while this ran"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("keep inputs after every reply that shares a seen below them", () =>
     Effect.gen(function* () {
       expect(
         yield* messagesFor([
           runStart(1),
-          replied(2, 1, [call("a"), call("a")]),
-          toolResult(3, "a", "one"),
-          runEnd(4),
+          input(2, "U1"),
+          input(3, "U2"),
+          replied(4, 1, [{ type: "text", text: "r1" }]),
+          replied(5, 1, [{ type: "text", text: "r2" }]),
+          replied(6, 2, [{ type: "text", text: "r3" }]),
         ]),
       ).toStrictEqual([
-        assistant([call("a"), call("a")]),
-        result("a", false, "one"),
-        result("a", true, "interrupted: the run ended"),
+        assistant([{ type: "text", text: "r1" }]),
+        assistant([{ type: "text", text: "r2" }]),
+        user("U1"),
+        assistant([{ type: "text", text: "r3" }]),
+        user("U2"),
       ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("put an input a reply saw before it even when an earlier input has a higher seq", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* messagesFor([
+          input(5, "U1"),
+          input(3, "U2"),
+          replied(6, 4, [{ type: "text", text: "r1" }]),
+        ]),
+      ).toStrictEqual([user("U2"), assistant([{ type: "text", text: "r1" }]), user("U1")]);
     }).pipe(Effect.scoped),
   );
 

@@ -116,6 +116,7 @@
         "@usepico/jobs": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/profiles": "workspace:*",
         "@usepico/prune": "workspace:*",
         "@usepico/server": "workspace:*",
         "@usepico/shell": "workspace:*",
@@ -201,6 +202,23 @@
       },
       "devDependencies": {
         "@usepico/kernel": "workspace:*",
+      },
+    },
+    "plugins/profiles": {
+      "name": "@usepico/profiles",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@oh-my-pi/pi-ai": "catalog:",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
       },
     },
     "plugins/prune": {
@@ -588,6 +606,8 @@
     "@usepico/loop": ["@usepico/loop@workspace:plugins/loop"],
 
     "@usepico/models": ["@usepico/models@workspace:plugins/models"],
+
+    "@usepico/profiles": ["@usepico/profiles@workspace:plugins/profiles"],
 
     "@usepico/prune": ["@usepico/prune@workspace:plugins/prune"],
 

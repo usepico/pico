@@ -1,0 +1,148 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
+import { said, toolNamesIn } from "../test/fake-anthropic.ts";
+import {
+  appending,
+  assign,
+  dataDir,
+  kitPlugin,
+  notesPlugin,
+  S1,
+  S2,
+  shellPlugin,
+  turn,
+  untilSleeping,
+  warningsInto,
+  withKernel,
+} from "../test/profiles.ts";
+
+const notice = (profile: string) => ({
+  priority: 160,
+  text: `This session's profile ${profile} is not defined now, so it has no tools. Tell the user.`,
+});
+
+const readOnly = { name: "acme/ro", allow: ["acme/notes/*"], deny: ["acme/notes/write"] };
+
+const withTools = [notesPlugin, shellPlugin().definition];
+
+describe("the profiles plugins define", () => {
+  it.effect(
+    "filters like a pico.toml profile while the plugin that appends it is on, and leaves the session no tools and a notice while it is off",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const kit = kitPlugin(appending(readOnly));
+        const on = yield* withKernel(
+          dir,
+          [[said("好")]],
+          {},
+          [kit, ...withTools],
+          Effect.andThen(assign(S1, "acme/ro"), turn(S1, 1)),
+        );
+        expect(toolNamesIn(on.bodies[0])).toStrictEqual(["notes_read"]);
+        expect(on.requests[0]?.system).toStrictEqual([]);
+        const off = yield* withKernel(dir, [[said("好")]], {}, withTools, turn(S1, 2));
+        expect(toolNamesIn(off.bodies[0])).toStrictEqual([]);
+        expect(off.requests[0]?.system).toStrictEqual([notice("acme/ro")]);
+        const back = yield* withKernel(dir, [[said("好")]], {}, [kit, ...withTools], turn(S1, 3));
+        expect(toolNamesIn(back.bodies[0])).toStrictEqual(["notes_read"]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "defines no profile of a name two profiles share: assign answers ProfileNotFound, a session assigned it before sees no tools and a notice, and one warning names it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
+        yield* withKernel(dir, [], settings, [], assign(S1, "worker"));
+        const warnings: Array<string> = [];
+        const { result, bodies, requests } = yield* withKernel(
+          dir,
+          [[said("好")], [said("好")]],
+          settings,
+          [kitPlugin(appending({ name: "worker" }, readOnly)), ...withTools],
+          Effect.gen(function* () {
+            const answer = yield* assign(S2, "worker");
+            yield* turn(S1, 1);
+            yield* turn(S1, 2);
+            return answer;
+          }),
+        ).pipe(Effect.provide(warningsInto(warnings)));
+        expect(result).toStrictEqual({
+          _tag: "ProfileNotFound",
+          profile: "worker",
+          known: ["acme/ro"],
+        });
+        expect(toolNamesIn(bodies[0])).toStrictEqual([]);
+        expect(requests.map(({ system }) => system)).toStrictEqual([
+          [notice("worker")],
+          [notice("worker")],
+        ]);
+        expect(warnings.filter((line) => line.includes("worker"))).toStrictEqual([
+          "more than one profile is named worker, so pico/profiles defines none of them; a session assigned worker has no tools",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves a session with a profile no tools while a define handler runs longer than 3 seconds, and shows one without a profile every tool",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const settings = { profiles: { worker: { deny: ["acme/shell/*"] } } };
+        yield* withKernel(dir, [], settings, [], assign(S1, "worker"));
+        const hanging = yield* Deferred.make<void>();
+        const hang = kitPlugin(() =>
+          Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never),
+        );
+        const run = yield* Effect.forkChild(
+          withKernel(
+            dir,
+            [[said("好")], [said("好")]],
+            settings,
+            [hang, ...withTools],
+            Effect.andThen(turn(S1, 1), turn(S2, 1)),
+          ),
+        );
+        // The request handler of pico/profiles and its expose handler each wait 3 seconds.
+        yield* Deferred.await(hanging);
+        yield* untilSleeping(3000);
+        yield* TestClock.adjust("3 seconds");
+        yield* untilSleeping(3000);
+        yield* TestClock.adjust("3 seconds");
+        const { bodies, requests } = yield* Fiber.join(run);
+        expect(requests[0]?.system).toStrictEqual([notice("worker")]);
+        expect(toolNamesIn(bodies[0])).toStrictEqual([]);
+        expect(toolNamesIn(bodies[1])).toStrictEqual([
+          "notes_read",
+          "notes_write",
+          "shell_run",
+          "tool_search",
+          "tool_run",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "leaves a session whose profile a define handler appended no tools once that handler fails",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        yield* withKernel(dir, [], {}, [kitPlugin(appending(readOnly))], assign(S1, "acme/ro"));
+        const failing = kitPlugin(() => Effect.die("the profiles file is gone"));
+        const { bodies, requests } = yield* withKernel(
+          dir,
+          [[said("好")]],
+          {},
+          [failing, ...withTools],
+          turn(S1, 1),
+        );
+        expect(toolNamesIn(bodies[0])).toStrictEqual([]);
+        expect(requests[0]?.system).toStrictEqual([notice("acme/ro")]);
+      }).pipe(Effect.scoped),
+  );
+});

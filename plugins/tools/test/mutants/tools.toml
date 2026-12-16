@@ -415,3 +415,10 @@ file = 'plugins/tools/src/index.ts'
 find = 'current(value.session, value.cwd)'
 replace = 'current(value.session, "")'
 catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs expose with the session and cwd of each model request and each tool call' }
+
+[[mutant]]
+id = 'tools: the expose description leaves out the value fields'
+file = 'plugins/tools/src/api.ts'
+find = " The value is the session, the session's working directory as cwd, and groups."
+replace = ''
+catcher = { test = 'plugins/tools/src/request.test.ts', title = "describes expose with its value's fields and what extend and filter handlers do" }

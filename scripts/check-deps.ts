@@ -15,7 +15,15 @@ import {
   testImportProblem,
 } from "./test-import-rules.ts";
 
-type LayerName = "kernel-api" | "kernel" | "sqlite" | "plugin" | "host" | "daemon" | "runtime";
+type LayerName =
+  | "kernel-api"
+  | "ui-api"
+  | "kernel"
+  | "sqlite"
+  | "plugin"
+  | "host"
+  | "daemon"
+  | "runtime";
 
 interface Layer {
   readonly dir: string;
@@ -26,11 +34,12 @@ interface Layer {
 
 const layers: Readonly<Record<LayerName, Layer>> = {
   "kernel-api": { dir: "packages/kernel-api", imports: [] },
+  "ui-api": { dir: "packages/ui-api", imports: [] },
   kernel: { dir: "packages/kernel", imports: ["kernel-api"] },
   sqlite: { dir: "packages/sqlite", imports: [] },
   plugin: {
     dir: "plugins/*",
-    imports: ["kernel-api", "sqlite", "plugin"],
+    imports: ["kernel-api", "ui-api", "sqlite", "plugin"],
     testImports: ["kernel"],
   },
   host: {

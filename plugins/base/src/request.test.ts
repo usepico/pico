@@ -1,18 +1,13 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { called, said } from "../test/fake-anthropic.ts";
-import {
-  baseText,
-  notesPart,
-  requestsOf,
-  runIn,
-  systemsOf,
-  tempDir,
-  writeText,
-} from "../test/base.ts";
+import { notesPart, requestsOf, runIn, systemsOf, tempDir, writeText } from "../test/base.ts";
+import baseFile from "./base.md" with { type: "text" };
 
 const platform = `Platform: ${process.platform} ${process.arch}`;
 const workingDirectory = (cwd: string) => `Working directory: ${cwd}`;
+// pico/base sends its prompt file without the newline that ends the file.
+const baseText = baseFile.slice(0, -1);
 const environment = (...lines: ReadonlyArray<string>) => `\n\n# Environment\n${lines.join("\n")}`;
 
 // H/user holds the user's AGENTS.md and one skill, so pico/instructions and pico/skills add their
@@ -40,7 +35,7 @@ describe("the system part pico/base adds to each request", () => {
         const { P, paths } = yield* places;
         const [system] = yield* systemsOf(paths(), {}, runIn(P));
         expect(system).toStrictEqual([
-          (yield* baseText) + environment(workingDirectory(P), platform),
+          baseText + environment(workingDirectory(P), platform),
           notesPart,
           expect.stringMatching(/^Skills: .+\n- tidy: Tidies the desk\. \(/su),
           "Deferred tools (tool_search finds, tool_run calls):\n- notes (notes_list): Keeps notes.",
@@ -56,29 +51,35 @@ describe("the system part pico/base adds to each request", () => {
         const { P, paths } = yield* places;
         const { seen } = yield* requestsOf(paths(), {}, runIn(P));
         expect(seen).toStrictEqual([
-          [(yield* baseText) + environment(workingDirectory(P), platform), notesPart],
+          [baseText + environment(workingDirectory(P), platform), notesPart],
         ]);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "starts the part with pico's base prompt minus its Reporting section, ending on the last sentence of Done",
+    "starts the part with base.md without the newline that ends the file, so one blank line comes before the Environment heading",
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
         const [system] = yield* systemsOf(paths(), {}, runIn(P));
         const [prompt, ...rest] = String(system?.[0]).split("\n\n# Environment\n");
         expect(rest).toHaveLength(1);
-        expect(prompt).toMatch(/^You are pico, an agent working on the user's machine\. /u);
-        expect([...String(prompt).matchAll(/^# (.+)$/gmu)].map(([, name]) => name)).toStrictEqual([
-          "Scope",
-          "Irreversible actions",
-          "Tool output",
-          "Done",
-        ]);
-        expect(prompt).not.toContain("Reporting");
-        expect(prompt?.endsWith("names each thing you did not verify.")).toBe(true);
+        expect(`${prompt}\n`).toBe(baseFile);
+        expect(prompt?.endsWith("\n")).toBe(false);
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("adds no part when pico/base is off", () =>
+    Effect.gen(function* () {
+      const { P, paths } = yield* places;
+      const [system] = yield* systemsOf(paths(), "off", runIn(P));
+      expect(system).toStrictEqual([
+        notesPart,
+        expect.stringMatching(/^Skills: .+\n- tidy: Tidies the desk\. \(/su),
+        "Deferred tools (tool_search finds, tool_run calls):\n- notes (notes_list): Keeps notes.",
+        expect.stringMatching(/^Follow these files\./u),
+      ]);
+    }).pipe(Effect.scoped),
   );
 
   it.effect("sends the same first part to every request of a session", () =>
@@ -90,7 +91,7 @@ describe("the system part pico/base adds to each request", () => {
       ]);
       expect(systems).toHaveLength(2);
       expect(systems[1]?.[0]).toBe(systems[0]?.[0]);
-      expect(systems[0]?.[0]).toBe((yield* baseText) + environment(workingDirectory(P), platform));
+      expect(systems[0]?.[0]).toBe(baseText + environment(workingDirectory(P), platform));
     }).pipe(Effect.scoped),
   );
 
@@ -99,24 +100,23 @@ describe("the system part pico/base adds to each request", () => {
     () =>
       Effect.gen(function* () {
         const { P, Q, paths } = yield* places;
-        const text = yield* baseText;
         const first = (settings: { readonly cwd?: boolean; readonly os?: boolean }) =>
           Effect.map(systemsOf(paths(), settings, runIn(P, Q)), (systems) =>
             systems.map((system) => system[0]),
           );
         expect(yield* first({ cwd: true, os: true })).toStrictEqual([
-          text + environment(workingDirectory(P), platform),
-          text + environment(workingDirectory(Q), platform),
+          baseText + environment(workingDirectory(P), platform),
+          baseText + environment(workingDirectory(Q), platform),
         ]);
         expect(yield* first({ cwd: false })).toStrictEqual([
-          text + environment(platform),
-          text + environment(platform),
+          baseText + environment(platform),
+          baseText + environment(platform),
         ]);
         expect(yield* first({ os: false })).toStrictEqual([
-          text + environment(workingDirectory(P)),
-          text + environment(workingDirectory(Q)),
+          baseText + environment(workingDirectory(P)),
+          baseText + environment(workingDirectory(Q)),
         ]);
-        expect(yield* first({ cwd: false, os: false })).toStrictEqual([text, text]);
+        expect(yield* first({ cwd: false, os: false })).toStrictEqual([baseText, baseText]);
       }).pipe(Effect.scoped),
   );
 });

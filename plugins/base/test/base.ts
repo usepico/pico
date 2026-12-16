@@ -98,16 +98,6 @@ export const writeText = (path: string, text: string) =>
     yield* fs.writeFileString(path, text);
   }).pipe(Effect.provide(BunFileSystem.layer), Effect.orDie);
 
-// pico2-base.txt is pico2's base prompt as written; pico/base sends it without its last section,
-// Reporting, and without the newlines that end the section before it.
-export const baseText = Effect.flatMap(FileSystem.FileSystem, (fs) =>
-  fs.readFileString(`${import.meta.dirname}/pico2-base.txt`),
-).pipe(
-  Effect.map((text) => text.slice(0, text.indexOf("\n# Reporting\n")).trimEnd()),
-  Effect.provide(BunFileSystem.layer),
-  Effect.orDie,
-);
-
 export const makeDir = (path: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -180,8 +170,8 @@ export interface KernelPaths {
   readonly homedir: string;
 }
 
-// pico/base's table in pico.toml.
-export type BaseSettings = { readonly cwd?: boolean; readonly os?: boolean };
+// pico/base's table in pico.toml, or "off" to leave pico/base out of the kernel.
+export type BaseSettings = { readonly cwd?: boolean; readonly os?: boolean } | "off";
 
 // Starts a kernel on `paths` whose model answers `replies`, by default "好" to each of two requests,
 // runs script as test/ui once every plugin is up, stops the kernel when the script ends, and returns
@@ -224,7 +214,7 @@ export const requestsOf = <A>(
       { definition: instructions, name: "instructions", settings: {} },
       { definition: notes, name: "notes", settings: {} },
       { definition: watching(seen), name: "watch", settings: {} },
-      { definition: base, name: "base", settings },
+      ...(settings === "off" ? [] : [{ definition: base, name: "base", settings }]),
       { definition: ui, name: "ui", settings: {} },
     ];
     for (const { name } of enabled) yield* makeDir(`${data}/${name}`);

@@ -43,29 +43,28 @@ replace = 'false ? baseText :'
 catcher = { test = 'plugins/base/src/request.test.ts', title = "leaves a line out of the environment for each setting set to false, and the heading too when both are, so sessions in any cwd get the base prompt alone" }
 
 [[mutant]]
-id = 'base: the prompt keeps its Reporting section'
-file = 'plugins/base/src/base-text.ts'
-find = 'names each thing you did not verify.`;'
-replace = '''names each thing you did not verify.
-
-# Reporting
-The first sentence of the final reply gives the outcome.`;'''
-catcher = { test = 'plugins/base/src/request.test.ts', title = "starts the part with pico's base prompt minus its Reporting section, ending on the last sentence of Done" }
+id = 'base: the prompt keeps the newline that ends base.md'
+file = 'plugins/base/src/index.ts'
+find = 'baseFile.replace(/\n$/u, "")'
+replace = 'baseFile'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "starts the part with base.md without the newline that ends the file, so one blank line comes before the Environment heading" }
 
 [[mutant]]
-id = 'base: the prompt ends with a newline'
-file = 'plugins/base/src/base-text.ts'
-find = 'names each thing you did not verify.`;'
-replace = '''names each thing you did not verify.
-`;'''
-catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+id = 'base: the prompt loses the character before the newline that ends base.md'
+file = 'plugins/base/src/index.ts'
+find = 'baseFile.replace(/\n$/u, "")'
+replace = 'baseFile.replace(/[^]\n$/u, "")'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "starts the part with base.md without the newline that ends the file, so one blank line comes before the Environment heading" }
 
 [[mutant]]
-id = 'base: a word of the prompt changes'
-file = 'plugins/base/src/base-text.ts'
-find = 'Before deleting or overwriting, look at the target.'
-replace = 'Before deleting or overwriting, check the target.'
-catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+id = 'base: base.md ends with a blank line'
+file = 'plugins/base/src/base.md'
+find = '''names each thing you did not verify.
+'''
+replace = '''names each thing you did not verify.
+
+'''
+catcher = { test = 'plugins/base/src/request.test.ts', title = "starts the part with base.md without the newline that ends the file, so one blank line comes before the Environment heading" }
 
 [[mutant]]
 id = 'base: the part goes in the default group'

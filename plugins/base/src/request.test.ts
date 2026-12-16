@@ -1,7 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { called, said } from "../test/fake-anthropic.ts";
-import { baseText, notesPart, runIn, systemsOf, tempDir, writeText } from "../test/base.ts";
+import {
+  baseText,
+  notesPart,
+  requestsOf,
+  runIn,
+  systemsOf,
+  tempDir,
+  writeText,
+} from "../test/base.ts";
 
 const platform = `Platform: ${process.platform} ${process.arch}`;
 const workingDirectory = (cwd: string) => `Working directory: ${cwd}`;
@@ -37,6 +45,18 @@ describe("the system part pico/base adds to each request", () => {
           expect.stringMatching(/^Skills: .+\n- tidy: Tidies the desk\. \(/su),
           "Deferred tools (tool_search finds, tool_run calls):\n- notes (notes_list): Keeps notes.",
           expect.stringMatching(/^Follow these files\./u),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "adds the part in the before group, so a default-group handler of a plugin whose name sorts earlier sees it first",
+    () =>
+      Effect.gen(function* () {
+        const { P, paths } = yield* places;
+        const { seen } = yield* requestsOf(paths(), {}, runIn(P));
+        expect(seen).toStrictEqual([
+          [(yield* baseText) + environment(workingDirectory(P), platform), notesPart],
         ]);
       }).pipe(Effect.scoped),
   );

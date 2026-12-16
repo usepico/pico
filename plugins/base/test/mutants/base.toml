@@ -66,3 +66,17 @@ file = 'plugins/base/src/base-text.ts'
 find = 'Before deleting or overwriting, look at the target.'
 replace = 'Before deleting or overwriting, check the target.'
 catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+
+[[mutant]]
+id = 'base: the part goes in the default group'
+file = 'plugins/base/src/index.ts'
+find = '{ before: "*" },'
+replace = '{},'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "adds the part in the before group, so a default-group handler of a plugin whose name sorts earlier sees it first" }
+
+[[mutant]]
+id = 'base: pico.toml cannot turn the working directory off'
+file = 'plugins/base/src/index.ts'
+find = 'cwd: Schema.optionalKey(Schema.Boolean),'
+replace = 'cwd: Schema.optionalKey(Schema.Literal(true)),'
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }

@@ -64,6 +64,19 @@ const notes = Plugin.define(NotesApi, {
     }),
 });
 
+// acme/watch sorts before pico/base and handles the request in the default group, after the before
+// group, so it sees what the before group sent.
+const watching = (seen: Array<ReadonlyArray<string>>) =>
+  Plugin.define(Plugin.api("acme/watch", {}), {
+    setup: () =>
+      Hooks.on(LoopApi.hooks.request, (request) =>
+        Effect.sync(() => {
+          seen.push(request.system);
+          return request;
+        }),
+      ),
+  });
+
 const UiApi = Plugin.api("test/ui", {});
 
 type Script<A> = Effect.Effect<
@@ -172,8 +185,8 @@ export type BaseSettings = { readonly cwd?: boolean; readonly os?: boolean };
 
 // Starts a kernel on `paths` whose model answers `replies`, by default "好" to each of two requests,
 // runs script as test/ui once every plugin is up, stops the kernel when the script ends, and returns
-// the system parts of each model request.
-export const systemsOf = <A>(
+// the system parts of each model request and the system parts acme/watch saw for each.
+export const requestsOf = <A>(
   paths: KernelPaths,
   settings: BaseSettings,
   script: Script<A>,
@@ -181,6 +194,7 @@ export const systemsOf = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
+    const seen: Array<ReadonlyArray<string>> = [];
     const done = yield* Deferred.make<A, ActionFailed>();
     const ui = Plugin.define(UiApi, {
       requires: [LoopApi, TranscriptApi],
@@ -209,6 +223,7 @@ export const systemsOf = <A>(
       { definition: skills, name: "skills", settings: {} },
       { definition: instructions, name: "instructions", settings: {} },
       { definition: notes, name: "notes", settings: {} },
+      { definition: watching(seen), name: "watch", settings: {} },
       { definition: base, name: "base", settings },
       { definition: ui, name: "ui", settings: {} },
     ];
@@ -227,5 +242,12 @@ export const systemsOf = <A>(
         Deferred.await(done),
       ),
     );
-    return fake.bodies.map(systemIn);
+    return { sent: fake.bodies.map(systemIn), seen };
   });
+
+export const systemsOf = <A>(
+  paths: KernelPaths,
+  settings: BaseSettings,
+  script: Script<A>,
+  replies?: ReadonlyArray<Reply>,
+) => Effect.map(requestsOf(paths, settings, script, replies), ({ sent }) => sent);

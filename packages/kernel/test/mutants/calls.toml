@@ -508,7 +508,7 @@ find = '''
         registered.push(registration);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned, its handlers by plugin name' }
+catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned' }
 
 [[mutant]]
 id = "kernel: a setup's first action gets no handler"

@@ -185,7 +185,7 @@ find = '''
       yield* registry.open(plugin.name);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned, its handlers by plugin name' }
+catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned' }
 
 [[mutant]]
 id = 'kernel: registration stays open after setup'

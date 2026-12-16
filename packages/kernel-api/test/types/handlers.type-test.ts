@@ -237,7 +237,7 @@ export const runWithOptions = Hooks.run(
   Declared.hooks.text,
   "text",
   // @ts-expect-error Hooks.run: options
-  { timeout: Duration.seconds(1) },
+  { stage: "extend", timeout: Duration.seconds(1) },
 );
 
 // A hook handler returns the hook's value type.

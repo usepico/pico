@@ -372,6 +372,22 @@ replace = '''
 catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
 
 [[mutant]]
+id = 'workspaces: of is a tool'
+file = 'plugins/workspaces/src/index.ts'
+find = '    tool("workspace_patch", "patch"),'
+replace = '''
+    tool("workspace_patch", "patch"),
+    tool("workspace_of", "of" as never),'''
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: of answers a workspace for a session in none'
+file = 'plugins/workspaces/src/index.ts'
+find = '(workspace) => workspace ?? null'
+replace = '(workspace) => workspace ?? { id: session, name: "none", projects: [], archived: false }'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers the cwd <data dir>/<workspace>/<session> and makes it' }
+
+[[mutant]]
 id = 'workspaces: the sessions table holds a session more than once'
 file = 'plugins/workspaces/src/migrations/0001-workspaces.ts'
 find = 'session TEXT PRIMARY KEY,'

@@ -134,8 +134,8 @@ catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'and an import or
 [[mutant]]
 id = "tier rules: a name with no package under plugins/ counts as a plugin"
 file = 'scripts/check-deps.ts'
-find = 'existsSync(join(root, dir, "package.json"))'
-replace = 'true'
+find = 'return existsSync(join(root, dir, "package.json"))'
+replace = 'return true'
 catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'reports each @usepico package import it cannot follow to a file once' }
 
 [[mutant]]

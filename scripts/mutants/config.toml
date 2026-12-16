@@ -1,4 +1,5 @@
 select = [
+  '.oxfmtrc.json',
   '.oxlintrc.json',
   '.shipyard/tests.toml',
   'package.json',
@@ -8,6 +9,20 @@ select = [
   'vitest.config.ts',
   '**/*.test.{ts,tsx}',
 ]
+
+[[mutant]]
+id = 'formatting skips every Markdown file'
+file = '.oxfmtrc.json'
+find = '"packages/*/src/**/*.md", "plugins/*/src/**/*.md"'
+replace = '"**/*.md"'
+catcher = { test = 'scripts/oxfmt-rules.test.ts', title = "leaves the .md files under a package's src/, which code imports as text, as they are and formats other Markdown" }
+
+[[mutant]]
+id = 'formatting rewrites the .md files code imports as text'
+file = '.oxfmtrc.json'
+find = ', "packages/*/src/**/*.md", "plugins/*/src/**/*.md"'
+replace = ''
+catcher = { test = 'scripts/oxfmt-rules.test.ts', title = "leaves the .md files under a package's src/, which code imports as text, as they are and formats other Markdown" }
 
 [[mutant]]
 id = 'mocking ban'

@@ -15,6 +15,7 @@ export interface Packages<P extends Owned> {
   readonly packageNamed: (name: string) => P | undefined;
   readonly packageOfPath: (path: string) => P | undefined;
   readonly resolveRelative: (file: string, specifier: string) => string;
+  readonly manifestDir: (path: string) => string | undefined;
 }
 
 const inside = (path: string, dir: string): boolean => path.startsWith(dir + "/");
@@ -64,7 +65,12 @@ export const testImportProblem = <P extends Owned>(
   }
   if (own !== undefined && packages.publishedBy(own.root).files.has(resolved)) return undefined;
   if (isHelper(resolved, own)) return undefined;
-  if (own !== undefined && textFile.test(resolved) && inside(resolved, `${own.root}/src`))
+  if (
+    own !== undefined &&
+    textFile.test(resolved) &&
+    inside(resolved, `${own.root}/src`) &&
+    packages.manifestDir(resolved) === own.root
+  )
     return undefined;
   return `${resolved} is not an exports target of ${own?.root ?? "a package"} (${testImportRule})`;
 };

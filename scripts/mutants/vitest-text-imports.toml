@@ -5,14 +5,14 @@ id = 'text imports: a text import loads the file as a module'
 file = 'scripts/vitest-text-imports.ts'
 find = '? [node.source.end - 1]'
 replace = '? []'
-catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "gives a module that imports or re-exports a file with type text the file's bytes, as Bun does" }
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "gives a module that imports a file with type text the file's bytes, as Bun does" }
 
 [[mutant]]
 id = 'text imports: a quoted type key is not read'
 file = 'scripts/vitest-text-imports.ts'
 find = '(key.type === "Identifier" ? key.name : key.value)'
 replace = '(key.type === "Identifier" ? key.name : "")'
-catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "gives a module that imports or re-exports a file with type text the file's bytes, as Bun does" }
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "gives a module that imports a file with type text the file's bytes, as Bun does" }
 
 [[mutant]]
 id = 'text imports: a .md import without type text loads as text'
@@ -20,3 +20,60 @@ file = 'scripts/vitest-text-imports.ts'
 find = ': [],'
 replace = ': node.source?.value.endsWith(".md") === true ? [node.source.end - 1] : [],'
 catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "fails a module that imports a .md file without type text, which Bun would import as HTML" }
+
+[[mutant]]
+id = 'text imports: a byte order mark reaches the text'
+file = 'scripts/vitest-text-imports.ts'
+find = '.replace(/^\uFEFF/u, "")'
+replace = ''
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = 'drops one byte order mark from the start of a text import, as Bun does' }
+
+[[mutant]]
+id = 'text imports: every byte order mark is dropped'
+file = 'scripts/vitest-text-imports.ts'
+find = '/^\uFEFF/u'
+replace = '/^\uFEFF+/u'
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = 'drops one byte order mark from the start of a text import, as Bun does' }
+
+[[mutant]]
+id = 'text imports: a .md import without type text runs as a script'
+file = 'scripts/vitest-text-imports.ts'
+find = '''
+      if (id.endsWith(".md"))
+'''
+replace = '''
+      if (false)
+'''
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = 'fails a module that imports a .md file without type text, which Bun would import as HTML' }
+
+[[mutant]]
+id = 'text imports: a module that is not a script is parsed'
+file = 'scripts/vitest-text-imports.ts'
+find = '!script.test(id.split("?", 1)[0] ?? id) ||'
+replace = ''
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = 'leaves a module that is not a script alone, whatever its text says' }
+
+[[mutant]]
+id = 'text imports: a comment before the attributes hides them'
+file = 'scripts/vitest-text-imports.ts'
+find = 'const attributes = /\bwith\b/u;'
+replace = 'const attributes = /\bwith\s*\{/u;'
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "gives a module that imports a file with type text the file's bytes, as Bun does" }
+
+[[mutant]]
+id = "text imports: Vite's asset plugin loads a text import first"
+file = 'scripts/vitest-text-imports.ts'
+find = 'order: "pre",'
+replace = ''
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "gives a module that imports a file with type text the file's bytes, as Bun does" }
+
+[[mutant]]
+id = 'text imports: a re-export with type text loads the file as text'
+file = 'scripts/vitest-text-imports.ts'
+find = '''
+      node.type === "ImportDeclaration" &&
+'''
+replace = '''
+      (node.type === "ImportDeclaration" || node.type === "ExportNamedDeclaration") &&
+'''
+catcher = { test = 'scripts/vitest-text-imports.test.ts', title = 'fails a module that re-exports a .md file with type text, which Bun imports as HTML' }

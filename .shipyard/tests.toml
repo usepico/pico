@@ -37,6 +37,8 @@ test-tiers = [
 ]
 # runs oxlint with .oxlintrc.json
 oxlint-rules = [".oxlintrc.json", "bun.lock"]
+# runs oxfmt with .oxfmtrc.json
+oxfmt-rules = [".oxfmtrc.json", "bun.lock"]
 # runs effect-tsgo with tsconfig.base.json and tsconfig.json
 typecheck-rules = ["tsconfig.base.json", "tsconfig.json", "bun.lock"]
 # runs every catalog's mutants with the harnesses and copies catchwire.toml names
@@ -208,6 +210,7 @@ rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
 "*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed --direct {base}"]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
+oxfmt-rules = ["test:all scripts/oxfmt-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = ["mutate run"]
 catchwire-copy = ["test:all scripts/catchwire-copy.test.ts"]

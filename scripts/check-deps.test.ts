@@ -123,9 +123,11 @@ describe("layer table", () => {
     ["host", "packages/host/src/layer.ts"],
     ["daemon", "packages/daemon/src/builtins.ts"],
     ["runtime", "packages/runtime/src/main.ts"],
-  ])("fails %s importing @usepico/ui-api", (_, file) => {
-    expect(check({ [file]: 'import "@usepico/ui-api";\n' })).toEqual([
-      layer(file, 1, "@usepico/ui-api"),
+  ])("fails %s importing @usepico/ui-api", (name, file) => {
+    const files = { [file]: 'import "@usepico/ui-api";\n' };
+    expect(check(files)).toEqual([layer(file, 1, "@usepico/ui-api")]);
+    expect(violations("layer", files)).toEqual([
+      expect.stringContaining(`imports @usepico/ui-api: it is layer ui-api, and layer ${name} `),
     ]);
   });
 

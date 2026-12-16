@@ -177,4 +177,25 @@ id = 'ui-api: (view) Drop is missing'
 file = 'packages/ui-api/src/view.ts'
 find = '  Schema.TaggedStruct("Drop", { key: Schema.String }),'
 replace = ''
-catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'decodes a put and a drop' }
+catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'decodes a drop' }
+
+[[mutant]]
+id = 'ui-api: (view) Snapshot is missing'
+file = 'packages/ui-api/src/view.ts'
+find = '  Schema.TaggedStruct("Snapshot", { rows: Schema.Array(Row) }),'
+replace = ''
+catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'decodes a snapshot of a daemon row as it was sent' }
+
+[[mutant]]
+id = 'ui-api: (view) Put is missing'
+file = 'packages/ui-api/src/view.ts'
+find = '  Schema.TaggedStruct("Put", { row: Row }),'
+replace = ''
+catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'decodes a put' }
+
+[[mutant]]
+id = 'ui-api: (trees) Theme is missing'
+file = 'packages/ui-api/src/nodes.ts'
+find = '    Schema.Struct({ t: Schema.Literal("Theme"), p: ThemeLayer, c }),'
+replace = ''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Theme in both tree kinds' }

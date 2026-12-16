@@ -53,6 +53,12 @@ describe("tree kinds", () => {
     expect(decodes(DeviceTree, device)).toBe(false);
   });
 
+  it("takes Theme in both tree kinds", () => {
+    const theme = { t: "Theme", p: {}, c: ["x"] };
+    expect(decoded(Node, theme)).toEqual(theme);
+    expect(decoded(DeviceTree, theme)).toEqual(theme);
+  });
+
   it("checks children against the tree kind of their parent", () => {
     expect(decodes(Node, { t: "View", c: [{ t: "ScrollView", c: [textInput] }] })).toBe(false);
     expect(decodes(DeviceTree, { t: "View", c: [{ t: "Theme", p: {}, c: [subscribe] }] })).toBe(

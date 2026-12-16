@@ -31,10 +31,13 @@ describe("ViewOp", () => {
     expect(decode(snapshot)).toEqual(snapshot);
   });
 
-  it("decodes a put and a drop", () => {
+  it("decodes a put", () => {
     const put = { _tag: "Put", row: { key: "e2", order: "0002", node: "hi" } };
-    const drop = { _tag: "Drop", key: "e2" };
     expect(decode(put)).toEqual(put);
+  });
+
+  it("decodes a drop", () => {
+    const drop = { _tag: "Drop", key: "e2" };
     expect(decode(drop)).toEqual(drop);
   });
 

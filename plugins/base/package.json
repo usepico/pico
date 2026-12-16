@@ -24,6 +24,7 @@
     "@usepico/shell": "workspace:*",
     "@usepico/skills": "workspace:*",
     "@usepico/tools": "workspace:*",
-    "@usepico/transcript": "workspace:*"
+    "@usepico/transcript": "workspace:*",
+    "@usepico/workspaces": "workspace:*"
   }
 }

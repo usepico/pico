@@ -14,6 +14,9 @@ export const skillsPart = expect.stringMatching(/^Skills: .+\n- tidy: Tidies the
 export const deferredPart =
   "Deferred tools (tool_search finds, tool_run calls):\n- notes (notes_list): Keeps notes.";
 export const instructionsPart = expect.stringMatching(/^Follow these files\..*USER.*PROJECT/su);
+export const workspacePart = expect.stringMatching(
+  /^Workspace: pico \([0-7][0-9A-HJKMNP-TV-Z]{25}\)\nProjects: \/x$/u,
+);
 export const pruneRule = expect.stringMatching(
   /^# Ended runs\n.*\/prune\/01KDVDNA006WS0A7AS7VS1T4TR\/INDEX\.md one line per finding/su,
 );

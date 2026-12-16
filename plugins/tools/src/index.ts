@@ -2,6 +2,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import { Hooks, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { answer } from "./answer.ts";
 import { ToolsApi } from "./api.ts";
 import { deferredPart, toolRun, toolSearch } from "./model-text.ts";
@@ -20,16 +21,17 @@ export const tools = Plugin.define(ToolsApi, {
           warned.add(warning);
           return Effect.logWarning(warning);
         });
-      const current = Effect.gen(function* () {
-        const groups = yield* Hooks.run(ToolsApi.hooks.expose, []);
-        const { registry, warnings } = registryOf(groups, yield* Kernel.catalog);
-        yield* Effect.forEach(warnings, warn, { discard: true });
-        return registry;
-      });
+      const current = (session: SessionId, cwd: string) =>
+        Effect.gen(function* () {
+          const { groups } = yield* Hooks.run(ToolsApi.hooks.expose, { session, cwd, groups: [] });
+          const { registry, warnings } = registryOf(groups, yield* Kernel.catalog);
+          yield* Effect.forEach(warnings, warn, { discard: true });
+          return registry;
+        });
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
-          Effect.map(current, (registry): Request => {
+          Effect.map(current(request.session, request.cwd), (registry): Request => {
             const eager = registry.tools
               .filter(({ mode }) => mode === "eager")
               .map(({ tool, description, input }) => ({ name: tool, description, input }));
@@ -55,7 +57,9 @@ export const tools = Plugin.define(ToolsApi, {
           value.result !== null
             ? Effect.succeed(value)
             : Effect.map(
-                Effect.flatMap(current, (registry) => answer(registry, value, warn)),
+                Effect.flatMap(current(value.session, value.cwd), (registry) =>
+                  answer(registry, value, warn),
+                ),
                 (result) => ({ ...value, result }),
               ),
         { stage: "extend", timeout: Duration.hours(1) },

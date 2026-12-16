@@ -262,3 +262,10 @@ file = 'plugins/jobs/src/index.ts'
 find = 'openStore(yield* Paths.data)'
 replace = 'openStore(yield* Paths.user)'
 catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again' }
+
+[[mutant]]
+id = 'jobs: no tool reaches the model'
+file = 'plugins/jobs/src/index.ts'
+find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, jobsGroup] })'
+replace = 'Effect.succeed(exposed)'
+catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first" }

@@ -337,8 +337,8 @@ catcher = { test = 'plugins/shell/src/cancel.test.ts', title = 'stop refuses a c
 [[mutant]]
 id = 'shell: no tool reaches the model'
 file = 'plugins/shell/src/index.ts'
-find = '      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, shellGroup]), {'
-replace = '      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed(groups), {'
+find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, shellGroup] })'
+replace = 'Effect.succeed(exposed)'
 catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
 
 [[mutant]]

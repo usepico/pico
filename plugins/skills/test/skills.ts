@@ -54,15 +54,18 @@ export const todoPlugin = Plugin.define(TodoApi, {
     Effect.andThen(
       Hooks.on(
         ToolsApi.hooks.expose,
-        (groups) =>
-          Effect.succeed([
-            ...groups,
-            {
-              group: "todo",
-              description: "Tracks the user's todos.",
-              tools: [{ tool: "todo_list", action: TodoApi.actions.list.name, mode: "deferred" }],
-            } as const,
-          ]),
+        (exposed) =>
+          Effect.succeed({
+            ...exposed,
+            groups: [
+              ...exposed.groups,
+              {
+                group: "todo",
+                description: "Tracks the user's todos.",
+                tools: [{ tool: "todo_list", action: TodoApi.actions.list.name, mode: "deferred" }],
+              } as const,
+            ],
+          }),
         { stage: "extend" },
       ),
       Effect.succeed({ list: { run: () => Effect.succeed("") } }),

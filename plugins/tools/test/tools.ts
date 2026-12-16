@@ -75,7 +75,7 @@ export const todoPlugin = (
       Effect.gen(function* () {
         yield* Hooks.on(
           ToolsApi.hooks.expose,
-          (exposed) => Effect.succeed([...exposed, ...groups]),
+          (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
           place,
         );
         return {
@@ -123,7 +123,7 @@ export const mailPlugin = (groups: ReadonlyArray<ToolGroup> = [mailGroup]) =>
       Effect.gen(function* () {
         yield* Hooks.on(
           ToolsApi.hooks.expose,
-          (exposed) => Effect.succeed([...exposed, ...groups]),
+          (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
           { stage: "extend" },
         );
         return {
@@ -166,7 +166,7 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
         Effect.gen(function* () {
           yield* Hooks.on(
             ToolsApi.hooks.expose,
-            (exposed) => Effect.succeed([...exposed, ...groups]),
+            (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
             { stage: "extend" },
           );
           return {
@@ -220,7 +220,7 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
       Effect.gen(function* () {
         yield* Hooks.on(
           ToolsApi.hooks.expose,
-          (exposed) => Effect.succeed([...exposed, ...groups]),
+          (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, ...groups] }),
           { stage: "extend" },
         );
         return {

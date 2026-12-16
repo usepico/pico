@@ -95,9 +95,13 @@ export const jobs = Plugin.define(JobsApi, {
           ),
         { stage: "extend" },
       );
-      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, jobsGroup]), {
-        stage: "extend",
-      });
+      yield* Hooks.on(
+        ToolsApi.hooks.expose,
+        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, jobsGroup] }),
+        {
+          stage: "extend",
+        },
+      );
       return {
         start: {
           run: ({ id, session, title, cancel }, call) =>

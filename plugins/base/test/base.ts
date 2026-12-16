@@ -66,15 +66,20 @@ const notes = Plugin.define(NotesApi, {
       );
       yield* Hooks.on(
         ToolsApi.hooks.expose,
-        (groups) =>
-          Effect.succeed([
-            ...groups,
-            {
-              group: "notes",
-              description: "Keeps notes.",
-              tools: [{ tool: "notes_list", action: NotesApi.actions.list.name, mode: "deferred" }],
-            } as const,
-          ]),
+        (exposed) =>
+          Effect.succeed({
+            ...exposed,
+            groups: [
+              ...exposed.groups,
+              {
+                group: "notes",
+                description: "Keeps notes.",
+                tools: [
+                  { tool: "notes_list", action: NotesApi.actions.list.name, mode: "deferred" },
+                ],
+              } as const,
+            ],
+          }),
         { stage: "extend" },
       );
       return { list: { run: () => Effect.succeed("no notes") } };

@@ -400,4 +400,18 @@ id = 'tools: expose says filter handlers may not drop'
 file = 'plugins/tools/src/api.ts'
 find = ' Extend handlers append whole groups of their own tools; filter handlers may drop groups, or tools from a group.'
 replace = ' A handler appends whole groups of its own tools and keeps the groups earlier handlers put in.'
-catcher = { test = 'plugins/tools/src/request.test.ts', title = 'describes expose with what extend and filter handlers do' }
+catcher = { test = 'plugins/tools/src/request.test.ts', title = "describes expose with its value's fields and what extend and filter handlers do" }
+
+[[mutant]]
+id = 'tools: expose on a request gets no cwd'
+file = 'plugins/tools/src/index.ts'
+find = 'current(request.session, request.cwd)'
+replace = 'current(request.session, "")'
+catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs expose with the session and cwd of each model request and each tool call' }
+
+[[mutant]]
+id = 'tools: expose on a tool call gets no cwd'
+file = 'plugins/tools/src/index.ts'
+find = 'current(value.session, value.cwd)'
+replace = 'current(value.session, "")'
+catcher = { test = 'plugins/tools/src/request.test.ts', title = 'runs expose with the session and cwd of each model request and each tool call' }

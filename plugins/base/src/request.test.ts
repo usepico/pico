@@ -6,7 +6,6 @@ import baseFile from "./base.md" with { type: "text" };
 
 const platform = `Platform: ${process.platform} ${process.arch}`;
 const workingDirectory = (cwd: string) => `Working directory: ${cwd}`;
-// pico/base sends its prompt file without the newline that ends the file.
 const baseText = baseFile.slice(0, -1);
 const environment = (...lines: ReadonlyArray<string>) => `\n\n# Environment\n${lines.join("\n")}`;
 

@@ -228,4 +228,4 @@ id = 'instructions: the AGENTS.md files go after the rule for ended runs'
 file = 'plugins/instructions/src/index.ts'
 find = '{ priority: 400, text: part }'
 replace = '{ priority: 550, text: part }'
-catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first' }
+catcher = { test = 'plugins/base/src/order.test.ts', title = "go in priority order: pico/base's 100" }

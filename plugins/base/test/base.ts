@@ -1,6 +1,6 @@
 // Runs pico/base on a real kernel with every other first-party plugin but pico/shell, whose import of
-// Bun.spawn would make these medium tests. pico/models's requests go to a fetch double of Anthropic's
-// endpoint. Beside them run a test plugin that adds a system part and exposes a deferred tool, a test
+// Bun.spawn would make every test that imports this file medium; a medium test passes pico/shell in.
+// pico/models's requests go to a fetch double of Anthropic's endpoint. Beside them run a test plugin that adds a system part and exposes a deferred tool, a test
 // plugin that keeps the request it sees, and a test plugin that calls the loop's actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
@@ -190,15 +190,21 @@ export interface KernelPaths {
 // pico/base's table in pico.toml, or "off" to leave pico/base out of the kernel.
 export type BaseSettings = { readonly cwd?: boolean; readonly os?: boolean } | "off";
 
-// Starts a kernel on `paths` whose model answers `replies`, by default "好" to each of two requests,
-// runs script as test/ui once every plugin is up, stops the kernel when the script ends, and returns
-// the system parts and the tool names of each model request and the system parts acme/watch saw for
-// each.
+export type Also = ReadonlyArray<{
+  readonly definition: Kernel.Enabled["definition"];
+  readonly name: string;
+}>;
+
+// Starts a kernel on `paths`, with the plugins in `also` beside the others, whose model answers
+// `replies`, by default "好" to each of two requests, runs script as test/ui once every plugin is up,
+// stops the kernel when the script ends, and returns the system parts and the tool names of each model
+// request and the system parts acme/watch saw for each.
 export const requestsOf = <A>(
   paths: KernelPaths,
   settings: BaseSettings,
   script: Script<A>,
   replies: ReadonlyArray<Reply> = [[said("好")], [said("好")]],
+  also: Also = [],
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
@@ -240,6 +246,7 @@ export const requestsOf = <A>(
       { definition: notes, name: "notes", settings: {} },
       { definition: watching(seen), name: "watch", settings: {} },
       ...(settings === "off" ? [] : [{ definition: base, name: "base", settings }]),
+      ...also.map(({ definition, name }) => ({ definition, name, settings: {} })),
       { definition: ui, name: "ui", settings: {} },
     ];
     for (const { name } of enabled) yield* makeDir(`${data}/${name}`);

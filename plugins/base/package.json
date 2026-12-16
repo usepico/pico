@@ -21,6 +21,7 @@
     "@usepico/models": "workspace:*",
     "@usepico/prune": "workspace:*",
     "@usepico/server": "workspace:*",
+    "@usepico/shell": "workspace:*",
     "@usepico/skills": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*"

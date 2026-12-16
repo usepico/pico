@@ -28,7 +28,13 @@ mutate = ["bun", "run", "mutate"]
 # A medium test's component lists the code the test spawns, which no import reaches.
 [components]
 # runs vitest list to check that test:all reaches every test file
-test-tiers = ["package.json", "bun.lock", "vitest.config.ts", "**/*.test.{ts,tsx}"]
+test-tiers = [
+  "package.json",
+  "bun.lock",
+  "vitest.config.ts",
+  "scripts/vitest-text-imports.ts",
+  "**/*.test.{ts,tsx}",
+]
 # runs oxlint with .oxlintrc.json
 oxlint-rules = [".oxlintrc.json", "bun.lock"]
 # runs effect-tsgo with tsconfig.base.json and tsconfig.json

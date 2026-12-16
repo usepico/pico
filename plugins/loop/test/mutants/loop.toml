@@ -834,3 +834,10 @@ file = 'plugins/loop/src/messages.ts'
 find = 'if (placedMax > result.seen) {'
 replace = 'if (false) {'
 catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'move an input a reply saw after a later reply that did not see it' }
+
+[[mutant]]
+id = "loop: the request hook takes entries that are not loop entries"
+file = 'plugins/loop/src/api.ts'
+find = 'entries: Schema.Array(LoopEntry),'
+replace = 'entries: Schema.Array(Schema.Any),'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that are not loop entries skip the handler that returned them, and the request goes on without them' }

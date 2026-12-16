@@ -211,4 +211,38 @@ describe("the request hook's entries", () => {
         ]);
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "that are not loop entries skip the handler that returned them, and the request goes on without them",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            yield* answer(models, text("你好"));
+            yield* until(S1, runEnds(1));
+          }),
+          () =>
+            Hooks.on(request, (value) =>
+              Effect.succeed({
+                ...value,
+                entries: [
+                  ...value.entries,
+                  {
+                    seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
+                    kind: "input",
+                    key: InputId.make("not-a-ulid", { disableChecks: true }),
+                    data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
+                  } satisfies LoopEntry,
+                ],
+              }),
+            ),
+        );
+        expect(models.seen.map(({ messages }) => messages)).toStrictEqual([[user("hi")]]);
+      }).pipe(Effect.scoped),
+  );
 });

@@ -103,10 +103,13 @@ describe("Kernel.call", () => {
         const Plain = Plugin.api("test/plain", {});
         const plain = Plugin.define(Plain, {
           setup: () =>
-            Hooks.on(KernelApi.hooks.started, () =>
-              Effect.map(Effect.serviceOption(Kernel), (kernel) => {
-                kernels.push(Option.isSome(kernel));
-              }),
+            Hooks.on(
+              KernelApi.hooks.started,
+              () =>
+                Effect.map(Effect.serviceOption(Kernel), (kernel) => {
+                  kernels.push(Option.isSome(kernel));
+                }),
+              { stage: "extend" },
             ),
         });
         const driver = Plugin.define(DriverApi, {

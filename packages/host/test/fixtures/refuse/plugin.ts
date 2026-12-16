@@ -22,7 +22,9 @@ const Api = Plugin.api("acme/refuse", {
 export default Plugin.define(Api, {
   setup: () =>
     Effect.gen(function* () {
-      yield* Hooks.on(Api.hooks.checked, () => Effect.fail(ActionFailed.failed("hook refused")));
+      yield* Hooks.on(Api.hooks.checked, () => Effect.fail(ActionFailed.failed("hook refused")), {
+        stage: "extend",
+      });
       return {
         add: { run: () => Effect.fail(ActionFailed.failed("quota exceeded")) },
         gate: { run: () => Effect.fail(ActionFailed.failed("gate closed")) },

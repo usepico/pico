@@ -16,148 +16,66 @@ find = '''
     );
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned, its handlers by plugin name' }
+catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned' }
 
 [[mutant]]
-id = 'kernel: hook handlers keep no order'
+id = 'kernel: hook handlers run in setup order'
 file = 'packages/kernel/src/hook-registry.ts'
+find = '            hookOrder(kept.filter((registration) => registration.hook === hook)),'
+replace = '            kept.filter((registration) => registration.hook === hook),'
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+
+[[mutant]]
+id = "kernel: a handler's stage does not order it"
+file = 'packages/kernel/src/hook-order.ts'
+find = '  Stage.order.findIndex(({ stage }) => stage === options.stage);'
+replace = '  0;'
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+
+[[mutant]]
+id = 'kernel: stages run last to first'
+file = 'packages/kernel/src/hook-order.ts'
+find = '  Stage.order.findIndex(({ stage }) => stage === options.stage);'
+replace = '  -Stage.order.findIndex(({ stage }) => stage === options.stage);'
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+
+[[mutant]]
+id = 'kernel: hook handlers run by plugin name in reverse inside a stage'
+file = 'packages/kernel/src/hook-order.ts'
+find = '        : a.owner < b.owner'
+replace = '        : a.owner > b.owner'
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+
+[[mutant]]
+id = 'kernel: a plugin name does not order handlers inside a stage'
+file = 'packages/kernel/src/hook-order.ts'
 find = '''
-        if (conflicts.length === 0) ordered = next;
+      : a.owner === b.owner
+        ? 0
+        : a.owner < b.owner
+          ? -1
+          : 1,
+'''
+replace = '''
+      : 0,
+'''
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+
+[[mutant]]
+id = "kernel: one plugin's handlers in one stage run against their registration order"
+file = 'packages/kernel/src/hook-order.ts'
+find = '  handlers.toSorted((a, b) =>'
+replace = '  handlers.toReversed().toSorted((a, b) =>'
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'keeps the order one plugin registered its handlers in, inside a stage' }
+
+[[mutant]]
+id = 'kernel: boot orders no hook handlers'
+file = 'packages/kernel/src/boot.ts'
+find = '''
+    yield* registry.order(on);
 '''
 replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned, its handlers by plugin name' }
-
-[[mutant]]
-id = 'kernel: before: "*" handlers run last'
-file = 'packages/kernel/src/hook-order.ts'
-find = '  before === "*" ? 0 : after === "*" ? 2 : 1;'
-replace = '  before === "*" ? 2 : after === "*" ? 0 : 1;'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned, its handlers by plugin name' }
-
-[[mutant]]
-id = 'kernel: hook handlers run by plugin name in reverse'
-file = 'packages/kernel/src/hook-order.ts'
-find = '''
-          ? a.owner < b.owner
-'''
-replace = '''
-          ? a.owner > b.owner
-'''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned, its handlers by plugin name' }
-
-[[mutant]]
-id = "kernel: a handler's before is ignored"
-file = 'packages/kernel/src/hook-order.ts'
-find = '''
-          ...(listed(first.handler.options.before, then.owner) ? [first.owner] : []),
-'''
-replace = ''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
-
-[[mutant]]
-id = "kernel: a handler's after is ignored"
-file = 'packages/kernel/src/hook-order.ts'
-find = '''
-          ...(listed(then.handler.options.after, first.owner) ? [then.owner] : []),
-'''
-replace = ''
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned, its handlers by plugin name' }
-
-[[mutant]]
-id = "kernel: one plugin's handlers may run against their registration order"
-file = 'packages/kernel/src/hook-order.ts'
-find = '(named(first, then) || (first.owner === then.owner && first.index < then.index))'
-replace = 'named(first, then)'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
-
-[[mutant]]
-id = 'kernel: before: "*" with after: "*" is no conflict'
-file = 'packages/kernel/src/hook-order.ts'
-find = '    if (node.handler.options.before === "*" && node.handler.options.after === "*")'
-replace = '    if (false)'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off the plugins whose own constraint before' }
-
-[[mutant]]
-id = 'kernel: a named order against a group is no conflict'
-file = 'packages/kernel/src/hook-order.ts'
-find = 'named(node, then) && node.group > then.group'
-replace = 'named(node, then) && false'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off the plugins whose own constraint before' }
-
-[[mutant]]
-id = 'kernel: only one plugin of a hook-order conflict is turned off'
-file = 'packages/kernel/src/hook-order.ts'
-find = '''
-    for (const plugin of new Set(against))
-'''
-replace = '''
-    for (const plugin of [...new Set(against)].slice(0, 1))
-'''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
-
-[[mutant]]
-id = 'kernel: hook-order cycles are turned off one at a time'
-file = 'packages/kernel/src/hook-order.ts'
-find = '''
-  for (const cycle of cycles)
-'''
-replace = '''
-  for (const cycle of cycles.slice(0, 1))
-'''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off after every setup every plugin whose handlers order each other in a cycle on any hook' }
-
-[[mutant]]
-id = 'kernel: a handler reports only its first order that a group contradicts'
-file = 'packages/kernel/src/hook-order.ts'
-find = '''
-    for (const then of nodes)
-      if (named(node, then) && node.group > then.group)
-        conflict("wildcard", [node.owner, then.owner], declarers(node, then));'''
-replace = '''
-    const against = nodes.find((then) => named(node, then) && node.group > then.group);
-    if (against !== undefined)
-      conflict("wildcard", [node.owner, against.owner], declarers(node, against));'''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off the plugins whose own constraint before' }
-
-[[mutant]]
-id = 'kernel: registration order counts against its plugin in a hook-order cycle'
-file = 'packages/kernel/src/hook-order.ts'
-find = '      cycle.flatMap((first) => cycle.flatMap((then) => declarers(first, then))),'
-replace = '''
-      cycle.flatMap((first) =>
-        cycle.flatMap((then) =>
-          first.owner === then.owner && first.index < then.index ? [first.owner] : declarers(first, then),
-        ),
-      ),'''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off only the plugins whose own constraints form a cycle' }
-
-[[mutant]]
-id = 'kernel: a plugin only named in a hook-order cycle is turned off'
-file = 'packages/kernel/src/hook-order.ts'
-find = '      cycle.flatMap((first) => cycle.flatMap((then) => declarers(first, then))),'
-replace = '      cycle.map((node) => node.owner),'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off only the plugins whose own constraints form a cycle' }
-
-[[mutant]]
-id = 'kernel: a plugin only named in an order a group contradicts is turned off'
-file = 'packages/kernel/src/hook-order.ts'
-find = '        conflict("wildcard", [node.owner, then.owner], declarers(node, then));'
-replace = '        conflict("wildcard", [node.owner, then.owner], [node.owner, then.owner]);'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off the plugins whose own constraint before' }
-
-[[mutant]]
-id = 'kernel: a constraint both handlers set counts against only one of them'
-file = 'packages/kernel/src/hook-order.ts'
-find = '''
-          ...(listed(then.handler.options.after, first.owner) ? [then.owner] : []),
-'''
-replace = '''
-          ...(listed(then.handler.options.after, first.owner) &&
-          !listed(first.handler.options.before, then.owner)
-            ? [then.owner]
-            : []),
-'''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'turns off the plugins whose own constraint before' }
+catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned' }
 
 [[mutant]]
 id = 'kernel: the handlers of a plugin that is off take part in the order'
@@ -169,9 +87,9 @@ catcher = { test = 'packages/kernel/src/setup.test.ts', title = 'that fails turn
 [[mutant]]
 id = "kernel: a handler's options are dropped"
 file = 'packages/kernel/src/hooks.ts'
-find = '          options: options ?? {},'
-replace = '          options: {},'
-catcher = { test = 'packages/kernel/src/started.test.ts', title = 'runs once after every setup returned, its handlers by plugin name' }
+find = '          options,'
+replace = '          options: { stage: "extend" },'
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: a hook handler has 11 seconds by default'

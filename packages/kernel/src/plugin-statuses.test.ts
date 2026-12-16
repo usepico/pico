@@ -6,7 +6,7 @@ import { KernelApi, PluginName } from "@usepico/kernel-api";
 const name = (plugin: string) => PluginName.make(plugin);
 
 describe("offMessage", () => {
-  it("says why a plugin is off, naming the plugins and the hook involved", () => {
+  it("says why a plugin is off, naming the plugins involved", () => {
     expect(
       (
         [
@@ -18,13 +18,6 @@ describe("offMessage", () => {
           { _tag: "Requires", plugins: [name("acme/todo"), name("acme/job")] },
           { _tag: "SetupFailed", message: "the config server is unreachable" },
           { _tag: "SetupTimedOut", after: Duration.seconds(1) },
-          { _tag: "HookOrder", hook: "acme/todo/before-add", conflict: "cycle", plugins: [] },
-          {
-            _tag: "HookOrder",
-            hook: "pico/kernel/started",
-            conflict: "wildcard",
-            plugins: [name("acme/b"), name("acme/c")],
-          },
         ] satisfies ReadonlyArray<Kernel.OffReason>
       ).map(Kernel.offMessage),
     ).toStrictEqual([
@@ -36,8 +29,6 @@ describe("offMessage", () => {
       "it requires acme/todo and acme/job, which are not on",
       "its setup failed: the config server is unreachable",
       "its setup ran longer than 1s",
-      "its acme/todo/before-add handlers order each other in a cycle",
-      'its pico/kernel/started handlers and those of acme/b and acme/c ask for an order that before: "*" or after: "*" contradicts',
     ]);
   });
 });

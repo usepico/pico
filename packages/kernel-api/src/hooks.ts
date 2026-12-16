@@ -8,9 +8,22 @@ import type { Kernel } from "./kernel.ts";
 import { HookName, type Invalid, type kernelName, PluginName } from "./names.ts";
 import type { Uses } from "./uses.ts";
 
+export const Stage = {
+  order: [
+    { stage: "init", rule: "Prepares what later handlers rely on." },
+    { stage: "extend", rule: "Only appends to the value and keeps what is already there." },
+    {
+      stage: "filter",
+      rule: "Only removes from the value, whole items or parts of them, and sees all that extend handlers appended.",
+    },
+    { stage: "check", rule: "Returns the value unchanged, or fails." },
+  ],
+} as const;
+
+export type Stage = (typeof Stage.order)[number]["stage"];
+
 export interface HandlerOptions {
-  readonly before?: ReadonlyArray<PluginName> | "*";
-  readonly after?: ReadonlyArray<PluginName> | "*";
+  readonly stage: Stage;
   readonly timeout?: Duration.Duration;
 }
 
@@ -74,7 +87,7 @@ interface HooksShape {
   readonly on: <A, R extends HandlerNeeds>(
     hook: HookDef<A>,
     handler: (value: A) => Effect.Effect<A, unknown, R>,
-    options?: HandlerOptions,
+    options: HandlerOptions,
   ) => Effect.Effect<void, never, Registered<R>>;
 }
 
@@ -84,6 +97,6 @@ export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@usepico/
   static readonly on = <A, R extends HandlerNeeds>(
     hook: HookDef<A>,
     handler: (value: A) => Effect.Effect<A, unknown, R>,
-    options?: HandlerOptions,
+    options: HandlerOptions,
   ) => Hooks.use((hooks) => hooks.on(hook, handler, options));
 }

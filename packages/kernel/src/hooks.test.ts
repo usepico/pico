@@ -139,7 +139,10 @@ const shaping =
     timeout?: Duration.Duration,
   ) =>
   () =>
-    Hooks.on(HostApi.hooks.shape, handler, timeout === undefined ? {} : { timeout });
+    Hooks.on(HostApi.hooks.shape, handler, {
+      stage: "extend",
+      ...(timeout === undefined ? {} : { timeout }),
+    });
 
 const appending = (lines: Lines, name: string) =>
   shaping((text) =>
@@ -201,19 +204,24 @@ describe("a plugin-defined hook", () => {
             entry(
               Plugin.define(A, {
                 setup: () =>
-                  Hooks.on(HostApi.hooks.stamp, ({ text }) =>
-                    Effect.succeed({ text: `${text} a`, by: "a" }),
+                  Hooks.on(
+                    HostApi.hooks.stamp,
+                    ({ text }) => Effect.succeed({ text: `${text} a`, by: "a" }),
+                    { stage: "extend" },
                   ),
               }),
             ),
             entry(
               Plugin.define(B, {
                 setup: () =>
-                  Hooks.on(HostApi.hooks.stamp, (record) =>
-                    Effect.sync(() => {
-                      seen.push(record);
-                      return record;
-                    }),
+                  Hooks.on(
+                    HostApi.hooks.stamp,
+                    (record) =>
+                      Effect.sync(() => {
+                        seen.push(record);
+                        return record;
+                      }),
+                    { stage: "extend" },
                   ),
               }),
             ),
@@ -248,7 +256,10 @@ describe("a plugin-defined hook", () => {
               entry(Plugin.define(C, { setup: shaping(() => Effect.never, Duration.seconds(1)) })),
               entry(
                 Plugin.define(D, {
-                  setup: () => Hooks.on(Drifted.hooks.shape, (count) => Effect.succeed(count * 2)),
+                  setup: () =>
+                    Hooks.on(Drifted.hooks.shape, (count) => Effect.succeed(count * 2), {
+                      stage: "extend",
+                    }),
                 }),
               ),
               entry(
@@ -302,8 +313,8 @@ describe("a plugin-defined hook", () => {
               Plugin.define(A, {
                 setup: () =>
                   Effect.gen(function* () {
-                    yield* Hooks.on(HostApi.hooks.vet, throwing);
-                    yield* Hooks.on(HostApi.hooks.shape, throwing);
+                    yield* Hooks.on(HostApi.hooks.vet, throwing, { stage: "extend" });
+                    yield* Hooks.on(HostApi.hooks.shape, throwing, { stage: "extend" });
                   }),
               }),
             ),
@@ -343,8 +354,12 @@ describe("a plugin-defined hook", () => {
           requires: [KernelApi],
           setup: () =>
             Effect.gen(function* () {
-              yield* Hooks.on(HostApi.hooks.shape, (text) => Effect.as(asking, text));
-              yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(asking));
+              yield* Hooks.on(HostApi.hooks.shape, (text) => Effect.as(asking, text), {
+                stage: "extend",
+              });
+              yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(asking), {
+                stage: "extend",
+              });
             }),
         });
         yield* driven(
@@ -416,7 +431,10 @@ const checking =
     timeout?: Duration.Duration,
   ) =>
   () =>
-    Hooks.on(HostApi.hooks.vet, handler, timeout === undefined ? {} : { timeout });
+    Hooks.on(HostApi.hooks.vet, handler, {
+      stage: "extend",
+      ...(timeout === undefined ? {} : { timeout }),
+    });
 
 const checkingAppends = (lines: Lines, name: string) =>
   checking((text) =>
@@ -538,7 +556,10 @@ describe('a plugin-defined hook with onFailure: "fail"', () => {
           [
             entry(
               Plugin.define(A, {
-                setup: () => Hooks.on(Drifted.hooks.vet, (count) => Effect.succeed(count * 2)),
+                setup: () =>
+                  Hooks.on(Drifted.hooks.vet, (count) => Effect.succeed(count * 2), {
+                    stage: "extend",
+                  }),
               }),
             ),
             entry(Plugin.define(B, { setup: checkingAppends(lines, "b") })),

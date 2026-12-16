@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 import { Hook, type HandlerOptions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { booted, off, on, settle, statusesOf } from "../test/boot.ts";
-import { at, entry, type Lines, started, traced } from "../test/plugins.ts";
+import { entry, type Lines, started, traced } from "../test/plugins.ts";
 import { warnings } from "../test/warnings.ts";
 
 const A = Plugin.api("test/a", {});
@@ -20,7 +20,7 @@ const E = Plugin.api("test/e", {});
 
 describe("pico/kernel/started", () => {
   it.effect(
-    'runs once after every setup returned, its handlers by plugin name, before: "*" first, after: "*" last, and before or after the plugins they name',
+    "runs once after every setup returned, its handlers by stage, then by plugin name, then in the order one plugin registered them",
     () =>
       Effect.gen(function* () {
         const lines: Lines = [];
@@ -28,22 +28,26 @@ describe("pico/kernel/started", () => {
         const twice = Plugin.define(Twice, {
           setup: () =>
             Effect.gen(function* () {
-              yield* Hooks.on(KernelApi.hooks.started, () =>
-                Effect.sync(() => lines.push("started test/twice first")),
+              yield* Hooks.on(
+                KernelApi.hooks.started,
+                () => Effect.sync(() => lines.push("started test/twice first")),
+                { stage: "extend" },
               );
-              yield* Hooks.on(KernelApi.hooks.started, () =>
-                Effect.sync(() => lines.push("started test/twice second")),
+              yield* Hooks.on(
+                KernelApi.hooks.started,
+                () => Effect.sync(() => lines.push("started test/twice second")),
+                { stage: "extend" },
               );
             }),
         });
         yield* statusesOf(
           [
-            entry(Plugin.define(A, { setup: started(lines, A, { after: at("test/c") }) })),
+            entry(Plugin.define(A, { setup: started(lines, A, { stage: "check" }) })),
             entry(twice),
-            entry(Plugin.define(B, { setup: traced(lines, B.name, { started: {} }) })),
-            entry(Plugin.define(C, { setup: traced(lines, C.name, { started: {} }) })),
-            entry(Plugin.define(D, { setup: traced(lines, D.name, { started: { after: "*" } }) })),
-            entry(Plugin.define(E, { setup: traced(lines, E.name, { started: { before: "*" } }) })),
+            entry(Plugin.define(B, { setup: started(lines, B, { stage: "extend" }) })),
+            entry(Plugin.define(C, { setup: started(lines, C, { stage: "filter" }) })),
+            entry(Plugin.define(D, { setup: started(lines, D, { stage: "extend" }) })),
+            entry(Plugin.define(E, { setup: started(lines, E, { stage: "init" }) })),
           ],
           lines,
         );
@@ -62,11 +66,11 @@ describe("pico/kernel/started", () => {
           "step Started",
           "started test/e",
           "started test/b",
-          "started test/c",
-          "started test/a",
+          "started test/d",
           "started test/twice first",
           "started test/twice second",
-          "started test/d",
+          "started test/c",
+          "started test/a",
         ]);
       }),
   );
@@ -78,7 +82,11 @@ describe("pico/kernel/started", () => {
         const lines: Lines = [];
         const logs: Lines = [];
         const handler =
-          (name: string, run: Effect.Effect<void, string>, options: HandlerOptions = {}) =>
+          (
+            name: string,
+            run: Effect.Effect<void, string>,
+            options: HandlerOptions = { stage: "extend" },
+          ) =>
           () =>
             Hooks.on(
               KernelApi.hooks.started,
@@ -96,17 +104,24 @@ describe("pico/kernel/started", () => {
             entry(
               Plugin.define(C, {
                 setup: handler(C.name, Effect.sleep("2 seconds"), {
+                  stage: "extend",
                   timeout: Duration.seconds(1),
                 }),
               }),
             ),
-            entry(Plugin.define(D, { setup: traced(lines, D.name, { started: {} }) })),
+            entry(
+              Plugin.define(D, { setup: traced(lines, D.name, { started: { stage: "extend" } }) }),
+            ),
             entry(
               Plugin.define(E, {
                 setup: () =>
-                  Hooks.on(KernelApi.hooks.started, (): Effect.Effect<void> => {
-                    throw new Error("the handler throws before it returns an effect");
-                  }),
+                  Hooks.on(
+                    KernelApi.hooks.started,
+                    (): Effect.Effect<void> => {
+                      throw new Error("the handler throws before it returns an effect");
+                    },
+                    { stage: "extend" },
+                  ),
               }),
             ),
           ]).pipe(Effect.provide(warnings(logs))),
@@ -141,13 +156,16 @@ describe("pico/kernel/started", () => {
         const stuck = () =>
           Effect.andThen(
             traced(lines, A.name)(),
-            Hooks.on(KernelApi.hooks.started, () =>
-              Effect.uninterruptible(
-                Deferred.succeed(reached, undefined).pipe(
-                  Effect.andThen(Deferred.await(release)),
-                  Effect.andThen(Effect.sync(() => lines.push("started test/a returned"))),
+            Hooks.on(
+              KernelApi.hooks.started,
+              () =>
+                Effect.uninterruptible(
+                  Deferred.succeed(reached, undefined).pipe(
+                    Effect.andThen(Deferred.await(release)),
+                    Effect.andThen(Effect.sync(() => lines.push("started test/a returned"))),
+                  ),
                 ),
-              ),
+              { stage: "extend" },
             ),
           );
         const fiber = yield* Effect.forkChild(
@@ -196,11 +214,16 @@ describe("pico/kernel/started", () => {
       const waiting = () =>
         Effect.andThen(
           traced(lines, A.name)(),
-          Hooks.on(KernelApi.hooks.started, () =>
-            Deferred.succeed(reached, undefined).pipe(
-              Effect.andThen(Deferred.await(release)),
-              Effect.onInterrupt(() => Effect.sync(() => lines.push("started test/a interrupted"))),
-            ),
+          Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Deferred.succeed(reached, undefined).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.onInterrupt(() =>
+                  Effect.sync(() => lines.push("started test/a interrupted")),
+                ),
+              ),
+            { stage: "extend" },
           ),
         );
       const fiber = yield* Effect.forkChild(
@@ -229,11 +252,16 @@ describe("pico/kernel/started", () => {
       const interrupting = () =>
         Effect.andThen(
           traced(lines, A.name)(),
-          Hooks.on(KernelApi.hooks.started, () =>
-            Effect.sync(() => boot.forEach((fiber) => fiber.interruptUnsafe())).pipe(
-              Effect.andThen(Deferred.await(release)),
-              Effect.onInterrupt(() => Effect.sync(() => lines.push("started test/a interrupted"))),
-            ),
+          Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.sync(() => boot.forEach((fiber) => fiber.interruptUnsafe())).pipe(
+                Effect.andThen(Deferred.await(release)),
+                Effect.onInterrupt(() =>
+                  Effect.sync(() => lines.push("started test/a interrupted")),
+                ),
+              ),
+            { stage: "extend" },
           ),
         );
       const fiber = yield* Effect.forkChild(
@@ -294,7 +322,9 @@ describe("Hooks", () => {
         const early = Plugin.define(Early, {
           setup: () =>
             Effect.gen(function* () {
-              yield* Hooks.on(Early.hooks.ping, (text) => Effect.succeed(`${text} back`));
+              yield* Hooks.on(Early.hooks.ping, (text) => Effect.succeed(`${text} back`), {
+                stage: "extend",
+              });
               yield* Hooks.run(Early.hooks.ping, "hi");
             }),
         });
@@ -307,8 +337,10 @@ describe("Hooks", () => {
               yield* defect(Hooks.run(Other.hooks.ping, "hi"));
               yield* defect(Hooks.run(Drifted.hooks.pong, "hi"));
               yield* defect(Hooks.run(Hooked.hooks.ping, "hi"));
-              yield* Hooks.on(KernelApi.hooks.started, () =>
-                defect(Hooks.on(Hooked.hooks.ping, Effect.succeed)),
+              yield* Hooks.on(
+                KernelApi.hooks.started,
+                () => defect(Hooks.on(Hooked.hooks.ping, Effect.succeed, { stage: "extend" })),
+                { stage: "extend" },
               );
             }),
         });

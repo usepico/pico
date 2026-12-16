@@ -149,7 +149,7 @@ replace = '''
     hook: HookDef<A>,
     handler: (value: A) => Effect.Effect<unknown, unknown, R>,'''
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
-  '  // @ts-expect-error hook handler: another type',
+  '    // @ts-expect-error hook handler: another type',
   '    // @ts-expect-error action-call handler: an outcome',
 ] }
 
@@ -385,7 +385,7 @@ file = 'packages/kernel-api/src/handler-services.ts'
 find = 'export type HandlerServices = Paths | Hooks | Actions;'
 replace = 'export type HandlerServices = Paths | Hooks | Actions | import("effect/Scope").Scope;'
 catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
-  "  // @ts-expect-error hook handler: the setup's Scope",
+  "    // @ts-expect-error hook handler: the setup's Scope",
 ] }
 
 [[mutant]]
@@ -427,4 +427,50 @@ replace = '  ) => Effect.Effect<Outcome, ActionFailed, Uses<typeof kernelName & 
 catcher = { test = 'packages/kernel-api/test/types/accepted.type-test.ts', harness = 'typecheck', lines = [
   'export const byNameNeverFails: Types.Equals<Effect.Error<typeof byName>, never> = true;',
   'export const instanceByNameNeverFails: Types.Equals<',
+] }
+
+[[mutant]]
+id = 'kernel-api: (stage) a handler may leave out its stage [stage becomes optional]'
+file = 'packages/kernel-api/src/hooks.ts'
+find = '  readonly stage: Stage;'
+replace = '  readonly stage?: Stage;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error handler options: no stage',
+] }
+
+[[mutant]]
+id = 'kernel-api: (stage) Hooks.on may leave out its options [options become optional]'
+file = 'packages/kernel-api/src/hooks.ts'
+find = '''
+    handler: (value: A) => Effect.Effect<A, unknown, R>,
+    options: HandlerOptions,
+  ) => Hooks.use'''
+replace = '''
+    handler: (value: A) => Effect.Effect<A, unknown, R>,
+    options: HandlerOptions = { stage: "extend" },
+  ) => Hooks.use'''
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error handler options: missing',
+] }
+
+[[mutant]]
+id = 'kernel-api: (stage) a stage may be any string [Stage widens]'
+file = 'packages/kernel-api/src/hooks.ts'
+find = 'export type Stage = (typeof Stage.order)[number]["stage"];'
+replace = 'export type Stage = string;'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error handler options: a stage that is not one of the four',
+] }
+
+[[mutant]]
+id = 'kernel-api: (stage) a handler may still name the plugins it runs before [HandlerOptions keeps before and after]'
+file = 'packages/kernel-api/src/hooks.ts'
+find = '  readonly stage: Stage;'
+replace = '''
+  readonly stage: Stage;
+  readonly before?: ReadonlyArray<string> | "*";
+  readonly after?: ReadonlyArray<string> | "*";'''
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error handler options: before',
+  '  // @ts-expect-error handler options: after',
 ] }

@@ -28,6 +28,7 @@
 . Plugin const
 . PluginName const+type
 . SetupServices type
+. Stage const+type
 . StopReason type
 . Timeout class
 . Uses interface

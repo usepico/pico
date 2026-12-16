@@ -121,7 +121,10 @@ describe("services", () => {
       const catalog = yield* withoutUses(Kernel.catalog);
       const paths = [yield* Paths.data, yield* Paths.user, yield* Paths.homedir];
       const title = yield* Hooks.run(Notes.hooks.title, "Groceries");
-      yield* Hooks.on(Notes.hooks.title, listener, { timeout: Duration.seconds(1) });
+      yield* Hooks.on(Notes.hooks.title, listener, {
+        stage: "extend",
+        timeout: Duration.seconds(1),
+      });
       return [counted, foundCount, followed, outcome, byName, catalog, paths, title];
     }).pipe(Effect.provide(kernel), Effect.runSync);
 
@@ -143,7 +146,7 @@ describe("services", () => {
       ["subscribe by name", "pico/notes/added", {}, { under }],
       ["catalog"],
       ["run", "pico/notes/title", "Groceries"],
-      ["on", "pico/notes/title", listener, { timeout: Duration.seconds(1) }],
+      ["on", "pico/notes/title", listener, { stage: "extend", timeout: Duration.seconds(1) }],
     ]);
   });
 });

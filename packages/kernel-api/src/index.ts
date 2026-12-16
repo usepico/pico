@@ -22,6 +22,7 @@ export {
   HookFailed,
   Hooks,
   type OnFailure,
+  Stage,
 } from "./hooks.ts";
 export { ActionName, PluginName } from "./names.ts";
 export { type CatalogEntry, Kernel, KernelApi } from "./kernel.ts";

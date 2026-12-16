@@ -26,7 +26,7 @@ export const GuardB = Plugin.api("test/guard-b", {});
 export const onActionCall =
   <R extends HandlerServices | Kernel | Uses<string>>(
     handler: (value: Checked) => Effect.Effect<Checked, unknown, R>,
-    options?: HandlerOptions,
+    options: HandlerOptions = { stage: "extend" },
   ) =>
   () =>
     Hooks.on(KernelApi.hooks["action-call"], handler, options);

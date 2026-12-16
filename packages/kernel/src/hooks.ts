@@ -81,7 +81,7 @@ export const hooksFor = (
           hook: hook.name,
           // Uses is compile-time only, and Hooks.on admits Kernel only where the services carry it.
           handler: handler as Registration["handler"],
-          options: options ?? {},
+          options,
           services: owner.services,
         }),
       run: <A, F extends OnFailure>(hook: HookDef<A, string, F>, value: A) =>

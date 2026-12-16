@@ -812,7 +812,7 @@ replace = '''
       entries.splice(0, entries.length, ...request.entries);
       const answer = yield* Effect.result(
 '''
-catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that a handler appends leave seen to the transcript, so an input that takes an appended seq gets its own request' }
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that a handler appends reach the model in that request only, and the loop never writes them' }
 
 [[mutant]]
 id = 'loop: a failed model call reaches the model as an empty reply'

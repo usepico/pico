@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, PluginName } from "@usepico/kernel-api";
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq } from "@usepico/transcript/api";
 import {
   answer,
@@ -13,6 +14,7 @@ import {
   nextRequest,
   readAll,
   reply,
+  replyWith,
   runEnds,
   S1,
   scriptedModels,
@@ -42,6 +44,13 @@ const appendingNotice = () =>
       ],
     }),
   );
+
+const lpstat = {
+  type: "call",
+  id: ToolCallId.make("c1"),
+  name: ToolName.make("lpstat"),
+  input: {},
+} as const;
 
 const assistant = (said: string) => ({
   role: "assistant",
@@ -121,7 +130,7 @@ describe("the request hook's entries", () => {
   );
 
   it.effect(
-    "that a handler appends reach the model in this request, and the loop never writes them",
+    "that a handler appends reach the model in that request only, and the loop never writes them",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -131,18 +140,38 @@ describe("the request hook's entries", () => {
           Effect.gen(function* () {
             yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
             yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            yield* answer(models, replyWith([lpstat]));
             yield* answer(models, text("你好"));
             return yield* until(S1, runEnds(1));
           }),
-          appendingNotice,
+          () =>
+            Effect.andThen(
+              appendingNotice(),
+              Hooks.on(LoopApi.hooks["tool-call"], (value) =>
+                Effect.succeed({ ...value, result: { failed: false, text: "hp idle" } }),
+              ),
+            ),
         );
         expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
           [user("hi"), user("[from test/x]\nINDEX")],
+          [
+            user("hi"),
+            { role: "assistant", model: fable, parts: [lpstat] },
+            {
+              role: "result",
+              call: "c1",
+              failed: false,
+              parts: [{ type: "text", text: "hp idle" }],
+            },
+            user("[from test/x]\nINDEX"),
+          ],
         ]);
         expect(entries.map(({ kind }) => kind)).toStrictEqual([
           "model",
           "input",
           "run-start",
+          "model-result",
+          "tool-result",
           "model-result",
           "run-end",
         ]);

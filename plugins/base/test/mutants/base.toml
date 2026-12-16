@@ -43,18 +43,39 @@ replace = 'false ? baseText :'
 catcher = { test = 'plugins/base/src/request.test.ts', title = "leaves a line out of the environment for each setting set to false, and the heading too when both are, so sessions in any cwd get the base prompt alone" }
 
 [[mutant]]
-id = 'base: the prompt keeps the newline that ends base.md'
+id = 'base: the plugin sends base.md as the file holds it'
 file = 'plugins/base/src/index.ts'
-find = 'baseFile.replace(/\n$/u, "")'
-replace = 'baseFile'
+find = 'const baseText = promptText(baseFile);'
+replace = 'const baseText = baseFile;'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+
+[[mutant]]
+id = 'base: the prompt keeps the newline that ends base.md'
+file = 'plugins/base/src/prompt-text.ts'
+find = '.replace(/\n$/u, "")'
+replace = ''
 catcher = { test = 'plugins/base/src/request.test.ts', title = "starts the part with base.md without the newline that ends the file, so one blank line comes before the Environment heading" }
 
 [[mutant]]
 id = 'base: the prompt loses the character before the newline that ends base.md'
-file = 'plugins/base/src/index.ts'
-find = 'baseFile.replace(/\n$/u, "")'
-replace = 'baseFile.replace(/[^]\n$/u, "")'
-catcher = { test = 'plugins/base/src/request.test.ts', title = "starts the part with base.md without the newline that ends the file, so one blank line comes before the Environment heading" }
+file = 'plugins/base/src/prompt-text.ts'
+find = '.replace(/\n$/u, "")'
+replace = '.replace(/[^]\n$/u, "")'
+catcher = { test = 'plugins/base/src/prompt-text.test.ts', title = "drops the one newline that ends the file and keeps the text before it" }
+
+[[mutant]]
+id = 'base: the prompt loses every newline that ends the file'
+file = 'plugins/base/src/prompt-text.ts'
+find = '.replace(/\n$/u, "")'
+replace = '.replace(/\n+$/u, "")'
+catcher = { test = 'plugins/base/src/prompt-text.test.ts', title = "drops the one newline that ends the file and keeps the text before it" }
+
+[[mutant]]
+id = 'base: CRLF line endings reach the model'
+file = 'plugins/base/src/prompt-text.ts'
+find = 'file.replaceAll("\r\n", "\n")'
+replace = 'file'
+catcher = { test = 'plugins/base/src/prompt-text.test.ts', title = "gives the model LF line endings when the file has CRLF ones" }
 
 [[mutant]]
 id = 'base: base.md ends with a blank line'

@@ -3,10 +3,11 @@ import * as Schema from "effect/Schema";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import baseFile from "./base.md" with { type: "text" };
+import { promptText } from "./prompt-text.ts";
 
 const BaseApi = Plugin.api("pico/base", {});
 
-const baseText = baseFile.replace(/\n$/u, "");
+const baseText = promptText(baseFile);
 
 const Settings = Schema.Struct({
   cwd: Schema.optionalKey(Schema.Boolean),

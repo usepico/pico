@@ -2,11 +2,12 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { called, said } from "../test/fake-anthropic.ts";
 import { notesPart, requestsOf, runIn, systemsOf, tempDir, writeText } from "../test/base.ts";
+import { promptText } from "@usepico/base/prompt-text";
 import baseFile from "./base.md" with { type: "text" };
 
 const platform = `Platform: ${process.platform} ${process.arch}`;
 const workingDirectory = (cwd: string) => `Working directory: ${cwd}`;
-const baseText = baseFile.slice(0, -1);
+const baseText = promptText(baseFile);
 const environment = (...lines: ReadonlyArray<string>) => `\n\n# Environment\n${lines.join("\n")}`;
 
 // H/user holds the user's AGENTS.md and one skill, so pico/instructions and pico/skills add their
@@ -63,7 +64,7 @@ describe("the system part pico/base adds to each request", () => {
         const [system] = yield* systemsOf(paths(), {}, runIn(P));
         const [prompt, ...rest] = String(system?.[0]).split("\n\n# Environment\n");
         expect(rest).toHaveLength(1);
-        expect(`${prompt}\n`).toBe(baseFile);
+        expect(prompt).toBe(baseText);
         expect(prompt?.endsWith("\n")).toBe(false);
       }).pipe(Effect.scoped),
   );

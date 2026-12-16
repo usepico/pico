@@ -454,7 +454,7 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'answers its c
 id = 'loop: a result goes after the inputs sent during the run'
 file = 'plugins/loop/src/messages.ts'
 find = '(replyOf.get(call) ?? unmatched).push(resultMessage(call, failed, text));'
-replace = 'unseen.push({ seq: Number.MAX_SAFE_INTEGER as Seq, message: resultMessage(call, failed, text) });'
+replace = 'wait({ seq: Number.MAX_SAFE_INTEGER as Seq, message: resultMessage(call, failed, text) });'
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'puts the results after the reply and before inputs sent during the request and the call' }
 
 [[mutant]]

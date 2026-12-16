@@ -73,6 +73,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
           expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
           expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
+          expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
           expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
           expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
@@ -304,6 +305,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(
             /^@usepico\/models +pico\/models +off +bad settings: authFile: Expected string/u,
           ),
+          expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
           expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
           expect.stringMatching(
             /^@usepico\/shell +pico\/shell +off +it requires pico\/jobs, which is not on$/u,
@@ -339,6 +341,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
           expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
           expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
+          expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
           expect.stringMatching(/^@usepico\/server +- +off +disabled in pico\.toml$/u),
           expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),

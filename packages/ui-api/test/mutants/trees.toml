@@ -1,0 +1,125 @@
+select = ['packages/ui-api/**', '!packages/ui-api/test/mutants/**']
+
+[[mutant]]
+id = 'ui-api: (trees) a daemon tree takes TextInput'
+file = 'packages/ui-api/src/nodes.ts'
+find = '  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),'
+replace = '''
+  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),
+  Schema.Struct({ t: Schema.Literal("TextInput"), p: Schema.Unknown }),
+  Schema.Struct({ t: Schema.Literal("Switch"), p: Schema.Unknown }),'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes TextInput and Switch only in device trees' }
+
+[[mutant]]
+id = 'ui-api: (trees) a device tree takes Subscribe'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  TextInputNode,
+  SwitchNode,
+]);'''
+replace = '''
+  TextInputNode,
+  SwitchNode,
+  Schema.Struct({ t: Schema.Literal("Subscribe"), p: Schema.Unknown }),
+  Schema.Struct({ t: Schema.Literal("Device"), p: Schema.Unknown }),
+]);'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Subscribe and Device only in daemon trees' }
+
+[[mutant]]
+id = 'ui-api: (trees) a daemon-tree press names an event'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+    Schema.suspend((): Schema.Codec<Node> => Node),
+    OnCall,'''
+replace = '''
+    Schema.suspend((): Schema.Codec<Node> => Node),
+    OnEvent,'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'presses name an action in daemon trees and an event in device trees' }
+
+[[mutant]]
+id = 'ui-api: (trees) a device-tree press names a call'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+    Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree),
+    OnEvent,'''
+replace = '''
+    Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree),
+    OnCall,'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'presses name an action in daemon trees and an event in device trees' }
+
+[[mutant]]
+id = 'ui-api: (trees) children are not checked'
+file = 'packages/ui-api/src/nodes.ts'
+find = '  const c = Schema.optionalKey(Schema.Array(node));'
+replace = '  const c = Schema.optionalKey(Schema.Array(Schema.Unknown));'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'checks children against the tree kind of their parent' }
+
+[[mutant]]
+id = 'ui-api: (trees) an unknown node type passes'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  TextInputNode,
+  SwitchNode,
+]);'''
+replace = '''
+  TextInputNode,
+  SwitchNode,
+  Schema.Struct({ t: Schema.String }),
+]);'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'fails a node type no tree kind has' }
+
+[[mutant]]
+id = 'ui-api: (trees) Text spans are not nested'
+file = 'packages/ui-api/src/nodes.ts'
+find = '      Schema.Union([Schema.String, Schema.suspend((): Schema.Codec<TextNode> => TextNode)]),'
+replace = '      Schema.String,'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes nested Text spans in both tree kinds' }
+
+[[mutant]]
+id = 'ui-api: (trees) an Image needs no alt'
+file = 'packages/ui-api/src/nodes.ts'
+find = '    alt: Schema.String,'
+replace = '    alt: Schema.optionalKey(Schema.String),'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'needs alt text on an Image, whose source is a uri or a fetched sha256' }
+
+[[mutant]]
+id = 'ui-api: (trees) an Image source is a uri only'
+file = 'packages/ui-api/src/nodes.ts'
+find = '    src: Schema.Union([Schema.Struct({ uri: Schema.String }), Fetch]),'
+replace = '    src: Schema.Struct({ uri: Schema.String }),'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'needs alt text on an Image, whose source is a uri or a fetched sha256' }
+
+[[mutant]]
+id = 'ui-api: (trees) Svg is missing'
+file = 'packages/ui-api/src/nodes.ts'
+find = 'const leaves = [Schema.String, TextNode, ImageNode, SvgNode, ActivityIndicatorNode] as const;'
+replace = 'const leaves = [Schema.String, TextNode, ImageNode] as const;'
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Svg and ActivityIndicator in both tree kinds' }
+
+[[mutant]]
+id = 'ui-api: (trees) a View style keeps keys it does not know'
+file = 'packages/ui-api/src/nodes.ts'
+find = '      p: Schema.optionalKey(Schema.Struct({ style: Schema.optionalKey(ViewStyle) })),'
+replace = '      p: Schema.optionalKey(Schema.Struct({ style: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)) })),'
+catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'drops a style key it does not know' }
+
+[[mutant]]
+id = 'ui-api: (view) a row holds any node'
+file = 'packages/ui-api/src/view.ts'
+find = 'export const Row = Schema.Struct({ key: Schema.String, order: Schema.String, node: Node });'
+replace = 'export const Row = Schema.Struct({ key: Schema.String, order: Schema.String, node: Schema.Unknown });'
+catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'fails a snapshot when one row holds a device-only node' }
+
+[[mutant]]
+id = 'ui-api: (view) a row has no order'
+file = 'packages/ui-api/src/view.ts'
+find = 'export const Row = Schema.Struct({ key: Schema.String, order: Schema.String, node: Node });'
+replace = 'export const Row = Schema.Struct({ key: Schema.String, node: Node });'
+catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'decodes a snapshot of a daemon row as it was sent' }
+
+[[mutant]]
+id = 'ui-api: (view) Drop is missing'
+file = 'packages/ui-api/src/view.ts'
+find = '  Schema.TaggedStruct("Drop", { key: Schema.String }),'
+replace = ''
+catcher = { test = 'packages/ui-api/src/view.test.ts', title = 'decodes a put and a drop' }

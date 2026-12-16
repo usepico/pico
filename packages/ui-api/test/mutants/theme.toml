@@ -1,0 +1,93 @@
+select = ['packages/ui-api/**', '!packages/ui-api/test/mutants/**']
+
+[[mutant]]
+id = 'ui-api: (theme) the outer layer wins'
+file = 'packages/ui-api/src/theme.ts'
+find = '  colors: { ...table.colors, ...layer?.colors },'
+replace = '  colors: { ...layer?.colors, ...table.colors },'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'lets an inner layer replace a base token and the radius of one scheme' }
+
+[[mutant]]
+id = 'ui-api: (theme) a layer keeps the outer radius'
+file = 'packages/ui-api/src/theme.ts'
+find = '  radius: layer?.radius ?? table.radius,'
+replace = '  radius: table.radius,'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'lets an inner layer replace a base token and the radius of one scheme' }
+
+[[mutant]]
+id = 'ui-api: (theme) a dark layer also changes light'
+file = 'packages/ui-api/src/theme.ts'
+find = '  light: mergeScheme(table.light, layer.light),'
+replace = '  light: mergeScheme(table.light, layer.light ?? layer.dark),'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'lets an inner layer replace a base token and the radius of one scheme' }
+
+[[mutant]]
+id = 'ui-api: (theme) a layer replaces all fonts'
+file = 'packages/ui-api/src/theme.ts'
+find = '  fonts: { ...table.fonts, ...layer?.fonts },'
+replace = '  fonts: { sans: "", mono: "", ...layer?.fonts },'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'keeps the outer fonts a layer leaves out' }
+
+[[mutant]]
+id = 'ui-api: (theme) a chain stops after 8 hops'
+file = 'packages/ui-api/src/theme.ts'
+find = '    if (seen.has(value)) return undefined;'
+replace = '    if (seen.has(value) || seen.size >= 8) return undefined;'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'follows a chain of any length' }
+
+[[mutant]]
+id = 'ui-api: (theme) a loop resolves to the reference itself'
+file = 'packages/ui-api/src/theme.ts'
+find = '    if (seen.has(value)) return undefined;'
+replace = '    if (seen.has(value)) return value;'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'falls back to foreground for references that loop' }
+
+[[mutant]]
+id = 'ui-api: (theme) an unknown token resolves to the reference itself'
+file = 'packages/ui-api/src/theme.ts'
+find = '  return follow(colors, color) ?? follow(colors, "$foreground") ?? defaultForeground[scheme];'
+replace = '  return follow(colors, color) ?? color;'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'falls back to foreground for a token no layer defines' }
+
+[[mutant]]
+id = 'ui-api: (theme) the fallback skips the layered foreground'
+file = 'packages/ui-api/src/theme.ts'
+find = '  return follow(colors, color) ?? follow(colors, "$foreground") ?? defaultForeground[scheme];'
+replace = '  return follow(colors, color) ?? defaultForeground[scheme];'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'falls back to the layered foreground, then to the default one when that too resolves nowhere' }
+
+[[mutant]]
+id = 'ui-api: (theme) the last fallback reads the wrong scheme'
+file = 'packages/ui-api/src/palette.ts'
+find = '  light: light.foreground,'
+replace = '  light: dark.foreground,'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'falls back to the layered foreground, then to the default one when that too resolves nowhere' }
+
+[[mutant]]
+id = 'ui-api: (palette) a default is a color React Native cannot parse'
+file = 'packages/ui-api/src/palette.ts'
+find = '  "chart-3": "#104e64",'
+replace = '  "chart-3": "oklch(0.398 0.07 227.392)",'
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'gives every base color a value in both schemes that decodes as a Color' }
+
+[[mutant]]
+id = 'ui-api: (palette) a default refers to a token that is no base color'
+file = 'packages/ui-api/src/palette.ts'
+find = '''
+  "syntax.punctuation": "$code-foreground",
+};
+
+const scheme'''
+replace = '''
+  "syntax.punctuation": "$code-fg",
+};
+
+const scheme'''
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'refers only to base colors' }
+
+[[mutant]]
+id = 'ui-api: (palette) a base color has no dark default'
+file = 'packages/ui-api/src/palette.ts'
+find = '  "diff-deletion": "rgba(229,138,138,0.12)",'
+replace = ''
+catcher = { test = 'packages/ui-api/src/theme.test.ts', title = 'gives every base color a value in both schemes that decodes as a Color' }

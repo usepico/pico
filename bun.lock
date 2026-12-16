@@ -94,6 +94,13 @@
         "effect": "catalog:",
       },
     },
+    "packages/ui-api": {
+      "name": "@usepico/ui-api",
+      "version": "0.1.0",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+    },
     "plugins/base": {
       "name": "@usepico/base",
       "dependencies": {
@@ -597,6 +604,8 @@
     "@usepico/tools": ["@usepico/tools@workspace:plugins/tools"],
 
     "@usepico/transcript": ["@usepico/transcript@workspace:plugins/transcript"],
+
+    "@usepico/ui-api": ["@usepico/ui-api@workspace:packages/ui-api"],
 
     "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
 

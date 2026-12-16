@@ -1,0 +1,100 @@
+import * as Exit from "effect/Exit";
+import * as Schema from "effect/Schema";
+import { describe, expect, it } from "vitest";
+import { DeviceTree, Node } from "@usepico/ui-api";
+
+const decodes = (schema: Schema.Codec<unknown>, value: unknown) =>
+  Exit.isSuccess(Schema.decodeUnknownExit(schema)(value));
+const decoded = (schema: Schema.Codec<unknown>, value: unknown) =>
+  Schema.decodeUnknownSync(schema)(value);
+
+const textInput = { t: "TextInput", p: { value: "", onChangeText: { event: "q" } } };
+const toggle = { t: "Switch", p: { value: true, onChange: { event: "done" } } };
+const pressCall = {
+  t: "Pressable",
+  p: { onPress: { call: { action: "acme/jobs/cancel", input: {} } } },
+};
+const pressEvent = { t: "Pressable", p: { onPress: { event: "toggle" } } };
+const subscribe = { t: "Subscribe", p: { action: "acme/x/y", input: {} } };
+const device = {
+  t: "Device",
+  p: {
+    module: { sha256: "a".repeat(64), fetch: { action: "acme/notes/device", input: {} } },
+    export: "Search",
+    props: { query: "milk" },
+  },
+};
+
+describe("tree kinds", () => {
+  it("takes TextInput and Switch only in device trees", () => {
+    for (const node of [textInput, toggle]) {
+      expect(decodes(Node, node)).toBe(false);
+      expect(decoded(DeviceTree, node)).toEqual(node);
+    }
+  });
+
+  it("presses name an action in daemon trees and an event in device trees", () => {
+    expect(decoded(Node, pressCall)).toEqual(pressCall);
+    expect(decodes(DeviceTree, pressCall)).toBe(false);
+    expect(decodes(Node, pressEvent)).toBe(false);
+    expect(decoded(DeviceTree, pressEvent)).toEqual(pressEvent);
+  });
+
+  it("takes Subscribe and Device only in daemon trees", () => {
+    for (const node of [subscribe, device]) {
+      expect(decoded(Node, node)).toEqual(node);
+      expect(decodes(DeviceTree, node)).toBe(false);
+    }
+  });
+
+  it("checks children against the tree kind of their parent", () => {
+    expect(decodes(Node, { t: "View", c: [{ t: "ScrollView", c: [textInput] }] })).toBe(false);
+    expect(decodes(DeviceTree, { t: "View", c: [{ t: "Theme", p: {}, c: [subscribe] }] })).toBe(
+      false,
+    );
+    expect(decodes(DeviceTree, { t: "View", c: [{ t: "ScrollView", c: [textInput] }] })).toBe(true);
+  });
+
+  it("fails a node type no tree kind has", () => {
+    expect(decodes(Node, { t: "Chart" })).toBe(false);
+    expect(decodes(DeviceTree, { t: "Chart" })).toBe(false);
+  });
+});
+
+describe("leaves", () => {
+  it("takes nested Text spans in both tree kinds", () => {
+    const text = {
+      t: "Text",
+      p: { style: { fontFamily: "$font-mono" } },
+      c: ["exit ", { t: "Text", p: { style: { color: "$syntax.number" } }, c: ["0"] }],
+    };
+    expect(decoded(Node, text)).toEqual(text);
+    expect(decoded(DeviceTree, text)).toEqual(text);
+  });
+
+  it("needs alt text on an Image, whose source is a uri or a fetched sha256", () => {
+    const uri = { t: "Image", p: { src: { uri: "https://example.com/a.png" }, alt: "A chart" } };
+    const fetched = { t: "Image", p: { src: device.p.module, alt: "A chart" } };
+    expect(decoded(Node, uri)).toEqual(uri);
+    expect(decoded(DeviceTree, fetched)).toEqual(fetched);
+    expect(decodes(Node, { t: "Image", p: { src: { uri: "https://example.com/a.png" } } })).toBe(
+      false,
+    );
+  });
+
+  it("fails a Device module whose sha256 is not 64 lowercase hex digits", () => {
+    for (const sha256 of ["abc", "A".repeat(64), "a".repeat(63)])
+      expect(
+        decodes(Node, { ...device, p: { ...device.p, module: { ...device.p.module, sha256 } } }),
+      ).toBe(false);
+  });
+
+  it("takes Svg and ActivityIndicator in both tree kinds", () => {
+    const svg = { t: "Svg", p: { xml: "<svg/>", width: 10, height: 10, color: "$foreground" } };
+    const spinner = { t: "ActivityIndicator", p: { size: "small" } };
+    for (const node of [svg, spinner, "plain text"]) {
+      expect(decoded(Node, node)).toEqual(node);
+      expect(decoded(DeviceTree, node)).toEqual(node);
+    }
+  });
+});

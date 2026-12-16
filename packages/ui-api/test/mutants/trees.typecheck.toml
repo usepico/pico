@@ -1,0 +1,96 @@
+select = ['packages/ui-api/**', '!packages/ui-api/test/mutants/**']
+
+[[mutant]]
+id = 'ui-api: (types) a daemon tree takes TextInput and Switch'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  | SubscribeNode
+  | DeviceNode;'''
+replace = '''
+  | SubscribeNode
+  | DeviceNode
+  | TextInputNode
+  | SwitchNode;'''
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error tree kinds: TextInput is device-only',
+  '// @ts-expect-error tree kinds: Switch is device-only',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a device-tree press names a call'
+file = 'packages/ui-api/src/nodes.ts'
+find = '  | PressableNode<DeviceTree, { readonly event: string }>'
+replace = '  | PressableNode<DeviceTree, { readonly event: string } | { readonly call: Call }>'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error tree kinds: a device-tree press names an event, not a call',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a daemon-tree press names an event'
+file = 'packages/ui-api/src/nodes.ts'
+find = '  | PressableNode<Node, { readonly call: Call }>'
+replace = '  | PressableNode<Node, { readonly call: Call } | { readonly event: string }>'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error tree kinds: a daemon-tree press names a call, not an event',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a device tree takes Subscribe'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  | TextInputNode
+  | SwitchNode;'''
+replace = '''
+  | TextInputNode
+  | SwitchNode
+  | SubscribeNode;'''
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error tree kinds: Subscribe is daemon-only',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) fontWeight takes 900'
+file = 'packages/ui-api/src/style.ts'
+find = 'Schema.Literals(["400", "500", "600", "700"])'
+replace = 'Schema.Literals(["400", "500", "600", "700", "900"])'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error style: fontWeight is a closed set',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) fontFamily takes any font'
+file = 'packages/ui-api/src/style.ts'
+find = 'fontFamily: Schema.optionalKey(Schema.Literals(["$font-sans", "$font-mono"])),'
+replace = 'fontFamily: Schema.optionalKey(Schema.String),'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error style: fontFamily is a font token',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) an Image needs no alt'
+file = 'packages/ui-api/src/nodes.ts'
+find = '    alt: Schema.String,'
+replace = '    alt: Schema.optionalKey(Schema.String),'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error leaves: Image needs alt text',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a host renders daemon trees too'
+file = 'packages/ui-api/src/device.ts'
+find = '  render(tree: DeviceTree): void;'
+replace = '  render(tree: DeviceTree | Node): void;'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error device ABI: a host renders device trees, not daemon trees',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) an outcome has any tag'
+file = 'packages/ui-api/src/device.ts'
+find = '  | { readonly _tag: "Failure"; readonly error: Schema.Json };'
+replace = '''
+  | { readonly _tag: "Failure"; readonly error: Schema.Json }
+  | { readonly _tag: string };'''
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error device ABI: an outcome is Success or Failure',
+] }

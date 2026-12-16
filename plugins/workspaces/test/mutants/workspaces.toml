@@ -302,3 +302,10 @@ replace = '''
     tool("workspace_patch", "patch"),
     tool("workspace_open", "open" as never),'''
 catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: the sessions table holds a session more than once'
+file = 'plugins/workspaces/src/migrations/0001-workspaces.ts'
+find = 'session TEXT PRIMARY KEY,'
+replace = 'session TEXT NOT NULL,'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionInOtherWorkspace with the session's workspace" }

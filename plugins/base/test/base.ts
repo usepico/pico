@@ -3,6 +3,7 @@
 // pico/models's requests go to a fetch double of Anthropic's endpoint. Beside them run a test plugin that adds a system part and exposes a deferred tool, a test
 // plugin that keeps the request it sees, and a test plugin that calls the loop's actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -198,7 +199,7 @@ export type Also = ReadonlyArray<{
 // Starts a kernel on `paths`, with the plugins in `also` beside the others, whose model answers
 // `replies`, by default "好" to each of two requests, runs script as test/ui once every plugin is up,
 // stops the kernel when the script ends, and returns the system parts and the tool names of each model
-// request and the system parts acme/watch saw for each.
+// request, the system parts acme/watch saw for each, and each plugin's status by plugin name.
 export const requestsOf = <A>(
   paths: KernelPaths,
   settings: BaseSettings,
@@ -250,8 +251,8 @@ export const requestsOf = <A>(
       { definition: ui, name: "ui", settings: {} },
     ];
     for (const { name } of enabled) yield* makeDir(`${data}/${name}`);
-    yield* Effect.scoped(
-      Effect.andThen(
+    const statuses = yield* Effect.scoped(
+      Effect.flatMap(
         Layer.build(
           Kernel.layer({
             plugins: enabled.map(({ definition, name, settings }) => ({
@@ -261,10 +262,19 @@ export const requestsOf = <A>(
             })),
           }),
         ),
-        Deferred.await(done),
+        (context) =>
+          Effect.as(
+            Deferred.await(done),
+            Object.fromEntries(
+              Context.get(context, Kernel.PluginStatuses).map(({ plugin, status }) => [
+                plugin.definition.api.name,
+                status,
+              ]),
+            ),
+          ),
       ),
     );
-    return { sent: fake.bodies.map(systemIn), tools: fake.bodies.map(toolsIn), seen };
+    return { sent: fake.bodies.map(systemIn), tools: fake.bodies.map(toolsIn), seen, statuses };
   });
 
 export const systemsOf = <A>(

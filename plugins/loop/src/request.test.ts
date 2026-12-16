@@ -302,7 +302,7 @@ describe("the request hook's system parts", () => {
   );
 
   it.effect(
-    "with a priority that is not a finite number skip the handler that returned them, and the request goes on without them",
+    "with a priority that is not a finite number skip the handler that returned them, while negative and fractional priorities sort like any other",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -316,21 +316,36 @@ describe("the request hook's system parts", () => {
             yield* until(S1, runEnds(1));
           }),
           () =>
-            Hooks.on(
-              request,
-              (value) =>
-                Effect.succeed({
-                  ...value,
-                  system: [
-                    ...value.system,
-                    { priority: 100, text: "kept out" },
-                    { priority: Number.POSITIVE_INFINITY, text: "last" },
-                  ],
-                }),
-              { stage: "extend" },
+            Effect.andThen(
+              Hooks.on(
+                request,
+                (value) =>
+                  Effect.succeed({
+                    ...value,
+                    system: [
+                      ...value.system,
+                      { priority: 0.5, text: "half" },
+                      { priority: -1, text: "negative" },
+                    ],
+                  }),
+                { stage: "extend" },
+              ),
+              Hooks.on(
+                request,
+                (value) =>
+                  Effect.succeed({
+                    ...value,
+                    system: [
+                      ...value.system,
+                      { priority: 100, text: "kept out" },
+                      { priority: Number.POSITIVE_INFINITY, text: "last" },
+                    ],
+                  }),
+                { stage: "extend" },
+              ),
             ),
         );
-        expect(models.seen.map(({ system }) => system)).toStrictEqual([[]]);
+        expect(models.seen.map(({ system }) => system)).toStrictEqual([["negative", "half"]]);
       }).pipe(Effect.scoped),
   );
 });

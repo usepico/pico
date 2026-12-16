@@ -14,6 +14,21 @@ import {
   workingDirectory,
 } from "../test/parts.ts";
 
+const firstParty = [
+  "pico/base",
+  "pico/files",
+  "pico/instructions",
+  "pico/jobs",
+  "pico/loop",
+  "pico/models",
+  "pico/prune",
+  "pico/server",
+  "pico/shell",
+  "pico/skills",
+  "pico/tools",
+  "pico/transcript",
+];
+
 describe("the system parts of a request with every first-party plugin on", () => {
   it.effect(
     "go in priority order: pico/base's 100, a test plugin's 150, pico/skills' 200, pico/tools' 300 with the deferred tool of that test plugin, as no first-party tool is deferred, pico/instructions' 400 and pico/prune's 500",
@@ -22,12 +37,12 @@ describe("the system parts of a request with every first-party plugin on", () =>
         const { P, paths } = yield* places;
         const {
           sent: [system],
-          tools: [tools],
+          statuses,
         } = yield* requestsOf(paths(), {}, runIn(P), undefined, [
           { definition: shell, name: "shell" },
         ]);
-        expect(tools).toEqual(
-          expect.arrayContaining(["read", "edit", "write", "jobs", "wait", "cancel", "bash"]),
+        expect(statuses).toMatchObject(
+          Object.fromEntries(firstParty.map((plugin) => [plugin, { _tag: "On" }])),
         );
         expect(system).toStrictEqual([
           baseText + environment(workingDirectory(P), platform),

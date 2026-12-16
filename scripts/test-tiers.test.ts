@@ -128,6 +128,7 @@ it("selects the collection check on any change to what vitest collects", () => {
     "package.json",
     "bun.lock",
     "vitest.config.ts",
+    "scripts/vitest-text-imports.ts",
     "packages/kernel/src/loop.test.ts",
     "plugins/web/src/view.test.tsx",
     "plugins/web/src/page.large.test.tsx",

@@ -77,8 +77,25 @@ catcher = { test = 'scripts/oxlint-rules.test.ts', title = 'bans module mocks, s
 [[mutant]]
 id = 'declaration: collection check selected by .tsx tests and bun.lock'
 file = '.shipyard/tests.toml'
-find = '"package.json", "bun.lock", "vitest.config.ts", "**/*.test.{ts,tsx}"'
-replace = '"package.json", "vitest.config.ts", "**/*.test.ts"'
+find = '''
+  "bun.lock",
+  "vitest.config.ts",
+  "scripts/vitest-text-imports.ts",
+  "**/*.test.{ts,tsx}",'''
+replace = '''
+  "vitest.config.ts",
+  "scripts/vitest-text-imports.ts",
+  "**/*.test.ts",'''
+catcher = { test = 'scripts/test-tiers.test.ts', title = 'selects the collection check on any change to what vitest collects' }
+
+[[mutant]]
+id = 'declaration: collection check not selected by the vitest text-import plugin'
+file = '.shipyard/tests.toml'
+find = '''
+  "vitest.config.ts",
+  "scripts/vitest-text-imports.ts",'''
+replace = '''
+  "vitest.config.ts",'''
 catcher = { test = 'scripts/test-tiers.test.ts', title = 'selects the collection check on any change to what vitest collects' }
 
 [[mutant]]

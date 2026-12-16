@@ -88,6 +88,13 @@ replace = ''
 catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'reads only code, not the JSON or CSS' }
 
 [[mutant]]
+id = 'tier rules: a .md file is reported'
+file = 'scripts/check-test-tiers.ts'
+find = 'const dataFile = /\.(?:json|css|md)$/u;'
+replace = 'const dataFile = /\.(?:json|css)$/u;'
+catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'reads a .md file that a test or a reached module imports as text as no code' }
+
+[[mutant]]
 id = 'tier rules: an extensionless file is not followed'
 file = 'scripts/check-test-tiers.ts'
 find = ' || extname(path) === ""'

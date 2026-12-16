@@ -113,3 +113,20 @@ file = 'scripts/test-import-rules.ts'
 find = 'return packages.publishedBy(named.root).entries.get(`.${specifier.slice(name.length)}`) ?? [];'
 replace = 'return [];'
 catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails production code that reaches src/testing/ through another exports entry' }
+
+[[mutant]]
+id = "test-import rule: a test may not import its own package's .md file"
+file = 'scripts/test-import-rules.ts'
+find = '''
+  if (own !== undefined && textFile.test(resolved) && inside(resolved, own.root)) return undefined;
+'''
+replace = '''
+'''
+catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path" }
+
+[[mutant]]
+id = "test-import rule: a test may import any package's .md file"
+file = 'scripts/test-import-rules.ts'
+find = 'if (own !== undefined && textFile.test(resolved) && inside(resolved, own.root)) return undefined;'
+replace = 'if (textFile.test(resolved)) return undefined;'
+catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path" }

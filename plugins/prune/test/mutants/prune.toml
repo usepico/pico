@@ -262,3 +262,32 @@ file = 'plugins/prune/src/ulid.ts'
 find = 'for (let at = 0; at < 10; at++) {'
 replace = 'for (let at = 0; at < 11; at++) {'
 catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message: the file's path, then its lines" }
+
+[[mutant]]
+id = "prune: a session directory it cannot make fails the request"
+file = 'plugins/prune/src/index-notice.ts'
+find = "    yield* fs.makeDirectory(dir, { recursive: true });\n"
+replace = "    yield* fs.makeDirectory(dir, { recursive: true }).pipe(Effect.orDie);\n"
+catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is left out with a warning on each request while the session's directory cannot be made, and the request is still pruned and ends with the rule" }
+
+[[mutant]]
+id = 'prune: an INDEX.md it cannot read fails the request'
+file = 'plugins/prune/src/index-notice.ts'
+find = '''
+      error.reason._tag === "NotFound"
+        ? Effect.undefined
+'''
+replace = '''
+      error.reason._tag !== "NotFound"
+        ? Effect.fail(error)
+        : error.reason._tag === "NotFound"
+        ? Effect.undefined
+'''
+catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = 'is left out with a warning on each request while INDEX.md cannot be read, and the request is still pruned and ends with the rule' }
+
+[[mutant]]
+id = 'prune: an INDEX.md it cannot read logs no warning'
+file = 'plugins/prune/src/index-notice.ts'
+find = 'Effect.logWarning('
+replace = 'Effect.logDebug('
+catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = 'is left out with a warning on each request while INDEX.md cannot be read, and the request is still pruned and ends with the rule' }

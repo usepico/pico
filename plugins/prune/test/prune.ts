@@ -6,6 +6,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -149,6 +150,14 @@ export const untilRunEnds = (session: SessionId, count: number) =>
       return yield* readAll(session);
     }),
   );
+
+// Collects the message of each warning logged where this layer is provided.
+export const warningsInto = (lines: Array<string>) =>
+  Logger.layer([
+    Logger.make<unknown, void>(({ logLevel, message }) => {
+      if (logLevel === "Warn") lines.push(String(Array.isArray(message) ? message[0] : message));
+    }),
+  ]);
 
 export const tempDir = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;

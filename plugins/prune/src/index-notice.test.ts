@@ -2,16 +2,22 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
 import {
+  call,
   create,
   fable,
   input,
   isDirectory,
   readBytes,
+  replyWith,
   S1,
+  said,
   type Session,
   send,
+  tempDir,
   text,
+  untilRunEnds,
   user,
+  warningsInto,
   withSession,
   writeText,
 } from "../test/prune.ts";
@@ -43,6 +49,32 @@ const line = (n: number) => `- ${String(n).padStart(3, "0")} ${"索".repeat(31)}
 
 const lines = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, at) => line(from + at));
+
+// The second run's request of a session whose first run ended Done after a call, with what each
+// request's system ended with and the warnings logged; before the kernel starts, make puts something
+// in the way of the session's INDEX.md under pico/prune's data directory.
+const blockedSecondRequest = (make: (data: string) => Effect.Effect<void>) =>
+  Effect.gen(function* () {
+    const root = yield* tempDir;
+    yield* make(`${root}/prune`);
+    const warnings: Array<string> = [];
+    const { value, seen } = yield* withSession(
+      ({ answer, index }) =>
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: input(1), text: "U1" });
+          yield* answer(replyWith([call("c1")]));
+          yield* answer(text("c1"));
+          yield* untilRunEnds(S1, 1);
+          yield* Actions.call(send, { session: S1, id: input(2), text: "U2" });
+          yield* answer(text("c2"));
+          return index;
+        }),
+      {},
+      root,
+    ).pipe(Effect.provide(warningsInto(warnings)));
+    return { index: value, seen, warnings };
+  });
 
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
@@ -128,5 +160,40 @@ describe("the INDEX notice pico/prune appends to each request", () => {
         notice(`${sent.index}, newest 0 of 2 lines`),
       ]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect.each([
+    {
+      blocked: "the session's directory cannot be made",
+      make: (data: string) => writeText(`${data}/${S1}`, "a file where the directory goes"),
+      reason: "AlreadyExists",
+    },
+    {
+      blocked: "INDEX.md cannot be read",
+      make: (data: string) =>
+        writeText(`${data}/${S1}/INDEX.md/x`, "a directory where the file goes"),
+      reason: "BadResource",
+    },
+  ])(
+    "is left out with a warning on each request while $blocked, and the request is still pruned and ends with the rule",
+    ({ make, reason }) =>
+      Effect.gen(function* () {
+        const { index, seen, warnings } = yield* blockedSecondRequest(make);
+        expect(seen.at(-1)?.messages).toStrictEqual([user("U1"), said("c1"), user("U2")]);
+        const last = seen.map(({ system }) => system?.at(-1) ?? "");
+        expect(last.map((part) => part.startsWith("# Ended runs\n"))).toStrictEqual([
+          true,
+          true,
+          true,
+        ]);
+        expect(last.map((part) => part.includes(`append to ${index} one line`))).toStrictEqual([
+          true,
+          true,
+          true,
+        ]);
+        expect(warnings).toStrictEqual(
+          seen.map(() => `unable to read '${index}': ${reason}; leaving it out of the request`),
+        );
+      }).pipe(Effect.scoped),
   );
 });

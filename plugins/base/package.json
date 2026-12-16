@@ -1,0 +1,23 @@
+{
+  "name": "@usepico/base",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@oh-my-pi/pi-ai": "catalog:",
+    "@usepico/instructions": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/skills": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*"
+  }
+}

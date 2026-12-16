@@ -94,6 +94,24 @@
         "effect": "catalog:",
       },
     },
+    "plugins/base": {
+      "name": "@usepico/base",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@oh-my-pi/pi-ai": "catalog:",
+        "@usepico/instructions": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/skills": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+      },
+    },
     "plugins/files": {
       "name": "@usepico/files",
       "dependencies": {
@@ -504,6 +522,8 @@
     "@typescript/typescript-win32-arm64": ["@typescript/typescript-win32-arm64@7.0.2", "", { "os": "win32", "cpu": "arm64" }, "sha512-Gyl1Vy6OsWesLzmq+EP0Fb7b4Nid5232AvcA2SFcdYreldpNtYFFofPjnt62y9hQy7VTaZp65ICJjuAQRaVcIQ=="],
 
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
+
+    "@usepico/base": ["@usepico/base@workspace:plugins/base"],
 
     "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.4/usepico-catchwire-0.1.4.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-3926MZIkoYlkVZNoMiP8HDiZjnp2Cd28UmDP3P2N+BnXLbcWOj/0/ut9gm5NzSJTybM6R8ZV/m8JU7ZHwVHrNw=="],
 

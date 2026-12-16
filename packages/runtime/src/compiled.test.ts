@@ -53,6 +53,7 @@ const built = (root: string, outfile: string, checkout?: string) =>
   );
 
 const report = [
+  expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
   expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
   expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
   expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
@@ -275,7 +276,7 @@ describe("the compiled pico-runtime", () => {
         const auth = yield* authFile(`${root}/auth/agent.db`, "sk-ant-test-0123456789");
         yield* writeFile(
           `${home}/user/pico.toml`,
-          `[plugins."@usepico/models"]\nauthFile = "${auth}"\n`,
+          `[plugins."@usepico/models"]\nauthFile = "${auth}"\n\n[plugins."@usepico/base"]\ncwd = false\n`,
         );
         const provider = yield* fakeAnthropic("Hello from the fake model.");
         const skill = `${root}/.agents/skills/greet/SKILL.md`;
@@ -318,6 +319,14 @@ describe("the compiled pico-runtime", () => {
         expect(provider.bodies).toMatchObject([
           {
             system: [
+              {
+                text: expect.stringMatching(
+                  new RegExp(
+                    `^You are pico, an agent working on the user's machine\\. .+\\n\\n# Environment\\nPlatform: ${process.platform} ${process.arch}$`,
+                    "su",
+                  ),
+                ),
+              },
               {
                 text: [
                   "Skills: when a task matches one below, read its SKILL.md first and follow it.",

@@ -1,0 +1,82 @@
+select = ['plugins/base/**', '!plugins/base/test/mutants/**']
+
+[[mutant]]
+id = 'base: the part goes after the parts of earlier handlers'
+file = 'plugins/base/src/index.ts'
+find = 'system: [partIn(request.cwd), ...request.system]'
+replace = 'system: [...request.system, partIn(request.cwd)]'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+
+[[mutant]]
+id = 'base: the environment has no heading'
+file = 'plugins/base/src/index.ts'
+find = '`${baseText}\n\n# Environment\n${lines.join("\n")}`'
+replace = '`${baseText}\n\n${lines.join("\n")}`'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+
+[[mutant]]
+id = 'base: the platform line leaves out the architecture'
+file = 'plugins/base/src/index.ts'
+find = '`Platform: ${process.platform} ${process.arch}`'
+replace = '`Platform: ${process.platform}`'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+
+[[mutant]]
+id = 'base: cwd = false keeps the working directory'
+file = 'plugins/base/src/index.ts'
+find = 'settings.cwd === false ?'
+replace = 'false ?'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "leaves a line out of the environment for each setting set to false, and the heading too when both are, so sessions in any cwd get the base prompt alone" }
+
+[[mutant]]
+id = 'base: os = false keeps the platform'
+file = 'plugins/base/src/index.ts'
+find = 'settings.os === false ?'
+replace = 'false ?'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "leaves a line out of the environment for each setting set to false, and the heading too when both are, so sessions in any cwd get the base prompt alone" }
+
+[[mutant]]
+id = 'base: an empty environment keeps its heading'
+file = 'plugins/base/src/index.ts'
+find = 'lines.length === 0 ? baseText :'
+replace = 'false ? baseText :'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "leaves a line out of the environment for each setting set to false, and the heading too when both are, so sessions in any cwd get the base prompt alone" }
+
+[[mutant]]
+id = 'base: the prompt keeps its Reporting section'
+file = 'plugins/base/src/base-text.ts'
+find = 'names each thing you did not verify.`;'
+replace = '''names each thing you did not verify.
+
+# Reporting
+The first sentence of the final reply gives the outcome.`;'''
+catcher = { test = 'plugins/base/src/request.test.ts', title = "starts the part with pico's base prompt minus its Reporting section, ending on the last sentence of Done" }
+
+[[mutant]]
+id = 'base: the prompt ends with a newline'
+file = 'plugins/base/src/base-text.ts'
+find = 'names each thing you did not verify.`;'
+replace = '''names each thing you did not verify.
+`;'''
+catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+
+[[mutant]]
+id = 'base: a word of the prompt changes'
+file = 'plugins/base/src/base-text.ts'
+find = 'Before deleting or overwriting, look at the target.'
+replace = 'Before deleting or overwriting, check the target.'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading" }
+
+[[mutant]]
+id = 'base: the part goes in the default group'
+file = 'plugins/base/src/index.ts'
+find = '{ before: "*" },'
+replace = '{},'
+catcher = { test = 'plugins/base/src/request.test.ts', title = "adds the part in the before group, so a default-group handler of a plugin whose name sorts earlier sees it first" }
+
+[[mutant]]
+id = 'base: pico.toml cannot turn the working directory off'
+file = 'plugins/base/src/index.ts'
+find = 'cwd: Schema.optionalKey(Schema.Boolean),'
+replace = 'cwd: Schema.optionalKey(Schema.Literal(true)),'
+catcher = { test = 'packages/runtime/src/compiled.test.ts', title = "the compiled pico-runtime > built from this checkout, on a home with this checkout's plugins, answers input sent through pico/server with a reply of the model pico/models calls, and the transcript holds the input, the model's result and the run's end" }

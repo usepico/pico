@@ -9,12 +9,11 @@ export const TokenName = Schema.String.check(
   }),
 );
 
-export const ColorRef = Schema.TemplateLiteral(["$", Schema.String]).check(
+const ColorRef = Schema.TemplateLiteral(["$", Schema.String]).check(
   Schema.isPattern(new RegExp(`^\\$(?:${tokenName})$`), {
     expected: "a token reference, such as $card or $acme/notes.highlight",
   }),
 );
-export type ColorRef = typeof ColorRef.Type;
 
 // The forms @react-native/normalize-colors 0.88.1 parses among hex, rgb(), rgba() and transparent.
 const number = String.raw`[-+]?\d*\.?\d+`;
@@ -25,7 +24,7 @@ const rgbArgs = [
 ].join("|");
 const hex = "#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})";
 
-export const ColorLiteral = Schema.String.check(
+const ColorLiteral = Schema.String.check(
   Schema.isPattern(new RegExp(`^(?:${hex}|rgba?(?:${rgbArgs})|transparent)$`), {
     expected: "a color React Native parses: hex, rgb(), rgba() or transparent",
   }),

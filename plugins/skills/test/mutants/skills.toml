@@ -162,4 +162,4 @@ id = 'skills: the list goes after the deferred tools'
 file = 'plugins/skills/src/index.ts'
 find = '{ priority: 200, text: skillsPart(listed) }'
 replace = '{ priority: 350, text: skillsPart(listed) }'
-catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first' }

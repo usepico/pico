@@ -1,8 +1,7 @@
-// Runs pico/base on a real kernel with the real pico/transcript, pico/models, whose requests a
-// fetch double of Anthropic's endpoint answers, pico/loop, pico/tools, pico/skills,
-// pico/instructions and pico/prune, beside a test plugin that adds a system part and exposes a
-// deferred tool, a test plugin that keeps the request it sees, and a test plugin that calls the
-// loop's actions.
+// Runs pico/base on a real kernel with every other first-party plugin but pico/shell, whose import of
+// Bun.spawn would make these medium tests. pico/models's requests go to a fetch double of Anthropic's
+// endpoint. Beside them run a test plugin that adds a system part and exposes a deferred tool, a test
+// plugin that keeps the request it sees, and a test plugin that calls the loop's actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -13,7 +12,9 @@ import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
 import { base } from "@usepico/base";
+import { files } from "@usepico/files";
 import { instructions } from "@usepico/instructions";
+import { jobs } from "@usepico/jobs";
 import * as Kernel from "@usepico/kernel";
 import {
   Action,
@@ -29,12 +30,13 @@ import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { modelsPlugin } from "@usepico/models";
 import { prune } from "@usepico/prune";
+import { server } from "@usepico/server";
 import { skills } from "@usepico/skills";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { fakeAnthropic, type Reply, said, systemIn } from "./fake-anthropic.ts";
+import { fakeAnthropic, type Reply, said, systemIn, toolsIn } from "./fake-anthropic.ts";
 
 export const notesPart = "Notes: the user keeps notes.";
 
@@ -190,7 +192,8 @@ export type BaseSettings = { readonly cwd?: boolean; readonly os?: boolean } | "
 
 // Starts a kernel on `paths` whose model answers `replies`, by default "好" to each of two requests,
 // runs script as test/ui once every plugin is up, stops the kernel when the script ends, and returns
-// the system parts of each model request and the system parts acme/watch saw for each.
+// the system parts and the tool names of each model request and the system parts acme/watch saw for
+// each.
 export const requestsOf = <A>(
   paths: KernelPaths,
   settings: BaseSettings,
@@ -231,6 +234,9 @@ export const requestsOf = <A>(
       { definition: skills, name: "skills", settings: {} },
       { definition: instructions, name: "instructions", settings: {} },
       { definition: prune, name: "prune", settings: {} },
+      { definition: files, name: "files", settings: {} },
+      { definition: jobs, name: "jobs", settings: {} },
+      { definition: server, name: "server", settings: {} },
       { definition: notes, name: "notes", settings: {} },
       { definition: watching(seen), name: "watch", settings: {} },
       ...(settings === "off" ? [] : [{ definition: base, name: "base", settings }]),
@@ -251,7 +257,7 @@ export const requestsOf = <A>(
         Deferred.await(done),
       ),
     );
-    return { sent: fake.bodies.map(systemIn), seen };
+    return { sent: fake.bodies.map(systemIn), tools: fake.bodies.map(toolsIn), seen };
   });
 
 export const systemsOf = <A>(

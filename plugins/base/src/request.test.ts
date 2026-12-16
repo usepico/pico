@@ -37,11 +37,17 @@ const places = Effect.gen(function* () {
 
 describe("the system part pico/base adds to each request", () => {
   it.effect(
-    "gives its part priority 100, so the model gets it first, then a part of priority 150 from a plugin whose name sorts earlier, the skills list, the deferred tools list, the AGENTS.md files and the rule for ended runs: the base prompt, then the session's cwd and the platform under an Environment heading",
+    "gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first, then a part of priority 150 from a plugin whose name sorts earlier, the skills list, the deferred tools list of that plugin's tool, as no first-party tool is deferred, the AGENTS.md files and the rule for ended runs: the base prompt, then the session's cwd and the platform under an Environment heading",
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
-        const [system] = yield* systemsOf(paths(), {}, runIn(P));
+        const {
+          sent: [system],
+          tools: [tools],
+        } = yield* requestsOf(paths(), {}, runIn(P));
+        expect(tools).toEqual(
+          expect.arrayContaining(["read", "edit", "write", "jobs", "wait", "cancel"]),
+        );
         expect(system).toStrictEqual([
           baseText + environment(workingDirectory(P), platform),
           notesPart,

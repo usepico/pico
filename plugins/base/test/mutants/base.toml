@@ -5,21 +5,21 @@ id = 'base: the part goes after the skills list'
 file = 'plugins/base/src/index.ts'
 find = '{ priority: 100, text: partIn(request.cwd) }'
 replace = '{ priority: 250, text: partIn(request.cwd) }'
-catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first' }
 
 [[mutant]]
 id = 'base: the environment has no heading'
 file = 'plugins/base/src/index.ts'
 find = '`${baseText}\n\n# Environment\n${lines.join("\n")}`'
 replace = '`${baseText}\n\n${lines.join("\n")}`'
-catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first' }
 
 [[mutant]]
 id = 'base: the platform line leaves out the architecture'
 file = 'plugins/base/src/index.ts'
 find = '`Platform: ${process.platform} ${process.arch}`'
 replace = '`Platform: ${process.platform}`'
-catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first' }
 
 [[mutant]]
 id = 'base: cwd = false keeps the working directory'
@@ -47,7 +47,7 @@ id = 'base: the plugin sends base.md as the file holds it'
 file = 'plugins/base/src/index.ts'
 find = 'const baseText = promptText(baseFile);'
 replace = 'const baseText = baseFile;'
-catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first' }
 
 [[mutant]]
 id = 'base: the prompt keeps the newline that ends base.md'

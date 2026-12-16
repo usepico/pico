@@ -393,7 +393,7 @@ id = 'tools: the deferred tools list goes before the skills list'
 file = 'plugins/tools/src/index.ts'
 find = '{ priority: 300, text: deferredPart(deferred) }'
 replace = '{ priority: 150, text: deferredPart(deferred) }'
-catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so with every first-party plugin but pico/shell on, the model gets it first' }
 
 [[mutant]]
 id = 'tools: expose says filter handlers may not drop'

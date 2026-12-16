@@ -1,11 +1,20 @@
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
-import { Message, ModelRef, Tool, ToolCallId, ToolName } from "@usepico/models/api";
+import { ModelRef, Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { Answer } from "./entry.ts";
+import { Answer, LoopEntry } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
-export { Input, ModelResult, Resume, RunEnd, RunStart, SessionModel, ToolResult } from "./entry.ts";
+export {
+  Input,
+  LoopEntry,
+  ModelResult,
+  Resume,
+  RunEnd,
+  RunStart,
+  SessionModel,
+  ToolResult,
+} from "./entry.ts";
 export { InputId } from "./input-id.ts";
 
 const Created = Schema.TaggedStruct("Created", {});
@@ -65,14 +74,14 @@ export const LoopApi = Plugin.api("pico/loop", {
   hooks: {
     request: Hook.define({
       description:
-        "Runs before each model request of a run. The value is the session, the session's working directory as cwd, and the request: model, system parts, tools and messages. The loop reads cwd from pico/transcript once when the run starts and passes that value to every hook of the run. The loop starts the request with the session's model, no system parts, no tools and the session's messages, and sends what the last handler returns to pico/models/reply. A handler appends to system and tools and keeps what earlier handlers put there.",
+        "Runs before each model request of a run. The value is the session, the session's working directory as cwd, and the request: model, system parts, tools and entries. entries are the session's loop entries in seq order. The loop reads cwd from pico/transcript once when the run starts and passes that value to every hook of the run. The loop starts the request with the session's model, no system parts, no tools and the session's entries; after the last handler it turns entries into messages and sends them with model, system and tools to pico/models/reply. A handler appends to system and tools and keeps what earlier handlers put there. A handler may drop, change or append entries, and that changes only the messages of this request: the loop never writes the entries a handler returns, and it decides the run's next step from the transcript alone.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,
         model: ModelRef,
         system: Schema.Array(Schema.String),
         tools: Schema.Array(Tool),
-        messages: Schema.Array(Message),
+        entries: Schema.Array(LoopEntry),
       }),
       onFailure: "skip",
     }),

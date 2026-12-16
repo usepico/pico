@@ -4,6 +4,7 @@
 ./api Input const
 ./api InputId const+type
 ./api LoopApi const
+./api LoopEntry const+type
 ./api ModelResult const+type
 ./api Resume const
 ./api RunEnd const+type

@@ -10,14 +10,16 @@ const decodeEntries = Schema.decodeUnknownEffect(Schema.Array(LoopEntry));
 export const catchUp = (session: SessionId, folded: Folded) =>
   Effect.gen(function* () {
     let current = folded;
+    const read: Array<LoopEntry> = [];
     while (true) {
       const page = yield* Actions.call(TranscriptApi.actions.read, {
         session,
         ...(current.last === null ? {} : { after: current.last }),
       });
-      if (page.last === null) return { ...current, run: undefined };
+      if (page.last === null) return { folded: { ...current, run: undefined }, read };
       const entries = yield* Effect.orDie(decodeEntries(page.entries));
+      for (const entry of entries) read.push(entry);
       current = entries.reduce(fold, current);
-      if (entries.length === 0 || current.last === page.last) return current;
+      if (entries.length === 0 || current.last === page.last) return { folded: current, read };
     }
   });

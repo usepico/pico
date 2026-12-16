@@ -421,7 +421,7 @@ describe("a tool call the run does not finish", () => {
 
 describe("the request hook", () => {
   it.effect(
-    "runs before each request and the request carries the model, system, tools and messages its last handler returns",
+    "runs before each request and the request carries the model, system, tools and entries its last handler returns",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -455,14 +455,17 @@ describe("the request hook", () => {
               answering([])(),
             ),
         );
-        expect(values.map(({ messages }) => messages.length)).toStrictEqual([1, 3]);
-        expect(values[0]).toStrictEqual({
+        expect(values.map(({ entries }) => kinds(entries))).toStrictEqual([
+          ["model", "input", "run-start"],
+          ["model", "input", "run-start", "model-result", "tool-result"],
+        ]);
+        expect({ ...values[0], entries: [] }).toStrictEqual({
           session: S1,
           cwd: "/tmp/w",
           model: fable,
           system: [],
           tools: [],
-          messages: [user("打印机打印不了")],
+          entries: [],
         });
         expect(models.seen.map(({ system, tools }) => ({ system, tools }))).toStrictEqual([
           { system: ["Be brief."], tools: [lpstat] },

@@ -432,6 +432,15 @@ it("reads only code, not the JSON or CSS a test or a reached module imports", ()
   expect(check()).toEqual([]);
 });
 
+it("reads a .md file that a test or a reached module imports as text as no code", () => {
+  const check = tree({
+    "plugins/a/src/prompt.test.ts": `import { prompt } from "./prompt.ts";\nimport text from "./prompt.md" with { type: "text" };\n`,
+    "plugins/a/src/prompt.ts": `import text from "./prompt.md" with { type: "text" };\nexport const prompt = text;\n`,
+    "plugins/a/src/prompt.md": `Bun.spawn(["true"]) is how a process starts.\n`,
+  });
+  expect(check()).toEqual([]);
+});
+
 it("counts only code in a reached module, not names in strings, templates, regexes or comments", () => {
   const check = tree({
     "scripts/rules.test.ts": `import { rules } from "./rules.ts";\n`,

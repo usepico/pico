@@ -128,7 +128,13 @@ export const workspacePackages = (root: string): Packages<Package> => {
     }
   };
 
-  return { publishedBy, packageNamed, packageOfPath, resolveRelative };
+  const manifestDir = (path: string): string | undefined => {
+    for (let dir = dirname(path); dir !== "."; dir = dirname(dir))
+      if (existsSync(join(root, dir, "package.json"))) return dir;
+    return undefined;
+  };
+
+  return { publishedBy, packageNamed, packageOfPath, resolveRelative, manifestDir };
 };
 
 const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] => {

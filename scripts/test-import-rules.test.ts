@@ -298,6 +298,51 @@ describe("test helpers", () => {
     ]);
   });
 
+  it("lets a test and a helper import a .md file of their own package by path, and fails a test that imports another package's", () => {
+    const test = "packages/kernel/src/contract.test.ts";
+    expect(
+      check({
+        ...packages,
+        "packages/kernel/src/prompt.md": "Be brief.\n",
+        "packages/kernel-api/src/prompt.md": "Be brief.\n",
+        "packages/kernel/test/fixtures.ts":
+          'import text from "../src/prompt.md" with { type: "text" };\nexport const prompt = text;\n',
+        [test]:
+          'import "../test/fixtures.ts";\nimport text from "./prompt.md" with { type: "text" };\nimport other from "../../kernel-api/src/prompt.md" with { type: "text" };\nexport const prompts = [text, other];\n',
+      }),
+    ).toEqual([testImport(test, 3, "../../kernel-api/src/prompt.md")]);
+  });
+
+  it("fails a test that imports a .md file under its own package's test/, where a fixture package of its own may hold it", () => {
+    const test = "packages/kernel/src/contract.test.ts";
+    expect(
+      check({
+        ...packages,
+        "packages/kernel/test/fixtures/plugin-quiet/package.json": { name: "plugin-quiet" },
+        "packages/kernel/test/fixtures/plugin-quiet/prompt.md": "Be brief.\n",
+        "packages/kernel/test/prompt.md": "Be brief.\n",
+        [test]:
+          'import text from "../test/fixtures/plugin-quiet/prompt.md" with { type: "text" };\nimport own from "../test/prompt.md" with { type: "text" };\nexport const prompts = [text, own];\n',
+      }),
+    ).toEqual([
+      testImport(test, 1, "../test/fixtures/plugin-quiet/prompt.md"),
+      testImport(test, 2, "../test/prompt.md"),
+    ]);
+  });
+
+  it("fails a test that imports a .md file of a package nested under its own package's src/", () => {
+    const test = "packages/kernel/src/contract.test.ts";
+    expect(
+      check({
+        ...packages,
+        "packages/kernel/src/fixture/package.json": { name: "fixture" },
+        "packages/kernel/src/fixture/prompt.md": "Be brief.\n",
+        [test]:
+          'import text from "./fixture/prompt.md" with { type: "text" };\nexport const prompt = text;\n',
+      }),
+    ).toEqual([testImport(test, 1, "./fixture/prompt.md")]);
+  });
+
   it("fails a helper that its package exports", () => {
     expect(
       check({

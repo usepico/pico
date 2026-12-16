@@ -25,7 +25,7 @@ import {
 
 const helperDir = /(?:^|\/)test\//u;
 const codeFile = /\.[cm]?[jt]sx?$/u;
-const dataFile = /\.(?:json|css)$/u;
+const dataFile = /\.(?:json|css|md)$/u;
 type Reader = (path: string, reading: Reading) => Source;
 type Packages = ReturnType<typeof workspacePackages>;
 type Followed = { readonly paths: readonly string[] } | { readonly why: string };

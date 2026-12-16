@@ -28,9 +28,17 @@ mutate = ["bun", "run", "mutate"]
 # A medium test's component lists the code the test spawns, which no import reaches.
 [components]
 # runs vitest list to check that test:all reaches every test file
-test-tiers = ["package.json", "bun.lock", "vitest.config.ts", "**/*.test.{ts,tsx}"]
+test-tiers = [
+  "package.json",
+  "bun.lock",
+  "vitest.config.ts",
+  "scripts/vitest-text-imports.ts",
+  "**/*.test.{ts,tsx}",
+]
 # runs oxlint with .oxlintrc.json
 oxlint-rules = [".oxlintrc.json", "bun.lock"]
+# runs oxfmt with .oxfmtrc.json
+oxfmt-rules = [".oxfmtrc.json", "bun.lock"]
 # runs effect-tsgo with tsconfig.base.json and tsconfig.json
 typecheck-rules = ["tsconfig.base.json", "tsconfig.json", "bun.lock"]
 # runs every catalog's mutants with the harnesses and copies catchwire.toml names
@@ -202,6 +210,7 @@ rust = ["packages/launcher/**", "Cargo.toml", "Cargo.lock"]
 "*" = ["fmt:check", "lint", "typecheck", "test:all", "mutate changed --direct {base}"]
 test-tiers = ["test:all scripts/test-tiers.test.ts"]
 oxlint-rules = ["test:all scripts/oxlint-rules.test.ts"]
+oxfmt-rules = ["test:all scripts/oxfmt-rules.test.ts"]
 typecheck-rules = ["test:all scripts/typecheck-rules.test.ts"]
 mutants = ["mutate run"]
 catchwire-copy = ["test:all scripts/catchwire-copy.test.ts"]

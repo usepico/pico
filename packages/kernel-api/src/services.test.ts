@@ -18,7 +18,7 @@ import {
   Plugin,
   PluginName,
   type Uses,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 
 const Notes = Plugin.api("pico/notes", {
   actions: {

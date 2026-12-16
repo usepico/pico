@@ -4,9 +4,9 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
-import { Actions } from "@pico/kernel-api";
-import { Sqlite } from "@pico/sqlite";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { Actions } from "@usepico/kernel-api";
+import { Sqlite } from "@usepico/sqlite";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { asChat, dataDir, S1, S2, written } from "../test/chat.ts";
 
 describe("the transcript database", () => {

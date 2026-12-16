@@ -180,14 +180,14 @@ id = "host: any newer kernel-api satisfies a plugin"
 file = 'packages/host/src/compat.ts'
 find = "`^${built.kernelApi}`"
 replace = "`>=${built.kernelApi}`"
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 1.0.0 on a host with 2.0.0: compatible false" }
+catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @usepico/kernel-api 1.0.0 on a host with 2.0.0: compatible false" }
 
 [[mutant]]
 id = "host: a prerelease host kernel-api counts as its release"
 file = 'packages/host/src/compat.ts'
 find = "Bun.semver.satisfies(running.kernelApi,"
 replace = "Bun.semver.satisfies(running.kernelApi.split(\"-\")[0] ?? \"\","
-catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @pico/kernel-api 0.1.0 on a host with 0.1.0-alpha: compatible false" }
+catcher = { test = "packages/host/src/compat.test.ts", title = "a plugin built for @usepico/kernel-api 0.1.0 on a host with 0.1.0-alpha: compatible false" }
 
 [[mutant]]
 id = "host: effect's major goes unchecked"

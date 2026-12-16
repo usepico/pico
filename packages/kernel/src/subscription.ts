@@ -13,7 +13,7 @@ import {
   type AnyAction,
   type HandlerServices,
   type StopReason,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { failedMessage } from "./action-failed.ts";
 import { type Admission, handlerServices } from "./admission.ts";
 import type { CallRegistry } from "./call-registry.ts";

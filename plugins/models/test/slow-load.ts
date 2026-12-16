@@ -9,10 +9,10 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Kernel from "@pico/kernel";
-import { Plugin } from "@pico/kernel-api";
-import { modelsPlugin } from "@pico/plugin-models";
-import { ModelsApi } from "@pico/plugin-models/api";
+import * as Kernel from "@usepico/kernel";
+import { Plugin } from "@usepico/kernel-api";
+import { modelsPlugin } from "@usepico/models";
+import { ModelsApi } from "@usepico/models/api";
 
 const data = Bun.env.PICO_TEST_DATA_DIR ?? "";
 

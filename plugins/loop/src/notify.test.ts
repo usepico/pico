@@ -1,10 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import { Actions, Hooks } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { type Reply, ToolCallId, ToolName } from "@pico/plugin-models/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { Actions, Hooks } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { type Reply, ToolCallId, ToolName } from "@usepico/models/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   acmeNotifier,
   answer,

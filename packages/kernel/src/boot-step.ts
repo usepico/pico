@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import type { PluginName } from "@pico/kernel-api";
+import type { PluginName } from "@usepico/kernel-api";
 
 export type BootStep =
   | { readonly _tag: "SetUp"; readonly plugin: PluginName }

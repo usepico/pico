@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { ActionName, Hook, Plugin } from "@pico/kernel-api";
+import { ActionName, Hook, Plugin } from "@usepico/kernel-api";
 
 export const ExposedTool = Schema.Struct({
   tool: Schema.String,

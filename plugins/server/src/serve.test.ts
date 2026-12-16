@@ -12,9 +12,9 @@ import * as Logger from "effect/Logger";
 import * as References from "effect/References";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import * as Kernel from "@pico/kernel";
-import server from "@pico/plugin-server";
-import { connect, Disconnected, readEndpoint } from "@pico/plugin-server/client";
+import * as Kernel from "@usepico/kernel";
+import server from "@usepico/server";
+import { connect, Disconnected, readEndpoint } from "@usepico/server/client";
 import {
   bootIn,
   exists,

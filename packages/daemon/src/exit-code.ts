@@ -3,7 +3,7 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import type * as Runtime from "effect/Runtime";
-import * as Host from "@pico/host";
+import * as Host from "@usepico/host";
 import { HomeLocked } from "./home-lock.ts";
 import { NoHomedir } from "./homedir.ts";
 import { Restart } from "./restart.ts";

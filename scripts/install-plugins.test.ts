@@ -37,14 +37,14 @@ const write = (file: string, content: string) => {
 };
 
 // A checkout whose plugins/ holds one package for each name, each bundling this repo's effect and
-// @pico/kernel-api and exporting the text it is given.
+// @usepico/kernel-api and exporting the text it is given.
 const checkout = (plugins: Record<string, string>) => {
   const root = temp();
-  mkdirSync(join(root, "node_modules", "@pico"), { recursive: true });
+  mkdirSync(join(root, "node_modules", "@usepico"), { recursive: true });
   symlinkSync(join(repo, "node_modules", "effect"), join(root, "node_modules", "effect"));
   symlinkSync(
     join(repo, "packages", "kernel-api"),
-    join(root, "node_modules", "@pico", "kernel-api"),
+    join(root, "node_modules", "@usepico", "kernel-api"),
   );
   for (const [name, text] of Object.entries(plugins)) edited(root, name, text);
   return root;

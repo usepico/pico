@@ -1,7 +1,7 @@
 import { bindings, escape, markerUse, type Source } from "./tier-source.ts";
 
 const browserImports = [
-  /^@pico\/plugin-browser(?:\/|$)/u,
+  /^@usepico\/browser(?:\/|$)/u,
   /^(?:@playwright\/test|playwright(?:-core)?|puppeteer(?:-core)?|electron)(?:\/|$)/u,
 ];
 const spawnImports = new Set([

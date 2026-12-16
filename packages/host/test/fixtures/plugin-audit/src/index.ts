@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { TodoApi } from "../../todo/api.ts";
-import { Action, Actions, Hooks, Plugin } from "@pico/kernel-api";
-import { SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+import { Action, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 const AuditApi = Plugin.api("acme/audit", {
   actions: {

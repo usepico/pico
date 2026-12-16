@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as SqlClient from "effect/sql/SqlClient";
-import { Sqlite } from "@pico/sqlite";
+import { Sqlite } from "@usepico/sqlite";
 
 const notes = {
   "0001_notes": Effect.gen(function* () {

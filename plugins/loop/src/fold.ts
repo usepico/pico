@@ -1,5 +1,5 @@
-import type { Message, ModelRef, ReplyPart, ToolCallId } from "@pico/plugin-models/api";
-import type { Seq } from "@pico/plugin-transcript/api";
+import type { Message, ModelRef, ReplyPart, ToolCallId } from "@usepico/models/api";
+import type { Seq } from "@usepico/transcript/api";
 import type { Input, LoopEntry, ModelResult } from "./entry.ts";
 
 export type CallPart = Extract<ReplyPart, { readonly type: "call" }>;

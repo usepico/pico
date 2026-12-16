@@ -6,10 +6,10 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import * as Host from "@pico/host";
-import { Action, Actions, Hooks, KernelApi, Paths, Plugin } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import * as Host from "@usepico/host";
+import { Action, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   asUi,
   booted,
@@ -94,11 +94,11 @@ describe("Host.layer", () => {
         );
         expect(report).toStrictEqual({
           plugins: [
-            { package: "@pico/plugin-loop", name: "pico/loop", status: on },
-            { package: "@pico/plugin-models", name: "pico/models", status: on },
-            { package: "@pico/plugin-tools", name: "pico/tools", status: on },
-            { package: "@pico/plugin-transcript", name: "pico/transcript", status: on },
-            { package: "@pico/test-ui", name: "test/ui", status: on },
+            { package: "@usepico/loop", name: "pico/loop", status: on },
+            { package: "@usepico/models", name: "pico/models", status: on },
+            { package: "@usepico/test-ui", name: "test/ui", status: on },
+            { package: "@usepico/tools", name: "pico/tools", status: on },
+            { package: "@usepico/transcript", name: "pico/transcript", status: on },
           ],
           warnings: [],
         });
@@ -106,7 +106,7 @@ describe("Host.layer", () => {
           created: { _tag: "Created" },
           sessions: [{ id: S1, cwd: "/tmp/w" }],
         });
-        expect(yield* exists(`${home}/data/@pico/plugin-transcript/transcript.db`)).toBe(true);
+        expect(yield* exists(`${home}/data/@usepico/transcript/transcript.db`)).toBe(true);
         expect(yield* exists(tomlFile(home))).toBe(false);
       }).pipe(Effect.scoped),
   );
@@ -125,7 +125,7 @@ describe("Host.layer", () => {
       const home = yield* tempHome;
       const plugin = counted();
       const exit = yield* Effect.exit(reportOf(home, [plugin.plugin, plugin.plugin]));
-      expect(exit).toStrictEqual(Exit.die("two plugins have the package @pico/test-counted"));
+      expect(exit).toStrictEqual(Exit.die("two plugins have the package @usepico/test-counted"));
       expect(plugin.setups()).toBe(0);
     }).pipe(Effect.scoped),
   );
@@ -174,10 +174,10 @@ describe("Host.layer", () => {
     () =>
       Effect.gen(function* () {
         const home = yield* tempHome;
-        yield* makeDirWithMode(`${home}/data/@pico/plugin-tools`, 0o755);
+        yield* makeDirWithMode(`${home}/data/@usepico/tools`, 0o755);
         yield* reportOf(home);
-        expect(yield* modeOf(`${home}/data/@pico/plugin-transcript`)).toBe(0o700);
-        expect(yield* modeOf(`${home}/data/@pico/plugin-tools`)).toBe(0o700);
+        expect(yield* modeOf(`${home}/data/@usepico/transcript`)).toBe(0o700);
+        expect(yield* modeOf(`${home}/data/@usepico/tools`)).toBe(0o700);
       }).pipe(Effect.scoped),
   );
 
@@ -200,7 +200,7 @@ describe("Host.layer", () => {
     Effect.gen(function* () {
       const home = yield* tempHome;
       const text =
-        '# mine\n[plugins."@pico/plugin-models"]\nauthFile   =   "/x/agent.db"  # here\n\n[plugins."@acme/nothing"]\n';
+        '# mine\n[plugins."@usepico/models"]\nauthFile   =   "/x/agent.db"  # here\n\n[plugins."@acme/nothing"]\n';
       yield* writeToml(home, text);
       yield* asUi(home, list);
       expect(new TextDecoder().decode(yield* readToml(home))).toBe(text);

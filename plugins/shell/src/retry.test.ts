@@ -3,7 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { jobRetry } from "@pico/plugin-shell/limits";
+import { jobRetry } from "@usepico/shell/limits";
 
 describe("a job call that fails", () => {
   it.effect("is tried again every 5 seconds 60 times, then every 60 seconds without end", () =>

@@ -5,8 +5,8 @@
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
-import * as Host from "@pico/host";
-import { connect, readEndpoint } from "@pico/plugin-server/client";
+import * as Host from "@usepico/host";
+import { connect, readEndpoint } from "@usepico/server/client";
 import { endpointOf, finished, spawned, tempDir } from "./runtime-process.ts";
 
 const main = Effect.gen(function* () {
@@ -56,7 +56,7 @@ const main = Effect.gen(function* () {
   yield* daemon.ready;
   yield* Console.log(daemon.stdout().trimEnd());
 
-  const dataDir = Host.dataDir(home, "@pico/plugin-server");
+  const dataDir = Host.dataDir(home, "@usepico/server");
   yield* endpointOf(home);
   const endpoint = yield* readEndpoint(dataDir);
   yield* Console.log(`\n# client: readEndpoint(${shown(dataDir)}) → port ${endpoint.port}`);

@@ -2,8 +2,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { JobId } from "@pico/plugin-jobs/api";
-import { SessionId } from "@pico/plugin-transcript/api";
+import { JobId } from "@usepico/jobs/api";
+import { SessionId } from "@usepico/transcript/api";
 import { type Ending, lost, parseEnding } from "./ending.ts";
 import { shownLimit } from "./limits.ts";
 

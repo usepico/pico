@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
-import { Action, Hook, Plugin } from "@pico/kernel-api";
-import { Message, ModelRef, Tool, ToolCallId, ToolName } from "@pico/plugin-models/api";
-import { Seq, SessionId } from "@pico/plugin-transcript/api";
+import { Action, Hook, Plugin } from "@usepico/kernel-api";
+import { Message, ModelRef, Tool, ToolCallId, ToolName } from "@usepico/models/api";
+import { Seq, SessionId } from "@usepico/transcript/api";
 import { Answer } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 

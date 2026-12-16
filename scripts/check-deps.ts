@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { apiReaches } from "./api-reaches.ts";
 import { type Reach, reaches } from "./module-reaches.ts";
 import { importTargets, picoName, publishedIn } from "./package-exports.ts";
+import { packageName, packageNames, scope } from "./package-names.ts";
 import {
   exportedTestFiles,
   isHelper,
@@ -18,32 +19,28 @@ type LayerName = "kernel-api" | "kernel" | "sqlite" | "plugin" | "host" | "daemo
 
 interface Layer {
   readonly dir: string;
-  readonly name?: string;
   readonly imports: ReadonlyArray<LayerName>;
   readonly testImports?: ReadonlyArray<LayerName>;
   readonly pluginEntries?: boolean;
 }
 
 const layers: Readonly<Record<LayerName, Layer>> = {
-  "kernel-api": { dir: "packages/kernel-api", name: "@pico/kernel-api", imports: [] },
-  kernel: { dir: "packages/kernel", name: "@pico/kernel", imports: ["kernel-api"] },
-  sqlite: { dir: "packages/sqlite", name: "@pico/sqlite", imports: [] },
+  "kernel-api": { dir: "packages/kernel-api", imports: [] },
+  kernel: { dir: "packages/kernel", imports: ["kernel-api"] },
+  sqlite: { dir: "packages/sqlite", imports: [] },
   plugin: {
     dir: "plugins/*",
-    name: "@pico/plugin-*",
     imports: ["kernel-api", "sqlite", "plugin"],
     testImports: ["kernel"],
   },
   host: {
     dir: "packages/host",
-    name: "@pico/host",
     imports: ["kernel-api", "kernel"],
     testImports: ["plugin"],
   },
-  daemon: { dir: "packages/daemon", name: "@pico/daemon", imports: ["host", "kernel-api"] },
+  daemon: { dir: "packages/daemon", imports: ["host", "kernel-api"] },
   runtime: {
     dir: "packages/runtime",
-    name: "@pico/runtime",
     imports: ["daemon"],
     testImports: ["host", "plugin"],
     pluginEntries: true,
@@ -68,7 +65,7 @@ export type Violation =
       readonly message: string;
     }
   | {
-      readonly kind: "noLayer" | "noPackage" | "exportedTestFile";
+      readonly kind: "noLayer" | "noPackage" | "exportedTestFile" | "packageName" | "oldScope";
       readonly file: string;
       readonly message: string;
     };
@@ -76,40 +73,30 @@ export type Violation =
 interface Package {
   readonly layer: LayerName;
   readonly root: string;
-  readonly name: string | undefined;
+  readonly name: string;
 }
 
 const packageOfPath = (path: string): Package | undefined => {
   const parts = path.split("/");
   for (const layer of layerNames) {
-    const { dir, name } = layers[layer];
-    const pattern = dir.split("/");
+    const pattern = layers[layer].dir.split("/");
     if (parts.length <= pattern.length) continue;
     const head = parts.slice(0, pattern.length);
     if (!pattern.every((part, i) => part === "*" || part === head[i])) continue;
-    const wildcard = head[pattern.indexOf("*")];
-    return {
-      layer,
-      root: head.join("/"),
-      name: wildcard === undefined ? name : name?.replace("*", wildcard),
-    };
+    const root = head.join("/");
+    return { layer, root, name: packageName(root) };
   }
   return undefined;
 };
 
-const packageOfName = (name: string): Package | undefined => {
-  const exact = layerNames.find((layer) => layers[layer].name === name);
-  if (exact !== undefined) return { layer: exact, root: layers[exact].dir, name };
-  for (const layer of layerNames) {
-    const { dir, name: pattern } = layers[layer];
-    const [prefix, suffix] = pattern?.split("*") ?? [];
-    if (prefix === undefined || suffix === undefined) continue;
-    if (!name.startsWith(prefix) || !name.endsWith(suffix)) continue;
-    const wildcard = name.slice(prefix.length, name.length - suffix.length);
-    if (wildcard === "" || wildcard.includes("/")) continue;
-    return { layer, root: dir.replace("*", wildcard), name };
-  }
-  return undefined;
+const packageOfName = (root: string, name: string): Package | undefined => {
+  const base = name.slice(scope.length);
+  const fixed = layerNames.find((layer) => layers[layer].dir === `packages/${base}`);
+  if (fixed !== undefined) return { layer: fixed, root: layers[fixed].dir, name };
+  const dir = layers.plugin.dir.replace("*", base);
+  return existsSync(join(root, dir, "package.json"))
+    ? { layer: "plugin", root: dir, name }
+    : undefined;
 };
 
 const describeImports = (layer: LayerName): string => {
@@ -130,8 +117,7 @@ const layerRule = `the layer table in scripts/check-deps.ts`;
 export const workspacePackages = (root: string): Packages<Package> => {
   const publishedBy = publishedIn(root);
 
-  const packageNamed = (name: string, own: Package | undefined): Package | undefined =>
-    own !== undefined && publishedBy(own.root).name === name ? own : packageOfName(name);
+  const packageNamed = (name: string): Package | undefined => packageOfName(root, name);
 
   const resolveRelative = (file: string, specifier: string): string => {
     const from = dirname(join(root, file));
@@ -169,9 +155,11 @@ const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] 
       }> = [{ from: file, specifier: reach.specifier, via: chain }];
       for (const { from, specifier, via } of queue) {
         const targets = resolveImports(from, specifier);
-        const plugin = picoName(specifier)?.startsWith("@pico/plugin-")
-          ? specifier
-          : targets.find((target) => target.startsWith("plugins/"));
+        const named = picoName(specifier);
+        const plugin =
+          named !== undefined && packageOfName(root, named)?.layer === "plugin"
+            ? specifier
+            : targets.find((target) => target.startsWith("plugins/"));
         if (plugin !== undefined) {
           const path = [...via, plugin].join(" -> ");
           violations.push({
@@ -224,9 +212,7 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
     const name = picoName(specifier);
     if (name === undefined && !specifier.startsWith(".")) return undefined;
     const target =
-      name !== undefined
-        ? packageNamed(name, own)
-        : packageOfPath(resolveRelative(file, specifier));
+      name !== undefined ? packageNamed(name) : packageOfPath(resolveRelative(file, specifier));
     if (target === undefined)
       return name === undefined
         ? `it leaves ${own.root} for a path no layer owns (${layerRule})`
@@ -285,7 +271,12 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
       if (why !== undefined) report("testImport", file, reach, why);
     }
   }
-  return [...violations, ...pluginReaches(root, files), ...apiReaches(root, files)];
+  return [
+    ...violations,
+    ...pluginReaches(root, files),
+    ...apiReaches(root, files),
+    ...packageNames(root, files),
+  ];
 };
 
 if (import.meta.main) {

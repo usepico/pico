@@ -7,7 +7,7 @@ import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import { ActionFailed, Kernel, KernelApi, Plugin } from "@pico/kernel-api";
+import { ActionFailed, Kernel, KernelApi, Plugin } from "@usepico/kernel-api";
 import { DriverApi, drive, forkOnStart } from "../test/drive.ts";
 import { errors } from "../test/errors.ts";
 import { type Definition, entry, type Lines } from "../test/plugins.ts";

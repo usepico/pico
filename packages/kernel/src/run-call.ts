@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
-import type { Outcome, StopReason } from "@pico/kernel-api";
+import type { Outcome, StopReason } from "@usepico/kernel-api";
 import { failedMessage } from "./action-failed.ts";
 import { type Admission, handlerServices } from "./admission.ts";
 import type { CallRegistry, Running } from "./call-registry.ts";

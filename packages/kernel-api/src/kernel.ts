@@ -73,7 +73,7 @@ interface KernelShape {
 
 // @effect-diagnostics-next-line leakingRequirements:off
 export class Kernel extends EffectContext.Service<Kernel, KernelShape>()(
-  "@pico/kernel-api/Kernel",
+  "@usepico/kernel-api/Kernel",
 ) {
   static override readonly call = (name: string, input: Schema.Json, options?: CallByNameOptions) =>
     Kernel.use((kernel) => kernel.call(name, input, options));

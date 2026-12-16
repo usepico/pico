@@ -1,5 +1,5 @@
 import type * as Schema from "effect/Schema";
-import type * as Kernel from "@pico/kernel";
+import type * as Kernel from "@usepico/kernel";
 
 export interface HostPlugin {
   readonly package: string;

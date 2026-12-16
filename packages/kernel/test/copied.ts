@@ -3,7 +3,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { Action, ActionFailed, Denied, Plugin } from "@pico/kernel-api";
+import { Action, ActionFailed, Denied, Plugin } from "@usepico/kernel-api";
 
 class Impostor extends Schema.TaggedError<Impostor>()("ActionFailed", { reason: Schema.String }) {}
 

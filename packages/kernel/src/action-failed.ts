@@ -1,6 +1,6 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { ActionFailed } from "@pico/kernel-api";
+import { ActionFailed } from "@usepico/kernel-api";
 
 // A plugin bundled with its own kernel-api copy fails with that copy's ActionFailed class, so the
 // kernel reads the shape: Schema.is(ActionFailed) would pass a class named ActionFailed whatever

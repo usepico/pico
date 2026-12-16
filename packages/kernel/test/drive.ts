@@ -1,7 +1,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
-import type { Enabled } from "@pico/kernel";
+import type { Enabled } from "@usepico/kernel";
 import {
   type HandlerServices,
   Hooks,
@@ -10,7 +10,7 @@ import {
   type Outcome,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { booted } from "./boot.ts";
 
 export const DriverApi = Plugin.api("test/driver", {});

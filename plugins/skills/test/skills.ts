@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { AuthStorage } from "@oh-my-pi/pi-ai/auth-storage";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import {
   Action,
   type ActionFailed,
@@ -21,15 +21,15 @@ import {
   KernelApi,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
-import { loop } from "@pico/plugin-loop";
-import { InputId, LoopApi } from "@pico/plugin-loop/api";
-import { modelsPlugin } from "@pico/plugin-models";
-import { skills } from "@pico/plugin-skills";
-import { tools } from "@pico/plugin-tools";
-import { ToolsApi } from "@pico/plugin-tools/api";
-import { transcript } from "@pico/plugin-transcript";
-import { type Entry, SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+} from "@usepico/kernel-api";
+import { loop } from "@usepico/loop";
+import { InputId, LoopApi } from "@usepico/loop/api";
+import { modelsPlugin } from "@usepico/models";
+import { skills } from "@usepico/skills";
+import { tools } from "@usepico/tools";
+import { ToolsApi } from "@usepico/tools/api";
+import { transcript } from "@usepico/transcript";
+import { type Entry, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { fakeAnthropic } from "./fake-anthropic.ts";
 
 const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");

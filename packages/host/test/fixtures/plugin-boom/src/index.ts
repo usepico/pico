@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { Plugin } from "@pico/kernel-api";
+import { Plugin } from "@usepico/kernel-api";
 
 const explode = () => {
   throw new Error("boom");

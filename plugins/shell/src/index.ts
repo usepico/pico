@@ -17,10 +17,10 @@ import {
   Plugin,
   Paths,
   type Uses,
-} from "@pico/kernel-api";
-import { JobId, JobsApi } from "@pico/plugin-jobs/api";
-import { type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
-import type { SessionId } from "@pico/plugin-transcript/api";
+} from "@usepico/kernel-api";
+import { JobId, JobsApi } from "@usepico/jobs/api";
+import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import type { SessionId } from "@usepico/transcript/api";
 import { ShellApi } from "./api.ts";
 import { type Command, outPath, store } from "./commands.ts";
 import { cancelled, interrupted } from "./ending.ts";

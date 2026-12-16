@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Queue from "effect/Queue";
 import * as Scope from "effect/Scope";
-import type { Seq, SessionId } from "@pico/plugin-transcript/api";
+import type { Seq, SessionId } from "@usepico/transcript/api";
 
 export interface Run {
   readonly session: SessionId;

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import type { BadConfig } from "./bad-config.ts";
 import { diskPlugins } from "./disk-plugins.ts";
 import { dataDir, userDir } from "./home.ts";

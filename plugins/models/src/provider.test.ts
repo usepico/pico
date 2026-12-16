@@ -1,13 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import {
-  type Message,
-  type ModelRef,
-  type Tool,
-  ToolCallId,
-  ToolName,
-} from "@pico/plugin-models/api";
+import { type Message, type ModelRef, type Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import {
   anthropicEvents,
   type Block,

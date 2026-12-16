@@ -32,10 +32,7 @@ const lifecycle = (pluginServer: "on" | "off") =>
     yield* withFirstParty(home);
     yield* Effect.addFinalizer(() => leftRunning(binaries, home));
     if (pluginServer === "off")
-      yield* writeFile(
-        `${home}/user/pico.toml`,
-        '[plugins."@pico/plugin-server"]\nenabled = false\n',
-      );
+      yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/server"]\nenabled = false\n');
     const env = { PATH: yield* pathWithServiceManagers(root) };
     const run = (...args: ReadonlyArray<string>) =>
       Effect.map(pico(binaries, root, ["--home", home, ...args], env), (result) => ({

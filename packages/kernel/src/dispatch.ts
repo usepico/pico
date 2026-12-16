@@ -11,7 +11,7 @@ import type {
   CatalogEntry,
   Outcome,
   PluginName,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import type * as Duration from "effect/Duration";
 import type { Registered } from "./action-table.ts";
 import { admit, type CheckCall } from "./admission.ts";

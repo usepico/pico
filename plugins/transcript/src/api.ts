@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { Action, Plugin } from "@pico/kernel-api";
+import { Action, Plugin } from "@usepico/kernel-api";
 import { Entry, Key, NewEntries } from "./entry.ts";
 import { Seq, SessionId } from "./ids.ts";
 import { pageSize } from "./page-size.ts";

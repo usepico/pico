@@ -1,6 +1,6 @@
 import { editDescription, editGrammar } from "@oh-my-pi/pi-natives";
 import { describe, expect, it } from "vitest";
-import { FilesApi } from "@pico/plugin-files/api";
+import { FilesApi } from "@usepico/files/api";
 
 // pico/files/edit takes one file per call, so the text pi writes for a multi-file edit tool is
 // changed to match.

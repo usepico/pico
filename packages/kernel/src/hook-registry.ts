@@ -1,7 +1,7 @@
 import type * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
-import type { Call, HandlerOptions, HandlerServices, PluginName } from "@pico/kernel-api";
+import type { Call, HandlerOptions, HandlerServices, PluginName } from "@usepico/kernel-api";
 import { type HookConflicts, hookOrder } from "./hook-order.ts";
 
 export interface Registration {

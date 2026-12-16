@@ -1,5 +1,5 @@
 import * as Context from "effect/Context";
-import { Kernel } from "@pico/kernel-api";
+import { Kernel } from "@usepico/kernel-api";
 import type { Caller } from "./caller.ts";
 import type { Dispatch } from "./dispatch.ts";
 

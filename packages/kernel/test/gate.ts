@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@pico/kernel-api";
+import { Action, CallId, Kernel, KernelApi, type Outcome, Plugin } from "@usepico/kernel-api";
 import type { Lines } from "./plugins.ts";
 
 export interface Gate {

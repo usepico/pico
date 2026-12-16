@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import { Actions } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
+import { Actions } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { called, resultsIn, said } from "../test/fake-anthropic.ts";
 import {
   ask,

@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { Paths, Plugin } from "@pico/kernel-api";
+import { Paths, Plugin } from "@usepico/kernel-api";
 import { TranscriptApi } from "./api.ts";
 import { openDatabase } from "./database.ts";
 import { entries } from "./entries.ts";

@@ -44,14 +44,14 @@ const unregistered = (test: string, what: string) =>
   `${test} spawns a process (${what}): add it to a [tests] entry of the test:all command in .shipyard/tests.toml, under a component whose globs are the code it spawns. See AGENTS.md "Tests".`;
 
 const browserPlugin = {
-  "plugins/browser/package.json": `{ "name": "@pico/plugin-browser", "exports": { ".": "./src/index.ts", "./api": "./src/api.ts" } }\n`,
+  "plugins/browser/package.json": `{ "name": "@usepico/browser", "exports": { ".": "./src/index.ts", "./api": "./src/api.ts" } }\n`,
   "plugins/browser/src/index.ts": "export {};\n",
   "plugins/browser/src/api.ts": "export {};\n",
 };
 
 it.each([
-  ["imports the browser plugin", `import * as Browser from "@pico/plugin-browser";\n`],
-  ["imports a browser plugin module", `import { x } from "@pico/plugin-browser/api";\n`],
+  ["imports the browser plugin", `import * as Browser from "@usepico/browser";\n`],
+  ["imports a browser plugin module", `import { x } from "@usepico/browser/api";\n`],
   ["drives Electron", `import { _electron } from "playwright-core";\n`],
   [
     "drives a browser through @playwright/test",

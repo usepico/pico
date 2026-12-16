@@ -118,8 +118,8 @@ replace = 'if (statement.type === "ImportDeclaration")'
 catcher = { test = 'scripts/check-test-tiers.test.ts', title = "skips a reached module's import.meta.main block and the package imports only that block uses" }
 
 [[mutant]]
-id = 'tier rules: a @pico/* import that only the main block uses is not followed'
+id = 'tier rules: a @usepico/* import that only the main block uses is not followed'
 file = 'scripts/tier-source.ts'
 find = 'source.startsWith(".") || picoName(source) !== undefined'
 replace = 'source.startsWith(".")'
-catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'follows every @pico package import a reached module evaluates, used or not' }
+catcher = { test = 'scripts/check-test-tiers.test.ts', title = 'follows every @usepico package import a reached module evaluates, used or not' }

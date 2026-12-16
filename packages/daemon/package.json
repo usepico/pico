@@ -1,5 +1,5 @@
 {
-  "name": "@pico/daemon",
+  "name": "@usepico/daemon",
   "private": true,
   "type": "module",
   "exports": {
@@ -8,8 +8,8 @@
     "./loaded-plugins": "./src/loaded-plugins.ts"
   },
   "dependencies": {
-    "@pico/host": "workspace:*",
-    "@pico/kernel-api": "workspace:*",
+    "@usepico/host": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
     "effect": "catalog:"
   }
 }

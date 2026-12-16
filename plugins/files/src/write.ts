@@ -2,7 +2,7 @@ import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import type { EditStore } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import { ActionFailed } from "@pico/kernel-api";
+import { ActionFailed } from "@usepico/kernel-api";
 import { outputLimit, snapshotLimit } from "./limits.ts";
 import { natives } from "./natives.ts";
 import { type Place, resolve, shown } from "./paths.ts";

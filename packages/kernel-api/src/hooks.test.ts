@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { Hook, HookFailed } from "@pico/kernel-api";
+import { Hook, HookFailed } from "@usepico/kernel-api";
 
 describe("Hook.define", () => {
   it("refuses a spec whose onFailure is missing or neither skip nor fail", () => {

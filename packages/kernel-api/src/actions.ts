@@ -32,7 +32,7 @@ interface ActionsShape {
 }
 
 export class Actions extends EffectContext.Service<Actions, ActionsShape>()(
-  "@pico/kernel-api/Actions",
+  "@usepico/kernel-api/Actions",
 ) {
   static override readonly call = <D extends CallableAction>(
     action: D,

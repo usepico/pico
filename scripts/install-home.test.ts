@@ -150,7 +150,7 @@ describe("install:home", () => {
     });
     expect(running).toMatchObject({ running: version });
     const report = readFileSync(join(home, "logs", "launcher.log"), "utf8");
-    for (const name of ["@pico/daemon", ...firstParty])
+    for (const name of ["@usepico/daemon", ...firstParty])
       expect(report).toMatch(new RegExp(`^${RegExp.escape(name)} +\\S+ +on$`, "mu"));
 
     const dead = deadPid();

@@ -3,7 +3,7 @@ import type * as Effect from "effect/Effect";
 
 export type StopReason = "caller" | "timeout" | "parent" | "shutdown";
 
-const Read = Context.Reference<() => StopReason | undefined>("@pico/kernel-api/CallStop", {
+const Read = Context.Reference<() => StopReason | undefined>("@usepico/kernel-api/CallStop", {
   defaultValue: () => () => undefined,
 });
 

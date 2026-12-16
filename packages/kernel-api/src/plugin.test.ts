@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vitest";
-import { Action, Hook, KernelApi, Plugin } from "@pico/kernel-api";
+import { Action, Hook, KernelApi, Plugin } from "@usepico/kernel-api";
 
 const Empty = Schema.Struct({});
 

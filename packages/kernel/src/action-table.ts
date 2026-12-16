@@ -2,7 +2,7 @@ import * as Context from "effect/Context";
 import type * as Duration from "effect/Duration";
 import type * as Effect from "effect/Effect";
 import type * as Stream from "effect/Stream";
-import type { ActionName, AnyAction, Call, HandlerServices } from "@pico/kernel-api";
+import type { ActionName, AnyAction, Call, HandlerServices } from "@usepico/kernel-api";
 
 export interface Handler {
   readonly run: (
@@ -23,7 +23,7 @@ export interface Registered {
 export class ActionTable extends Context.Service<
   ActionTable,
   ReadonlyMap<ActionName, Registered>
->()("@pico/kernel/ActionTable") {}
+>()("@usepico/kernel/ActionTable") {}
 
 export const actionTable = (actions: ActionTable["Service"]): Context.Context<ActionTable> =>
   Context.make(ActionTable, actions);

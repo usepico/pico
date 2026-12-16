@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { Hooks, Plugin } from "@pico/kernel-api";
+import { Hooks, Plugin } from "@usepico/kernel-api";
 import { TodoApi } from "./todo-api.ts";
 
 export const TodoTidyApi = Plugin.api("acme/todo-tidy", {});

@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
-import { Hooks, Paths, Plugin } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
+import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
 import { SkillsApi } from "./api.ts";
 import { skillsPart } from "./model-text.ts";
 import { scan, skillRoots, type Warned } from "./scan.ts";

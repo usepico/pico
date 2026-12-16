@@ -1,12 +1,12 @@
 {
-  "name": "@pico/kernel",
+  "name": "@usepico/kernel",
   "private": true,
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@pico/kernel-api": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

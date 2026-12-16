@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import type { CatalogEntry } from "@pico/kernel-api";
+import type { CatalogEntry } from "@usepico/kernel-api";
 import type { Registered } from "./action-table.ts";
 
 const inputSchema = (input: Registered["action"]["input"]) => {

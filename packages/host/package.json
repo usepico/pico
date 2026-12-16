@@ -1,5 +1,5 @@
 {
-  "name": "@pico/host",
+  "name": "@usepico/host",
   "private": true,
   "type": "module",
   "exports": {
@@ -9,15 +9,15 @@
     "./plan": "./src/plan.ts"
   },
   "dependencies": {
-    "@pico/kernel": "workspace:*",
-    "@pico/kernel-api": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-bun": "catalog:",
-    "@pico/plugin-loop": "workspace:*",
-    "@pico/plugin-models": "workspace:*",
-    "@pico/plugin-tools": "workspace:*",
-    "@pico/plugin-transcript": "workspace:*"
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*"
   }
 }

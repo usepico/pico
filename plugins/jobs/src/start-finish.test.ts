@@ -3,8 +3,8 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
 import * as TestClock from "effect/testing/TestClock";
-import { type ActionFailed, Actions, Kernel } from "@pico/kernel-api";
-import { JobsApi } from "@pico/plugin-jobs/api";
+import { type ActionFailed, Actions, Kernel } from "@usepico/kernel-api";
+import { JobsApi } from "@usepico/jobs/api";
 import {
   asUi,
   begin,

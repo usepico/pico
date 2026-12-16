@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import type * as Scope from "effect/Scope";
-import type * as Kernel from "@pico/kernel";
-import { type HandlerOptions, Hooks, KernelApi, PluginName } from "@pico/kernel-api";
+import type * as Kernel from "@usepico/kernel";
+import { type HandlerOptions, Hooks, KernelApi, PluginName } from "@usepico/kernel-api";
 
 export type Definition = Kernel.Enabled["definition"];
 export type Lines = Array<string>;

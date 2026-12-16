@@ -16,7 +16,7 @@ import {
   Outcome,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { settle } from "../test/boot.ts";
 import { chain, ChainApi, probe } from "../test/chain.ts";
 import { DriverApi, drive, forkOnStart, outcomeOf } from "../test/drive.ts";

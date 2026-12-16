@@ -21,46 +21,46 @@
       },
     },
     "packages/daemon": {
-      "name": "@pico/daemon",
+      "name": "@usepico/daemon",
       "dependencies": {
-        "@pico/host": "workspace:*",
-        "@pico/kernel-api": "workspace:*",
+        "@usepico/host": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "effect": "catalog:",
       },
     },
     "packages/host": {
-      "name": "@pico/host",
+      "name": "@usepico/host",
       "dependencies": {
-        "@pico/kernel": "workspace:*",
-        "@pico/kernel-api": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/plugin-loop": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
-        "@pico/plugin-tools": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "packages/host/test/fixtures/plugin-refuse": {
       "name": "@acme/plugin-refuse",
       "dependencies": {
-        "@pico/kernel-api": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "effect": "4.1.7",
       },
     },
     "packages/host/test/fixtures/plugin-todo": {
       "name": "@acme/plugin-todo",
       "dependencies": {
-        "@pico/kernel-api": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "effect": "4.1.7",
       },
     },
     "packages/kernel": {
-      "name": "@pico/kernel",
+      "name": "@usepico/kernel",
       "dependencies": {
-        "@pico/kernel-api": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -68,26 +68,26 @@
       },
     },
     "packages/kernel-api": {
-      "name": "@pico/kernel-api",
+      "name": "@usepico/kernel-api",
       "version": "0.1.0",
       "dependencies": {
         "effect": "catalog:",
       },
     },
     "packages/runtime": {
-      "name": "@pico/runtime",
+      "name": "@usepico/runtime",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/daemon": "workspace:*",
+        "@usepico/daemon": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@pico/host": "workspace:*",
-        "@pico/plugin-server": "workspace:*",
+        "@usepico/host": "workspace:*",
+        "@usepico/server": "workspace:*",
       },
     },
     "packages/sqlite": {
-      "name": "@pico/sqlite",
+      "name": "@usepico/sqlite",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@effect/sql-sqlite-bun": "catalog:",
@@ -95,155 +95,155 @@
       },
     },
     "plugins/files": {
-      "name": "@pico/plugin-files",
+      "name": "@usepico/files",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@oh-my-pi/pi-natives": "catalog:",
-        "@pico/kernel-api": "workspace:*",
-        "@pico/plugin-tools": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/tools": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@oh-my-pi/pi-ai": "catalog:",
-        "@pico/kernel": "workspace:*",
-        "@pico/plugin-loop": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/instructions": {
-      "name": "@pico/plugin-instructions",
+      "name": "@usepico/instructions",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/kernel-api": "workspace:*",
-        "@pico/plugin-loop": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@oh-my-pi/pi-ai": "catalog:",
-        "@pico/kernel": "workspace:*",
-        "@pico/plugin-files": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
-        "@pico/plugin-tools": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
+        "@usepico/files": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/jobs": {
-      "name": "@pico/plugin-jobs",
+      "name": "@usepico/jobs",
       "dependencies": {
-        "@pico/kernel-api": "workspace:*",
-        "@pico/plugin-loop": "workspace:*",
-        "@pico/plugin-tools": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
-        "@pico/sqlite": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/kernel": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
       },
     },
     "plugins/loop": {
-      "name": "@pico/plugin-loop",
+      "name": "@usepico/loop",
       "dependencies": {
-        "@pico/kernel-api": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
         "@oh-my-pi/pi-ai": "catalog:",
-        "@pico/kernel": "workspace:*",
+        "@usepico/kernel": "workspace:*",
       },
     },
     "plugins/models": {
-      "name": "@pico/plugin-models",
+      "name": "@usepico/models",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@oh-my-pi/pi-ai": "catalog:",
         "@oh-my-pi/pi-catalog": "catalog:",
         "@oh-my-pi/pi-utils": "catalog:",
-        "@pico/kernel-api": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@pico/kernel": "workspace:*",
+        "@usepico/kernel": "workspace:*",
       },
     },
     "plugins/server": {
-      "name": "@pico/plugin-server",
+      "name": "@usepico/server",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/kernel-api": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@oh-my-pi/pi-ai": "catalog:",
-        "@pico/kernel": "workspace:*",
-        "@pico/plugin-loop": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/shell": {
-      "name": "@pico/plugin-shell",
+      "name": "@usepico/shell",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/kernel-api": "workspace:*",
-        "@pico/plugin-jobs": "workspace:*",
-        "@pico/plugin-tools": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
-        "@pico/kernel": "workspace:*",
-        "@pico/plugin-loop": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
       },
     },
     "plugins/skills": {
-      "name": "@pico/plugin-skills",
+      "name": "@usepico/skills",
       "dependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/kernel-api": "workspace:*",
-        "@pico/plugin-loop": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@oh-my-pi/pi-ai": "catalog:",
-        "@pico/kernel": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
-        "@pico/plugin-tools": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/tools": {
-      "name": "@pico/plugin-tools",
+      "name": "@usepico/tools",
       "dependencies": {
-        "@pico/kernel-api": "workspace:*",
-        "@pico/plugin-loop": "workspace:*",
-        "@pico/plugin-models": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
         "@oh-my-pi/pi-ai": "catalog:",
-        "@pico/kernel": "workspace:*",
-        "@pico/plugin-transcript": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/transcript": "workspace:*",
       },
     },
     "plugins/transcript": {
-      "name": "@pico/plugin-transcript",
+      "name": "@usepico/transcript",
       "dependencies": {
-        "@pico/kernel-api": "workspace:*",
-        "@pico/sqlite": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
-        "@pico/kernel": "workspace:*",
+        "@usepico/kernel": "workspace:*",
       },
     },
   },
@@ -419,38 +419,6 @@
 
     "@oxlint/binding-win32-x64-msvc": ["@oxlint/binding-win32-x64-msvc@1.96.0", "", { "os": "win32", "cpu": "x64" }, "sha512-gLx6y/CsxfNZdfBfSLbVHB75AHDfV2/XdilDqPgh7oNRL6y72s75TCbMt500km+Mk5izFYNYXX8+LYR6U4n/zA=="],
 
-    "@pico/daemon": ["@pico/daemon@workspace:packages/daemon"],
-
-    "@pico/host": ["@pico/host@workspace:packages/host"],
-
-    "@pico/kernel": ["@pico/kernel@workspace:packages/kernel"],
-
-    "@pico/kernel-api": ["@pico/kernel-api@workspace:packages/kernel-api"],
-
-    "@pico/plugin-files": ["@pico/plugin-files@workspace:plugins/files"],
-
-    "@pico/plugin-instructions": ["@pico/plugin-instructions@workspace:plugins/instructions"],
-
-    "@pico/plugin-jobs": ["@pico/plugin-jobs@workspace:plugins/jobs"],
-
-    "@pico/plugin-loop": ["@pico/plugin-loop@workspace:plugins/loop"],
-
-    "@pico/plugin-models": ["@pico/plugin-models@workspace:plugins/models"],
-
-    "@pico/plugin-server": ["@pico/plugin-server@workspace:plugins/server"],
-
-    "@pico/plugin-shell": ["@pico/plugin-shell@workspace:plugins/shell"],
-
-    "@pico/plugin-skills": ["@pico/plugin-skills@workspace:plugins/skills"],
-
-    "@pico/plugin-tools": ["@pico/plugin-tools@workspace:plugins/tools"],
-
-    "@pico/plugin-transcript": ["@pico/plugin-transcript@workspace:plugins/transcript"],
-
-    "@pico/runtime": ["@pico/runtime@workspace:packages/runtime"],
-
-    "@pico/sqlite": ["@pico/sqlite@workspace:packages/sqlite"],
-
     "@rolldown/binding-android-arm-eabi": ["@rolldown/binding-android-arm-eabi@1.3.4", "", { "os": "android", "cpu": "arm" }, "sha512-xCW8CkL/ualx/SbYqeG9iK87lJCZGDQ0soE+kaORJ0Bd+pHALyE4qK7BStmEAyYWLEzZ3/biSIpA6/7GDFvzIg=="],
 
     "@rolldown/binding-android-arm64": ["@rolldown/binding-android-arm64@1.3.4", "", { "os": "android", "cpu": "arm64" }, "sha512-5lifIO+b/prcM9sx/bkPN4w6UEToEfQ3gjhx0+0neuL+dkYskI792CfAq03T51jc8JFcaYXs2hi3l8RjiH/VWQ=="],
@@ -538,6 +506,38 @@
     "@typescript/typescript-win32-x64": ["@typescript/typescript-win32-x64@7.0.2", "", { "os": "win32", "cpu": "x64" }, "sha512-0BQ3HkAHHlKLSp1qRvf3SUhGpGsDuhB/jgFw75guyqbxJqEaS0Cw/VFO8i2nHglJUzQCRtMMR/IBAKE3ETMC4g=="],
 
     "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.3/usepico-catchwire-0.1.3.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-lj38owSnM465qOfP8OombIUaSMImMKZRj7BYz+UP3AM21C/QFxdaxEoGBczpCpro+/1XgObQfBKIFtpqmvsI4Q=="],
+
+    "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
+
+    "@usepico/files": ["@usepico/files@workspace:plugins/files"],
+
+    "@usepico/host": ["@usepico/host@workspace:packages/host"],
+
+    "@usepico/instructions": ["@usepico/instructions@workspace:plugins/instructions"],
+
+    "@usepico/jobs": ["@usepico/jobs@workspace:plugins/jobs"],
+
+    "@usepico/kernel": ["@usepico/kernel@workspace:packages/kernel"],
+
+    "@usepico/kernel-api": ["@usepico/kernel-api@workspace:packages/kernel-api"],
+
+    "@usepico/loop": ["@usepico/loop@workspace:plugins/loop"],
+
+    "@usepico/models": ["@usepico/models@workspace:plugins/models"],
+
+    "@usepico/runtime": ["@usepico/runtime@workspace:packages/runtime"],
+
+    "@usepico/server": ["@usepico/server@workspace:plugins/server"],
+
+    "@usepico/shell": ["@usepico/shell@workspace:plugins/shell"],
+
+    "@usepico/skills": ["@usepico/skills@workspace:plugins/skills"],
+
+    "@usepico/sqlite": ["@usepico/sqlite@workspace:packages/sqlite"],
+
+    "@usepico/tools": ["@usepico/tools@workspace:plugins/tools"],
+
+    "@usepico/transcript": ["@usepico/transcript@workspace:plugins/transcript"],
 
     "@vitest/mocker": ["@vitest/mocker@5.1.2", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.31", "@vitest/spy": "5.1.2", "estree-walker": "^3.0.3", "magic-string": "^1.4.5" }, "peerDependencies": { "msw": "^2.4.9 || ^3.0.0", "vite": "^6.0.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["msw", "vite"] }, "sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ=="],
 

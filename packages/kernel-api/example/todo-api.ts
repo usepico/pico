@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { Action, Hook, Plugin } from "@pico/kernel-api";
+import { Action, Hook, Plugin } from "@usepico/kernel-api";
 
 export const Todo = Schema.Struct({ id: Schema.Int, text: Schema.String });
 export type Todo = typeof Todo.Type;

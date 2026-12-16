@@ -22,7 +22,7 @@ const check = (files: Record<string, string>) => {
 };
 
 const api = {
-  "packages/api/package.json": `{ "name": "@pico/api", "exports": { ".": "./src/index.ts", "./testing": "./src/testing.ts" } }`,
+  "packages/api/package.json": `{ "name": "@usepico/api", "exports": { ".": "./src/index.ts", "./testing": "./src/testing.ts" } }`,
   "packages/api/src/index.ts": `export { Json } from "effect/Schema";
 export * from "./a.ts";
 export { b as renamed, type B } from "./b.ts";
@@ -120,7 +120,7 @@ it("fails a list that is stale or missing, and names the command that writes it"
 });
 
 it("fails a list kept for a package without exports, and needs none for it", () => {
-  const plain = { "packages/plain/package.json": `{ "name": "@pico/plain" }` };
+  const plain = { "packages/plain/package.json": `{ "name": "@usepico/plain" }` };
   expect(check(plain)).toEqual([]);
   expect(check({ ...plain, "packages/plain/exports.txt": list })).toEqual([
     'packages/plain/exports.txt lists exports, but packages/plain/package.json has no "exports"; run bun run exports to remove it.',
@@ -149,7 +149,7 @@ it("fails an entry whose names it cannot know instead of skipping them", () => {
   expect(
     check({
       ...api,
-      "packages/api/package.json": `{ "name": "@pico/api", "exports": { ".": "./src/index.ts", "./*": "./src/*.ts" } }`,
+      "packages/api/package.json": `{ "name": "@usepico/api", "exports": { ".": "./src/index.ts", "./*": "./src/*.ts" } }`,
       "packages/api/exports.txt": list,
     }),
   ).toEqual([

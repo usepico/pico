@@ -4,7 +4,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { connect, NotRunning, readEndpoint } from "@pico/plugin-server/client";
+import { connect, NotRunning, readEndpoint } from "@usepico/server/client";
 import { silentDouble, tempDir, withProbe, writeFile } from "../test/server.ts";
 
 const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";

@@ -1,4 +1,4 @@
-import { KernelApi, type PluginName } from "@pico/kernel-api";
+import { KernelApi, type PluginName } from "@usepico/kernel-api";
 import type { Plugin } from "./plugin.ts";
 import type { OffReason } from "./plugin-statuses.ts";
 import { shortestCycle, topoSort } from "./topo-sort.ts";

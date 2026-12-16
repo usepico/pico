@@ -1,9 +1,9 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
-import { type ActionFailed, Actions } from "@pico/kernel-api";
-import { JobsApi } from "@pico/plugin-jobs/api";
-import { LoopApi } from "@pico/plugin-loop/api";
+import { type ActionFailed, Actions } from "@usepico/kernel-api";
+import { JobsApi } from "@usepico/jobs/api";
+import { LoopApi } from "@usepico/loop/api";
 import {
   answer,
   asUi,

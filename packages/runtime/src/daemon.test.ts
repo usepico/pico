@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { connect, readEndpoint } from "@pico/plugin-server/client";
+import { connect, readEndpoint } from "@usepico/server/client";
 import {
   clientOf,
   created,
@@ -44,7 +44,7 @@ describe("pico-runtime daemon", () => {
         const daemon = yield* spawned({ args: ["--home", home, "daemon"], root });
         yield* daemon.ready;
         expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
+          expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
           "pico-daemon ready",
           "",
         ]);
@@ -66,17 +66,17 @@ describe("pico-runtime daemon", () => {
         const home = `${root}/home`;
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
-          expect.stringMatching(/^@pico\/plugin-files +pico\/files +on$/u),
-          expect.stringMatching(/^@pico\/plugin-instructions +pico\/instructions +on$/u),
-          expect.stringMatching(/^@pico\/plugin-jobs +pico\/jobs +on$/u),
-          expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
-          expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
-          expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
-          expect.stringMatching(/^@pico\/plugin-shell +pico\/shell +on$/u),
-          expect.stringMatching(/^@pico\/plugin-skills +pico\/skills +on$/u),
-          expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
-          expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
+          expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
+          expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
+          expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
+          expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
+          expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
+          expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
+          expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
+          expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
+          expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
+          expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
+          expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
           "pico-daemon ready",
           "",
         ]);
@@ -287,31 +287,28 @@ describe("pico-runtime daemon", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* writeFile(
-          `${home}/user/pico.toml`,
-          '[plugins."@pico/plugin-models"]\nauthFile = 3\n',
-        );
+        yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/models"]\nauthFile = 3\n');
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
-          expect.stringMatching(/^@pico\/plugin-files +pico\/files +on$/u),
-          expect.stringMatching(/^@pico\/plugin-instructions +pico\/instructions +on$/u),
+          expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
+          expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
+          expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
           expect.stringMatching(
-            /^@pico\/plugin-jobs +pico\/jobs +off +it requires pico\/loop, which is not on$/u,
+            /^@usepico\/jobs +pico\/jobs +off +it requires pico\/loop, which is not on$/u,
           ),
           expect.stringMatching(
-            /^@pico\/plugin-loop +pico\/loop +off +it requires pico\/models, which is not on$/u,
+            /^@usepico\/loop +pico\/loop +off +it requires pico\/models, which is not on$/u,
           ),
           expect.stringMatching(
-            /^@pico\/plugin-models +pico\/models +off +bad settings: authFile: Expected string/u,
+            /^@usepico\/models +pico\/models +off +bad settings: authFile: Expected string/u,
           ),
-          expect.stringMatching(/^@pico\/plugin-server +pico\/server +on$/u),
+          expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
           expect.stringMatching(
-            /^@pico\/plugin-shell +pico\/shell +off +it requires pico\/jobs, which is not on$/u,
+            /^@usepico\/shell +pico\/shell +off +it requires pico\/jobs, which is not on$/u,
           ),
-          expect.stringMatching(/^@pico\/plugin-skills +pico\/skills +on$/u),
-          expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
-          expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
+          expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
+          expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
+          expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
           "pico-daemon ready",
           "",
         ]);
@@ -329,21 +326,21 @@ describe("pico-runtime daemon", () => {
         const home = `${root}/home`;
         yield* writeFile(
           `${home}/user/pico.toml`,
-          '[plugins."@pico/plugin-server"]\nenabled = false\n',
+          '[plugins."@usepico/server"]\nenabled = false\n',
         );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
-          expect.stringMatching(/^@pico\/daemon +pico\/daemon +on$/u),
-          expect.stringMatching(/^@pico\/plugin-files +pico\/files +on$/u),
-          expect.stringMatching(/^@pico\/plugin-instructions +pico\/instructions +on$/u),
-          expect.stringMatching(/^@pico\/plugin-jobs +pico\/jobs +on$/u),
-          expect.stringMatching(/^@pico\/plugin-loop +pico\/loop +on$/u),
-          expect.stringMatching(/^@pico\/plugin-models +pico\/models +on$/u),
-          expect.stringMatching(/^@pico\/plugin-server +- +off +disabled in pico\.toml$/u),
-          expect.stringMatching(/^@pico\/plugin-shell +pico\/shell +on$/u),
-          expect.stringMatching(/^@pico\/plugin-skills +pico\/skills +on$/u),
-          expect.stringMatching(/^@pico\/plugin-tools +pico\/tools +on$/u),
-          expect.stringMatching(/^@pico\/plugin-transcript +pico\/transcript +on$/u),
+          expect.stringMatching(/^@usepico\/daemon +pico\/daemon +on$/u),
+          expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
+          expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
+          expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
+          expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
+          expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
+          expect.stringMatching(/^@usepico\/server +- +off +disabled in pico\.toml$/u),
+          expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
+          expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
+          expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
+          expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
           "pico-daemon ready",
           "",
         ]);
@@ -368,10 +365,10 @@ describe("pico-runtime daemon", () => {
         yield* killed.exited;
         yield* writeFile(
           `${home}/user/pico.toml`,
-          '[plugins."@pico/plugin-server"]\nenabled = false\n',
+          '[plugins."@usepico/server"]\nenabled = false\n',
         );
         const daemon = yield* started(root, home);
-        expect(daemon.stdout()).toMatch(/^@pico\/plugin-server +- +off +disabled in pico\.toml$/mu);
+        expect(daemon.stdout()).toMatch(/^@usepico\/server +- +off +disabled in pico\.toml$/mu);
         expect(yield* readEndpoint(serverDir(home))).toStrictEqual(stale);
         // Another process may have taken the port since the kill.
         expect(["NothingListens", "TokenRefused"]).toContain((yield* notRunning(home)).reason._tag);

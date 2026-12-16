@@ -1,7 +1,7 @@
 import type * as Arr from "effect/Array";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
-import { KernelApi, type PluginName } from "@pico/kernel-api";
+import { KernelApi, type PluginName } from "@usepico/kernel-api";
 import type { Enabled } from "./plugin.ts";
 
 export type OffReason =
@@ -24,7 +24,7 @@ export type PluginStatus =
 export class PluginStatuses extends Context.Service<
   PluginStatuses,
   ReadonlyArray<{ readonly plugin: Enabled; readonly status: PluginStatus }>
->()("@pico/kernel/PluginStatuses") {}
+>()("@usepico/kernel/PluginStatuses") {}
 
 export const pluginStatuses = (
   statuses: PluginStatuses["Service"],

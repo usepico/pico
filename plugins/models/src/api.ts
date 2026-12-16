@@ -1,6 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
-import { Action, Plugin } from "@pico/kernel-api";
+import { Action, Plugin } from "@usepico/kernel-api";
 import { Message } from "./message.ts";
 import { ModelRef } from "./model.ts";
 import { Reply, ReplyError } from "./reply.ts";

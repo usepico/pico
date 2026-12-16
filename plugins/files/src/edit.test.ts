@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Effect from "effect/Effect";
-import { Actions } from "@pico/kernel-api";
-import { FilesApi } from "@pico/plugin-files/api";
+import { Actions } from "@usepico/kernel-api";
+import { FilesApi } from "@usepico/files/api";
 import {
   exists,
   failureOf,

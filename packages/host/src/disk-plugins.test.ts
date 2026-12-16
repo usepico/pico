@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Host from "@pico/host";
+import * as Host from "@usepico/host";
 import { counted, reportOf, tempHome, writeFile, writeToml } from "../test/host.ts";
 
 const builtin = counted().plugin;
@@ -47,10 +47,10 @@ const entries: ReadonlyArray<{
     reason: () => '"lpt9" is not a version name: lpt9 is a Windows device name',
   },
   {
-    key: "@pico/test-counted",
+    key: "@usepico/test-counted",
     version: "v1",
-    manifest: plugin("@pico/test-counted"),
-    reason: () => "a builtin plugin also has the package @pico/test-counted",
+    manifest: plugin("@usepico/test-counted"),
+    reason: () => "a builtin plugin also has the package @usepico/test-counted",
   },
   {
     key: "@acme/missing",
@@ -108,7 +108,7 @@ const entries: ReadonlyArray<{
     key: "@acme/newer-api",
     version: "v1",
     manifest: plugin("@acme/newer-api", { kernelApi: "1.0.0" }),
-    reason: () => "it requires @pico/kernel-api ^1.0.0, but this pico has 0.1.0",
+    reason: () => "it requires @usepico/kernel-api ^1.0.0, but this pico has 0.1.0",
   },
   {
     key: "@acme/next-effect",
@@ -153,7 +153,7 @@ describe("plugins installed on disk", () => {
         const report = yield* reportOf(home, [builtin]);
         expect(report).toStrictEqual({
           plugins: [
-            { package: "@pico/test-counted", name: "test/counted", status: { _tag: "On" } },
+            { package: "@usepico/test-counted", name: "test/counted", status: { _tag: "On" } },
             ...entries.map(({ key, reason }) => ({
               package: key,
               name: undefined,

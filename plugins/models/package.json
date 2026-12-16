@@ -1,5 +1,5 @@
 {
-  "name": "@pico/plugin-models",
+  "name": "@usepico/models",
   "private": true,
   "type": "module",
   "exports": {
@@ -11,11 +11,11 @@
     "@oh-my-pi/pi-ai": "catalog:",
     "@oh-my-pi/pi-catalog": "catalog:",
     "@oh-my-pi/pi-utils": "catalog:",
-    "@pico/kernel-api": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@pico/kernel": "workspace:*"
+    "@usepico/kernel": "workspace:*"
   },
   "pico": {
     "files": "./build/files.ts"

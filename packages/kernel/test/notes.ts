@@ -1,7 +1,7 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Action, type ActionFailed, Plugin } from "@pico/kernel-api";
+import { Action, type ActionFailed, Plugin } from "@usepico/kernel-api";
 
 export interface Db {
   readonly notes: ReadonlyArray<string>;

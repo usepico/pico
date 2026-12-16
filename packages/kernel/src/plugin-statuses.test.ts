@@ -1,7 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Duration from "effect/Duration";
-import * as Kernel from "@pico/kernel";
-import { KernelApi, PluginName } from "@pico/kernel-api";
+import * as Kernel from "@usepico/kernel";
+import { KernelApi, PluginName } from "@usepico/kernel-api";
 
 const name = (plugin: string) => PluginName.make(plugin);
 

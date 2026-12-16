@@ -8,7 +8,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import * as Host from "@pico/host";
+import * as Host from "@usepico/host";
 import {
   type ActionFailed,
   type HandlerServices,
@@ -16,23 +16,23 @@ import {
   KernelApi,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
-import loop from "@pico/plugin-loop";
-import { LoopApi } from "@pico/plugin-loop/api";
-import models from "@pico/plugin-models";
-import type { ModelRef } from "@pico/plugin-models/api";
-import tools from "@pico/plugin-tools";
-import transcript from "@pico/plugin-transcript";
-import { SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+} from "@usepico/kernel-api";
+import loop from "@usepico/loop";
+import { LoopApi } from "@usepico/loop/api";
+import models from "@usepico/models";
+import type { ModelRef } from "@usepico/models/api";
+import tools from "@usepico/tools";
+import transcript from "@usepico/transcript";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const fable: ModelRef = { provider: "anthropic", model: "claude-fable-5" };
 
 export const builtins: ReadonlyArray<Host.HostPlugin> = [
-  { package: "@pico/plugin-transcript", definition: transcript },
-  { package: "@pico/plugin-models", definition: models },
-  { package: "@pico/plugin-loop", definition: loop },
-  { package: "@pico/plugin-tools", definition: tools },
+  { package: "@usepico/transcript", definition: transcript },
+  { package: "@usepico/models", definition: models },
+  { package: "@usepico/loop", definition: loop },
+  { package: "@usepico/tools", definition: tools },
 ];
 
 export const tempHome = Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -98,7 +98,7 @@ export const counted = (
       }),
   });
   return {
-    plugin: { package: "@pico/test-counted", definition },
+    plugin: { package: "@usepico/test-counted", definition },
     setups: () => setups,
     received: () => received,
   };
@@ -150,10 +150,10 @@ export const asUi = <A>(home: string, script: Script<A>) =>
       Effect.gen(function* () {
         const context = yield* booted(home, [
           ...builtins,
-          { package: "@pico/test-ui", definition: ui },
+          { package: "@usepico/test-ui", definition: ui },
         ]);
         const report = Context.get(context, Host.Report);
-        const status = report.plugins.find((row) => row.package === "@pico/test-ui")?.status;
+        const status = report.plugins.find((row) => row.package === "@usepico/test-ui")?.status;
         if (status?._tag === "Off") return yield* Effect.die(`test/ui is off: ${status.reason}`);
         return { report, result: yield* Deferred.await(done) };
       }),

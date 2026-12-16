@@ -3,14 +3,13 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
-import * as Host from "@pico/host";
-import { Actions } from "@pico/kernel-api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import * as Host from "@usepico/host";
+import { Actions } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { asUi, fable, S1, tempHome, tomlFile, writeToml } from "./host.ts";
 
-const toml =
-  '[plugins."@pico/plugin-tools"]\nenabled = false\n\n[plugins."@acme/todo"]\nlimit = 3\n';
+const toml = '[plugins."@usepico/tools"]\nenabled = false\n\n[plugins."@acme/todo"]\nlimit = 3\n';
 
 const tree = (home: string) =>
   Effect.gen(function* () {

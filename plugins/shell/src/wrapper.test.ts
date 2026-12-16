@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import { unixLaunch } from "@pico/plugin-shell/unix";
+import { unixLaunch } from "@usepico/shell/unix";
 import { fileExists, fileText, groupPids, tempDir } from "../test/shell.ts";
 
 const groupOf = (dir: string) =>

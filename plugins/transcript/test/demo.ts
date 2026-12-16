@@ -4,8 +4,8 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Formatter from "effect/Formatter";
 import * as Stream from "effect/Stream";
-import { Actions } from "@pico/kernel-api";
-import { TranscriptApi } from "@pico/plugin-transcript/api";
+import { Actions } from "@usepico/kernel-api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import { asChat, S1, S2 } from "./chat.ts";
 
 const { create, list, read, write, tail } = TranscriptApi.actions;

@@ -6,7 +6,7 @@
     ".": "./index.js"
   },
   "dependencies": {
-    "@pico/kernel-api": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
     "effect": "4.1.7"
   }
 }

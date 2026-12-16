@@ -10,7 +10,7 @@ Otherwise, propose the wording in your reply.
 
 ## Principles
 
-- **Plugin first.** Build a feature as a plugin on `@pico/kernel-api`. It reaches other plugins
+- **Plugin first.** Build a feature as a plugin on `@usepico/kernel-api`. It reaches other plugins
   through their actions.
 - **Small kernel.** The kernel runs plugins, actions, the call chain, and hooks, and nothing
   else. The loop and the transcript are plugins. Change the kernel only when no

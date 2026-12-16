@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Scope from "effect/Scope";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import {
   type ActionFailed,
   Actions,
@@ -14,9 +14,9 @@ import {
   KernelApi,
   Plugin,
   type Uses,
-} from "@pico/kernel-api";
-import { transcript } from "@pico/plugin-transcript";
-import { SessionId, TranscriptApi } from "@pico/plugin-transcript/api";
+} from "@usepico/kernel-api";
+import { transcript } from "@usepico/transcript";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
 
 export const S1 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
 export const S2 = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TS");

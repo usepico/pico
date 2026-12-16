@@ -10,7 +10,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as Kernel from "@pico/kernel";
+import * as Kernel from "@usepico/kernel";
 import {
   Action,
   ActionFailed,
@@ -22,7 +22,7 @@ import {
   KernelApi,
   type Outcome,
   Plugin,
-} from "@pico/kernel-api";
+} from "@usepico/kernel-api";
 import { dispatch } from "../../kernel-api/example/dispatch.ts";
 import { todo } from "../../kernel-api/example/todo.ts";
 import { TodoApi } from "../../kernel-api/example/todo-api.ts";

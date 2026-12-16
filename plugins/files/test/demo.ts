@@ -6,7 +6,7 @@ import { hashlineFileHash } from "@oh-my-pi/pi-natives";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as Formatter from "effect/Formatter";
-import type { Entry } from "@pico/plugin-transcript/api";
+import type { Entry } from "@usepico/transcript/api";
 import { called, resultsIn, said } from "./fake-anthropic.ts";
 import { askAndWait, readText, tempDir, withFiles, writeText } from "./files.ts";
 

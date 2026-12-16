@@ -63,7 +63,7 @@ const packageEntry = (
   specifier: string,
   name: string,
 ): Followed => {
-  const target = packages.packageNamed(name, packages.packageOfPath(from));
+  const target = packages.packageNamed(name);
   if (target === undefined)
     return { why: `${name} names no package in the layer table of scripts/check-deps.ts` };
   const manifest = `${target.root}/package.json`;

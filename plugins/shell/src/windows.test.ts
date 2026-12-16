@@ -1,10 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import {
-  commandScript,
-  encodedCommand,
-  windowsLaunch,
-  windowsShell,
-} from "@pico/plugin-shell/windows";
+import { commandScript, encodedCommand, windowsLaunch, windowsShell } from "@usepico/shell/windows";
 
 const decoded = (base64: string) => {
   const bytes = Uint8Array.fromBase64(base64);

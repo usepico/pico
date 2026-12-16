@@ -14,7 +14,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
-import type { ActionFailed, Outcome } from "@pico/kernel-api";
+import type { ActionFailed, Outcome } from "@usepico/kernel-api";
 import { Disconnected } from "./disconnected.ts";
 import { NotRunning, type NotRunningReason } from "./not-running.ts";
 import { ProtocolMismatch } from "./protocol-mismatch.ts";

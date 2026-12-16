@@ -63,9 +63,7 @@ const main = Effect.gen(function* () {
         `call ${action} ${Formatter.format(input)}\n  → ${Formatter.format(outcome)}`,
       );
     });
-  yield* Console.log(
-    "\n# client: connects through <tmp>/home/data/@pico/plugin-server/server.json",
-  );
+  yield* Console.log("\n# client: connects through <tmp>/home/data/@usepico/server/server.json");
   yield* call("acme/todo/add", { title: "x" });
   yield* call("acme/audit/log", {});
   yield* call("acme/todo/list", {});

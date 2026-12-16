@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
-import type { ActionName, CatalogEntry } from "@pico/kernel-api";
-import { type Tool, ToolName } from "@pico/plugin-models/api";
+import type { ActionName, CatalogEntry } from "@usepico/kernel-api";
+import { type Tool, ToolName } from "@usepico/models/api";
 import type { ExposedTool, ToolGroup } from "./api.ts";
 import { isJsonObject } from "./json-object.ts";
 

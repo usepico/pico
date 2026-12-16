@@ -11,7 +11,7 @@ interface Owned {
 
 export interface Packages<P extends Owned> {
   readonly publishedBy: (pkg: string) => Published;
-  readonly packageNamed: (name: string, own: P | undefined) => P | undefined;
+  readonly packageNamed: (name: string) => P | undefined;
   readonly packageOfPath: (path: string) => P | undefined;
   readonly resolveRelative: (file: string, specifier: string) => string;
 }
@@ -49,7 +49,7 @@ export const testImportProblem = <P extends Owned>(
 ): string | undefined => {
   const name = picoName(specifier);
   if (name !== undefined) {
-    const target = packages.packageNamed(name, own);
+    const target = packages.packageNamed(name);
     const subpath = `.${specifier.slice(name.length)}`;
     if (target !== undefined && packages.publishedBy(target.root).subpaths.has(subpath))
       return undefined;
@@ -73,7 +73,7 @@ const reachedFiles = <P extends Owned>(
 ): ReadonlyArray<string> => {
   if (specifier.startsWith(".")) return [packages.resolveRelative(file, specifier)];
   const name = picoName(specifier);
-  const named = name === undefined ? undefined : packages.packageNamed(name, undefined);
+  const named = name === undefined ? undefined : packages.packageNamed(name);
   if (name === undefined || named === undefined) return [];
   return packages.publishedBy(named.root).entries.get(`.${specifier.slice(name.length)}`) ?? [];
 };

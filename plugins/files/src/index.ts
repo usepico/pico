@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
-import { Hooks, Paths, Plugin } from "@pico/kernel-api";
-import { type ToolGroup, ToolsApi } from "@pico/plugin-tools/api";
+import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { FilesApi } from "./api.ts";
 import { edit } from "./edit.ts";
 import { placeOf } from "./paths.ts";

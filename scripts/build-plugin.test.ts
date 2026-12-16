@@ -29,18 +29,18 @@ const out = () => {
   return root;
 };
 
-// A plugin package in a temporary directory whose effect and @pico/kernel-api are this repo's.
+// A plugin package in a temporary directory whose effect and @usepico/kernel-api are this repo's.
 const tempPackage = (files: Record<string, string>) => {
   const dir = out();
   for (const [path, content] of Object.entries(files)) {
     mkdirSync(dirname(join(dir, path)), { recursive: true });
     writeFileSync(join(dir, path), content);
   }
-  mkdirSync(join(dir, "node_modules", "@pico"), { recursive: true });
+  mkdirSync(join(dir, "node_modules", "@usepico"), { recursive: true });
   symlinkSync(join(repo, "node_modules", "effect"), join(dir, "node_modules", "effect"));
   symlinkSync(
     join(repo, "packages", "kernel-api"),
-    join(dir, "node_modules", "@pico", "kernel-api"),
+    join(dir, "node_modules", "@usepico", "kernel-api"),
   );
   return dir;
 };

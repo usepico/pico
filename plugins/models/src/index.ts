@@ -3,7 +3,7 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Scope from "effect/Scope";
-import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@pico/kernel-api";
+import { ActionFailed, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "./api.ts";
 import { ownDir } from "./copy-dir.ts";
 import { inCatalog } from "./in-catalog.ts";

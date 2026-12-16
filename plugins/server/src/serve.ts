@@ -7,7 +7,7 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { Kernel } from "@pico/kernel-api";
+import { Kernel } from "@usepico/kernel-api";
 import { protocolVersion, ServerRpcs } from "./protocol.ts";
 import { removeServerFile, writeServerFile } from "./server-file.ts";
 import { tokenMatches } from "./token.ts";

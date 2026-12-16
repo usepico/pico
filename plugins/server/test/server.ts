@@ -18,13 +18,13 @@ import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import * as Kernel from "@pico/kernel";
-import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@pico/kernel-api";
-import loop from "@pico/plugin-loop";
-import { modelsPlugin } from "@pico/plugin-models";
-import server from "@pico/plugin-server";
-import { type Endpoint, readEndpoint, ServerRpcs } from "@pico/plugin-server/client";
-import transcript from "@pico/plugin-transcript";
+import * as Kernel from "@usepico/kernel";
+import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
+import loop from "@usepico/loop";
+import { modelsPlugin } from "@usepico/models";
+import server from "@usepico/server";
+import { type Endpoint, readEndpoint, ServerRpcs } from "@usepico/server/client";
+import transcript from "@usepico/transcript";
 
 export const ProbeApi = Plugin.api("test/probe", {
   actions: {

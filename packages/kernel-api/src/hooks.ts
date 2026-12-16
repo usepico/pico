@@ -78,7 +78,7 @@ interface HooksShape {
   ) => Effect.Effect<void, never, Registered<R>>;
 }
 
-export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@pico/kernel-api/Hooks") {
+export class Hooks extends EffectContext.Service<Hooks, HooksShape>()("@usepico/kernel-api/Hooks") {
   static readonly run = <A, F extends OnFailure>(hook: HookDef<A, string, F>, value: A) =>
     Hooks.use((hooks) => hooks.run(hook, value));
   static readonly on = <A, R extends HandlerNeeds>(

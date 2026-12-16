@@ -5,11 +5,11 @@ import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Deferred from "effect/Deferred";
 import * as FileSystem from "effect/FileSystem";
-import { Actions } from "@pico/kernel-api";
-import { JobId, JobsApi } from "@pico/plugin-jobs/api";
-import { LoopApi } from "@pico/plugin-loop/api";
-import { wrapper } from "@pico/plugin-shell/unix";
-import type { SessionId } from "@pico/plugin-transcript/api";
+import { Actions } from "@usepico/kernel-api";
+import { JobId, JobsApi } from "@usepico/jobs/api";
+import { LoopApi } from "@usepico/loop/api";
+import { wrapper } from "@usepico/shell/unix";
+import type { SessionId } from "@usepico/transcript/api";
 import {
   answer,
   asUi,

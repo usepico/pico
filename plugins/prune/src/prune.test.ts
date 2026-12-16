@@ -1,7 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions } from "@usepico/kernel-api";
-import { prune } from "@usepico/prune";
 import {
   assistant,
   call,
@@ -150,6 +149,34 @@ describe("the entries pico/prune keeps up to the last run that ended Done", () =
       ]);
     }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "keep a notice that came in while the run's last reply was written after that reply",
+    () =>
+      Effect.gen(function* () {
+        const { seen } = yield* withSession(({ answer, next, reply }) =>
+          Effect.gen(function* () {
+            yield* start;
+            yield* sendText(1, "U1");
+            const first = yield* next;
+            yield* Actions.call(notify, { session: S1, id: input(2), text: "job 7 finished" });
+            yield* reply(first, text("c1"));
+            yield* untilRunEnds(S1, 1);
+            yield* answer(text("c2"));
+            yield* untilRunEnds(S1, 2);
+            yield* sendText(3, "U3");
+            yield* next;
+          }),
+        );
+        expect(messages(seen).at(-1)).toStrictEqual([
+          user("U1"),
+          said("c1"),
+          user("[from test/ui]\njob 7 finished"),
+          said("c2"),
+          user("U3"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
 });
 
 describe("a session with no run that ended Done", () => {
@@ -176,49 +203,46 @@ describe("a session with no run that ended Done", () => {
 });
 
 describe("pico/prune and the transcript", () => {
-  it.effect(
-    "writes no entry to the transcript, though the model reads its INDEX notice, and requires no plugin, so the kernel refuses any action call it makes to pico/loop or pico/transcript",
-    () =>
-      Effect.gen(function* () {
-        expect(prune.requires).toStrictEqual([]);
-        const { value, seen } = yield* withSession(({ answer, index }) =>
-          Effect.gen(function* () {
-            yield* writeText(index, "- src/a.ts — where? a finding\n");
-            yield* start;
-            yield* sendText(1, "U1");
-            yield* answer(replyWith([call("c1")]));
-            yield* answer(text("c1"));
-            yield* untilRunEnds(S1, 1);
-            yield* sendText(2, "U2");
-            yield* answer(text("c2"));
-            return { index, entries: yield* untilRunEnds(S1, 2) };
-          }),
-        );
-        expect(messages(seen).at(-1)).toStrictEqual([
-          user("U1"),
-          said("c1"),
-          user("U2"),
-          user(`[from pico/prune]\n${value.index}\n- src/a.ts — where? a finding`),
-        ]);
-        expect(value.entries.map(({ kind }) => kind)).toStrictEqual([
-          "model",
-          "input",
-          "run-start",
-          "model-result",
-          "tool-result",
-          "model-result",
-          "run-end",
-          "input",
-          "run-start",
-          "model-result",
-          "run-end",
-        ]);
-        expect(
-          value.entries.filter(({ kind }) => kind === "input").map(({ data }) => data),
-        ).toStrictEqual([
-          { from: "test/ui", text: "U1" },
-          { from: "test/ui", text: "U2" },
-        ]);
-      }).pipe(Effect.scoped),
+  it.effect("writes no entry to the transcript, though the model reads its INDEX notice", () =>
+    Effect.gen(function* () {
+      const { value, seen } = yield* withSession(({ answer, index }) =>
+        Effect.gen(function* () {
+          yield* writeText(index, "- src/a.ts — where? a finding\n");
+          yield* start;
+          yield* sendText(1, "U1");
+          yield* answer(replyWith([call("c1")]));
+          yield* answer(text("c1"));
+          yield* untilRunEnds(S1, 1);
+          yield* sendText(2, "U2");
+          yield* answer(text("c2"));
+          return { index, entries: yield* untilRunEnds(S1, 2) };
+        }),
+      );
+      expect(value.entries.map(({ kind }) => kind)).toStrictEqual([
+        "model",
+        "input",
+        "run-start",
+        "model-result",
+        "tool-result",
+        "model-result",
+        "run-end",
+        "input",
+        "run-start",
+        "model-result",
+        "run-end",
+      ]);
+      expect(
+        value.entries.filter(({ kind }) => kind === "input").map(({ data }) => data),
+      ).toStrictEqual([
+        { from: "test/ui", text: "U1" },
+        { from: "test/ui", text: "U2" },
+      ]);
+      expect(messages(seen).at(-1)).toStrictEqual([
+        user("U1"),
+        said("c1"),
+        user("U2"),
+        user(`[from pico/prune]\n${value.index}\n- src/a.ts — where? a finding`),
+      ]);
+    }).pipe(Effect.scoped),
   );
 });

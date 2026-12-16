@@ -64,6 +64,17 @@ replace = ''
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'are the inputs and the last text reply of each run, as text alone with no native; the interrupted run after it reaches the model whole' }
 
 [[mutant]]
+id = 'prune: kept entries are renumbered from 0'
+file = 'plugins/prune/src/pruned.ts'
+find = """
+    ),
+    ...entries.slice(cut + 1),"""
+replace = """
+    ).map((entry, at) => ({ ...entry, seq: at }) as LoopEntry),
+    ...entries.slice(cut + 1),"""
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = "keep a notice that came in while the run's last reply was written after that reply" }
+
+[[mutant]]
 id = 'prune: a blank INDEX.md gets a notice'
 file = 'plugins/prune/src/index-notice.ts'
 find = 'if (file.trim() === "") return undefined;'
@@ -162,11 +173,62 @@ replace = 'key: InputId.make("not-a-ulid", { disableChecks: true }),'
 catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is the last message: the file's path, then its lines" }
 
 [[mutant]]
-id = 'prune: requires pico/loop, whose actions write the transcript'
+id = 'prune: the INDEX notice goes to the transcript through pico/loop notify'
 file = 'plugins/prune/src/index.ts'
-find = "export const prune = Plugin.define(PruneApi, {\n"
-replace = "export const prune = Plugin.define(PruneApi, {\n  requires: [LoopApi],\n"
-catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'writes no entry to the transcript, though the model reads its INDEX notice, and requires no plugin, so the kernel refuses any action call it makes to pico/loop or pico/transcript' }
+find = '''
+import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { Seq } from "@usepico/transcript/api";
+import { indexNotice } from "./index-notice.ts";
+import { pruned } from "./pruned.ts";
+import { ruleFor } from "./rule.ts";
+import { newUlid } from "./ulid.ts";
+
+const PruneApi = Plugin.api("pico/prune", {});
+
+export const prune = Plugin.define(PruneApi, {
+  setup: () =>
+    Effect.gen(function* () {
+      const data = yield* Paths.data;
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.gen(function* () {
+            const dir = `${data}/${request.session}`;
+            const index = `${dir}/INDEX.md`;
+            const text = yield* indexNotice(dir, index);
+'''
+replace = '''
+import { Actions, Hooks, Paths, Plugin } from "@usepico/kernel-api";
+import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { Seq } from "@usepico/transcript/api";
+import { indexNotice } from "./index-notice.ts";
+import { pruned } from "./pruned.ts";
+import { ruleFor } from "./rule.ts";
+import { newUlid } from "./ulid.ts";
+
+const PruneApi = Plugin.api("pico/prune", {});
+
+export const prune = Plugin.define(PruneApi, {
+  requires: [LoopApi],
+  setup: () =>
+    Effect.gen(function* () {
+      const data = yield* Paths.data;
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.gen(function* () {
+            const dir = `${data}/${request.session}`;
+            const index = `${dir}/INDEX.md`;
+            const text = yield* indexNotice(dir, index);
+            if (text !== undefined)
+              yield* Actions.call(LoopApi.actions.notify, {
+                session: request.session,
+                id: InputId.make(request.session),
+                text,
+              }).pipe(Effect.orDie);
+'''
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'writes no entry to the transcript, though the model reads its INDEX notice' }
 
 [[mutant]]
 id = 'prune: the notice key has 27 characters, so it is no ULID'

@@ -226,6 +226,13 @@ replace = 'append to INDEX.md one line'
 catcher = { test = 'plugins/prune/src/system.test.ts', title = "is the rule for ended runs, naming the session's INDEX.md" }
 
 [[mutant]]
+id = "prune: the rule says where the INDEX lines sit"
+file = 'plugins/prune/src/rule.ts'
+find = "Each request carries this file's newest lines."
+replace = "Each request ends with this file's newest lines."
+catcher = { test = 'plugins/prune/src/system.test.ts', title = "is the rule for ended runs, naming the session's INDEX.md" }
+
+[[mutant]]
 id = 'prune: the notice goes first'
 file = 'plugins/prune/src/index.ts'
 find = 'entries: [...request.entries, ...notice],'

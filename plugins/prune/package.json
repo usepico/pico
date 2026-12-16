@@ -1,0 +1,20 @@
+{
+  "name": "@usepico/prune",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@oh-my-pi/pi-ai": "catalog:",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*"
+  }
+}

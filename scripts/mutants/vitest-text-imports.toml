@@ -15,8 +15,8 @@ replace = '(key.type === "Identifier" ? key.name : "")'
 catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "gives a module that imports or re-exports a file with type text the file's bytes, as Bun does" }
 
 [[mutant]]
-id = 'text imports: an import without type text loads as text'
+id = 'text imports: a .md import without type text loads as text'
 file = 'scripts/vitest-text-imports.ts'
-find = 'node.attributes.some('
-replace = '!node.attributes.some('
+find = ': [],'
+replace = ': node.source?.value.endsWith(".md") === true ? [node.source.end - 1] : [],'
 catcher = { test = 'scripts/vitest-text-imports.test.ts', title = "fails a module that imports a .md file without type text, which Bun would import as HTML" }

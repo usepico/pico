@@ -227,22 +227,27 @@ describe("the request hook's entries", () => {
             yield* until(S1, runEnds(1));
           }),
           () =>
-            Hooks.on(request, (value) =>
-              Effect.succeed({
-                ...value,
-                entries: [
-                  ...value.entries,
-                  {
-                    seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
-                    kind: "input",
-                    key: InputId.make("not-a-ulid", { disableChecks: true }),
-                    data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
-                  } satisfies LoopEntry,
-                ],
-              }),
+            Effect.andThen(
+              appendingNotice(),
+              Hooks.on(request, (value) =>
+                Effect.succeed({
+                  ...value,
+                  entries: [
+                    ...value.entries,
+                    {
+                      seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
+                      kind: "input",
+                      key: InputId.make("not-a-ulid", { disableChecks: true }),
+                      data: { from: PluginName.make("test/y"), notice: true, text: "BAD" },
+                    } satisfies LoopEntry,
+                  ],
+                }),
+              ),
             ),
         );
-        expect(models.seen.map(({ messages }) => messages)).toStrictEqual([[user("hi")]]);
+        expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
+          [user("hi"), user("[from test/x]\nINDEX")],
+        ]);
       }).pipe(Effect.scoped),
   );
 });

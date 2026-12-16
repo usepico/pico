@@ -126,7 +126,9 @@ export const driveRun = (run: Run, next: (run: Run) => Effect.Effect<void>) => {
       const answer = yield* Effect.result(
         Actions.call(ModelsApi.actions.reply, {
           model: request.model,
-          system: request.system,
+          system: request.system
+            .toSorted((a, b) => a.priority - b.priority)
+            .map(({ text }) => text),
           tools: request.tools,
           messages: messagesOf(request.entries),
           cacheKey: session,

@@ -20,8 +20,10 @@ export const server = Plugin.define(ServerApi, {
         Effect.scoped,
         Effect.onExit((exit) => Deferred.done(listening, exit)),
       );
-      yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening)),
+      yield* Hooks.on(
+        KernelApi.hooks.started,
+        () => Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening)),
+        { stage: "extend" },
       );
     }),
 });

@@ -58,7 +58,7 @@ export const loop = Plugin.define(LoopApi, {
             yield* Effect.forkIn(fibers.supervise, scope);
             yield* Effect.forkIn(recover, scope);
           }),
-        { before: "*" },
+        { stage: "init" },
       );
       const changed = yield* PubSub.unbounded<SessionId>();
       const deliver = (session: SessionId, id: InputId, data: typeof Input.Type) =>

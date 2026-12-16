@@ -47,15 +47,18 @@ const NotesApi = Plugin.api("acme/notes", {
 const notes = Plugin.define(NotesApi, {
   setup: () =>
     Effect.gen(function* () {
-      yield* Hooks.on(ToolsApi.hooks.expose, (groups) =>
-        Effect.succeed([
-          ...groups,
-          {
-            group: "notes",
-            description: "Keeps notes.",
-            tools: [{ tool: "notes_list", action: NotesApi.actions.list.name, mode: "deferred" }],
-          },
-        ]),
+      yield* Hooks.on(
+        ToolsApi.hooks.expose,
+        (groups) =>
+          Effect.succeed([
+            ...groups,
+            {
+              group: "notes",
+              description: "Keeps notes.",
+              tools: [{ tool: "notes_list", action: NotesApi.actions.list.name, mode: "deferred" }],
+            },
+          ]),
+        { stage: "extend" },
       );
       return { list: { run: () => Effect.succeed("no notes") } };
     }),
@@ -144,15 +147,18 @@ export const withInstructions = <A>(
       setup: () =>
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
-          yield* Hooks.on(KernelApi.hooks.started, () =>
-            Effect.asVoid(
-              Effect.forkIn(
-                Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                  Deferred.done(done, exit),
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
+                    Deferred.done(done, exit),
+                  ),
+                  scope,
                 ),
-                scope,
               ),
-            ),
+            { stage: "extend" },
           );
         }),
     });

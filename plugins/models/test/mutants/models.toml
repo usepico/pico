@@ -449,7 +449,7 @@ catcher = { test = 'plugins/models/src/reply.test.ts', title = 'sends every tool
 [[mutant]]
 id = 'models: setup starts loading pi-ai'
 file = 'plugins/models/src/index.ts'
-find = 'yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(load));'
+find = 'yield* Hooks.on(KernelApi.hooks.started, () => Effect.asVoid(load), { stage: "extend" });'
 replace = 'yield* load;'
 catcher = { test = 'plugins/models/src/load.test.ts', title = 'starts after the boot, without any call' }
 

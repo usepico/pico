@@ -333,3 +333,17 @@ replace = '''                entry === undefined ||
                 command === undefined
 '''
 catcher = { test = 'plugins/shell/src/cancel.test.ts', title = 'stop refuses a command that runs in the foreground, and leaves it running' }
+
+[[mutant]]
+id = 'shell: no tool reaches the model'
+file = 'plugins/shell/src/index.ts'
+find = '      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, shellGroup]), {'
+replace = '      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed(groups), {'
+catcher = { test = 'plugins/shell/src/loop.test.ts', title = 'a command still running after 30 seconds returns Running with its job' }
+
+[[mutant]]
+id = 'shell: the started handler adopts no command left by the last daemon'
+file = 'plugins/shell/src/index.ts'
+find = '            yield* inBackground(adopt);'
+replace = ''
+catcher = { test = 'plugins/shell/src/restart.test.ts', title = 'keeps a command in the foreground and one in the background running' }

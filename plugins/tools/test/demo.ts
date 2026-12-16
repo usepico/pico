@@ -30,10 +30,13 @@ const catalog: Array<CatalogEntry> = [];
 const catalogPlugin = Plugin.define(CatalogApi, {
   requires: [KernelApi],
   setup: () =>
-    Hooks.on(KernelApi.hooks.started, () =>
-      Effect.map(Kernel.catalog, (entries) => {
-        catalog.push(...entries);
-      }),
+    Hooks.on(
+      KernelApi.hooks.started,
+      () =>
+        Effect.map(Kernel.catalog, (entries) => {
+          catalog.push(...entries);
+        }),
+      { stage: "extend" },
     ),
 });
 

@@ -26,25 +26,28 @@ export const tools = Plugin.define(ToolsApi, {
         yield* Effect.forEach(warnings, warn, { discard: true });
         return registry;
       });
-      yield* Hooks.on(LoopApi.hooks.request, (request) =>
-        Effect.map(current, (registry): Request => {
-          const eager = registry.tools
-            .filter(({ mode }) => mode === "eager")
-            .map(({ tool, description, input }) => ({ name: tool, description, input }));
-          const deferred = registry.groups
-            .map((group) => ({
-              ...group,
-              tools: group.tools.filter(({ mode }) => mode === "deferred"),
-            }))
-            .filter((group) => group.tools.length > 0);
-          return deferred.length === 0
-            ? { ...request, tools: [...request.tools, ...eager] }
-            : {
-                ...request,
-                system: [...request.system, deferredPart(deferred)],
-                tools: [...request.tools, ...eager, toolSearch, toolRun],
-              };
-        }),
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.map(current, (registry): Request => {
+            const eager = registry.tools
+              .filter(({ mode }) => mode === "eager")
+              .map(({ tool, description, input }) => ({ name: tool, description, input }));
+            const deferred = registry.groups
+              .map((group) => ({
+                ...group,
+                tools: group.tools.filter(({ mode }) => mode === "deferred"),
+              }))
+              .filter((group) => group.tools.length > 0);
+            return deferred.length === 0
+              ? { ...request, tools: [...request.tools, ...eager] }
+              : {
+                  ...request,
+                  system: [...request.system, { priority: 300, text: deferredPart(deferred) }],
+                  tools: [...request.tools, ...eager, toolSearch, toolRun],
+                };
+          }),
+        { stage: "extend" },
       );
       yield* Hooks.on(
         LoopApi.hooks["tool-call"],
@@ -55,7 +58,7 @@ export const tools = Plugin.define(ToolsApi, {
                 Effect.flatMap(current, (registry) => answer(registry, value, warn)),
                 (result) => ({ ...value, result }),
               ),
-        { timeout: Duration.hours(1) },
+        { stage: "extend", timeout: Duration.hours(1) },
       );
     }),
 });

@@ -403,8 +403,8 @@ catcher = { test = 'plugins/loop/src/restart.test.ts', title = "ends Failed with
 [[mutant]]
 id = "loop: the loop's started handler runs in name order, after plugins whose names sort before it"
 file = 'plugins/loop/src/index.ts'
-find = '{ before: "*" }'
-replace = '{}'
+find = '{ stage: "init" }'
+replace = '{ stage: "extend" }'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers a send made inside the started handler of a plugin that sorts before the loop, and the run ends Done' }
 
 [[mutant]]
@@ -567,7 +567,7 @@ replace = '''
         session: SessionId,
         model: ModelRef,'''
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', harness = 'typecheck', lines = [
-  '                seen.push(["request", value.cwd]);',
+  '                  seen.push(["request", value.cwd]);',
 ] }
 
 [[mutant]]
@@ -579,7 +579,7 @@ find = '''
 replace = '''
         call: Schema.Struct({ id: ToolCallId, name: ToolName, input: Schema.Json }),'''
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', harness = 'typecheck', lines = [
-  '                seen.push(["tool-call", value.cwd]);',
+  '                  seen.push(["tool-call", value.cwd]);',
 ] }
 
 [[mutant]]
@@ -862,3 +862,35 @@ file = 'plugins/loop/src/messages.ts'
 find = 'if (waitingAscending) {'
 replace = 'if (true) {'
 catcher = { test = 'plugins/loop/src/conversation.test.ts', title = 'put an input a reply saw before it even when an earlier input has a higher seq' }
+
+[[mutant]]
+id = 'loop: system parts reach the model in handler order'
+file = 'plugins/loop/src/run.ts'
+find = '''
+          system: request.system
+            .toSorted((a, b) => a.priority - b.priority)
+            .map(({ text }) => text),'''
+replace = '''
+          system: request.system.map(({ text }) => text),'''
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+
+[[mutant]]
+id = 'loop: system parts reach the model highest priority first'
+file = 'plugins/loop/src/run.ts'
+find = '            .toSorted((a, b) => a.priority - b.priority)'
+replace = '            .toSorted((a, b) => b.priority - a.priority)'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+
+[[mutant]]
+id = 'loop: system parts of equal priority reach the model against handler order'
+file = 'plugins/loop/src/run.ts'
+find = "          system: request.system\n"
+replace = "          system: request.system.toReversed()\n"
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them' }
+
+[[mutant]]
+id = "loop: a system part's priority may be any number"
+file = 'plugins/loop/src/api.ts'
+find = 'system: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),'
+replace = 'system: Schema.Array(Schema.Struct({ priority: Schema.Number, text: Schema.String })),'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'with a priority that is not a finite number skip the handler that returned them' }

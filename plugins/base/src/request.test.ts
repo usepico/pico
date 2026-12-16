@@ -9,9 +9,16 @@ const platform = `Platform: ${process.platform} ${process.arch}`;
 const workingDirectory = (cwd: string) => `Working directory: ${cwd}`;
 const baseText = promptText(baseFile);
 const environment = (...lines: ReadonlyArray<string>) => `\n\n# Environment\n${lines.join("\n")}`;
+const skillsPart = expect.stringMatching(/^Skills: .+\n- tidy: Tidies the desk\. \(/su);
+const deferredPart =
+  "Deferred tools (tool_search finds, tool_run calls):\n- notes (notes_list): Keeps notes.";
+const instructionsPart = expect.stringMatching(/^Follow these files\..*USER.*PROJECT/su);
+const pruneRule = expect.stringMatching(
+  /^# Ended runs\n.*\/prune\/01KDVDNA006WS0A7AS7VS1T4TR\/INDEX\.md one line per finding/su,
+);
 
 // H/user holds the user's AGENTS.md and one skill, so pico/instructions and pico/skills add their
-// parts; P and Q are sessions' cwds.
+// parts; P and Q are sessions' cwds, and P has an AGENTS.md of its own.
 const places = Effect.gen(function* () {
   const dir = yield* tempDir;
   const user = `${dir}/H/user`;
@@ -21,6 +28,7 @@ const places = Effect.gen(function* () {
     ["---", "name: tidy", "description: Tidies the desk.", "---", "", "Steps."].join("\n"),
   );
   yield* writeText(`${dir}/P/x.ts`, "export {};\n");
+  yield* writeText(`${dir}/P/AGENTS.md`, "PROJECT\n");
   yield* writeText(`${dir}/Q/x.ts`, "export {};\n");
   let kernels = 0;
   const paths = () => ({ data: `${dir}/data-${++kernels}`, user, homedir: `${dir}/F` });
@@ -29,7 +37,7 @@ const places = Effect.gen(function* () {
 
 describe("the system part pico/base adds to each request", () => {
   it.effect(
-    "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading",
+    "gives its part priority 100, so the model gets it first, then a part of priority 150 from a plugin whose name sorts earlier, the skills list, the deferred tools list, the AGENTS.md files and the rule for ended runs: the base prompt, then the session's cwd and the platform under an Environment heading",
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
@@ -37,21 +45,29 @@ describe("the system part pico/base adds to each request", () => {
         expect(system).toStrictEqual([
           baseText + environment(workingDirectory(P), platform),
           notesPart,
-          expect.stringMatching(/^Skills: .+\n- tidy: Tidies the desk\. \(/su),
-          "Deferred tools (tool_search finds, tool_run calls):\n- notes (notes_list): Keeps notes.",
-          expect.stringMatching(/^Follow these files\./u),
+          skillsPart,
+          deferredPart,
+          instructionsPart,
+          pruneRule,
         ]);
       }).pipe(Effect.scoped),
   );
 
   it.effect(
-    "adds the part in the before group, so a default-group handler of a plugin whose name sorts earlier sees it first",
+    "adds the part in extend, so a filter handler of a plugin whose name sorts earlier sees it among the parts of every extend handler, in the order the handlers ran",
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
         const { seen } = yield* requestsOf(paths(), {}, runIn(P));
         expect(seen).toStrictEqual([
-          [baseText + environment(workingDirectory(P), platform), notesPart],
+          [
+            { priority: 150, text: notesPart },
+            { priority: 100, text: baseText + environment(workingDirectory(P), platform) },
+            { priority: 400, text: instructionsPart },
+            { priority: 500, text: pruneRule },
+            { priority: 200, text: skillsPart },
+            { priority: 300, text: deferredPart },
+          ],
         ]);
       }).pipe(Effect.scoped),
   );
@@ -75,9 +91,10 @@ describe("the system part pico/base adds to each request", () => {
       const [system] = yield* systemsOf(paths(), "off", runIn(P));
       expect(system).toStrictEqual([
         notesPart,
-        expect.stringMatching(/^Skills: .+\n- tidy: Tidies the desk\. \(/su),
-        "Deferred tools (tool_search finds, tool_run calls):\n- notes (notes_list): Keeps notes.",
-        expect.stringMatching(/^Follow these files\./u),
+        skillsPart,
+        deferredPart,
+        instructionsPart,
+        pruneRule,
       ]);
     }).pipe(Effect.scoped),
   );

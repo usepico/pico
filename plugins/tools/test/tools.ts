@@ -67,7 +67,7 @@ export const todoGroup: ToolGroup = {
 // placed by `place`.
 export const todoPlugin = (
   groups: ReadonlyArray<ToolGroup> = [todoGroup],
-  place: HandlerOptions = {},
+  place: HandlerOptions = { stage: "extend" },
 ) => {
   const titles: Array<string> = [];
   const definition = Plugin.define(TodoApi, {
@@ -121,8 +121,10 @@ export const mailPlugin = (groups: ReadonlyArray<ToolGroup> = [mailGroup]) =>
   Plugin.define(MailApi, {
     setup: () =>
       Effect.gen(function* () {
-        yield* Hooks.on(ToolsApi.hooks.expose, (exposed) =>
-          Effect.succeed([...exposed, ...groups]),
+        yield* Hooks.on(
+          ToolsApi.hooks.expose,
+          (exposed) => Effect.succeed([...exposed, ...groups]),
+          { stage: "extend" },
         );
         return {
           list: { run: () => Effect.succeed("no threads") },
@@ -162,8 +164,10 @@ export const kitPlugin = (groups: ReadonlyArray<ToolGroup>) =>
     const definition = Plugin.define(KitApi, {
       setup: () =>
         Effect.gen(function* () {
-          yield* Hooks.on(ToolsApi.hooks.expose, (exposed) =>
-            Effect.succeed([...exposed, ...groups]),
+          yield* Hooks.on(
+            ToolsApi.hooks.expose,
+            (exposed) => Effect.succeed([...exposed, ...groups]),
+            { stage: "extend" },
           );
           return {
             hang: {
@@ -214,8 +218,10 @@ export const echoPlugin = (groups: ReadonlyArray<ToolGroup>) => {
   const definition = Plugin.define(EchoApi, {
     setup: () =>
       Effect.gen(function* () {
-        yield* Hooks.on(ToolsApi.hooks.expose, (exposed) =>
-          Effect.succeed([...exposed, ...groups]),
+        yield* Hooks.on(
+          ToolsApi.hooks.expose,
+          (exposed) => Effect.succeed([...exposed, ...groups]),
+          { stage: "extend" },
         );
         return {
           echo: {
@@ -291,15 +297,18 @@ export const withKernel = <A>(
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
           yield* more;
-          yield* Hooks.on(KernelApi.hooks.started, () =>
-            Effect.asVoid(
-              Effect.forkIn(
-                Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                  Deferred.done(done, exit),
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
+                    Deferred.done(done, exit),
+                  ),
+                  scope,
                 ),
-                scope,
               ),
-            ),
+            { stage: "extend" },
           );
         }),
     });

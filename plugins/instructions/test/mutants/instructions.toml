@@ -1,17 +1,21 @@
 select = ['plugins/instructions/**', '!plugins/instructions/test/mutants/**']
 
 [[mutant]]
-id = 'instructions: the part goes where the plugin name sorts, not last'
+id = 'instructions: the AGENTS.md files go before the deferred tools'
 file = 'plugins/instructions/src/index.ts'
-find = '{ after: "*" },'
-replace = '{},'
+find = '{ priority: 400, text: part }'
+replace = '{ priority: 250, text: part }'
 catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name" }
 
 [[mutant]]
 id = 'instructions: a request with no files gets a part with no files'
 file = 'plugins/instructions/src/index.ts'
-find = 'return part === undefined ? request : { ...request, system: [...request.system, part] };'
-replace = 'return { ...request, system: [...request.system, part ?? "Follow these files."] };'
+find = '''
+            return part === undefined
+              ? request
+              : { ...request, system: [...request.system, { priority: 400, text: part }] };'''
+replace = '''
+            return { ...request, system: [...request.system, { priority: 400, text: part ?? "Follow these files." }] };'''
 catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds no system part when there is no user file and no AGENTS.md up to the git root but one with only whitespace, and one once an AGENTS.md appears" }
 
 [[mutant]]
@@ -218,3 +222,10 @@ file = 'plugins/instructions/src/index.ts'
 find = 'Effect.map(Paths.user,'
 replace = 'Effect.map(Paths.homedir,'
 catcher = { test = 'plugins/instructions/src/request.test.ts', title = "adds one last system part, after the deferred tools, with the user's file and the AGENTS.md files from the git root down to cwd, each under its path, and nothing below cwd or of another name" }
+
+[[mutant]]
+id = 'instructions: the AGENTS.md files go after the rule for ended runs'
+file = 'plugins/instructions/src/index.ts'
+find = '{ priority: 400, text: part }'
+replace = '{ priority: 550, text: part }'
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }

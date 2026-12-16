@@ -33,11 +33,16 @@ export const prune = Plugin.define(PruneApi, {
                   ];
             return {
               ...request,
-              system: [...request.system, ruleFor(index)],
-              entries: [...pruned(request.entries), ...notice],
+              system: [...request.system, { priority: 500, text: ruleFor(index) }],
+              entries: [...request.entries, ...notice],
             };
           }),
-        { after: "*" },
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
+        { stage: "filter" },
       );
     }),
 });

@@ -615,3 +615,10 @@ file = 'plugins/files/src/write.ts'
 find = 'natives().hashlineFormatHeader(display, tag)'
 replace = 'natives().hashlineFormatHeader(display, "0000")'
 catcher = { test = 'plugins/files/src/write.test.ts', title = 'creates a file and its missing directories with the exact content' }
+
+[[mutant]]
+id = 'files: no tool reaches the model'
+file = 'plugins/files/src/index.ts'
+find = '      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, filesGroup]), {'
+replace = '      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed(groups), {'
+catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd or session in their inputs' }

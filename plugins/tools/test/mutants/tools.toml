@@ -133,8 +133,8 @@ catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = 'leaves a resu
 [[mutant]]
 id = "tools: a tool call gets a hook handler's usual 10 seconds"
 file = 'plugins/tools/src/index.ts'
-find = '        { timeout: Duration.hours(1) },'
-replace = ''
+find = '        { stage: "extend", timeout: Duration.hours(1) },'
+replace = '        { stage: "extend" },'
 catcher = { test = 'plugins/tools/src/tool-call.test.ts', title = "waits for an action that runs longer than a hook handler's usual 10 seconds" }
 
 [[mutant]]
@@ -387,3 +387,17 @@ file = 'plugins/tools/src/registry.ts'
 find = 'const filled = context.filter((field) => Object.hasOwn(fields, field));'
 replace = 'const filled = (["cwd", "session"] as const).filter((field) => Object.hasOwn(fields, field));'
 catcher = { test = 'plugins/tools/src/context.test.ts', title = "fills nothing into a tool on the same action that declares no context, and shows the model its cwd and session" }
+
+[[mutant]]
+id = 'tools: the deferred tools list goes before the skills list'
+file = 'plugins/tools/src/index.ts'
+find = '{ priority: 300, text: deferredPart(deferred) }'
+replace = '{ priority: 150, text: deferredPart(deferred) }'
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
+
+[[mutant]]
+id = 'tools: expose says filter handlers may not drop'
+file = 'plugins/tools/src/api.ts'
+find = ' Extend handlers append whole groups of their own tools; filter handlers may drop groups, or tools from a group.'
+replace = ' A handler appends whole groups of its own tools and keeps the groups earlier handlers put in.'
+catcher = { test = 'plugins/tools/src/request.test.ts', title = 'describes expose with what extend and filter handlers do' }

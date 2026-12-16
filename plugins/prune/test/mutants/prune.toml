@@ -164,16 +164,46 @@ replace = ''
 catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = "is left out while the session's INDEX.md does not exist, and the session's directory exists after the request" }
 
 [[mutant]]
-id = 'prune: the handler runs in the default group'
+id = 'prune: entries are dropped in extend'
 file = 'plugins/prune/src/index.ts'
-find = '{ after: "*" },'
-replace = '{},'
-catcher = { test = 'plugins/prune/src/system.test.ts', title = 'runs after every other handler, so its system part and INDEX notice come last' }
+find = '''
+        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
+        { stage: "filter" },
+'''
+replace = '''
+        (request) => Effect.succeed({ ...request, entries: pruned(request.entries) }),
+        { stage: "extend" },
+'''
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'drops entries in filter, so an extend handler of a plugin whose name sorts after pico/prune sees every entry of the transcript' }
+
+[[mutant]]
+id = 'prune: the rule and the notice are appended in filter'
+file = 'plugins/prune/src/index.ts'
+find = '''
+              entries: [...request.entries, ...notice],
+            };
+          }),
+        { stage: "extend" },
+'''
+replace = '''
+              entries: [...request.entries, ...notice],
+            };
+          }),
+        { stage: "filter" },
+'''
+catcher = { test = 'plugins/prune/src/system.test.ts', title = 'gives its system part priority 500 and appends its INDEX notice in extend' }
+
+[[mutant]]
+id = 'prune: the rule goes before the AGENTS.md files'
+file = 'plugins/prune/src/index.ts'
+find = '{ priority: 500, text: ruleFor(index) }'
+replace = '{ priority: 350, text: ruleFor(index) }'
+catcher = { test = 'plugins/base/src/request.test.ts', title = 'gives its part priority 100, so the model gets it first' }
 
 [[mutant]]
 id = 'prune: no system part'
 file = 'plugins/prune/src/index.ts'
-find = 'system: [...request.system, ruleFor(index)],'
+find = 'system: [...request.system, { priority: 500, text: ruleFor(index) }],'
 replace = 'system: request.system,'
 catcher = { test = 'plugins/prune/src/system.test.ts', title = "is the rule for ended runs, naming the session's INDEX.md" }
 
@@ -187,9 +217,9 @@ catcher = { test = 'plugins/prune/src/system.test.ts', title = "is the rule for 
 [[mutant]]
 id = 'prune: the notice goes first'
 file = 'plugins/prune/src/index.ts'
-find = 'entries: [...pruned(request.entries), ...notice],'
-replace = 'entries: [...notice, ...pruned(request.entries)],'
-catcher = { test = 'plugins/prune/src/system.test.ts', title = 'runs after every other handler, so its system part and INDEX notice come last' }
+find = 'entries: [...request.entries, ...notice],'
+replace = 'entries: [...notice, ...request.entries],'
+catcher = { test = 'plugins/prune/src/system.test.ts', title = 'gives its system part priority 500 and appends its INDEX notice in extend' }
 
 [[mutant]]
 id = 'prune: the notice key is not a ULID'

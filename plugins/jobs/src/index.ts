@@ -81,18 +81,23 @@ export const jobs = Plugin.define(JobsApi, {
           const ended = yield* Effect.orDie(store.end(job.id, { state: "cancelled", report, at }));
           if (ended !== undefined) yield* deliver(ended);
         }).pipe(Effect.uninterruptible);
-      yield* Hooks.on(KernelApi.hooks.started, () =>
-        Effect.asVoid(
-          Effect.forkIn(
-            Effect.andThen(
-              resendAll,
-              Effect.forever(Effect.andThen(Queue.take(resends), resendAll)),
+      yield* Hooks.on(
+        KernelApi.hooks.started,
+        () =>
+          Effect.asVoid(
+            Effect.forkIn(
+              Effect.andThen(
+                resendAll,
+                Effect.forever(Effect.andThen(Queue.take(resends), resendAll)),
+              ),
+              scope,
             ),
-            scope,
           ),
-        ),
+        { stage: "extend" },
       );
-      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, jobsGroup]));
+      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, jobsGroup]), {
+        stage: "extend",
+      });
       return {
         start: {
           run: ({ id, session, title, cancel }, call) =>

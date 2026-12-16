@@ -1,7 +1,8 @@
 // Runs pico/base on a real kernel with the real pico/transcript, pico/models, whose requests a
-// fetch double of Anthropic's endpoint answers, pico/loop, pico/tools, pico/skills and
-// pico/instructions, beside a test plugin that adds a system part and exposes a deferred tool, and
-// a test plugin that calls the loop's actions.
+// fetch double of Anthropic's endpoint answers, pico/loop, pico/tools, pico/skills,
+// pico/instructions and pico/prune, beside a test plugin that adds a system part and exposes a
+// deferred tool, a test plugin that keeps the request it sees, and a test plugin that calls the
+// loop's actions.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -27,6 +28,7 @@ import {
 import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { modelsPlugin } from "@usepico/models";
+import { prune } from "@usepico/prune";
 import { skills } from "@usepico/skills";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
@@ -36,44 +38,57 @@ import { fakeAnthropic, type Reply, said, systemIn } from "./fake-anthropic.ts";
 
 export const notesPart = "Notes: the user keeps notes.";
 
+type SystemPart = (typeof LoopApi.hooks.request.value.Type)["system"][number];
+
 const NotesApi = Plugin.api("acme/notes", {
   actions: { list: Action.query({ description: "List notes.", output: Schema.String }) },
 });
 
-// acme/notes sorts before pico/base and adds its part in the before group too, so it runs first; its
-// deferred tool makes pico/tools add the deferred-tools part.
+// acme/notes sorts before pico/base and adds its part in extend too, so it runs first, with priority
+// 150, between pico/base's and pico/skills'; its deferred tool makes pico/tools add the deferred-tools
+// part.
 const notes = Plugin.define(NotesApi, {
   setup: () =>
     Effect.gen(function* () {
       yield* Hooks.on(
         LoopApi.hooks.request,
-        (request) => Effect.succeed({ ...request, system: [...request.system, notesPart] }),
-        { before: "*" },
+        (request) =>
+          Effect.succeed({
+            ...request,
+            system: [...request.system, { priority: 150, text: notesPart }],
+          }),
+        { stage: "extend" },
       );
-      yield* Hooks.on(ToolsApi.hooks.expose, (groups) =>
-        Effect.succeed([
-          ...groups,
-          {
-            group: "notes",
-            description: "Keeps notes.",
-            tools: [{ tool: "notes_list", action: NotesApi.actions.list.name, mode: "deferred" }],
-          } as const,
-        ]),
+      yield* Hooks.on(
+        ToolsApi.hooks.expose,
+        (groups) =>
+          Effect.succeed([
+            ...groups,
+            {
+              group: "notes",
+              description: "Keeps notes.",
+              tools: [{ tool: "notes_list", action: NotesApi.actions.list.name, mode: "deferred" }],
+            } as const,
+          ]),
+        { stage: "extend" },
       );
       return { list: { run: () => Effect.succeed("no notes") } };
     }),
 });
 
-// acme/watch sorts before pico/base and handles the request in the default group, after the before
-// group, so it sees what the before group sent.
-const watching = (seen: Array<ReadonlyArray<string>>) =>
+// acme/watch sorts before pico/base and handles the request in filter, so it sees the system parts
+// every extend handler appended, in the order they ran.
+const watching = (seen: Array<ReadonlyArray<SystemPart>>) =>
   Plugin.define(Plugin.api("acme/watch", {}), {
     setup: () =>
-      Hooks.on(LoopApi.hooks.request, (request) =>
-        Effect.sync(() => {
-          seen.push(request.system);
-          return request;
-        }),
+      Hooks.on(
+        LoopApi.hooks.request,
+        (request) =>
+          Effect.sync(() => {
+            seen.push(request.system);
+            return request;
+          }),
+        { stage: "filter" },
       ),
   });
 
@@ -184,22 +199,25 @@ export const requestsOf = <A>(
 ) =>
   Effect.gen(function* () {
     const fake = fakeAnthropic(replies);
-    const seen: Array<ReadonlyArray<string>> = [];
+    const seen: Array<ReadonlyArray<SystemPart>> = [];
     const done = yield* Deferred.make<A, ActionFailed>();
     const ui = Plugin.define(UiApi, {
       requires: [LoopApi, TranscriptApi],
       setup: () =>
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
-          yield* Hooks.on(KernelApi.hooks.started, () =>
-            Effect.asVoid(
-              Effect.forkIn(
-                Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                  Deferred.done(done, exit),
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
+                    Deferred.done(done, exit),
+                  ),
+                  scope,
                 ),
-                scope,
               ),
-            ),
+            { stage: "extend" },
           );
         }),
     });
@@ -212,6 +230,7 @@ export const requestsOf = <A>(
       { definition: tools, name: "tools", settings: {} },
       { definition: skills, name: "skills", settings: {} },
       { definition: instructions, name: "instructions", settings: {} },
+      { definition: prune, name: "prune", settings: {} },
       { definition: notes, name: "notes", settings: {} },
       { definition: watching(seen), name: "watch", settings: {} },
       ...(settings === "off" ? [] : [{ definition: base, name: "base", settings }]),

@@ -49,15 +49,18 @@ export const asChat = <A>(dir: string, script: Script<A>) =>
       setup: () =>
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
-          yield* Hooks.on(KernelApi.hooks.started, () =>
-            Effect.asVoid(
-              Effect.forkIn(
-                Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                  Deferred.done(done, exit),
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
+                    Deferred.done(done, exit),
+                  ),
+                  scope,
                 ),
-                scope,
               ),
-            ),
+            { stage: "extend" },
           );
         }),
     });

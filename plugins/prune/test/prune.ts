@@ -262,22 +262,29 @@ export const withSession = <A>(
       setup: () =>
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
-          yield* Hooks.on(LoopApi.hooks["tool-call"], (value) => {
-            const hold = started.get(value.call.id);
-            return hold === undefined
-              ? Effect.succeed({ ...value, result: { failed: false, text: "ok" } })
-              : Effect.andThen(Deferred.succeed(hold, undefined), Effect.never);
-          });
+          yield* Hooks.on(
+            LoopApi.hooks["tool-call"],
+            (value) => {
+              const hold = started.get(value.call.id);
+              return hold === undefined
+                ? Effect.succeed({ ...value, result: { failed: false, text: "ok" } })
+                : Effect.andThen(Deferred.succeed(hold, undefined), Effect.never);
+            },
+            { stage: "extend" },
+          );
           if (options.more !== undefined) yield* options.more();
-          yield* Hooks.on(KernelApi.hooks.started, () =>
-            Effect.asVoid(
-              Effect.forkIn(
-                Effect.flatMap(Effect.exit(Effect.scoped(script(session))), (exit) =>
-                  Deferred.done(done, exit),
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  Effect.flatMap(Effect.exit(Effect.scoped(script(session))), (exit) =>
+                    Deferred.done(done, exit),
+                  ),
+                  scope,
                 ),
-                scope,
               ),
-            ),
+            { stage: "extend" },
           );
         }),
     });

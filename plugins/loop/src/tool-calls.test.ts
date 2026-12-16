@@ -62,7 +62,7 @@ const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
   entries.map(({ kind }) => kind);
 
 const onToolCall = (handler: (value: ToolCall) => Effect.Effect<ToolCall>) => () =>
-  Hooks.on(toolCall, handler);
+  Hooks.on(toolCall, handler, { stage: "extend" });
 
 const answering = (seen: Array<ToolCall>) =>
   onToolCall((value) =>
@@ -442,15 +442,18 @@ describe("the request hook", () => {
           }),
           () =>
             Effect.andThen(
-              Hooks.on(LoopApi.hooks.request, (value) =>
-                Effect.sync(() => {
-                  values.push(value);
-                  return {
-                    ...value,
-                    system: [...value.system, "Be brief."],
-                    tools: [...value.tools, lpstat],
-                  };
-                }),
+              Hooks.on(
+                LoopApi.hooks.request,
+                (value) =>
+                  Effect.sync(() => {
+                    values.push(value);
+                    return {
+                      ...value,
+                      system: [...value.system, { priority: 0, text: "Be brief." }],
+                      tools: [...value.tools, lpstat],
+                    };
+                  }),
+                { stage: "extend" },
               ),
               answering([])(),
             ),
@@ -484,17 +487,23 @@ describe("the request and tool-call hooks", () => {
         const seen: Array<readonly [hook: string, cwd: string]> = [];
         const recording = () =>
           Effect.andThen(
-            Hooks.on(LoopApi.hooks.request, (value) =>
-              Effect.sync(() => {
-                seen.push(["request", value.cwd]);
-                return value;
-              }),
+            Hooks.on(
+              LoopApi.hooks.request,
+              (value) =>
+                Effect.sync(() => {
+                  seen.push(["request", value.cwd]);
+                  return value;
+                }),
+              { stage: "extend" },
             ),
-            Hooks.on(toolCall, (value) =>
-              Effect.sync(() => {
-                seen.push(["tool-call", value.cwd]);
-                return { ...value, result: { failed: false, text: "hp idle" } };
-              }),
+            Hooks.on(
+              toolCall,
+              (value) =>
+                Effect.sync(() => {
+                  seen.push(["tool-call", value.cwd]);
+                  return { ...value, result: { failed: false, text: "hp idle" } };
+                }),
+              { stage: "extend" },
             ),
           );
         const models1 = yield* scriptedModels;

@@ -132,13 +132,16 @@ describe("delete", () => {
       const paused = yield* Deferred.make<void>();
       const gate = yield* Deferred.make<void>();
       const holdTranscriptDelete = () =>
-        Hooks.on(KernelApi.hooks["action-call"], (value) =>
-          value.call.action === TranscriptApi.actions.delete.name
-            ? Effect.as(
-                Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                value,
-              )
-            : Effect.succeed(value),
+        Hooks.on(
+          KernelApi.hooks["action-call"],
+          (value) =>
+            value.call.action === TranscriptApi.actions.delete.name
+              ? Effect.as(
+                  Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                  value,
+                )
+              : Effect.succeed(value),
+          { stage: "extend" },
         );
       const seen = yield* asUi(
         yield* dataDir,
@@ -181,27 +184,36 @@ describe("a session pico/transcript deletes before its run reads the session's c
       const errors: Array<unknown> = [];
       const holdSessionLookup = () =>
         Effect.andThen(
-          Hooks.on(KernelApi.hooks["action-call"], (value) =>
-            value.call.action === TranscriptApi.actions.session.name &&
-            value.call.by === LoopApi.name
-              ? Effect.as(
-                  Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                  value,
-                )
-              : Effect.succeed(value),
+          Hooks.on(
+            KernelApi.hooks["action-call"],
+            (value) =>
+              value.call.action === TranscriptApi.actions.session.name &&
+              value.call.by === LoopApi.name
+                ? Effect.as(
+                    Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                    value,
+                  )
+                : Effect.succeed(value),
+            { stage: "extend" },
           ),
           Effect.andThen(
-            Hooks.on(LoopApi.hooks.request, (value) =>
-              Effect.sync(() => {
-                hooks.push("request");
-                return value;
-              }),
+            Hooks.on(
+              LoopApi.hooks.request,
+              (value) =>
+                Effect.sync(() => {
+                  hooks.push("request");
+                  return value;
+                }),
+              { stage: "extend" },
             ),
-            Hooks.on(LoopApi.hooks["tool-call"], (value) =>
-              Effect.sync(() => {
-                hooks.push("tool-call");
-                return value;
-              }),
+            Hooks.on(
+              LoopApi.hooks["tool-call"],
+              (value) =>
+                Effect.sync(() => {
+                  hooks.push("tool-call");
+                  return value;
+                }),
+              { stage: "extend" },
             ),
           ),
         );

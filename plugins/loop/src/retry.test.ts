@@ -233,18 +233,22 @@ describe("a run that breaks while an input waits", () => {
   const denyReads = (denials: number) => {
     const state = { armed: false, left: denials };
     const hook = () =>
-      Hooks.on(KernelApi.hooks["action-call"], (value) => {
-        const deny =
-          state.armed &&
-          state.left > 0 &&
-          value.call.action === TranscriptApi.actions.read.name &&
-          value.call.by === LoopApi.name &&
-          value.decision._tag === "Continue" &&
-          readsAfter(value.decision.input);
-        if (!deny) return Effect.succeed(value);
-        state.left -= 1;
-        return Effect.succeed({ call: value.call, decision: Decision.block("S1 is unreadable") });
-      });
+      Hooks.on(
+        KernelApi.hooks["action-call"],
+        (value) => {
+          const deny =
+            state.armed &&
+            state.left > 0 &&
+            value.call.action === TranscriptApi.actions.read.name &&
+            value.call.by === LoopApi.name &&
+            value.decision._tag === "Continue" &&
+            readsAfter(value.decision.input);
+          if (!deny) return Effect.succeed(value);
+          state.left -= 1;
+          return Effect.succeed({ call: value.call, decision: Decision.block("S1 is unreadable") });
+        },
+        { stage: "extend" },
+      );
     return { state, hook };
   };
   const breakWithWaitingInput = (

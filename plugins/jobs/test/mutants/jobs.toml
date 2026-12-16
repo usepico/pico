@@ -73,12 +73,12 @@ catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/lo
 id = 'jobs: start resends no undelivered report'
 file = 'plugins/jobs/src/index.ts'
 find = '''
-            Effect.andThen(
-              resendAll,
+              Effect.andThen(
+                resendAll,
 '''
 replace = '''
-            Effect.andThen(
-              Effect.void,
+              Effect.andThen(
+                Effect.void,
 '''
 catcher = { test = 'plugins/jobs/src/restart.test.ts', title = 'a report pico/loop did not take is delivered once on the next start and never again, a report for a session that no longer exists is not sent again, and a running job stays running' }
 

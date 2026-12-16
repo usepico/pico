@@ -23,10 +23,13 @@ const main = Effect.gen(function* () {
   const caller = Plugin.define(CallerApi, {
     requires: [ModelsApi, KernelApi],
     setup: () =>
-      Hooks.on(KernelApi.hooks.started, () =>
-        Effect.flatMap(Effect.context<Actions | Uses<typeof ModelsApi.name>>(), (context) =>
-          Deferred.succeed(ready, context),
-        ),
+      Hooks.on(
+        KernelApi.hooks.started,
+        () =>
+          Effect.flatMap(Effect.context<Actions | Uses<typeof ModelsApi.name>>(), (context) =>
+            Deferred.succeed(ready, context),
+          ),
+        { stage: "extend" },
       ),
   });
   const models = modelsPlugin({

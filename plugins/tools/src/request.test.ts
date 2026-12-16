@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { Hooks } from "@usepico/kernel-api";
+import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { type Tool, ToolName } from "@usepico/models/api";
 import { ToolsApi } from "@usepico/tools/api";
@@ -38,7 +38,8 @@ const todoAdd = {
   },
 };
 
-// test/ui adds a system part and a tool before pico/tools, and keeps each request pico/tools returns.
+// test/ui adds a system part and a tool in init, before pico/tools runs in extend, and keeps each
+// request in check, after every other handler.
 const around = (seen: Array<Request>) =>
   Effect.andThen(
     Hooks.on(
@@ -46,13 +47,13 @@ const around = (seen: Array<Request>) =>
       (request) =>
         Effect.succeed({
           ...request,
-          system: [...request.system, "Be brief."],
+          system: [...request.system, { priority: 0, text: "Be brief." }],
           tools: [...request.tools, lpstat],
         }),
-      { before: [ToolsApi.name] },
+      { stage: "init" },
     ),
     Hooks.on(LoopApi.hooks.request, (request) => Effect.sync(() => (seen.push(request), request)), {
-      after: [ToolsApi.name],
+      stage: "check",
     }),
   );
 
@@ -78,12 +79,15 @@ describe("the request pico/tools sends", () => {
         );
         expect(seen.map(({ system }) => system)).toStrictEqual([
           [
-            "Be brief.",
-            [
-              "Deferred tools (tool_search finds, tool_run calls):",
-              "- mail (mail_archive, mail_list, mail_send): Reads and sends the user's mail.",
-              "- todo (todo_archive, todo_list): Tracks the user's todos.",
-            ].join("\n"),
+            { priority: 0, text: "Be brief." },
+            {
+              priority: 300,
+              text: [
+                "Deferred tools (tool_search finds, tool_run calls):",
+                "- mail (mail_archive, mail_list, mail_send): Reads and sends the user's mail.",
+                "- todo (todo_archive, todo_list): Tracks the user's todos.",
+              ].join("\n"),
+            },
           ],
         ]);
         expect(seen[0]?.tools).toStrictEqual([
@@ -135,7 +139,7 @@ describe("the request pico/tools sends", () => {
           "tool_search",
           "tool_run",
         ]);
-        expect(systemIn(bodies[0])).toStrictEqual(seen[0]?.system);
+        expect(systemIn(bodies[0])).toStrictEqual(seen[0]?.system.map(({ text }) => text));
       }).pipe(Effect.scoped),
   );
 
@@ -158,8 +162,42 @@ describe("the request pico/tools sends", () => {
         around(seen),
       );
       expect(seen.map(({ system, tools }) => ({ system, tools }))).toStrictEqual([
-        { system: ["Be brief."], tools: [lpstat, todoAdd] },
+        { system: [{ priority: 0, text: "Be brief." }], tools: [lpstat, todoAdd] },
       ]);
     }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "leaves out a group that a filter handler of expose drops, though the handler's plugin name sorts before the plugin that appended it",
+    () =>
+      Effect.gen(function* () {
+        const block = Plugin.define(Plugin.api("acme/block", {}), {
+          setup: () =>
+            Hooks.on(
+              ToolsApi.hooks.expose,
+              (groups) => Effect.succeed(groups.filter(({ group }) => group !== "mail")),
+              { stage: "filter" },
+            ),
+        });
+        const { bodies } = yield* withKernel(
+          yield* dataDir,
+          [[said("好")]],
+          [block, todoPlugin().definition, mailPlugin()],
+          Effect.andThen(ask("有什么工具"), until(S1, runEnds(1))),
+        );
+        expect(toolNamesIn(bodies[0])).toStrictEqual(["todo_add", "tool_search", "tool_run"]);
+        expect(systemIn(bodies[0])).toStrictEqual([
+          [
+            "Deferred tools (tool_search finds, tool_run calls):",
+            "- todo (todo_archive, todo_list): Tracks the user's todos.",
+          ].join("\n"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it("describes expose with what extend and filter handlers do", () => {
+    expect(ToolsApi.hooks.expose.description).toContain(
+      "Extend handlers append whole groups of their own tools; filter handlers may drop groups, or tools from a group.",
+    );
+  });
 });

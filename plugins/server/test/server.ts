@@ -70,12 +70,15 @@ export const probe = (state: ProbeState) =>
     requires: [KernelApi],
     setup: () =>
       Effect.gen(function* () {
-        yield* Hooks.on(KernelApi.hooks["action-call"], (value) =>
-          Effect.succeed(
-            value.call.action === ProbeApi.actions.secret.name
-              ? { call: value.call, decision: Decision.block("the probe keeps its secret") }
-              : value,
-          ),
+        yield* Hooks.on(
+          KernelApi.hooks["action-call"],
+          (value) =>
+            Effect.succeed(
+              value.call.action === ProbeApi.actions.secret.name
+                ? { call: value.call, decision: Decision.block("the probe keeps its secret") }
+                : value,
+            ),
+          { stage: "extend" },
         );
         return {
           echo: { run: ({ text }) => Effect.succeed({ text }) },

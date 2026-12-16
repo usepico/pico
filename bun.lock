@@ -107,6 +107,7 @@
         "@usepico/instructions": "workspace:*",
         "@usepico/kernel": "workspace:*",
         "@usepico/models": "workspace:*",
+        "@usepico/prune": "workspace:*",
         "@usepico/skills": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",

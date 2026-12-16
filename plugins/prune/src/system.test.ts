@@ -27,23 +27,26 @@ const rule = (path: string) =>
 
 const late = InputId.make("01KDVDNC7Q2YJ4TW0N8X9PRB5M");
 
-// A default-group handler of test/ui, which sorts after pico/prune: it appends a system part and an
-// input entry.
+// An extend handler of test/ui, which sorts after pico/prune: it appends a system part of priority 450
+// and an input entry.
 const appendingLate = () =>
-  Hooks.on(LoopApi.hooks.request, (request) =>
-    Effect.succeed({
-      ...request,
-      system: [...request.system, "late"],
-      entries: [
-        ...request.entries,
-        {
-          seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),
-          kind: "input",
-          key: late,
-          data: { from: PluginName.make("test/ui"), notice: true, text: "late" },
-        } satisfies LoopEntry,
-      ],
-    }),
+  Hooks.on(
+    LoopApi.hooks.request,
+    (request) =>
+      Effect.succeed({
+        ...request,
+        system: [...request.system, { priority: 450, text: "late" }],
+        entries: [
+          ...request.entries,
+          {
+            seq: Seq.make((request.entries.at(-1)?.seq ?? -1) + 1),
+            kind: "input",
+            key: late,
+            data: { from: PluginName.make("test/ui"), notice: true, text: "late" },
+          } satisfies LoopEntry,
+        ],
+      }),
+    { stage: "extend" },
   );
 
 describe("the system part pico/prune adds", () => {
@@ -63,24 +66,26 @@ describe("the system part pico/prune adds", () => {
 });
 
 describe("pico/prune's request handler", () => {
-  it.effect("runs after every other handler, so its system part and INDEX notice come last", () =>
-    Effect.gen(function* () {
-      const { value, seen } = yield* withSession(
-        ({ answer, index }) =>
-          Effect.gen(function* () {
-            yield* writeText(index, "- a\n");
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(send, { session: S1, id: input(1), text: "U1" });
-            yield* answer(text("好"));
-            return index;
-          }),
-        { more: appendingLate },
-      );
-      expect(seen.map(({ system }) => system)).toStrictEqual([["late", rule(value)]]);
-      expect(seen.map(({ messages }) => messages)).toStrictEqual([
-        [user("U1"), user("[from test/ui]\nlate"), user(`[from pico/prune]\n${value}\n- a`)],
-      ]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "gives its system part priority 500 and appends its INDEX notice in extend, so the part comes after one of priority 450 and the notice before an entry a later extend handler appends",
+    () =>
+      Effect.gen(function* () {
+        const { value, seen } = yield* withSession(
+          ({ answer, index }) =>
+            Effect.gen(function* () {
+              yield* writeText(index, "- a\n");
+              yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+              yield* Actions.call(send, { session: S1, id: input(1), text: "U1" });
+              yield* answer(text("好"));
+              return index;
+            }),
+          { more: appendingLate },
+        );
+        expect(seen.map(({ system }) => system)).toStrictEqual([["late", rule(value)]]);
+        expect(seen.map(({ messages }) => messages)).toStrictEqual([
+          [user("U1"), user(`[from pico/prune]\n${value}\n- a`), user("[from test/ui]\nlate")],
+        ]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(

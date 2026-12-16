@@ -16,6 +16,7 @@ import {
   Actions,
   type HandlerServices,
   Hooks,
+  type Kernel as KernelService,
   KernelApi,
   Plugin,
   type Uses,
@@ -151,15 +152,18 @@ export const asUi = <A>(
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
           yield* more(UiApi);
-          yield* Hooks.on(KernelApi.hooks.started, () =>
-            Effect.asVoid(
-              Effect.forkIn(
-                Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
-                  Deferred.done(done, exit),
+          yield* Hooks.on(
+            KernelApi.hooks.started,
+            () =>
+              Effect.asVoid(
+                Effect.forkIn(
+                  Effect.flatMap(Effect.exit(Effect.scoped(script)), (exit) =>
+                    Deferred.done(done, exit),
+                  ),
+                  scope,
                 ),
-                scope,
               ),
-            ),
+            { stage: "extend" },
           );
         }),
     });
@@ -192,13 +196,18 @@ export const acmeNotifier = Effect.gen(function* () {
     setup: () =>
       Effect.gen(function* () {
         const scope = yield* Scope.Scope;
-        yield* Hooks.on(KernelApi.hooks.started, () =>
-          Effect.asVoid(
-            Effect.forkIn(
-              Effect.forever(Effect.flatMap(Queue.take(work), (job) => Effect.forkIn(job, scope))),
-              scope,
+        yield* Hooks.on(
+          KernelApi.hooks.started,
+          () =>
+            Effect.asVoid(
+              Effect.forkIn(
+                Effect.forever(
+                  Effect.flatMap(Queue.take(work), (job) => Effect.forkIn(job, scope)),
+                ),
+                scope,
+              ),
             ),
-          ),
+          { stage: "extend" },
         );
       }),
   });
@@ -337,3 +346,10 @@ export const authFile = (dir: string, provider: string, key: string) =>
     auth.close();
     return file;
   });
+
+type ActionCall = (typeof KernelApi.hooks)["action-call"]["value"]["Type"];
+
+// Registers a pico/kernel/action-call handler in extend.
+export const onActionCall = <R extends HandlerServices | KernelService | Uses<string>>(
+  handler: (value: ActionCall) => Effect.Effect<ActionCall, unknown, R>,
+) => Hooks.on(KernelApi.hooks["action-call"], handler, { stage: "extend" });

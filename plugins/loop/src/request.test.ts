@@ -30,19 +30,22 @@ type Request = typeof request.value.Type;
 const notice = InputId.make("01KDVDNC7Q2YJ4TW0N8X9PRB5M");
 
 const appendingNotice = () =>
-  Hooks.on(request, (value) =>
-    Effect.succeed({
-      ...value,
-      entries: [
-        ...value.entries,
-        {
-          seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
-          kind: "input",
-          key: notice,
-          data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
-        } satisfies LoopEntry,
-      ],
-    }),
+  Hooks.on(
+    request,
+    (value) =>
+      Effect.succeed({
+        ...value,
+        entries: [
+          ...value.entries,
+          {
+            seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
+            kind: "input",
+            key: notice,
+            data: { from: PluginName.make("test/x"), notice: true, text: "INDEX" },
+          } satisfies LoopEntry,
+        ],
+      }),
+    { stage: "extend" },
   );
 
 const lpstat = {
@@ -77,7 +80,10 @@ describe("the request hook's entries", () => {
             yield* until(S1, runEnds(1));
             return entries;
           }),
-          () => Hooks.on(request, (value) => Effect.sync(() => (values.push(value), value))),
+          () =>
+            Hooks.on(request, (value) => Effect.sync(() => (values.push(value), value)), {
+              stage: "extend",
+            }),
         );
         expect(values).toHaveLength(1);
         expect(Object.keys(values[0] ?? {}).toSorted()).toStrictEqual([
@@ -115,11 +121,14 @@ describe("the request hook's entries", () => {
           yield* until(S1, runEnds(2));
         }),
         () =>
-          Hooks.on(request, (value) =>
-            Effect.succeed({
-              ...value,
-              entries: value.entries.filter(({ kind }) => kind === "input"),
-            }),
+          Hooks.on(
+            request,
+            (value) =>
+              Effect.succeed({
+                ...value,
+                entries: value.entries.filter(({ kind }) => kind === "input"),
+              }),
+            { stage: "extend" },
           ),
       );
       expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
@@ -147,8 +156,10 @@ describe("the request hook's entries", () => {
           () =>
             Effect.andThen(
               appendingNotice(),
-              Hooks.on(LoopApi.hooks["tool-call"], (value) =>
-                Effect.succeed({ ...value, result: { failed: false, text: "hp idle" } }),
+              Hooks.on(
+                LoopApi.hooks["tool-call"],
+                (value) => Effect.succeed({ ...value, result: { failed: false, text: "hp idle" } }),
+                { stage: "extend" },
               ),
             ),
         );
@@ -229,25 +240,97 @@ describe("the request hook's entries", () => {
           () =>
             Effect.andThen(
               appendingNotice(),
-              Hooks.on(request, (value) =>
-                Effect.succeed({
-                  ...value,
-                  entries: [
-                    ...value.entries,
-                    {
-                      seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
-                      kind: "input",
-                      key: InputId.make("not-a-ulid", { disableChecks: true }),
-                      data: { from: PluginName.make("test/y"), notice: true, text: "BAD" },
-                    } satisfies LoopEntry,
-                  ],
-                }),
+              Hooks.on(
+                request,
+                (value) =>
+                  Effect.succeed({
+                    ...value,
+                    entries: [
+                      ...value.entries,
+                      {
+                        seq: Seq.make((value.entries.at(-1)?.seq ?? -1) + 1),
+                        kind: "input",
+                        key: InputId.make("not-a-ulid", { disableChecks: true }),
+                        data: { from: PluginName.make("test/y"), notice: true, text: "BAD" },
+                      } satisfies LoopEntry,
+                    ],
+                  }),
+                { stage: "extend" },
               ),
             ),
         );
         expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
           [user("hi"), user("[from test/x]\nINDEX")],
         ]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("the request hook's system parts", () => {
+  it.effect(
+    "reach the model as their texts, by ascending priority, and parts of equal priority in the order handlers appended them",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            yield* answer(models, text("你好"));
+            yield* until(S1, runEnds(1));
+          }),
+          () =>
+            Hooks.on(
+              request,
+              (value) =>
+                Effect.succeed({
+                  ...value,
+                  system: [
+                    ...value.system,
+                    { priority: 300, text: "x" },
+                    { priority: 100, text: "y" },
+                    { priority: 300, text: "z" },
+                  ],
+                }),
+              { stage: "extend" },
+            ),
+        );
+        expect(models.seen.map(({ system }) => system)).toStrictEqual([["y", "x", "z"]]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "with a priority that is not a finite number skip the handler that returned them, and the request goes on without them",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            yield* answer(models, text("你好"));
+            yield* until(S1, runEnds(1));
+          }),
+          () =>
+            Hooks.on(
+              request,
+              (value) =>
+                Effect.succeed({
+                  ...value,
+                  system: [
+                    ...value.system,
+                    { priority: 100, text: "kept out" },
+                    { priority: Number.POSITIVE_INFINITY, text: "last" },
+                  ],
+                }),
+              { stage: "extend" },
+            ),
+        );
+        expect(models.seen.map(({ system }) => system)).toStrictEqual([[]]);
       }).pipe(Effect.scoped),
   );
 });

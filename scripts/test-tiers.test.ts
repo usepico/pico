@@ -91,6 +91,11 @@ it("collects .test.ts and .test.tsx files and leaves .large.test files out", () 
   const root = mkdtempSync(join(tmpdir(), "test-tiers-"));
   roots.push(root);
   copyFileSync(join(repo, "vitest.config.ts"), join(root, "vitest.config.ts"));
+  mkdirSync(join(root, "scripts"));
+  copyFileSync(
+    join(repo, "scripts/vitest-text-imports.ts"),
+    join(root, "scripts/vitest-text-imports.ts"),
+  );
   writeFileSync(join(root, "package.json"), JSON.stringify({ type: "module" }));
   symlinkSync(join(repo, "node_modules"), join(root, "node_modules"));
   mkdirSync(join(root, "src"));

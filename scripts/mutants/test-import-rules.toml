@@ -118,7 +118,8 @@ catcher = { test = 'scripts/test-import-rules.test.ts', title = 'fails productio
 id = "test-import rule: a test may not import its own package's .md file"
 file = 'scripts/test-import-rules.ts'
 find = '''
-  if (own !== undefined && textFile.test(resolved) && inside(resolved, own.root)) return undefined;
+  if (own !== undefined && textFile.test(resolved) && inside(resolved, `${own.root}/src`))
+    return undefined;
 '''
 replace = '''
 '''
@@ -127,6 +128,13 @@ catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test and
 [[mutant]]
 id = "test-import rule: a test may import any package's .md file"
 file = 'scripts/test-import-rules.ts'
-find = 'if (own !== undefined && textFile.test(resolved) && inside(resolved, own.root)) return undefined;'
-replace = 'if (textFile.test(resolved)) return undefined;'
+find = 'if (own !== undefined && textFile.test(resolved) && inside(resolved, `${own.root}/src`))'
+replace = 'if (textFile.test(resolved))'
 catcher = { test = 'scripts/test-import-rules.test.ts', title = "lets a test and a helper import a .md file of their own package by path" }
+
+[[mutant]]
+id = "test-import rule: a test may import a .md file anywhere in its own package"
+file = 'scripts/test-import-rules.ts'
+find = 'inside(resolved, `${own.root}/src`)'
+replace = 'inside(resolved, own.root)'
+catcher = { test = 'scripts/test-import-rules.test.ts', title = "fails a test that imports a .md file under its own package's test/, where a fixture package of its own may hold it" }

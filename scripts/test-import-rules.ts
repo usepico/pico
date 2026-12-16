@@ -1,6 +1,6 @@
 import { picoName, type Published } from "./package-exports.ts";
 
-const testImportRule = `a test imports only the public entries (package.json exports) of what it tests, the .md files of its own package, and the test helpers under its own package's test/, which import the same; package code imports no file under a package's test/; AGENTS.md "Tests"`;
+const testImportRule = `a test imports only the public entries (package.json exports) of what it tests, the .md files under its own package's src/, and the test helpers under its own package's test/, which import the same; package code imports no file under a package's test/; AGENTS.md "Tests"`;
 
 export const testFile = /\.test\.tsx?$/u;
 export const sourceFile = /\.tsx?$/u;
@@ -64,7 +64,8 @@ export const testImportProblem = <P extends Owned>(
   }
   if (own !== undefined && packages.publishedBy(own.root).files.has(resolved)) return undefined;
   if (isHelper(resolved, own)) return undefined;
-  if (own !== undefined && textFile.test(resolved) && inside(resolved, own.root)) return undefined;
+  if (own !== undefined && textFile.test(resolved) && inside(resolved, `${own.root}/src`))
+    return undefined;
   return `${resolved} is not an exports target of ${own?.root ?? "a package"} (${testImportRule})`;
 };
 

@@ -313,6 +313,19 @@ describe("test helpers", () => {
     ).toEqual([testImport(test, 3, "../../kernel-api/src/prompt.md")]);
   });
 
+  it("fails a test that imports a .md file under its own package's test/, where a fixture package of its own may hold it", () => {
+    const test = "packages/kernel/src/contract.test.ts";
+    expect(
+      check({
+        ...packages,
+        "packages/kernel/test/fixtures/plugin-quiet/package.json": { name: "plugin-quiet" },
+        "packages/kernel/test/fixtures/plugin-quiet/prompt.md": "Be brief.\n",
+        [test]:
+          'import text from "../test/fixtures/plugin-quiet/prompt.md" with { type: "text" };\nexport const prompt = text;\n',
+      }),
+    ).toEqual([testImport(test, 1, "../test/fixtures/plugin-quiet/prompt.md")]);
+  });
+
   it("fails a helper that its package exports", () => {
     expect(
       check({

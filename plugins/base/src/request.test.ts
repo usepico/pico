@@ -26,18 +26,17 @@ const places = Effect.gen(function* () {
 
 describe("the system part pico/base adds to each request", () => {
   it.effect(
-    "puts one part first, before the parts of plugins whose names sort earlier and the instructions last: the base prompt, then the session's cwd and the platform under an Environment heading",
+    "puts one part first, before the part of a plugin whose name sorts earlier in the same group, with skills, the tools list and the instructions after it: the base prompt, then the session's cwd and the platform under an Environment heading",
     () =>
       Effect.gen(function* () {
         const { P, paths } = yield* places;
-        const [without] = yield* systemsOf(paths(), false, runIn(P));
         const [system] = yield* systemsOf(paths(), {}, runIn(P));
-        expect(without).toHaveLength(4);
-        expect(without?.[0]).toBe(notesPart);
-        expect(without?.at(-1)).toMatch(/^Follow these files\./u);
         expect(system).toStrictEqual([
           (yield* baseText) + environment(workingDirectory(P), platform),
-          ...(without ?? []),
+          notesPart,
+          expect.stringMatching(/^Skills: .+\n- tidy: Tidies the desk\. \(/su),
+          "Deferred tools (tool_search finds, tool_run calls):\n- notes (notes_list): Keeps notes.",
+          expect.stringMatching(/^Follow these files\./u),
         ]);
       }).pipe(Effect.scoped),
   );

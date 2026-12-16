@@ -40,13 +40,15 @@ const NotesApi = Plugin.api("acme/notes", {
   actions: { list: Action.query({ description: "List notes.", output: Schema.String }) },
 });
 
-// acme/notes sorts before pico/base and adds its part in the default group; its deferred tool makes
-// pico/tools add the deferred-tools part.
+// acme/notes sorts before pico/base and adds its part in the before group too, so it runs first; its
+// deferred tool makes pico/tools add the deferred-tools part.
 const notes = Plugin.define(NotesApi, {
   setup: () =>
     Effect.gen(function* () {
-      yield* Hooks.on(LoopApi.hooks.request, (request) =>
-        Effect.succeed({ ...request, system: [...request.system, notesPart] }),
+      yield* Hooks.on(
+        LoopApi.hooks.request,
+        (request) => Effect.succeed({ ...request, system: [...request.system, notesPart] }),
+        { before: "*" },
       );
       yield* Hooks.on(ToolsApi.hooks.expose, (groups) =>
         Effect.succeed([
@@ -165,8 +167,8 @@ export interface KernelPaths {
   readonly homedir: string;
 }
 
-// pico/base's table in pico.toml, or false to leave pico/base out of the kernel.
-export type BaseSettings = false | { readonly cwd?: boolean; readonly os?: boolean };
+// pico/base's table in pico.toml.
+export type BaseSettings = { readonly cwd?: boolean; readonly os?: boolean };
 
 // Starts a kernel on `paths` whose model answers `replies`, by default "好" to each of two requests,
 // runs script as test/ui once every plugin is up, stops the kernel when the script ends, and returns
@@ -207,7 +209,7 @@ export const systemsOf = <A>(
       { definition: skills, name: "skills", settings: {} },
       { definition: instructions, name: "instructions", settings: {} },
       { definition: notes, name: "notes", settings: {} },
-      ...(settings === false ? [] : [{ definition: base, name: "base", settings }]),
+      { definition: base, name: "base", settings },
       { definition: ui, name: "ui", settings: {} },
     ];
     for (const { name } of enabled) yield* makeDir(`${data}/${name}`);

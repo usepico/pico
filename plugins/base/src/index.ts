@@ -21,7 +21,7 @@ export const base = Plugin.define(BaseApi, {
     };
     return Hooks.on(
       LoopApi.hooks.request,
-      (request) => Effect.succeed({ ...request, system: [...request.system, partIn(request.cwd)] }),
+      (request) => Effect.succeed({ ...request, system: [partIn(request.cwd), ...request.system] }),
       { before: "*" },
     );
   },

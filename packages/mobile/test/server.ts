@@ -23,11 +23,13 @@ export interface Answers {
   readonly answers?: Readonly<Record<string, Schema.Json>>;
   // What a Call of the action sends, given how many calls the server has had.
   readonly sends?: Readonly<Record<string, (calls: number) => Item>>;
+  // The port to listen on, else a free one.
+  readonly port?: number;
 }
 
 export const fakeServer = (
   roots: ReadonlyArray<Call>,
-  { answers = {}, sends = {} }: Answers = {},
+  { answers = {}, sends = {}, port = 0 }: Answers = {},
 ) =>
   Effect.gen(function* () {
     const items = yield* PubSub.unbounded<Item>();
@@ -35,7 +37,7 @@ export const fakeServer = (
     const subscriptions: Array<{ readonly action: string; readonly input: Schema.Json }> = [];
     const http = yield* BunHttpServer.make({
       hostname: "127.0.0.1",
-      port: 0,
+      port,
       gracefulShutdownTimeout: "100 millis",
     });
     if (http.address._tag === "UnixPathAddress") return yield* Effect.die("not TCP");
@@ -74,3 +76,28 @@ export const fakeServer = (
       send: (action: string, value: Schema.Json) => PubSub.publish(items, { action, value }),
     };
   });
+
+// A process on the given port that answers every request with the given status: 401 as a
+// pico/server with another token does, 404 as a web server that took the port does. It writes the
+// response itself, since happy-dom's Response is not one Bun can send, and lets any origin read it,
+// since happy-dom's fetch asks first as a browser does.
+export const answeringServer = (port: number, status: string) =>
+  Effect.acquireRelease(
+    Effect.sync(() =>
+      Bun.listen({
+        hostname: "127.0.0.1",
+        port,
+        socket: {
+          data: (socket, request) => {
+            const line = new TextDecoder().decode(request).startsWith("OPTIONS ")
+              ? "204 No Content"
+              : status;
+            socket.end(
+              `HTTP/1.1 ${line}\r\naccess-control-allow-origin: *\r\naccess-control-allow-headers: *\r\ncontent-length: 0\r\nconnection: close\r\n\r\n`,
+            );
+          },
+        },
+      }),
+    ),
+    (listener) => Effect.sync(() => listener.stop(true)),
+  );

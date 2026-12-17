@@ -6,11 +6,13 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
+import * as Schema from "effect/Schema";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { Hooks, Kernel } from "@usepico/kernel-api";
 import { ServerApi } from "./api.ts";
 import { protocolVersion, ServerRpcs } from "./protocol.ts";
+import { readLastEndpoint, writeLastEndpoint } from "./last-endpoint.ts";
 import { removeServerFile, writeServerFile } from "./server-file.ts";
 import { tokenMatches } from "./token.ts";
 
@@ -65,18 +67,30 @@ const route = (
     return yield* rpc;
   }).pipe(Effect.interruptible);
 
-export const serve = (token: string, dataDir: string) =>
+const listenOn = (port: number) =>
+  BunHttpServer.make({ hostname: "127.0.0.1", port, disablePreemptiveShutdown: true });
+
+const isInUse = Schema.is(Schema.Struct({ code: Schema.Literal("EADDRINUSE") }));
+
+// Bun.serve throws when it cannot listen, which BunHttpServer.make passes on as a defect.
+const listen = (port: number | undefined) =>
+  port === undefined
+    ? listenOn(0)
+    : listenOn(port).pipe(
+        Effect.catchDefect((defect) => (isInUse(defect) ? listenOn(0) : Effect.die(defect))),
+      );
+
+export const serve = (dataDir: string) =>
   Effect.gen(function* () {
-    const server = yield* BunHttpServer.make({
-      hostname: "127.0.0.1",
-      port: 0,
-      disablePreemptiveShutdown: true,
-    });
+    const last = yield* readLastEndpoint(dataDir);
+    const server = yield* listen(last.port);
     if (server.address._tag === "UnixPathAddress")
       return yield* Effect.die("pico/server listens on TCP, not on a Unix socket");
     const served = yield* Layer.build(Layer.merge(handlers, RpcSerialization.layerNdjson));
     const rpc = yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(ServerRpcs), served);
-    yield* server.serve(route(rpc, token));
-    yield* Effect.addFinalizer(() => removeServerFile(dataDir, token));
-    yield* writeServerFile(dataDir, { port: server.address.port, token });
+    yield* server.serve(route(rpc, last.token));
+    const endpoint = { port: server.address.port, token: last.token };
+    yield* writeLastEndpoint(dataDir, endpoint);
+    yield* Effect.addFinalizer(() => removeServerFile(dataDir, endpoint));
+    yield* writeServerFile(dataDir, endpoint);
   });

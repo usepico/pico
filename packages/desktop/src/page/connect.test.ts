@@ -48,6 +48,7 @@ describe("open and rendererClient", () => {
         client.subscribe(root, {
           item: (value) => void Queue.offerUnsafe(items, value),
           end: () => undefined,
+          restart: () => undefined,
         });
         expect(yield* server.subscribed).toBe(root.action);
         yield* server.send(root.action, "first");

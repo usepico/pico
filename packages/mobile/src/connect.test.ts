@@ -1,16 +1,17 @@
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import { type Endpoint, NotRunning } from "@usepico/server/protocol";
+import type { Endpoint } from "@usepico/server/protocol";
 import { fakeServer, token } from "../test/server.ts";
 import { failing, refused } from "../test/sockets.ts";
-import { open, type OpenSocket } from "@usepico/mobile/app";
-
-const said = (reason: Parameters<typeof NotRunning.make>[0]["reason"]) =>
-  new NotRunning({ reason }).message;
+import { disconnected } from "@usepico/renderer";
+import { open, type OpenSocket, rendererClient } from "@usepico/mobile/app";
 
 const problemOf = (endpoint: Endpoint, openSocket: OpenSocket) =>
   Effect.map(
@@ -38,7 +39,9 @@ describe("open", () => {
       Effect.gen(function* () {
         const { endpoint } = yield* fakeServer([]);
         const problem = yield* problemOf(endpoint, failing(...steps));
-        expect(problem).toBe(said({ _tag: "NothingListens", port: endpoint.port }));
+        expect(problem).toBe(
+          `pico/server is not running: nothing listens on port ${endpoint.port}`,
+        );
       }).pipe(Effect.scoped),
   );
 
@@ -61,7 +64,34 @@ describe("open", () => {
         const port = yield* refusingToken;
         const opening = yield* Effect.forkChild(problemOf({ port, token }, failing("error")));
         for (let elapsed = 0; elapsed < 1000; elapsed += 10) yield* TestClock.adjust("10 millis");
-        expect(yield* Fiber.join(opening)).toBe(said({ _tag: "TokenRefused", port }));
+        expect(yield* Fiber.join(opening)).toBe(
+          `pico/server is not running: the process on port ${port} refused the token`,
+        );
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("rendererClient", () => {
+  it.effect(
+    "answers a call made after the server closed with the code on which the renderer fetches again over the next connection",
+    () =>
+      Effect.gen(function* () {
+        const serverScope = yield* Scope.make();
+        const { endpoint } = yield* fakeServer([]).pipe(Scope.provide(serverScope));
+        const lost = yield* Deferred.make<string>();
+        const hear = (problem: string) => void Deferred.doneUnsafe(lost, Exit.succeed(problem));
+        const opened = yield* open(endpoint, hear, (url) => new WebSocket(url));
+        if (opened._tag !== "Connected") throw new Error(opened.problem);
+        const client = rendererClient(opened.client, hear, () => Promise.resolve(""));
+        yield* Effect.forkChild(Scope.close(serverScope, Exit.void));
+        yield* TestClock.adjust("1 second");
+        yield* Deferred.await(lost);
+        const outcome = yield* Effect.promise(() =>
+          client.call({ action: "acme/app/ok", input: {} }),
+        );
+        expect(outcome._tag === "Failure" ? outcome.error : outcome).toMatchObject({
+          code: disconnected,
+        });
       }).pipe(Effect.scoped),
   );
 });

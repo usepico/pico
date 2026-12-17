@@ -3,6 +3,7 @@ import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as SecureStore from "expo-secure-store";
 import * as SQLite from "expo-sqlite";
+import { AppState } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { parse, SvgXml } from "react-native-svg";
 import { App, type Platform } from "@usepico/mobile/app";
@@ -33,6 +34,13 @@ const platform: Platform = {
       } finally {
         await statement.finalizeAsync();
       }
+    },
+  },
+  foreground: {
+    active: () => AppState.currentState === "active",
+    onChange: (hear) => {
+      const subscription = AppState.addEventListener("change", (state) => hear(state === "active"));
+      return () => subscription.remove();
     },
   },
   svg: {

@@ -7,13 +7,26 @@ import type { SvgProps } from "./svg.tsx";
 export interface Subscriber {
   readonly item: (value: unknown) => void;
   readonly end: (problem: string) => void;
+  // The subscription starts over on a new connection: what comes next is a new stream.
+  readonly restart: () => void;
 }
 
-// What a shell gives the renderer to reach the daemon, and the SHA-256 of its platform.
+// The code of a call's failure when its connection closed, or no connection was up.
+export const disconnected = "disconnected";
+
+export interface Connections {
+  readonly count: () => number;
+  // Resolves once more than count connections have come up.
+  readonly after: (count: number) => Promise<void>;
+}
+
+// What a shell gives the renderer to reach the daemon, and the SHA-256 of its platform. A client
+// that connects again after it lost its connection counts its connections.
 export interface Client {
   readonly call: (call: Call) => Promise<Outcome>;
   readonly subscribe: (call: Call, subscriber: Subscriber) => () => void;
   readonly sha256: (text: string) => Promise<string>;
+  readonly connections?: Connections;
 }
 
 export interface Renderer {

@@ -9,6 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
@@ -168,9 +169,11 @@ export const bootIn = (scope: Scope.Scope, root: string, others: Others = []) =>
       { definition: server, settings: {}, paths: pathsIn(dataDir) },
       ...others.map(({ dir, ...plugin }) => ({ ...plugin, paths: pathsIn(`${root}/${dir}`) })),
     ];
-    yield* Effect.forEach(plugins, (plugin) => fs.makeDirectory(plugin.paths.data), {
-      discard: true,
-    });
+    yield* Effect.forEach(
+      plugins,
+      (plugin) => fs.makeDirectory(plugin.paths.data, { recursive: true }),
+      { discard: true },
+    );
     const context = yield* Layer.buildWithScope(Kernel.layer({ plugins }), scope);
     const endpoint = yield* readEndpoint(dataDir);
     return { dataDir, endpoint, statuses: Context.get(context, Kernel.PluginStatuses) };
@@ -215,6 +218,11 @@ export const exists = (path: string) =>
 
 export const writeFile = (path: string, text: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) => fs.writeFileString(path, text)).pipe(
+    Effect.provide(BunFileSystem.layer),
+  );
+
+export const chmod = (path: string, mode: number) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) => fs.chmod(path, mode)).pipe(
     Effect.provide(BunFileSystem.layer),
   );
 
@@ -398,3 +406,10 @@ export const withLoop = Effect.gen(function* () {
   ]);
   return { ...boot, asked, open };
 });
+
+// Another listener on the given port of 127.0.0.1, open while the scope is.
+export const occupy = (port: number) =>
+  Effect.gen(function* () {
+    const http = yield* BunHttpServer.make({ hostname: "127.0.0.1", port });
+    yield* http.serve(Effect.succeed(HttpServerResponse.text("another listener")));
+  });

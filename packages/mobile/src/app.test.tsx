@@ -1,161 +1,24 @@
 // @vitest-environment happy-dom
-import { Appearance, Text } from "react-native";
-import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { Appearance } from "react-native";
+import { expect, it, vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import * as Result from "effect/Result";
-import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { NotRunning } from "@usepico/server/protocol";
-import { type Answers, fakeServer } from "../test/server.ts";
+import { fakeServer } from "../test/server.ts";
 import { failing, refused } from "../test/sockets.ts";
 import { memorySql } from "../test/sqlite.ts";
+import { notConnected, storeEndpoint } from "@usepico/mobile/app";
 import {
-  App,
-  type Keychain,
-  notConnected,
-  type OpenSocket,
-  type Platform,
-  type SvgElement,
-  storedEndpoint,
-  storeEndpoint,
-} from "@usepico/mobile/app";
-
-const root = { action: "acme/app/root", input: {} };
-const insets = { top: 47, right: 0, bottom: 34, left: 0 };
-const unmounts: Array<() => void> = [];
-afterEach(() => {
-  for (const unmount of unmounts.splice(0)) unmount();
-});
-
-// A keychain that throws the given problem on each read or write it names.
-const keychain = (fails: { readonly read?: string; readonly write?: string } = {}): Keychain => {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key) => {
-      if (fails.read !== undefined) throw new Error(fails.read);
-      return items.get(key) ?? null;
-    },
-    setItem: (key, value) => {
-      if (fails.write !== undefined) throw new Error(fails.write);
-      items.set(key, value);
-    },
-  };
-};
-
-const stored = (store: Keychain) => Result.getOrUndefined(storedEndpoint(store));
-
-const hex = (bytes: ArrayBuffer) =>
-  [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-
-const sha256 = async (text: string) =>
-  hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
-
-// Reads markup as react-native-svg's parser does: elements with their attributes camelCased.
-const parseSvg = (xml: string): SvgElement => {
-  const read = new DOMParser().parseFromString(xml, "image/svg+xml");
-  const broken = read.querySelector("parsererror");
-  if (broken !== null) throw new Error(broken.textContent ?? "parsererror");
-  const element = (node: Element): SvgElement => ({
-    tag: node.tagName,
-    props: Object.fromEntries(
-      [...node.attributes].map((attribute) => [
-        attribute.name.replace(/[:-]([a-z])/gu, (_, letter: string) => letter.toUpperCase()),
-        attribute.value,
-      ]),
-    ),
-    children: [...node.childNodes].map((child) =>
-      child instanceof Element ? element(child) : (child.textContent ?? ""),
-    ),
-  });
-  return element(read.documentElement);
-};
-
-// A phone whose app opens with the given link, or none, and later receives the links a test sends.
-const phone = (
-  store: Keychain,
-  initial: string | null | Promise<string | null> = null,
-  openSocket: OpenSocket = (url) => new WebSocket(url),
-) => {
-  const listeners = new Set<(url: string) => void>();
-  const platform: Platform = {
-    keychain: store,
-    initialUrl: () => Promise.resolve(initial),
-    onUrl: (hear) => {
-      listeners.add(hear);
-      return () => listeners.delete(hear);
-    },
-    sha256,
-    openSocket,
-    sql: memorySql(),
-    svg: {
-      parse: (xml, inspect) => inspect(parseSvg(xml)),
-      Draw: ({ width, height }) => <Text>{`the phone's svg ${width}x${height}`}</Text>,
-    },
-  };
-  return {
-    platform,
-    open: (url: string) => listeners.forEach((hear) => hear(url)),
-    listening: () => listeners.size > 0,
-  };
-};
-
-const launched = (platform: Platform) => {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const view = createRoot(container);
-  view.render(<App platform={platform} insets={insets} />);
-  const quit = () => view.unmount();
-  unmounts.push(quit);
-  return {
-    container,
-    text: () => container.textContent ?? "",
-    press: (label: string) => {
-      const button = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find(
-        (each) => each.getAttribute("aria-label") === label || each.textContent === label,
-      );
-      if (button === undefined) throw new Error(`no button is labelled ${label}`);
-      button.click();
-    },
-    quit,
-  };
-};
-
-const snapshot = (...nodes: ReadonlyArray<Schema.Json>) => ({
-  _tag: "Snapshot",
-  rows: nodes.map((node, index) => ({ key: `row${index}`, order: String(index), node })),
-});
-
-const served = async (row: Schema.Json, answers: Answers = {}) => {
-  const scope = Scope.makeUnsafe();
-  const server = await Effect.runPromise(fakeServer([root], answers).pipe(Scope.provide(scope)));
-  const { port, token } = server.endpoint;
-  // Sends a view's rows until the app shows the text, since the app subscribes when it connects.
-  const sentUntil = (
-    app: { readonly text: () => string },
-    action: string,
-    rows: Schema.Json,
-    text: string,
-  ) =>
-    vi.waitFor(
-      async () => {
-        await Effect.runPromise(server.send(action, rows));
-        expect(app.text()).toBe(text);
-      },
-      { timeout: 5000 },
-    );
-  return {
-    endpoint: server.endpoint,
-    calls: server.calls,
-    subscriptions: server.subscriptions,
-    link: `pico-next://connect?port=${port}&token=${token}`,
-    sentUntil,
-    shownIn: (app: { readonly text: () => string }, text: string, before = "") =>
-      sentUntil(app, root.action, snapshot(row), before + text),
-    stop: () => Effect.runPromise(Scope.close(scope, Exit.void)),
-  };
-};
+  keychain,
+  launched,
+  phone,
+  root,
+  served,
+  sha256,
+  snapshot,
+  stored,
+  tabs,
+} from "../test/app.tsx";
 
 it("says it is not connected and how to connect when it opens with no link and nothing stored", async () => {
   const app = launched(phone(keychain()).platform);
@@ -349,10 +212,17 @@ it("keeps what it shows under a banner once the connection is lost, in the color
   });
   const app = launched(phone(keychain(), server.link).platform);
   await server.shownIn(app, "card");
+  const seen: Array<string> = [];
+  const observer = new MutationObserver(() => seen.push(app.text()));
+  observer.observe(app.container, { childList: true, subtree: true, characterData: true });
   await server.stop();
+  // Later attempts replace the first banner with why each failed.
   await vi.waitFor(() =>
-    expect(app.text()).toBe("lost the connection to pico/server: its websocket closedcard"),
+    expect(seen).toContain(
+      "lost the connection to pico/server: its websocket closed. Attempting to reconnect...card",
+    ),
   );
+  observer.disconnect();
   const card = () => holderOf(app.container, "card").style.backgroundColor;
   try {
     Appearance.setColorScheme("dark");
@@ -373,7 +243,7 @@ it("says nothing listens on the stored endpoint's port when the phone's websocke
   const app = launched(phone(store, null, failing("error", refused)).platform);
   await vi.waitFor(() =>
     expect(app.text()).toBe(
-      new NotRunning({ reason: { _tag: "NothingListens", port: server.endpoint.port } }).message,
+      `pico/server is not running: nothing listens on port ${server.endpoint.port}. Attempting to connect...`,
     ),
   );
 });
@@ -392,23 +262,6 @@ it("calls the action of a pressed Pressable on the server once, and shows what t
   expect(server.calls).toStrictEqual([ping]);
   await server.stop();
 });
-
-// Two tabs whose press only changes the view the device subscribes to, as pico/layout's Tabs does.
-const tabs = `module.exports.Tabs = function (props, host) {
-  let chosen = 0;
-  const draw = () => host.render({ t: "View", c: [
-    ...props.views.map((view, at) => ({ t: "Pressable", p: { onPress: { event: "tab" + at }, label: view.title }, c: [view.title] })),
-    { t: "Subscribe", p: props.views[chosen].call },
-  ] });
-  draw();
-  return {
-    update: () => {},
-    result: () => {},
-    dispatch: (event) => { chosen = Number(event.slice(3)); draw(); },
-    resize: () => {},
-    dispose: () => {},
-  };
-};`;
 
 it("switches tabs that the server's device code draws without calling the server", async () => {
   const fetch = { action: "acme/app/device", input: {} };

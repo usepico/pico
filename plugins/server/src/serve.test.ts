@@ -208,6 +208,20 @@ describe("pico/server shutdown", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect(
+    "leaves a server.json that holds its token with another port in place when its scope closes",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const scope = yield* Scope.make();
+        const { dataDir, endpoint } = yield* bootIn(scope, root);
+        const other = `{"port":${endpoint.port === 1 ? 2 : 1},"token":"${endpoint.token}"}`;
+        yield* writeFile(`${dataDir}/server.json`, other);
+        yield* Scope.close(scope, Exit.void);
+        expect(yield* fileText(`${dataDir}/server.json`)).toBe(other);
+      }).pipe(Effect.scoped),
+  );
+
   it.effect("leaves a server.json that holds another token in place when its scope closes", () =>
     Effect.gen(function* () {
       const root = yield* tempDir;

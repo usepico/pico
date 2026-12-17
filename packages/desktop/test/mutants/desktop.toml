@@ -107,9 +107,9 @@ catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open an
 [[mutant]]
 id = 'desktop: a lost connection shows no banner'
 file = 'packages/desktop/src/page/app.tsx'
-find = '? { ...current, lost: problem }'
-replace = '? current'
-catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'renders the root pico/server names, and keeps it under a banner once the connection is lost' }
+find = '{down === undefined ? null : <Banner text={attemptingToReconnect(down.failure)} />}'
+replace = '{null}'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port' }
 
 [[mutant]]
 id = 'desktop: --background still shows the window'
@@ -218,3 +218,27 @@ replace = ''
 catcher = { test = 'packages/desktop/src/page/app.test.tsx', harness = 'typecheck', lines = [
   '    sql,',
 ] }
+
+[[mutant]]
+id = 'desktop: the window says nothing while pico/server is out of reach before the first connection'
+file = 'packages/desktop/src/page/app.tsx'
+find = '<Notice text={attemptingToConnect(down.failure)} />'
+replace = '<Notice text="" />'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'says why the main process found nothing to connect to while it attempts again, and shows the root once pico/server starts' }
+
+[[mutant]]
+id = 'desktop: the window shows no roots after a reconnect'
+file = 'packages/desktop/src/page/connect.ts'
+find = 'roots: opened.client.roots,'
+replace = 'roots: [],'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'says why the main process found nothing to connect to while it attempts again, and shows the root once pico/server starts' }
+
+[[mutant]]
+id = 'desktop: Device code the window fetches is checked against no hash'
+file = 'packages/desktop/src/page/client.ts'
+find = '''
+export const sha256 = async (text: string) =>
+  hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));'''
+replace = '''
+export const sha256 = async (text: string) => text;'''
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = "keeps the tab it shows across a reconnect, subscribes to that tab's view again, and calls the server that came back" }

@@ -1,6 +1,6 @@
 import type * as Schema from "effect/Schema";
-import type { Component, Fetch, Outcome } from "@usepico/ui-api";
-import type { Client } from "./context.ts";
+import type { Call, Component, Fetch, Outcome } from "@usepico/ui-api";
+import { type Client, disconnected } from "./context.ts";
 
 export class FetchProblem extends Error {}
 
@@ -74,9 +74,26 @@ const byHash = <A>(load: (src: Fetch) => Promise<A>) => {
   };
 };
 
+const lostConnection = (outcome: Outcome) =>
+  outcome._tag === "Failure" &&
+  typeof outcome.error === "object" &&
+  outcome.error !== null &&
+  "code" in outcome.error &&
+  outcome.error.code === disconnected;
+
 export const makeModules = (client: Client): Modules => {
+  const answered = async (call: Call): Promise<Outcome> => {
+    const { connections } = client;
+    if (connections === undefined) return client.call(call);
+    for (;;) {
+      const over = connections.count();
+      const outcome = await client.call(call);
+      if (!lostConnection(outcome)) return outcome;
+      await connections.after(over);
+    }
+  };
   const checked = async (use: Use, src: Fetch): Promise<string> => {
-    const text = textOf(use, await client.call(src.fetch));
+    const text = textOf(use, await answered(src.fetch));
     const digest = await client.sha256(text);
     if (digest !== src.sha256)
       throw new FetchProblem(

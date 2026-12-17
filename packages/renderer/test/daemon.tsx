@@ -59,7 +59,11 @@ export const fakeDaemon = (actions: Readonly<Record<string, Answer>> = {}) => {
   const end = (action: string, problem: string) => {
     for (const each of open(action)) each.to.end(problem);
   };
-  return { client, calls, subscriptions, open, send, end };
+  // What the renderer hears when a new connection subscribes again.
+  const restart = (action: string) => {
+    for (const each of open(action)) each.to.restart();
+  };
+  return { client, calls, subscriptions, open, send, end, restart };
 };
 
 export const sha256 = async (text: string) =>

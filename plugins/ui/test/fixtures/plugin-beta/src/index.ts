@@ -1,4 +1,3 @@
-// Adds the view Beta, whose one row is the text Beta.
 import * as Effect from "effect/Effect";
 import * as Stream from "effect/Stream";
 import { Action, Hooks, Plugin } from "@usepico/kernel-api";

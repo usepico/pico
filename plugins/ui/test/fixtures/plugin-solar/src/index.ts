@@ -1,4 +1,3 @@
-// A theme plugin: sets the dark card color to solarized base02.
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { UiApi } from "../../../../src/api.ts";

@@ -1,4 +1,3 @@
-// Registers the dark default of its own color token, acme/tokens.highlight, as the card color.
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { UiApi } from "../../../../src/api.ts";

@@ -1,4 +1,3 @@
-// Its views handler fails every time it runs.
 import * as Effect from "effect/Effect";
 import { Hooks, Plugin } from "@usepico/kernel-api";
 import { UiApi } from "../../../../src/api.ts";

@@ -1,4 +1,3 @@
-// Adds the view Alpha, whose one row holds a button that calls acme/alpha/ping.
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";

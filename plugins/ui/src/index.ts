@@ -4,8 +4,15 @@ import * as FileSystem from "effect/FileSystem";
 import * as Stream from "effect/Stream";
 import { ActionFailed, Hooks, Plugin } from "@usepico/kernel-api";
 import { ServerApi } from "@usepico/server/api";
-import { defaults, type Node } from "@usepico/ui-api";
+import { defaults, merge, type Node, type ThemeTable } from "@usepico/ui-api";
 import { UiApi } from "./api.ts";
+
+type TokenDefault = (typeof UiApi.hooks.tokens.value.Type)[number];
+
+const withDefault = (table: ThemeTable, token: TokenDefault): ThemeTable => ({
+  light: { ...table.light, colors: { [token.name]: token.light, ...table.light.colors } },
+  dark: { ...table.dark, colors: { [token.name]: token.dark, ...table.dark.colors } },
+});
 
 const readDevice = (file: URL) =>
   Effect.gen(function* () {
@@ -33,10 +40,11 @@ export const ui = (deviceFile: URL) =>
             run: () =>
               Effect.gen(function* () {
                 const views = yield* Hooks.run(UiApi.hooks.views, []);
-                const theme = yield* Hooks.run(UiApi.hooks.theme, defaults);
+                const tokens = yield* Hooks.run(UiApi.hooks.tokens, []);
+                const themes = yield* Hooks.run(UiApi.hooks.themes, []);
                 const node: Node = {
                   t: "Theme",
-                  p: theme,
+                  p: themes.reduce(merge, tokens.reduce(withDefault, defaults)),
                   c: [
                     {
                       t: "Device",

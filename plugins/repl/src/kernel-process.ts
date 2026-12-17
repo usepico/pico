@@ -2,7 +2,7 @@ import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import { outputLimit } from "./model-text.ts";
+import { keepLast } from "./model-text.ts";
 import { FromKernel, type Message, type ToKernel } from "./protocol.ts";
 
 export interface Printed {
@@ -47,9 +47,8 @@ export const spawnKernel = (cwd: string) =>
     const inbox = yield* Queue.unbounded<Message, Cause.Done>();
     let printed: Printed = { text: "", cut: 0 };
     const print = (text: string) => {
-      const joined = printed.text + text;
-      const excess = Math.max(0, joined.length - outputLimit);
-      printed = { text: joined.slice(excess), cut: printed.cut + excess };
+      const { kept, cut } = keepLast(printed.text + text);
+      printed = { text: kept, cut: printed.cut + cut };
     };
     const child = yield* Effect.try({
       try: () =>

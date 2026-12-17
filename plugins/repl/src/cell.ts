@@ -6,7 +6,7 @@ import * as FiberSet from "effect/FiberSet";
 import * as Queue from "effect/Queue";
 import * as Semaphore from "effect/Semaphore";
 import type { KernelProcess } from "./kernel-process.ts";
-import { callLimit, type Ended, outputLimit } from "./model-text.ts";
+import { callLimit, type Ended, keepLast } from "./model-text.ts";
 import type { Reply, Request } from "./protocol.ts";
 
 export interface Output {
@@ -110,7 +110,7 @@ export const runCell = <R>(
           : printed.text === "" || printed.text.endsWith("\n")
             ? printed.text + value
             : `${printed.text}\n${value}`;
-      const excess = Math.max(0, joined.length - outputLimit);
-      return { output: joined.slice(excess), cut: printed.cut + excess, ended } satisfies Output;
+      const { kept, cut } = keepLast(joined);
+      return { output: kept, cut: printed.cut + cut, ended } satisfies Output;
     }),
   );

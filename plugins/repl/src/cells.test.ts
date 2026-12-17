@@ -165,6 +165,36 @@ describe("a cell", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.live(
+    "cuts its output between whole characters, counting a dropped half of a surrogate pair as cut",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [],
+          Effect.all([
+            cell(S1, dir, 'console.log("\u{1F30D}" + "a".repeat(29998))'),
+            cell(S1, dir, '"x\u{1F30D}" + "a".repeat(29998)'),
+          ]),
+        );
+        const [printed, value] = result;
+        // The printed line and its newline are 30001 code units: the emoji's two go.
+        expect(printed).toStrictEqual({
+          failed: false,
+          text: `[2 earlier characters cut]\n${"a".repeat(29998)}\n[ok]`,
+        });
+        // The value prints with its quotes, 30003 code units: the quote, x and the emoji go.
+        expect(value).toStrictEqual({
+          failed: false,
+          text: `[4 earlier characters cut]\n${"a".repeat(29998)}"\n[ok]`,
+        });
+        expect(printed?.text).not.toMatch(/\p{Cs}/u);
+        expect(value?.text).not.toMatch(/\p{Cs}/u);
+      }).pipe(Effect.scoped),
+  );
+
   it.live("after reset: true lists every name the old kernel had, however many", () =>
     Effect.gen(function* () {
       const dir = yield* tempDir;

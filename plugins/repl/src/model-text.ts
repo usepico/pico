@@ -1,4 +1,10 @@
 export const outputLimit = 30_000;
+
+export const keepLast = (text: string): { readonly kept: string; readonly cut: number } => {
+  const from = Math.max(0, text.length - outputLimit);
+  const cut = from > 0 && (text.codePointAt(from - 1) ?? 0) > 0xffff ? from + 1 : from;
+  return { kept: text.slice(cut), cut };
+};
 export const callLimit = 4;
 export const defaultTimeout = 300;
 export const maxTimeout = 3600;

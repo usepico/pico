@@ -84,8 +84,8 @@ catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = "count no 
 [[mutant]]
 id = 'repl: a cell keeps all its output'
 file = 'plugins/repl/src/cell.ts'
-find = 'const excess = Math.max(0, joined.length - outputLimit);'
-replace = 'const excess = 0;'
+find = 'const { kept, cut } = keepLast(joined);'
+replace = 'const { kept, cut } = { kept: joined, cut: 0 };'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
@@ -219,8 +219,8 @@ catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits
 [[mutant]]
 id = 'repl: a kernel keeps all it prints between cells'
 file = 'plugins/repl/src/kernel-process.ts'
-find = 'const excess = Math.max(0, joined.length - outputLimit);'
-replace = 'const excess = 0;'
+find = 'const { kept, cut } = keepLast(printed.text + text);'
+replace = 'const { kept, cut } = { kept: printed.text + text, cut: 0 };'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps no more than the last 30000 characters of what its kernel prints after it ends, which the next cell answers' }
 
 [[mutant]]
@@ -298,3 +298,10 @@ file = 'plugins/repl/kernel/main.ts'
 find = 'decoder.decode(chunk, { stream: true })'
 replace = 'decoder.decode(chunk)'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers a character written in parts across writes of bytes whole' }
+
+[[mutant]]
+id = 'repl: a cut output starts with half a surrogate pair'
+file = 'plugins/repl/src/model-text.ts'
+find = 'const cut = from > 0 && (text.codePointAt(from - 1) ?? 0) > 0xffff ? from + 1 : from;'
+replace = 'const cut = from;'
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'cuts its output between whole characters, counting a dropped half of a surrogate pair as cut' }

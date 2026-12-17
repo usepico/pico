@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
+import { problemOf } from "./contain.tsx";
 import { migrate } from "./migrate.ts";
 import { type SqlDriver, sqlClientLayer } from "./sql.ts";
 
@@ -40,8 +41,6 @@ const upsert = (key: DeviceKey, text: string) =>
     yield* sql`INSERT INTO device_state (plugin, export, value) VALUES (${key.plugin}, ${key.export}, ${text})
       ON CONFLICT (plugin, export) DO UPDATE SET value = excluded.value`;
   });
-
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 // Opens the shell's database through its driver, and keeps each value Device code saves there.
 // A Device reads its value before it mounts; after that, the latest save for its key is in memory,

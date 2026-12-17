@@ -7,6 +7,7 @@ import type * as SqlConnection from "effect/sql/SqlConnection";
 import * as SqlError from "effect/sql/SqlError";
 import * as Statement from "effect/sql/Statement";
 import * as Stream from "effect/Stream";
+import { problemOf } from "./contain.tsx";
 
 // What a shell gives the renderer to reach its SQLite database: each call runs one statement with
 // its parameters and answers its rows, as objects or as arrays of column values.
@@ -27,7 +28,7 @@ const attempt = <A>(run: () => Promise<A>) =>
       catch: (cause) =>
         new SqlError.SqlError({
           reason: SqlError.classifySqliteError(cause, {
-            message: cause instanceof Error ? cause.message : String(cause),
+            message: problemOf(cause),
             operation: "execute",
           }),
         }),

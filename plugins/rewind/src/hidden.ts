@@ -14,7 +14,7 @@ interface Range {
   readonly to: Seq;
 }
 
-export interface Read {
+interface Read {
   readonly seq: Seq;
   readonly kind: string;
   readonly data: unknown;

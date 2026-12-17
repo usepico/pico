@@ -39,18 +39,23 @@ describe("the requests of a rewound session", () => {
             yield* answer(text("c"));
             yield* untilRunEnds(S1, 3);
             yield* rewindTo(c);
-            yield* send(4, "D");
+            const d = yield* send(4, "D");
             yield* answer(text("d"));
             yield* untilRunEnds(S1, 4);
-            yield* rewindTo(b);
+            yield* rewindTo(d);
             yield* send(5, "E");
             yield* answer(text("e"));
             yield* untilRunEnds(S1, 5);
+            yield* rewindTo(b);
+            yield* send(6, "F");
+            yield* answer(text("f"));
+            yield* untilRunEnds(S1, 6);
           }),
         );
         expect(messages(seen).slice(3)).toStrictEqual([
           [user("A"), said("a"), user("B"), said("b"), user("D")],
-          [user("A"), said("a"), user("E")],
+          [user("A"), said("a"), user("B"), said("b"), user("E")],
+          [user("A"), said("a"), user("F")],
         ]);
       }).pipe(Effect.scoped),
   );

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import { Actions, Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { type Entry, Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { RewindApi } from "./api.ts";
 import { hides, marker, markerKind, rangesOf, shown } from "./hidden.ts";
 
@@ -13,7 +13,7 @@ const read = (input: typeof TranscriptApi.actions.read.input.Type) =>
 
 const markersOf = (session: SessionId) =>
   Effect.gen(function* () {
-    const markers: Array<{ readonly seq: Seq; readonly kind: string; readonly data: unknown }> = [];
+    const markers: Array<Entry> = [];
     while (true) {
       const after = markers.at(-1)?.seq;
       const page = yield* read({

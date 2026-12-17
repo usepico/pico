@@ -290,13 +290,13 @@ describe("buildPlugin", () => {
     expect(Search).toBe("c");
   }, 60_000);
 
-  it("builds again when package.json changes while it builds, though its entry is a link to a file outside the plugin", async () => {
+  it("builds again when package.json changes while it builds, though the directory of its entry is a link to outside the plugin", async () => {
     const outside = out();
     writeFileSync(join(outside, "index.ts"), 'export default "old main";\n');
     const pkg = tempPackage({
       "package.json": JSON.stringify({
         name: "@acme/plugin-linked",
-        exports: { ".": "./src/index.ts" },
+        exports: { ".": "./lib/index.ts" },
         pico: { files: "./files.ts" },
       }),
       "src/next.ts": 'export default "new main";\n',
@@ -313,7 +313,7 @@ describe("buildPlugin", () => {
         "",
       ].join("\n"),
     });
-    symlinkSync(join(outside, "index.ts"), join(pkg, "src", "index.ts"));
+    symlinkSync(outside, join(pkg, "lib"));
     const built = await buildPlugin(pkg, out());
     expect(readFileSync(join(built.dir, "dist", "index.js"), "utf8")).toContain('"new main"');
   }, 60_000);

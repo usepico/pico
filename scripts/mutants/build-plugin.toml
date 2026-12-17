@@ -308,7 +308,7 @@ find = '''
     join(realpathSync(dir), "package.json"),
 '''
 replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when package.json changes while it builds, though its entry is a link to a file outside the plugin' }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when package.json changes while it builds, though the directory of its entry is a link to outside the plugin' }
 
 [[mutant]]
 id = 'build-plugin: a package only browser resolution reaches has its package.json read only after the build, so each build runs twice'

@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { apiReaches } from "./api-reaches.ts";
+import { pluginReaches } from "./plugin-reaches.ts";
 import { type Reach, reaches } from "./module-reaches.ts";
-import { importTargets, picoName, publishedIn } from "./package-exports.ts";
+import { picoName, publishedIn } from "./package-exports.ts";
 import { packageName, packageNames, scope } from "./package-names.ts";
 import {
   exportedTestFiles,
@@ -23,13 +24,17 @@ type LayerName =
   | "plugin"
   | "host"
   | "daemon"
-  | "runtime";
+  | "runtime"
+  | "renderer"
+  | "desktop";
 
 interface Layer {
   readonly dir: string;
   readonly imports: ReadonlyArray<LayerName>;
   readonly testImports?: ReadonlyArray<LayerName>;
-  readonly pluginEntries?: boolean;
+  // The entries of plugins this layer's code imports: each plugin's /api entry when unset, any
+  // entry a plugin exports, or only the listed ones.
+  readonly pluginEntries?: "exported" | ReadonlyArray<string>;
 }
 
 const layers: Readonly<Record<LayerName, Layer>> = {
@@ -52,18 +57,21 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     dir: "packages/runtime",
     imports: ["daemon"],
     testImports: ["host", "plugin", "ui-api"],
-    pluginEntries: true,
+    pluginEntries: "exported",
+  },
+  renderer: { dir: "packages/renderer", imports: ["ui-api"] },
+  // Electron's main process and the window run neither Bun nor a kernel, so the desktop imports
+  // only pico/server's Bun-free wire protocol; its fixture plugins use /api entries.
+  desktop: {
+    dir: "packages/desktop",
+    imports: ["ui-api", "renderer", "plugin"],
+    testImports: ["kernel-api"],
+    pluginEntries: ["@usepico/server/protocol"],
   },
 };
 
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;
 const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/")[0]));
-
-// pico-runtime and its daemon load every plugin from the home's disk, so their modules reach no
-// plugin, not even through another module; their tests may use a plugin's client.
-const pluginFreeDirs = ["packages/runtime/", "packages/daemon/"];
-const pluginFreeRule = (dir: string) =>
-  `code under ${dir} reaches no plugin (the plugin-free rule in scripts/check-deps.ts)`;
 
 export type Violation =
   | {
@@ -109,12 +117,15 @@ const packageOfName = (root: string, name: string): Package | undefined => {
 };
 
 const describeImports = (layer: LayerName): string => {
-  const allowed = layers[layer].imports.map((each) =>
+  const { imports, pluginEntries } = layers[layer];
+  const allowed = imports.map((each) =>
     each !== "plugin"
       ? each
-      : layers[layer].pluginEntries === true
-        ? "plugins' exported entries"
-        : "other plugins' /api entries",
+      : pluginEntries === undefined
+        ? "other plugins' /api entries"
+        : pluginEntries === "exported"
+          ? "plugins' exported entries"
+          : pluginEntries.join(", "),
   );
   return allowed.length === 0
     ? `layer ${layer} imports no other pico package`
@@ -144,58 +155,6 @@ export const workspacePackages = (root: string): Packages<Package> => {
   };
 
   return { publishedBy, packageNamed, packageOfPath, resolveRelative, manifestDir };
-};
-
-const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] => {
-  const resolveImports = importTargets(
-    root,
-    files.filter((file) => file.endsWith("/package.json")).map(dirname),
-  );
-  const reachesOf = (file: string) =>
-    existsSync(join(root, file))
-      ? reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))
-      : [];
-  const violations: Violation[] = [];
-  for (const file of files.toSorted()) {
-    const dir = pluginFreeDirs.find((free) => file.startsWith(free));
-    if (dir === undefined || !sourceFile.test(file) || testFile.test(file)) continue;
-    if (isHelper(file, packageOfPath(file))) continue;
-    for (const reach of reachesOf(file)) {
-      const chain = [file];
-      const seen = new Set(chain);
-      const queue: Array<{
-        readonly from: string;
-        readonly specifier: string;
-        readonly via: ReadonlyArray<string>;
-      }> = [{ from: file, specifier: reach.specifier, via: chain }];
-      for (const { from, specifier, via } of queue) {
-        const targets = resolveImports(from, specifier);
-        const named = picoName(specifier);
-        const plugin =
-          named !== undefined && packageOfName(root, named)?.layer === "plugin"
-            ? specifier
-            : targets.find((target) => target.startsWith("plugins/"));
-        if (plugin !== undefined) {
-          const path = [...via, plugin].join(" -> ");
-          violations.push({
-            kind: "pluginReach",
-            file,
-            line: reach.line,
-            specifier: reach.specifier,
-            message: `${file}:${reach.line} imports ${reach.specifier}, which reaches ${plugin} (${path}): ${pluginFreeRule(dir)}`,
-          });
-          break;
-        }
-        for (const target of targets) {
-          if (seen.has(target) || !sourceFile.test(target)) continue;
-          seen.add(target);
-          for (const next of reachesOf(target))
-            queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
-        }
-      }
-    }
-  }
-  return violations;
 };
 
 export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Violation[] => {
@@ -233,17 +192,18 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
         ? `it leaves ${own.root} for a path no layer owns (${layerRule})`
         : `${name} belongs to no layer (${layerRule})`;
     if (target.root === own.root) return undefined;
-    const { imports, testImports = [], pluginEntries = false } = layers[own.layer];
+    const { imports, testImports = [], pluginEntries } = layers[own.layer];
     if (!imports.includes(target.layer) && !(testCode && testImports.includes(target.layer)))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
     if (target.layer !== "plugin") return undefined;
-    if (
-      !pluginEntries &&
-      (specifier === `${target.name}/api` || (testCode && specifier === target.name))
-    )
-      return undefined;
-    if (!pluginEntries)
-      return `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`;
+    if (pluginEntries !== "exported") {
+      const allowed = pluginEntries ?? [`${target.name}/api`];
+      const tests = testCode ? [`${target.name}/api`, target.name] : [];
+      if ([...allowed, ...tests].includes(specifier)) return undefined;
+      return pluginEntries === undefined
+        ? `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`
+        : `layer ${own.layer} imports only ${allowed.join(", ")} of the plugins (${layerRule})`;
+    }
     const subpath = name === undefined ? undefined : `.${specifier.slice(name.length)}`;
     if (subpath === undefined || !packages.publishedBy(target.root).subpaths.has(subpath))
       return `it is not an entry that ${target.root}/package.json exports, and ${describeImports(own.layer)} (${layerRule})`;
@@ -288,7 +248,10 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
   }
   return [
     ...violations,
-    ...pluginReaches(root, files),
+    ...pluginReaches(root, files, {
+      isPlugin: (name) => packageOfName(root, name)?.layer === "plugin",
+      isHelperFile: (file) => isHelper(file, packageOfPath(file)),
+    }),
     ...apiReaches(root, files),
     ...packageNames(root, files),
   ];

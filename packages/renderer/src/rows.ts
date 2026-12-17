@@ -1,0 +1,68 @@
+import * as Schema from "effect/Schema";
+import { Row } from "@usepico/ui-api";
+import { type DaemonTree, decodeDaemonTree } from "./tree.ts";
+
+// ViewOp with each row's node left undecoded, so one bad node costs its subtree, not the view.
+const LooseRow = Schema.Struct({
+  key: Row.fields.key,
+  order: Row.fields.order,
+  node: Schema.Unknown,
+});
+const LooseOp = Schema.Union([
+  Schema.TaggedStruct("Snapshot", { rows: Schema.Array(LooseRow) }),
+  Schema.TaggedStruct("Put", { row: LooseRow }),
+  Schema.TaggedStruct("Drop", { key: Row.fields.key }),
+]);
+const decodeOp = Schema.decodeUnknownOption(LooseOp);
+
+export interface ShownRow {
+  readonly key: string;
+  readonly order: string;
+  readonly tree: DaemonTree;
+}
+
+export type View =
+  | { readonly _tag: "Waiting" }
+  | { readonly _tag: "Shown"; readonly rows: ReadonlyMap<string, ShownRow> }
+  | { readonly _tag: "Failed"; readonly problem: string };
+
+export const waiting: View = { _tag: "Waiting" };
+
+const shown = (row: typeof LooseRow.Type): ShownRow => ({
+  key: row.key,
+  order: row.order,
+  tree: decodeDaemonTree(row.node),
+});
+
+export type Event =
+  | { readonly _tag: "Start" }
+  | { readonly _tag: "Item"; readonly value: unknown }
+  | { readonly _tag: "End"; readonly problem: string };
+
+const unreadableOp = "the view sent an update this app cannot read";
+
+export const reduce = (view: View, event: Event): View => {
+  if (event._tag === "Start") return waiting;
+  if (event._tag === "End")
+    return view._tag === "Shown" ? view : { _tag: "Failed", problem: event.problem };
+  if (view._tag === "Failed") return view;
+  const op = decodeOp(event.value);
+  if (op._tag === "None") return { _tag: "Failed", problem: unreadableOp };
+  const rows = view._tag === "Shown" ? view.rows : new Map<string, ShownRow>();
+  switch (op.value._tag) {
+    case "Snapshot":
+      return { _tag: "Shown", rows: new Map(op.value.rows.map((row) => [row.key, shown(row)])) };
+    case "Put":
+      return { _tag: "Shown", rows: new Map(rows).set(op.value.row.key, shown(op.value.row)) };
+    case "Drop": {
+      const next = new Map(rows);
+      next.delete(op.value.key);
+      return { _tag: "Shown", rows: next };
+    }
+  }
+};
+
+const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+export const ordered = (rows: ReadonlyMap<string, ShownRow>): ReadonlyArray<ShownRow> =>
+  [...rows.values()].sort((a, b) => compare(a.order, b.order) || compare(a.key, b.key));

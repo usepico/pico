@@ -1,0 +1,390 @@
+select = ['packages/renderer/**', '!packages/renderer/test/mutants/**']
+
+[[mutant]]
+id = 'renderer: an unknown node hides the nodes after it'
+file = 'packages/renderer/src/tree.ts'
+find = 'children: children.map(decode)'
+replace = 'children: []'
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = 'renders a placeholder in place of a node it does not know, and the nodes beside it' }
+
+[[mutant]]
+id = 'renderer: rows sort by key alone'
+file = 'packages/renderer/src/rows.ts'
+find = 'compare(a.order, b.order) || compare(a.key, b.key)'
+replace = 'compare(a.key, b.key)'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'subscribes to the one root and renders its rows sorted by order, then by key' }
+
+[[mutant]]
+id = 'renderer: Drop keeps the row'
+file = 'packages/renderer/src/rows.ts'
+find = 'next.delete(op.value.key);'
+replace = ''
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'puts a row by its key, drops a row by its key, and replaces every row on a Snapshot' }
+
+[[mutant]]
+id = 'renderer: an ended subscription drops the rows it showed'
+file = 'packages/renderer/src/rows.ts'
+find = 'return view._tag === "Shown" ? view : { _tag: "Failed", problem: event.problem };'
+replace = 'return { _tag: "Failed", problem: event.problem };'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'keeps the rows it shows when the subscription ends, and shows the problem when it ends before any row' }
+
+[[mutant]]
+id = 'renderer: a Subscribe node stays subscribed after it goes away'
+file = 'packages/renderer/src/subscription.tsx'
+find = 'return client.subscribe(call, {'
+replace = 'void client.subscribe(call, {'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'subscribes once per Subscribe node, and closes a subscription when its node goes away' }
+
+[[mutant]]
+id = 'renderer: more than one root renders the first'
+file = 'packages/renderer/src/roots.tsx'
+find = 'roots.length > 1 ?'
+replace = 'roots.length > 2 ?'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'names every root action when more than one answers, says it shows none of them, and subscribes to none' }
+
+[[mutant]]
+id = 'renderer: a press calls twice'
+file = 'packages/renderer/src/nodes.tsx'
+find = 'void client.call(onPress.call)'
+replace = '(void client.call(onPress.call), void client.call(onPress.call))'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'calls the action of a pressed Pressable once per press' }
+
+[[mutant]]
+id = "renderer: nodes reach a client other than the shell's"
+file = 'packages/renderer/src/context.ts'
+find = '  return renderer;'
+replace = '  return { ...renderer, client: { ...renderer.client, call: () => new Promise(() => undefined) } };'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'calls the action of a pressed Pressable once per press' }
+
+[[mutant]]
+id = 'renderer: a Notice shows nothing'
+file = 'packages/renderer/src/notice.tsx'
+find = '<StyledText style={{ color: "$muted-foreground", textAlign: "center" }}>{text}</StyledText>'
+replace = '<StyledText style={{ color: "$muted-foreground", textAlign: "center" }}>{""}</StyledText>'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'says no UI plugin answered when Initialize answers no roots, and subscribes to nothing' }
+
+[[mutant]]
+id = 'renderer: a Put of new props mounts nothing new and updates nothing'
+file = 'packages/renderer/src/device.tsx'
+find = 'into(life, (running) => running.update(next));'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "calls update on the mounted instance when a Put changes the Device's props, without mounting it again" }
+
+[[mutant]]
+id = 'renderer: device code hears an event inside the press'
+file = 'packages/renderer/src/device.tsx'
+find = 'const later = (work: () => void) => queueMicrotask(work);'
+replace = 'const later = (work: () => void) => work();'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'sends a press, a text change and a switch change to the instance as events, after the press returns, and the outcome of its call as a result' }
+
+[[mutant]]
+id = 'renderer: an unmounted Device is never disposed'
+file = 'packages/renderer/src/device.tsx'
+find = '''
+      try {
+        mounted.dispose();
+      } catch {'''
+replace = '''
+      try {
+      } catch {'''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'disposes the instance when its Device goes away' }
+
+[[mutant]]
+id = 'renderer: a throwing component is not named'
+file = 'packages/renderer/src/device.tsx'
+find = 'fail(life, `it threw "${problemOf(error)}"`);'
+replace = 'fail(life, "it threw");'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, which takes only its own height, and its siblings' }
+
+[[mutant]]
+id = "renderer: device code runs without its SHA-256 checked"
+file = 'packages/renderer/src/modules.ts'
+find = 'if (digest !== src.sha256)'
+replace = 'if (false)'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose code's SHA-256 differs from its node's, and never runs that code" }
+
+[[mutant]]
+id = 'renderer: device code is fetched for every Device'
+file = 'packages/renderer/src/modules.ts'
+find = 'loaded.set(src.sha256, value);'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'fetches device code once per SHA-256 and runs it only after checking it' }
+
+[[mutant]]
+id = 'renderer: $tokens stay unresolved'
+file = 'packages/renderer/src/theme.tsx'
+find = 'if (typeof value === "string" && colorKeys.has(key)) resolved[key] = color(theme, value);'
+replace = 'if (typeof value === "string" && colorKeys.has(key)) resolved[key] = value;'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = "renderer: a Theme node's layer is ignored"
+file = 'packages/renderer/src/theme.tsx'
+find = 'useMemo(() => merge(parent, layer), [parent, layer])'
+replace = 'useMemo(() => parent, [parent])'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = 'renderer: the scheme is always light'
+file = 'packages/renderer/src/theme.tsx'
+find = 'useColorScheme() === "dark" ? "dark" : "light"'
+replace = '"light" as const'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = 'renderer: the scheme is always dark'
+file = 'packages/renderer/src/theme.tsx'
+find = 'useColorScheme() === "dark" ? "dark" : "light"'
+replace = '"dark" as const'
+catcher = { test = 'packages/renderer/src/theme-light.test.tsx', title = 'resolves $tokens with the light table when the OS prefers light, leaving the dark-only override out' }
+
+[[mutant]]
+id = 'renderer: System is passed to the web as is'
+file = 'packages/renderer/src/fonts.ts'
+find = '''System: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif','''
+replace = ''
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = 'renderer: text outside a Text keeps the default black'
+file = 'packages/renderer/src/text.tsx'
+find = 'inText ? style : { ...topText, ...style }'
+replace = 'style'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = "renderer: a Theme paints no background"
+file = 'packages/renderer/src/surface.tsx'
+find = 'backgroundColor: color(theme, "$background")'
+replace = 'backgroundColor: "transparent"'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = 'renderer: a failed Device takes the space its siblings need'
+file = 'packages/renderer/src/device.tsx'
+find = 'flexGrow: state._tag === "Running" ? 1 : 0'
+replace = 'flexGrow: 1'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, which takes only its own height, and its siblings' }
+
+[[mutant]]
+id = "roots: the conflict message says the window shows one root"
+file = 'packages/renderer/src/roots.tsx'
+find = 'so this window shows none of them'
+replace = 'and this window shows one'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'names every root action when more than one answers, says it shows none of them, and subscribes to none' }
+
+[[mutant]]
+id = "svg: currentColor stays unfilled"
+file = 'packages/renderer/src/nodes.tsx'
+find = '/\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`'
+replace = 'tag'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
+
+[[mutant]]
+id = "svg: a $token color skips the theme"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'color(theme, node.p.color ?? "$foreground")'
+replace = 'node.p.color ?? "$foreground"'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
+
+[[mutant]]
+id = "svg: an Svg with no color fills currentColor with black"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'node.p.color ?? "$foreground"'
+replace = 'node.p.color ?? "#000000"'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
+
+[[mutant]]
+id = "renderer: code that loads after its Device's effect ended mounts anyway"
+file = 'packages/renderer/src/device.tsx'
+find = '''
+        if (!life.live) return;
+        try {'''
+replace = '''
+        try {'''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "mounts only the Device code loaded for the current client when the client changes while the previous client's load is pending" }
+
+[[mutant]]
+id = "renderer: a Device whose tree throws while rendering keeps its instance"
+file = 'packages/renderer/src/device.tsx'
+find = 'onError={(error) => fail(lifetime.current, renderFailed(problemOf(error)))}'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose tree throws while it renders, disposes its instance once, and renders its siblings" }
+
+[[mutant]]
+id = "renderer: an exception thrown while rendering passes the nearest boundary"
+file = 'packages/renderer/src/contain.tsx'
+find = 'return { problem: problemOf(error) };'
+replace = 'return {};'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose tree throws while it renders, disposes its instance once, and renders its siblings" }
+
+[[mutant]]
+id = "renderer: a view whose tree threw stays a placeholder after a new tree"
+file = 'packages/renderer/src/subscription.tsx'
+find = ' reset={view.rows}'
+replace = ''
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "renders a placeholder in place of a view whose tree throws while it renders, and the view again once a new tree renders" }
+
+[[mutant]]
+id = "renderer: a view whose tree throws while rendering takes down the window"
+file = 'packages/renderer/src/subscription.tsx'
+find = """
+        <Contain what={call.action} reset={view.rows}>
+          {ordered(view.rows).map((row) => (
+            <Tree key={row.key} tree={row.tree} />
+          ))}
+        </Contain>"""
+replace = """
+        <>
+          {ordered(view.rows).map((row) => (
+            <Tree key={row.key} tree={row.tree} />
+          ))}
+        </>"""
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "renders a placeholder in place of a view whose tree throws while it renders, and the view again once a new tree renders" }
+
+[[mutant]]
+id = "svg: the color overrides the one the SVG declares"
+file = 'packages/renderer/src/nodes.tsx'
+find = '/\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`'
+replace = '`<${name} color="${fill}"${attributes.replace(/\scolor\s*=\s*"[^"]*"/, "")}>`'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
+
+[[mutant]]
+id = "svg: currentColor is written over in the SVG's text and attributes"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'xml.replace(/<((?:[\w.-]+:)?svg)\b([^>]*)>/,'
+replace = 'xml.replace(/currentColor/gi, fill).replace(/<((?:[\w.-]+:)?svg)\b([^>]*)>/,'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
+
+[[mutant]]
+id = "renderer: a Device whose tree threw is disposed again when it unmounts"
+file = 'packages/renderer/src/device.tsx'
+find = """
+    const mounted = life.instance;
+    life.instance = undefined;"""
+replace = """
+    const mounted = life.instance;"""
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose tree throws while it renders, disposes its instance once, and renders its siblings" }
+
+[[mutant]]
+id = "image: a fetched Image shows a placeholder"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'return <FetchedImage key={src.sha256} src={src} alt={alt} style={sized} />;'
+replace = 'return <Placeholder text={gapText("an Image whose bytes a plugin sends")} />;'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
+
+[[mutant]]
+id = "image: a fetched Image shows without its alt"
+file = 'packages/renderer/src/nodes.tsx'
+find = '''
+      aria-label={alt}
+      style={style}'''
+replace = '''
+      style={style}'''
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
+
+[[mutant]]
+id = "image: a fetched Image is fetched for every Image"
+file = 'packages/renderer/src/modules.ts'
+find = 'loaded.set(src.sha256, value);'
+replace = ''
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
+
+[[mutant]]
+id = "image: a fetched Image shows without its SHA-256 checked"
+file = 'packages/renderer/src/modules.ts'
+find = 'if (digest !== src.sha256)'
+replace = 'if (false)'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder, and no image, in place of a fetched Image whose SHA-256 differs, whose fetch answers no data: URI or no text, or whose fetch fails, and the nodes beside it" }
+
+[[mutant]]
+id = "image: a fetched Image shows text that is no data: URI"
+file = 'packages/renderer/src/modules.ts'
+find = 'if (!uri.startsWith("data:"))'
+replace = 'if (false)'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder, and no image, in place of a fetched Image whose SHA-256 differs, whose fetch answers no data: URI or no text, or whose fetch fails, and the nodes beside it" }
+
+[[mutant]]
+id = "image: a fetched Image's problem takes down the window"
+file = 'packages/renderer/src/nodes.tsx'
+find = '(error: unknown) => live && setState({ _tag: "Failed", problem: problemOf(error) }),'
+replace = '(error: unknown) => { throw error; },'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder, and no image, in place of a fetched Image whose SHA-256 differs, whose fetch answers no data: URI or no text, or whose fetch fails, and the nodes beside it" }
+
+[[mutant]]
+id = "scrollview: child layout stays on the ScrollView's own style"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'style={resolveStyle(theme, own)}'
+replace = 'style={resolveStyle(theme, node.p?.style)}'
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a ScrollView's children out through its content container, as React Native requires, and renders them" }
+
+[[mutant]]
+id = "scrollview: child layout is dropped"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'contentContainerStyle={resolveStyle(theme, content)}'
+replace = ''
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a ScrollView's children out through its content container, as React Native requires, and renders them" }
+
+[[mutant]]
+id = "renderer: a throw from a Device's dispose escapes the renderer"
+file = 'packages/renderer/src/device.tsx'
+find = '''
+    later(() => {
+      try {
+        mounted.dispose();
+      } catch {
+        // The Device is gone, so no placeholder is left to show a throw from its code's dispose.
+      }
+    });'''
+replace = '''
+    later(() => mounted.dispose());'''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "keeps a throw from a Device's dispose inside the renderer" }
+
+[[mutant]]
+id = "renderer: a failed Device stays failed when its props change"
+file = 'packages/renderer/src/device.tsx'
+find = 'setAttempt((count) => count + 1);'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "tries a failed Device again when a Put of its row changes its props" }
+
+[[mutant]]
+id = "renderer: a view keeps the previous client's state when the client changes"
+file = 'packages/renderer/src/subscription.tsx'
+find = 'send({ _tag: "Start" });'
+replace = ''
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "starts a view afresh when the client changes, so a view whose subscription ended before any row shows the new client's rows" }
+
+[[mutant]]
+id = "image: a fetched Image whose data does not decode shows nothing"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'onError={() => setState({ _tag: "Failed" })}'
+replace = ''
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of a fetched Image whose data does not decode, and shows one that does" }
+
+[[mutant]]
+id = "svg: a prefixed root element loses its name"
+file = 'packages/renderer/src/nodes.tsx'
+find = '`<${name} color="${fill}"${attributes}>`'
+replace = '`<svg color="${fill}"${attributes}>`'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
+
+[[mutant]]
+id = "renderer: a TextInput submits the value its Device rendered"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'send(onSubmit.event, nativeEvent.text)'
+replace = 'send(onSubmit.event, value)'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "submits the text in the input, even before the Device renders it as the input's value" }
+
+[[mutant]]
+id = "image: an Image whose URI does not load shows nothing"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'onError={() => setState({ _tag: "Failed" })}'
+replace = 'onError={() => undefined}'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI does not load, and shows one that does" }
+
+[[mutant]]
+id = "image: an Image whose URI does not load claims its data does not decode"
+file = 'packages/renderer/src/nodes.tsx'
+find = ': `loading ${uri} failed`;'
+replace = ': "its image data does not decode";'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI does not load, and shows one that does" }

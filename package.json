@@ -10,6 +10,7 @@
     ],
     "catalog": {
       "@effect/platform-bun": "4.2.0",
+      "@effect/platform-node": "4.2.0",
       "@effect/sql-sqlite-bun": "4.2.0",
       "@effect/tsgo": "0.74.4",
       "@effect/vitest": "4.2.0",
@@ -18,7 +19,15 @@
       "@oh-my-pi/pi-natives": "19.4.7",
       "@oh-my-pi/pi-utils": "19.4.7",
       "@types/bun": "1.4.5",
+      "@types/react": "19.3.4",
+      "@types/react-dom": "19.3.0",
       "effect": "4.2.0",
+      "electron": "45.3.2",
+      "happy-dom": "21.0.4",
+      "react": "19.3.1",
+      "react-dom": "19.3.1",
+      "react-native": "0.88.1",
+      "react-native-web": "0.22.0",
       "typescript": "7.0.2",
       "vite": "8.4.1",
       "vitest": "5.1.2"
@@ -29,6 +38,7 @@
     "build:runtime": "bun scripts/build-runtime.ts",
     "check:rust:windows": "rustup target add x86_64-pc-windows-msvc && cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings",
     "clippy:rust": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "desktop": "bun packages/desktop/scripts/start.ts",
     "exports": "bun scripts/export-lists.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
@@ -42,7 +52,7 @@
     "lint:mutants": "catchwire check",
     "mutate": "catchwire",
     "split-proof": "bun scripts/split-proof.ts",
-    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json",
+    "typecheck": "effect-tsgo tsc --noEmit -p tsconfig.json && effect-tsgo tsc --noEmit -p packages/renderer/tsconfig.json && effect-tsgo tsc --noEmit -p packages/desktop/tsconfig.json",
     "test": "bun --bun run vitest run --changed origin/main --maxWorkers=2",
     "test:all": "bun --bun run vitest run",
     "test:rust": "cargo test --workspace --locked",
@@ -62,5 +72,8 @@
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
+  },
+  "overrides": {
+    "@types/node": "26.6.11"
   }
 }

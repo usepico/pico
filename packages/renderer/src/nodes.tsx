@@ -24,6 +24,13 @@ const Children = ({ trees }: { readonly trees: ReadonlyArray<AnyTree> }) => (
   </>
 );
 
+// An SVG drawn as an image inherits no CSS color, so its root element carries the color its
+// currentColor inherits, unless the SVG declares its own.
+const inheriting = (xml: string, fill: string): string =>
+  xml.replace(/<svg\b([^>]*)>/, (tag, attributes: string) =>
+    /\scolor\s*=/.test(attributes) ? tag : `<svg color="${fill}"${attributes}>`,
+  );
+
 const NodeView = ({
   node,
   children,
@@ -105,8 +112,7 @@ const NodeView = ({
     }
     case "Svg": {
       const { xml, width, height } = node.p;
-      // An SVG drawn as an image inherits no CSS color, so its currentColor is filled in here.
-      const painted = xml.replace(/currentColor/gi, color(theme, node.p.color ?? "$foreground"));
+      const painted = inheriting(xml, color(theme, node.p.color ?? "$foreground"));
       return (
         <Image
           source={{ uri: `data:image/svg+xml;utf8,${encodeURIComponent(painted)}` }}

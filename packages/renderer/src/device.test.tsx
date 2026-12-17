@@ -247,17 +247,22 @@ const wide = `module.exports.Wide = function (props, host) {
     result: () => {},
     dispatch: () => {},
     resize: () => {},
-    dispose: () => { globalThis.wideDisposed = true; },
+    dispose: () => { globalThis.wideDisposes = (globalThis.wideDisposes ?? 0) + 1; },
   };
 };`;
 
 // react-native-web throws while rendering a ScrollView whose style lays out its children, a
 // style ui-api accepts.
-it("renders a placeholder for a Device whose tree throws while it renders, disposes its instance, and renders its siblings", async () => {
+it("renders a placeholder for a Device whose tree throws while it renders, disposes its instance once, and renders its siblings", async () => {
   const { daemon, screen } = await withSources([wide]);
   daemon.send(root.action, snapshot(device(await sha256(wide), "Wide", {}), "sibling"));
   await vi.waitFor(() => expect(screen.text()).toContain("Cannot show Wide: showing it threw"));
   expect(screen.text()).toContain("contentContainerStyle");
   expect(screen.text()).toContain("sibling");
-  await vi.waitFor(() => expect(Reflect.get(globalThis, "wideDisposed")).toBe(true));
+  await vi.waitFor(() => expect(Reflect.get(globalThis, "wideDisposes")).toBe(1));
+  screen.unmount();
+  // React unmounts a root synchronously, effect cleanups included, so a dispose the cleanup
+  // schedules is queued ahead of this microtask.
+  await new Promise<void>((resolve) => queueMicrotask(resolve));
+  expect(Reflect.get(globalThis, "wideDisposes")).toBe(1);
 });

@@ -16,7 +16,7 @@ catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at onc
 
 [[mutant]]
 id = 'sessions: the tools are deferred'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/group.ts'
 find = '''
   mode: "eager",
   context: ["session"],
@@ -29,7 +29,7 @@ catcher = { test = 'plugins/sessions/src/tools.test.ts', title = 'shows the mode
 
 [[mutant]]
 id = "sessions: the model's tool input keeps no session"
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/group.ts'
 find = '  context: ["session"],'
 replace = '  context: [],'
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }

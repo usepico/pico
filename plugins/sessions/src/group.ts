@@ -1,0 +1,17 @@
+import type { ExposedTool, ToolGroup } from "@usepico/tools/api";
+import { SessionsApi } from "./api.ts";
+import { groupDescription } from "./model-text.ts";
+
+const tool = (name: string, action: "spawn" | "send"): ExposedTool => ({
+  tool: name,
+  action: SessionsApi.actions[action].name,
+  mode: "eager",
+  context: ["session"],
+  text: "text",
+});
+
+export const sessionsGroup: ToolGroup = {
+  group: "sessions",
+  description: groupDescription,
+  tools: [tool("session_spawn", "spawn"), tool("session_send", "send")],
+};

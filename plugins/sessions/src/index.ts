@@ -7,17 +7,17 @@ import * as Stream from "effect/Stream";
 import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { type EndState, JobId, JobsApi } from "@usepico/jobs/api";
 import { InputId, LoopApi } from "@usepico/loop/api";
-import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
+import { ToolsApi } from "@usepico/tools/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
 import { isDirectory } from "./cwd.ts";
+import { sessionsGroup } from "./group.ts";
 import { archivedAt, marksAfter, wroteInput } from "./marks.ts";
 import {
   archivedReport,
   deletedReport,
   fromParent,
-  groupDescription,
   reportText,
   sendText,
   spawnText,
@@ -29,20 +29,6 @@ import { type Open, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
 
 const subAgentPriority = 110;
-
-const tool = (name: string, action: "spawn" | "send"): ExposedTool => ({
-  tool: name,
-  action: SessionsApi.actions[action].name,
-  mode: "eager",
-  context: ["session"],
-  text: "text",
-});
-
-const sessionsGroup: ToolGroup = {
-  group: "sessions",
-  description: groupDescription,
-  tools: [tool("session_spawn", "spawn"), tool("session_send", "send")],
-};
 
 const isRunMark = (kind: string) => kind === "run-start" || kind === "run-end";
 

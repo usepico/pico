@@ -1,4 +1,4 @@
-select = ['scripts/build-plugin.ts', 'packages/host/test/fixtures/**', 'plugins/models/build/**']
+select = ['scripts/build-plugin.ts', 'scripts/bundle-inputs.ts', 'packages/host/test/fixtures/**', 'plugins/models/build/**']
 
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
@@ -69,7 +69,7 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models w
 
 [[mutant]]
 id = "build-plugin: the version names the entry module alone"
-file = 'scripts/build-plugin.ts'
+file = 'scripts/bundle-inputs.ts'
 find = '      if (isAbsolute(resolved)) queue.push(resolved);'
 replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry imports changes, and the same one when nothing changed' }
@@ -83,35 +83,35 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models w
 
 [[mutant]]
 id = 'build-plugin: the version ignores the tsconfig.json bun compiles the sources with'
-file = 'scripts/build-plugin.ts'
+file = 'scripts/bundle-inputs.ts'
 find = ', ...sources.flatMap(configsOf)]);'
 replace = ']);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does' }
 
 [[mutant]]
 id = 'build-plugin: the version ignores the configs a tsconfig.json extends'
-file = 'scripts/build-plugin.ts'
+file = 'scripts/bundle-inputs.ts'
 find = '      if (file !== undefined && !configs.includes(file)) configs.push(file);'
 replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the tsconfig.json bun compiles the sources with changes, or a config it extends does' }
 
 [[mutant]]
 id = 'build-plugin: the version ignores the package.json of each package it bundles'
-file = 'scripts/build-plugin.ts'
+file = 'scripts/bundle-inputs.ts'
 find = ', ...sources.flatMap(packageOf), '
 replace = ', '
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the package.json of a package it bundles changes, such as its sideEffects' }
 
 [[mutant]]
 id = "build-plugin: an extends that names a package ignores its package.json's tsconfig field"
-file = 'scripts/build-plugin.ts'
+file = 'scripts/bundle-inputs.ts'
 find = 'return join(root, typeof tsconfig === "string" ? tsconfig : "tsconfig.json");'
 replace = 'return join(root, "tsconfig.json");'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "follows an extends that names a package to the config its package.json's tsconfig field names, though its main is JavaScript, and names the version by that config" }
 
 [[mutant]]
 id = 'build-plugin: an extends that names nothing it finds fails the build'
-file = 'scripts/build-plugin.ts'
+file = 'scripts/bundle-inputs.ts'
 find = '    if (dirname(dir) === dir) return undefined;'
 replace = '    if (dirname(dir) === dir) throw new Error(`no package ${pkg} above ${from}`);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds when an extends names nothing it finds, and names the version by that name' }
@@ -161,8 +161,8 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles into the dev
 [[mutant]]
 id = 'build-plugin: the version ignores the device entry'
 file = 'scripts/build-plugin.ts'
-find = '  const walked = targets.flatMap(({ main }) => sourcesOf(main, dir));'
-replace = '  const walked = targets.slice(0, 1).flatMap(({ main }) => sourcesOf(main, dir));'
+find = '    const mains = targets.map(({ main }) => main);'
+replace = '    const mains = targets.slice(0, 1).map(({ main }) => main);'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when only the device entry changes, and the version it built before when the change is undone' }
 
 [[mutant]]
@@ -230,7 +230,7 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device bun
 
 [[mutant]]
 id = 'build-plugin: the version ignores files bun loads that the walk does not reach'
-file = 'scripts/build-plugin.ts'
+file = 'scripts/bundle-inputs.ts'
 find = '[...walked, ...loaded]'
 replace = '[...walked]'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the device entry imports through a browser export condition changes, also while it builds' }

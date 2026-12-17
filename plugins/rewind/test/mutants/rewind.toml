@@ -136,3 +136,17 @@ replace = '''
       return { to: { run: ({ session, input }) => rewindTo(session, input) } };
 '''
 catcher = { test = 'plugins/rewind/src/request.test.ts', title = 'offer the model no tool of pico/rewind' }
+
+[[mutant]]
+id = 'rewind: requests hide the rewound entries in filter, after the filter handlers of plugins whose names sort earlier'
+file = 'plugins/rewind/src/index.ts'
+find = '{ stage: "init" },'
+replace = '{ stage: "filter" },'
+catcher = { test = 'plugins/rewind/src/stage.test.ts', title = 'sees no rewound entry in filter' }
+
+[[mutant]]
+id = 'rewind: requests hide the rewound entries in extend, after the extend handlers of plugins whose names sort earlier'
+file = 'plugins/rewind/src/index.ts'
+find = '{ stage: "init" },'
+replace = '{ stage: "extend" },'
+catcher = { test = 'plugins/rewind/src/stage.test.ts', title = 'sees no rewound entry in extend' }

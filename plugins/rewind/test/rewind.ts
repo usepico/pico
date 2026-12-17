@@ -191,6 +191,8 @@ export interface Options {
   readonly transcript?: typeof transcript;
   // The pico/models in the kernel in place of the double, such as the real one.
   readonly models?: Pick<Kernel.Enabled, "definition" | "settings">;
+  // More plugins in the kernel, each under its own data directory name.
+  readonly plugins?: ReadonlyArray<readonly [string, Kernel.Enabled["definition"]]>;
 }
 
 const rewindOff = Plugin.define(RewindApi, {
@@ -290,6 +292,7 @@ export const withSession = <A>(
       ...(options.withPrune === true ? [["prune", plain(prune)] as const] : []),
       ["rewind", plain(options.withoutRewind === true ? rewindOff : rewind)],
       ["ui", plain(ui)],
+      ...(options.plugins ?? []).map(([name, definition]) => [name, plain(definition)] as const),
     ];
     const fs = yield* FileSystem.FileSystem;
     for (const [name] of enabled) yield* fs.makeDirectory(`${dir}/${name}`, { recursive: true });

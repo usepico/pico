@@ -79,6 +79,11 @@ it("draws an Svg's currentColor in its color, a $token resolved through the near
       ),
     );
   await vi.waitFor(() => expect(drawn()).toHaveLength(6));
+  expect(
+    [...screen.container.querySelectorAll("img")].map((img) =>
+      img.getAttribute("src")?.startsWith("data:image/svg+xml;utf8,"),
+    ),
+  ).toEqual([true, true, true, true, true, true]);
   const rect = (doc: Document) =>
     [...doc.querySelectorAll("*")].find((element) => element.localName === "rect") ?? null;
   expect(drawn().map((svg) => inherited(rect(svg)))).toEqual([

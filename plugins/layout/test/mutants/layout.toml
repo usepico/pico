@@ -218,3 +218,11 @@ file = 'plugins/layout/src/device.ts'
 find = 'const View = Schema.Struct({ title: Schema.String, call: Call });'
 replace = 'const View = Schema.Struct({ title: Schema.String, call: Schema.Unknown });'
 catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'throws on props that hold no list of views, each a title and a call' }
+
+[[mutant]]
+id = 'layout: (root) the root answers once instead of streaming'
+file = 'plugins/layout/src/api.ts'
+find = '''
+      stream: true,'''
+replace = ''
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }

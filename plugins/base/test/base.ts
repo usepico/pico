@@ -32,6 +32,7 @@ import { InputId, LoopApi } from "@usepico/loop/api";
 import { modelsPlugin } from "@usepico/models";
 import { profiles } from "@usepico/profiles";
 import { prune } from "@usepico/prune";
+import { rewind } from "@usepico/rewind";
 import { server } from "@usepico/server";
 import { skills } from "@usepico/skills";
 import { tools } from "@usepico/tools";
@@ -255,6 +256,7 @@ export const requestsOf = <A>(
       { definition: skills, name: "skills", settings: {} },
       { definition: instructions, name: "instructions", settings: {} },
       { definition: prune, name: "prune", settings: {} },
+      { definition: rewind, name: "rewind", settings: {} },
       { definition: files, name: "files", settings: {} },
       { definition: jobs, name: "jobs", settings: {} },
       { definition: profiles, name: "profiles", settings: {} },

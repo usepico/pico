@@ -12,6 +12,8 @@ import {
   I1,
   I2,
   I3,
+  nextRequest,
+  reply,
   runEnds,
   S1,
   scriptedModels,
@@ -28,10 +30,10 @@ const assistant = (said: string) => ({
   parts: [{ type: "text", text: said }],
 });
 
-const errorsInto = (lines: Array<unknown>) =>
+const problemsInto = (lines: Array<unknown>) =>
   Logger.layer([
     Logger.make<unknown, void>(({ logLevel, message }) => {
-      if (logLevel === "Error" || logLevel === "Fatal") lines.push(message);
+      if (logLevel === "Warn" || logLevel === "Error" || logLevel === "Fatal") lines.push(message);
     }),
   ]);
 
@@ -70,28 +72,30 @@ const afterWrite = (
           (value) => Effect.sync(() => (passed.push(value.entries), value)),
           { stage: "filter" },
         ),
-    ).pipe(Effect.provide(errorsInto(errors)));
+    ).pipe(Effect.provide(problemsInto(errors)));
     return { models, errors, passed, transcript };
   });
 
 describe("an entry of a kind pico/loop does not write", () => {
-  it.effect("turns into no message, and the runs after it end Done without an error logged", () =>
-    Effect.gen(function* () {
-      const { models, errors, transcript } = yield* afterWrite([
-        { kind: "acme-note", data: { x: 1 } },
-      ]);
-      expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
-        [user("hi")],
-        [user("hi"), assistant("hello"), user("again")],
-        [user("hi"), assistant("hello"), user("again"), assistant("again to you"), user("third")],
-      ]);
-      expect(ends(transcript)).toStrictEqual([
-        { _tag: "Done" },
-        { _tag: "Done" },
-        { _tag: "Done" },
-      ]);
-      expect(errors).toStrictEqual([]);
-    }).pipe(Effect.scoped),
+  it.effect(
+    "turns into no message, and the runs after it end Done without a warning or error logged",
+    () =>
+      Effect.gen(function* () {
+        const { models, errors, transcript } = yield* afterWrite([
+          { kind: "acme-note", data: { x: 1 } },
+        ]);
+        expect(models.seen.map(({ messages }) => messages)).toStrictEqual([
+          [user("hi")],
+          [user("hi"), assistant("hello"), user("again")],
+          [user("hi"), assistant("hello"), user("again"), assistant("again to you"), user("third")],
+        ]);
+        expect(ends(transcript)).toStrictEqual([
+          { _tag: "Done" },
+          { _tag: "Done" },
+          { _tag: "Done" },
+        ]);
+        expect(errors).toStrictEqual([]);
+      }).pipe(Effect.scoped),
   );
 
   it.effect(
@@ -116,6 +120,47 @@ describe("an entry of a kind pico/loop does not write", () => {
           "input",
           "run-start",
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "written while a run waits on the model leaves the run to write its reply and end Done, and the next run too",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const errors: Array<unknown> = [];
+        const transcript = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            const pending = yield* nextRequest(models);
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [{ kind: "acme-note", data: { x: 1 } }],
+            });
+            yield* reply(pending, text("hello"));
+            yield* until(S1, runEnds(1));
+            yield* Actions.call(send, { session: S1, id: I2, text: "again" });
+            yield* answer(models, text("again to you"));
+            return yield* until(S1, runEnds(2));
+          }),
+        ).pipe(Effect.provide(problemsInto(errors)));
+        expect(transcript.map(({ kind }) => kind)).toStrictEqual([
+          "model",
+          "input",
+          "run-start",
+          "acme-note",
+          "model-result",
+          "run-end",
+          "input",
+          "run-start",
+          "model-result",
+          "run-end",
+        ]);
+        expect(ends(transcript)).toStrictEqual([{ _tag: "Done" }, { _tag: "Done" }]);
+        expect(errors).toStrictEqual([]);
       }).pipe(Effect.scoped),
   );
 });

@@ -24,7 +24,7 @@ const loaders: Readonly<Record<string, "ts" | "tsx" | "js" | "jsx">> = {
 // build leaves out a different few of these from one run to the next, and orders some module
 // initializers differently, so neither its output nor its own list of inputs names what a bundle is
 // built from.
-const sourcesOf = (main: string, dir: string): ReadonlyArray<string> => {
+export const sourcesOf = (main: string, dir: string): ReadonlyArray<string> => {
   const seen = new Set<string>();
   const queue = [main];
   for (const file of queue) {
@@ -114,18 +114,35 @@ const packageOf = (source: string): ReadonlyArray<string> => {
   }
 };
 
-// A digest of the sources the bundles are built from, the package.json files above them and the
-// configs bun compiles them with.
-export const inputsOf = (
-  mains: ReadonlyArray<string>,
-  loaded: ReadonlyArray<string>,
-  dir: string,
-) => {
+// What each file the bundles are built from held when it was read, by its real path: the sources, the
+// package.json files above them, the plugin's own package.json, which names the entries, and the
+// configs bun compiles them with. A file that is gone holds "gone".
+export type Snapshot = ReadonlyMap<string, string>;
+
+export const realOf = (file: string) => (existsSync(file) ? realpathSync(file) : resolve(file));
+
+export const contentOf = (file: string) =>
+  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";
+
+export const snapshotOf = (sources: ReadonlyArray<string>, dir: string): Snapshot => {
+  const real = [...new Set(sources.map(realOf))];
+  const read = new Set([
+    join(realpathSync(dir), "package.json"),
+    ...real,
+    ...real.flatMap(packageOf),
+    ...real.flatMap(configsOf),
+  ]);
+  return new Map([...read].toSorted().map((file) => [file, contentOf(file)]));
+};
+
+// A file the build read reads the same after it as it did before, or, if it was first read while bun
+// built, as it did when bun loaded it.
+export const unchangedSince = (before: Snapshot, loaded: Snapshot, after: Snapshot) =>
+  [...after].every(([file, content]) => (before.get(file) ?? loaded.get(file)) === content);
+
+export const digestOf = (snapshot: Snapshot, dir: string) => {
   const hash = createHash("sha256");
-  const walked = mains.flatMap((main) => sourcesOf(main, dir));
-  const sources = [...new Set([...walked, ...loaded].map((file) => realpathSync(file)))];
-  const read = new Set([...sources, ...sources.flatMap(packageOf), ...sources.flatMap(configsOf)]);
-  for (const file of [...read].toSorted())
-    hash.update(`\0${relative(realpathSync(dir), file)}\0`).update(readFileSync(file));
+  for (const [file, content] of snapshot)
+    hash.update(`\0${relative(realpathSync(dir), file)}\0${content}`);
   return hash.digest("hex");
 };

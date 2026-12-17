@@ -13,7 +13,19 @@ import {
 import { builtinModules } from "node:module";
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { inputsOf, manifest, sharedImport } from "./bundle-inputs.ts";
+import { parse } from "@babel/parser";
+import { traverseFast } from "@babel/types";
+import {
+  contentOf,
+  digestOf,
+  manifest,
+  realOf,
+  type Snapshot,
+  sharedImport,
+  snapshotOf,
+  sourcesOf,
+  unchangedSince,
+} from "./bundle-inputs.ts";
 
 const shared = ["@usepico/kernel-api", "effect"] as const;
 
@@ -97,13 +109,13 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
 
 interface Built {
   readonly code: Uint8Array;
-  readonly loaded: ReadonlyArray<string>;
+  readonly loaded: Snapshot;
 }
 
-// The files bun loads include those a browser condition or field resolves an import to, which the
-// walk in bundle-inputs.ts, resolving the way bun runs code, does not reach.
+// The files bun loads, read as it loads them, include those a browser condition or field resolves an
+// import to, which the walk in bundle-inputs.ts, resolving the way bun runs code, does not reach.
 const bundled = async (dir: string, config: Bun.BuildConfig): Promise<Built> => {
-  const loaded = new Set<string>();
+  const loaded = new Map<string, string>();
   const build = await Bun.build({
     ...config,
     plugins: [
@@ -112,7 +124,7 @@ const bundled = async (dir: string, config: Bun.BuildConfig): Promise<Built> => 
         name: "record-loaded-files",
         setup(builder) {
           builder.onLoad({ filter: /.*/u }, ({ path }) => {
-            loaded.add(path);
+            loaded.set(realOf(path), contentOf(path));
             return undefined;
           });
         },
@@ -122,11 +134,41 @@ const bundled = async (dir: string, config: Bun.BuildConfig): Promise<Built> => 
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
-  return { code: new Uint8Array(await bundle.arrayBuffer()), loaded: [...loaded] };
+  return { code: new Uint8Array(await bundle.arrayBuffer()), loaded };
 };
 
 const daemonBundle = (main: string, dir: string) =>
   bundled(dir, { entrypoints: [main], target: "bun", format: "esm", plugins: [oneCopyFrom(dir)] });
+
+// A device parses its code as the body of a function, where import.meta is a syntax error, and runs
+// it where no require or module loader exists.
+const unrunnable = (dir: string, code: string): "require" | "import" | undefined => {
+  let ast: ReturnType<typeof parse>;
+  try {
+    ast = parse(code, {
+      sourceType: "script",
+      allowReturnOutsideFunction: true,
+      createImportExpressions: true,
+    });
+  } catch (error) {
+    throw new Error(
+      `${dir}: its device bundle does not parse as the body of a function, which a device evaluates it as: ${String(error instanceof Error ? error.message : error)}`,
+    );
+  }
+  let call: "require" | "import" | undefined;
+  traverseFast(ast.program, (node) => {
+    if (node.type === "ImportExpression") call = "import";
+    else if (
+      node.type === "CallExpression" &&
+      node.callee.type === "Identifier" &&
+      node.callee.name === "require"
+    )
+      call = "require";
+    else return;
+    return traverseFast.stop;
+  });
+  return call;
+};
 
 // A client shell evaluates its plugins' device code with new Function("module", "exports", code)
 // in a JavaScript engine that has no require, no module loader and no Node or Bun builtins.
@@ -142,7 +184,7 @@ const deviceBundle = async (main: string, dir: string) => {
     const messages = error.errors.map((cause) => `\n  ${String(cause.message)}`);
     throw new Error(`${dir}: bundling its device code failed:${messages.join("")}`);
   });
-  const [call] = /(?:require|import)(?=\()/u.exec(new TextDecoder().decode(built.code)) ?? [];
+  const call = unrunnable(dir, new TextDecoder().decode(built.code));
   if (call !== undefined)
     throw new Error(
       `${dir}: its device bundle calls ${call}(), which no device defines; a module it bundles may ${call} a name computed at run time`,
@@ -190,18 +232,23 @@ const planOf = (dir: string) => {
 // A source that changes while bun builds would leave the bundle of the old one under the new one's
 // version, so the build runs again until the sources read the same before and after it.
 const builtStable = async (dir: string) => {
-  let loaded: ReadonlyArray<string> = [];
+  let previous: ReadonlyArray<string> = [];
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     const { targets, pkg, hook } = planOf(dir);
-    const mains = targets.map(({ main }) => main);
-    const before = inputsOf(mains, loaded, dir);
+    const walked = targets.flatMap(({ main }) => sourcesOf(main, dir));
+    const before = snapshotOf([...walked, ...previous], dir);
     const bundles = await Promise.all(
-      targets.map(async ({ path, main, bundle }) => ({ path, ...(await bundle(main, dir)) })),
+      targets.map(async ({ path, main, bundle }) => ({ path, main, ...(await bundle(main, dir)) })),
     );
     const added = await addedFiles(dir, hook);
-    loaded = bundles.flatMap((built) => built.loaded);
-    const inputs = inputsOf(mains, loaded, dir);
-    if (inputs === before) return { pkg, bundles, added, inputs };
+    const loaded = new Map(bundles.flatMap((built) => [...built.loaded]));
+    const after = snapshotOf(
+      bundles.flatMap((built) => [...sourcesOf(built.main, dir), ...built.loaded.keys()]),
+      dir,
+    );
+    if (unchangedSince(before, loaded, after))
+      return { pkg, bundles, added, inputs: digestOf(after, dir) };
+    previous = [...loaded.keys()];
   }
   throw new Error(`${dir} changed each time it was built; build it again`);
 };

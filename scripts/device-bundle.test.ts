@@ -102,6 +102,46 @@ describe("buildPlugin", () => {
     expect(readdirSync(dir)).toEqual([]);
   }, 60_000);
 
+  it.each([
+    [
+      "a method named import or require",
+      'export const Search = (x: Record<"import" | "require", (name: string) => string>) => x.import("ok") + x.require("!");\n',
+      { import: (name: string) => name, require: (name: string) => name },
+      "ok!",
+    ],
+    [
+      "a string",
+      'export const Search = () => "please import(foo) and require(bar)";\n',
+      undefined,
+      "please import(foo) and require(bar)",
+    ],
+    [
+      "a comment",
+      '/*! require(x) and import(y) */\nexport const Search = () => "commented";\n',
+      undefined,
+      "commented",
+    ],
+  ])(
+    "bundles device code whose require( or import( text is %s, which calls no loader",
+    async (_, device, props, result) => {
+      const built = await buildPlugin(devfix(device), out());
+      const code = readFileSync(join(built.dir, "dist", "device.js"), "utf8");
+      expect(code).toMatch(/(?:require|import)\(/u);
+      const Search = evaluated(code).exports.Search as (props: unknown) => unknown;
+      expect(Search(props)).toBe(result);
+    },
+    60_000,
+  );
+
+  it("refuses a device bundle that uses import.meta, which a function body cannot parse, and writes nothing", async () => {
+    const dir = out();
+    const pkg = devfix("export const Search = () => import.meta.env;\n");
+    await expect(buildPlugin(pkg, dir)).rejects.toThrow(
+      `${pkg}: its device bundle does not parse as the body of a function, which a device evaluates it as: `,
+    );
+    expect(readdirSync(dir)).toEqual([]);
+  }, 60_000);
+
   it("refuses a device export that is not a path", async () => {
     const pkg = tempPackage({
       "package.json": JSON.stringify({

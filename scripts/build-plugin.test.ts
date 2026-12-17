@@ -1,8 +1,25 @@
-import { chmodSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildPlugin } from "./build-plugin.ts";
-import { devfix, fixtures, out, repo, roots, search, tempPackage } from "./test/plugin-package.ts";
+import {
+  devfix,
+  evaluated,
+  fixtures,
+  out,
+  repo,
+  roots,
+  search,
+  tempPackage,
+} from "./test/plugin-package.ts";
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
@@ -20,6 +37,17 @@ const withFiles = (listed: string) =>
     "data/a.txt": "a\n",
     "data/b.txt": "b\n",
   });
+
+// Names files.ts, whose source is the given lines, in the package's pico.files.
+const withHook = (pkg: string, lines: ReadonlyArray<string>) => {
+  writeFileSync(join(pkg, "files.ts"), `${lines.join("\n")}\n`);
+  const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
+  writeFileSync(
+    join(pkg, "package.json"),
+    JSON.stringify({ ...manifest, pico: { files: "./files.ts" } }),
+  );
+  return pkg;
+};
 
 // The effect copies a bundle holds, by the module paths bun build writes above each module.
 const effectCopies = (code: string) => [
@@ -118,28 +146,43 @@ describe("buildPlugin", () => {
     60_000,
   );
 
-  it("builds once when nothing changes while it builds, so the files() of pico.files runs once", async () => {
-    const calls = join(out(), "calls");
-    const pkg = devfix(search, {
-      "src/index.ts": 'import { text } from "./text.ts";\nexport default text;\n',
-      "src/text.ts": 'export const text = "deep";\n',
-      "files.ts": [
-        'import { appendFileSync } from "node:fs";',
-        "export const files = () => {",
-        `  appendFileSync(${JSON.stringify(calls)}, "call\\n");`,
-        "  return {};",
-        "};",
-        "",
-      ].join("\n"),
-    });
-    const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
-    writeFileSync(
-      join(pkg, "package.json"),
-      JSON.stringify({ ...manifest, pico: { files: "./files.ts" } }),
-    );
-    await buildPlugin(pkg, out());
-    expect(readFileSync(calls, "utf8")).toBe("call\n");
-  }, 60_000);
+  it.each([
+    ["effect and @usepico/ui-api", search, {}],
+    [
+      "a module only a browser export condition reaches",
+      'export { text as Search } from "dep";\n',
+      {
+        "node_modules/dep/package.json": JSON.stringify({
+          name: "dep",
+          exports: { ".": { browser: "./browser.js", default: "./default.js" } },
+        }),
+        "node_modules/dep/browser.js": 'export const text = "browser";\n',
+        "node_modules/dep/default.js": 'export const text = "default";\n',
+      },
+    ],
+  ])(
+    "builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports %s",
+    async (_, device, more) => {
+      const calls = join(out(), "calls");
+      const pkg = withHook(
+        devfix(device, {
+          "src/index.ts": 'import { text } from "./text.ts";\nexport default text;\n',
+          "src/text.ts": 'export const text = "deep";\n',
+          ...more,
+        }),
+        [
+          'import { appendFileSync } from "node:fs";',
+          "export const files = () => {",
+          `  appendFileSync(${JSON.stringify(calls)}, "call\\n");`,
+          "  return {};",
+          "};",
+        ],
+      );
+      await buildPlugin(pkg, out());
+      expect(readFileSync(calls, "utf8")).toBe("call\n");
+    },
+    60_000,
+  );
 
   it("builds again from the entries package.json names when package.json changes while it builds", async () => {
     const pkg = devfix('export const Search = () => "old device";\n', {
@@ -169,6 +212,83 @@ describe("buildPlugin", () => {
     const built = await buildPlugin(pkg, out());
     expect(readFileSync(join(built.dir, "dist", "index.js"), "utf8")).toContain('"new main"');
     expect(readFileSync(join(built.dir, "dist", "device.js"), "utf8")).toContain('"new device"');
+  }, 60_000);
+
+  it("builds the device entry's new import when files() of pico.files switches to it and deletes the old one", async () => {
+    const pkg = withHook(
+      devfix('export { text as Search } from "./a.ts";\n', {
+        "src/a.ts": 'export const text = "a";\n',
+        "src/b.ts": 'export const text = "b";\n',
+      }),
+      [
+        'import { rmSync, writeFileSync } from "node:fs";',
+        "let calls = 0;",
+        "export const files = () => {",
+        "  calls += 1;",
+        "  if (calls === 1) {",
+        '    writeFileSync(new URL("src/device.ts", import.meta.url), \'export { text as Search } from "./b.ts";\\n\');',
+        '    rmSync(new URL("src/a.ts", import.meta.url));',
+        "  }",
+        "  return {};",
+        "};",
+      ],
+    );
+    const built = await buildPlugin(pkg, out());
+    const Search = evaluated(readFileSync(join(built.dir, "dist", "device.js"), "utf8")).exports
+      .Search;
+    expect(Search).toBe("b");
+  }, 60_000);
+
+  it("builds when the device entry's imports change in two builds and hold still in the third", async () => {
+    const pkg = withHook(
+      devfix('export { text as Search } from "./a.ts";\n', {
+        "src/a.ts": 'export const text = "a";\n',
+        "src/b.ts": 'export const text = "b";\n',
+        "src/c.ts": 'export const text = "c";\n',
+      }),
+      [
+        'import { writeFileSync } from "node:fs";',
+        'const next = ["./b.ts", "./c.ts"];',
+        "export const files = () => {",
+        "  const imported = next.shift();",
+        "  if (imported !== undefined)",
+        '    writeFileSync(new URL("src/device.ts", import.meta.url), `export { text as Search } from "${imported}";\\n`);',
+        "  return {};",
+        "};",
+      ],
+    );
+    const built = await buildPlugin(pkg, out());
+    const Search = evaluated(readFileSync(join(built.dir, "dist", "device.js"), "utf8")).exports
+      .Search;
+    expect(Search).toBe("c");
+  }, 60_000);
+
+  it("builds again when package.json changes while it builds, though its entry is a link to a file outside the plugin", async () => {
+    const outside = out();
+    writeFileSync(join(outside, "index.ts"), 'export default "old main";\n');
+    const pkg = tempPackage({
+      "package.json": JSON.stringify({
+        name: "@acme/plugin-linked",
+        exports: { ".": "./src/index.ts" },
+        pico: { files: "./files.ts" },
+      }),
+      "src/next.ts": 'export default "new main";\n',
+      "files.ts": [
+        'import { readFileSync, writeFileSync } from "node:fs";',
+        'const manifest = new URL("package.json", import.meta.url);',
+        "let calls = 0;",
+        "export const files = () => {",
+        "  calls += 1;",
+        "  if (calls === 1)",
+        '    writeFileSync(manifest, JSON.stringify({ ...JSON.parse(readFileSync(manifest, "utf8")), exports: { ".": "./src/next.ts" } }));',
+        "  return {};",
+        "};",
+        "",
+      ].join("\n"),
+    });
+    symlinkSync(join(outside, "index.ts"), join(pkg, "src", "index.ts"));
+    const built = await buildPlugin(pkg, out());
+    expect(readFileSync(join(built.dir, "dist", "index.js"), "utf8")).toContain('"new main"');
   }, 60_000);
 
   it("names the version by the content it builds, so building the same package again gives the same directory and another package another", async () => {

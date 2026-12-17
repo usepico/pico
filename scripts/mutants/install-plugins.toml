@@ -1,4 +1,4 @@
-select = ['scripts/install-plugins.ts', 'scripts/build-plugin.ts']
+select = ['scripts/install-plugins.ts', 'scripts/build-plugin.ts', 'scripts/bundle-inputs.ts']
 
 [[mutant]]
 id = 'install-plugins: plugins.json loses the packages the checkout does not build'

@@ -390,10 +390,10 @@ replace = 'if (false)'
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI is not a data: URI without loading it, and of one whose data does not decode, and shows one that does" }
 
 [[mutant]]
-id = "svg: the web puts the SVG in its data: URI unencoded"
+id = "svg: the web's image of an SVG names another type"
 file = 'packages/renderer/src/svg.tsx'
-find = '${encodeURIComponent(xml)}'
-replace = '${xml}'
+find = 'data:image/svg+xml;utf8,'
+replace = 'data:image/png;utf8,'
 catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
 
 [[mutant]]
@@ -422,4 +422,11 @@ id = "svg: an Svg ignores the shell's component"
 file = 'packages/renderer/src/roots.tsx'
 find = 'modules: makeModules(client), Svg }'
 replace = 'modules: makeModules(client), Svg: SvgImage }'
+catcher = { test = 'packages/renderer/src/svg.test.tsx', title = "draws each Svg with the component the shell gives Roots, in the color the node names" }
+
+[[mutant]]
+id = "svg: nodes reach an Svg other than the shell's"
+file = 'packages/renderer/src/context.ts'
+find = '  return renderer;'
+replace = '  return { ...renderer, Svg: () => null };'
 catcher = { test = 'packages/renderer/src/svg.test.tsx', title = "draws each Svg with the component the shell gives Roots, in the color the node names" }

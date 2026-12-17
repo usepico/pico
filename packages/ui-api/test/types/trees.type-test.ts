@@ -67,10 +67,26 @@ export const noAlt: Node = { t: "Image", p: { src: { uri: "https://example.com/a
 export const host: Host = {
   render: (_tree: DeviceTree) => undefined,
   call: (_id, _call) => undefined,
+  saved: undefined,
+  save: (_value) => undefined,
 };
 
-// @ts-expect-error device ABI: a host renders device trees, not daemon trees
-export const daemonHost: Host = { render: (_tree: Node) => undefined, call: () => undefined };
+export const saves = () => {
+  host.save({ tab: "beta", order: [1, 2] });
+  // @ts-expect-error device ABI: a host saves JSON, not a function
+  host.save(() => 1);
+};
+
+// @ts-expect-error device ABI: what a host saved is JSON
+export const savedDate: Date | undefined = host.saved;
+
+export const daemonHost: Host = {
+  // @ts-expect-error device ABI: a host renders device trees, not daemon trees
+  render: (_tree: Node) => undefined,
+  call: () => undefined,
+  saved: undefined,
+  save: () => undefined,
+};
 
 export const success: Outcome = { _tag: "Success", output: { ok: true } };
 

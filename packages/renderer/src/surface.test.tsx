@@ -2,7 +2,7 @@
 import { createRoot } from "react-dom/client";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { Bleed, Roots } from "@usepico/renderer";
-import { fakeDaemon, snapshot } from "../test/daemon.tsx";
+import { fakeDaemon, freshStore, snapshot } from "../test/daemon.tsx";
 
 const root = { action: "acme/app/root", input: {} };
 
@@ -31,7 +31,7 @@ const shown = async (text: string, ...rows: ReadonlyArray<unknown>) => {
   onTestFinished(() => view.unmount());
   view.render(
     <Bleed.Provider value={{ top: 47, right: 1, bottom: 34, left: 2 }}>
-      <Roots roots={[root]} client={daemon.client} />
+      <Roots roots={[root]} client={daemon.client} store={freshStore()} />
     </Bleed.Provider>,
   );
   await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));

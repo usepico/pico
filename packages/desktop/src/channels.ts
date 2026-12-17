@@ -2,4 +2,6 @@
 export const channels = {
   connection: "pico:connection",
   unopened: "pico:unopened",
+  load: "pico:load",
+  sql: "pico:sql",
 } as const;

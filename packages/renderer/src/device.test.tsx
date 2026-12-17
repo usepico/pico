@@ -7,7 +7,7 @@ import { Faulty, fakeDaemon, inRenderer, sha256, shown, snapshot } from "../test
 const root = { action: "acme/app/root", input: {} };
 const fetchAction = "acme/app/device";
 
-// A daemon that answers each device source by its SHA-256, the way pico/ui/device does.
+// A daemon that answers each device source by its SHA-256, the way pico/layout/device does.
 const withSources = async (
   sources: ReadonlyArray<string>,
   actions: Parameters<typeof fakeDaemon>[0] = {},

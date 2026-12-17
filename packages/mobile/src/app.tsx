@@ -4,7 +4,17 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
-import { Banner, Bleed, type Client, type Insets, Notice, Roots, Surface } from "@usepico/renderer";
+import {
+  Banner,
+  Bleed,
+  type Client,
+  clientStore,
+  type Insets,
+  Notice,
+  Roots,
+  type SqlDriver,
+  Surface,
+} from "@usepico/renderer";
 import type { Endpoint } from "@usepico/server/protocol";
 import type { Call } from "@usepico/ui-api";
 import { rendererClient } from "./client.ts";
@@ -20,6 +30,7 @@ export interface Platform {
   readonly onUrl: (hear: (url: string) => void) => () => void;
   readonly sha256: (text: string) => Promise<string>;
   readonly openSocket: OpenSocket;
+  readonly sql: SqlDriver;
   readonly svg: PhoneSvg;
 }
 
@@ -63,6 +74,7 @@ export const App = ({
   // What went wrong with the links and the keychain, shown above the rest.
   const [notes, setNotes] = useState<ReadonlyArray<string>>([]);
   const Svg = useMemo(() => localSvg(platform.svg), [platform.svg]);
+  const store = useMemo(() => clientStore(platform.sql), [platform.sql]);
 
   useEffect(() => {
     let live = true;
@@ -164,7 +176,7 @@ export const App = ({
             ) : shown._tag === "Unreachable" ? (
               <Notice text={shown.problem} />
             ) : shown._tag === "Connected" ? (
-              <Roots roots={shown.roots} client={shown.client} Svg={Svg} />
+              <Roots roots={shown.roots} client={shown.client} store={store} Svg={Svg} />
             ) : null}
           </Bleed.Provider>
         </View>

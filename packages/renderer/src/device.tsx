@@ -1,6 +1,7 @@
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import { type LayoutChangeEvent, View } from "react-native";
 import type { Host, Instance, Node } from "@usepico/ui-api";
+import type { DeviceKey } from "./client-store.ts";
 import { Contain, problemOf, renderFailed } from "./contain.tsx";
 import { DispatchContext, useRenderer } from "./context.ts";
 import { Placeholder } from "./text.tsx";
@@ -30,6 +31,18 @@ const over: Lifetime = { live: false, instance: undefined, mountedProps: undefin
 // after the first waits for the current task to finish.
 const later = (work: () => void) => queueMicrotask(work);
 
+// A Device's saved value belongs to the plugin that serves its code and the component it names, so
+// a new version of that code, with a new SHA-256, reads what the old one saved.
+const keyOf = ({ p }: DeviceNode): DeviceKey => ({
+  plugin: p.module.fetch.action.split("/").slice(0, 2).join("/"),
+  export: p.export,
+});
+
+export const mountKey = (node: DeviceNode) => {
+  const key = keyOf(node);
+  return JSON.stringify([key.plugin, key.export, node.p.module.sha256]);
+};
+
 export const DeviceView = ({
   node,
   Tree,
@@ -37,7 +50,7 @@ export const DeviceView = ({
   readonly node: DeviceNode;
   readonly Tree: ComponentType<{ readonly tree: AnyTree }>;
 }) => {
-  const { client, modules } = useRenderer();
+  const { client, modules, store } = useRenderer();
   const [state, setState] = useState<State>(loading);
   const [attempt, setAttempt] = useState(0);
   const lifetime = useRef<Lifetime>(over);
@@ -81,20 +94,24 @@ export const DeviceView = ({
     const life: Lifetime = { live: true, instance: undefined, mountedProps: undefined };
     lifetime.current = life;
     setState((current) => (current._tag === "Loading" ? current : loading));
-    const host: Host = {
-      render: (tree) => {
-        if (life.live) setState({ _tag: "Running", tree: decodeDeviceTree(tree) });
-      },
-      call: (id, call) => {
-        client.call(call).then(
-          (outcome) => into(life, (running) => running.result(id, outcome)),
-          (error: unknown) => fail(life, error),
-        );
-      },
-    };
-    modules.component(node.p.module, node.p.export).then(
-      (component) => {
+    Promise.all([modules.component(node.p.module, node.p.export), store.saved(keyOf(node))]).then(
+      ([component, saved]) => {
         if (!life.live) return;
+        const host: Host = {
+          render: (tree) => {
+            if (life.live) setState({ _tag: "Running", tree: decodeDeviceTree(tree) });
+          },
+          call: (id, call) => {
+            client.call(call).then(
+              (outcome) => into(life, (running) => running.result(id, outcome)),
+              (error: unknown) => fail(life, error),
+            );
+          },
+          get saved() {
+            return saved.value();
+          },
+          save: saved.save,
+        };
         try {
           life.mountedProps = JSON.stringify(props.current);
           life.instance = component(props.current, host);
@@ -113,7 +130,7 @@ export const DeviceView = ({
       (error: unknown) => fail(life, error),
     );
     return () => end(life);
-  }, [client, modules, attempt]);
+  }, [client, modules, store, attempt]);
 
   useEffect(() => {
     const life = lifetime.current;
@@ -137,7 +154,7 @@ export const DeviceView = ({
     into(lifetime.current, (running) => running.dispatch(event, value));
 
   return (
-    // A running component fills the space its parent gives it, as pico/ui's Tabs expects; a
+    // A running component fills the space its parent gives it, as pico/layout's Tabs expects; a
     // placeholder takes only its own height, so a failed Device leaves its siblings their space.
     <View style={{ flexGrow: state._tag === "Running" ? 1 : 0 }} onLayout={onLayout}>
       {state._tag === "Failed" ? (

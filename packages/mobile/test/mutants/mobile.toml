@@ -265,3 +265,10 @@ file = 'packages/mobile/src/client.ts'
 find = 'Effect.flatMap(client.subscribe(call.action, call.input), (items) =>'
 replace = 'Effect.flatMap(Effect.andThen(client.subscribe(call.action, call.input), client.subscribe(call.action, call.input)), (items) =>'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "switches tabs that the server's device code draws without calling the server" }
+
+[[mutant]]
+id = "client db: the phone's Devices keep nothing in its database"
+file = 'packages/mobile/src/app.tsx'
+find = 'clientStore(platform.sql)'
+replace = 'clientStore({ ...platform.sql, rows: async () => [] })'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what a Device saves in the phone's database, where the next launch reads it" }

@@ -3,7 +3,13 @@ import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type * as Schema from "effect/Schema";
 import type { Call, Outcome } from "@usepico/ui-api";
-import { type Client, Roots, type Subscriber } from "@usepico/renderer";
+import {
+  type Client,
+  type ClientStore,
+  clientStore,
+  Roots,
+  type Subscriber,
+} from "@usepico/renderer";
 import {
   type AnyTree,
   makeModules,
@@ -11,6 +17,7 @@ import {
   SvgImage,
   TreeView,
 } from "@usepico/renderer/testing";
+import { sqliteDriver } from "./sqlite.ts";
 
 type Answer = (input: Schema.Json) => Outcome | Promise<Outcome>;
 
@@ -60,14 +67,21 @@ export const sha256 = async (text: string) =>
     .map((byte) => byte.toString(16).padStart(2, "0"))
     .join("");
 
-export const shown = (roots: ReadonlyArray<Call>, client: Client) => {
+// A store on a database of its own in memory, as a shell gives Roots.
+export const freshStore = () => clientStore(sqliteDriver());
+
+export const shown = (
+  roots: ReadonlyArray<Call>,
+  client: Client,
+  store: ClientStore = freshStore(),
+) => {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
-  root.render(<Roots roots={roots} client={client} />);
+  root.render(<Roots roots={roots} client={client} store={store} />);
   return {
     container,
-    rerender: (next: Client) => root.render(<Roots roots={roots} client={next} />),
+    rerender: (next: Client) => root.render(<Roots roots={roots} client={next} store={store} />),
     text: () => container.textContent ?? "",
     buttons: () => [...container.querySelectorAll<HTMLElement>('[role="button"]')],
     unmount: () => {
@@ -102,7 +116,9 @@ export const inRenderer = (client: Client, children: ReactNode) => {
   document.body.append(container);
   const root = createRoot(container);
   root.render(
-    <RendererContext.Provider value={{ client, modules: makeModules(client), Svg: SvgImage }}>
+    <RendererContext.Provider
+      value={{ client, modules: makeModules(client), store: freshStore(), Svg: SvgImage }}
+    >
       {children}
     </RendererContext.Provider>,
   );

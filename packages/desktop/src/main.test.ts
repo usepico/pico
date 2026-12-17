@@ -1,9 +1,18 @@
+import { Database } from "bun:sqlite";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import type * as Electron from "electron";
-import { channels, contentSecurityPolicy, type ElectronParts, start } from "@usepico/desktop/main";
+import {
+  type Bridge,
+  channels,
+  contentSecurityPolicy,
+  type ElectronParts,
+  start,
+} from "@usepico/desktop/main";
+import { bridgeSql } from "@usepico/desktop/page";
+import { clientStore } from "@usepico/renderer";
 
 const files = <A>(use: (fs: FileSystem.FileSystem) => Effect.Effect<A, unknown>) =>
   Effect.runPromise(FileSystem.FileSystem.use(use).pipe(Effect.provide(NodeFileSystem.layer)));
@@ -17,8 +26,13 @@ afterEach(() =>
 
 // Electron's app, ipcMain and BrowserWindow as far as the main process uses them.
 const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome = "/users/me") => {
-  const paths = new Map<string, string>([["home", userHome]]);
+  const paths = new Map<string, string>([
+    ["home", userHome],
+    // A directory that does not exist, so a test that names no --user-data-dir writes nothing.
+    ["userData", "/nonexistent/user-data"],
+  ]);
   const handlers = new Map<string, Parameters<ElectronParts["ipcMain"]["handle"]>[1]>();
+  const syncHandlers = new Map<string, Parameters<ElectronParts["ipcMain"]["on"]>[1]>();
   const listeners = new Map<string, () => void>();
   const windows: Array<{
     readonly options: Electron.BrowserWindowConstructorOptions;
@@ -50,6 +64,7 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
           throw new Error(`Attempted to register a second handler for '${channel}'`);
         handlers.set(channel, handler);
       },
+      on: (channel, listener) => void syncHandlers.set(channel, listener),
     },
     openWindow: (options) => {
       const window: (typeof windows)[number] = { options };
@@ -73,11 +88,19 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
     const handler = handlers.get(channel);
     if (handler === undefined) throw new Error(`nothing handles ${channel}`);
     // Electron answers the window with a structured clone, which keeps no class instance.
-    return Promise.resolve(handler({} as Electron.IpcMainInvokeEvent, ...args)).then((answer) =>
-      structuredClone(answer),
-    );
+    return Promise.resolve()
+      .then(() => handler({} as Electron.IpcMainInvokeEvent, ...args))
+      .then((answer) => structuredClone(answer));
   };
-  return { parts, paths, windows, ask, listeners, events, quitted: () => quit };
+  // What the window's sendSync on channel answers.
+  const send = (channel: string) => {
+    const handler = syncHandlers.get(channel);
+    if (handler === undefined) throw new Error(`nothing listens on ${channel}`);
+    const event: { returnValue: unknown } = { returnValue: undefined };
+    handler(event);
+    return event.returnValue;
+  };
+  return { parts, paths, windows, ask, send, listeners, events, quitted: () => quit };
 };
 
 const empty = async () => {
@@ -288,4 +311,94 @@ it("lets the window run its own scripts and device code, load nothing remote, an
     "img-src": ["data:"],
     "connect-src": ["ws://127.0.0.1:*"],
   });
+});
+
+// The window's SQL bridge as the preload builds it: one load, then statements over IPC.
+const windowSql = (electron: ReturnType<typeof fakeElectron>): Bridge["sql"] => {
+  const load = electron.send(channels.load);
+  return (sql, params, mode) => electron.ask(channels.sql, load, sql, params, mode);
+};
+
+const startedIn = async (userData: string) => {
+  const electron = fakeElectron({ "user-data-dir": userData });
+  await start(electron.parts, {
+    argv: [],
+    env: { PICO_HOME: await empty() },
+    dir: "/app",
+    platform: "darwin",
+  });
+  return electron;
+};
+
+it("keeps what Device code saves in client.db under userData, where the next launch reads it", async () => {
+  const userData = await empty();
+  const first = await startedIn(userData);
+  const key = { plugin: "acme/keep", export: "Counter" };
+  const sql = windowSql(first);
+  const saved = await clientStore(bridgeSql(sql)).saved(key);
+  expect(saved.value()).toBeUndefined();
+  // WAL, and synchronous = FULL (2), which WAL needs to keep each commit through a power loss.
+  expect(await sql("PRAGMA journal_mode", [], "values")).toStrictEqual([["wal"]]);
+  expect(await sql("PRAGMA synchronous", [], "values")).toStrictEqual([[2]]);
+  saved.save(3);
+  await vi.waitFor(() =>
+    expect(
+      new Database(`${userData}/client.db`, { readonly: true })
+        .query("SELECT plugin, export, value FROM device_state")
+        .all(),
+    ).toStrictEqual([{ plugin: "acme/keep", export: "Counter", value: "3" }]),
+  );
+  first.listeners.get("will-quit")?.();
+
+  const second = await startedIn(userData);
+  const store = clientStore(bridgeSql(windowSql(second)));
+  expect((await store.saved(key)).value()).toBe(3);
+  second.listeners.get("will-quit")?.();
+});
+
+it("runs no statement that writes to another file", async () => {
+  const userData = await empty();
+  const electron = await startedIn(userData);
+  const sql = windowSql(electron);
+  await expect(sql(`ATTACH DATABASE '${userData}/other.db' AS other`, [], "rows")).rejects.toThrow(
+    /not authorized|authorization denied/u,
+  );
+  await expect(sql(`VACUUM INTO '${userData}/copy.db'`, [], "rows")).rejects.toThrow(
+    /not authorized|authorization denied/u,
+  );
+  expect(await files((fs) => fs.readDirectory(userData))).not.toContain("other.db");
+  expect(await files((fs) => fs.readDirectory(userData))).not.toContain("copy.db");
+  electron.listeners.get("will-quit")?.();
+});
+
+it("rolls back what a load of the window left uncommitted when it loads again, and refuses that load's statements after", async () => {
+  const electron = await startedIn(await empty());
+  const before = windowSql(electron);
+  await before("CREATE TABLE t (n INTEGER) STRICT", [], "rows");
+  await before("BEGIN", [], "rows");
+  await before("INSERT INTO t (n) VALUES (?)", [1], "rows");
+  const after = windowSql(electron);
+  expect(await after("SELECT n FROM t", [], "values")).toStrictEqual([]);
+  await expect(before("INSERT INTO t (n) VALUES (?)", [2], "rows")).rejects.toThrow(
+    "a page the window has since reloaded cannot use the client database",
+  );
+  await after("BEGIN", [], "rows");
+  await after("INSERT INTO t (n) VALUES (?)", [3], "rows");
+  await after("COMMIT", [], "rows");
+  expect(await after("SELECT n FROM t", [], "values")).toStrictEqual([[3]]);
+  electron.listeners.get("will-quit")?.();
+});
+
+it("opens its window when client.db cannot open, and fails each statement with why", async () => {
+  const electron = fakeElectron({ "user-data-dir": "/nonexistent/user-data" });
+  await start(electron.parts, {
+    argv: [],
+    env: { PICO_HOME: await empty() },
+    dir: "/app",
+    platform: "darwin",
+  });
+  expect(electron.windows).toHaveLength(1);
+  await expect(windowSql(electron)("SELECT 1", [], "rows")).rejects.toThrow(
+    "Cannot open /nonexistent/user-data/client.db: unable to open database file",
+  );
 });

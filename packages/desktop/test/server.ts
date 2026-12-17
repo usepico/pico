@@ -1,6 +1,6 @@
 // A stand-in pico/server: it speaks the protocol on a port of this machine and answers Initialize
-// with the given roots, each Call with the outcome the test gives, and each Subscribe with items the
-// test sends once it has subscribed. Closing its scope stops it the way pico/server stops: streams end, sockets close.
+// with the given roots, each Call with the output answers names for its action, else the number of
+// calls so far, and each Subscribe with items the test sends once it has subscribed. Closing its scope stops it the way pico/server stops: streams end, sockets close.
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,7 +15,10 @@ import type { Call } from "@usepico/ui-api";
 
 export const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
 
-export const fakeServer = (roots: ReadonlyArray<Call>) =>
+export const fakeServer = (
+  roots: ReadonlyArray<Call>,
+  answers: Readonly<Record<string, Schema.Json>> = {},
+) =>
   Effect.gen(function* () {
     const items = yield* PubSub.unbounded<{
       readonly action: string;
@@ -36,7 +39,7 @@ export const fakeServer = (roots: ReadonlyArray<Call>) =>
           calls.push({ action, input });
           return action === "acme/app/fail"
             ? { _tag: "Failure" as const, code: "failed" as const, message: "it failed on purpose" }
-            : { _tag: "Success" as const, output: calls.length };
+            : { _tag: "Success" as const, output: answers[action] ?? calls.length };
         }),
       Subscribe: ({ action }) =>
         Stream.unwrap(

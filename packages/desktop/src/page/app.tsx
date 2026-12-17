@@ -1,13 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { Banner, type Client, Notice, Roots, Surface } from "@usepico/renderer";
+import { Banner, type Client, clientStore, Notice, Roots, Surface } from "@usepico/renderer";
 import type { Call } from "@usepico/ui-api";
 import type { Bridge } from "../bridge.ts";
 import { rendererClient } from "./client.ts";
 import { open } from "./connect.ts";
+import { bridgeSql } from "./sql.ts";
 
 type Shown =
   | { readonly _tag: "Connecting" }
@@ -23,6 +24,7 @@ type Shown =
 // leaves what it last showed in place under a banner.
 export const App = ({ bridge }: { readonly bridge: Bridge }) => {
   const [shown, setShown] = useState<Shown>({ _tag: "Connecting" });
+  const store = useMemo(() => clientStore(bridgeSql(bridge.sql)), [bridge]);
   useEffect(() => {
     const lost = (problem: string) =>
       setShown((current) =>
@@ -62,7 +64,7 @@ export const App = ({ bridge }: { readonly bridge: Bridge }) => {
         ) : shown._tag === "Connected" ? (
           <>
             {shown.lost === undefined ? null : <Banner text={shown.lost} />}
-            <Roots roots={shown.roots} client={shown.client} />
+            <Roots roots={shown.roots} client={shown.client} store={store} />
           </>
         ) : null}
       </Surface>

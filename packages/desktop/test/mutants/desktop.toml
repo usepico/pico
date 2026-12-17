@@ -145,3 +145,62 @@ file = 'packages/desktop/src/page/connect.ts'
 find = 'Effect.flatMap(Schema.decodeUnknownEffect(UnopenedReason)),'
 replace = 'Effect.flatMap(Schema.decodeUnknownEffect(Schema.toType(UnopenedReason))),'
 catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'say a port took the connection but never answered, as that reason arrives over IPC' }
+
+[[mutant]]
+id = "client db: the window may attach another file"
+file = 'packages/desktop/src/client-db.ts'
+find = 'fileActions.has(action) ? constants.SQLITE_DENY : constants.SQLITE_OK'
+replace = 'constants.SQLITE_OK'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'runs no statement that writes to another file' }
+
+[[mutant]]
+id = "client db: a reload keeps the last load's transaction open"
+file = 'packages/desktop/src/client-db.ts'
+find = '''
+    load: () => {
+      rollback();'''
+replace = '''
+    load: () => {'''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = "rolls back what a load of the window left uncommitted when it loads again, and refuses that load's statements after" }
+
+[[mutant]]
+id = "client db: an earlier load of the window still runs statements"
+file = 'packages/desktop/src/client-db.ts'
+find = '      if (load !== current)'
+replace = '      if (false)'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = "rolls back what a load of the window left uncommitted when it loads again, and refuses that load's statements after" }
+
+[[mutant]]
+id = "client db: a database that does not open fails without saying why"
+file = 'packages/desktop/src/client-db.ts'
+find = '      if (Result.isFailure(opened)) throw new Error(opened.failure);'
+replace = ''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'opens its window when client.db cannot open, and fails each statement with why' }
+
+[[mutant]]
+id = "client db: client.db lives outside userData"
+file = 'packages/desktop/src/main.ts'
+find = '`${app.getPath("userData")}/client.db`'
+replace = '`${app.getPath("home")}/client.db`'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'keeps what Device code saves in client.db under userData, where the next launch reads it' }
+
+[[mutant]]
+id = "client db: the window's statements go to another channel"
+file = 'packages/desktop/src/channels.ts'
+find = 'sql: "pico:sql",'
+replace = 'sql: "pico:unopened",'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'keeps what Device code saves in client.db under userData, where the next launch reads it' }
+
+[[mutant]]
+id = "client db: the window reads rows as arrays"
+file = 'packages/desktop/src/page/sql.ts'
+find = 'await run(sql, params, "rows")'
+replace = 'await run(sql, params, "values")'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what a Device saves in the database the bridge reaches, where the next launch reads it' }
+
+[[mutant]]
+id = "client db: the window's Devices keep nothing in the bridge's database"
+file = 'packages/desktop/src/page/app.tsx'
+find = 'clientStore(bridgeSql(bridge.sql))'
+replace = 'clientStore(bridgeSql(async () => []))'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what a Device saves in the database the bridge reaches, where the next launch reads it' }

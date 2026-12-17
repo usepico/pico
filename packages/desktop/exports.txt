@@ -8,5 +8,6 @@
 ./main contentSecurityPolicy const
 ./main start const
 ./page App const
+./page bridgeSql const
 ./page open const
 ./page rendererClient const

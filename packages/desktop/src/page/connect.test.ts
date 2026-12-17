@@ -16,6 +16,7 @@ const root = { action: "acme/app/root", input: {} };
 const bridgeTo = (connection: unknown, unopened?: unknown): Bridge => ({
   connection: () => Promise.resolve(connection),
   unopened: () => Promise.resolve(unopened),
+  sql: () => Promise.reject(new Error("unused")),
 });
 
 describe("open and rendererClient", () => {

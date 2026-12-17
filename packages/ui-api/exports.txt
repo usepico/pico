@@ -2,6 +2,7 @@
 . BaseColor type
 . Call const+type
 . Color const+type
+. Component type
 . DeviceTree const+type
 . Fetch const+type
 . Host interface

@@ -138,6 +138,7 @@ type SubscribeNode = {
   readonly t: "Subscribe";
   readonly p: Call;
 };
+const SubscribeNode = Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema });
 type DeviceNode = {
   readonly t: "Device";
   readonly p: { readonly module: Fetch; readonly export: string; readonly props: Schema.Json };
@@ -158,7 +159,7 @@ export const Node: Schema.Codec<Node> = Schema.Union([
     Schema.suspend((): Schema.Codec<Node> => Node),
     OnCall,
   ),
-  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),
+  SubscribeNode,
   Schema.Struct({
     t: Schema.Literal("Device"),
     p: Schema.Struct({ module: Fetch, export: Schema.String, props: Schema.Json }),
@@ -195,6 +196,7 @@ export type DeviceTree =
   | ScrollViewNode<"device">
   | PressableNode<"device", { readonly event: string }>
   | ThemeNode<"device">
+  | SubscribeNode
   | TextInputNode
   | SwitchNode;
 
@@ -204,6 +206,7 @@ export const DeviceTree: Schema.Codec<DeviceTree> = Schema.Union([
     Schema.suspend((): Schema.Codec<DeviceTree> => DeviceTree),
     OnEvent,
   ),
+  SubscribeNode,
   TextInputNode,
   SwitchNode,
 ]);

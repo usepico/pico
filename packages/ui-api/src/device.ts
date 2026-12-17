@@ -18,3 +18,5 @@ export interface Instance {
   resize(size: { readonly width: number; readonly height: number }): void;
   dispose(): void;
 }
+
+export type Component = (props: Schema.Json, host: Host) => Instance;

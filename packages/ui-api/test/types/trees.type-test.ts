@@ -1,5 +1,5 @@
 // Compiled by `bun run typecheck` and never run.
-import type { DeviceTree, Host, Instance, Node, Outcome } from "@usepico/ui-api";
+import type { Component, DeviceTree, Host, Instance, Node, Outcome } from "@usepico/ui-api";
 
 export const card: Node = {
   t: "View",
@@ -43,9 +43,17 @@ export const eventInNode: Node = {
   p: { onPress: { event: "toggle" } },
 };
 
-const call = { action: "acme/x/y", input: {} } as const;
-// @ts-expect-error tree kinds: Subscribe is daemon-only
-export const subscribeInDeviceTree: DeviceTree = { t: "Subscribe", p: call };
+const call = { action: "acme/a/view", input: {} } as const;
+export const subscribeInNode: Node = { t: "View", c: [{ t: "Subscribe", p: call }] };
+export const subscribeInDeviceTree: DeviceTree = { t: "View", c: [{ t: "Subscribe", p: call }] };
+
+const module = { sha256: "a".repeat(64), fetch: { action: "acme/a/device", input: {} } };
+export const deviceInNode: Node = { t: "Device", p: { module, export: "Tabs", props: {} } };
+export const deviceInDeviceTree: DeviceTree = {
+  t: "View",
+  // @ts-expect-error tree kinds: Device is daemon-only
+  c: [{ t: "Device", p: { module, export: "Tabs", props: {} } }],
+};
 
 // @ts-expect-error style: fontWeight is a closed set
 export const heavy: Node = { t: "Text", p: { style: { fontWeight: "900" } } };
@@ -76,3 +84,11 @@ export const instance: Instance = {
   resize: (_size: { readonly width: number; readonly height: number }) => undefined,
   dispose: () => undefined,
 };
+
+export const component: Component = (_props, _host) => instance;
+
+// @ts-expect-error device ABI: a component returns an instance
+export const noInstance: Component = (_props, _host) => undefined;
+
+// @ts-expect-error device ABI: a component gets Json props, not a typed value
+export const typedProps: Component = (_props: { readonly views: number }, _host) => instance;

@@ -15,7 +15,7 @@ const pressCall = {
   p: { onPress: { call: { action: "acme/jobs/cancel", input: {} } } },
 };
 const pressEvent = { t: "Pressable", p: { onPress: { event: "toggle" } } };
-const subscribe = { t: "Subscribe", p: { action: "acme/x/y", input: {} } };
+const subscribe = { t: "Subscribe", p: { action: "acme/a/view", input: {} } };
 const device = {
   t: "Device",
   p: {
@@ -43,9 +43,18 @@ describe("tree kinds", () => {
     expect(decoded(DeviceTree, pressEvent)).toEqual(pressEvent);
   });
 
-  it("takes Subscribe only in daemon trees", () => {
+  it("takes Subscribe in both tree kinds, alone and as a child", () => {
+    const nested = { t: "View", c: [subscribe] };
     expect(decoded(Node, subscribe)).toEqual(subscribe);
-    expect(decodes(DeviceTree, subscribe)).toBe(false);
+    expect(decoded(Node, nested)).toEqual(nested);
+    expect(decoded(DeviceTree, subscribe)).toEqual(subscribe);
+    expect(decoded(DeviceTree, nested)).toEqual(nested);
+  });
+
+  it("fails a Subscribe whose action is not an action name, in both tree kinds", () => {
+    const bad = { t: "Subscribe", p: { action: "notes", input: {} } };
+    expect(decodes(Node, bad)).toBe(false);
+    expect(decodes(DeviceTree, bad)).toBe(false);
   });
 
   it("takes Device only in daemon trees", () => {
@@ -61,9 +70,7 @@ describe("tree kinds", () => {
 
   it("checks children against the tree kind of their parent", () => {
     expect(decodes(Node, { t: "View", c: [{ t: "ScrollView", c: [textInput] }] })).toBe(false);
-    expect(decodes(DeviceTree, { t: "View", c: [{ t: "Theme", p: {}, c: [subscribe] }] })).toBe(
-      false,
-    );
+    expect(decodes(DeviceTree, { t: "View", c: [{ t: "Theme", p: {}, c: [device] }] })).toBe(false);
     expect(decodes(DeviceTree, { t: "View", c: [{ t: "ScrollView", c: [textInput] }] })).toBe(true);
   });
 

@@ -47,7 +47,19 @@ catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 't
 ] }
 
 [[mutant]]
-id = 'ui-api: (types) a device tree takes Subscribe'
+id = 'ui-api: (types) a device tree has no Subscribe'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  | SubscribeNode
+  | TextInputNode'''
+replace = '''
+  | TextInputNode'''
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  'export const subscribeInDeviceTree: DeviceTree = { t: "View", c: [{ t: "Subscribe", p: call }] };',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a device tree takes Device'
 file = 'packages/ui-api/src/nodes.ts'
 find = '''
   | TextInputNode
@@ -55,9 +67,27 @@ find = '''
 replace = '''
   | TextInputNode
   | SwitchNode
-  | SubscribeNode;'''
+  | DeviceNode;'''
 catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error tree kinds: Subscribe is daemon-only',
+  '  // @ts-expect-error tree kinds: Device is daemon-only',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a component may return no instance'
+file = 'packages/ui-api/src/device.ts'
+find = 'export type Component = (props: Schema.Json, host: Host) => Instance;'
+replace = 'export type Component = (props: Schema.Json, host: Host) => Instance | undefined;'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error device ABI: a component returns an instance',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a component takes props of any type'
+file = 'packages/ui-api/src/device.ts'
+find = 'export type Component = (props: Schema.Json, host: Host) => Instance;'
+replace = 'export type Component = (props: any, host: Host) => Instance;'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error device ABI: a component gets Json props, not a typed value',
 ] }
 
 [[mutant]]

@@ -67,6 +67,11 @@ export const workspaces = Plugin.define(WorkspacesApi, {
           ),
         { stage: "extend" },
       );
+      yield* Hooks.on(
+        LoopApi.hooks.deleted,
+        (deleted) => Effect.as(store.leave(deleted.session), deleted),
+        { stage: "extend" },
+      );
       if (settings.tools === true)
         yield* Hooks.on(
           ToolsApi.hooks.expose,

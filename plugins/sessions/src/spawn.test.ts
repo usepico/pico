@@ -98,7 +98,7 @@ describe("session_spawn", () => {
           { key: job?.id, text: report },
         ]);
         expect(inputsFrom(seen.childEntries, "pico/sessions")).toStrictEqual([
-          { key: job?.id, text: "Reply with the word ok" },
+          { key: job?.id, text: "[from pico/sessions]\nReply with the word ok" },
         ]);
         expect(seen.reported.messages.at(-1)).toStrictEqual({
           role: "user",

@@ -9,14 +9,20 @@ catcher = { test = 'plugins/sessions/src/workspaces.test.ts', title = "is in the
 
 [[mutant]]
 id = 'sessions: every session gets the sub-agent part'
-file = 'plugins/sessions/src/index.ts'
-find = 'children.has(request.session)'
-replace = 'true'
+file = 'plugins/sessions/src/rows.ts'
+find = '''
+      !children.has(session)
+        ? Effect.succeed(false)
+'''
+replace = '''
+      false
+        ? Effect.succeed(false)
+'''
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
 
 [[mutant]]
 id = 'sessions: the tools are deferred'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/group.ts'
 find = '''
   mode: "eager",
   context: ["session"],
@@ -29,14 +35,14 @@ catcher = { test = 'plugins/sessions/src/tools.test.ts', title = 'shows the mode
 
 [[mutant]]
 id = "sessions: the model's tool input keeps no session"
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/group.ts'
 find = '  context: ["session"],'
 replace = '  context: [],'
 catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
 
 [[mutant]]
 id = 'sessions: an interrupted period ends its job done'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/periods.ts'
 find = '''
     case "Interrupted":
       return "cancelled";
@@ -49,7 +55,7 @@ catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end cancelled
 
 [[mutant]]
 id = 'sessions: a failed period ends its job done'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/periods.ts'
 find = '''
     case "Failed":
       return "failed";
@@ -62,14 +68,14 @@ catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end failed wi
 
 [[mutant]]
 id = 'sessions: a relative cwd is taken'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/cwd.ts'
 find = '    if (!path.isAbsolute(cwd)) return false;'
 replace = ''
 catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
 
 [[mutant]]
 id = 'sessions: a file is taken as cwd'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/cwd.ts'
 find = '      Effect.map(({ type }) => type === "Directory"),'
 replace = '      Effect.map(() => true),'
 catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
@@ -88,12 +94,12 @@ find = '''
           if (!(yield* hasInput(open.child)))
             yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
           yield* startJob(parent, open);
-          if (!(yield* notified(parent, open.child, InputId.make(open.job), prompt))) return false;
+          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
 '''
 replace = '''
           const first = !(yield* hasInput(open.child));
           yield* startJob(parent, open);
-          if (!(yield* notified(parent, open.child, InputId.make(open.job), prompt))) return false;
+          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
           if (first) yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
 '''
 catcher = { test = 'plugins/sessions/src/hook.test.ts', title = "runs once per child, with the parent and the child, before the child has its prompt, and not for a later send" }
@@ -101,18 +107,15 @@ catcher = { test = 'plugins/sessions/src/hook.test.ts', title = "runs once per c
 [[mutant]]
 id = "sessions: a prompt's input id is fresh, not its job's"
 file = 'plugins/sessions/src/index.ts'
-find = 'notified(parent, open.child, InputId.make(open.job), prompt)'
-replace = 'notified(parent, open.child, InputId.make(yield* newUlid), prompt)'
+find = 'sendTo(parent, open.child, InputId.make(open.job), prompt)'
+replace = 'sendTo(parent, open.child, InputId.make(yield* newUlid), prompt)'
 catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once' }
 
 [[mutant]]
 id = 'sessions: a prompt pico stopped before delivering stays undelivered'
 file = 'plugins/sessions/src/index.ts'
-find = '''
-          if (pending !== undefined && pending.prompt !== null)
-            if (!(yield* deliver(row.parent, pending, pending.prompt))) return false;
-'''
-replace = ''
+find = '            !(yield* deliver(row.parent, pending, pending.prompt))'
+replace = '            false'
 catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once' }
 
 [[mutant]]
@@ -282,28 +285,23 @@ catcher = { test = 'plugins/sessions/src/cancel.test.ts', title = "leaves the ch
 
 [[mutant]]
 id = "sessions: a deleted child's job stays running"
-file = 'plugins/sessions/src/index.ts'
-find = '''
-          if (!(yield* exists(child))) {
-            yield* deleted(row.parent, child);
-'''
-replace = '''
-          if (!(yield* exists(child))) {
-'''
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'has its job ended as cancelled when pico next starts' }
+file = 'plugins/sessions/src/rows.ts'
+find = '      yield* gone(row);'
+replace = ''
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers NotYourChild and starts no job" }
 
 [[mutant]]
 id = 'sessions: a deleted child gets a new job on send'
 file = 'plugins/sessions/src/index.ts'
 find = '                  if (!(yield* reconcile(child))) return false;'
 replace = '                  yield* reconcile(child);'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted to a send after its last report, and starts no job' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "answers Deleted and starts no job when it is deleted while the message waits for pico/sessions' other work on it" }
 
 [[mutant]]
-id = 'sessions: a notice to a deleted child counts as sent'
+id = 'sessions: a message to a child being deleted counts as sent'
 file = 'plugins/sessions/src/index.ts'
-find = '          if (answer._tag !== "NoSession") return true;'
-replace = '          return true;'
+find = '          if (answer._tag === "NoSession") {'
+replace = '          if (false) {'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
 
 [[mutant]]
@@ -311,14 +309,21 @@ id = 'sessions: the deleted report names no child'
 file = 'plugins/sessions/src/model-text.ts'
 find = '  `Session ${child} was deleted, and its runs since its last report were deleted with it.`;'
 replace = '  `A session was deleted.`;'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'ends its job as cancelled when the parent cancels the job' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers NotYourChild and starts no job" }
+
+[[mutant]]
+id = 'sessions: the report of a message to a child being deleted names no child'
+file = 'plugins/sessions/src/model-text.ts'
+find = '  `Session ${child} was deleted or is being deleted, so it did not get your message.`;'
+replace = '  `A session was deleted.`;'
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
 
 [[mutant]]
 id = 'sessions: send answers Sent for a deleted child'
 file = 'plugins/sessions/src/api.ts'
 find = 'output: Schema.Union([Sent, NotYourChild, Deleted]),'
 replace = 'output: Schema.Union([Sent, NotYourChild]),'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted to a send, and its job ends cancelled' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
 
 [[mutant]]
 id = 'sessions: a period reported again after a stop'
@@ -333,3 +338,184 @@ file = 'plugins/sessions/src/marks.ts'
 find = 'values: ["run-start", "run-end", "model-result"] },'
 replace = 'values: ["run-start", "run-end", "model-result", "rewind"] },'
 catcher = { test = 'plugins/sessions/src/foreign.test.ts', title = 'reports each busy period as if those entries were not there' }
+
+# archive: mutants of archiving and deleting sessions
+
+[[mutant]]
+id = "sessions: archiving a parent leaves its children running"
+file = 'plugins/sessions/src/archive.ts'
+find = '      if (mark?.archived === true) yield* archiveChildren(parent, mark.cutoff);'
+replace = ''
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives its busy child, whose run ends Interrupted; the parent's job for it ends cancelled, and its report is recorded in the parent without a run" }
+
+[[mutant]]
+id = "sessions: unarchiving a parent unarchives nothing but archives its children again"
+file = 'plugins/sessions/src/archive.ts'
+find = 'if (mark?.archived === true) yield* archiveChildren(parent, mark.cutoff);'
+replace = 'if (mark !== undefined) yield* archiveChildren(parent, mark.cutoff);'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "changes no child when it is unarchived: an archived child stays archived, and a child the user unarchived stays unarchived" }
+
+[[mutant]]
+id = "sessions: deleting a parent deletes a child the user unarchived without archiving it"
+file = 'plugins/sessions/src/archive.ts'
+find = '        yield* Actions.call(LoopApi.actions.archive, { session: child, archived: true });'
+replace = ''
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "deletes its children and their children, archiving a child the user unarchived first" }
+
+[[mutant]]
+id = "sessions: deleting a parent leaves its children"
+file = 'plugins/sessions/src/archive.ts'
+find = 'for (const child of yield* childrenOf(value.session)) yield* deleteChild(child);'
+replace = ''
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "deletes its children and their children, archiving a child the user unarchived first" }
+
+[[mutant]]
+id = "sessions: a parent's archive undoes a child's later unarchive"
+file = 'plugins/sessions/src/archive.ts'
+find = '          unchangedSince: cutoff,'
+replace = ''
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "leaves a child the user unarchived after the parent's archive entry, though the cascade reached the child later" }
+
+[[mutant]]
+id = "sessions: a child the user unarchived after its parent is archived again at start"
+file = 'plugins/sessions/src/archive.ts'
+find = '          unchangedSince: cutoff,'
+replace = '          unchangedSince: 0,'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
+
+[[mutant]]
+id = "sessions: a parent's message to its child is a notice"
+file = 'plugins/sessions/src/index.ts'
+find = '          const answer = yield* Actions.call(LoopApi.actions.send, {'
+replace = '          const answer = yield* Actions.call(LoopApi.actions.notify, {'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "starts a run on a child whose job the parent cancelled, and the child reads the prompt after a [from pico/sessions] line" }
+
+[[mutant]]
+id = "sessions: a parent's children are found by their own id"
+file = 'plugins/sessions/src/store.ts'
+find = 'sql<{ readonly child: SessionId }>`SELECT child FROM children WHERE parent = ${parent}`,'
+replace = 'sql<{ readonly child: SessionId }>`SELECT child FROM children WHERE child = ${parent}`,'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives its busy child, whose run ends Interrupted; the parent's job for it ends cancelled, and its report is recorded in the parent without a run" }
+
+[[mutant]]
+id = "sessions: every archive entry reads as the oldest"
+file = 'plugins/sessions/src/marks.ts'
+find = '    return { seq: mark.seq, archived, cutoff: since ?? mark.seq };'
+replace = '    return { seq: mark.seq, archived, cutoff: 0 };'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
+
+[[mutant]]
+id = "sessions: a parent's delete gives up on a child a send unarchived"
+file = 'plugins/sessions/src/archive.ts'
+find = 'if (deleted._tag !== "NotArchived") return yield* forgetDeleted(child);'
+replace = 'return yield* forgetDeleted(child);'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = 'archives the child again and deletes it, and keeps no child alive' }
+
+[[mutant]]
+id = "sessions: a new session with a deleted child's id is the old parent's child"
+file = 'plugins/sessions/src/rows.ts'
+find = '      if (first !== undefined && (newest === undefined || first <= newest)) return row;'
+replace = '      if (first !== undefined) return row;'
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'forgets its parent, so a new session with its id is no child of that parent' }
+
+[[mutant]]
+id = "sessions: a child gets a message its parent sent before the parent was archived"
+file = 'plugins/sessions/src/index.ts'
+find = '          const parentArchived = yield* archivedAt(parent);'
+replace = '          const parentArchived = undefined;'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "keeps the child the call made from running: the child is archived and the parent's job for it ends cancelled" }
+
+[[mutant]]
+id = "sessions: a spawn for an archived parent runs the child"
+file = 'plugins/sessions/src/index.ts'
+find = 'if (!(yield* dropped(parent, open, Seq.make(0))))'
+replace = 'if (open !== undefined)'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives the child it makes instead of sending it the prompt, and ends the parent's job for it as cancelled" }
+
+[[mutant]]
+id = "sessions: a dropped message for an archived parent leaves the child unarchived"
+file = 'plugins/sessions/src/index.ts'
+find = '''
+          if (parentArchived !== undefined)
+            yield* Actions.call(LoopApi.actions.archive, {
+'''
+replace = '''
+          if (parentArchived === undefined)
+            yield* Actions.call(LoopApi.actions.archive, {
+'''
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives the child it makes instead of sending it the prompt, and ends the parent's job for it as cancelled" }
+
+[[mutant]]
+id = "sessions: a restart sends an old message to a child archived since"
+file = 'plugins/sessions/src/index.ts'
+find = '              : (yield* archivedAt(open.child)) !== undefined'
+replace = '              : false'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "is not sent when pico restarts after the child was archived; the parent's job for it ends cancelled with the archived report" }
+
+[[mutant]]
+id = "sessions: a message the child already got counts as lost when it is archived"
+file = 'plugins/sessions/src/index.ts'
+find = '          if (yield* wroteInput(open.child, open.job, after)) return false;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "counts as delivered when pico restarts after the child was archived: the parent gets the report of the child's interrupted run" }
+
+[[mutant]]
+id = "sessions: a parent's message reaches the child without its [from pico/sessions] line"
+file = 'plugins/sessions/src/index.ts'
+find = '            text: fromParent(prompt),'
+replace = '            text: prompt,'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "reaches the child's model as sent, with no [from line, while the parent's brief has its [from pico/sessions] line" }
+
+[[mutant]]
+id = "sessions: the parent's header names no plugin"
+file = 'plugins/sessions/src/model-text.ts'
+find = 'export const fromParent = (prompt: string) => `[from pico/sessions]\n${prompt}`;'
+replace = 'export const fromParent = (prompt: string) => `[from]\n${prompt}`;'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
+
+[[mutant]]
+id = "sessions: a child's own delete forgets its parent"
+file = 'plugins/sessions/src/index.ts'
+find = 'locked(session)(Effect.andThen(reconcile(session), rows.deleting(session))),'
+replace = 'locked(session)(Effect.andThen(reconcile(session), rows.forget(session))),'
+catcher = { test = 'plugins/sessions/src/family.test.ts', title = 'fails and keeps the parent and the child; the next delete deletes both' }
+
+[[mutant]]
+id = "sessions: a parent forgets a child whose delete failed"
+file = 'plugins/sessions/src/archive.ts'
+find = '        const deleted = yield* Actions.call(LoopApi.actions.delete, { session: child });'
+replace = '        const deleted = yield* Effect.orElseSucceed(Actions.call(LoopApi.actions.delete, { session: child }), () => ({ _tag: "NotFound" }) as const);'
+catcher = { test = 'plugins/sessions/src/family.test.ts', title = "waits for the child's delete and fails with it, keeping both; the next delete deletes both" }
+
+[[mutant]]
+id = "sessions: a parent's message leaves the child running after the parent's archive"
+file = 'plugins/sessions/src/index.ts'
+find = '          if ((yield* archivedAt(parent)) !== undefined)'
+replace = '          if (false)'
+catcher = { test = 'plugins/sessions/src/family.test.ts', title = 'from session_send to an idle child: the child is archived again once the message unarchived it' }
+
+[[mutant]]
+id = "sessions: a cascade compares a child with its parent's archive seq, not the cutoff the parent's archive carries"
+file = 'plugins/sessions/src/marks.ts'
+find = 'return { seq: mark.seq, archived, cutoff: since ?? mark.seq };'
+replace = 'return { seq: mark.seq, archived, cutoff: mark.seq };'
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = "leaves a grandchild the user unarchived after the parent's archive, though the cascade reached the child between them later" }
+
+[[mutant]]
+id = 'sessions: session_send times out after the default 5 seconds'
+file = 'plugins/sessions/src/api.ts'
+find = '''
+      description: sendText.description,
+      timeout: sendTimeout,
+'''
+replace = '''
+      description: sendText.description,
+'''
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = 'waits for the archive and reaches the child' }
+
+[[mutant]]
+id = "sessions: a parent's archive stops at a child that was already archived"
+file = 'plugins/sessions/src/archive.ts'
+find = '        if (mark?.archived === true && mark.seq <= cutoff) yield* archiveChildren(child, cutoff);'
+replace = ''
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = "archives a grandchild that a send unarchived after the child's archive, and leaves the child as it was" }

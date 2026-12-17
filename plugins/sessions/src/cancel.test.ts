@@ -60,7 +60,7 @@ describe("cancelling a child session's job", () => {
             parent: yield* readAll(R1),
           };
         }),
-        { loop: gatedLoop("pico/sessions", { notify }) },
+        { loop: gatedLoop("pico/sessions", { send: notify }) },
       );
       expect(seen.state).toBe("cancelled");
       expect(seen.childEntries.at(-1)).toMatchObject({

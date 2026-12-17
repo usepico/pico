@@ -39,6 +39,12 @@ export const RunEnd = Schema.Union([
 ]);
 export type RunEnd = typeof RunEnd.Type;
 
+export const Archive = Schema.Struct({
+  archived: Schema.Boolean,
+  since: Schema.optionalKey(Seq),
+  deleting: Schema.optionalKey(Schema.Literal(true)),
+});
+
 export const OwnEntry = Schema.Union([
   Schema.Struct({ seq: Seq, kind: Schema.Literal("model"), data: SessionModel }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("input"), key: InputId, data: Input }),
@@ -47,7 +53,9 @@ export const OwnEntry = Schema.Union([
   Schema.Struct({ seq: Seq, kind: Schema.Literal("tool-result"), data: ToolResult }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("resume"), data: Resume }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("run-end"), data: RunEnd }),
+  Schema.Struct({ seq: Seq, kind: Schema.Literal("archive"), data: Archive }),
 ]);
+export type OwnEntry = typeof OwnEntry.Type;
 
 const ownKinds: ReadonlySet<string> = new Set(
   OwnEntry.members.map(({ fields }) => fields.kind.literal),
@@ -56,7 +64,7 @@ const ownKinds: ReadonlySet<string> = new Set(
 export const isOwnKind = (kind: string) => ownKinds.has(kind);
 
 // Without the brand an own entry such as an input also has this type, and isForeign could not
-// narrow an entry to the seven own variants.
+// narrow an entry to the own variants.
 export const ForeignEntry = Schema.Struct({
   seq: Seq,
   kind: Entry.fields.kind
@@ -85,4 +93,10 @@ export const newEntry = {
   toolResult: (result: ToolResult) => ({ kind: "tool-result", data: result }) as const,
   resume: { kind: "resume", data: {} },
   runEnd: (end: RunEnd) => ({ kind: "run-end", data: end }) as const,
+  archive: (archived: boolean, since?: Seq) =>
+    ({
+      kind: "archive",
+      data: since === undefined ? { archived } : { archived, since },
+    }) as const,
+  deleting: { kind: "archive", data: { archived: true, deleting: true } },
 } as const;

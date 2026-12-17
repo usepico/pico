@@ -5,7 +5,9 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
@@ -22,7 +24,7 @@ import {
   type Uses,
 } from "@usepico/kernel-api";
 import { loop } from "@usepico/loop";
-import { InputId, LoopApi } from "@usepico/loop/api";
+import { Archive, InputId, LoopApi } from "@usepico/loop/api";
 import { type ModelRef, ModelsApi, type Reply } from "@usepico/models/api";
 import { transcript } from "@usepico/transcript";
 import { type Entry, type Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -141,7 +143,11 @@ export const asUi = <A>(
   script: Script<A>,
   more: (
     plugin: typeof UiApi,
-  ) => Effect.Effect<void, never, Hooks | Uses<typeof LoopApi.name>> = () => Effect.void,
+  ) => Effect.Effect<
+    void,
+    never,
+    Hooks | Uses<typeof LoopApi.name> | Uses<typeof TranscriptApi.name>
+  > = () => Effect.void,
   options: { readonly acme?: Models; readonly transcript?: typeof transcript } = {},
 ) =>
   Effect.gen(function* () {
@@ -263,6 +269,34 @@ export const watchedTranscript = (hold?: InputId) =>
     };
     return { definition, inputReads, committed, release };
   });
+
+const decodeArchive = Schema.decodeUnknownOption(Archive);
+
+// pico/transcript, except that a write of an archive entry whose data passes held completes
+// reached and answers only after release, once the transcript has committed it.
+export const holdingTranscript = (
+  held: (data: typeof Archive.Type) => boolean,
+  reached: Deferred.Deferred<void>,
+  release: Deferred.Deferred<void>,
+): typeof transcript => ({
+  ...transcript,
+  setup: (settings) =>
+    Effect.map(transcript.setup(settings), (handlers) => ({
+      ...handlers,
+      write: {
+        run: (write, call) =>
+          Effect.tap(handlers.write.run(write, call), () =>
+            write.entries.some(
+              ({ kind, data }) =>
+                kind === "archive" &&
+                Option.match(decodeArchive(data), { onNone: () => false, onSome: held }),
+            )
+              ? Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release))
+              : Effect.void,
+          ),
+      },
+    })),
+});
 
 // Runs start, then waits until a read of input entries answers after start began, such as the
 // first look of an await-input that start leads to, so that what the test writes next comes later.

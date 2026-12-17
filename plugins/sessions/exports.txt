@@ -6,4 +6,5 @@
 ./periods Period interface
 ./periods Periods interface
 ./periods Run interface
+./periods endStateOf const
 ./periods periods const

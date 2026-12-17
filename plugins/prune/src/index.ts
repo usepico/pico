@@ -1,4 +1,6 @@
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { Seq, type SessionId } from "@usepico/transcript/api";
@@ -38,6 +40,14 @@ export const prune = Plugin.define(PruneApi, {
               entries: [...request.entries, ...notice],
             };
           }),
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        LoopApi.hooks.deleted,
+        (deleted) =>
+          Effect.flatMap(FileSystem.FileSystem, (fs) =>
+            fs.remove(`${data}/${deleted.session}`, { recursive: true, force: true }),
+          ).pipe(Effect.provide(BunFileSystem.layer), Effect.as(deleted)),
         { stage: "extend" },
       );
       yield* Hooks.on(

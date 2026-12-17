@@ -30,16 +30,16 @@ export const sendText = {
     "Send prompt to a child session you started.",
     "A busy child reads it at its next model call; an idle child starts working on it.",
     "Its answer comes in its next report, so send what changes its work: a correction, a fact it is missing, or a new task, not a status question.",
-    "Answers NotYourChild for a session you did not start, and Deleted for a child that was deleted.",
+    "Answers NotYourChild for a session you did not start or that was deleted, and Deleted for a child that is being deleted or was deleted while the message was on its way.",
   ].join(" "),
   child: "The child session's id, as session_spawn answered it",
   session: "The session that sends: the child's parent",
   sent: (child: SessionId) =>
     `Sent to session ${child}. Its report arrives as a notice when it finishes.`,
   notYourChild: (child: SessionId) =>
-    `You did not start session ${child}, so you cannot send to it. Send only to the sessions session_spawn started for you.`,
+    `You cannot send to session ${child}: you did not start it, or it was deleted. Send only to the sessions session_spawn started for you that were not deleted.`,
   deleted: (child: SessionId) =>
-    `Session ${child} was deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
+    `Session ${child} was deleted or is being deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
 };
 
 export const cancelDescription =
@@ -67,8 +67,18 @@ const runLines = (n: number, { end, reply }: Run): ReadonlyArray<string> => {
   }
 };
 
+export const fromParent = (prompt: string) => `[from pico/sessions]\n${prompt}`;
+
 export const deletedReport = (child: SessionId) =>
   `Session ${child} was deleted, and its runs since its last report were deleted with it.`;
+
+export const deletingReport = (child: SessionId) =>
+  `Session ${child} was deleted or is being deleted, so it did not get your message.`;
+
+export const archivedReport = (child: SessionId, by: "parent" | "child") =>
+  by === "child"
+    ? `Session ${child} was archived before your message reached it, so it did not get the message. Send the message again to unarchive the session and run it.`
+    : `Your session was archived before your message reached session ${child}, so ${child} did not get the message and is archived too. Send the message again to unarchive ${child} and run it.`;
 
 export const reportText = (child: SessionId, runs: ReadonlyArray<Run>) =>
   [

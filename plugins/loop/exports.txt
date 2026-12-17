@@ -1,6 +1,7 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . default value
 . loop const
+./api Archive const
 ./api ForeignEntry const+type
 ./api Input const
 ./api InputId const+type

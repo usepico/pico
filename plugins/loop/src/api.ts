@@ -1,3 +1,4 @@
+import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { ModelRef, Tool, ToolCallId, ToolName } from "@usepico/models/api";
@@ -6,6 +7,7 @@ import { Answer, LoopEntry, SessionModel } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
 export {
+  Archive,
   ForeignEntry,
   Input,
   isForeign,
@@ -30,6 +32,10 @@ const Interrupted = Schema.TaggedStruct("Interrupted", { seq: Seq });
 const Idle = Schema.TaggedStruct("Idle", {});
 const Deleted = Schema.TaggedStruct("Deleted", {});
 const NotFound = Schema.TaggedStruct("NotFound", {});
+const Held = Schema.TaggedStruct("Held", { seq: Seq });
+const Archived = Schema.TaggedStruct("Archived", { seq: Seq });
+const Unchanged = Schema.TaggedStruct("Unchanged", {});
+const NotArchived = Schema.TaggedStruct("NotArchived", {});
 
 export const LoopApi = Plugin.api("pico/loop", {
   actions: {
@@ -41,15 +47,16 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     send: Action.command({
       description:
-        "Send a message a person wrote to a session; for a notice from a plugin, such as a job report, use notify. id is a ULID you choose for this input: sending the same id again writes nothing and answers Duplicate with the seq of the first input, so a resend is safe. When the session has no open run, the input starts one, which sends the session's messages to its model and writes the reply to the session's transcript; when a run is open, its next model request includes the input, or a new run starts for it when the run ends. Answers Sent with the input's seq once the input is written, without waiting for the run. Answers NoSession when the session does not exist.",
+        "Send a session a message for it to act on, from a person or from another session; the model reads text as given. For information the session only needs to know of, such as a job report, use notify. id is a ULID you choose for this input: sending the same id again writes nothing and answers Duplicate with the seq of the first input, so a resend is safe. A send always starts or joins a run. When a run is open, its next model request includes the input, or a new run starts for it when the run ends. Otherwise the input starts a run, which sends the session's messages to its model and writes the reply to the session's transcript, also after an interrupt. When the session is archived, the input unarchives it in the same write, starts a run, and runs the archived hook with archived false. Answers Sent with the input's seq once the input is written, without waiting for the run. A send waits while pico/loop/archive changes the session. Answers NoSession when the session does not exist or a delete of it has started, also one that failed.",
+      timeout: Duration.minutes(2),
       input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
       output: Schema.Union([Sent, Duplicate, NoSession]),
     }),
     notify: Action.command({
       description:
-        "Send a notice from your plugin to a session, such as a report that a job finished; for a message a person wrote, use send. The model reads the text after a first line [from <your plugin's name>]. Otherwise it works as send does, and shares send's ids: sending an id that send or notify already wrote writes nothing and answers Duplicate with the seq of the first input. When the session has no open run, the notice starts one. When a run is open, the notice does not interrupt it: the run's next model request includes the notice after the current reply and the results of that reply's tool calls, or a new run starts for it when the run ends. Answers Sent with the input's seq once the input is written, without waiting for the run. Answers NoSession when the session does not exist.",
+        "Send a session a notice from your plugin with information, not instructions, such as a report that a job finished; for a message the session should act on, use send. The model reads the text after a first line [from <your plugin's name>]. Otherwise it works as send does, and shares send's ids: sending an id that send or notify already wrote writes nothing and answers Duplicate with the seq of the first input. When a run is open, the notice does not interrupt it: the run's next model request includes the notice after the current reply and the results of that reply's tool calls, or a new run starts for it when the run ends. When no run is open, the notice starts one, unless the session's last run ended Interrupted and no run started since, or the session is archived. Then the notice is only recorded: it starts no run and answers Held with the input's seq, and the session's next run reads it. Answers Sent with the input's seq once the input is written, without waiting for the run. Answers NoSession when the session does not exist.",
       input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
-      output: Schema.Union([Sent, Duplicate, NoSession]),
+      output: Schema.Union([Sent, Held, Duplicate, NoSession]),
     }),
     model: Action.query({
       description:
@@ -68,15 +75,27 @@ export const LoopApi = Plugin.api("pico/loop", {
     }),
     interrupt: Action.command({
       description:
-        "Stop the session's open run: end it as Interrupted and cancel its model request. Answers Interrupted with the seq of the run's end, or Idle and changes nothing when no run is open. An input sent during the stopped run starts no new run; the next send does.",
+        "Stop the session's open run: end it as Interrupted and cancel its model request. Answers Interrupted with the seq of the run's end, or Idle and changes nothing when no run is open. Neither an input sent during the stopped run nor a later notice starts a new run; the next send does, and until then notify holds notices.",
       input: Schema.Struct({ session: SessionId }),
       output: Schema.Union([Interrupted, Idle]),
     }),
+    archive: Action.command({
+      description:
+        "Set whether a session is archived. archived: true ends the session's open run as Interrupted, as interrupt does, and writes an archive entry; while the session is archived, notify records notices and starts no run, and send unarchives it. archived: false writes an archive entry and starts no run; the next input does. A change then runs the archived hook, where plugins stop the work they run for the session, such as its background jobs and child sessions. unchangedSince is an optional seq: when the session has an archive entry with a higher seq, archive writes nothing, so a plugin that archives a session because of an older change does not undo a newer one. The archive entry records unchangedSince as since. Answers Archived with the seq of the archive entry; Unchanged, writing nothing, when the session already is in that state or changed after unchangedSince; and NoSession when the session does not exist or a delete of it has started, also one that failed.",
+      timeout: Duration.minutes(2),
+      input: Schema.Struct({
+        session: SessionId,
+        archived: Schema.Boolean,
+        unchangedSince: Schema.optionalKey(Seq),
+      }),
+      output: Schema.Union([Archived, Unchanged, NoSession]),
+    }),
     delete: Action.command({
       description:
-        "Stop the session's run and delete the session with all its entries. Answers NotFound when no session has this id.",
+        "Delete an archived session: run the deleted hook, where plugins delete what they keep for the session, then delete the session with all its entries. From the start of the delete, a send or an archive of the session answers NoSession, also when the delete fails; another delete of it waits for this one and answers as it does; the delete goes on when its caller stops waiting. When a plugin's cleanup fails, the call fails with a message naming the plugin and keeps the session; delete it again to retry every cleanup, or turn that plugin off in pico.toml to delete the session without its cleanup. Answers Deleted; NotArchived, deleting nothing, when the session is not archived, so archive it first; and NotFound when no session has this id.",
+      timeout: Duration.minutes(2),
       input: Schema.Struct({ session: SessionId }),
-      output: Schema.Union([Deleted, NotFound]),
+      output: Schema.Union([Deleted, NotArchived, NotFound]),
     }),
   },
   hooks: {
@@ -103,6 +122,18 @@ export const LoopApi = Plugin.api("pico/loop", {
         result: Schema.NullOr(Answer),
       }),
       onFailure: "skip",
+    }),
+    archived: Hook.define({
+      description:
+        "Runs when pico/loop/archive or a send changes whether a session is archived, after the archive entry is written. The value is the session and archived, its new state; handlers return it unchanged. On archived true a handler stops the work its plugin runs for the session; on false it restarts nothing. Each time pico starts, the loop runs the hook again with archived true for every archived session, before a send, archive or delete of that session goes ahead, so a change a restart cut short still reaches every handler; a handler must leave the same state when it runs twice for one change. Sends, archives and deletes of the session wait until the handlers return, so a handler must not call send, archive or delete on its own session or on a session that may be archiving it, such as its parent; to tell a session something, use notify.",
+      value: Schema.Struct({ session: SessionId, archived: Schema.Boolean }),
+      onFailure: "skip",
+    }),
+    deleted: Hook.define({
+      description:
+        "Runs when pico/loop/delete deletes an archived session, before the session's entries are deleted, so a handler can still read them. The value is the session; handlers return it unchanged. From the start of the delete the session takes no send, so no run of it starts again. A handler deletes what its plugin keeps for the session, and fails when it could not: the delete then stops, fails with the handler's plugin named, and keeps the session, so the next delete runs every handler again. A handler must succeed when what it deletes is already gone.",
+      value: Schema.Struct({ session: SessionId }),
+      onFailure: "fail",
     }),
   },
 });

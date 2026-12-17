@@ -108,8 +108,8 @@ catcher = { test = 'plugins/jobs/src/wait.test.ts', title = "with a timeout of 8
 [[mutant]]
 id = 'jobs: cancel passes the job under another name'
 file = 'plugins/jobs/src/index.ts'
-find = 'Kernel.call(job.cancel, { job: id }, { timeout: cancelWait })'
-replace = 'Kernel.call(job.cancel, { id }, { timeout: cancelWait })'
+find = 'Kernel.call(job.cancel, { job: job.id }, { timeout: cancelWait })'
+replace = 'Kernel.call(job.cancel, { id: job.id }, { timeout: cancelWait })'
 catcher = { test = 'plugins/jobs/src/cancel.test.ts', title = "calls the owner's cancel action with the job's id, and the owner's cancelled report follows the result" }
 
 [[mutant]]
@@ -269,3 +269,19 @@ file = 'plugins/jobs/src/index.ts'
 find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, jobsGroup] })'
 replace = 'Effect.succeed(exposed)'
 catcher = { test = 'plugins/jobs/src/list.test.ts', title = "the model sees jobs, wait and cancel with no session field, and jobs lists this session's jobs only, running first" }
+
+# archive: mutants of archiving and deleting sessions
+
+[[mutant]]
+id = "jobs: archiving a session leaves its jobs running"
+file = 'plugins/jobs/src/index.ts'
+find = '                  Effect.forEach(running, stop, { concurrency: "unbounded", discard: true }),'
+replace = '                  Effect.void,'
+catcher = { test = 'plugins/jobs/src/archive.test.ts', title = "cancels the session's running jobs through their owners and leaves other sessions' jobs and unarchiving alone" }
+
+[[mutant]]
+id = "jobs: the archived handler times out before a job's owner answers"
+file = 'plugins/jobs/src/limits.ts'
+find = 'export const archiveWait = Duration.minutes(2);'
+replace = 'export const archiveWait = Duration.millis(0);'
+catcher = { test = 'plugins/jobs/src/archive.test.ts', title = "cancels the session's running jobs through their owners and leaves other sessions' jobs and unarchiving alone" }

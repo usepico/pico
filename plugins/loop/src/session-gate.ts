@@ -1,0 +1,55 @@
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Semaphore from "effect/Semaphore";
+import type { SessionId } from "@usepico/transcript/api";
+
+interface Gate {
+  readonly lock: Semaphore.Semaphore;
+  users: number;
+}
+
+export const sessionGates = <B, E, R2>(
+  background: (effect: Effect.Effect<void, never, R2>) => Effect.Effect<void>,
+) => {
+  const gates = new Map<SessionId, Gate>();
+  const deletions = new Map<SessionId, Deferred.Deferred<B, E>>();
+  const gated = <A, E1, R>(session: SessionId, effect: Effect.Effect<A, E1, R>) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const gate = gates.get(session) ?? { lock: Semaphore.makeUnsafe(1), users: 0 };
+        gate.users += 1;
+        gates.set(session, gate);
+        return gate;
+      }),
+      (gate) => gate.lock.withPermit(effect),
+      (gate) =>
+        Effect.sync(() => {
+          gate.users -= 1;
+          if (gate.users === 0) gates.delete(session);
+        }),
+    );
+  return {
+    alone: gated,
+    deleting: (session: SessionId, operation: Effect.Effect<B, E, R2>): Effect.Effect<B, E> =>
+      Effect.flatMap(
+        Effect.uninterruptible(
+          Effect.gen(function* () {
+            const running = deletions.get(session);
+            if (running !== undefined) return running;
+            const done = yield* Deferred.make<B, E>();
+            deletions.set(session, done);
+            yield* background(
+              Effect.flatMap(Effect.exit(operation), (exit) =>
+                Effect.andThen(
+                  Effect.sync(() => deletions.delete(session)),
+                  Deferred.done(done, exit),
+                ),
+              ),
+            );
+            return done;
+          }),
+        ),
+        Deferred.await,
+      ),
+  };
+};

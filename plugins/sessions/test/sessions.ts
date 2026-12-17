@@ -1,6 +1,6 @@
 // Runs pico/sessions on a real kernel with the real pico/transcript, pico/loop, pico/tools and
 // pico/jobs, a pico/models double whose requests the test answers per session, optionally
-// pico/base, pico/profiles and pico/workspaces, acme/work, which runs jobs for a session on request,
+// pico/base, pico/profiles, pico/workspaces and pico/prune, acme/work, which runs jobs for a session on request,
 // and a test plugin that runs the test's script. Each plugin keeps its data under dir, so a second
 // run on the same dir restarts on it.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
@@ -31,6 +31,7 @@ import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { type ModelRef, ModelsApi, type Reply, ToolCallId, ToolName } from "@usepico/models/api";
 import { profiles } from "@usepico/profiles";
+import { prune } from "@usepico/prune";
 import { sessions } from "@usepico/sessions";
 import { SessionsApi } from "@usepico/sessions/api";
 import { tools } from "@usepico/tools";
@@ -179,6 +180,7 @@ export interface Options {
   readonly base?: boolean;
   readonly profiles?: Parameters<typeof profiles.setup>[0];
   readonly workspaces?: boolean;
+  readonly prune?: boolean;
   readonly sessions?: boolean;
   readonly loop?: Definition;
   readonly jobs?: Definition;
@@ -229,6 +231,7 @@ export const asUi = <A>(
         ? []
         : [["profiles", profiles, options.profiles] as const]),
       ...(options.workspaces === true ? [["workspaces", workspaces, {}] as const] : []),
+      ...(options.prune === true ? [["prune", prune, {}] as const] : []),
       ["work", work, {}],
       ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition, {}] as const),
       ["ui", ui, {}],
@@ -355,37 +358,37 @@ export const userText = (request: Request) =>
 
 export const toolNames = (request: Request) => (request.input.tools ?? []).map(({ name }) => name);
 
-// pico/loop, except that notify fails, before it writes anything, for each notice from plugin, as
-// when the daemon stops between a plugin's step before a notice and the notice.
-export const failingNotify = (plugin: string): typeof loop => ({
+// pico/loop, except that send fails, before it writes anything, for each message from plugin, as
+// when the daemon stops between a plugin's step before a message and the message.
+export const failingSend = (plugin: string): typeof loop => ({
   ...loop,
   setup: (settings) =>
     Effect.map(loop.setup(settings), (handlers) => ({
       ...handlers,
-      notify: {
+      send: {
         run: (input, call) =>
           call.by === plugin
             ? ActionFailed.failed("pico/loop is stopping")
-            : handlers.notify.run(input, call),
+            : handlers.send.run(input, call),
       },
     })),
 });
 
-// pico/loop, except that notify fails right after it writes each notice from plugin, as when the
-// daemon stops between the notice and a plugin's next step.
-export const stopAfterNotify = (plugin: string): typeof loop => ({
+// pico/loop, except that send fails right after it writes each message from plugin, as when the
+// daemon stops between the message and a plugin's next step.
+export const stopAfterSend = (plugin: string): typeof loop => ({
   ...loop,
   setup: (settings) =>
     Effect.map(loop.setup(settings), (handlers) => ({
       ...handlers,
-      notify: {
+      send: {
         run: (input, call) =>
           call.by === plugin
             ? Effect.andThen(
-                handlers.notify.run(input, call),
+                handlers.send.run(input, call),
                 ActionFailed.failed("pico/loop is stopping"),
               )
-            : handlers.notify.run(input, call),
+            : handlers.send.run(input, call),
       },
     })),
 });
@@ -429,13 +432,16 @@ const through =
           effect,
         );
 
-// pico/loop, except that each interrupt from plugin, and each notice from plugin whose text passes
-// when, completes its gate's reached and waits until the test completes release before it runs.
+// pico/loop, except that each interrupt, archive and delete from plugin, and each message from
+// plugin whose text passes when, completes its gate's reached and waits until the test completes
+// release before it runs.
 export const gatedLoop = (
   plugin: string,
   gates: {
-    readonly notify?: Gate;
+    readonly send?: Gate;
     readonly interrupt?: Gate;
+    readonly archive?: Gate;
+    readonly delete?: Gate;
     readonly when?: (text: string) => boolean;
   },
 ): typeof loop => {
@@ -444,16 +450,24 @@ export const gatedLoop = (
     setup: (settings) =>
       Effect.map(loop.setup(settings), (handlers) => ({
         ...handlers,
-        notify: {
+        send: {
           run: (input, call) =>
             through(
-              gates.when === undefined || gates.when(input.text) ? gates.notify : undefined,
+              gates.when === undefined || gates.when(input.text) ? gates.send : undefined,
               plugin,
-            )(call.by, handlers.notify.run(input, call)),
+            )(call.by, handlers.send.run(input, call)),
         },
         interrupt: {
           run: (input, call) =>
             through(gates.interrupt, plugin)(call.by, handlers.interrupt.run(input, call)),
+        },
+        archive: {
+          run: (input, call) =>
+            through(gates.archive, plugin)(call.by, handlers.archive.run(input, call)),
+        },
+        delete: {
+          run: (input, call) =>
+            through(gates.delete, plugin)(call.by, handlers.delete.run(input, call)),
         },
       })),
   };
@@ -513,3 +527,26 @@ export const eventually = <A, E, R>(
   Effect.flatMap(effect, (a) =>
     done(a) ? Effect.succeed(a) : Effect.andThen(Effect.yieldNow, eventually(effect, done)),
   );
+
+// acme/archived records the value of each run of pico/loop's archived hook.
+export const archivedRecorder = () => {
+  const archived: Array<typeof LoopApi.hooks.archived.value.Type> = [];
+  const definition = Plugin.define(Plugin.api("acme/archived", {}), {
+    setup: () =>
+      Hooks.on(
+        LoopApi.hooks.archived,
+        (value) =>
+          Effect.sync(() => {
+            archived.push(value);
+            return value;
+          }),
+        { stage: "extend" },
+      ),
+  });
+  return { definition, archived };
+};
+
+export const archive = (session: SessionId, archived = true) =>
+  Actions.call(LoopApi.actions.archive, { session, archived });
+
+export const kindsOf = (entries: ReadonlyArray<Entry>) => entries.map(({ kind }) => kind);

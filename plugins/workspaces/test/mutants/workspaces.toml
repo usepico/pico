@@ -421,3 +421,19 @@ file = 'plugins/workspaces/src/index.ts'
 find = '                : store.join(spawned.child, workspace.id, Effect.void),'
 replace = '                : store.join(spawned.child, workspace.id, made(`${data}/${workspace.id}/${spawned.child}`)),'
 catcher = { test = 'plugins/sessions/src/workspaces.test.ts', title = "is in the parent's workspace from its first request, after the sub-agent part, without a directory of its own" }
+
+# archive: mutants of archiving and deleting sessions
+
+[[mutant]]
+id = "workspaces: a deleted session stays in its workspace"
+file = 'plugins/workspaces/src/index.ts'
+find = '(deleted) => Effect.as(store.leave(deleted.session), deleted),'
+replace = '(deleted) => Effect.succeed(deleted),'
+catcher = { test = 'plugins/workspaces/src/deleted.test.ts', title = "leaves its workspace, so of answers null, and its cwd stays on disk; other sessions stay" }
+
+[[mutant]]
+id = "workspaces: a deleted session takes every session out of its workspace"
+file = 'plugins/workspaces/src/store.ts'
+find = 'Effect.orDie(sql`DELETE FROM sessions WHERE session = ${session}`),'
+replace = 'Effect.orDie(sql`DELETE FROM sessions`),'
+catcher = { test = 'plugins/workspaces/src/deleted.test.ts', title = "leaves its workspace, so of answers null, and its cwd stays on disk; other sessions stay" }

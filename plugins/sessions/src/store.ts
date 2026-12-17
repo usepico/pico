@@ -26,6 +26,11 @@ const store = (sql: SqlClient.SqlClient) => {
     );
   return {
     children: sql<Child>`SELECT child, parent, root, reported FROM children`,
+    childrenOf: (parent: SessionId) =>
+      Effect.map(
+        sql<{ readonly child: SessionId }>`SELECT child FROM children WHERE parent = ${parent}`,
+        (rows) => rows.map(({ child }) => child),
+      ),
     child: (child: SessionId) =>
       Effect.map(
         sql<Child>`SELECT child, parent, root, reported FROM children WHERE child = ${child}`,
@@ -55,6 +60,7 @@ const store = (sql: SqlClient.SqlClient) => {
             : Effect.succeed(row),
       ),
     delivered: (job: JobId) => sql`UPDATE open SET prompt = NULL WHERE job = ${job}`,
+    dropOpen: (job: JobId) => sql`DELETE FROM open WHERE job = ${job}`,
     byJob: (job: JobId) =>
       Effect.map(sql<Open>`SELECT child, job, prompt FROM open WHERE job = ${job}`, ([row]) => row),
     reported: (child: SessionId, settled: Seq) =>
@@ -62,6 +68,13 @@ const store = (sql: SqlClient.SqlClient) => {
         Effect.andThen(
           sql`UPDATE children SET reported = ${settled} WHERE child = ${child}`,
           sql`DELETE FROM open WHERE child = ${child}`,
+        ),
+      ),
+    forget: (child: SessionId) =>
+      sql.withTransaction(
+        Effect.andThen(
+          sql`DELETE FROM open WHERE child = ${child}`,
+          sql`DELETE FROM children WHERE child = ${child}`,
         ),
       ),
   };

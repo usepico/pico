@@ -354,3 +354,19 @@ file = 'plugins/prune/src/pruned.ts'
 find = 'isForeign(entry) || entry.kind === "input"'
 replace = 'entry.kind === "input"'
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps an entry of a kind pico/loop does not write, at its seq and with its data' }
+
+# archive: mutants of archiving and deleting sessions
+
+[[mutant]]
+id = "prune: a deleted session's directory stays"
+file = 'plugins/prune/src/index.ts'
+find = 'fs.remove(`${data}/${deleted.session}`, { recursive: true, force: true }),'
+replace = 'Effect.void,'
+catcher = { test = 'plugins/prune/src/deleted.test.ts', title = "has its directory under pico/prune's data removed, INDEX.md with it" }
+
+[[mutant]]
+id = "prune: a deleted session takes every session's directory"
+file = 'plugins/prune/src/index.ts'
+find = 'fs.remove(`${data}/${deleted.session}`, { recursive: true, force: true }),'
+replace = 'fs.remove(data, { recursive: true, force: true }),'
+catcher = { test = 'plugins/prune/src/deleted.test.ts', title = "has its directory under pico/prune's data removed, INDEX.md with it" }

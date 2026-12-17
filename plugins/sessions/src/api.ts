@@ -1,8 +1,11 @@
+import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { JobId } from "@usepico/jobs/api";
 import { SessionId } from "@usepico/transcript/api";
 import { cancelDescription, sendText, spawnedDescription, spawnText } from "./model-text.ts";
+
+const sendTimeout = Duration.minutes(2);
 
 const Spawned = Schema.TaggedStruct("Spawned", { session: SessionId, text: Schema.String });
 const CwdNotFound = Schema.TaggedStruct("CwdNotFound", { cwd: Schema.String, text: Schema.String });
@@ -33,6 +36,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
     }),
     send: Action.command({
       description: sendText.description,
+      timeout: sendTimeout,
       input: Schema.Struct({
         child: SessionId.annotate({ description: sendText.child }),
         prompt: Schema.String,

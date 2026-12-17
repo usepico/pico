@@ -6,7 +6,7 @@ import {
   asUi,
   callVia,
   create,
-  failingNotify,
+  failingSend,
   inputsFrom,
   jobsOf,
   R1,
@@ -20,7 +20,7 @@ import {
   spawnVia,
   started,
   stopAfterFinish,
-  stopAfterNotify,
+  stopAfterSend,
   tempDir,
   text,
   until,
@@ -93,7 +93,7 @@ describe("pico/sessions across a restart", () => {
             });
             return { result, jobs: yield* jobsOf(R1) };
           }),
-          { loop: failingNotify("pico/sessions") },
+          { loop: failingSend("pico/sessions") },
         );
         const [job] = stopped.jobs.jobs;
         const child = job?.title as SessionId;
@@ -115,7 +115,7 @@ describe("pico/sessions across a restart", () => {
         expect(stopped.result).toMatchObject({ failed: true });
         expect(job?.state).toBe("running");
         expect(inputsFrom(seen.childEntries, "pico/sessions")).toStrictEqual([
-          { key: job?.id, text: "Say ok" },
+          { key: job?.id, text: "[from pico/sessions]\nSay ok" },
         ]);
         expect(seen.first.messages).toStrictEqual([
           { role: "user", parts: [{ type: "text", text: "[from pico/sessions]\nSay ok" }] },
@@ -141,7 +141,7 @@ describe("pico/sessions across a restart", () => {
             });
             return { result, jobs: yield* jobsOf(R1) };
           }),
-          { loop: stopAfterNotify("pico/sessions") },
+          { loop: stopAfterSend("pico/sessions") },
         );
         const [job] = stopped.jobs.jobs;
         const child = job?.title as SessionId;
@@ -162,7 +162,7 @@ describe("pico/sessions across a restart", () => {
         );
         expect(stopped.result).toMatchObject({ failed: true });
         expect(inputsFrom(seen.childEntries, "pico/sessions")).toStrictEqual([
-          { key: job?.id, text: "Say ok" },
+          { key: job?.id, text: "[from pico/sessions]\nSay ok" },
         ]);
         expect(inputsFrom(seen.parent, "pico/jobs").map(({ key }) => key)).toStrictEqual([job?.id]);
       }).pipe(Effect.scoped),

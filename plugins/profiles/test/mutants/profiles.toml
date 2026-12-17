@@ -196,3 +196,19 @@ find = '''
 replace = '''
               Effect.succeed(kept(() => false)),'''
 catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'shows a session with a profile no tools when the groups it filters cannot be read, and leaves a session with no profile every tool' }
+
+# archive: mutants of archiving and deleting sessions
+
+[[mutant]]
+id = "profiles: a deleted session keeps its profile until a restart"
+file = 'plugins/profiles/src/index.ts'
+find = '                  Effect.sync(() => assigned.delete(deleted.session)),'
+replace = '                  Effect.void,'
+catcher = { test = 'plugins/profiles/src/deleted.test.ts', title = "loses its profile across a restart, and other sessions keep theirs" }
+
+[[mutant]]
+id = "profiles: a deleted session's profile comes back after a restart"
+file = 'plugins/profiles/src/store.ts'
+find = 'unassign: (session: SessionId) => sql`DELETE FROM assignments WHERE session = ${session}`,'
+replace = "unassign: (session: SessionId) => sql`SELECT 1 WHERE ${session} = ''`,"
+catcher = { test = 'plugins/profiles/src/deleted.test.ts', title = "loses its profile across a restart, and other sessions keep theirs" }

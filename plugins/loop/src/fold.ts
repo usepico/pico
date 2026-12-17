@@ -72,6 +72,8 @@ export const fold = (folded: Folded, entry: LoopEntry): Folded => {
       }));
     case "run-end":
       return { ...at, run: undefined };
+    case "archive":
+      return at;
   }
 };
 

@@ -10,6 +10,11 @@ import { App } from "@usepico/desktop/page";
 import { memorySql } from "../../test/sql.ts";
 
 const root = { action: "acme/app/root", input: {} };
+
+const sha256 = async (text: string) =>
+  [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)))]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
 const unmounts: Array<() => void> = [];
 afterEach(() => {
   for (const unmount of unmounts.splice(0)) unmount();
@@ -23,6 +28,7 @@ const shown = (bridge: Bridge) => {
   const quit = () => view.unmount();
   unmounts.push(quit);
   return {
+    container,
     text: () => container.textContent ?? "",
     press: (label: string) =>
       container.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.click(),
@@ -30,40 +36,114 @@ const shown = (bridge: Bridge) => {
   };
 };
 
-it("shows why the main process found nothing to connect to", async () => {
-  const { text } = shown({
-    connection: () =>
-      Promise.resolve({ _tag: "Unreachable", problem: "pico/server is not running" }),
-    unopened: () => Promise.reject(new Error("unused")),
-    sql: memorySql(),
-  });
-  await vi.waitFor(() => expect(text()).toBe("pico/server is not running"));
+// A fake pico/server that a test stops and starts again, on the same port unless it names one.
+const serving = async (roots = [root], answers: Readonly<Record<string, string>> = {}) => {
+  const start = (port: number) => {
+    const scope = Effect.runSync(Scope.make());
+    return Effect.runPromise(fakeServer(roots, answers, port).pipe(Scope.provide(scope))).then(
+      (server) => ({ server, stop: () => Effect.runPromise(Scope.close(scope, Exit.void)) }),
+    );
+  };
+  let current = await start(0);
+  return {
+    get server() {
+      return current.server;
+    },
+    stop: () => current.stop(),
+    start: async (port = current.server.endpoint.port) => {
+      current = await start(port);
+    },
+  };
+};
+
+// A bridge whose main process answers the endpoint the fake server has now.
+const bridgeTo = (daemon: { readonly server: { readonly endpoint: unknown } }): Bridge => ({
+  connection: () => Promise.resolve({ _tag: "Endpoint", endpoint: daemon.server.endpoint }),
+  unopened: () => Promise.resolve({ _tag: "NothingListens", port: 1 }),
+  sql: memorySql(),
 });
 
-it("renders the root pico/server names, and keeps it under a banner once the connection is lost", async () => {
-  const scope = Effect.runSync(Scope.make());
-  const server = await Effect.runPromise(fakeServer([root]).pipe(Scope.provide(scope)));
-  const { text } = shown({
-    connection: () => Promise.resolve({ _tag: "Endpoint", endpoint: server.endpoint }),
-    unopened: () => Promise.reject(new Error("unused")),
-    sql: memorySql(),
-  });
-  await vi.waitFor(
+// Sends the view's rows until the window shows the text, since the window subscribes when it
+// connects.
+const sentUntil = (
+  daemon: { readonly server: { readonly send: (action: string, value: never) => unknown } },
+  text: () => string,
+  expected: string,
+  rows: unknown,
+  action = root.action,
+) =>
+  vi.waitFor(
     async () => {
       await Effect.runPromise(
-        server.send(root.action, {
-          _tag: "Snapshot",
-          rows: [{ key: "a", order: "0", node: "hello" }],
-        }),
+        (daemon.server.send as (action: string, value: unknown) => Effect.Effect<boolean>)(
+          action,
+          rows,
+        ),
       );
-      expect(text()).toBe("hello");
+      expect(text()).toBe(expected);
     },
     { timeout: 5000 },
   );
-  await Effect.runPromise(Scope.close(scope, Exit.void));
+
+const rowsOf = (...nodes: ReadonlyArray<unknown>) => ({
+  _tag: "Snapshot",
+  rows: nodes.map((node, at) => ({ key: `row${at}`, order: String(at), node })),
+});
+
+it("says why the main process found nothing to connect to while it attempts again, and shows the root once pico/server starts", async () => {
+  const daemon = await serving();
+  let running = false;
+  const { text } = shown({
+    ...bridgeTo(daemon),
+    connection: () =>
+      Promise.resolve(
+        running
+          ? { _tag: "Endpoint", endpoint: daemon.server.endpoint }
+          : { _tag: "Unreachable", problem: "pico/server is not running" },
+      ),
+  });
   await vi.waitFor(() =>
-    expect(text()).toBe("lost the connection to pico/server: its websocket closedhello"),
+    expect(text()).toBe("pico/server is not running. Attempting to connect..."),
   );
+  running = true;
+  await sentUntil(daemon, text, "hello", rowsOf("hello"));
+  await daemon.stop();
+});
+
+it("keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port", async () => {
+  const daemon = await serving();
+  const { text, container } = shown(bridgeTo(daemon));
+  await sentUntil(daemon, text, "hello", rowsOf("hello"));
+  const seen: Array<string> = [];
+  const observer = new MutationObserver(() => seen.push(container.textContent ?? ""));
+  observer.observe(container, { childList: true, subtree: true, characterData: true });
+  await daemon.stop();
+  await vi.waitFor(() =>
+    expect(text()).toBe(
+      "lost the connection to pico/server: its websocket closed. Attempting to reconnect...hello",
+    ),
+  );
+  await daemon.start();
+  await vi.waitFor(() => expect(text()).toBe("hello"), { timeout: 5000 });
+  // The new stream starts from no rows, so a row it puts replaces what the last stream showed.
+  await sentUntil(daemon, text, "again", {
+    _tag: "Put",
+    row: { key: "new", order: "0", node: "again" },
+  });
+  observer.disconnect();
+  expect(seen.filter((each) => !each.endsWith("hello") && each !== "again")).toStrictEqual([]);
+  expect(daemon.server.subscriptions).toStrictEqual([root.action]);
+  await daemon.stop();
+});
+
+it("reconnects to the port server.json names now when pico/server comes back on another port", async () => {
+  const daemon = await serving();
+  const { text } = shown(bridgeTo(daemon));
+  await sentUntil(daemon, text, "hello", rowsOf("hello"));
+  await daemon.stop();
+  await daemon.start(0);
+  await sentUntil(daemon, text, "moved", rowsOf("moved"));
+  await daemon.stop();
 });
 
 // A counter that starts at the value it saved on this device, and saves one more on each press.
@@ -81,11 +161,7 @@ const counter = `module.exports.Counter = function (props, host) {
 };`;
 
 it("keeps what a Device saves in the database the bridge reaches, where the next launch reads it", async () => {
-  const sha = [
-    ...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(counter))),
-  ]
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
+  const sha = await sha256(counter);
   const node = {
     t: "Device",
     p: {
@@ -128,4 +204,57 @@ it("keeps what a Device saves in the database the bridge reaches, where the next
   const second = shown(bridge);
   await shownUntil(second.text, "count: 2");
   await Effect.runPromise(Scope.close(scope, Exit.void));
+});
+
+// Two tabs whose press only changes the view the device subscribes to, as pico/layout's Tabs does.
+const tabs = `module.exports.Tabs = function (props, host) {
+  let chosen = 0;
+  const draw = () => host.render({ t: "View", c: [
+    ...props.views.map((view, at) => ({ t: "Pressable", p: { onPress: { event: "tab" + at }, label: view.title }, c: [view.title] })),
+    { t: "Subscribe", p: props.views[chosen].call },
+  ] });
+  draw();
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: (event) => { chosen = Number(event.slice(3)); draw(); },
+    resize: () => {},
+    dispose: () => {},
+  };
+};`;
+
+it("keeps the tab it shows across a reconnect, subscribes to that tab's view again, and calls the server that came back", async () => {
+  const fetch = { action: "acme/app/device", input: {} };
+  const alpha = { action: "acme/alpha/view", input: {} };
+  const beta = { action: "acme/beta/view", input: {} };
+  const ping = { action: "acme/app/ping", input: {} };
+  const node = {
+    t: "Device",
+    p: {
+      module: { sha256: await sha256(tabs), fetch },
+      export: "Tabs",
+      props: {
+        views: [
+          { title: "Alpha", call: alpha },
+          { title: "Beta", call: beta },
+        ],
+      },
+    },
+  };
+  const daemon = await serving([root], { [fetch.action]: tabs });
+  const { text, press } = shown(bridgeTo(daemon));
+  await sentUntil(daemon, text, "AlphaBeta", rowsOf(node));
+  press("Beta");
+  const pressable = { t: "Pressable", p: { onPress: { call: ping }, label: "Ping" }, c: ["Ping"] };
+  await sentUntil(daemon, text, "AlphaBetaPing", rowsOf(pressable), beta.action);
+  await daemon.stop();
+  await vi.waitFor(() => expect(text()).toMatch(/Attempting to reconnect\.\.\.AlphaBetaPing$/u));
+  await daemon.start();
+  await vi.waitFor(() => expect(text()).toBe("AlphaBetaPing"), { timeout: 5000 });
+  await vi.waitFor(() =>
+    expect(daemon.server.subscriptions).toStrictEqual([root.action, beta.action]),
+  );
+  press("Ping");
+  await vi.waitFor(() => expect(daemon.server.calls).toStrictEqual([ping]));
+  await daemon.stop();
 });

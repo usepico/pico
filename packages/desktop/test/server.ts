@@ -1,5 +1,5 @@
-// A stand-in pico/server: it speaks the protocol on a port of this machine and answers Initialize
-// with the given roots, each Call with the output answers names for its action, else the number of
+// A stand-in pico/server: it speaks the protocol on the given port of this machine, else on a free
+// one, and answers Initialize with the given roots, each Call with the output answers names for its action, else the number of
 // calls so far, and each Subscribe with items the test sends once it has subscribed. Closing its scope stops it the way pico/server stops: streams end, sockets close.
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Effect from "effect/Effect";
@@ -18,6 +18,7 @@ export const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
 export const fakeServer = (
   roots: ReadonlyArray<Call>,
   answers: Readonly<Record<string, Schema.Json>> = {},
+  port = 0,
 ) =>
   Effect.gen(function* () {
     const items = yield* PubSub.unbounded<{
@@ -26,9 +27,10 @@ export const fakeServer = (
     }>();
     const subscribed = yield* Queue.unbounded<string>();
     const calls: Array<{ readonly action: string; readonly input: Schema.Json }> = [];
+    const subscriptions: Array<string> = [];
     const http = yield* BunHttpServer.make({
       hostname: "127.0.0.1",
-      port: 0,
+      port,
       gracefulShutdownTimeout: "100 millis",
     });
     if (http.address._tag === "UnixPathAddress") return yield* Effect.die("not TCP");
@@ -46,6 +48,7 @@ export const fakeServer = (
         Stream.unwrap(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(items);
+            subscriptions.push(action);
             yield* Queue.offer(subscribed, action);
             return Stream.concat(
               Stream.succeed({ _tag: "Ready" } as const),
@@ -64,6 +67,8 @@ export const fakeServer = (
     return {
       endpoint: { port: http.address.port, token },
       calls,
+      // The action of each subscription so far, in order.
+      subscriptions,
       // Takes the action of the next subscription the server set up.
       subscribed: Queue.take(subscribed),
       send: (action: string, value: Schema.Json) => PubSub.publish(items, { action, value }),

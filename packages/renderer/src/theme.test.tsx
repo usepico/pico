@@ -31,3 +31,44 @@ it("resolves $tokens through the nearest Theme in the dark scheme the OS prefers
   expect(surface?.style.backgroundColor).toBe(rgba("#073642"));
   expect(surface?.style.borderRadius).toBe(`${defaults.dark.radius}px`);
 });
+
+const icon =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="currentColor"/></svg>';
+const svg = (color?: string) => ({
+  t: "Svg",
+  p: { xml: icon, width: 10, height: 10, ...(color === undefined ? {} : { color }) },
+});
+
+it("draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none", async () => {
+  const daemon = fakeDaemon();
+  const screen = shown([root], daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(
+    root.action,
+    snapshot(
+      svg("#ff0000"),
+      svg("#0000ff"),
+      {
+        t: "Theme",
+        p: { dark: { colors: { foreground: "#839496" } } },
+        c: [svg("$foreground")],
+      },
+      svg(),
+    ),
+  );
+  // happy-dom percent-encodes the % signs of a data URI it is given once more.
+  const decoded = (text: string): string => {
+    const next = decodeURIComponent(text);
+    return next === text ? text : decoded(next);
+  };
+  const drawn = () =>
+    [...screen.container.querySelectorAll("img")].map((img) =>
+      decoded(img.getAttribute("src") ?? "").replace("data:image/svg+xml;utf8,", ""),
+    );
+  await vi.waitFor(() => expect(drawn()).toHaveLength(4));
+  expect(drawn()).toEqual(
+    ["#ff0000", "#0000ff", "#839496", resolveColor(defaults, "dark", "$foreground")].map((color) =>
+      icon.replace("currentColor", color),
+    ),
+  );
+});

@@ -14,11 +14,14 @@ it("says no UI plugin answered when Initialize answers no roots, and subscribes 
   });
 });
 
-it("names every root action when more than one answers, and subscribes to none", async () => {
+it("names every root action when more than one answers, says it shows none of them, and subscribes to none", async () => {
   const daemon = fakeDaemon();
   const screen = shown([call("acme/one/root"), call("acme/two/root")], daemon.client);
-  await vi.waitFor(() => expect(screen.text()).toContain("acme/one/root"));
-  expect(screen.text()).toContain("acme/two/root");
+  await vi.waitFor(() =>
+    expect(screen.text()).toBe(
+      "2 UI roots answered, so this window shows none of them: acme/one/root, acme/two/root. Turn off the plugins that add all but one of them.",
+    ),
+  );
   expect(daemon.subscriptions).toHaveLength(0);
 });
 

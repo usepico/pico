@@ -1,6 +1,7 @@
 import { type ComponentType, useEffect, useRef, useState } from "react";
 import { type LayoutChangeEvent, View } from "react-native";
 import type { Host, Instance, Node } from "@usepico/ui-api";
+import { Contain, problemOf, renderFailed } from "./contain.tsx";
 import { DispatchContext, useRenderer } from "./context.ts";
 import { Placeholder } from "./text.tsx";
 import { type AnyTree, decodeDeviceTree, type DeviceTreeOf } from "./tree.ts";
@@ -12,7 +13,17 @@ type State =
   | { readonly _tag: "Running"; readonly tree: DeviceTreeOf | undefined }
   | { readonly _tag: "Failed"; readonly problem: string };
 
-const problemOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const loading: State = { _tag: "Loading" };
+
+// One run of the Device's effect: the instance it mounted, while the effect has not been cleaned
+// up and nothing failed.
+interface Lifetime {
+  live: boolean;
+  instance: Instance | undefined;
+  mountedProps: string | undefined;
+}
+
+const over: Lifetime = { live: false, instance: undefined, mountedProps: undefined };
 
 // Device code bundles its own effect, and copies of effect share one global current-fiber slot, so
 // the renderer never calls into device code from inside another call into device code: every call
@@ -27,85 +38,91 @@ export const DeviceView = ({
   readonly Tree: ComponentType<{ readonly tree: AnyTree }>;
 }) => {
   const { client, modules } = useRenderer();
-  const [state, setState] = useState<State>({ _tag: "Loading" });
-  const instance = useRef<Instance | undefined>(undefined);
-  const mountedProps = useRef<string | undefined>(undefined);
+  const [state, setState] = useState<State>(loading);
+  const lifetime = useRef<Lifetime>(over);
   const size = useRef<{ readonly width: number; readonly height: number } | undefined>(undefined);
-  const live = useRef(true);
   const props = useRef(node.p.props);
   props.current = node.p.props;
   const propsKey = JSON.stringify(node.p.props);
 
-  const fail = (error: unknown) => {
-    if (!live.current) return;
-    live.current = false;
-    const failed = instance.current;
-    instance.current = undefined;
-    setState({ _tag: "Failed", problem: problemOf(error) });
-    if (failed !== undefined) later(() => failed.dispose());
+  const end = (life: Lifetime) => {
+    life.live = false;
+    const mounted = life.instance;
+    life.instance = undefined;
+    if (mounted !== undefined) later(() => mounted.dispose());
   };
 
-  const into = (work: (running: Instance) => void) =>
+  const fail = (life: Lifetime, problem: unknown) => {
+    if (!life.live) return;
+    end(life);
+    setState({ _tag: "Failed", problem: problemOf(problem) });
+  };
+
+  const into = (life: Lifetime, work: (running: Instance) => void) =>
     later(() => {
-      const running = instance.current;
-      if (running === undefined || !live.current) return;
+      const running = life.instance;
+      if (running === undefined || !life.live) return;
       try {
         work(running);
       } catch (error) {
-        fail(error);
+        fail(life, error);
       }
     });
 
   useEffect(() => {
-    live.current = true;
+    const life: Lifetime = { live: true, instance: undefined, mountedProps: undefined };
+    lifetime.current = life;
+    setState((current) => (current._tag === "Loading" ? current : loading));
     const host: Host = {
       render: (tree) => {
-        if (live.current) setState({ _tag: "Running", tree: decodeDeviceTree(tree) });
+        if (life.live) setState({ _tag: "Running", tree: decodeDeviceTree(tree) });
       },
       call: (id, call) => {
-        client.call(call).then((outcome) => into((running) => running.result(id, outcome)), fail);
+        client.call(call).then(
+          (outcome) => into(life, (running) => running.result(id, outcome)),
+          (error: unknown) => fail(life, error),
+        );
       },
     };
-    modules.component(node.p.module, node.p.export).then((component) => {
-      if (!live.current) return;
-      try {
-        mountedProps.current = JSON.stringify(props.current);
-        instance.current = component(props.current, host);
-      } catch (error) {
-        fail(`it threw "${problemOf(error)}"`);
-        return;
-      }
-      setState((current) =>
-        current._tag === "Loading" ? { _tag: "Running", tree: undefined } : current,
-      );
-      if (size.current !== undefined) {
-        const measured = size.current;
-        into((running) => running.resize(measured));
-      }
-    }, fail);
-    return () => {
-      live.current = false;
-      const mounted = instance.current;
-      instance.current = undefined;
-      if (mounted !== undefined) later(() => mounted.dispose());
-    };
+    modules.component(node.p.module, node.p.export).then(
+      (component) => {
+        if (!life.live) return;
+        try {
+          life.mountedProps = JSON.stringify(props.current);
+          life.instance = component(props.current, host);
+        } catch (error) {
+          fail(life, `it threw "${problemOf(error)}"`);
+          return;
+        }
+        setState((current) =>
+          current._tag === "Loading" ? { _tag: "Running", tree: undefined } : current,
+        );
+        if (size.current !== undefined) {
+          const measured = size.current;
+          into(life, (running) => running.resize(measured));
+        }
+      },
+      (error: unknown) => fail(life, error),
+    );
+    return () => end(life);
   }, [client, modules]);
 
   useEffect(() => {
-    if (instance.current === undefined || mountedProps.current === propsKey) return;
-    mountedProps.current = propsKey;
+    const life = lifetime.current;
+    if (life.instance === undefined || life.mountedProps === propsKey) return;
+    life.mountedProps = propsKey;
     const next = props.current;
-    into((running) => running.update(next));
+    into(life, (running) => running.update(next));
   }, [propsKey]);
 
   const onLayout = ({ nativeEvent }: LayoutChangeEvent) => {
     const { width, height } = nativeEvent.layout;
     size.current = { width, height };
-    into((running) => running.resize({ width, height }));
+    into(lifetime.current, (running) => running.resize({ width, height }));
   };
 
   const dispatch = (event: string, value?: string | boolean) =>
-    into((running) => running.dispatch(event, value));
+    into(lifetime.current, (running) => running.dispatch(event, value));
 
   return (
     // A running component fills the space its parent gives it, as pico/ui's Tabs expects; a
@@ -115,7 +132,12 @@ export const DeviceView = ({
         <Placeholder text={`Cannot show ${node.p.export}: ${state.problem}`} />
       ) : state._tag === "Running" && state.tree !== undefined ? (
         <DispatchContext.Provider value={dispatch}>
-          <Tree tree={state.tree} />
+          <Contain
+            what={node.p.export}
+            onError={(error) => fail(lifetime.current, renderFailed(problemOf(error)))}
+          >
+            <Tree tree={state.tree} />
+          </Contain>
         </DispatchContext.Provider>
       ) : null}
     </View>

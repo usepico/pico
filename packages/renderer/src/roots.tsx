@@ -12,7 +12,7 @@ export const noRoots =
   "No UI plugin answered: pico/server sent no UI roots, so there is nothing to show.";
 
 export const manyRoots = (roots: ReadonlyArray<Call>) =>
-  `${roots.length} UI roots answered, and this window shows one: ${roots.map((root) => root.action).join(", ")}. Turn off the plugins that add all but one of them.`;
+  `${roots.length} UI roots answered, so this window shows none of them: ${roots.map((root) => root.action).join(", ")}. Turn off the plugins that add all but one of them.`;
 
 // Renders the UI root Initialize answered. Roots is one row of the shell's window, and fills it.
 export const Roots = ({

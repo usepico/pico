@@ -105,9 +105,11 @@ const NodeView = ({
     }
     case "Svg": {
       const { xml, width, height } = node.p;
+      // An SVG drawn as an image inherits no CSS color, so its currentColor is filled in here.
+      const painted = xml.replace(/currentColor/gi, color(theme, node.p.color ?? "$foreground"));
       return (
         <Image
-          source={{ uri: `data:image/svg+xml;utf8,${encodeURIComponent(xml)}` }}
+          source={{ uri: `data:image/svg+xml;utf8,${encodeURIComponent(painted)}` }}
           style={{ width, height }}
         />
       );

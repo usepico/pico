@@ -186,3 +186,78 @@ it("sends a press, a text change and a switch change to the instance as events, 
   screen.container.querySelector<HTMLElement>("input[type='checkbox']")?.click();
   await vi.waitFor(() => expect(screen.text()).toContain("toggled=true"));
 });
+
+const life = `globalThis.lifeLoads = (globalThis.lifeLoads ?? 0) + 1;
+module.exports.Life = function (props, host) {
+  globalThis.lifeMounts = (globalThis.lifeMounts ?? 0) + 1;
+  host.render({ t: "Text", c: ["mounted for " + props.by] });
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: () => {},
+    resize: () => {},
+    dispose: () => { globalThis.lifeDisposed = (globalThis.lifeDisposed ?? 0) + 1; },
+  };
+};`;
+
+// A daemon whose device code arrives only once the test opens its gate.
+const gated = () => {
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const daemon = fakeDaemon({
+    [fetchAction]: async () => {
+      await gate;
+      return { _tag: "Success", output: life };
+    },
+  });
+  return { daemon, open };
+};
+
+it("mounts only the Device code loaded for the current client when the client changes while the previous client's load is pending", async () => {
+  const sha = await sha256(life);
+  const first = gated();
+  const screen = shown([root], first.daemon.client);
+  await vi.waitFor(() => expect(first.daemon.open(root.action)).toHaveLength(1));
+  first.daemon.send(root.action, snapshot(device(sha, "Life", { by: "first" })));
+  await vi.waitFor(() =>
+    expect(first.daemon.calls.map((call) => call.action)).toContain(fetchAction),
+  );
+  const second = gated();
+  screen.rerender(second.daemon.client);
+  await vi.waitFor(() => expect(second.daemon.open(root.action)).toHaveLength(1));
+  second.daemon.send(root.action, snapshot(device(sha, "Life", { by: "second" })));
+  await vi.waitFor(() =>
+    expect(second.daemon.calls.map((call) => call.action)).toContain(fetchAction),
+  );
+  first.open();
+  await vi.waitFor(() => expect(Reflect.get(globalThis, "lifeLoads")).toBe(1));
+  second.open();
+  await vi.waitFor(() => expect(Reflect.get(globalThis, "lifeLoads")).toBe(2));
+  await vi.waitFor(() => expect(screen.text()).toBe("mounted for second"));
+  expect(Reflect.get(globalThis, "lifeMounts")).toBe(1);
+  expect(Reflect.get(globalThis, "lifeDisposed")).toBeUndefined();
+});
+
+const wide = `module.exports.Wide = function (props, host) {
+  host.render({ t: "ScrollView", p: { style: { alignItems: "center" } }, c: ["inside"] });
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: () => {},
+    resize: () => {},
+    dispose: () => { globalThis.wideDisposed = true; },
+  };
+};`;
+
+// react-native-web throws while rendering a ScrollView whose style lays out its children, a
+// style ui-api accepts.
+it("renders a placeholder for a Device whose tree throws while it renders, disposes its instance, and renders its siblings", async () => {
+  const { daemon, screen } = await withSources([wide]);
+  daemon.send(root.action, snapshot(device(await sha256(wide), "Wide", {}), "sibling"));
+  await vi.waitFor(() => expect(screen.text()).toContain("Cannot show Wide: showing it threw"));
+  expect(screen.text()).toContain("contentContainerStyle");
+  expect(screen.text()).toContain("sibling");
+  await vi.waitFor(() => expect(Reflect.get(globalThis, "wideDisposed")).toBe(true));
+});

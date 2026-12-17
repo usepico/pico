@@ -44,7 +44,7 @@ id = 'renderer: more than one root renders the first'
 file = 'packages/renderer/src/roots.tsx'
 find = 'roots.length > 1 ?'
 replace = 'roots.length > 2 ?'
-catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'names every root action when more than one answers, and subscribes to none' }
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'names every root action when more than one answers, says it shows none of them, and subscribes to none' }
 
 [[mutant]]
 id = 'renderer: a press calls twice'
@@ -70,7 +70,7 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'says no UI p
 [[mutant]]
 id = 'renderer: a Put of new props mounts nothing new and updates nothing'
 file = 'packages/renderer/src/device.tsx'
-find = 'into((running) => running.update(next));'
+find = 'into(life, (running) => running.update(next));'
 replace = ''
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = "calls update on the mounted instance when a Put changes the Device's props, without mounting it again" }
 
@@ -91,8 +91,8 @@ catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'disposes th
 [[mutant]]
 id = 'renderer: a throwing component is not named'
 file = 'packages/renderer/src/device.tsx'
-find = 'fail(`it threw "${problemOf(error)}"`);'
-replace = 'fail("it threw");'
+find = 'fail(life, `it threw "${problemOf(error)}"`);'
+replace = 'fail(life, "it threw");'
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, which takes only its own height, and its siblings' }
 
 [[mutant]]
@@ -164,3 +164,79 @@ file = 'packages/renderer/src/device.tsx'
 find = 'flexGrow: state._tag === "Running" ? 1 : 0'
 replace = 'flexGrow: 1'
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, which takes only its own height, and its siblings' }
+
+[[mutant]]
+id = "roots: the conflict message says the window shows one root"
+file = 'packages/renderer/src/roots.tsx'
+find = 'so this window shows none of them'
+replace = 'and this window shows one'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'names every root action when more than one answers, says it shows none of them, and subscribes to none' }
+
+[[mutant]]
+id = "svg: currentColor stays unfilled"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'const painted = xml.replace(/currentColor/gi, color(theme, node.p.color ?? "$foreground"));'
+replace = 'const painted = xml;'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none" }
+
+[[mutant]]
+id = "svg: a $token color skips the theme"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'color(theme, node.p.color ?? "$foreground")'
+replace = 'node.p.color ?? "$foreground"'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none" }
+
+[[mutant]]
+id = "svg: an Svg with no color fills currentColor with black"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'node.p.color ?? "$foreground"'
+replace = 'node.p.color ?? "#000000"'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none" }
+
+[[mutant]]
+id = "renderer: code that loads after its Device's effect ended mounts anyway"
+file = 'packages/renderer/src/device.tsx'
+find = '''
+        if (!life.live) return;
+        try {'''
+replace = '''
+        try {'''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "mounts only the Device code loaded for the current client when the client changes while the previous client's load is pending" }
+
+[[mutant]]
+id = "renderer: a Device whose tree throws while rendering keeps its instance"
+file = 'packages/renderer/src/device.tsx'
+find = 'onError={(error) => fail(lifetime.current, renderFailed(problemOf(error)))}'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose tree throws while it renders, disposes its instance, and renders its siblings" }
+
+[[mutant]]
+id = "renderer: an exception thrown while rendering passes the nearest boundary"
+file = 'packages/renderer/src/contain.tsx'
+find = 'return { problem: problemOf(error) };'
+replace = 'return {};'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose tree throws while it renders, disposes its instance, and renders its siblings" }
+
+[[mutant]]
+id = "renderer: a view whose tree threw stays a placeholder after a new tree"
+file = 'packages/renderer/src/subscription.tsx'
+find = ' reset={view.rows}'
+replace = ''
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "renders a placeholder in place of a view whose tree throws while it renders, and the view again once a new tree renders" }
+
+[[mutant]]
+id = "renderer: a view whose tree throws while rendering takes down the window"
+file = 'packages/renderer/src/subscription.tsx'
+find = """
+        <Contain what={call.action} reset={view.rows}>
+          {ordered(view.rows).map((row) => (
+            <Tree key={row.key} tree={row.tree} />
+          ))}
+        </Contain>"""
+replace = """
+        <>
+          {ordered(view.rows).map((row) => (
+            <Tree key={row.key} tree={row.tree} />
+          ))}
+        </>"""
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "renders a placeholder in place of a view whose tree throws while it renders, and the view again once a new tree renders" }

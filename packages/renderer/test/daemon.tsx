@@ -4,7 +4,7 @@ import type * as Schema from "effect/Schema";
 import type { Call, Outcome } from "@usepico/ui-api";
 import { type Client, Roots, type Subscriber } from "@usepico/renderer";
 
-type Answer = (input: Schema.Json) => Outcome;
+type Answer = (input: Schema.Json) => Outcome | Promise<Outcome>;
 
 export const fakeDaemon = (actions: Readonly<Record<string, Answer>> = {}) => {
   const calls: Array<Call> = [];
@@ -59,6 +59,7 @@ export const shown = (roots: ReadonlyArray<Call>, client: Client) => {
   root.render(<Roots roots={roots} client={client} />);
   return {
     container,
+    rerender: (next: Client) => root.render(<Roots roots={roots} client={next} />),
     text: () => container.textContent ?? "",
     buttons: () => [...container.querySelectorAll<HTMLElement>('[role="button"]')],
     unmount: () => {

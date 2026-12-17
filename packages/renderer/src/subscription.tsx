@@ -1,5 +1,6 @@
 import { type ComponentType, useEffect, useReducer } from "react";
 import type { Call } from "@usepico/ui-api";
+import { Contain } from "./contain.tsx";
 import { useRenderer } from "./context.ts";
 import { ordered, reduce, waiting } from "./rows.ts";
 import { Placeholder } from "./text.tsx";
@@ -32,11 +33,11 @@ export const Subscription = ({
       return <Placeholder text={`Cannot show ${call.action}: ${view.problem}`} />;
     case "Shown":
       return (
-        <>
+        <Contain what={call.action} reset={view.rows}>
           {ordered(view.rows).map((row) => (
             <Tree key={row.key} tree={row.tree} />
           ))}
-        </>
+        </Contain>
       );
   }
 };

@@ -38,6 +38,7 @@
     "build:runtime": "bun scripts/build-runtime.ts",
     "check:rust:windows": "rustup target add x86_64-pc-windows-msvc && cargo clippy --workspace --all-targets --locked --target x86_64-pc-windows-msvc -- -D warnings",
     "clippy:rust": "cargo clippy --workspace --all-targets --locked -- -D warnings",
+    "desktop": "bun packages/desktop/scripts/start.ts",
     "exports": "bun scripts/export-lists.ts",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",

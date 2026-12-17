@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -230,6 +231,101 @@ process.exit(3)`;
         expect(result.took).toBeLessThan(1500);
         expect(result.left).toStrictEqual(exited);
         expect(result.after).toBeLessThanOrEqual(result.before);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live("that throws an error whose message names the cell runner answers the whole error", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const { result } = yield* withKernel(
+        dir,
+        [],
+        [],
+        cell(S1, dir, 'throw new Error("runInThisContext failed")'),
+      );
+      expect(result.failed).toBe(true);
+      expect(result.text.split("\n")[0]).toBe("Error: runInThisContext failed");
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "sent after its kernel exited, while a process that left the kernel's group holds the kernel's output open, runs on a new kernel",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [],
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const exiting = yield* cell(
+              S1,
+              dir,
+              `const held = Bun.spawn(["sleep", "30"], { stdout: "inherit", stderr: "inherit", detached: true });
+await Bun.write("${dir}/held", String(held.pid));
+setTimeout(() => process.exit(3), 100);
+undefined`,
+            );
+            yield* Effect.sleep(Duration.millis(400));
+            const next = yield* cell(S1, dir, '"ran"');
+            process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
+            return { exiting, next };
+          }).pipe(Effect.provide(BunFileSystem.layer)),
+        );
+        expect(result).toStrictEqual({
+          exiting: { failed: false, text: "[ok]" },
+          next: {
+            failed: false,
+            text: '[kernel restarted; these names from the previous kernel are gone: held]\n"ran"\n[ok]',
+          },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "keeps no more than the last 30000 characters of what its kernel prints after it ends, which the next cell answers",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const heap = () => {
+          Bun.gc(true);
+          return process.memoryUsage().heapUsed;
+        };
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [],
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            yield* cell(S1, dir, "1");
+            const before = heap();
+            yield* cell(
+              S1,
+              dir,
+              `let printed = 0;
+const printing = setInterval(() => {
+  console.log("x".repeat(1_000_000));
+  if (++printed === 100) {
+    clearInterval(printing);
+    void Bun.write("${dir}/printed", "100");
+  }
+}, 1);
+undefined`,
+            );
+            while (!(yield* Effect.orDie(fs.exists(`${dir}/printed`))))
+              yield* Effect.sleep(Duration.millis(50));
+            // Lets the printed lines reach pico/repl.
+            yield* Effect.sleep(Duration.millis(1000));
+            const grew = heap() - before;
+            return { grew, next: yield* cell(S1, dir, '"next"') };
+          }).pipe(Effect.provide(BunFileSystem.layer)),
+        );
+        expect(result.grew).toBeLessThan(30_000_000);
+        const [cutLine = "", ...kept] = result.next.text.split("\n");
+        expect(cutLine).toMatch(/^\[\d+ earlier characters cut\]$/u);
+        expect(kept.join("\n")).toHaveLength(30000 + "\n[ok]".length);
+        expect(result.next.text.endsWith('x\n"next"\n[ok]')).toBe(true);
       }).pipe(Effect.scoped),
   );
 });

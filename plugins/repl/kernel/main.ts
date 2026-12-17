@@ -105,14 +105,24 @@ const report = (error: unknown) => {
     lines.findIndex((line) => line.startsWith(`${error.name}:`) || line === error.name),
   );
   const runner = lines.findIndex(
-    (line) => line.includes("runInThisContext") || line.includes(import.meta.path),
+    (line, at) =>
+      at > first &&
+      line.trimStart().startsWith("at ") &&
+      (line.includes("runInThisContext") || line.includes(import.meta.path)),
   );
   return lines.slice(first, runner === -1 ? undefined : runner).join("\n");
 };
 
 process.on("uncaughtException", (error) => process.stderr.write(`${report(error)}\n`));
 process.on("unhandledRejection", (error) => process.stderr.write(`${report(error)}\n`));
-process.on("disconnect", () => process.exit(0));
+// pico went away without killing this process group, so the processes cells started die with it.
+process.on("disconnect", () => {
+  try {
+    process.kill(-process.pid, "SIGKILL");
+  } catch {
+    process.exit(0);
+  }
+});
 
 const plain = new Bun.Transpiler({ loader: "ts" });
 const spaced = (text: string) => text.replaceAll(/\s+/gu, " ").trim();

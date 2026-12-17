@@ -50,21 +50,20 @@ export const runCell = <R>(
   code: string,
   seconds: number,
   serve: (request: Request) => Effect.Effect<Reply, never, R>,
+  stop: Effect.Effect<void>,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      let output = "";
-      let cut = 0;
       let inFlight = 0;
+      let value: string | undefined;
+      let ended: Ended | undefined;
       const signals = yield* Queue.unbounded<Signal>();
       const permits = yield* Semaphore.make(callLimit);
       const served = yield* FiberSet.make<void, never>();
-      const append = (text: string) => {
-        const joined = output + text;
-        const excess = Math.max(0, joined.length - outputLimit);
-        output = joined.slice(excess);
-        cut += excess;
-      };
+      // Runs before the scope waits for the tool calls it serves, which may ignore interruption.
+      yield* Effect.addFinalizer(() =>
+        ended?._tag === "Ok" || ended?._tag === "Threw" ? Effect.void : stop,
+      );
       const moved = (by: number) =>
         Effect.andThen(
           Effect.sync(() => {
@@ -79,13 +78,11 @@ export const runCell = <R>(
       const read: Effect.Effect<Ended, Cause.Done, R> = Effect.gen(function* () {
         for (;;) {
           const message = yield* Queue.take(kernel.inbox);
-          if (message.type === "out") append(message.text);
-          else if (message.type === "beat") yield* Queue.offer(signals, "beat");
+          if (message.type === "beat") yield* Queue.offer(signals, "beat");
           else if (message.type === "done") {
             if (message.cell !== cell) continue;
             kernel.names = message.names;
-            if (message.value !== undefined)
-              append(output === "" || output.endsWith("\n") ? message.value : `\n${message.value}`);
+            value = message.value;
             return message.ok ? { _tag: "Ok" } : { _tag: "Threw" };
           } else {
             yield* moved(1);
@@ -94,7 +91,7 @@ export const runCell = <R>(
         }
       });
       kernel.send({ type: "cell", cell, code });
-      const ended = yield* Effect.raceFirst(
+      ended = yield* Effect.raceFirst(
         Effect.catch(read, () =>
           Effect.succeed<Ended>({ _tag: "Exited", ending: kernel.ending() ?? "exited" }),
         ),
@@ -106,6 +103,14 @@ export const runCell = <R>(
           } satisfies Ended,
         ),
       );
-      return { output, cut, ended } satisfies Output;
+      const printed = kernel.takePrinted();
+      const joined =
+        value === undefined
+          ? printed.text
+          : printed.text === "" || printed.text.endsWith("\n")
+            ? printed.text + value
+            : `${printed.text}\n${value}`;
+      const excess = Math.max(0, joined.length - outputLimit);
+      return { output: joined.slice(excess), cut: printed.cut + excess, ended } satisfies Output;
     }),
   );

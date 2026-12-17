@@ -2,9 +2,9 @@ select = ['plugins/repl/**', '!plugins/repl/test/mutants/**']
 
 [[mutant]]
 id = 'repl: an interrupted cell leaves its kernel running'
-file = 'plugins/repl/src/index.ts'
-find = '.pipe(Effect.onInterrupt(() => stop(session, kernel)));'
-replace = ';'
+file = 'plugins/repl/src/cell.ts'
+find = 'ended?._tag === "Ok" || ended?._tag === "Threw" ? Effect.void : stop,'
+replace = 'ended === undefined || ended._tag === "Ok" || ended._tag === "Threw" ? Effect.void : stop,'
 catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when the run whose cell awaits a tool call is interrupted, and the next cell lists the names it had' }
 
 [[mutant]]
@@ -56,8 +56,8 @@ catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = 'tools.sea
 [[mutant]]
 id = 'repl: reset keeps the kernel'
 file = 'plugins/repl/src/index.ts'
-find = 'if (previous !== undefined && (reset === true || previous.ending() !== undefined))'
-replace = 'if (previous !== undefined && previous.ending() !== undefined)'
+find = 'reset !== true && previous?.ending() === undefined ? previous : undefined;'
+replace = 'previous?.ending() === undefined ? previous : undefined;'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists the names the old kernel had' }
 
 [[mutant]]
@@ -86,7 +86,7 @@ id = 'repl: a cell keeps all its output'
 file = 'plugins/repl/src/cell.ts'
 find = 'const excess = Math.max(0, joined.length - outputLimit);'
 replace = 'const excess = 0;'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, keeps the last 30000 characters of output, and fails with the error it throws' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: a cell drops its output'
@@ -156,13 +156,6 @@ replace = '  return true;'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
-id = 'repl: the value comes back beside the output, not inside its limit'
-file = 'plugins/repl/src/cell.ts'
-find = '''              append(output === "" || output.endsWith("\n") ? message.value : `\n${message.value}`);'''
-replace = '''              output += `\n${message.value}`;'''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
-
-[[mutant]]
 id = 'repl: a restart lists only the first 200 names'
 file = 'plugins/repl/kernel/main.ts'
 find = 'const names = Object.keys(globalThis).filter((name) => !baseline.has(name));'
@@ -224,9 +217,62 @@ replace = ''
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds, closing its end of the output, when that process left the kernel's process group" }
 
 [[mutant]]
-id = 'repl: an error a cell throws comes back whole'
+id = 'repl: a kernel keeps all it prints between cells'
+file = 'plugins/repl/src/kernel-process.ts'
+find = 'const excess = Math.max(0, joined.length - outputLimit);'
+replace = 'const excess = 0;'
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps no more than the last 30000 characters of what its kernel prints after it ends, which the next cell answers' }
+
+[[mutant]]
+id = "repl: a kernel that exited counts as running while its output drains"
+file = 'plugins/repl/src/kernel-process.ts'
+find = '''      ending =
+        child.signalCode === null
+          ? `exited with code ${child.exitCode}`
+          : `was killed by ${child.signalCode}`;
+      // A process'''
+replace = '''      await Promise.race([read, Bun.sleep(pipesGrace)]);
+      ending =
+        child.signalCode === null
+          ? `exited with code ${child.exitCode}`
+          : `was killed by ${child.signalCode}`;
+      // A process'''
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "sent after its kernel exited, while a process that left the kernel's group holds the kernel's output open, runs on a new kernel" }
+
+[[mutant]]
+id = 'repl: a cell that times out leaves its kernel running until its tool calls end'
 file = 'plugins/repl/src/cell.ts'
-find = '            if (message.value !== undefined)'
-replace = """            if (!message.ok && message.value !== undefined) output += message.value;
-            else if (message.value !== undefined)"""
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
+find = '''      const served = yield* FiberSet.make<void, never>();
+      // Runs before the scope waits for the tool calls it serves, which may ignore interruption.
+      yield* Effect.addFinalizer(() =>
+        ended?._tag === "Ok" || ended?._tag === "Threw" ? Effect.void : stop,
+      );'''
+replace = '''      yield* Effect.addFinalizer(() =>
+        ended?._tag === "Ok" || ended?._tag === "Threw" ? Effect.void : stop,
+      );
+      const served = yield* FiberSet.make<void, never>();'''
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when its cell times out while a tool call the cell started ignores the interruption' }
+
+[[mutant]]
+id = 'repl: a kernel left behind by pico leaves the processes its cells started running'
+file = 'plugins/repl/kernel/main.ts'
+find = 'process.kill(-process.pid, "SIGKILL");'
+replace = 'process.exit(0);'
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'kills the processes its cells started and exits when pico goes away without stopping it' }
+
+[[mutant]]
+id = 'repl: an error whose message names the cell runner loses its report'
+file = 'plugins/repl/kernel/main.ts'
+find = '''      at > first &&
+      line.trimStart().startsWith("at ") &&
+'''
+replace = ''
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'that throws an error whose message names the cell runner answers the whole error' }
+
+[[mutant]]
+id = 'repl: a cell queued with reset: true before a delete stops the kernel a later cell started'
+file = 'plugins/repl/src/index.ts'
+find = '''                  if (epochs.get(session) !== epoch) {'''
+replace = '''                  if (previous !== live) yield* stop(session, previous);
+                  if (epochs.get(session) !== epoch) {'''
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is not stopped by a cell sent with reset: true that waited for its turn while its session was deleted and used again' }

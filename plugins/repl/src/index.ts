@@ -162,18 +162,20 @@ export const repl = Plugin.define(ReplApi, {
               return yield* lockOf(session).withPermit(
                 Effect.gen(function* () {
                   const previous = kernels.get(session);
-                  if (previous !== undefined && (reset === true || previous.ending() !== undefined))
-                    yield* stop(session, previous);
-                  const live = kernels.get(session);
+                  const live =
+                    reset !== true && previous?.ending() === undefined ? previous : undefined;
                   const kernel =
                     live ??
                     (yield* Effect.mapError(spawnKernel(cwd), (message) =>
                       ActionFailed.failed(startText(cwd, message)),
                     ));
+                  // Checked before the session's kernels are touched, which after a delete may be
+                  // ones a later cell started.
                   if (epochs.get(session) !== epoch) {
                     if (live === undefined) kernel.kill();
                     return yield* Effect.fail(ActionFailed.failed(goneText));
                   }
+                  if (previous !== live) yield* stop(session, previous);
                   kernels.set(session, kernel);
                   const restarted = live === undefined ? lost.get(session) : undefined;
                   lost.delete(session);
@@ -183,9 +185,8 @@ export const repl = Plugin.define(ReplApi, {
                     code,
                     timeout,
                     serve(session, cwd),
-                  ).pipe(Effect.onInterrupt(() => stop(session, kernel)));
-                  if (cell.ended._tag === "TimedOut" || cell.ended._tag === "Exited")
-                    yield* stop(session, kernel);
+                    stop(session, kernel),
+                  );
                   const text = cellText({ lost: restarted, ...cell });
                   return cell.ended._tag === "Ok"
                     ? text

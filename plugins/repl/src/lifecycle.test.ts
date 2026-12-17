@@ -21,6 +21,8 @@ import {
   withKernel,
 } from "../test/repl.ts";
 
+const kernelMain = Bun.fileURLToPath(new URL("../kernel/main.ts", import.meta.url));
+
 // The value a cell ends with is the line before its [ok].
 const pidOf = (text: string) => Number(text.split("\n").at(-2));
 
@@ -150,8 +152,16 @@ await tools.call("probe_hang", {})`;
           [probe.definition],
           Effect.gen(function* () {
             yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: dir, model: fable });
+            // The process holds the old kernel's output open, so its cell ends two seconds after
+            // its kernel, when the new kernel runs.
             const old = yield* Effect.forkChild(
-              cell(S1, dir, 'await tools.call("probe_hold", {})'),
+              cell(
+                S1,
+                dir,
+                `const held = Bun.spawn(["sleep", "30"], { stdout: "inherit", stderr: "inherit", detached: true });
+await Bun.write("${dir}/held", String(held.pid));
+await tools.call("probe_hold", {})`,
+              ),
             );
             yield* Deferred.await(probe.holding);
             yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
@@ -159,12 +169,14 @@ await tools.call("probe_hang", {})`;
             const fresh = pidOf((yield* cell(S1, dir, "const kept = 1; process.pid")).text);
             yield* Deferred.succeed(probe.released, undefined);
             const ended = yield* Fiber.join(old);
+            const fs = yield* FileSystem.FileSystem;
+            process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
             return {
               old: ended.failed,
               alive: yield* runs(fresh),
               next: yield* cell(S1, dir, "typeof kept"),
             };
-          }),
+          }).pipe(Effect.provide(BunFileSystem.layer)),
         );
         expect(result).toStrictEqual({
           old: true,
@@ -172,5 +184,147 @@ await tools.call("probe_hang", {})`;
           next: { failed: false, text: '"number"\n[ok]' },
         });
       }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "is not stopped by a cell sent with reset: true that waited for its turn while its session was deleted and used again",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const probe = yield* probePlugin;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [probe.definition],
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: dir, model: fable });
+            const old = yield* Effect.forkChild(
+              cell(S1, dir, 'await tools.call("probe_hold", {})'),
+            );
+            yield* Deferred.await(probe.holding);
+            const queued = yield* Effect.forkChild(cell(S1, dir, "1", { reset: true }));
+            // Lets the queued cell's call reach pico/repl and wait for the cell before it.
+            yield* Effect.sleep(Duration.millis(200));
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+            const fresh = pidOf((yield* cell(S1, dir, "const kept = 1; process.pid")).text);
+            yield* Deferred.succeed(probe.released, undefined);
+            yield* Fiber.join(old);
+            return {
+              queued: yield* Fiber.join(queued),
+              alive: yield* runs(fresh),
+              next: yield* cell(S1, dir, "typeof kept"),
+            };
+          }),
+        );
+        expect(result).toStrictEqual({
+          queued: {
+            failed: true,
+            text: "the session was archived or deleted while this cell waited for the cell before it, so this cell did not run",
+          },
+          alive: true,
+          next: { failed: false, text: '"number"\n[ok]' },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  const spinsBesideHold = (dir: string) => `await Bun.write("${dir}/pid", String(process.pid));
+tools.call("probe_hold", {});
+while (true) {}`;
+
+  it.live(
+    "is killed when its cell times out while a tool call the cell started ignores the interruption",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const probe = yield* probePlugin;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [probe.definition],
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const timing = yield* Effect.forkChild(
+              cell(S1, dir, spinsBesideHold(dir), { timeout: 1 }),
+            );
+            yield* Deferred.await(probe.holding);
+            const pid = Number(yield* Effect.orDie(fs.readFileString(`${dir}/pid`)));
+            // The cell times out a second after it starts; runs waits up to 2 seconds more.
+            const alive = yield* runs(pid);
+            yield* Deferred.succeed(probe.released, undefined);
+            return { alive, ended: yield* Fiber.join(timing) };
+          }).pipe(Effect.provide(BunFileSystem.layer)),
+        );
+        expect(result).toStrictEqual({
+          alive: false,
+          ended: {
+            failed: true,
+            text: "[timed out after 1s of kernel compute; the kernel was killed and the next cell starts a new one]",
+          },
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "is killed when its cell is interrupted while a tool call the cell started ignores the interruption",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const probe = yield* probePlugin;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [probe.definition],
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem;
+            const spinning = yield* Effect.forkChild(cell(S1, dir, spinsBesideHold(dir)));
+            yield* Deferred.await(probe.holding);
+            const pid = Number(yield* Effect.orDie(fs.readFileString(`${dir}/pid`)));
+            const stopping = yield* Effect.forkChild(Fiber.interrupt(spinning));
+            const alive = yield* runs(pid);
+            yield* Deferred.succeed(probe.released, undefined);
+            yield* Fiber.join(stopping);
+            return alive;
+          }).pipe(Effect.provide(BunFileSystem.layer)),
+        );
+        expect(result).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "kills the processes its cells started and exits when pico goes away without stopping it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const fs = yield* FileSystem.FileSystem;
+        const kernel = Bun.spawn([process.execPath, kernelMain], {
+          cwd: dir,
+          stdio: ["ignore", "ignore", "ignore"],
+          detached: true,
+          serialization: "json",
+          ipc: () => undefined,
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(() => kernel.kill("SIGKILL")));
+        kernel.send({
+          type: "cell",
+          cell: 1,
+          code: `const sleeper = Bun.spawn(["sleep", "30"]); await Bun.write("${dir}/sleeper", String(sleeper.pid))`,
+        });
+        const sleeper = yield* Effect.gen(function* () {
+          for (;;) {
+            const read = yield* Effect.option(fs.readFileString(`${dir}/sleeper`));
+            if (read._tag === "Some" && read.value !== "") return Number(read.value);
+            yield* Effect.sleep(Duration.millis(50));
+          }
+        });
+        kernel.disconnect();
+        const exited = yield* Effect.promise(() => kernel.exited);
+        const alive = yield* runs(sleeper);
+        if (alive) process.kill(sleeper, "SIGKILL");
+        expect({ exited: exited !== undefined, alive }).toStrictEqual({
+          exited: true,
+          alive: false,
+        });
+      }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
   );
 });

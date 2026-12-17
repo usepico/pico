@@ -27,6 +27,7 @@ const Done = Schema.Struct({
 
 export const FromKernel = Schema.Union([Out, Beat, CallRequest, SearchRequest, Done]);
 export type FromKernel = typeof FromKernel.Type;
+export type Message = Exclude<FromKernel, typeof Out.Type>;
 export type Request = typeof CallRequest.Type | typeof SearchRequest.Type;
 
 export type Reply =

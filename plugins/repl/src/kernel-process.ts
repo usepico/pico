@@ -2,12 +2,20 @@ import type * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
-import { FromKernel, type ToKernel } from "./protocol.ts";
+import { outputLimit } from "./model-text.ts";
+import { FromKernel, type Message, type ToKernel } from "./protocol.ts";
+
+export interface Printed {
+  readonly text: string;
+  readonly cut: number;
+}
 
 export interface KernelProcess {
   readonly pid: number;
   // Ends once the process has exited and its stdout and stderr are read, or two seconds after the exit.
-  readonly inbox: Queue.Queue<FromKernel, Cause.Done>;
+  readonly inbox: Queue.Queue<Message, Cause.Done>;
+  // The last outputLimit characters the process printed since the last take, also between cells.
+  readonly takePrinted: () => Printed;
   // How the process ended, such as "exited with code 1", once it has.
   readonly ending: () => string | undefined;
   readonly send: (message: ToKernel) => void;
@@ -21,20 +29,14 @@ const decode = Schema.decodeUnknownOption(FromKernel);
 const pipesGrace = 2000;
 
 // What the process writes past the kernel's capture, such as a crash report, is output too.
-const forward = (
-  stream: ReadableStream<Uint8Array>,
-  inbox: Queue.Queue<FromKernel, Cause.Done>,
-) => {
+const forward = (stream: ReadableStream<Uint8Array>, print: (text: string) => void) => {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   const read = async () => {
     for (;;) {
       const chunk = await reader.read();
       if (chunk.done) return;
-      Queue.offerUnsafe(inbox, {
-        type: "out",
-        text: decoder.decode(chunk.value, { stream: true }),
-      });
+      print(decoder.decode(chunk.value, { stream: true }));
     }
   };
   return { read: read(), cancel: () => reader.cancel().catch(() => undefined) };
@@ -42,7 +44,13 @@ const forward = (
 
 export const spawnKernel = (cwd: string) =>
   Effect.gen(function* () {
-    const inbox = yield* Queue.unbounded<FromKernel, Cause.Done>();
+    const inbox = yield* Queue.unbounded<Message, Cause.Done>();
+    let printed: Printed = { text: "", cut: 0 };
+    const print = (text: string) => {
+      const joined = printed.text + text;
+      const excess = Math.max(0, joined.length - outputLimit);
+      printed = { text: joined.slice(excess), cut: printed.cut + excess };
+    };
     const child = yield* Effect.try({
       try: () =>
         Bun.spawn([process.execPath, main], {
@@ -54,7 +62,9 @@ export const spawnKernel = (cwd: string) =>
           serialization: "json",
           ipc: (message) => {
             const decoded = decode(message);
-            if (decoded._tag === "Some") Queue.offerUnsafe(inbox, decoded.value);
+            if (decoded._tag === "None") return;
+            if (decoded.value.type === "out") print(decoded.value.text);
+            else Queue.offerUnsafe(inbox, decoded.value);
           },
         }),
       catch: (error) => (error instanceof Error ? error.message : String(error)),
@@ -67,22 +77,27 @@ export const spawnKernel = (cwd: string) =>
       }
     };
     let ending: string | undefined;
-    const pipes = [forward(child.stdout, inbox), forward(child.stderr, inbox)];
+    const pipes = [forward(child.stdout, print), forward(child.stderr, print)];
     const read = Promise.allSettled(pipes.map((pipe) => pipe.read));
     void child.exited.then(async () => {
-      // A process the kernel started holds its pipes open until it dies with the kernel's group.
-      kill();
-      await Promise.race([read, Bun.sleep(pipesGrace)]);
-      await Promise.all(pipes.map(({ cancel }) => cancel()));
       ending =
         child.signalCode === null
           ? `exited with code ${child.exitCode}`
           : `was killed by ${child.signalCode}`;
+      // A process the kernel started holds its pipes open until it dies with the kernel's group.
+      kill();
+      await Promise.race([read, Bun.sleep(pipesGrace)]);
+      await Promise.all(pipes.map(({ cancel }) => cancel()));
       Queue.endUnsafe(inbox);
     });
     const kernel: KernelProcess = {
       pid: child.pid,
       inbox,
+      takePrinted: () => {
+        const taken = printed;
+        printed = { text: "", cut: 0 };
+        return taken;
+      },
       ending: () => ending,
       send: (message) => {
         // A process that exits after the check refuses the message; its ended inbox tells the cell.

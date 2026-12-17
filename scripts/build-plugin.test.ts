@@ -31,7 +31,8 @@ const out = () => {
   return root;
 };
 
-// A plugin package in a temporary directory whose effect and @usepico/kernel-api are this repo's.
+// A plugin package in a temporary directory whose @usepico packages are this repo's, as is its effect
+// unless the caller names another copy.
 const tempPackage = (
   files: Record<string, string>,
   effect = join(repo, "node_modules", "effect"),

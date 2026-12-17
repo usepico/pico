@@ -959,3 +959,22 @@ file = 'plugins/loop/src/api.ts'
 find = 'entries: Schema.Array(LoopEntry),'
 replace = 'entries: Schema.Array(Schema.Union(LoopEntry.members.slice(0, 7))),'
 catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+
+[[mutant]]
+id = 'loop: model reads the newest entry of any kind'
+file = 'plugins/loop/src/index.ts'
+find = '''
+                where: { _tag: "In", field: "kind", values: ["model"] },
+                order: "desc",
+'''
+replace = '''
+                order: "desc",
+'''
+catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers the model create stored for each session, also once runs wrote entries' }
+
+[[mutant]]
+id = 'loop: model answers a session without a model entry with no answer'
+file = 'plugins/loop/src/index.ts'
+find = 'if (entry === undefined) return { _tag: "NoSession" } as const;'
+replace = 'if (entry === undefined) return yield* Effect.die("no model");'
+catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers NoSession for an unknown session and for one pico/loop did not create' }

@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
 import { ModelRef, Tool, ToolCallId, ToolName } from "@usepico/models/api";
 import { Seq, SessionId } from "@usepico/transcript/api";
-import { Answer, LoopEntry } from "./entry.ts";
+import { Answer, LoopEntry, SessionModel } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
 export {
@@ -50,6 +50,12 @@ export const LoopApi = Plugin.api("pico/loop", {
         "Send a notice from your plugin to a session, such as a report that a job finished; for a message a person wrote, use send. The model reads the text after a first line [from <your plugin's name>]. Otherwise it works as send does, and shares send's ids: sending an id that send or notify already wrote writes nothing and answers Duplicate with the seq of the first input. When the session has no open run, the notice starts one. When a run is open, the notice does not interrupt it: the run's next model request includes the notice after the current reply and the results of that reply's tool calls, or a new run starts for it when the run ends. Answers Sent with the input's seq once the input is written, without waiting for the run. Answers NoSession when the session does not exist.",
       input: Schema.Struct({ session: SessionId, id: InputId, text: Schema.String }),
       output: Schema.Union([Sent, Duplicate, NoSession]),
+    }),
+    model: Action.query({
+      description:
+        "Answer the model a session's runs call: the model pico/loop/create stored for the session, as provider, model and an optional effort. Answers NoSession when pico/loop/create made no session with this id.",
+      input: Schema.Struct({ session: SessionId }),
+      output: Schema.Union([SessionModel, NoSession]),
     }),
     "await-input": Action.query({
       description:

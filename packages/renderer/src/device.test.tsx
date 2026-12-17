@@ -1,0 +1,183 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from "vitest";
+import type * as Schema from "effect/Schema";
+import { fakeDaemon, sha256, shown, snapshot } from "../test/daemon.tsx";
+
+const root = { action: "acme/app/root", input: {} };
+const fetchAction = "acme/app/device";
+
+// A daemon that answers each device source by its SHA-256, the way pico/ui/device does.
+const withSources = async (
+  sources: ReadonlyArray<string>,
+  actions: Parameters<typeof fakeDaemon>[0] = {},
+) => {
+  const bySha = new Map(
+    await Promise.all(sources.map(async (source) => [await sha256(source), source] as const)),
+  );
+  const daemon = fakeDaemon({
+    ...actions,
+    [fetchAction]: (input) => {
+      const sha =
+        typeof input === "object" && input !== null && "sha256" in input ? input.sha256 : undefined;
+      const source = typeof sha === "string" ? bySha.get(sha) : undefined;
+      return source === undefined
+        ? {
+            _tag: "Failure",
+            error: { code: "failed", message: `no device code has sha256 ${JSON.stringify(sha)}` },
+          }
+        : { _tag: "Success", output: source };
+    },
+  });
+  const screen = shown([root], daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  return { daemon, screen };
+};
+
+// fetched names the code the daemon answers, which a test may set apart from the sha256 it claims.
+const device = (sha: string, name: string, props: Schema.Json, fetched = sha) => ({
+  t: "Device",
+  p: {
+    module: { sha256: sha, fetch: { action: fetchAction, input: { sha256: fetched } } },
+    export: name,
+    props,
+  },
+});
+
+const counter = `let mounts = 0;
+module.exports.Counter = function (props, host) {
+  mounts++;
+  let updates = 0;
+  let disposed = false;
+  const draw = (p) => host.render({ t: "Text", c: [p.label + " mounts=" + mounts + " updates=" + updates] });
+  draw(props);
+  return {
+    update: (p) => { updates++; draw(p); },
+    result: () => {},
+    dispatch: () => {},
+    resize: () => {},
+    dispose: () => { disposed = true; globalThis.counterDisposed = true; },
+  };
+};`;
+
+it("calls update on the mounted instance when a Put changes the Device's props, without mounting it again", async () => {
+  const { daemon, screen } = await withSources([counter]);
+  const sha = await sha256(counter);
+  daemon.send(root.action, snapshot(device(sha, "Counter", { label: "first" })));
+  await vi.waitFor(() => expect(screen.text()).toBe("first mounts=1 updates=0"));
+  daemon.send(root.action, {
+    _tag: "Put",
+    row: { key: "row0", order: "0", node: device(sha, "Counter", { label: "second" }) },
+  });
+  await vi.waitFor(() => expect(screen.text()).toBe("second mounts=1 updates=1"));
+});
+
+it("fetches device code once per SHA-256 and runs it only after checking it", async () => {
+  const { daemon, screen } = await withSources([counter]);
+  const sha = await sha256(counter);
+  daemon.send(
+    root.action,
+    snapshot(device(sha, "Counter", { label: "a" }), device(sha, "Counter", { label: "b" })),
+  );
+  await vi.waitFor(() => expect(screen.text()).toBe("a mounts=1 updates=0b mounts=2 updates=0"));
+  expect(daemon.calls.filter((call) => call.action === fetchAction)).toHaveLength(1);
+});
+
+it("disposes the instance when its Device goes away", async () => {
+  const { daemon, screen } = await withSources([counter]);
+  const sha = await sha256(counter);
+  daemon.send(root.action, snapshot(device(sha, "Counter", { label: "a" })));
+  await vi.waitFor(() => expect(screen.text()).toBe("a mounts=1 updates=0"));
+  daemon.send(root.action, snapshot("gone"));
+  await vi.waitFor(() => expect(Reflect.get(globalThis, "counterDisposed")).toBe(true));
+});
+
+it("renders a placeholder for a Device whose code's SHA-256 differs from its node's, and never runs that code", async () => {
+  const evil = `globalThis.evilRan = true;
+module.exports.Evil = function (props, host) { host.call("1", { action: "acme/app/evil", input: {} }); host.render("evil"); return {}; };`;
+  const { daemon, screen } = await withSources([evil]);
+  daemon.send(
+    root.action,
+    snapshot(device(await sha256("other code"), "Evil", {}, await sha256(evil)), "sibling"),
+  );
+  await vi.waitFor(() => expect(screen.text()).toContain("not run"));
+  expect(screen.text()).toContain("sibling");
+  expect(Reflect.get(globalThis, "evilRan")).toBeUndefined();
+  expect(daemon.calls.map((call) => call.action)).not.toContain("acme/app/evil");
+});
+
+it.each([
+  [
+    "whose fetch fails",
+    "module.exports.X = function () { return {}; };",
+    "unserved",
+    "fetching its code failed",
+  ],
+  [
+    "whose code throws while loading",
+    'throw new Error("broken bundle");',
+    "served",
+    "broken bundle",
+  ],
+  [
+    "whose code has no such export",
+    "module.exports.Y = function () { return {}; };",
+    "served",
+    "no component named X",
+  ],
+  [
+    "whose component throws",
+    'module.exports.X = function () { throw new Error("component exploded"); };',
+    "served",
+    "component exploded",
+  ],
+])("renders a placeholder for a Device %s, and its siblings", async (_, source, name, problem) => {
+  const { daemon, screen } = await withSources([source]);
+  const sha = await sha256(name === "unserved" ? "code the daemon does not have" : source);
+  daemon.send(root.action, snapshot(device(sha, "X", {}), "sibling"));
+  await vi.waitFor(() => expect(screen.text()).toContain(problem));
+  expect(screen.text()).toContain("sibling");
+});
+
+const echo = `module.exports.Echo = function (props, host) {
+  const seen = [];
+  const draw = () =>
+    host.render({
+      t: "View",
+      c: [
+        { t: "Pressable", p: { onPress: { event: "press" }, label: "Press" }, c: ["Press"] },
+        { t: "TextInput", p: { value: "", onChangeText: { event: "typed" } } },
+        { t: "Switch", p: { value: false, onChange: { event: "toggled" } } },
+        { t: "Text", c: [seen.join(",")] },
+      ],
+    });
+  draw();
+  host.call("c1", { action: "acme/app/answer", input: { n: 1 } });
+  return {
+    update: () => {},
+    result: (id, outcome) => { seen.push(id + ":" + outcome._tag + ":" + outcome.output); draw(); },
+    dispatch: (event, value) => { globalThis.echoDispatched = true; seen.push(event + "=" + value); draw(); },
+    resize: () => {},
+    dispose: () => {},
+  };
+};`;
+
+it("sends a press, a text change and a switch change to the instance as events, after the press returns, and the outcome of its call as a result", async () => {
+  const { daemon, screen } = await withSources([echo], {
+    "acme/app/answer": () => ({ _tag: "Success", output: 42 }),
+  });
+  daemon.send(root.action, snapshot(device(await sha256(echo), "Echo", {})));
+  await vi.waitFor(() => expect(screen.text()).toContain("c1:Success:42"));
+  expect(daemon.calls).toContainEqual({ action: "acme/app/answer", input: { n: 1 } });
+  screen.buttons()[0]?.click();
+  expect(Reflect.get(globalThis, "echoDispatched")).toBeUndefined();
+  await vi.waitFor(() => expect(screen.text()).toContain("press=undefined"));
+  const input =
+    screen.container.querySelector("input:not([type])") ??
+    screen.container.querySelector("input[type='text']");
+  if (!(input instanceof HTMLInputElement)) throw new Error("the Echo device shows no text input");
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "hi");
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  await vi.waitFor(() => expect(screen.text()).toContain("typed=hi"));
+  screen.container.querySelector<HTMLElement>("input[type='checkbox']")?.click();
+  await vi.waitFor(() => expect(screen.text()).toContain("toggled=true"));
+});

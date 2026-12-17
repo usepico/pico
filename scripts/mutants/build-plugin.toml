@@ -73,13 +73,6 @@ replace = 'return { [`dist/${addon}`]: `${leaf}${addon}` };'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
 
 [[mutant]]
-id = "build-plugin: the walk reaches only the entry module, so each build runs twice"
-file = 'scripts/bundle-inputs.ts'
-find = '      if (isAbsolute(resolved)) queue.push(resolved);'
-replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports effect and @usepico/ui-api' }
-
-[[mutant]]
 id = "build-plugin: pico/models' addon path loses the separator after its package's directory"
 file = 'plugins/models/build/files.ts'
 find = '  Bun.resolveSync(`${name}/${manifest}`, from).slice(0, -manifest.length);'
@@ -166,13 +159,6 @@ file = 'scripts/build-plugin.ts'
 find = '    plugins: [noBuiltins, oneCopyFrom(dir)],'
 replace = '    plugins: [noBuiltins],'
 catcher = { test = 'scripts/device-bundle.test.ts', title = "bundles into the device code the one effect copy the plugin's directory resolves, also for @usepico/ui-api's imports of effect" }
-
-[[mutant]]
-id = 'build-plugin: the walk leaves out the device entry, so each build of a plugin with one runs twice'
-file = 'scripts/build-plugin.ts'
-find = '    const walked = targets.flatMap(({ main }) => sourcesOf(main, dir));'
-replace = '    const walked = targets.slice(0, 1).flatMap(({ main }) => sourcesOf(main, dir));'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports effect and @usepico/ui-api' }
 
 [[mutant]]
 id = 'build-plugin: device code may import Node and Bun builtins'

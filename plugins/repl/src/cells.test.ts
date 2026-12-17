@@ -328,4 +328,25 @@ undefined`,
         expect(result.next.text.endsWith('x\n"next"\n[ok]')).toBe(true);
       }).pipe(Effect.scoped),
   );
+
+  it.live("answers a character written in parts across writes of bytes whole", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const { result } = yield* withKernel(
+        dir,
+        [],
+        [],
+        cell(
+          S1,
+          dir,
+          `process.stdout.write(Uint8Array.of(0xe2));
+process.stdout.write(Uint8Array.of(0x82, 0xac));
+process.stderr.write(Uint8Array.of(0xe2, 0x82));
+process.stderr.write(Uint8Array.of(0xac, 0x0a));
+undefined`,
+        ),
+      );
+      expect(result).toStrictEqual({ failed: false, text: "€€\n[ok]" });
+    }).pipe(Effect.scoped),
+  );
 });

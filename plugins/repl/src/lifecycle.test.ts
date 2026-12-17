@@ -28,6 +28,22 @@ const pidOf = (text: string) => Number(text.split("\n").at(-2));
 
 const pidsOf = (text: string): ReadonlyArray<number> => JSON.parse(text.split("\n")[0] ?? "[]");
 
+// Stands in for pico: starts a kernel, gives it a cell that computes forever, and exits.
+const picoExitingWhileCellComputes = (dir: string) => {
+  const code = `const sleeper = Bun.spawn(["sleep", "30"]);
+await Bun.write("${dir}/pids", JSON.stringify([process.pid, sleeper.pid]));
+while (true) {}`;
+  return `const kernel = Bun.spawn([process.execPath, ${JSON.stringify(kernelMain)}], {
+  stdio: ["ignore", "ignore", "ignore"],
+  detached: true,
+  serialization: "json",
+  ipc: () => undefined,
+});
+kernel.send({ type: "cell", cell: 1, code: ${JSON.stringify(code)} });
+while (!(await Bun.file("${dir}/pids").exists())) await Bun.sleep(20);
+process.exit(0);`;
+};
+
 describe("a session's kernel", () => {
   it.live(
     "is killed when the run whose cell awaits a tool call is interrupted, and the next cell lists the names it had",
@@ -325,6 +341,24 @@ while (true) {}`;
           exited: true,
           alive: false,
         });
+      }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
+  );
+
+  it.live(
+    "kills itself and the processes its cells started when pico exits while a cell computes",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const fs = yield* FileSystem.FileSystem;
+        yield* Effect.orDie(
+          fs.writeFileString(`${dir}/pico.ts`, picoExitingWhileCellComputes(dir)),
+        );
+        const pico = Bun.spawn([process.execPath, `${dir}/pico.ts`], { cwd: dir });
+        yield* Effect.promise(() => pico.exited);
+        const pids = pidsOf(yield* Effect.orDie(fs.readFileString(`${dir}/pids`)));
+        const alive = yield* Effect.forEach(pids, runs);
+        pids.forEach((pid, at) => alive[at] === true && process.kill(pid, "SIGKILL"));
+        expect(alive).toStrictEqual([false, false]);
       }).pipe(Effect.provide(BunFileSystem.layer), Effect.scoped),
   );
 });

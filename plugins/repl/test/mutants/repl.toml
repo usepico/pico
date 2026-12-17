@@ -256,8 +256,16 @@ catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when
 [[mutant]]
 id = 'repl: a kernel left behind by pico leaves the processes its cells started running'
 file = 'plugins/repl/kernel/main.ts'
-find = 'process.kill(-process.pid, "SIGKILL");'
-replace = 'process.exit(0);'
+find = '''
+  try {
+    process.kill(-process.pid, "SIGKILL");
+  } catch {
+    process.exit(0);'''
+replace = '''
+  try {
+    process.exit(0);
+  } catch {
+    process.exit(0);'''
 catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'kills the processes its cells started and exits when pico goes away without stopping it' }
 
 [[mutant]]
@@ -276,3 +284,17 @@ find = '''                  if (epochs.get(session) !== epoch) {'''
 replace = '''                  if (previous !== live) yield* stop(session, previous);
                   if (epochs.get(session) !== epoch) {'''
 catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is not stopped by a cell sent with reset: true that waited for its turn while its session was deleted and used again' }
+
+[[mutant]]
+id = 'repl: a kernel whose cell computes outlives pico'
+file = 'plugins/repl/kernel/main.ts'
+find = '  if (process.ppid === pico) return;'
+replace = '  return;'
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'kills itself and the processes its cells started when pico exits while a cell computes' }
+
+[[mutant]]
+id = 'repl: a character written in parts comes back broken'
+file = 'plugins/repl/kernel/main.ts'
+find = 'decoder.decode(chunk, { stream: true })'
+replace = 'decoder.decode(chunk)'
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers a character written in parts across writes of bytes whole' }

@@ -4,6 +4,7 @@ import { Console } from "node:console";
 import * as vm from "node:vm";
 
 const beatEvery = 100;
+const picoCheckEvery = 250;
 const reserved = "tools";
 
 type FromPlugin =
@@ -23,15 +24,22 @@ const send = (message: Record<string, unknown>) => {
   process.send?.(message);
 };
 
-const decoder = new TextDecoder();
-const captured = (chunk: string | Uint8Array, ...rest: Array<unknown>): boolean => {
-  send({ type: "out", text: typeof chunk === "string" ? chunk : decoder.decode(chunk) });
-  const callback = rest.find((arg) => typeof arg === "function");
-  if (typeof callback === "function") queueMicrotask(() => Reflect.apply(callback, undefined, []));
-  return true;
+const capture = () => {
+  const decoder = new TextDecoder();
+  return (chunk: string | Uint8Array, ...rest: Array<unknown>): boolean => {
+    const text =
+      typeof chunk === "string"
+        ? decoder.decode() + chunk
+        : decoder.decode(chunk, { stream: true });
+    if (text !== "") send({ type: "out", text });
+    const callback = rest.find((arg) => typeof arg === "function");
+    if (typeof callback === "function")
+      queueMicrotask(() => Reflect.apply(callback, undefined, []));
+    return true;
+  };
 };
-process.stdout.write = captured as typeof process.stdout.write;
-process.stderr.write = captured as typeof process.stderr.write;
+process.stdout.write = capture() as typeof process.stdout.write;
+process.stderr.write = capture() as typeof process.stderr.write;
 // Bun's own console writes to the file descriptors, past process.stdout.write.
 Object.assign(globalThis, {
   console: new Console({ stdout: process.stdout, stderr: process.stderr }),
@@ -123,6 +131,17 @@ process.on("disconnect", () => {
     process.exit(0);
   }
 });
+// A cell that never yields keeps disconnect from firing, so a thread of its own watches for pico's exit.
+const watchdog = `const pico = process.ppid;
+setInterval(() => {
+  if (process.ppid === pico) return;
+  try {
+    process.kill(-process.pid, "SIGKILL");
+  } catch {
+    process.kill(process.pid, "SIGKILL");
+  }
+}, ${picoCheckEvery});`;
+new Worker(URL.createObjectURL(new Blob([watchdog], { type: "text/javascript" }))).unref();
 
 const plain = new Bun.Transpiler({ loader: "ts" });
 const spaced = (text: string) => text.replaceAll(/\s+/gu, " ").trim();

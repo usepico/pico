@@ -3,7 +3,6 @@ import * as BunPath from "@effect/platform-bun/BunPath";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
@@ -12,7 +11,6 @@ import * as Stream from "effect/Stream";
 import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { type EndState, JobId, JobsApi } from "@usepico/jobs/api";
 import { InputId, LoopApi, type RunEnd } from "@usepico/loop/api";
-import { ProfilesApi } from "@usepico/profiles/api";
 import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
@@ -26,6 +24,7 @@ import {
   subAgentPart,
 } from "./model-text.ts";
 import { periods } from "./periods.ts";
+import { childProfile } from "./profile.ts";
 import { type Open, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
 
@@ -209,28 +208,6 @@ export const sessions = Plugin.define(SessionsApi, {
           ),
         { stage: "extend" },
       );
-      const profiled = (parent: SessionId, child: SessionId, profile: string | undefined) =>
-        Effect.gen(function* () {
-          const assign = yield* Actions.find(ProfilesApi.actions.assign);
-          const given =
-            profile === undefined
-              ? yield* Effect.flatMap(Actions.find(ProfilesApi.actions.of), (of) =>
-                  Option.isNone(of) ? Effect.succeed(null) : of.value({ session: parent }),
-                )
-              : profile;
-          if (given === null) return undefined;
-          if (Option.isNone(assign))
-            return profile === undefined
-              ? undefined
-              : ({ _tag: "ProfilesOff", text: spawnText.profilesOff(given) } as const);
-          const answer = yield* assign.value({ session: child, profile: given });
-          return answer._tag === "Assigned"
-            ? undefined
-            : ({
-                ...answer,
-                text: spawnText.profileNotFound(answer.profile, answer.known),
-              } as const);
-        });
       return {
         spawn: {
           run: ({ prompt, cwd, profile, session: parent }) =>
@@ -241,7 +218,7 @@ export const sessions = Plugin.define(SessionsApi, {
               if (!("model" in parentModel))
                 return yield* ActionFailed.failed(spawnText.noParent(parent));
               const child = SessionId.make(yield* newUlid);
-              const refused = yield* profiled(parent, child, profile);
+              const refused = yield* childProfile(parent, child, profile);
               if (refused !== undefined) return refused;
               yield* Actions.call(LoopApi.actions.create, {
                 id: child,

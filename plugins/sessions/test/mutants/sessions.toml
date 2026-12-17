@@ -151,34 +151,34 @@ catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end cancelled
 
 [[mutant]]
 id = 'sessions: a profile is taken while pico/profiles is off'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/profile.ts'
 find = '''
-            return profile === undefined
-              ? undefined
-              : ({ _tag: "ProfilesOff", text: spawnText.profilesOff(given) } as const);
+      return profile === undefined
+        ? undefined
+        : ({ _tag: "ProfilesOff", text: spawnText.profilesOff(given) } as const);
 '''
 replace = '''
-            return undefined;
+      return undefined;
 '''
 catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'is ProfilesOff for a profile while pico/profiles is off, and a spawn without one works' }
 
 [[mutant]]
 id = "sessions: a child without a profile does not get the parent's"
-file = 'plugins/sessions/src/index.ts'
-find = '                  Option.isNone(of) ? Effect.succeed(null) : of.value({ session: parent }),'
-replace = '                  Effect.succeed(null),'
+file = 'plugins/sessions/src/profile.ts'
+find = '            Option.isNone(of) ? Effect.succeed(null) : of.value({ session: parent }),'
+replace = '            Effect.succeed(null),'
 catcher = { test = 'plugins/sessions/src/profiles.test.ts', title = "is the one spawn names, else the parent's, else none, and the child's model sees only the tools it allows" }
 
 [[mutant]]
 id = 'sessions: an unknown profile is ignored'
-file = 'plugins/sessions/src/index.ts'
+file = 'plugins/sessions/src/profile.ts'
 find = '''
-          return answer._tag === "Assigned"
-            ? undefined
+    return answer._tag === "Assigned"
+      ? undefined
 '''
 replace = '''
-          return answer._tag !== "Assigned"
-            ? undefined
+    return answer._tag !== "Assigned"
+      ? undefined
 '''
 catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
 

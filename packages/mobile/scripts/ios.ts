@@ -8,11 +8,23 @@ const option = (name: string) => {
 const udid = option("--udid");
 if (udid === undefined)
   throw new Error("usage: bun run mobile -- --udid <simulator> [--derived-data <dir>]");
-const derivedData = option("--derived-data") ?? `${mobile}/ios/build`;
+const given = option("--derived-data");
+const derivedData =
+  given === undefined
+    ? `${mobile}/ios/build`
+    : given.startsWith("/")
+      ? given
+      : `${process.cwd()}/${given}`;
+
+// Expo's CLI, which the Release bundle phase also runs, records each command unless EXPO_NO_TELEMETRY is set.
+const env = { ...process.env, EXPO_NO_TELEMETRY: "1" };
 
 const run = async (command: ReadonlyArray<string>, cwd: string) => {
-  const exited = await Bun.spawn([...command], { cwd, stdio: ["inherit", "inherit", "inherit"] })
-    .exited;
+  const exited = await Bun.spawn([...command], {
+    cwd,
+    env,
+    stdio: ["inherit", "inherit", "inherit"],
+  }).exited;
   if (exited !== 0) throw new Error(`${command.join(" ")} exited with code ${exited}`);
 };
 

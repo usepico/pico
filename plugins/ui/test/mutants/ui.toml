@@ -116,3 +116,24 @@ file = 'plugins/ui/src/api.ts'
 find = 'export const View = Schema.Struct({ title: Schema.String, call: Call });'
 replace = 'export const View = Schema.Struct({ title: Schema.String, call: Schema.Unknown });'
 catcher = { test = 'plugins/ui/src/list.test.ts', title = 'skips a views handler that fails or returns a value the schema rejects, and keeps the views the other plugins add' }
+
+[[mutant]]
+id = "ui: (theme) a scheme's mono font is optional"
+file = 'plugins/ui/src/api.ts'
+find = 'fonts: Schema.Struct({ sans: Schema.String, mono: Schema.String }),'
+replace = 'fonts: Schema.Struct({ sans: Schema.String, mono: Schema.optionalKey(Schema.String) }),'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = "promises a full table, so a caller's decode rejects a table missing a scheme's colors, radius or mono font" }
+
+[[mutant]]
+id = "ui: (theme) a scheme's radius is optional"
+file = 'plugins/ui/src/api.ts'
+find = 'radius: Schema.requiredKey(ThemeMode.fields.radius),'
+replace = 'radius: ThemeMode.fields.radius,'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = "promises a full table, so a caller's decode rejects a table missing a scheme's colors, radius or mono font" }
+
+[[mutant]]
+id = "ui: (theme) a scheme's colors are optional"
+file = 'plugins/ui/src/api.ts'
+find = 'colors: Schema.requiredKey(ThemeMode.fields.colors),'
+replace = 'colors: ThemeMode.fields.colors,'
+catcher = { test = 'plugins/ui/src/theme.test.ts', title = "promises a full table, so a caller's decode rejects a table missing a scheme's colors, radius or mono font" }

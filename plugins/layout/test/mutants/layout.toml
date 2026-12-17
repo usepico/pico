@@ -226,3 +226,10 @@ find = '''
       stream: true,'''
 replace = ''
 catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'layout: (setup) pico/layout does not require pico/ui'
+file = 'plugins/layout/src/index.ts'
+find = 'requires: [ServerApi, UiApi],'
+replace = 'requires: [ServerApi],'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "runs with pico/ui disabled in pico.toml, reports pico/layout off because it requires pico/ui, and a client's Initialize answers no roots" }

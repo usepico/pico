@@ -37,6 +37,16 @@ const failed = (root: string, args: ReadonlyArray<string>) => finished({ args, r
 
 const listed = { _tag: "Success", output: [] };
 
+const startedWithout = (disabled: string) =>
+  Effect.gen(function* () {
+    const root = yield* tempDir;
+    const home = `${root}/home`;
+    yield* writeFile(`${home}/user/pico.toml`, `[plugins."${disabled}"]\nenabled = false\n`);
+    const daemon = yield* started(root, home);
+    const client = yield* clientOf(home);
+    return { report: daemon.stdout(), roots: client.roots };
+  });
+
 // The first row of pico/layout/root's Snapshot, down to the props of the Device node in its Theme node.
 const rootRows = Schema.Struct({
   rows: Schema.Tuple([
@@ -172,6 +182,7 @@ describe("pico-runtime daemon", () => {
           code: "failed",
           message: expect.stringContaining("0".repeat(64)),
         });
+        expect(yield* client.call("pico/layout/device", { sha256 })).toStrictEqual(fetched);
       }).pipe(Effect.scoped),
     60_000,
   );
@@ -459,6 +470,30 @@ describe("pico-runtime daemon", () => {
           file: serverFile(home),
         });
       }),
+    60_000,
+  );
+
+  it.live(
+    "runs with pico/layout disabled in pico.toml, says so in the report, and a client's Initialize answers no roots",
+    () =>
+      Effect.gen(function* () {
+        const { report, roots } = yield* startedWithout("@usepico/layout");
+        expect(report).toMatch(/^@usepico\/layout +- +off +disabled in pico\.toml$/mu);
+        expect(roots).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+    60_000,
+  );
+
+  it.live(
+    "runs with pico/ui disabled in pico.toml, reports pico/layout off because it requires pico/ui, and a client's Initialize answers no roots",
+    () =>
+      Effect.gen(function* () {
+        const { report, roots } = yield* startedWithout("@usepico/ui");
+        expect(report).toMatch(
+          /^@usepico\/layout +pico\/layout +off +it requires pico\/ui, which is not on$/mu,
+        );
+        expect(roots).toStrictEqual([]);
+      }).pipe(Effect.scoped),
     60_000,
   );
 

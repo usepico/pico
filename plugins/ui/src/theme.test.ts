@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { UiApi } from "@usepico/ui/api";
 import { defaults, merge, resolveColor } from "@usepico/ui-api";
@@ -96,6 +97,18 @@ describe("pico/ui/theme", () => {
         }),
       ),
   );
+
+  it("promises a full table, so a caller's decode rejects a table missing a scheme's colors, radius or mono font", () => {
+    const answers = Schema.is(UiApi.actions.theme.output);
+    const { colors: _colors, ...noColors } = defaults.light;
+    const { radius: _radius, ...noRadius } = defaults.dark;
+    expect(answers(defaults)).toBe(true);
+    expect(answers({ ...defaults, light: noColors })).toBe(false);
+    expect(answers({ ...defaults, dark: noRadius })).toBe(false);
+    expect(answers({ ...defaults, dark: { ...defaults.dark, fonts: { sans: "System" } } })).toBe(
+      false,
+    );
+  });
 
   it.effect("runs the tokens and themes hooks again on each call", () =>
     withUi(

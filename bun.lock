@@ -120,6 +120,7 @@
         "@usepico/prune": "workspace:*",
         "@usepico/rewind": "workspace:*",
         "@usepico/server": "workspace:*",
+        "@usepico/sessions": "workspace:*",
         "@usepico/shell": "workspace:*",
         "@usepico/skills": "workspace:*",
         "@usepico/tools": "workspace:*",
@@ -274,6 +275,26 @@
         "@usepico/transcript": "workspace:*",
       },
     },
+    "plugins/sessions": {
+      "name": "@usepico/sessions",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/profiles": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/base": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/workspaces": "workspace:*",
+      },
+    },
     "plugins/shell": {
       "name": "@usepico/shell",
       "dependencies": {
@@ -339,6 +360,7 @@
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
         "@usepico/loop": "workspace:*",
+        "@usepico/sessions": "workspace:*",
         "@usepico/sqlite": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
@@ -639,6 +661,8 @@
     "@usepico/runtime": ["@usepico/runtime@workspace:packages/runtime"],
 
     "@usepico/server": ["@usepico/server@workspace:plugins/server"],
+
+    "@usepico/sessions": ["@usepico/sessions@workspace:plugins/sessions"],
 
     "@usepico/shell": ["@usepico/shell@workspace:plugins/shell"],
 

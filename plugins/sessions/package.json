@@ -1,0 +1,27 @@
+{
+  "name": "@usepico/sessions",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./periods": "./src/periods.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/profiles": "workspace:*",
+    "@usepico/sqlite": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/base": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/workspaces": "workspace:*"
+  }
+}

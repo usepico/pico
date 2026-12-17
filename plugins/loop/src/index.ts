@@ -3,16 +3,19 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
-import { type Input, newEntry } from "./entry.ts";
+import { type Input, newEntry, SessionModel } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
 import { driveRun } from "./run.ts";
 import { runFibers } from "./run-fibers.ts";
 import { endOpenRun, firstInputAfter, openRunOf, seenBy } from "./run-marks.ts";
+
+const decodeModel = Schema.decodeUnknownEffect(SessionModel);
 
 export const loop = Plugin.define(LoopApi, {
   requires: [TranscriptApi, ModelsApi],
@@ -123,6 +126,21 @@ export const loop = Plugin.define(LoopApi, {
         notify: {
           run: ({ session, id, text }, call) =>
             deliver(session, id, { from: call.by, text, notice: true }),
+        },
+        model: {
+          run: ({ session }) =>
+            Effect.gen(function* () {
+              const {
+                entries: [entry],
+              } = yield* Actions.call(TranscriptApi.actions.read, {
+                session,
+                where: { _tag: "In", field: "kind", values: ["model"] },
+                order: "desc",
+                limit: 1,
+              });
+              if (entry === undefined) return { _tag: "NoSession" } as const;
+              return yield* Effect.orDie(decodeModel(entry.data));
+            }),
         },
         "await-input": {
           timeout: ({ timeout }) => Duration.seconds(timeout + 5),

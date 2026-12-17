@@ -98,6 +98,7 @@ profiles-process = [
 system-order-process = [
   "plugins/shell/**",
   "plugins/base/**",
+  "plugins/sessions/**",
   "plugins/workspaces/**",
   "plugins/skills/**",
   "plugins/tools/**",

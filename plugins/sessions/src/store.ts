@@ -1,0 +1,73 @@
+import * as Effect from "effect/Effect";
+import type * as SqlClient from "effect/sql/SqlClient";
+import type { JobId } from "@usepico/jobs/api";
+import { Sqlite } from "@usepico/sqlite";
+import type { Seq, SessionId } from "@usepico/transcript/api";
+import sessionsTables from "./migrations/0001-sessions.ts";
+
+export interface Child {
+  readonly child: SessionId;
+  readonly parent: SessionId;
+  readonly root: SessionId;
+  readonly reported: Seq;
+}
+
+export interface Open {
+  readonly child: SessionId;
+  readonly job: JobId;
+  readonly prompt: string | null;
+}
+
+const store = (sql: SqlClient.SqlClient) => {
+  const open = (child: SessionId) =>
+    Effect.map(
+      sql<Open>`SELECT child, job, prompt FROM open WHERE child = ${child}`,
+      ([row]) => row,
+    );
+  return {
+    children: sql<Child>`SELECT child, parent, root, reported FROM children`,
+    child: (child: SessionId) =>
+      Effect.map(
+        sql<Child>`SELECT child, parent, root, reported FROM children WHERE child = ${child}`,
+        ([row]) => row,
+      ),
+    spawned: (child: Child, job: JobId, prompt: string) =>
+      sql.withTransaction(
+        Effect.andThen(
+          sql`
+            INSERT INTO children (child, parent, root, reported)
+            VALUES (${child.child}, ${child.parent}, ${child.root}, ${child.reported})
+          `,
+          sql`INSERT INTO open (child, job, prompt) VALUES (${child.child}, ${job}, ${prompt})`,
+        ),
+      ),
+    open,
+    ensureOpen: (child: SessionId, job: JobId, prompt: string | null) =>
+      Effect.flatMap(
+        sql<Open>`
+          INSERT INTO open (child, job, prompt) VALUES (${child}, ${job}, ${prompt})
+          ON CONFLICT (child) DO UPDATE SET child = excluded.child
+          RETURNING child, job, prompt
+        `,
+        ([row]) =>
+          row === undefined
+            ? Effect.die("the open row's upsert returned no row")
+            : Effect.succeed(row),
+      ),
+    delivered: (job: JobId) => sql`UPDATE open SET prompt = NULL WHERE job = ${job}`,
+    byJob: (job: JobId) =>
+      Effect.map(sql<Open>`SELECT child, job, prompt FROM open WHERE job = ${job}`, ([row]) => row),
+    reported: (child: SessionId, settled: Seq) =>
+      sql.withTransaction(
+        Effect.andThen(
+          sql`UPDATE children SET reported = ${settled} WHERE child = ${child}`,
+          sql`DELETE FROM open WHERE child = ${child}`,
+        ),
+      ),
+  };
+};
+
+export type Store = ReturnType<typeof store>;
+
+export const openStore = (dir: string) =>
+  Effect.map(Sqlite.open(`${dir}/sessions.db`, { "0001_sessions": sessionsTables }), store);

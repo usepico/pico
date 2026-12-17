@@ -407,3 +407,17 @@ file = 'plugins/workspaces/src/index.ts'
 find = '(exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, workspacesGroup] }),'
 replace = '(exposed) => Effect.succeed({ groups: [...exposed.groups, workspacesGroup] }),'
 catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = "workspaces: a spawned child stays out of its parent's workspace"
+file = 'plugins/workspaces/src/index.ts'
+find = '                : store.join(spawned.child, workspace.id, Effect.void),'
+replace = '                : Effect.void,'
+catcher = { test = 'plugins/sessions/src/workspaces.test.ts', title = "is in the parent's workspace from its first request, after the sub-agent part, without a directory of its own" }
+
+[[mutant]]
+id = 'workspaces: a spawned child gets a directory'
+file = 'plugins/workspaces/src/index.ts'
+find = '                : store.join(spawned.child, workspace.id, Effect.void),'
+replace = '                : store.join(spawned.child, workspace.id, made(`${data}/${workspace.id}/${spawned.child}`)),'
+catcher = { test = 'plugins/sessions/src/workspaces.test.ts', title = "is in the parent's workspace from its first request, after the sub-agent part, without a directory of its own" }

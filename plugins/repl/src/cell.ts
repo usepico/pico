@@ -15,22 +15,32 @@ export interface Output {
   readonly ended: Ended;
 }
 
-// Waits for the cell's compute time to run out: the clock stops while a tools.call is in flight.
-const computeTimer = (seconds: number, inFlight: () => number, changes: Queue.Queue<void>) =>
+// The kernel beats every 100 ms while a tools.call runs and its event loop is free.
+const beatGap = 300;
+
+type Signal = "moved" | "beat";
+
+// Waits for the cell's compute time to run out. Time counts unless a tools.call is in flight and
+// the kernel beat within beatGap, so a cell that spins beside a call it never awaits still times out.
+const computeTimer = (seconds: number, inFlight: () => number, signals: Queue.Queue<Signal>) =>
   Effect.gen(function* () {
     let left = Duration.toMillis(Duration.seconds(seconds));
+    let beat = Number.NEGATIVE_INFINITY;
     for (;;) {
-      if (inFlight() > 0) {
-        yield* Queue.take(changes);
-        continue;
-      }
       const from = yield* Clock.currentTimeMillis;
-      const changed = yield* Effect.raceFirst(
-        Effect.as(Effect.sleep(Duration.millis(left)), false),
-        Effect.as(Queue.take(changes), true),
+      const waiting = inFlight() > 0 && from - beat < beatGap;
+      const signal = yield* Effect.raceFirst(
+        Effect.as(
+          Effect.sleep(Duration.millis(waiting ? beat + beatGap - from : left)),
+          "slept" as const,
+        ),
+        Queue.take(signals),
       );
-      if (!changed) return;
-      left -= (yield* Clock.currentTimeMillis) - from;
+      const to = yield* Clock.currentTimeMillis;
+      if (signal === "beat") beat = to;
+      if (waiting) continue;
+      left -= to - from;
+      if (signal === "slept") return;
     }
   });
 
@@ -46,7 +56,7 @@ export const runCell = <R>(
       let output = "";
       let cut = 0;
       let inFlight = 0;
-      const changes = yield* Queue.unbounded<void>();
+      const signals = yield* Queue.unbounded<Signal>();
       const permits = yield* Semaphore.make(callLimit);
       const served = yield* FiberSet.make<void, never>();
       const append = (text: string) => {
@@ -60,7 +70,7 @@ export const runCell = <R>(
           Effect.sync(() => {
             inFlight += by;
           }),
-          Queue.offer(changes, undefined),
+          Queue.offer(signals, "moved"),
         );
       const answer = (request: Request) =>
         Effect.flatMap(permits.withPermit(serve(request)), (reply) =>
@@ -70,12 +80,15 @@ export const runCell = <R>(
         for (;;) {
           const message = yield* Queue.take(kernel.inbox);
           if (message.type === "out") append(message.text);
+          else if (message.type === "beat") yield* Queue.offer(signals, "beat");
           else if (message.type === "done") {
             if (message.cell !== cell) continue;
             kernel.names = message.names;
-            return message.ok
-              ? { _tag: "Ok", ...(message.value === undefined ? {} : { value: message.value }) }
-              : { _tag: "Threw", error: message.error ?? "" };
+            if (message.value !== undefined) {
+              append(output === "" || output.endsWith("\n") ? message.value : `\n${message.value}`);
+              cut += message.cut ?? 0;
+            }
+            return message.ok ? { _tag: "Ok" } : { _tag: "Threw", error: message.error ?? "" };
           } else {
             yield* moved(1);
             yield* FiberSet.run(served, answer(message));
@@ -88,7 +101,7 @@ export const runCell = <R>(
           Effect.succeed<Ended>({ _tag: "Exited", ending: kernel.ending() ?? "exited" }),
         ),
         Effect.as(
-          computeTimer(seconds, () => inFlight, changes),
+          computeTimer(seconds, () => inFlight, signals),
           {
             _tag: "TimedOut",
             seconds,

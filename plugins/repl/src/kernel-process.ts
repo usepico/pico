@@ -6,7 +6,7 @@ import { FromKernel, type ToKernel } from "./protocol.ts";
 
 export interface KernelProcess {
   readonly pid: number;
-  // Ends once the process has exited and its stdout and stderr are read.
+  // Ends once the process has exited and its stdout and stderr are read, or two seconds after the exit.
   readonly inbox: Queue.Queue<FromKernel, Cause.Done>;
   // How the process ended, such as "exited with code 1", once it has.
   readonly ending: () => string | undefined;
@@ -17,6 +17,8 @@ export interface KernelProcess {
 
 const main = Bun.fileURLToPath(new URL("../kernel/main.ts", import.meta.url));
 const decode = Schema.decodeUnknownOption(FromKernel);
+// How long the output of an exited kernel may still arrive, for a process that left its group.
+const pipesGrace = 2000;
 
 // What the process writes past the kernel's capture, such as a crash report, is output too.
 const forward = async (
@@ -47,12 +49,19 @@ export const spawnKernel = (cwd: string) =>
         }),
       catch: (error) => (error instanceof Error ? error.message : String(error)),
     });
+    const kill = () => {
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    };
     let ending: string | undefined;
-    void Promise.allSettled([
-      child.exited,
-      forward(child.stdout, inbox),
-      forward(child.stderr, inbox),
-    ]).then(() => {
+    const read = Promise.allSettled([forward(child.stdout, inbox), forward(child.stderr, inbox)]);
+    void child.exited.then(async () => {
+      // A process the kernel started holds its pipes open until it dies with the kernel's group.
+      kill();
+      await Promise.race([read, Bun.sleep(pipesGrace)]);
       ending =
         child.signalCode === null
           ? `exited with code ${child.exitCode}`
@@ -69,13 +78,7 @@ export const spawnKernel = (cwd: string) =>
           if (ending === undefined) child.send(message);
         } catch {}
       },
-      kill: () => {
-        try {
-          process.kill(-child.pid, "SIGKILL");
-        } catch {
-          child.kill("SIGKILL");
-        }
-      },
+      kill,
       names: [],
     };
     return kernel;

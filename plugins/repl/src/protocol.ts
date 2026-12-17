@@ -2,6 +2,8 @@ import * as Schema from "effect/Schema";
 
 const Out = Schema.Struct({ type: Schema.tag("out"), text: Schema.String });
 
+const Beat = Schema.Struct({ type: Schema.tag("beat") });
+
 export const CallRequest = Schema.Struct({
   type: Schema.tag("call"),
   id: Schema.Int,
@@ -20,14 +22,14 @@ const Done = Schema.Struct({
   cell: Schema.Int,
   ok: Schema.Boolean,
   value: Schema.optionalKey(Schema.String),
+  cut: Schema.optionalKey(Schema.Int),
   error: Schema.optionalKey(Schema.String),
   names: Schema.Array(Schema.String),
 });
 
-export const FromKernel = Schema.Union([Out, CallRequest, SearchRequest, Done]);
+export const FromKernel = Schema.Union([Out, Beat, CallRequest, SearchRequest, Done]);
 export type FromKernel = typeof FromKernel.Type;
 export type Request = typeof CallRequest.Type | typeof SearchRequest.Type;
-export type Done = typeof Done.Type;
 
 export type Reply =
   | { readonly ok: true; readonly value: Schema.Json }

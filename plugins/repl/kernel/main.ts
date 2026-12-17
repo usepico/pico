@@ -1,10 +1,10 @@
 // oxlint-disable import/no-nodejs-modules -- This runs as a Bun process of its own, outside Effect, and needs node:vm to run each cell in the global scope.
-// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off
 import { Console } from "node:console";
 import * as vm from "node:vm";
 
 const outputLimit = 30_000;
-const namesLimit = 200;
+const beatEvery = 100;
 const reserved = "tools";
 
 type FromPlugin =
@@ -115,18 +115,26 @@ process.on("uncaughtException", (error) => process.stderr.write(`${report(error)
 process.on("unhandledRejection", (error) => process.stderr.write(`${report(error)}\n`));
 process.on("disconnect", () => process.exit(0));
 
-// Bun's replMode turns a trailing declaration into an assignment that returns the assigned value.
-const endsInAssignment = (script: string) => {
-  const start = script.lastIndexOf("\n    value: ");
+const plain = new Bun.Transpiler({ loader: "ts" });
+const spaced = (text: string) => text.replaceAll(/\s+/gu, " ").trim();
+const valueAt = "\n    value: ";
+
+// Bun's replMode turns a trailing declaration into an assignment that returns the assigned value,
+// so the cell's code printed without replMode tells `let n = 1` from `n = 1`.
+const endsInDeclaration = (code: string, script: string) => {
+  const start = script.lastIndexOf(valueAt);
   if (start === -1) return false;
-  return /^(?:[\w$]+|\{[^]*\}|\[[^]*\]) = /u.test(script.slice(start + "\n    value: ".length));
+  const value = spaced(script.slice(start + valueAt.length, script.lastIndexOf("\n  };")));
+  const printed = spaced(plain.transformSync(code));
+  if (!printed.endsWith(`${value};`)) return /^[\w$]+ = class\b/u.test(value);
+  const before = printed.slice(0, -value.length - 1).trimEnd();
+  return /(?:^|[\s;{}])(?:const|let|var|using)$|,$/u.test(before);
 };
 
+// The value keeps its last characters, as the cell's output does.
 const shown = (value: unknown) => {
   const text = Bun.inspect(value);
-  return text.length <= outputLimit
-    ? text
-    : `${text.slice(0, outputLimit)}… [${text.length - outputLimit} more characters]`;
+  return { value: text.slice(-outputLimit), cut: Math.max(0, text.length - outputLimit) };
 };
 
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
@@ -143,11 +151,11 @@ const evaluate = async (code: string) => {
       importModuleDynamically: (specifier: string) =>
         import(Bun.resolveSync(specifier, process.cwd())),
     } as vm.RunningScriptOptions);
-    if (endsInAssignment(script)) return { ok: true };
+    if (endsInDeclaration(code, script)) return { ok: true };
     const last =
       typeof result === "object" && result !== null && "value" in result ? result.value : undefined;
     const value = isThenable(last) ? await last : last;
-    return value === undefined ? { ok: true } : { ok: true, value: shown(value) };
+    return value === undefined ? { ok: true } : { ok: true, ...shown(value) };
   } catch (error) {
     return { ok: false, error: report(error) };
   }
@@ -156,12 +164,15 @@ const evaluate = async (code: string) => {
 const run = async (cell: number, code: string) => {
   const running: Cell = { calls: new Set() };
   active = running;
+  // While tools.call runs, beats tell the plugin that the kernel waits rather than computes.
+  const beats = setInterval(() => {
+    if (running.calls.size > 0) send({ type: "beat" });
+  }, beatEvery);
   const ended = await evaluate(code);
   while (running.calls.size > 0) await Promise.all(running.calls);
+  clearInterval(beats);
   active = undefined;
-  const names = Object.keys(globalThis)
-    .filter((name) => !baseline.has(name))
-    .slice(0, namesLimit);
+  const names = Object.keys(globalThis).filter((name) => !baseline.has(name));
   send({ type: "done", cell, ...ended, names });
 };
 

@@ -21,6 +21,8 @@ export const replText = {
   session: "The session whose kernel runs the cell",
 };
 
+export const replRejected = "repl cannot run in a cell; run the code in this cell instead";
+
 export const rejected: ReadonlyMap<string, string> = new Map([
   [
     "tool_search",
@@ -30,13 +32,13 @@ export const rejected: ReadonlyMap<string, string> = new Map([
     "tool_run",
     "tool_run cannot run in a cell; call the deferred tool by its name with tools.call(name, input), which calls deferred tools too",
   ],
-  ["repl", "repl cannot run in a cell; run the code in this cell instead"],
+  ["repl", replRejected],
 ]);
 
 export const replTool = "repl";
 
 export type Ended =
-  | { readonly _tag: "Ok"; readonly value?: string }
+  | { readonly _tag: "Ok" }
   | { readonly _tag: "Threw"; readonly error: string }
   | { readonly _tag: "TimedOut"; readonly seconds: number }
   | { readonly _tag: "Exited"; readonly ending: string };
@@ -56,7 +58,7 @@ const restartLine = (lost: ReadonlyArray<string>) =>
 const endLine = (ended: Ended) => {
   switch (ended._tag) {
     case "Ok":
-      return ended.value ?? "";
+      return "";
     case "Threw":
       return ended.error;
     case "TimedOut":
@@ -79,3 +81,6 @@ export const cellText = ({ lost, output, cut, ended }: Cell) =>
 
 export const startText = (cwd: string, message: string) =>
   `could not start a kernel in ${cwd}: ${message}`;
+
+export const goneText =
+  "the session was archived or deleted while this cell waited for the cell before it, so this cell did not run";

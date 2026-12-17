@@ -10,7 +10,7 @@ catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when
 [[mutant]]
 id = 'repl: archiving a session leaves its kernel running'
 file = 'plugins/repl/src/index.ts'
-find = '(value) => Effect.as(value.archived ? stop(value.session) : Effect.void, value),'
+find = '(value) => Effect.as(value.archived ? end(value.session) : Effect.void, value),'
 replace = '(value) => Effect.as(Effect.void, value),'
 catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed with the processes its cells started when its session is archived, and when it is deleted, and every kernel is killed when pico stops' }
 
@@ -19,7 +19,7 @@ id = 'repl: deleting a session leaves its kernel running'
 file = 'plugins/repl/src/index.ts'
 find = '''
             Effect.andThen(
-              stop(value.session),'''
+              end(value.session),'''
 replace = '''
             Effect.andThen(
               Effect.void,'''
@@ -77,8 +77,8 @@ catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = 'run at mo
 [[mutant]]
 id = "repl: time waiting on a tool call counts toward a cell's timeout"
 file = 'plugins/repl/src/cell.ts'
-find = 'if (inFlight() > 0) {'
-replace = 'if (false) {'
+find = 'const waiting = inFlight() > 0 && from - beat < beatGap;'
+replace = 'const waiting = false;'
 catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = "count no time a cell waits on them toward the cell's timeout" }
 
 [[mutant]]
@@ -91,19 +91,19 @@ catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it pr
 [[mutant]]
 id = 'repl: a cell drops its output'
 file = 'plugins/repl/src/protocol.ts'
-find = 'export const FromKernel = Schema.Union([Out, CallRequest, SearchRequest, Done]);'
-replace = 'export const FromKernel = Schema.Union([CallRequest, SearchRequest, Done]);'
+find = 'export const FromKernel = Schema.Union([Out, Beat, CallRequest, SearchRequest, Done]);'
+replace = 'export const FromKernel = Schema.Union([Beat, CallRequest, SearchRequest, Done]);'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, keeps the last 30000 characters of output, and fails with the error it throws' }
 
 [[mutant]]
 id = 'repl: a cell that throws answers as one that succeeds'
 file = 'plugins/repl/src/index.ts'
 find = '''
-                return cell.ended._tag === "Ok"
-                  ? text'''
+                  return cell.ended._tag === "Ok"
+                    ? text'''
 replace = '''
-                return cell.ended._tag !== "TimedOut"
-                  ? text'''
+                  return cell.ended._tag !== "TimedOut"
+                    ? text'''
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, keeps the last 30000 characters of output, and fails with the error it throws' }
 
 [[mutant]]
@@ -123,7 +123,7 @@ catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-leve
 [[mutant]]
 id = 'repl: a cell that ends in a declaration shows the value'
 file = 'plugins/repl/kernel/main.ts'
-find = '    if (endsInAssignment(script)) return { ok: true };'
+find = '    if (endsInDeclaration(code, script)) return { ok: true };'
 replace = ''
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps its top-level names for later cells of its session only, and the first cell after reset: true lists the names the old kernel had' }
 
@@ -133,3 +133,88 @@ file = 'plugins/repl/kernel/main.ts'
 find = 'const value = isThenable(last) ? await last : last;'
 replace = 'const value = last;'
 catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'answers what it printed and the value of its last expression, awaited when it is a promise, keeps the last 30000 characters of output, and fails with the error it throws' }
+
+[[mutant]]
+id = "repl: a cell that spins beside a call it never awaits never times out"
+file = 'plugins/repl/src/cell.ts'
+find = 'const waiting = inFlight() > 0 && from - beat < beatGap;'
+replace = 'const waiting = inFlight() > 0;'
+catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = 'count the time a cell computes beside a call it never awaits toward its timeout' }
+
+[[mutant]]
+id = "repl: the kernel does not tell the plugin it waits on a tool call"
+file = 'plugins/repl/kernel/main.ts'
+find = '    if (running.calls.size > 0) send({ type: "beat" });'
+replace = ''
+catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = "count no time a cell waits on them toward the cell's timeout" }
+
+[[mutant]]
+id = 'repl: a cell that ends in an assignment hides the value'
+file = 'plugins/repl/kernel/main.ts'
+find = '''  return /(?:^|[\s;{}])(?:const|let|var|using)$|,$/u.test(before);'''
+replace = '  return true;'
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration' }
+
+[[mutant]]
+id = 'repl: a long value keeps its first characters'
+file = 'plugins/repl/kernel/main.ts'
+find = 'return { value: text.slice(-outputLimit), cut: Math.max(0, text.length - outputLimit) };'
+replace = 'return { value: text.slice(0, outputLimit), cut: Math.max(0, text.length - outputLimit) };'
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration' }
+
+[[mutant]]
+id = 'repl: the characters cut from a long value go uncounted'
+file = 'plugins/repl/src/cell.ts'
+find = '              cut += message.cut ?? 0;'
+replace = ''
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration' }
+
+[[mutant]]
+id = 'repl: the value comes back beside the output, not inside its limit'
+file = 'plugins/repl/src/cell.ts'
+find = '''              append(output === "" || output.endsWith("\n") ? message.value : `\n${message.value}`);'''
+replace = '''              output += `\n${message.value}`;'''
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration' }
+
+[[mutant]]
+id = 'repl: a restart lists only the first 200 names'
+file = 'plugins/repl/kernel/main.ts'
+find = 'const names = Object.keys(globalThis).filter((name) => !baseline.has(name));'
+replace = 'const names = Object.keys(globalThis).filter((name) => !baseline.has(name)).slice(0, 200);'
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'after reset: true lists every name the old kernel had, however many' }
+
+[[mutant]]
+id = "repl: a kernel's exit waits for the processes holding its output"
+file = 'plugins/repl/src/kernel-process.ts'
+find = '      await Promise.race([read, Bun.sleep(pipesGrace)]);'
+replace = '      await read;'
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds when that process left the kernel's process group" }
+
+[[mutant]]
+id = "repl: a kernel's exit leaves the processes it started running"
+file = 'plugins/repl/src/kernel-process.ts'
+find = '''      kill();
+      await Promise.race'''
+replace = '''      await Promise.race'''
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds when that process left the kernel's process group" }
+
+[[mutant]]
+id = 'repl: a refusal of pico/tools/run reaches the cell with the action name'
+file = 'plugins/repl/src/index.ts'
+find = 'error: toolWorded(error.message) }'
+replace = 'error: error.message }'
+catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = 'reject with tools.call or tools.search in place of an action name when the kernel refuses the call that runs them' }
+
+[[mutant]]
+id = "repl: a renamed repl tool may run in a cell of its own session"
+file = 'plugins/repl/src/index.ts'
+find = 'value.call.chain.some(({ id }) => running.has(id) && running.get(id) === session)'
+replace = 'false'
+catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = "reject the repl tool of the cell's own session under the name it was renamed to, as they do repl" }
+
+[[mutant]]
+id = 'repl: a cell queued before an archive starts a new kernel'
+file = 'plugins/repl/src/index.ts'
+find = 'if ((generations.get(session) ?? 0) !== generation) {'
+replace = 'if (false) {'
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is not started again by a cell that waited for its turn when the session was archived' }

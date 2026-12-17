@@ -1,14 +1,30 @@
 import * as Effect from "effect/Effect";
 import type * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
-import { ActionFailed, Actions, Hooks, Plugin } from "@usepico/kernel-api";
+import {
+  ActionFailed,
+  Actions,
+  type CallId,
+  Decision,
+  Hooks,
+  KernelApi,
+  Plugin,
+} from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import type { SessionId } from "@usepico/transcript/api";
 import { ReplApi } from "./api.ts";
 import { runCell } from "./cell.ts";
 import { type KernelProcess, spawnKernel } from "./kernel-process.ts";
-import { cellText, defaultTimeout, rejected, replTool, startText } from "./model-text.ts";
+import {
+  cellText,
+  defaultTimeout,
+  goneText,
+  rejected,
+  replRejected,
+  replTool,
+  startText,
+} from "./model-text.ts";
 import type { Reply, Request } from "./protocol.ts";
 
 const replGroup: ToolGroup = {
@@ -24,10 +40,17 @@ const replGroup: ToolGroup = {
   ],
 };
 
+// pico/tools words its own failures with tool names; the kernel's failures of its actions, such as
+// a denial by an action-call handler, name the action the cell called through.
+const toolWorded = (message: string) =>
+  message
+    .replaceAll(ToolsApi.actions.run.name, "tools.call")
+    .replaceAll(ToolsApi.actions.search.name, "tools.search");
+
 const replied = <A extends Schema.Json, R>(called: Effect.Effect<A, ActionFailed, R>) =>
   called.pipe(
     Effect.map((value): Reply => ({ ok: true, value })),
-    Effect.catch((error) => Effect.succeed<Reply>({ ok: false, error: error.message })),
+    Effect.catch((error) => Effect.succeed<Reply>({ ok: false, error: toolWorded(error.message) })),
   );
 
 export const repl = Plugin.define(ReplApi, {
@@ -37,6 +60,9 @@ export const repl = Plugin.define(ReplApi, {
       const kernels = new Map<SessionId, KernelProcess>();
       const lost = new Map<SessionId, ReadonlyArray<string>>();
       const locks = new Map<SessionId, Semaphore.Semaphore>();
+      // Archive and delete move a session to its next generation, which cells queued before it skip.
+      const generations = new Map<SessionId, number>();
+      const running = new Map<CallId, SessionId>();
       let cells = 0;
       const lockOf = (session: SessionId) => {
         const lock = locks.get(session) ?? Semaphore.makeUnsafe(1);
@@ -51,6 +77,11 @@ export const repl = Plugin.define(ReplApi, {
           lost.set(session, kernel.names);
           kernel.kill();
         });
+      const end = (session: SessionId) =>
+        Effect.andThen(
+          Effect.sync(() => generations.set(session, (generations.get(session) ?? 0) + 1)),
+          stop(session),
+        );
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           for (const kernel of kernels.values()) kernel.kill();
@@ -77,6 +108,22 @@ export const repl = Plugin.define(ReplApi, {
             )
           : Effect.succeed<Reply>({ ok: false, error: refusal });
       };
+      // A renamed repl tool reaches pico/repl/run through pico/tools; in its own session it would
+      // wait forever for the cell that called it.
+      yield* Hooks.on(
+        KernelApi.hooks["action-call"],
+        (value) => {
+          if (value.call.action !== ReplApi.actions.run.name || value.decision._tag !== "Continue")
+            return Effect.succeed(value);
+          const session: unknown = Object(value.decision.input).session;
+          return Effect.succeed(
+            value.call.chain.some(({ id }) => running.has(id) && running.get(id) === session)
+              ? { call: value.call, decision: Decision.block(replRejected) }
+              : value,
+          );
+        },
+        { stage: "extend" },
+      );
       yield* Hooks.on(
         ToolsApi.hooks.expose,
         (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, replGroup] }),
@@ -84,7 +131,7 @@ export const repl = Plugin.define(ReplApi, {
       );
       yield* Hooks.on(
         LoopApi.hooks.archived,
-        (value) => Effect.as(value.archived ? stop(value.session) : Effect.void, value),
+        (value) => Effect.as(value.archived ? end(value.session) : Effect.void, value),
         { stage: "extend" },
       );
       yield* Hooks.on(
@@ -92,7 +139,7 @@ export const repl = Plugin.define(ReplApi, {
         (value) =>
           Effect.as(
             Effect.andThen(
-              stop(value.session),
+              end(value.session),
               Effect.sync(() => {
                 lost.delete(value.session);
                 locks.delete(value.session);
@@ -104,36 +151,44 @@ export const repl = Plugin.define(ReplApi, {
       );
       return {
         run: {
-          run: ({ code, reset, timeout = defaultTimeout, cwd, session }) =>
-            lockOf(session).withPermit(
-              Effect.gen(function* () {
-                const previous = kernels.get(session);
-                if (previous !== undefined && (reset === true || previous.ending() !== undefined))
-                  yield* stop(session);
-                const live = kernels.get(session);
-                const kernel =
-                  live ??
-                  (yield* Effect.mapError(spawnKernel(cwd), (message) =>
-                    ActionFailed.failed(startText(cwd, message)),
-                  ));
-                kernels.set(session, kernel);
-                const restarted = live === undefined ? lost.get(session) : undefined;
-                lost.delete(session);
-                const cell = yield* runCell(
-                  kernel,
-                  ++cells,
-                  code,
-                  timeout,
-                  serve(session, cwd),
-                ).pipe(Effect.onInterrupt(() => stop(session)));
-                if (cell.ended._tag === "TimedOut" || cell.ended._tag === "Exited")
-                  yield* stop(session);
-                const text = cellText({ lost: restarted, ...cell });
-                return cell.ended._tag === "Ok"
-                  ? text
-                  : yield* Effect.fail(ActionFailed.failed(text));
-              }),
-            ),
+          run: ({ code, reset, timeout = defaultTimeout, cwd, session }, call) =>
+            Effect.gen(function* () {
+              const generation = generations.get(session) ?? 0;
+              running.set(call.id, session);
+              return yield* lockOf(session).withPermit(
+                Effect.gen(function* () {
+                  const previous = kernels.get(session);
+                  if (previous !== undefined && (reset === true || previous.ending() !== undefined))
+                    yield* stop(session);
+                  const live = kernels.get(session);
+                  const kernel =
+                    live ??
+                    (yield* Effect.mapError(spawnKernel(cwd), (message) =>
+                      ActionFailed.failed(startText(cwd, message)),
+                    ));
+                  if ((generations.get(session) ?? 0) !== generation) {
+                    if (live === undefined) kernel.kill();
+                    return yield* Effect.fail(ActionFailed.failed(goneText));
+                  }
+                  kernels.set(session, kernel);
+                  const restarted = live === undefined ? lost.get(session) : undefined;
+                  lost.delete(session);
+                  const cell = yield* runCell(
+                    kernel,
+                    ++cells,
+                    code,
+                    timeout,
+                    serve(session, cwd),
+                  ).pipe(Effect.onInterrupt(() => stop(session)));
+                  if (cell.ended._tag === "TimedOut" || cell.ended._tag === "Exited")
+                    yield* stop(session);
+                  const text = cellText({ lost: restarted, ...cell });
+                  return cell.ended._tag === "Ok"
+                    ? text
+                    : yield* Effect.fail(ActionFailed.failed(text));
+                }),
+              );
+            }).pipe(Effect.ensuring(Effect.sync(() => running.delete(call.id)))),
         },
       };
     }),

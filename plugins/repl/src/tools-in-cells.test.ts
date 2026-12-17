@@ -1,13 +1,18 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { Actions, Decision, Hooks, KernelApi } from "@usepico/kernel-api";
 import { ProfilesApi } from "@usepico/profiles/api";
+import { ToolsApi } from "@usepico/tools/api";
 import { ShellApi } from "@usepico/shell/api";
 import { called, said, toolSchemasIn } from "../test/fake-anthropic.ts";
 import {
   ask,
   cell,
   probePlugin,
+  replAliasPlugin,
   runEnds,
   S1,
   S2,
@@ -45,8 +50,10 @@ describe("tools in a cell", () => {
             yield* ask(S1, dir, "在哪个目录");
             const entries = yield* until(S1, runEnds(1));
             const direct = yield* Actions.call(ShellApi.actions.run, { command: "pwd", cwd: dir });
-            return { entries, direct };
-          }),
+            const fs = yield* FileSystem.FileSystem;
+            const real = yield* Effect.orDie(fs.realPath(dir));
+            return { entries, direct, real };
+          }).pipe(Effect.provide(BunFileSystem.layer)),
         );
         const repl = toolSchemasIn(bodies[0]).find(({ name }) => name === "repl");
         expect(repl?.input).toMatchObject({
@@ -67,10 +74,7 @@ describe("tools in a cell", () => {
         expect(answer).toMatchObject({ failed: false, action: "pico/repl/run" });
         const text = String(Object(answer).text);
         expect(printed(text)).toStrictEqual(result.direct);
-        expect(Object(result.direct).output).toMatch(/\/[^/]+\n$/u);
-        expect(
-          dir.endsWith(String(Object(result.direct).output).trim().split("/").at(-1) ?? ""),
-        ).toBe(true);
+        expect(Object(result.direct).output).toBe(`${result.real}\n`);
       }).pipe(Effect.scoped),
   );
 
@@ -274,5 +278,91 @@ console.log(JSON.stringify({ ok: ok.output, blocked }))`;
       );
       expect(result).toStrictEqual({ failed: false, text: "1500\n[ok]" });
     }).pipe(Effect.scoped),
+  );
+
+  it.live("count the time a cell computes beside a call it never awaits toward its timeout", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const probe = yield* probePlugin;
+      const { result } = yield* withKernel(
+        dir,
+        [],
+        [probe.definition],
+        Effect.gen(function* () {
+          const from = yield* Clock.currentTimeMillis;
+          const spun = yield* cell(S1, dir, 'tools.call("probe_hang", {}); while (true) {}', {
+            timeout: 1,
+          });
+          return { spun, took: (yield* Clock.currentTimeMillis) - from };
+        }),
+      );
+      expect(result.spun).toStrictEqual({
+        failed: true,
+        text: "[timed out after 1s of kernel compute; the kernel was killed and the next cell starts a new one]",
+      });
+      expect(result.took).toBeLessThan(2500);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "reject with tools.call or tools.search in place of an action name when the kernel refuses the call that runs them",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [],
+          cell(
+            S1,
+            dir,
+            `${why}
+let searched = "resolved";
+try {
+  await tools.search("bash");
+} catch (error) {
+  searched = error.message;
+}
+console.log(JSON.stringify([await why("bash", { command: "pwd" }), searched]))`,
+          ),
+          Hooks.on(
+            KernelApi.hooks["action-call"],
+            (value) =>
+              value.call.action === ToolsApi.actions.run.name ||
+              value.call.action === ToolsApi.actions.search.name
+                ? Effect.die("the rule file is missing")
+                : Effect.succeed(value),
+            { stage: "extend" },
+          ),
+        );
+        expect(printed(result.text)).toStrictEqual([
+          "tools.call did not run, because the pico/kernel/action-call handler of test/ui failed; the details are in pico's log",
+          "tools.search did not run, because the pico/kernel/action-call handler of test/ui failed; the details are in pico's log",
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "reject the repl tool of the cell's own session under the name it was renamed to, as they do repl",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [replAliasPlugin],
+          cell(
+            S1,
+            dir,
+            `${why}
+const names = (await tools.search("cell kernel")).map(({ name }) => name);
+console.log(JSON.stringify([names.includes("pico_repl_run"), await why("pico_repl_run", { code: "1" })]))`,
+          ),
+        );
+        expect(printed(result.text)).toStrictEqual([
+          true,
+          "pico_repl_run denied: repl cannot run in a cell; run the code in this cell instead",
+        ]);
+      }).pipe(Effect.scoped),
   );
 });

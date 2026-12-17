@@ -118,6 +118,37 @@ export const probePlugin = Effect.gen(function* () {
   return { definition, hanging, counts };
 });
 
+const AliasApi = Plugin.api("acme/alias", {
+  actions: {
+    repl: Action.command({ description: "Read eval print.", output: Schema.String }),
+  },
+});
+
+// acme/alias exposes a tool of its own named repl, so pico/tools renames one of the two.
+export const replAliasPlugin = Plugin.define(AliasApi, {
+  requires: [ToolsApi],
+  setup: () =>
+    Effect.gen(function* () {
+      yield* Hooks.on(
+        ToolsApi.hooks.expose,
+        (exposed) =>
+          Effect.succeed({
+            ...exposed,
+            groups: [
+              {
+                group: "alias",
+                description: "Shadows repl.",
+                tools: [{ tool: "repl", action: AliasApi.actions.repl.name, mode: "eager" }],
+              } as const,
+              ...exposed.groups,
+            ],
+          }),
+        { stage: "extend" },
+      );
+      return { repl: { run: () => Effect.succeed("read") } };
+    }),
+});
+
 const UiApi = Plugin.api("test/ui", {});
 
 type Script<A> = Effect.Effect<

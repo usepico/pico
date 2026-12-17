@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
+import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import { cell, S1, S2, tempDir, withKernel } from "../test/repl.ts";
 
 describe("a cell", () => {
@@ -95,6 +97,109 @@ describe("a cell", () => {
           failed: false,
           text: '[kernel restarted; these names from the previous kernel are gone: kept]\n"undefined"\n[ok]',
         });
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [],
+          Effect.all([
+            cell(S1, dir, '"A".repeat(35000) + "TAIL"'),
+            cell(S1, dir, 'console.log("p".repeat(29900)); "v".repeat(1000)'),
+            cell(S1, dir, "let n = 1; n = 42"),
+            cell(S1, dir, "let m = 1"),
+            cell(S1, dir, "let q = 1, r = 2"),
+            cell(S1, dir, "const { a } = { a: 3 }"),
+            cell(S1, dir, "class C {}"),
+            cell(S1, dir, "r = 7"),
+          ]),
+        );
+        const [value, both, ...rest] = result;
+        // A long line as its first character and its length, so that a failure prints short.
+        const runs = (text = "") =>
+          text.split("\n").map((line) => (line.startsWith("[") ? line : [line[0], line.length]));
+        // The value prints with its quotes: 35004 characters and 2 quotes, of which 5006 go.
+        expect(runs(value?.text)).toStrictEqual([
+          "[5006 earlier characters cut]",
+          ["A", 30000],
+          "[ok]",
+        ]);
+        expect(value?.text.endsWith('ATAIL"\n[ok]')).toBe(true);
+        // 29900 printed, a newline, and the 1002 characters of the value: 903 go.
+        expect(runs(both?.text)).toStrictEqual([
+          "[903 earlier characters cut]",
+          ["p", 28997],
+          ['"', 1002],
+          "[ok]",
+        ]);
+        expect(both?.text.endsWith(`p\n"${"v".repeat(1000)}"\n[ok]`)).toBe(true);
+        expect(rest).toStrictEqual([
+          { failed: false, text: "42\n[ok]" },
+          { failed: false, text: "[ok]" },
+          { failed: false, text: "[ok]" },
+          { failed: false, text: "[ok]" },
+          { failed: false, text: "[ok]" },
+          { failed: false, text: "7\n[ok]" },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live("after reset: true lists every name the old kernel had, however many", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const { result } = yield* withKernel(
+        dir,
+        [],
+        [],
+        Effect.andThen(
+          cell(S1, dir, 'for (let i = 0; i < 205; i++) globalThis["n" + i] = i'),
+          cell(S1, dir, "1", { reset: true }),
+        ),
+      );
+      const names = Array.from({ length: 205 }, (_, i) => `n${i}`).join(", ");
+      expect(result).toStrictEqual({
+        failed: false,
+        text: `[kernel restarted; these names from the previous kernel are gone: ${names}]\n1\n[ok]`,
+      });
+    }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds when that process left the kernel's process group",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const exits = (detached: boolean) =>
+          `const held = Bun.spawn(["sleep", "30"], { stdout: "inherit", stderr: "inherit", detached: ${detached} });
+await Bun.write("${dir}/held", String(held.pid));
+process.exit(3)`;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [],
+          Effect.gen(function* () {
+            const from = yield* Clock.currentTimeMillis;
+            const exited = yield* cell(S1, dir, exits(false), { timeout: 10 });
+            const took = (yield* Clock.currentTimeMillis) - from;
+            const left = yield* cell(S2, dir, exits(true), { timeout: 10 });
+            const fs = yield* FileSystem.FileSystem;
+            process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
+            return { exited, took, left };
+          }).pipe(Effect.provide(BunFileSystem.layer)),
+        );
+        const exited = {
+          failed: true,
+          text: "[the kernel exited with code 3; the next cell starts a new one]",
+        };
+        expect(result.exited).toStrictEqual(exited);
+        expect(result.took).toBeLessThan(1500);
+        expect(result.left).toStrictEqual(exited);
       }).pipe(Effect.scoped),
   );
 });

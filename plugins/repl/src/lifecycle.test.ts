@@ -1,6 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import { Actions } from "@usepico/kernel-api";
@@ -92,6 +94,47 @@ await tools.call("probe_hang", {})`;
         expect(result.archived).toBe(false);
         expect(result.deleted).toBe(false);
         expect(yield* runs(result.pids[2] ?? 0)).toBe(false);
+      }).pipe(Effect.scoped),
+  );
+
+  it.live(
+    "is not started again by a cell that waited for its turn when the session was archived",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const probe = yield* probePlugin;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [probe.definition],
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: dir, model: fable });
+            const first = yield* Effect.forkChild(
+              cell(S1, dir, 'await tools.call("probe_hang", {})'),
+            );
+            yield* Deferred.await(probe.hanging);
+            const queued = yield* Effect.forkChild(
+              cell(S1, dir, `await Bun.write("${dir}/queued", "ran"); process.pid`),
+            );
+            // Lets the queued cell's call reach pico/repl and wait for the first cell.
+            yield* Effect.sleep(Duration.millis(200));
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            const fs = yield* FileSystem.FileSystem;
+            return {
+              first: (yield* Fiber.join(first)).failed,
+              queued: yield* Fiber.join(queued),
+              ran: yield* Effect.orDie(fs.exists(`${dir}/queued`)),
+            };
+          }).pipe(Effect.provide(BunFileSystem.layer)),
+        );
+        expect(result).toStrictEqual({
+          first: true,
+          queued: {
+            failed: true,
+            text: "the session was archived or deleted while this cell waited for the cell before it, so this cell did not run",
+          },
+          ran: false,
+        });
       }).pipe(Effect.scoped),
   );
 });

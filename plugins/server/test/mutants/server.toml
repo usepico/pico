@@ -516,3 +516,10 @@ file = 'plugins/server/src/server-file.ts'
 find = 'if (written.token !== endpoint.token || written.port !== endpoint.port) return;'
 replace = 'if (written.token !== endpoint.token) return;'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'leaves a server.json that holds its token with another port in place when its scope closes' }
+
+[[mutant]]
+id = 'server: pico/server keeps its endpoint files outside its data dir'
+file = 'plugins/server/src/index.ts'
+find = 'const serving = serve(dataDir).pipe('
+replace = 'const serving = serve(`${dataDir}/missing`).pipe('
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'listens on the port and token it used last time, which it keeps in last-endpoint.json for its owner only' }

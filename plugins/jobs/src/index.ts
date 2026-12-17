@@ -15,7 +15,7 @@ import {
 import { LoopApi } from "@usepico/loop/api";
 import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { type Job, JobsApi } from "./api.ts";
-import { cancelWait, endedShown, idleWait, maxWait } from "./limits.ts";
+import { archiveWait, cancelWait, endedShown, idleWait, maxWait } from "./limits.ts";
 import {
   cancelText,
   finishText,
@@ -81,6 +81,24 @@ export const jobs = Plugin.define(JobsApi, {
           const ended = yield* Effect.orDie(store.end(job.id, { state: "cancelled", report, at }));
           if (ended !== undefined) yield* deliver(ended);
         }).pipe(Effect.uninterruptible);
+      const stop = (job: Job) =>
+        Effect.gen(function* () {
+          const outcome = yield* Kernel.call(job.cancel, { job: job.id }, { timeout: cancelWait });
+          if (outcome._tag === "Failure") yield* forceCancel(job, outcome.message);
+        });
+      yield* Hooks.on(
+        LoopApi.hooks.archived,
+        (value) =>
+          Effect.as(
+            value.archived
+              ? Effect.flatMap(Effect.orDie(store.running(value.session)), (running) =>
+                  Effect.forEach(running, stop, { concurrency: "unbounded", discard: true }),
+                )
+              : Effect.void,
+            value,
+          ),
+        { stage: "extend", timeout: archiveWait },
+      );
       yield* Hooks.on(
         KernelApi.hooks.started,
         () =>
@@ -179,8 +197,7 @@ export const jobs = Plugin.define(JobsApi, {
               if (job === undefined || job.session !== session)
                 return yield* ActionFailed.failed(cancelText.unknown(id));
               if (job.state !== "running") return yield* ActionFailed.failed(cancelText.over(job));
-              const outcome = yield* Kernel.call(job.cancel, { job: id }, { timeout: cancelWait });
-              if (outcome._tag === "Failure") yield* forceCancel(job, outcome.message);
+              yield* stop(job);
               const now = (yield* Effect.orDie(store.find(id))) ?? job;
               return {
                 job: now,

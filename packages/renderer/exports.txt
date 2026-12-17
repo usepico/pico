@@ -18,6 +18,7 @@
 . attemptingToConnect const
 . attemptingToReconnect const
 . clientStore const
+. disconnected const
 . useConnection const
 ./testing AnyTree type
 ./testing DeviceView const
@@ -25,6 +26,7 @@
 ./testing Subscription const
 ./testing SvgImage const
 ./testing TreeView const
+./testing decodeDaemonTree const
 ./testing makeForeground const
 ./testing makeModules const
 ./testing makeRelay const

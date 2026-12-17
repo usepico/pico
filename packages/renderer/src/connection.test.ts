@@ -120,4 +120,45 @@ describe("reconnect", () => {
         yield* Fiber.interrupt(fiber);
       }),
   );
+
+  it.effect(
+    "gives up an attempt still in flight when the app comes to the front, closing what it opened before it attempts again at once",
+    () =>
+      Effect.gen(function* () {
+        const events: Array<string> = [];
+        let attempts = 0;
+        const hanging: Attempt<string> = Effect.gen(function* () {
+          attempts += 1;
+          const at = attempts;
+          events.push(`open ${at} at ${(yield* Clock.currentTimeMillis) / 1000}`);
+          yield* Effect.addFinalizer(() => Effect.sync(() => events.push(`close ${at}`)));
+          return yield* Effect.never;
+        });
+        const { foreground, fiber } = yield* run(hanging);
+        yield* TestClock.adjust("2 seconds");
+        foreground.set(false);
+        yield* TestClock.adjust("1 second");
+        foreground.set(true);
+        yield* TestClock.adjust("1 second");
+        expect(events).toStrictEqual(["open 1 at 0", "close 1", "open 2 at 3"]);
+        yield* Fiber.interrupt(fiber);
+      }),
+  );
+
+  it.effect(
+    "attempts nothing when the app comes to the front and goes back before the loop wakes, and attempts once it stays in front",
+    () =>
+      Effect.gen(function* () {
+        const pico = daemon();
+        const { foreground, fiber } = yield* run(pico.attempt, false);
+        foreground.set(true);
+        foreground.set(false);
+        yield* TestClock.adjust("60 seconds");
+        expect(seconds(pico.times)).toStrictEqual([]);
+        foreground.set(true);
+        yield* TestClock.adjust("1 second");
+        expect(seconds(pico.times)).toStrictEqual([60, 60.25, 60.75]);
+        yield* Fiber.interrupt(fiber);
+      }),
+  );
 });

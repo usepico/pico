@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Stream from "effect/Stream";
-import type { Client as Renderer } from "@usepico/renderer";
+import { type Client as Renderer, disconnected } from "@usepico/renderer";
 import type { Client } from "@usepico/server/protocol";
 import type { Outcome } from "@usepico/ui-api";
 
@@ -23,7 +23,7 @@ export const rendererClient = (
         Effect.catchTag("Disconnected", (error) =>
           Effect.sync((): Outcome => {
             lost(error.message);
-            return { _tag: "Failure", error: { code: "disconnected", message: error.message } };
+            return { _tag: "Failure", error: { code: disconnected, message: error.message } };
           }),
         ),
       ),

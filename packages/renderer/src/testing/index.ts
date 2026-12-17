@@ -5,4 +5,4 @@ export { makeModules } from "../modules.ts";
 export { TreeView } from "../nodes.tsx";
 export { Subscription } from "../subscription.tsx";
 export { SvgImage } from "../svg.tsx";
-export type { AnyTree } from "../tree.ts";
+export { type AnyTree, decodeDaemonTree } from "../tree.ts";

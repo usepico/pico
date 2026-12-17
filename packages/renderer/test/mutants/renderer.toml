@@ -650,8 +650,8 @@ catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnec
 [[mutant]]
 id = "connection: attempts go on in the background"
 file = 'packages/renderer/src/connection.ts'
-find = 'if (!(yield* foreground.active)) {'
-replace = 'if (false) {'
+find = 'while (!(yield* foreground.active)) {'
+replace = 'while (false) {'
 catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts nothing while the app is in the background, and attempts at once when it comes to the front, during a wait or after, with the waits started over" }
 
 [[mutant]]
@@ -685,7 +685,7 @@ catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnec
 [[mutant]]
 id = "connection: a new connection subscribes to nothing the renderer still watches"
 file = 'packages/renderer/src/connection.ts'
-find = 'watch.stop = next.subscribe(watch.call, watch.subscriber);'
+find = 'watch.stop = connected.subscribe(watch.call, watch.subscriber);'
 replace = ''
 catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = "keeps the tab it shows across a reconnect, subscribes to that tab's view again, and calls the server that came back" }
 
@@ -732,3 +732,53 @@ replace = '  readonly restart?: () => void;'
 catcher = { test = 'packages/renderer/src/connection.ts', harness = 'typecheck', lines = [
   '        watch.subscriber.restart();',
 ] }
+
+[[mutant]]
+id = "connection: coming to the front leaves an attempt in flight"
+file = 'packages/renderer/src/connection.ts'
+find = """
+          const attempted = yield* Effect.raceFirst(
+            attempt,
+            Effect.as(foreground.woken, undefined),
+          );"""
+replace = """
+          const attempted = yield* attempt;"""
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > gives up an attempt still in flight when the app comes to the front, closing what it opened before it attempts again at once" }
+
+[[mutant]]
+id = "connection: a wake the app no longer stands behind starts an attempt"
+file = 'packages/renderer/src/connection.ts'
+find = 'while (!(yield* foreground.active)) {'
+replace = 'if (!(yield* foreground.active)) {'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts nothing when the app comes to the front and goes back before the loop wakes, and attempts once it stays in front" }
+
+[[mutant]]
+id = "modules: a fetch the closed connection failed fails"
+file = 'packages/renderer/src/modules.ts'
+find = 'if (!lostConnection(outcome)) return outcome;'
+replace = 'return outcome;'
+catcher = { test = 'packages/renderer/src/offline.test.tsx', title = "fetches a Device's code again over the next connection and runs it when its fetch failed because the connection closed, before the next connection came up" }
+
+[[mutant]]
+id = "modules: a fetch made with no connection up fails"
+file = 'packages/renderer/src/modules.ts'
+find = '  outcome.error.code === disconnected;'
+replace = '  outcome.error.code === "lost";'
+catcher = { test = 'packages/renderer/src/offline.test.tsx', title = "shows an Image whose fetch was made while no connection was up once the next one comes up" }
+
+[[mutant]]
+id = "connection: a fetch waits for a connection after the one already up"
+file = 'packages/renderer/src/connection.ts'
+find = 'after: (over) => (over < count ? Promise.resolve() : next),'
+replace = 'after: () => next,'
+catcher = { test = 'packages/renderer/src/offline.test.tsx', title = "fetches a Device's code again over the next connection and runs it when its fetch failed because the connection closed, after the next connection came up" }
+
+[[mutant]]
+id = "connection: a new connection wakes no fetch waiting for it"
+file = 'packages/renderer/src/connection.ts'
+find = """
+      wake();
+      next = nextUp();"""
+replace = """
+      next = nextUp();"""
+catcher = { test = 'packages/renderer/src/offline.test.tsx', title = "shows an Image whose fetch was made while no connection was up once the next one comes up" }

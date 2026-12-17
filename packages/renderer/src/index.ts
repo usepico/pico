@@ -8,7 +8,7 @@ export {
   type Shown,
   useConnection,
 } from "./connection.ts";
-export type { Client, Subscriber } from "./context.ts";
+export { type Client, disconnected, type Subscriber } from "./context.ts";
 export { Banner, Notice } from "./notice.tsx";
 export { Roots } from "./roots.tsx";
 export type { SqlDriver } from "./sql.ts";

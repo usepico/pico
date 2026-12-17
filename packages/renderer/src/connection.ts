@@ -7,11 +7,10 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import type { Call, Outcome } from "@usepico/ui-api";
-import type { Client, Subscriber } from "./context.ts";
+import { type Client, disconnected, type Subscriber } from "./context.ts";
 
-// What one attempt to reach the daemon gave: a connection, with its roots, a client over it, and
-// an effect that completes with the failure once the connection is gone; or why there is none.
-// F is how the shell describes a failure.
+// lost completes with the failure once the connection is gone. F is how the shell describes a
+// failure.
 export type Attempted<F> =
   | {
       readonly _tag: "Connected";
@@ -49,7 +48,7 @@ const retryAfter = (waits: number): Duration.Duration =>
 
 const notConnected: Outcome = {
   _tag: "Failure",
-  error: { code: "disconnected", message: "not connected to pico/server" },
+  error: { code: disconnected, message: "not connected to pico/server" },
 };
 
 interface Watch {
@@ -63,6 +62,13 @@ interface Watch {
 export const makeRelay = (sha256: Client["sha256"]) => {
   let current: Client | undefined;
   const watches = new Set<Watch>();
+  let count = 0;
+  let wake = () => {};
+  const nextUp = () =>
+    new Promise<void>((resolve) => {
+      wake = resolve;
+    });
+  let next = nextUp();
   const client: Client = {
     call: (call) => (current === undefined ? Promise.resolve(notConnected) : current.call(call)),
     subscribe: (call, subscriber) => {
@@ -74,14 +80,21 @@ export const makeRelay = (sha256: Client["sha256"]) => {
       };
     },
     sha256,
+    connections: {
+      count: () => count,
+      after: (over) => (over < count ? Promise.resolve() : next),
+    },
   };
   return {
     client,
-    up: (next: Client) => {
-      current = next;
+    up: (connected: Client) => {
+      current = connected;
+      count += 1;
+      wake();
+      next = nextUp();
       for (const watch of watches) {
         watch.subscriber.restart();
-        watch.stop = next.subscribe(watch.call, watch.subscriber);
+        watch.stop = connected.subscribe(watch.call, watch.subscriber);
       }
     },
     down: () => {
@@ -112,7 +125,6 @@ export const makeForeground = (active: boolean) => {
 };
 export type Foreground = ReturnType<typeof makeForeground>;
 
-// Connects, and connects again each time the connection is lost, until interrupted.
 export const reconnect = <F>(
   attempt: Attempt<F>,
   relay: Relay,
@@ -124,7 +136,7 @@ export const reconnect = <F>(
     let downSince: number | undefined;
     let waits = 0;
     for (;;) {
-      if (!(yield* foreground.active)) {
+      while (!(yield* foreground.active)) {
         yield* foreground.woken;
         waits = 0;
       }
@@ -133,7 +145,12 @@ export const reconnect = <F>(
       const since = downSince;
       const down = yield* Effect.scoped(
         Effect.gen(function* () {
-          const attempted = yield* attempt;
+          // An attempt begun before the app went to the background may take seconds to time out.
+          const attempted = yield* Effect.raceFirst(
+            attempt,
+            Effect.as(foreground.woken, undefined),
+          );
+          if (attempted === undefined) return undefined;
           if (attempted._tag === "Unreachable") {
             const now = yield* Clock.currentTimeMillis;
             return { failure: attempted.failure, downFor: Duration.millis(now - since) };
@@ -148,6 +165,10 @@ export const reconnect = <F>(
           return { failure, downFor: Duration.zero };
         }),
       );
+      if (down === undefined) {
+        waits = 0;
+        continue;
+      }
       publish({ roots, down });
       const woke = yield* Effect.raceFirst(
         Effect.as(Effect.sleep(retryAfter(waits)), false),
@@ -159,7 +180,7 @@ export const reconnect = <F>(
 
 const initial: Shown<never> = { roots: undefined, down: undefined };
 
-// Runs reconnect while the component is mounted. A new attempt starts over with a new client.
+// A new attempt starts over with a new client.
 export const useConnection = <F>(
   attempt: Attempt<F>,
   sha256: Client["sha256"],

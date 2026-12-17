@@ -123,7 +123,25 @@ file = 'packages/ui-api/src/device.ts'
 find = '  render(tree: DeviceTree): void;'
 replace = '  render(tree: DeviceTree | Node): void;'
 catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
-  '// @ts-expect-error device ABI: a host renders device trees, not daemon trees',
+  '  // @ts-expect-error device ABI: a host renders device trees, not daemon trees',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) a host saves any value'
+file = 'packages/ui-api/src/device.ts'
+find = '  save(value: Schema.Json): void;'
+replace = '  save(value: unknown): void;'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error device ABI: a host saves JSON, not a function',
+] }
+
+[[mutant]]
+id = 'ui-api: (types) what a host saved may be any value'
+file = 'packages/ui-api/src/device.ts'
+find = '  readonly saved: Schema.Json | undefined;'
+replace = '  readonly saved: any;'
+catcher = { test = 'packages/ui-api/test/types/trees.type-test.ts', harness = 'typecheck', lines = [
+  '// @ts-expect-error device ABI: what a host saved is JSON',
 ] }
 
 [[mutant]]

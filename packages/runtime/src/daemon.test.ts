@@ -172,7 +172,12 @@ describe("pico-runtime daemon", () => {
         new Function("module", "exports", source)(module, module.exports);
         expect(module.exports).toStrictEqual({ Tabs: expect.any(Function) });
         const renders: Array<unknown> = [];
-        const host: Host = { render: (tree) => renders.push(tree), call: () => undefined };
+        const host: Host = {
+          render: (tree) => renders.push(tree),
+          call: () => undefined,
+          saved: undefined,
+          save: () => undefined,
+        };
         const { Tabs } = module.exports as { readonly Tabs: Component };
         Tabs(p.props, host);
         expect(renders).toHaveLength(1);

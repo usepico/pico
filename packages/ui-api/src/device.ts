@@ -9,6 +9,8 @@ export type Outcome =
 export interface Host {
   render(tree: DeviceTree): void;
   call(id: string, call: Call): void;
+  readonly saved: Schema.Json | undefined;
+  save(value: Schema.Json): void;
 }
 
 export interface Instance {

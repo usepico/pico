@@ -1,0 +1,27 @@
+{
+  "name": "@usepico/profiles",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/sqlite": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@oh-my-pi/pi-ai": "catalog:",
+    "@usepico/files": "workspace:*",
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/shell": "workspace:*",
+    "@usepico/workspaces": "workspace:*"
+  }
+}

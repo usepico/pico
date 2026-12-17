@@ -56,7 +56,7 @@ export const workspaces = Plugin.define(WorkspacesApi, {
       if (settings.tools === true)
         yield* Hooks.on(
           ToolsApi.hooks.expose,
-          (groups) => Effect.succeed([...groups, workspacesGroup]),
+          (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, workspacesGroup] }),
           { stage: "extend" },
         );
       return {

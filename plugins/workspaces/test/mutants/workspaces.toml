@@ -400,3 +400,10 @@ file = 'plugins/workspaces/src/migrations/0001-workspaces.ts'
 find = 'session TEXT PRIMARY KEY,'
 replace = 'session TEXT NOT NULL,'
 catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionInOtherWorkspace with the session's workspace" }
+
+[[mutant]]
+id = 'workspaces: the expose handler drops the session and cwd'
+file = 'plugins/workspaces/src/index.ts'
+find = '(exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, workspacesGroup] }),'
+replace = '(exposed) => Effect.succeed({ groups: [...exposed.groups, workspacesGroup] }),'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }

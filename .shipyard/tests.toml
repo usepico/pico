@@ -77,6 +77,21 @@ shell-process = [
   "packages/kernel-api/src/**",
   "bun.lock",
 ]
+# runs pico/profiles on a kernel with pico/files, pico/jobs and pico/shell, whose bash commands run
+# as processes of their own when a profile lets them through
+profiles-process = [
+  "plugins/profiles/**",
+  "plugins/shell/**",
+  "plugins/jobs/**",
+  "plugins/files/**",
+  "plugins/tools/**",
+  "plugins/loop/**",
+  "plugins/models/**",
+  "plugins/transcript/**",
+  "packages/kernel/src/**",
+  "packages/kernel-api/src/**",
+  "bun.lock",
+]
 # runs every first-party plugin on a kernel, pico/shell among them, whose bash commands run as
 # processes of their own, and checks the order of the system parts pico/base, pico/workspaces,
 # pico/skills, pico/tools, pico/instructions and pico/prune add to a request
@@ -237,6 +252,7 @@ shell-process = [
   "test:all plugins/shell/src/run.test.ts plugins/shell/src/loop.test.ts plugins/shell/src/cancel.test.ts plugins/shell/src/restart.test.ts plugins/shell/src/handoff.test.ts plugins/shell/src/wrapper.test.ts",
 ]
 system-order-process = ["test:all plugins/base/src/order.test.ts"]
+profiles-process = ["test:all plugins/profiles/src/first-party.test.ts"]
 runtime-process = [
   "test:all packages/runtime/src/daemon.test.ts packages/runtime/src/cli.test.ts packages/runtime/src/stop.test.ts",
 ]

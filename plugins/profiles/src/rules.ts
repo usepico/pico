@@ -1,0 +1,24 @@
+import type { ActionName } from "@usepico/kernel-api";
+import type { Pattern, Profile, Rules } from "./api.ts";
+
+const matches = (action: ActionName) => (pattern: Pattern) =>
+  pattern.endsWith("/*") ? action.startsWith(pattern.slice(0, -1)) : action === pattern;
+
+export const visible = ({ allow, deny = [] }: Rules, action: ActionName) =>
+  (allow === undefined || allow.some(matches(action))) && !deny.some(matches(action));
+
+export interface Defined {
+  readonly profiles: ReadonlyMap<string, Profile>;
+  readonly shared: ReadonlyArray<string>;
+}
+
+export const definedOf = (all: ReadonlyArray<Profile>): Defined => {
+  const counts = new Map<string, number>();
+  for (const { name } of all) counts.set(name, (counts.get(name) ?? 0) + 1);
+  return {
+    profiles: new Map(
+      all.filter(({ name }) => counts.get(name) === 1).map((profile) => [profile.name, profile]),
+    ),
+    shared: [...counts].filter(([, count]) => count > 1).map(([name]) => name),
+  };
+};

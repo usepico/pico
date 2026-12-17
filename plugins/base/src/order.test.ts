@@ -24,6 +24,7 @@ const firstParty = [
   "pico/jobs",
   "pico/loop",
   "pico/models",
+  "pico/profiles",
   "pico/prune",
   "pico/server",
   "pico/shell",

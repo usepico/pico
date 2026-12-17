@@ -3,8 +3,8 @@ select = ['plugins/files/**', '!plugins/files/test/mutants/**']
 [[mutant]]
 id = 'files: the expose handler adds no group'
 file = 'plugins/files/src/index.ts'
-find = 'Effect.succeed([...groups, filesGroup])'
-replace = 'Effect.succeed(groups)'
+find = 'Effect.succeed({ ...exposed, groups: [...exposed.groups, filesGroup] })'
+replace = 'Effect.succeed(exposed)'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd or session in their inputs' }
 
 [[mutant]]
@@ -617,8 +617,8 @@ replace = 'natives().hashlineFormatHeader(display, "0000")'
 catcher = { test = 'plugins/files/src/write.test.ts', title = 'creates a file and its missing directories with the exact content' }
 
 [[mutant]]
-id = 'files: no tool reaches the model'
+id = 'files: the expose handler drops the session and cwd'
 file = 'plugins/files/src/index.ts'
-find = '      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, filesGroup]), {'
-replace = '      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed(groups), {'
+find = '(exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, filesGroup] }),'
+replace = '(exposed) => Effect.succeed({ groups: [...exposed.groups, filesGroup] }),'
 catcher = { test = 'plugins/files/src/loop.test.ts', title = 'shows the model read, edit and write without cwd or session in their inputs' }

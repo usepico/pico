@@ -33,9 +33,13 @@ export const files = Plugin.define(FilesApi, {
       const writes = yield* Semaphore.make(1);
       const writing = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
         writes.withPermit(Effect.uninterruptible(effect));
-      yield* Hooks.on(ToolsApi.hooks.expose, (groups) => Effect.succeed([...groups, filesGroup]), {
-        stage: "extend",
-      });
+      yield* Hooks.on(
+        ToolsApi.hooks.expose,
+        (exposed) => Effect.succeed({ ...exposed, groups: [...exposed.groups, filesGroup] }),
+        {
+          stage: "extend",
+        },
+      );
       return {
         read: {
           run: ({ cwd, session, ...input }) =>

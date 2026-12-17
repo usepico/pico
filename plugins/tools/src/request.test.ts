@@ -4,7 +4,7 @@ import { Hooks, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { type Tool, ToolName } from "@usepico/models/api";
 import { ToolsApi } from "@usepico/tools/api";
-import { said, systemIn, toolNamesIn } from "../test/fake-anthropic.ts";
+import { called, said, systemIn, toolNamesIn } from "../test/fake-anthropic.ts";
 import {
   ask,
   dataDir,
@@ -175,7 +175,11 @@ describe("the request pico/tools sends", () => {
           setup: () =>
             Hooks.on(
               ToolsApi.hooks.expose,
-              (groups) => Effect.succeed(groups.filter(({ group }) => group !== "mail")),
+              (exposed) =>
+                Effect.succeed({
+                  ...exposed,
+                  groups: exposed.groups.filter(({ group }) => group !== "mail"),
+                }),
               { stage: "filter" },
             ),
         });
@@ -195,7 +199,36 @@ describe("the request pico/tools sends", () => {
       }).pipe(Effect.scoped),
   );
 
-  it("describes expose with what extend and filter handlers do", () => {
+  it.effect("runs expose with the session and cwd of each model request and each tool call", () =>
+    Effect.gen(function* () {
+      const seen: Array<{ readonly session: string; readonly cwd: string }> = [];
+      const watch = Plugin.define(Plugin.api("acme/watch", {}), {
+        setup: () =>
+          Hooks.on(
+            ToolsApi.hooks.expose,
+            (exposed) =>
+              Effect.sync(() => {
+                seen.push({ session: exposed.session, cwd: exposed.cwd });
+                return exposed;
+              }),
+            { stage: "filter" },
+          ),
+      });
+      yield* withKernel(
+        yield* dataDir,
+        [[called("call_1", "todo_add", { title: "买墨盒" })], [said("加好了")]],
+        [watch, todoPlugin().definition],
+        Effect.andThen(ask("加个待办：买墨盒", "/tmp/proj"), until(S1, runEnds(1))),
+      );
+      const where = { session: S1, cwd: "/tmp/proj" };
+      expect(seen).toStrictEqual([where, where, where]);
+    }).pipe(Effect.scoped),
+  );
+
+  it("describes expose with its value's fields and what extend and filter handlers do", () => {
+    expect(ToolsApi.hooks.expose.description).toContain(
+      "The value is the session, the session's working directory as cwd, and groups.",
+    );
     expect(ToolsApi.hooks.expose.description).toContain(
       "Extend handlers append whole groups of their own tools; filter handlers may drop groups, or tools from a group.",
     );

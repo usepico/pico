@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
@@ -98,5 +100,50 @@ describe("archived handlers that archive another session", () => {
         expect(seen).toStrictEqual(["run-end", "archive"]);
         expect(models.seen.filter(({ cacheKey }) => cacheKey === second)).toHaveLength(0);
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("an archive whose caller stops waiting while the archived hook runs", () => {
+  it.effect("keeps a send to the session waiting until the hook returns", () =>
+    Effect.gen(function* () {
+      const reached = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const seen = yield* asUi(
+        yield* dataDir,
+        yield* scriptedModels,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          const archiving = yield* Effect.forkScoped(
+            Actions.call(archive, { session: S1, archived: true }),
+          );
+          yield* Deferred.await(reached);
+          yield* Effect.forkScoped(Fiber.interrupt(archiving));
+          const sending = yield* Effect.forkScoped(
+            Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" }),
+          );
+          yield* settle;
+          const during = (yield* readAll(S1)).map(({ kind }) => kind);
+          yield* Deferred.succeed(release, undefined);
+          yield* Fiber.join(sending);
+          return { during, after: (yield* readAll(S1)).map(({ kind }) => kind) };
+        }),
+        () =>
+          Hooks.on(
+            LoopApi.hooks.archived,
+            (value) =>
+              value.archived
+                ? Effect.as(
+                    Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release)),
+                    value,
+                  )
+                : Effect.succeed(value),
+            { stage: "extend" },
+          ),
+      );
+      expect(seen).toStrictEqual({
+        during: ["model", "archive"],
+        after: ["model", "archive", "archive", "input", "run-start"],
+      });
+    }).pipe(Effect.scoped),
   );
 });

@@ -2,8 +2,11 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 import { Actions, Hooks } from "@usepico/kernel-api";
-import { LoopApi } from "@usepico/loop/api";
+import { Archive, LoopApi } from "@usepico/loop/api";
+import { transcript } from "@usepico/transcript";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
@@ -384,5 +387,65 @@ describe("a deleted handler that fails", () => {
         });
         expect(models.seen).toHaveLength(0);
       }).pipe(Effect.scoped),
+  );
+});
+
+const decodeArchive = Schema.decodeUnknownOption(Archive);
+
+// pico/transcript, except that a write of a deleting mark answers only after release, once the
+// transcript has committed it.
+const holdingDeletingMark = (
+  reached: Deferred.Deferred<void>,
+  release: Deferred.Deferred<void>,
+) => ({
+  ...transcript,
+  setup: (settings: Parameters<typeof transcript.setup>[0]) =>
+    Effect.map(transcript.setup(settings), (handlers) => ({
+      ...handlers,
+      write: {
+        run: (...[write, call]: Parameters<typeof handlers.write.run>) =>
+          Effect.tap(handlers.write.run(write, call), () =>
+            write.entries.some(
+              ({ data }) => Option.getOrUndefined(decodeArchive(data))?.deleting === true,
+            )
+              ? Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release))
+              : Effect.void,
+          ),
+      },
+    })),
+});
+
+describe("a delete whose caller stops waiting just after the deleting mark is written", () => {
+  it.effect("still runs the deleted hook", () =>
+    Effect.gen(function* () {
+      const reached = yield* Deferred.make<void>();
+      const release = yield* Deferred.make<void>();
+      const ran = yield* Deferred.make<void>();
+      const seen = yield* asUi(
+        yield* dataDir,
+        yield* scriptedModels,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(archive, { session: S1, archived: true });
+          const deleting = yield* Effect.forkScoped(Actions.call(remove, { session: S1 }));
+          yield* Deferred.await(reached);
+          yield* Effect.forkScoped(Fiber.interrupt(deleting));
+          yield* settle;
+          yield* Deferred.succeed(release, undefined);
+          return yield* Effect.raceFirst(
+            Effect.as(Deferred.await(ran), "ran"),
+            Effect.as(Effect.repeat(settle, { times: 10 }), "never"),
+          );
+        }),
+        () =>
+          Hooks.on(
+            LoopApi.hooks.deleted,
+            (value) => Effect.as(Deferred.succeed(ran, undefined), value),
+            { stage: "extend" },
+          ),
+        { transcript: holdingDeletingMark(reached, release) },
+      );
+      expect(seen).toBe("ran");
+    }).pipe(Effect.scoped),
   );
 });

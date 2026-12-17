@@ -30,38 +30,26 @@ export const sessionGates = <B, E, R2>(
     );
   return {
     alone: gated,
-    deleting: <A, E1, R>(
-      session: SessionId,
-      refusal: Effect.Effect<A | undefined, E1, R>,
-      deletion: Effect.Effect<B, E, R2>,
-    ): Effect.Effect<A | B, E1 | E, R> =>
+    deleting: (session: SessionId, operation: Effect.Effect<B, E, R2>): Effect.Effect<B, E> =>
       Effect.flatMap(
-        gated(
-          session,
+        Effect.uninterruptible(
           Effect.gen(function* () {
             const running = deletions.get(session);
-            if (running !== undefined) return { running } as const;
-            const refused = yield* refusal;
-            if (refused !== undefined) return { refused } as const;
-            return yield* Effect.uninterruptible(
-              Effect.gen(function* () {
-                const done = yield* Deferred.make<B, E>();
-                deletions.set(session, done);
-                yield* background(
-                  Effect.flatMap(Effect.exit(deletion), (exit) =>
-                    Effect.andThen(
-                      Effect.sync(() => deletions.delete(session)),
-                      Deferred.done(done, exit),
-                    ),
-                  ),
-                );
-                return { running: done } as const;
-              }),
+            if (running !== undefined) return running;
+            const done = yield* Deferred.make<B, E>();
+            deletions.set(session, done);
+            yield* background(
+              Effect.flatMap(Effect.exit(operation), (exit) =>
+                Effect.andThen(
+                  Effect.sync(() => deletions.delete(session)),
+                  Deferred.done(done, exit),
+                ),
+              ),
             );
+            return done;
           }),
         ),
-        (started): Effect.Effect<A | B, E> =>
-          "refused" in started ? Effect.succeed(started.refused) : Deferred.await(started.running),
+        Deferred.await,
       ),
   };
 };

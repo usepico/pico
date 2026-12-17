@@ -48,7 +48,11 @@ export const loop = Plugin.define(LoopApi, {
       );
       const changed = yield* PubSub.unbounded<SessionId>();
       const deleted = deletion(changed);
-      type Deletion = ReturnType<typeof deleted>;
+      type Deletion = Effect.Effect<
+        typeof LoopApi.actions.delete.output.Type,
+        Effect.Error<ReturnType<typeof deleted>>,
+        Effect.Services<ReturnType<typeof deleted>>
+      >;
       const background =
         yield* Queue.unbounded<Effect.Effect<void, never, Effect.Services<Deletion>>>();
       const gates = sessionGates<
@@ -65,13 +69,34 @@ export const loop = Plugin.define(LoopApi, {
           );
           return yield* Deferred.await(done);
         });
+      const hooking = new Map<SessionId, Deferred.Deferred<void>>();
       const archivedHook = (session: SessionId, archived: boolean) =>
-        detached(Hooks.run(LoopApi.hooks.archived, { session, archived }));
+        Effect.gen(function* () {
+          const ran = yield* Deferred.make<void>();
+          hooking.set(session, ran);
+          return yield* detached(
+            Effect.ensuring(
+              Hooks.run(LoopApi.hooks.archived, { session, archived }),
+              Effect.andThen(
+                Effect.sync(() => hooking.get(session) === ran && hooking.delete(session)),
+                Deferred.succeed(ran, undefined),
+              ),
+            ),
+          );
+        });
       const owed = new Set<SessionId>();
       const paid = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
         Effect.andThen(
-          Effect.suspend(() => (owed.delete(session) ? archivedHook(session, true) : Effect.void)),
-          effect,
+          Effect.suspend(() => {
+            const running = hooking.get(session);
+            return running === undefined ? Effect.void : Deferred.await(running);
+          }),
+          Effect.andThen(
+            Effect.suspend(() =>
+              owed.delete(session) ? archivedHook(session, true) : Effect.void,
+            ),
+            effect,
+          ),
         );
       const { recovered, recover } = yield* recovery(fibers.offer, owed, (session, effect) =>
         gates.alone(session, paid(session, effect)),
@@ -276,7 +301,14 @@ export const loop = Plugin.define(LoopApi, {
           run: ({ session }) =>
             Effect.andThen(
               Deferred.await(recovered),
-              gates.deleting(session, paid(session, refusal(session)), deleted(session)),
+              gates.deleting(
+                session,
+                Effect.flatMap(
+                  gates.alone(session, paid(session, refusal(session))),
+                  (refused): Deletion =>
+                    refused === undefined ? deleted(session) : Effect.succeed(refused),
+                ),
+              ),
             ),
         },
       };

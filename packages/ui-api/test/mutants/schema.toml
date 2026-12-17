@@ -3,9 +3,23 @@ select = ['packages/ui-api/**', '!packages/ui-api/test/mutants/**']
 [[mutant]]
 id = 'ui-api: (color) rgb() takes percentages'
 file = 'packages/ui-api/src/color.ts'
-find = 'const number = String.raw`[-+]?\d*\.?\d+`;'
-replace = 'const number = String.raw`[-+]?\d*\.?\d+%?`;'
+find = 'const number = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)`;'
+replace = 'const number = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)%?`;'
 catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails what React Native cannot parse: percentages, oklch, names, partial matches' }
+
+[[mutant]]
+id = 'ui-api: (color) a number splits a digit run many ways'
+file = 'packages/ui-api/src/color.ts'
+find = 'const number = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)`;'
+replace = 'const number = String.raw`[-+]?\d*\.?\d+`;'
+catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails a long malformed rgb() quickly' }
+
+[[mutant]]
+id = 'ui-api: (color) rgb() numbers need no separator'
+file = 'packages/ui-api/src/color.ts'
+find = 'const separator = String.raw`(?:\s*,\s*|\s+)`;'
+replace = 'const separator = String.raw`\s*,?\s*`;'
+catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails numbers with no separator between them' }
 
 [[mutant]]
 id = 'ui-api: (color) a literal matches anywhere in the string'
@@ -39,7 +53,7 @@ catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'takes hex with 
 id = 'ui-api: (color) rgb() has no slash form'
 file = 'packages/ui-api/src/color.ts'
 find = '''
-  String.raw`\(\s*${number}\s*,?\s*${number}\s*,?\s*${number}\s*/\s*${number}\s*\)`,
+  String.raw`\(\s*${number}${separator}${number}${separator}${number}\s*/\s*${number}\s*\)`,
 '''
 replace = ''
 catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'takes rgb() and rgba() in the three forms React Native parses' }
@@ -48,7 +62,7 @@ catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'takes rgb() and
 id = 'ui-api: (color) rgb() takes four space-separated numbers'
 file = 'packages/ui-api/src/color.ts'
 find = 'String.raw`\(\s*${number}\s*,\s*${number}\s*,\s*${number}\s*,\s*${number}\s*\)`,'
-replace = 'String.raw`\(\s*${number}\s*,?\s*${number}\s*,?\s*${number}\s*,?\s*${number}\s*\)`,'
+replace = 'String.raw`\(\s*${number}${separator}${number}${separator}${number}${separator}${number}\s*\)`,'
 catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails what React Native cannot parse: percentages, oklch, names, partial matches' }
 
 [[mutant]]

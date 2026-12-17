@@ -55,6 +55,17 @@ describe("colors", () => {
     ])
       expect(decodesColor(color)).toBe(false);
   });
+
+  it("fails numbers with no separator between them", () => {
+    for (const color of ["rgb(123)", "rgb(1.5.5)", "rgba(1 2 3.4.5)"])
+      expect(decodesColor(color)).toBe(false);
+  });
+
+  it("fails a long malformed rgb() quickly", () => {
+    const started = performance.now();
+    expect(decodesColor(`rgb(${"1".repeat(20_000)}x)`)).toBe(false);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
 });
 
 describe("styles", () => {

@@ -16,11 +16,13 @@ const ColorRef = Schema.TemplateLiteral(["$", Schema.String]).check(
 );
 
 // The forms @react-native/normalize-colors 0.88.1 parses among hex, rgb(), rgba() and transparent.
-const number = String.raw`[-+]?\d*\.?\d+`;
+// Its own `\d*\.?\d+` and `,?` let a digit run split many ways, which backtracks polynomially.
+const number = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)`;
+const separator = String.raw`(?:\s*,\s*|\s+)`;
 const rgbArgs = [
-  String.raw`\(\s*${number}\s*,?\s*${number}\s*,?\s*${number}\s*\)`,
+  String.raw`\(\s*${number}${separator}${number}${separator}${number}\s*\)`,
   String.raw`\(\s*${number}\s*,\s*${number}\s*,\s*${number}\s*,\s*${number}\s*\)`,
-  String.raw`\(\s*${number}\s*,?\s*${number}\s*,?\s*${number}\s*/\s*${number}\s*\)`,
+  String.raw`\(\s*${number}${separator}${number}${separator}${number}\s*/\s*${number}\s*\)`,
 ].join("|");
 const hex = "#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})";
 

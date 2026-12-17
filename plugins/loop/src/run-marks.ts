@@ -2,21 +2,52 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
 import { Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { newEntry, type RunEnd } from "./entry.ts";
+import { newEntry, OwnEntry, type RunEnd } from "./entry.ts";
 
 const kinds = (values: readonly [string, ...Array<string>]) =>
   ({ _tag: "In", field: "kind", values }) as const;
 
-const runMarks = kinds(["run-start", "run-end"]);
+const decodeOwn = Schema.decodeUnknownEffect(OwnEntry);
+
+export type SessionState =
+  | { readonly _tag: "Open"; readonly start: Seq }
+  | { readonly _tag: "Held" }
+  | { readonly _tag: "Archived" }
+  | { readonly _tag: "Idle" };
+
+const stateOfMark = (mark: OwnEntry | undefined): SessionState => {
+  switch (mark?.kind) {
+    case "run-start":
+      return { _tag: "Open", start: mark.seq };
+    case "run-end":
+      return mark.data._tag === "Interrupted" ? { _tag: "Held" } : { _tag: "Idle" };
+    case "archive":
+      return mark.data.archived ? { _tag: "Archived" } : { _tag: "Idle" };
+    default:
+      return { _tag: "Idle" };
+  }
+};
+
+export const stateOf = (session: SessionId) =>
+  Effect.gen(function* () {
+    const {
+      entries: [mark],
+      last,
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: kinds(["run-start", "run-end", "archive"]),
+      order: "desc",
+      limit: 1,
+    });
+    const decoded = mark === undefined ? undefined : yield* Effect.orDie(decodeOwn(mark));
+    return { state: stateOfMark(decoded), last };
+  });
 
 export const openRunOf = (session: SessionId) =>
   Effect.map(
-    Actions.call(TranscriptApi.actions.read, { session, where: runMarks, order: "desc", limit: 1 }),
-    ({
-      entries: [mark],
-      last,
-    }): { readonly start: Seq | undefined; readonly last: Seq | null } => ({
-      start: mark?.kind === "run-start" ? mark.seq : undefined,
+    stateOf(session),
+    ({ state, last }): { readonly start: Seq | undefined; readonly last: Seq | null } => ({
+      start: state._tag === "Open" ? state.start : undefined,
       last,
     }),
   );

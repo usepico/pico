@@ -2,35 +2,35 @@ select = ['plugins/loop/**', '!plugins/loop/test/mutants/**']
 
 [[mutant]]
 id = 'loop: send writes run-start before input'
-file = 'plugins/loop/src/index.ts'
-find = 'open.start === undefined ? [input, newEntry.runStart] : [input]'
-replace = 'open.start === undefined ? [newEntry.runStart, input] : [input]'
+file = 'plugins/loop/src/delivery.ts'
+find = 'return [input, newEntry.runStart] as const;'
+replace = 'return [newEntry.runStart, input] as const;'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
 
 [[mutant]]
 id = 'loop: send writes without expect'
 file = 'plugins/loop/src/index.ts'
 find = '''
-              entries: open.start === undefined ? [input, newEntry.runStart] : [input],
-              expect: { last: open.last },
+              entries: entriesOf(delivery, input),
+              expect: { last },
 '''
 replace = '''
-              entries: open.start === undefined ? [input, newEntry.runStart] : [input],
+              entries: entriesOf(delivery, input),
 '''
 catcher = { test = 'plugins/loop/src/send.test.ts', title = "an input whose write races the run's end starts the next run" }
 
 [[mutant]]
 id = 'loop: send stamps the input as sent by the loop'
 file = 'plugins/loop/src/index.ts'
-find = 'deliver(session, id, { from: call.by, text })'
-replace = 'deliver(session, id, { from: LoopApi.name, text })'
+find = 'deliver(session, id, { from: call.by, text }, "send")'
+replace = 'deliver(session, id, { from: LoopApi.name, text }, "send")'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
 
 [[mutant]]
 id = 'loop: run fiber forked from the send handler instead of started work'
 file = 'plugins/loop/src/index.ts'
-find = 'if (start !== undefined) yield* fibers.offer({ session, start, resume: false });'
-replace = 'if (start !== undefined) yield* fibers.start({ session, start, resume: false });'
+find = 'yield* fibers.offer({ session, start, resume: false });'
+replace = 'yield* fibers.start({ session, start, resume: false });'
 catcher = { test = 'plugins/loop/src/send.test.ts', title = 'writes the input and a run-start, answers Sent before the model answers, and the run writes the reply and Done; a resend answers Duplicate and writes nothing' }
 
 [[mutant]]
@@ -56,7 +56,7 @@ find = '''
 replace = '''
               Effect.tap(Effect.void),
 '''
-catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = "ends the session's model request and deletes the session, then answers NotFound" }
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends a run that a send starts while the delete is under way before it answers' }
 
 [[mutant]]
 id = 'loop: create writes no model entry'
@@ -205,10 +205,10 @@ replace = 'Duration.seconds(2)'
 catcher = { test = 'plugins/loop/src/retry.test.ts', title = 'a Transient error without after waits 2 s, then 4 s after the second one in a row' }
 
 [[mutant]]
-id = 'loop: a finished run counts as open'
+id = 'loop: an interrupted run counts as open'
 file = 'plugins/loop/src/run-marks.ts'
-find = 'start: mark?.kind === "run-start" ? mark.seq : undefined,'
-replace = 'start: mark === undefined ? undefined : mark.seq,'
+find = 'return mark.data._tag === "Interrupted" ? { _tag: "Held" } : { _tag: "Idle" };'
+replace = 'return { _tag: "Open", start: mark.seq };'
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'starts no run for an input sent during the interrupted run; the next send starts one with every input' }
 
 [[mutant]]
@@ -336,13 +336,13 @@ catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps a later 
 id = "loop: delete stops the session's run fibers before it deletes the session"
 file = 'plugins/loop/src/index.ts'
 find = '''
-            Actions.call(TranscriptApi.actions.delete, { session }).pipe(
-              Effect.ensuring(PubSub.publish(changed, session)),
-              Effect.tap(fibers.stop(session)),
+              return yield* Actions.call(TranscriptApi.actions.delete, { session }).pipe(
+                Effect.ensuring(PubSub.publish(changed, session)),
+                Effect.tap(fibers.stop(session)),
 '''
 replace = '''
-            Effect.andThen(fibers.stop(session), Actions.call(TranscriptApi.actions.delete, { session })).pipe(
-              Effect.ensuring(PubSub.publish(changed, session)),
+              return yield* Effect.andThen(fibers.stop(session), Actions.call(TranscriptApi.actions.delete, { session })).pipe(
+                Effect.ensuring(PubSub.publish(changed, session)),
 '''
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'ends a run that a send starts while the delete is under way before it answers' }
 
@@ -361,17 +361,22 @@ replace = ''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
 
 [[mutant]]
-id = "loop: an interrupt during a delete answers Idle while the deleted session's run fiber still runs"
+id = "loop: an interrupt during an archive answers Idle while the archived session's run fiber still runs"
 file = 'plugins/loop/src/index.ts'
 find = 'yield* fibers.stop(session, ended.last ?? undefined);'
 replace = 'if (ended.last !== null) yield* fibers.stop(session, ended.last);'
-catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps an interrupt during a delete from answering Idle until it ends' }
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps an interrupt during an archive from answering Idle until it ends' }
 
 [[mutant]]
 id = "loop: a send does not wait for the restart's recovery"
 file = 'plugins/loop/src/index.ts'
-find = 'yield* Deferred.await(recovered);'
-replace = ''
+find = '''
+          yield* Deferred.await(recovered);
+          const input = newEntry.input(id, data);
+'''
+replace = '''
+          const input = newEntry.input(id, data);
+'''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'keeps a send waiting until the loop has looked at every session for a run to resume' }
 
 [[mutant]]
@@ -609,15 +614,15 @@ catcher = { test = 'plugins/loop/src/create.test.ts', title = 'answers Created a
 [[mutant]]
 id = 'loop: notify writes no notice mark'
 file = 'plugins/loop/src/index.ts'
-find = 'deliver(session, id, { from: call.by, text, notice: true })'
-replace = 'deliver(session, id, { from: call.by, text })'
+find = 'deliver(session, id, { from: call.by, text, notice: true }, "notice")'
+replace = 'deliver(session, id, { from: call.by, text }, "notice")'
 catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'writes the input marked as a notice from its caller, starts a run on an idle session, and the model reads it after a [from <caller>] line' }
 
 [[mutant]]
 id = 'loop: notify stamps the notice as sent by the loop'
 file = 'plugins/loop/src/index.ts'
-find = 'deliver(session, id, { from: call.by, text, notice: true })'
-replace = 'deliver(session, id, { from: LoopApi.name, text, notice: true })'
+find = 'deliver(session, id, { from: call.by, text, notice: true }, "notice")'
+replace = 'deliver(session, id, { from: LoopApi.name, text, notice: true }, "notice")'
 catcher = { test = 'plugins/loop/src/notify.test.ts', title = 'writes the input marked as a notice from its caller, starts a run on an idle session, and the model reads it after a [from <caller>] line' }
 
 [[mutant]]
@@ -722,11 +727,11 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at o
 id = 'loop: a delete wakes no waiting await-input'
 file = 'plugins/loop/src/index.ts'
 find = '''
-              Effect.ensuring(PubSub.publish(changed, session)),
-              Effect.tap(fibers.stop(session)),
+                Effect.ensuring(PubSub.publish(changed, session)),
+                Effect.tap(fibers.stop(session)),
 '''
 replace = '''
-              Effect.tap(fibers.stop(session)),
+                Effect.tap(fibers.stop(session)),
 '''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers NoSession at once when its session is deleted while it waits' }
 
@@ -734,12 +739,12 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers NoSe
 id = 'loop: a delete wakes a waiting await-input only after it stopped the run'
 file = 'plugins/loop/src/index.ts'
 find = '''
-              Effect.ensuring(PubSub.publish(changed, session)),
-              Effect.tap(fibers.stop(session)),
+                Effect.ensuring(PubSub.publish(changed, session)),
+                Effect.tap(fibers.stop(session)),
 '''
 replace = '''
-              Effect.tap(fibers.stop(session)),
-              Effect.ensuring(PubSub.publish(changed, session)),
+                Effect.tap(fibers.stop(session)),
+                Effect.ensuring(PubSub.publish(changed, session)),
 '''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers NoSession as soon as its session is deleted, before the delete has stopped the session's run" }
 
@@ -985,3 +990,114 @@ file = 'plugins/loop/src/api.ts'
 find = '      output: Schema.Union([SessionModel, NoSession]),'
 replace = '      output: SessionModel,'
 catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers NoSession for an unknown session and for one pico/loop did not create' }
+
+[[mutant]]
+id = 'loop: a notice after an interrupt starts a run'
+file = 'plugins/loop/src/delivery.ts'
+find = 'return sender === "send" ? { _tag: "Start" } : { _tag: "Hold" };'
+replace = 'return { _tag: "Start" };'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+
+[[mutant]]
+id = 'loop: a send after an interrupt is held'
+file = 'plugins/loop/src/delivery.ts'
+find = 'return sender === "send" ? { _tag: "Start" } : { _tag: "Hold" };'
+replace = 'return { _tag: "Hold" };'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+
+[[mutant]]
+id = 'loop: a notice to an archived session unarchives it'
+file = 'plugins/loop/src/delivery.ts'
+find = 'return sender === "send" ? { _tag: "Unarchive" } : { _tag: "Hold" };'
+replace = 'return { _tag: "Unarchive" };'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'ends the open run as Interrupted and writes archived true in one write, ends the model request, runs the archived hook, and answers Archived; again it answers Unchanged and writes nothing, and a notice is held' }
+
+[[mutant]]
+id = 'loop: a send to an archived session writes no archived false'
+file = 'plugins/loop/src/delivery.ts'
+find = 'return [newEntry.archive(false), input, newEntry.runStart] as const;'
+replace = 'return [input, input, newEntry.runStart] as const;'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'a send to an archived session writes archived false, the input and a run-start at consecutive seqs, runs the hook with false, and starts a run that reads the held notice' }
+
+[[mutant]]
+id = 'loop: a send that unarchives runs no archived hook'
+file = 'plugins/loop/src/index.ts'
+find = 'if (delivery._tag === "Unarchive") yield* archivedHook(session, false);'
+replace = ''
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'a send to an archived session writes archived false, the input and a run-start at consecutive seqs, runs the hook with false, and starts a run that reads the held notice' }
+
+[[mutant]]
+id = 'loop: a held notice answers Sent'
+file = 'plugins/loop/src/index.ts'
+find = 'return { _tag: "Held", seq } as const;'
+replace = 'return { _tag: "Sent", seq } as const;'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message' }
+
+[[mutant]]
+id = 'loop: the hold is kept in memory, so a restart forgets it'
+file = 'plugins/loop/src/run-marks.ts'
+find = 'return mark.data._tag === "Interrupted" ? { _tag: "Held" } : { _tag: "Idle" };'
+replace = 'return { _tag: "Idle" };'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers Held after pico restarts, because the hold is read from the transcript' }
+
+[[mutant]]
+id = 'loop: archive leaves the open run without a run-end'
+file = 'plugins/loop/src/index.ts'
+find = '? [newEntry.runEnd({ _tag: "Interrupted" }), newEntry.archive(archived)]'
+replace = '? [newEntry.archive(archived)]'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'ends the open run as Interrupted and writes archived true in one write, ends the model request, runs the archived hook, and answers Archived; again it answers Unchanged and writes nothing, and a notice is held' }
+
+[[mutant]]
+id = "loop: archive leaves the run's fiber running"
+file = 'plugins/loop/src/index.ts'
+find = 'if (archived) yield* fibers.stop(session, seq);'
+replace = ''
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'ends the open run as Interrupted and writes archived true in one write, ends the model request, runs the archived hook, and answers Archived; again it answers Unchanged and writes nothing, and a notice is held' }
+
+[[mutant]]
+id = 'loop: archive writes again when the session is already in that state'
+file = 'plugins/loop/src/index.ts'
+find = 'if ((state._tag === "Archived") === archived)'
+replace = 'if (state._tag === "Open" && !archived)'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'ends the open run as Interrupted and writes archived true in one write, ends the model request, runs the archived hook, and answers Archived; again it answers Unchanged and writes nothing, and a notice is held' }
+
+[[mutant]]
+id = 'loop: archive runs no archived hook'
+file = 'plugins/loop/src/index.ts'
+find = 'yield* archivedHook(session, archived);'
+replace = ''
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'ends the open run as Interrupted and writes archived true in one write, ends the model request, runs the archived hook, and answers Archived; again it answers Unchanged and writes nothing, and a notice is held' }
+
+[[mutant]]
+id = 'loop: archived false leaves the session archived'
+file = 'plugins/loop/src/run-marks.ts'
+find = 'return mark.data.archived ? { _tag: "Archived" } : { _tag: "Idle" };'
+replace = 'return { _tag: "Archived" };'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one' }
+
+[[mutant]]
+id = 'loop: archive of a missing session answers Unchanged'
+file = 'plugins/loop/src/index.ts'
+find = '''
+                  return last === null &&
+                    (yield* Actions.call(TranscriptApi.actions.session, { session })) === null
+'''
+replace = '''
+                  return last === null &&
+                    (yield* Actions.call(TranscriptApi.actions.session, { session })) === undefined
+'''
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers Unchanged for archived false on a session that is not archived, and NoSession for a session that does not exist' }
+
+[[mutant]]
+id = 'loop: delete deletes a session that is not archived'
+file = 'plugins/loop/src/index.ts'
+find = 'if ((yield* stateOf(session)).state._tag !== "Archived")'
+replace = 'if ((yield* stateOf(session)).state._tag === "Held")'
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'answers NotArchived and deletes nothing for a session that is not archived; once archive ends the model request, deletes the session, then answers NotFound' }
+
+[[mutant]]
+id = 'loop: delete runs no deleted hook'
+file = 'plugins/loop/src/index.ts'
+find = 'yield* Hooks.run(LoopApi.hooks.deleted, { session });'
+replace = ''
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = "runs the deleted hook while the session's entries can still be read" }

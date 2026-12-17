@@ -378,6 +378,7 @@ describe("await-input", () => {
             watched,
             Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
           );
+          yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
           const deleted = yield* Actions.call(LoopApi.actions.delete, { session: S1 });
           return { deleted, got: yield* Fiber.join(waiter) };
         }),
@@ -449,12 +450,17 @@ describe("await-input", () => {
               watched,
               Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
             );
+            const archiving = yield* Effect.forkChild(
+              Actions.call(LoopApi.actions.archive, { session: S1, archived: true }),
+            );
+            yield* until(S1, (entries) => entries.some(({ kind }) => kind === "archive"));
             const deleting = yield* Effect.forkChild(
               Actions.call(LoopApi.actions.delete, { session: S1 }),
             );
             const got = yield* Fiber.join(waiter);
             const deletingWhenAnswered = deleting.pollUnsafe() === undefined;
             yield* reply(second, text("先看一下电源"));
+            yield* Fiber.join(archiving);
             return { got, deletingWhenAnswered, deleted: yield* Fiber.join(deleting) };
           }),
           undefined,

@@ -141,7 +141,11 @@ export const asUi = <A>(
   script: Script<A>,
   more: (
     plugin: typeof UiApi,
-  ) => Effect.Effect<void, never, Hooks | Uses<typeof LoopApi.name>> = () => Effect.void,
+  ) => Effect.Effect<
+    void,
+    never,
+    Hooks | Uses<typeof LoopApi.name> | Uses<typeof TranscriptApi.name>
+  > = () => Effect.void,
   options: { readonly acme?: Models; readonly transcript?: typeof transcript } = {},
 ) =>
   Effect.gen(function* () {

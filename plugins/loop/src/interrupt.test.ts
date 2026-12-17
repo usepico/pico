@@ -27,7 +27,7 @@ import {
   user,
 } from "../test/loop.ts";
 
-const { create, send, interrupt } = LoopApi.actions;
+const { archive, create, send, interrupt } = LoopApi.actions;
 const remove = LoopApi.actions.delete;
 const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
   entries.map(({ kind }) => kind);
@@ -99,31 +99,40 @@ describe("interrupt", () => {
 });
 
 describe("delete", () => {
-  it.effect("ends the session's model request and deletes the session, then answers NotFound", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const seen = yield* asUi(
-        yield* dataDir,
-        models,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-          const request = yield* nextRequest(models);
-          const deleted = yield* Actions.call(remove, { session: S1 });
-          yield* Deferred.await(request.interrupted);
-          return {
-            deleted,
-            session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
-            again: yield* Actions.call(remove, { session: S1 }),
-          };
-        }),
-      );
-      expect(seen).toStrictEqual({
-        deleted: { _tag: "Deleted" },
-        session: null,
-        again: { _tag: "NotFound" },
-      });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "answers NotArchived and deletes nothing for a session that is not archived; once archive ends the model request, deletes the session, then answers NotFound",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            const request = yield* nextRequest(models);
+            const refused = yield* Actions.call(remove, { session: S1 });
+            const kept = kinds(yield* readAll(S1));
+            yield* Actions.call(archive, { session: S1, archived: true });
+            yield* Deferred.await(request.interrupted);
+            const deleted = yield* Actions.call(remove, { session: S1 });
+            return {
+              refused,
+              kept,
+              deleted,
+              session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+              again: yield* Actions.call(remove, { session: S1 }),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          refused: { _tag: "NotArchived" },
+          kept: ["model", "input", "run-start"],
+          deleted: { _tag: "Deleted" },
+          session: null,
+          again: { _tag: "NotFound" },
+        });
+      }).pipe(Effect.scoped),
   );
 
   it.effect("ends a run that a send starts while the delete is under way before it answers", () =>
@@ -148,6 +157,7 @@ describe("delete", () => {
         models,
         Effect.gen(function* () {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(archive, { session: S1, archived: true });
           const deleting = yield* Effect.forkChild(
             Effect.map(Actions.call(remove, { session: S1 }), (deleted) => ({
               deleted,
@@ -341,7 +351,7 @@ describe("a model request that holds on through an interrupt", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps an interrupt during a delete from answering Idle until it ends", () =>
+  it.effect("keeps an interrupt during an archive from answering Idle until it ends", () =>
     Effect.gen(function* () {
       const models = yield* held;
       const seen = yield* asUi(
@@ -351,7 +361,9 @@ describe("a model request that holds on through an interrupt", () => {
           yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
           yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
           const first = yield* nextRequest(models);
-          const deleting = yield* Effect.forkChild(Actions.call(remove, { session: S1 }));
+          const archiving = yield* Effect.forkChild(
+            Actions.call(archive, { session: S1, archived: true }),
+          );
           yield* settle;
           const stopping = yield* Effect.forkChild(
             Effect.map(Actions.call(interrupt, { session: S1 }), (stopped) => ({
@@ -361,7 +373,7 @@ describe("a model request that holds on through an interrupt", () => {
           );
           yield* settle;
           yield* reply(first, text("too late"));
-          yield* Fiber.join(deleting);
+          yield* Fiber.join(archiving);
           return yield* Fiber.join(stopping);
         }),
       );
@@ -369,7 +381,7 @@ describe("a model request that holds on through an interrupt", () => {
     }).pipe(Effect.scoped),
   );
 
-  it.effect("keeps delete from answering until it ends, though a later run waits behind it", () =>
+  it.effect("keeps archive from answering until it ends, though a later run waits behind it", () =>
     Effect.gen(function* () {
       const models = yield* held;
       const seen = yield* asUi(
@@ -377,9 +389,9 @@ describe("a model request that holds on through an interrupt", () => {
         models,
         Effect.gen(function* () {
           const { first, firstStop } = yield* holdFirstRun(models);
-          const deleting = yield* Effect.forkChild(
-            Effect.map(Actions.call(remove, { session: S1 }), (deleted) => ({
-              deleted,
+          const archiving = yield* Effect.forkChild(
+            Effect.map(Actions.call(archive, { session: S1, archived: true }), (archived) => ({
+              archived: archived._tag,
               heldWhenAnswered: models.inFlight.includes(S1),
             })),
           );
@@ -387,15 +399,17 @@ describe("a model request that holds on through an interrupt", () => {
           yield* reply(first, text("too late"));
           yield* Fiber.join(firstStop);
           return {
-            ...(yield* Fiber.join(deleting)),
+            ...(yield* Fiber.join(archiving)),
+            deleted: yield* Actions.call(remove, { session: S1 }),
             session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
             requests: models.seen.length,
           };
         }),
       );
       expect(seen).toStrictEqual({
-        deleted: { _tag: "Deleted" },
+        archived: "Archived",
         heldWhenAnswered: false,
+        deleted: { _tag: "Deleted" },
         session: null,
         requests: 1,
       });

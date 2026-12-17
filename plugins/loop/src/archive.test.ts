@@ -1,0 +1,330 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import { Actions, Hooks } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import type { Entry } from "@usepico/transcript/api";
+import {
+  acmeNotifier,
+  answer,
+  asUi,
+  dataDir,
+  fable,
+  I1,
+  I2,
+  I3,
+  nextRequest,
+  readAll,
+  runEnds,
+  S1,
+  S9,
+  scriptedModels,
+  settle,
+  shown,
+  text,
+  until,
+  user,
+} from "../test/loop.ts";
+
+const { archive, create, interrupt, notify, send } = LoopApi.actions;
+const remove = LoopApi.actions.delete;
+
+const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
+  entries.map(({ kind }) => kind);
+
+const notice = (said: string) => user(`[from acme/notifier]\n${said}`);
+
+const archivedCalls = (calls: Array<typeof LoopApi.hooks.archived.value.Type>) => () =>
+  Hooks.on(
+    LoopApi.hooks.archived,
+    (value) =>
+      Effect.sync(() => {
+        calls.push(value);
+        return value;
+      }),
+    { stage: "extend" },
+  );
+
+describe("a notice after an interrupt", () => {
+  it.effect(
+    "is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const acme = yield* acmeNotifier;
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            yield* nextRequest(models);
+            yield* Actions.call(interrupt, { session: S1 });
+            const held = yield* acme.as(
+              Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
+            );
+            yield* settle;
+            const heldEntries = kinds(yield* readAll(S1));
+            const requestsWhileHeld = models.seen.length;
+            const sent = yield* Actions.call(send, { session: S1, id: I3, text: "接着查" });
+            const next = yield* answer(models, text("好的"));
+            const entries = yield* until(S1, runEnds(2));
+            return { held, heldEntries, requestsWhileHeld, sent, next: next.input, entries };
+          }),
+          undefined,
+          { acme: acme.plugin },
+        );
+        expect(seen.held).toStrictEqual({ _tag: "Held", seq: seen.entries[4]?.seq });
+        expect(seen.heldEntries).toStrictEqual(["model", "input", "run-start", "run-end", "input"]);
+        expect(seen.requestsWhileHeld).toBe(1);
+        expect(seen.sent).toStrictEqual({ _tag: "Sent", seq: seen.entries[5]?.seq });
+        expect(kinds(seen.entries).slice(5)).toStrictEqual([
+          "input",
+          "run-start",
+          "model-result",
+          "run-end",
+        ]);
+        expect(seen.next.messages).toStrictEqual([
+          user("打印机打印不了"),
+          notice("job j1 done"),
+          user("接着查"),
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers Held after pico restarts, because the hold is read from the transcript", () =>
+    Effect.gen(function* () {
+      const dir = yield* dataDir;
+      const before = yield* scriptedModels;
+      yield* asUi(
+        dir,
+        before,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* nextRequest(before);
+          yield* Actions.call(interrupt, { session: S1 });
+        }),
+      );
+      const after = yield* scriptedModels;
+      const acme = yield* acmeNotifier;
+      const seen = yield* asUi(
+        dir,
+        after,
+        Effect.gen(function* () {
+          const held = yield* acme.as(
+            Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
+          );
+          yield* settle;
+          return { held: held._tag, entries: kinds(yield* readAll(S1)) };
+        }),
+        undefined,
+        { acme: acme.plugin },
+      );
+      expect(seen).toStrictEqual({
+        held: "Held",
+        entries: ["model", "input", "run-start", "run-end", "input"],
+      });
+      expect(after.seen).toHaveLength(0);
+    }).pipe(Effect.scoped),
+  );
+});
+
+describe("archive", () => {
+  it.effect(
+    "ends the open run as Interrupted and writes archived true in one write, ends the model request, runs the archived hook, and answers Archived; again it answers Unchanged and writes nothing, and a notice is held",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const acme = yield* acmeNotifier;
+        const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            const request = yield* nextRequest(models);
+            const archived = yield* Actions.call(archive, { session: S1, archived: true });
+            yield* Deferred.await(request.interrupted);
+            const hookCalls = calls.length;
+            const again = yield* Actions.call(archive, { session: S1, archived: true });
+            const stopped = yield* Actions.call(interrupt, { session: S1 });
+            const held = yield* acme.as(
+              Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
+            );
+            yield* settle;
+            return { archived, hookCalls, again, stopped, held, entries: yield* readAll(S1) };
+          }),
+          archivedCalls(calls),
+          { acme: acme.plugin },
+        );
+        expect(shown(seen.entries).slice(3)).toStrictEqual([
+          { kind: "run-end", key: null, data: { _tag: "Interrupted" } },
+          { kind: "archive", key: null, data: { archived: true } },
+          {
+            kind: "input",
+            key: I2,
+            data: { from: "acme/notifier", text: "job j1 done", notice: true },
+          },
+        ]);
+        expect(seen.entries[4]?.seq).toBe((seen.entries[3]?.seq ?? 0) + 1);
+        expect(seen.archived).toStrictEqual({ _tag: "Archived", seq: seen.entries[4]?.seq });
+        expect(seen.hookCalls).toBe(1);
+        expect(calls).toStrictEqual([{ session: S1, archived: true }]);
+        expect(seen.again).toStrictEqual({ _tag: "Unchanged" });
+        expect(seen.stopped).toStrictEqual({ _tag: "Idle" });
+        expect(seen.held).toStrictEqual({ _tag: "Held", seq: seen.entries[5]?.seq });
+        expect(models.seen).toHaveLength(1);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "a send to an archived session writes archived false, the input and a run-start at consecutive seqs, runs the hook with false, and starts a run that reads the held notice",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const acme = yield* acmeNotifier;
+        const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(archive, { session: S1, archived: true });
+            yield* acme.as(Actions.call(notify, { session: S1, id: I1, text: "job j1 done" }));
+            const sent = yield* Actions.call(send, { session: S1, id: I2, text: "回来了" });
+            const request = yield* answer(models, text("好的"));
+            return { sent, request: request.input, entries: yield* until(S1, runEnds(1)) };
+          }),
+          archivedCalls(calls),
+          { acme: acme.plugin },
+        );
+        const [unarchived, input, start] = seen.entries.slice(3);
+        expect(shown([unarchived, input, start] as ReadonlyArray<Entry>)).toStrictEqual([
+          { kind: "archive", key: null, data: { archived: false } },
+          { kind: "input", key: I2, data: { from: "test/ui", text: "回来了" } },
+          { kind: "run-start", key: null, data: {} },
+        ]);
+        expect([input?.seq, start?.seq]).toStrictEqual([
+          (unarchived?.seq ?? 0) + 1,
+          (unarchived?.seq ?? 0) + 2,
+        ]);
+        expect(seen.sent).toStrictEqual({ _tag: "Sent", seq: input?.seq });
+        expect(calls).toStrictEqual([
+          { session: S1, archived: true },
+          { session: S1, archived: false },
+        ]);
+        expect(seen.request.messages).toStrictEqual([notice("job j1 done"), user("回来了")]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const acme = yield* acmeNotifier;
+        const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(archive, { session: S1, archived: true });
+            const unarchived = yield* Actions.call(archive, { session: S1, archived: false });
+            yield* settle;
+            const afterUnarchive = kinds(yield* readAll(S1));
+            const requests = models.seen.length;
+            const sent = yield* acme.as(
+              Actions.call(notify, { session: S1, id: I1, text: "job j1 done" }),
+            );
+            yield* answer(models, text("好的"));
+            return {
+              unarchived,
+              afterUnarchive,
+              requests,
+              sent: sent._tag,
+              entries: yield* until(S1, runEnds(1)),
+            };
+          }),
+          archivedCalls(calls),
+          { acme: acme.plugin },
+        );
+        expect(seen.unarchived).toStrictEqual({ _tag: "Archived", seq: seen.entries[2]?.seq });
+        expect(seen.afterUnarchive).toStrictEqual(["model", "archive", "archive"]);
+        expect(seen.requests).toBe(0);
+        expect(seen.sent).toBe("Sent");
+        expect(kinds(seen.entries).slice(3)).toStrictEqual([
+          "input",
+          "run-start",
+          "model-result",
+          "run-end",
+        ]);
+        expect(calls).toStrictEqual([
+          { session: S1, archived: true },
+          { session: S1, archived: false },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers Unchanged for archived false on a session that is not archived, and NoSession for a session that does not exist",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const calls: Array<typeof LoopApi.hooks.archived.value.Type> = [];
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            return {
+              unchanged: yield* Actions.call(archive, { session: S1, archived: false }),
+              missing: yield* Actions.call(archive, { session: S9, archived: true }),
+              missingFalse: yield* Actions.call(archive, { session: S9, archived: false }),
+              entries: kinds(yield* readAll(S1)),
+            };
+          }),
+          archivedCalls(calls),
+        );
+        expect(seen).toStrictEqual({
+          unchanged: { _tag: "Unchanged" },
+          missing: { _tag: "NoSession" },
+          missingFalse: { _tag: "NoSession" },
+          entries: ["model"],
+        });
+        expect(calls).toStrictEqual([]);
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("delete of an archived session", () => {
+  it.effect("runs the deleted hook while the session's entries can still be read", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const read: Array<ReadonlyArray<string>> = [];
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(archive, { session: S1, archived: true });
+          return yield* Actions.call(remove, { session: S1 });
+        }),
+        () =>
+          Hooks.on(
+            LoopApi.hooks.deleted,
+            (value) =>
+              Effect.map(readAll(value.session), (entries) => {
+                read.push(kinds(entries));
+                return value;
+              }),
+            { stage: "extend" },
+          ),
+      );
+      expect(seen).toStrictEqual({ _tag: "Deleted" });
+      expect(read).toStrictEqual([["model", "archive"]]);
+    }).pipe(Effect.scoped),
+  );
+});

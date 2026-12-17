@@ -2,8 +2,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { apiReaches } from "./api-reaches.ts";
+import { pluginReaches } from "./plugin-reaches.ts";
 import { type Reach, reaches } from "./module-reaches.ts";
-import { importTargets, picoName, publishedIn } from "./package-exports.ts";
+import { picoName, publishedIn } from "./package-exports.ts";
 import { packageName, packageNames, scope } from "./package-names.ts";
 import {
   exportedTestFiles,
@@ -58,12 +59,6 @@ const layers: Readonly<Record<LayerName, Layer>> = {
 
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;
 const layerRoots = new Set(layerNames.map((layer) => layers[layer].dir.split("/")[0]));
-
-// pico-runtime and its daemon load every plugin from the home's disk, so their modules reach no
-// plugin, not even through another module; their tests may use a plugin's client.
-const pluginFreeDirs = ["packages/runtime/", "packages/daemon/"];
-const pluginFreeRule = (dir: string) =>
-  `code under ${dir} reaches no plugin (the plugin-free rule in scripts/check-deps.ts)`;
 
 export type Violation =
   | {
@@ -144,58 +139,6 @@ export const workspacePackages = (root: string): Packages<Package> => {
   };
 
   return { publishedBy, packageNamed, packageOfPath, resolveRelative, manifestDir };
-};
-
-const pluginReaches = (root: string, files: ReadonlyArray<string>): Violation[] => {
-  const resolveImports = importTargets(
-    root,
-    files.filter((file) => file.endsWith("/package.json")).map(dirname),
-  );
-  const reachesOf = (file: string) =>
-    existsSync(join(root, file))
-      ? reaches(readFileSync(join(root, file), "utf8"), file.endsWith(".tsx"))
-      : [];
-  const violations: Violation[] = [];
-  for (const file of files.toSorted()) {
-    const dir = pluginFreeDirs.find((free) => file.startsWith(free));
-    if (dir === undefined || !sourceFile.test(file) || testFile.test(file)) continue;
-    if (isHelper(file, packageOfPath(file))) continue;
-    for (const reach of reachesOf(file)) {
-      const chain = [file];
-      const seen = new Set(chain);
-      const queue: Array<{
-        readonly from: string;
-        readonly specifier: string;
-        readonly via: ReadonlyArray<string>;
-      }> = [{ from: file, specifier: reach.specifier, via: chain }];
-      for (const { from, specifier, via } of queue) {
-        const targets = resolveImports(from, specifier);
-        const named = picoName(specifier);
-        const plugin =
-          named !== undefined && packageOfName(root, named)?.layer === "plugin"
-            ? specifier
-            : targets.find((target) => target.startsWith("plugins/"));
-        if (plugin !== undefined) {
-          const path = [...via, plugin].join(" -> ");
-          violations.push({
-            kind: "pluginReach",
-            file,
-            line: reach.line,
-            specifier: reach.specifier,
-            message: `${file}:${reach.line} imports ${reach.specifier}, which reaches ${plugin} (${path}): ${pluginFreeRule(dir)}`,
-          });
-          break;
-        }
-        for (const target of targets) {
-          if (seen.has(target) || !sourceFile.test(target)) continue;
-          seen.add(target);
-          for (const next of reachesOf(target))
-            queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
-        }
-      }
-    }
-  }
-  return violations;
 };
 
 export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Violation[] => {
@@ -288,7 +231,10 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
   }
   return [
     ...violations,
-    ...pluginReaches(root, files),
+    ...pluginReaches(root, files, {
+      isPlugin: (name) => packageOfName(root, name)?.layer === "plugin",
+      isHelperFile: (file) => isHelper(file, packageOfPath(file)),
+    }),
     ...apiReaches(root, files),
     ...packageNames(root, files),
   ];

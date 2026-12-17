@@ -1,6 +1,7 @@
 select = [
   'scripts/check-deps.test.ts',
   'scripts/check-deps.ts',
+  'scripts/plugin-reaches.ts',
   'scripts/api-reaches.ts',
   'scripts/module-reaches.ts',
   'scripts/package-exports.ts',
@@ -235,14 +236,17 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other pack
 id = 'plugin-free rule: runtime code is never checked'
 file = 'scripts/check-deps.ts'
 find = '''
-    ...pluginReaches(root, files),
+    ...pluginReaches(root, files, {
+      isPlugin: (name) => packageOfName(root, name)?.layer === "plugin",
+      isHelperFile: (file) => isHelper(file, packageOfPath(file)),
+    }),
 '''
 replace = ''
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
 
 [[mutant]]
 id = 'plugin-free rule: only direct imports count'
-file = 'scripts/check-deps.ts'
+file = 'scripts/plugin-reaches.ts'
 find = '''
           for (const next of reachesOf(target))
             queue.push({ from: target, specifier: next.specifier, via: [...via, target] });
@@ -252,44 +256,44 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fai
 
 [[mutant]]
 id = 'plugin-free rule: a plugin file reached by path passes'
-file = 'scripts/check-deps.ts'
+file = 'scripts/plugin-reaches.ts'
 find = '''targets.find((target) => target.startsWith("plugins/"))'''
 replace = 'undefined'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
 
 [[mutant]]
 id = 'plugin-free rule: runtime tests may not import a plugin'
-file = 'scripts/check-deps.ts'
+file = 'scripts/plugin-reaches.ts'
 find = 'dir === undefined || !sourceFile.test(file) || testFile.test(file)'
 replace = 'dir === undefined || !sourceFile.test(file)'
 catcher = { test = 'scripts/check-deps.test.ts', title = "plugin-free rule > passes runtime and daemon code that reaches packages without plugins, and their tests and test helpers that import a plugin's client" }
 
 [[mutant]]
 id = 'plugin-free rule: the daemon is never checked'
-file = 'scripts/check-deps.ts'
+file = 'scripts/plugin-reaches.ts'
 find = 'const pluginFreeDirs = ["packages/runtime/", "packages/daemon/"];'
 replace = 'const pluginFreeDirs = ["packages/runtime/"];'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
 
 [[mutant]]
 id = "plugin-free rule: only an export's first condition counts"
-file = 'scripts/check-deps.ts'
+file = 'scripts/plugin-reaches.ts'
 find = 'for (const target of targets) {'
 replace = 'for (const target of targets.slice(0, 1)) {'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime code whose import loads a plugin under any export condition' }
 
 [[mutant]]
 id = 'plugin-free rule: test helpers may not import a plugin'
-file = 'scripts/check-deps.ts'
+file = 'scripts/plugin-reaches.ts'
 find = '''
-    if (isHelper(file, packageOfPath(file))) continue;
+    if (isHelperFile(file)) continue;
 '''
 replace = ''
 catcher = { test = 'scripts/check-deps.test.ts', title = "plugin-free rule > passes runtime and daemon code that reaches packages without plugins, and their tests and test helpers that import a plugin's client" }
 
 [[mutant]]
 id = 'plugin-free rule: every violation names the runtime directory'
-file = 'scripts/check-deps.ts'
+file = 'scripts/plugin-reaches.ts'
 find = '${pluginFreeRule(dir)}'
 replace = '${pluginFreeRule(pluginFreeDirs[0] ?? dir)}'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'plugin-free rule > fails runtime and daemon code that imports a plugin, by name, by path or as a type' }
@@ -349,8 +353,8 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'api rule > fails an /a
 
 [[mutant]]
 id = "plugin-free rule: every @usepico package counts as a plugin"
-file = 'scripts/check-deps.ts'
-find = 'named !== undefined && packageOfName(root, named)?.layer === "plugin"'
+file = 'scripts/plugin-reaches.ts'
+find = 'named !== undefined && isPlugin(named)'
 replace = 'named !== undefined'
 catcher = { test = 'scripts/check-deps.test.ts', title = "plugin-free rule > passes runtime and daemon code that reaches packages without plugins" }
 

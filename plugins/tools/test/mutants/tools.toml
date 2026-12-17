@@ -62,9 +62,9 @@ catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred t
 
 [[mutant]]
 id = 'tools: search answers more than 5 tools'
-file = 'plugins/tools/src/search.ts'
-find = 'const limit = 5;'
-replace = 'const limit = 6;'
+file = 'plugins/tools/src/answer.ts'
+find = 'const searchLimit = 5;'
+replace = 'const searchLimit = 6;'
 catcher = { test = 'plugins/tools/src/search.test.ts', title = "ranks deferred tools by BM25, at most 5 with each one's schema, the tool named by the query first and ties by name, and answers No match. when no term matches" }
 
 [[mutant]]
@@ -422,3 +422,66 @@ file = 'plugins/tools/src/api.ts'
 find = " The value is the session, the session's working directory as cwd, and groups."
 replace = ''
 catcher = { test = 'plugins/tools/src/request.test.ts', title = "describes expose with its value's fields and what extend and filter handlers do" }
+
+[[mutant]]
+id = 'tools: run fills no context fields'
+file = 'plugins/tools/src/run.ts'
+find = 'Kernel.call(tool.action, withContext(tool, input, where))'
+replace = 'Kernel.call(tool.action, input)'
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+
+[[mutant]]
+id = 'tools: run answers a renamed tool as unknown'
+file = 'plugins/tools/src/run.ts'
+find = 'now === undefined ? unknownText(name, closest(known, name)) : renamedToolText(name, now),'
+replace = 'unknownText(name, closest(known, name)),'
+catcher = { test = 'plugins/tools/src/run.test.ts', title = 'fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action' }
+
+[[mutant]]
+id = 'tools: run names the new tools of a renamed one with their actions'
+file = 'plugins/tools/src/model-text.ts'
+find = '`${name} was renamed: ${tools.map(({ tool }) => tool).join(", ")}`;'
+replace = '`${name} was renamed: ${tools.map(({ tool, action }) => `${tool} (${action})`).join(", ")}`;'
+catcher = { test = 'plugins/tools/src/run.test.ts', title = 'fails on a name no tool has with the closest names, on a tool the expose hook hides from the session as on such a name, and on a renamed tool with its new names, naming no action' }
+
+[[mutant]]
+id = "tools: run's failure names the action"
+file = 'plugins/tools/src/model-text.ts'
+find = '`${tool} ${code}: ${message.replaceAll(action, tool)}`;'
+replace = '`${tool} ${code}: ${message}`;'
+catcher = { test = 'plugins/tools/src/run.test.ts', title = 'fails when the action fails, with the tool, the code and the message, the action named as the tool: invalid input, a failure of the action, and a call the action-call hook blocks' }
+
+[[mutant]]
+id = "tools: search answers only tool_search's first 5"
+file = 'plugins/tools/src/run.ts'
+find = 'search(registry.tools, query).map('
+replace = 'search(registry.tools, query).slice(0, 5).map('
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers every eager and deferred tool that matches, past tool_search's 5, the named one first, each as its name, description and input schema without context fields, and none the expose hook hides" }
+
+[[mutant]]
+id = 'tools: search finds only deferred tools'
+file = 'plugins/tools/src/run.ts'
+find = 'search(registry.tools, query).map('
+replace = 'search(registry.tools.filter(({ mode }) => mode === "deferred"), query).map('
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers every eager and deferred tool that matches, past tool_search's 5, the named one first, each as its name, description and input schema without context fields, and none the expose hook hides" }
+
+[[mutant]]
+id = "tools: run fills an empty cwd"
+file = 'plugins/tools/src/index.ts'
+find = 'runByName(registry, name, input, { session, cwd }),'
+replace = 'runByName(registry, name, input, { session, cwd: "" }),'
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "answers the output of an eager or a deferred tool's action as it is, text field included, with the tool's context fields filled from session and cwd" }
+
+[[mutant]]
+id = "tools: run gets an action's default 5 seconds"
+file = 'plugins/tools/src/api.ts'
+find = '''
+      timeout: Duration.hours(1),
+      input: Schema.Struct({
+        ...Where,
+        name:'''
+replace = '''
+      input: Schema.Struct({
+        ...Where,
+        name:'''
+catcher = { test = 'plugins/tools/src/run.test.ts', title = "waits for a tool that runs past an action's default 5 seconds" }

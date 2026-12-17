@@ -1,0 +1,28 @@
+{
+  "name": "@usepico/repl",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts"
+  },
+  "dependencies": {
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/loop": "workspace:*",
+    "@usepico/tools": "workspace:*",
+    "@usepico/transcript": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@oh-my-pi/pi-ai": "catalog:",
+    "@usepico/jobs": "workspace:*",
+    "@usepico/kernel": "workspace:*",
+    "@usepico/models": "workspace:*",
+    "@usepico/profiles": "workspace:*",
+    "@usepico/shell": "workspace:*"
+  },
+  "pico": {
+    "files": "./build/files.ts"
+  }
+}

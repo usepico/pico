@@ -7,6 +7,7 @@ import { answer } from "./answer.ts";
 import { ToolsApi } from "./api.ts";
 import { deferredPart, toolRun, toolSearch } from "./model-text.ts";
 import { registryOf } from "./registry.ts";
+import { runByName, searchAll } from "./run.ts";
 
 type Request = typeof LoopApi.hooks.request.value.Type;
 
@@ -64,6 +65,18 @@ export const tools = Plugin.define(ToolsApi, {
               ),
         { stage: "extend", timeout: Duration.hours(1) },
       );
+      return {
+        run: {
+          run: ({ session, cwd, name, input }) =>
+            Effect.flatMap(current(session, cwd), (registry) =>
+              runByName(registry, name, input, { session, cwd }),
+            ),
+        },
+        search: {
+          run: ({ session, cwd, query }) =>
+            Effect.map(current(session, cwd), (registry) => searchAll(registry, query)),
+        },
+      };
     }),
 });
 

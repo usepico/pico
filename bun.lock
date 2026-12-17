@@ -330,6 +330,25 @@
         "@usepico/models": "workspace:*",
       },
     },
+    "plugins/repl": {
+      "name": "@usepico/repl",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@oh-my-pi/pi-ai": "catalog:",
+        "@usepico/jobs": "workspace:*",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/profiles": "workspace:*",
+        "@usepico/shell": "workspace:*",
+      },
+    },
     "plugins/rewind": {
       "name": "@usepico/rewind",
       "dependencies": {
@@ -1070,6 +1089,8 @@
     "@usepico/prune": ["@usepico/prune@workspace:plugins/prune"],
 
     "@usepico/renderer": ["@usepico/renderer@workspace:packages/renderer"],
+
+    "@usepico/repl": ["@usepico/repl@workspace:plugins/repl"],
 
     "@usepico/rewind": ["@usepico/rewind@workspace:plugins/rewind"],
 

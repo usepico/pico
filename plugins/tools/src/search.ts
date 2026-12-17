@@ -2,7 +2,6 @@ import type { RegisteredTool } from "./registry.ts";
 
 const k1 = 1.2;
 const b = 0.75;
-const limit = 5;
 
 const termsOf = (text: string): ReadonlyArray<string> =>
   text
@@ -52,6 +51,5 @@ export const search = (
         y.score - x.score ||
         (x.tool.tool < y.tool.tool ? -1 : x.tool.tool > y.tool.tool ? 1 : 0),
     )
-    .slice(0, limit)
     .map(({ tool }) => tool);
 };

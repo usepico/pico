@@ -8,8 +8,8 @@ export interface SvgElement {
   readonly children: ReadonlyArray<SvgElement | string>;
 }
 
-// What the phone draws SVGs with: parse gives inspect the root element of markup that parses, and
-// throws on markup that does not.
+// What the phone draws SVGs with: parse gives inspect the root element of markup that has one, and
+// throws on markup that does not parse.
 export interface PhoneSvg {
   readonly parse: (xml: string, inspect: (root: SvgElement) => void) => void;
   readonly Draw: ComponentType<SvgProps>;
@@ -37,10 +37,12 @@ type Checked =
 
 const check = (svg: PhoneSvg, xml: string): Checked => {
   try {
-    let reference: string | undefined;
+    let inspected: { readonly reference: string | undefined } | undefined;
     svg.parse(xml, (root) => {
-      reference = externalReference(root);
+      inspected = { reference: externalReference(root) };
     });
+    if (inspected === undefined) return { _tag: "Unparsed", problem: "it holds no element" };
+    const { reference } = inspected;
     return reference === undefined ? { _tag: "Local" } : { _tag: "External", reference };
   } catch (error) {
     return { _tag: "Unparsed", problem: error instanceof Error ? error.message : String(error) };

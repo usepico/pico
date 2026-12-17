@@ -239,6 +239,13 @@ replace = 'throw error;'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG whose markup does not parse" }
 
 [[mutant]]
+id = "svg: markup with no element draws nothing"
+file = 'packages/mobile/src/svg.tsx'
+find = 'if (inspected === undefined) return { _tag: "Unparsed", problem: "it holds no element" };'
+replace = 'if (inspected === undefined) return { _tag: "Local" };'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG whose markup holds no element" }
+
+[[mutant]]
 id = "app: one root of two shows"
 file = 'packages/mobile/src/app.tsx'
 find = 'roots: client.roots,'

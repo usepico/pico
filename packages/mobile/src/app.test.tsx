@@ -504,6 +504,24 @@ it("shows a placeholder for an SVG whose markup does not parse", async () => {
   await server.stop();
 });
 
+it("shows a placeholder for an SVG whose markup holds no element", async () => {
+  const server = await served({
+    t: "View",
+    c: [
+      { t: "Svg", p: { xml: "<!-- nothing -->", width: 8, height: 4 } },
+      { t: "Text", c: ["beside"] },
+    ],
+  });
+  const { platform } = phone(keychain(), server.link);
+  // react-native-svg's parse returns null for such markup and never calls its middleware.
+  const app = launched({ ...platform, svg: { ...platform.svg, parse: () => {} } });
+  await server.shownIn(
+    app,
+    "Cannot show an SVG: its markup does not parse: it holds no element" + "beside",
+  );
+  await server.stop();
+});
+
 it("names every root the server answers with when it answers with more than one", async () => {
   const scope = Scope.makeUnsafe();
   const roots = [

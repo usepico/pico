@@ -27,7 +27,7 @@ type Settled =
   | { readonly _tag: "Failed"; readonly problem: string };
 
 // A restarted subscription keeps showing what its last stream left until the new stream sends
-// its first item or ends.
+// its first item. A restarted stream that ends first keeps the rows it showed, like any stream.
 export type View = Settled | { readonly _tag: "Restarting"; readonly showing: Settled };
 
 export const waiting: Settled = { _tag: "Waiting" };
@@ -51,9 +51,11 @@ export const showing = (view: View): Settled => (view._tag === "Restarting" ? vi
 export const reduce = (current: View, event: Event): View => {
   if (event._tag === "Start") return waiting;
   if (event._tag === "Restart") return { _tag: "Restarting", showing: showing(current) };
+  if (event._tag === "End") {
+    const settled = showing(current);
+    return settled._tag === "Shown" ? settled : { _tag: "Failed", problem: event.problem };
+  }
   const view = current._tag === "Restarting" ? waiting : current;
-  if (event._tag === "End")
-    return view._tag === "Shown" ? view : { _tag: "Failed", problem: event.problem };
   if (view._tag === "Failed") return view;
   const op = decodeOp(event.value);
   if (op._tag === "None") return { _tag: "Failed", problem: unreadableOp };

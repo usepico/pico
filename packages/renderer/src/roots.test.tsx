@@ -155,3 +155,22 @@ it("shows what a restarted subscription's new stream sends after its last stream
   daemon.send(root.action, snapshot("back"));
   await vi.waitFor(() => expect(screen.text()).toBe("back"));
 });
+
+it("keeps showing a restarted subscription's rows when its new stream ends before it sends, as when the connection drops again", async () => {
+  const daemon = fakeDaemon();
+  const root = call("acme/app/root");
+  const screen = shown([root], daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot("one", "two"));
+  await vi.waitFor(() => expect(screen.text()).toBe("onetwo"));
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  await act(async () => {
+    daemon.restart(root.action);
+    daemon.end(root.action, "lost the connection");
+  });
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+  expect(screen.text()).toBe("onetwo");
+  daemon.restart(root.action);
+  daemon.send(root.action, snapshot("back"));
+  await vi.waitFor(() => expect(screen.text()).toBe("back"));
+});

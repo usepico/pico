@@ -24,7 +24,7 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'puts a row b
 [[mutant]]
 id = 'renderer: an ended subscription drops the rows it showed'
 file = 'packages/renderer/src/rows.ts'
-find = 'return view._tag === "Shown" ? view : { _tag: "Failed", problem: event.problem };'
+find = 'return settled._tag === "Shown" ? settled : { _tag: "Failed", problem: event.problem };'
 replace = 'return { _tag: "Failed", problem: event.problem };'
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'keeps the rows it shows when the subscription ends, and shows the problem when it ends before any row' }
 
@@ -716,6 +716,13 @@ file = 'packages/renderer/src/rows.ts'
 find = 'const view = current._tag === "Restarting" ? waiting : current;'
 replace = 'const view = current._tag === "Restarting" && current.showing._tag !== "Failed" ? waiting : showing(current);'
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "shows what a restarted subscription's new stream sends after its last stream failed" }
+
+[[mutant]]
+id = "rows: a restarted view that ends before its new stream sends drops the rows it showed"
+file = 'packages/renderer/src/rows.ts'
+find = 'const settled = showing(current);'
+replace = 'const settled = current._tag === "Restarting" ? waiting : current;'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "keeps showing a restarted subscription's rows when its new stream ends before it sends, as when the connection drops again" }
 
 [[mutant]]
 id = "subscription: the renderer hears no restart"

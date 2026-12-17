@@ -7,6 +7,7 @@ import { LoopApi } from "@usepico/loop/api";
 import { type Entry, SessionId } from "@usepico/transcript/api";
 import {
   asUi,
+  cancelJob,
   create,
   failingSend,
   gatedLoop,
@@ -218,6 +219,54 @@ describe("a child session that was deleted", () => {
         { key: seen.job, text: deletingReport(seen.job, seen.child) },
       ]);
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers Deleted and starts no job when it is deleted while the message waits for pico/sessions' other work on it",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const interrupt = yield* makeGate;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+            if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            const child = spawned.session;
+            const job = yield* runningJob(R1, child);
+            yield* models.next(child);
+            const cancelling = yield* Effect.forkScoped(cancelJob(R1, job));
+            yield* Deferred.await(interrupt.reached);
+            yield* Actions.call(LoopApi.actions.archive, { session: child, archived: true });
+            const deleting = yield* Effect.forkScoped(
+              Actions.call(LoopApi.actions.delete, { session: child }),
+            );
+            yield* settle;
+            const sending = yield* Effect.forkScoped(
+              sendDirectly({ child, prompt: "Now say done", session: R1 }),
+            );
+            yield* settle;
+            yield* Deferred.succeed(interrupt.release, undefined);
+            yield* Fiber.join(cancelling);
+            return {
+              job,
+              deleted: yield* Fiber.join(deleting),
+              sent: (yield* Fiber.join(sending))._tag,
+              jobs: (yield* jobsOf(R1)).jobs.map(({ id, state }) => ({ id, state })),
+            };
+          }),
+          { loop: gatedLoop("pico/sessions", { interrupt }) },
+        );
+        expect(seen).toStrictEqual({
+          job: seen.job,
+          deleted: { _tag: "Deleted" },
+          sent: "Deleted",
+          jobs: [{ id: seen.job, state: "cancelled" }],
+        });
+      }).pipe(Effect.scoped),
   );
 
   it.effect("answers NotYourChild to a send after its last report, and starts no job", () =>

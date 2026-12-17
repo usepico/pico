@@ -295,7 +295,7 @@ id = 'sessions: a deleted child gets a new job on send'
 file = 'plugins/sessions/src/index.ts'
 find = '                  if (!(yield* reconcile(child))) return false;'
 replace = '                  yield* reconcile(child);'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off after its last report: when it is back, a send answers NotYourChild and starts no job" }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "answers Deleted and starts no job when it is deleted while the message waits for pico/sessions' other work on it" }
 
 [[mutant]]
 id = 'sessions: a message to a child being deleted counts as sent'
@@ -309,6 +309,13 @@ id = 'sessions: the deleted report names no child'
 file = 'plugins/sessions/src/model-text.ts'
 find = '  `Session ${child} was deleted, and its runs since its last report were deleted with it.`;'
 replace = '  `A session was deleted.`;'
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers NotYourChild and starts no job" }
+
+[[mutant]]
+id = 'sessions: the report of a message to a child being deleted names no child'
+file = 'plugins/sessions/src/model-text.ts'
+find = '  `Session ${child} was deleted or is being deleted, so it did not get your message.`;'
+replace = '  `A session was deleted.`;'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
 
 [[mutant]]
@@ -316,7 +323,7 @@ id = 'sessions: send answers Sent for a deleted child'
 file = 'plugins/sessions/src/api.ts'
 find = 'output: Schema.Union([Sent, NotYourChild, Deleted]),'
 replace = 'output: Schema.Union([Sent, NotYourChild]),'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers NotYourChild and starts no job" }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted when it was deleted while the message was on its way' }
 
 [[mutant]]
 id = 'sessions: a period reported again after a stop'

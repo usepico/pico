@@ -339,13 +339,25 @@ catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fail
 id = "loop: a send does not wait for the restart's recovery"
 file = 'plugins/loop/src/index.ts'
 find = '''
+        Effect.andThen(
+          Deferred.await(recovered),
+          gates.alone(session, { _tag: "NoSession" } as const, paid(session, effect)),
+        );
+'''
+replace = '''
+        gates.alone(session, { _tag: "NoSession" } as const, paid(session, effect));
+'''
+catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'keeps a send waiting until the loop has looked at every session for a run to resume' }
+
+[[mutant.also]]
+file = 'plugins/loop/src/index.ts'
+find = '''
           yield* Deferred.await(recovered);
           const input = newEntry.input(id, data);
 '''
 replace = '''
           const input = newEntry.input(id, data);
 '''
-catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'keeps a send waiting until the loop has looked at every session for a run to resume' }
 
 [[mutant]]
 id = "loop: a resume forgets the run's last model-result"

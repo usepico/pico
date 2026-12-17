@@ -300,8 +300,8 @@ export const buildPlugin = async (
     deviceMain === undefined ? { entry, kernelApi, effect } : { entry, device, kernelApi, effect };
   const pkg = `${JSON.stringify({ name: source.name, type: "module", pico }, null, 2)}\n`;
   const { bundles, added, inputs } = await builtStable(targets, dir, source.pico);
-  // The version names what the bundle is built from: bun, this script, the sources, the package.json
-  // files and configs bun compiles them with, and the files beside the bundle with their modes.
+  // The version names what the bundles are built from: bun, this script, the sources, the package.json
+  // files and configs bun compiles them with, and the files beside them with their modes.
   const hash = createHash("sha256")
     .update(`${Bun.version}\0`)
     .update(readFileSync(import.meta.filename))

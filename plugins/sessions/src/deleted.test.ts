@@ -296,4 +296,52 @@ describe("a child session that was deleted", () => {
         });
       }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "deleted while pico/sessions was off after its last report: when it is back, a send answers Deleted and starts no job",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const before = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+            if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            const job = yield* runningJob(R1, spawned.session);
+            yield* answer(models, spawned.session, text("ok"));
+            yield* until(R1, hasReport);
+            return { child: spawned.session, job };
+          }),
+        );
+        yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.archive, { session: before.child, archived: true });
+            yield* Actions.call(LoopApi.actions.delete, { session: before.child });
+          }),
+          { sessions: false },
+        );
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const sent = yield* sendDirectly({
+              child: before.child,
+              prompt: "Now say done",
+              session: R1,
+            });
+            yield* settle;
+            return {
+              sent: sent._tag,
+              jobs: (yield* jobsOf(R1)).jobs.map(({ id, state }) => ({ id, state })),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({ sent: "Deleted", jobs: [{ id: before.job, state: "done" }] });
+      }).pipe(Effect.scoped),
+  );
 });

@@ -24,9 +24,10 @@ it("connects again to the stored endpoint without a new link once pico/server is
 
 it("connects once it comes to the front when it opens in the background, and again after it lost the connection there", async () => {
   const first = await served("hello");
-  const { platform, front } = phone(keychain(), first.link);
+  const { platform, front, listening } = phone(keychain(), first.link);
   front(false);
   const app = launched(platform);
+  await vi.waitFor(() => expect(listening()).toBe(true));
   front(true);
   await first.shownIn(app, "hello");
   front(false);

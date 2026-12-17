@@ -203,8 +203,17 @@ it("keeps what it shows under a banner once the connection is lost, in the color
   });
   const app = launched(phone(keychain(), server.link).platform);
   await server.shownIn(app, "card");
+  const seen: Array<string> = [];
+  const observer = new MutationObserver(() => seen.push(app.text()));
+  observer.observe(app.container, { childList: true, subtree: true, characterData: true });
   await server.stop();
-  await vi.waitFor(() => expect(app.text()).toMatch(/\. Attempting to reconnect\.\.\.card$/u));
+  // Later attempts replace the first banner with why each failed.
+  await vi.waitFor(() =>
+    expect(seen).toContain(
+      "lost the connection to pico/server: its websocket closed. Attempting to reconnect...card",
+    ),
+  );
+  observer.disconnect();
   const card = () => holderOf(app.container, "card").style.backgroundColor;
   try {
     Appearance.setColorScheme("dark");

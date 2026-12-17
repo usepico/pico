@@ -118,8 +118,9 @@ it("keeps what it showed under a banner while pico/server is gone, and shows the
   const observer = new MutationObserver(() => seen.push(container.textContent ?? ""));
   observer.observe(container, { childList: true, subtree: true, characterData: true });
   await daemon.stop();
+  // Later attempts replace the first banner with why each failed.
   await vi.waitFor(() =>
-    expect(text()).toBe(
+    expect(seen).toContain(
       "lost the connection to pico/server: its websocket closed. Attempting to reconnect...hello",
     ),
   );

@@ -27,12 +27,18 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
     opener?: () => { readonly action: "deny" };
   }> = [];
   let quit = false;
+  // What the app was told, in order, with "ready" where whenReady resolved.
+  const events: Array<string> = [];
   const parts: ElectronParts = {
     app: {
-      commandLine: { getSwitchValue: (name) => switches[name] ?? "" },
+      commandLine: {
+        getSwitchValue: (name) => switches[name] ?? "",
+        hasSwitch: (name) => name in switches,
+      },
+      setActivationPolicy: (policy) => void events.push(`policy ${policy}`),
       getPath: (name) => paths.get(name) ?? "",
       setPath: (name, path) => void paths.set(name, path),
-      whenReady: () => Promise.resolve(),
+      whenReady: () => Promise.resolve().then(() => void events.push("ready")),
       on: (event, listener) => void listeners.set(event, listener),
       quit: () => {
         quit = true;
@@ -68,7 +74,7 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
     if (handler === undefined) throw new Error(`nothing handles ${channel}`);
     return handler({} as Electron.IpcMainInvokeEvent, ...args);
   };
-  return { parts, paths, windows, ask, listeners, quitted: () => quit };
+  return { parts, paths, windows, ask, listeners, events, quitted: () => quit };
 };
 
 const empty = async () => {
@@ -79,7 +85,12 @@ const empty = async () => {
 
 it("opens one sandboxed, isolated window without Node, which loads the built page and navigates nowhere", async () => {
   const electron = fakeElectron();
-  await start(electron.parts, { argv: [], env: { PICO_HOME: await empty() }, dir: "/app" });
+  await start(electron.parts, {
+    argv: [],
+    env: { PICO_HOME: await empty() },
+    dir: "/app",
+    platform: "darwin",
+  });
   expect(electron.windows).toHaveLength(1);
   const [window] = electron.windows;
   expect(window?.options.webPreferences).toStrictEqual({
@@ -95,9 +106,32 @@ it("opens one sandboxed, isolated window without Node, which loads the built pag
   expect(window?.opener?.()).toStrictEqual({ action: "deny" });
 });
 
+it("with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front", async () => {
+  const PICO_HOME = await empty();
+  const background = fakeElectron({ background: "" });
+  await start(background.parts, { argv: [], env: { PICO_HOME }, dir: "/app", platform: "darwin" });
+  expect(background.events).toStrictEqual(["policy accessory", "ready"]);
+  expect(background.windows.map((window) => window.options.show)).toStrictEqual([false]);
+
+  const linux = fakeElectron({ background: "" });
+  await start(linux.parts, { argv: [], env: { PICO_HOME }, dir: "/app", platform: "linux" });
+  expect(linux.events).toStrictEqual(["ready"]);
+  expect(linux.windows.map((window) => window.options.show)).toStrictEqual([false]);
+
+  const foreground = fakeElectron();
+  await start(foreground.parts, { argv: [], env: { PICO_HOME }, dir: "/app", platform: "darwin" });
+  expect(foreground.events).toStrictEqual(["ready"]);
+  expect(foreground.windows.map((window) => window.options.show)).toStrictEqual([true]);
+});
+
 it("keeps its data in the directory --user-data-dir names, made absolute", async () => {
   const electron = fakeElectron({ "user-data-dir": "relative/data" });
-  await start(electron.parts, { argv: [], env: { PICO_HOME: await empty() }, dir: "/app" });
+  await start(electron.parts, {
+    argv: [],
+    env: { PICO_HOME: await empty() },
+    dir: "/app",
+    platform: "darwin",
+  });
   expect(electron.paths.get("userData")).toBe(`${process.cwd()}/relative/data`);
 });
 
@@ -108,13 +142,19 @@ it("answers the window why it cannot connect: no server.json in the home --home 
     argv: ["--home", home],
     env: { PICO_HOME: "/elsewhere" },
     dir: "/app",
+    platform: "darwin",
   });
   expect(await electron.ask(channels.connection)).toStrictEqual({
     _tag: "Unreachable",
     problem: `pico/server is not running: ${home}/data/@usepico/server/server.json does not exist`,
   });
   const twice = fakeElectron();
-  await start(twice.parts, { argv: ["--home", home, "--home", home], env: {}, dir: "/app" });
+  await start(twice.parts, {
+    argv: ["--home", home, "--home", home],
+    env: {},
+    dir: "/app",
+    platform: "darwin",
+  });
   expect(await twice.ask(channels.connection)).toStrictEqual({
     _tag: "Unreachable",
     problem: "option '--home' cannot be given twice",
@@ -123,7 +163,12 @@ it("answers the window why it cannot connect: no server.json in the home --home 
 
 it("quits once its window closes", async () => {
   const electron = fakeElectron();
-  await start(electron.parts, { argv: [], env: { PICO_HOME: await empty() }, dir: "/app" });
+  await start(electron.parts, {
+    argv: [],
+    env: { PICO_HOME: await empty() },
+    dir: "/app",
+    platform: "darwin",
+  });
   electron.listeners.get("window-all-closed")?.();
   expect(electron.quitted()).toBe(true);
 });
@@ -141,7 +186,7 @@ const connectionFor = async (
   userHome = "/users/me",
 ) => {
   const electron = fakeElectron({}, userHome);
-  await start(electron.parts, { argv, env, dir: "/app" });
+  await start(electron.parts, { argv, env, dir: "/app", platform: "darwin" });
   return electron.ask(channels.connection);
 };
 
@@ -188,7 +233,12 @@ it("explains a websocket the window could not open by asking its port: nothing l
   const { port } = server;
   await server.stop(true);
   const electron = fakeElectron();
-  await start(electron.parts, { argv: [], env: { PICO_HOME: await empty() }, dir: "/app" });
+  await start(electron.parts, {
+    argv: [],
+    env: { PICO_HOME: await empty() },
+    dir: "/app",
+    platform: "darwin",
+  });
   expect(await electron.ask(channels.unopened, { port, token })).toStrictEqual({
     _tag: "NothingListens",
     port,

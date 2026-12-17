@@ -15,7 +15,11 @@ export { contentSecurityPolicy } from "./window.ts";
 // The parts of Electron the main process uses, so a test can stand in for them.
 export interface ElectronParts {
   readonly app: {
-    readonly commandLine: { readonly getSwitchValue: (name: string) => string };
+    readonly commandLine: {
+      readonly getSwitchValue: (name: string) => string;
+      readonly hasSwitch: (name: string) => boolean;
+    };
+    readonly setActivationPolicy: (policy: "accessory") => void;
     readonly getPath: (name: "home") => string;
     readonly setPath: (name: "userData", path: string) => void;
     readonly whenReady: () => Promise<void>;
@@ -42,6 +46,7 @@ export interface Launch {
   readonly env: Readonly<Record<string, string | undefined>>;
   // The directory that holds the built main.js, preload.cjs and index.html.
   readonly dir: string;
+  readonly platform: NodeJS.Platform;
 }
 
 const absolute = (dir: string) =>
@@ -52,7 +57,13 @@ const absolute = (dir: string) =>
     }).pipe(Effect.provide(NodePath.layer)),
   );
 
-export const start = ({ app, ipcMain, openWindow }: ElectronParts, { argv, env, dir }: Launch) => {
+export const start = (
+  { app, ipcMain, openWindow }: ElectronParts,
+  { argv, env, dir, platform }: Launch,
+) => {
+  // Set before ready: an accessory app shows no Dock icon and never takes the front, even at launch.
+  const background = app.commandLine.hasSwitch("background");
+  if (background && platform === "darwin") app.setActivationPolicy("accessory");
   const userData = app.commandLine.getSwitchValue("user-data-dir");
   if (userData !== "") app.setPath("userData", absolute(userData));
   const home = homeFrom(argv, env, app.getPath("home"));
@@ -66,7 +77,7 @@ export const start = ({ app, ipcMain, openWindow }: ElectronParts, { argv, env, 
   );
   app.on("window-all-closed", () => app.quit());
   return app.whenReady().then(() => {
-    const window = openWindow(windowOptions(`${dir}/preload.cjs`));
+    const window = openWindow(windowOptions(`${dir}/preload.cjs`, { show: !background }));
     window.webContents.on("will-navigate", (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     return window.loadFile(`${dir}/index.html`);

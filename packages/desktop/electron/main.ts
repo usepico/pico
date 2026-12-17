@@ -4,5 +4,5 @@ import { start } from "../src/main.ts";
 
 void start(
   { app, ipcMain, openWindow: (options) => new BrowserWindow(options) },
-  { argv: process.argv, env: process.env, dir: import.meta.dirname },
+  { argv: process.argv, env: process.env, dir: import.meta.dirname, platform: process.platform },
 );

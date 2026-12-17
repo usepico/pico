@@ -10,7 +10,11 @@ export const contentSecurityPolicy = [
   "connect-src ws://127.0.0.1:*",
 ].join("; ");
 
-export const windowOptions = (preload: string): Electron.BrowserWindowConstructorOptions => ({
+export const windowOptions = (
+  preload: string,
+  { show }: { readonly show: boolean },
+): Electron.BrowserWindowConstructorOptions => ({
+  show,
   width: 1000,
   height: 700,
   title: "pico",

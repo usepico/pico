@@ -104,3 +104,17 @@ file = 'packages/desktop/src/page/app.tsx'
 find = '? { ...current, lost: problem }'
 replace = '? current'
 catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'renders the root pico/server names, and keeps it under a banner once the connection is lost' }
+
+[[mutant]]
+id = 'desktop: --background still shows the window'
+file = 'packages/desktop/src/main.ts'
+find = '{ show: !background }'
+replace = '{ show: true }'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
+
+[[mutant]]
+id = 'desktop: --background becomes an accessory only once the app is ready'
+file = 'packages/desktop/src/main.ts'
+find = '  if (background && platform === "darwin") app.setActivationPolicy("accessory");'
+replace = '  void app.whenReady().then(() => background && platform === "darwin" && app.setActivationPolicy("accessory"));'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }

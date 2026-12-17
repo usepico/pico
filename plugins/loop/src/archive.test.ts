@@ -3,7 +3,8 @@ import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
-import type { Entry } from "@usepico/transcript/api";
+import { ToolCallId, ToolName } from "@usepico/models/api";
+import { type Entry, TranscriptApi } from "@usepico/transcript/api";
 import {
   acmeNotifier,
   answer,
@@ -15,6 +16,7 @@ import {
   I3,
   nextRequest,
   readAll,
+  replyWith,
   runEnds,
   S1,
   S9,
@@ -31,6 +33,13 @@ const remove = LoopApi.actions.delete;
 
 const kinds = (entries: ReadonlyArray<{ readonly kind: string }>) =>
   entries.map(({ kind }) => kind);
+
+const lpstat = {
+  type: "call",
+  id: ToolCallId.make("call_1"),
+  name: ToolName.make("lpstat"),
+  input: {},
+} as const;
 
 const notice = (said: string) => user(`[from acme/notifier]\n${said}`);
 
@@ -296,6 +305,47 @@ describe("archive", () => {
         });
         expect(calls).toStrictEqual([]);
       }).pipe(Effect.scoped),
+  );
+});
+
+describe("an archive entry written while a run waits on a tool call", () => {
+  it.effect("leaves the run going to its end, and turns into no message", () =>
+    Effect.gen(function* () {
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        yield* dataDir,
+        models,
+        Effect.gen(function* () {
+          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+          yield* answer(models, replyWith([lpstat]));
+          const second = yield* answer(models, text("好了"));
+          return { second: second.input.messages, entries: yield* until(S1, runEnds(1)) };
+        }),
+        () =>
+          Hooks.on(
+            LoopApi.hooks["tool-call"],
+            (value) =>
+              Effect.as(
+                Actions.call(TranscriptApi.actions.write, {
+                  session: value.session,
+                  entries: [{ kind: "archive", data: { archived: false } }],
+                }),
+                { ...value, result: { failed: false, text: "ok" } },
+              ),
+            { stage: "extend" },
+          ),
+      );
+      expect(kinds(seen.entries).slice(3)).toStrictEqual([
+        "model-result",
+        "archive",
+        "tool-result",
+        "model-result",
+        "run-end",
+      ]);
+      expect(seen.entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
+      expect(seen.second).toHaveLength(3);
+    }).pipe(Effect.scoped),
   );
 });
 

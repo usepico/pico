@@ -1101,3 +1101,32 @@ file = 'plugins/loop/src/index.ts'
 find = 'yield* Hooks.run(LoopApi.hooks.deleted, { session });'
 replace = ''
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = "runs the deleted hook while the session's entries can still be read" }
+
+# archive: mutants of archiving and deleting sessions
+
+[[mutant]]
+id = "loop: an archive entry leaves the folded last behind"
+file = 'plugins/loop/src/fold.ts'
+find = '''
+    case "archive":
+      return at;
+'''
+replace = '''
+    case "archive":
+      return folded;
+'''
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = "leaves the run going to its end, and turns into no message" }
+
+[[mutant]]
+id = "loop: archive is not a kind of the loop's own"
+file = 'plugins/loop/src/entry.ts'
+find = '  Schema.Struct({ seq: Seq, kind: Schema.Literal("archive"), data: Archive }),'
+replace = ''
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = "archived false on an archived session writes archived false, runs the hook and starts no run; a notice then starts one" }
+
+[[mutant]]
+id = "loop: notify never answers Held"
+file = 'plugins/loop/src/api.ts'
+find = 'output: Schema.Union([Sent, Held, Duplicate, NoSession]),'
+replace = 'output: Schema.Union([Sent, Duplicate, NoSession]),'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = "is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message" }

@@ -164,7 +164,6 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
         run = undefined;
         break;
       case "model":
-      case "archive":
         break;
     }
   }

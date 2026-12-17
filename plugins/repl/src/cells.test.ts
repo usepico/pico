@@ -101,7 +101,7 @@ describe("a cell", () => {
   );
 
   it.live(
-    "keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration",
+    "keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -118,9 +118,13 @@ describe("a cell", () => {
             cell(S1, dir, "const { a } = { a: 3 }"),
             cell(S1, dir, "class C {}"),
             cell(S1, dir, "r = 7"),
+            cell(S1, dir, 'throw "x".repeat(40000) + "TAIL"'),
+            cell(S1, dir, 'throw new Error("x".repeat(40000) + "TAIL")'),
           ]),
         );
-        const [value, both, ...rest] = result;
+        const [value, both, ...others] = result;
+        const rest = others.slice(0, -2);
+        const [thrown, error] = others.slice(-2);
         // A long line as its first character and its length, so that a failure prints short.
         const runs = (text = "") =>
           text.split("\n").map((line) => (line.startsWith("[") ? line : [line[0], line.length]));
@@ -147,6 +151,16 @@ describe("a cell", () => {
           { failed: false, text: "[ok]" },
           { failed: false, text: "7\n[ok]" },
         ]);
+        // "Uncaught " and the quoted 40004 characters: 40015, of which 10015 go.
+        expect(thrown?.failed).toBe(true);
+        expect(runs(thrown?.text)).toStrictEqual(["[10015 earlier characters cut]", ["x", 30000]]);
+        expect(thrown?.text.endsWith('xTAIL"')).toBe(true);
+        const [errorCut = "", ...errorKept] = (error?.text ?? "").split("\n");
+        expect(error?.failed).toBe(true);
+        expect(errorCut).toMatch(/^\[\d+ earlier characters cut\]$/u);
+        expect(errorKept.join("\n")).toHaveLength(30000);
+        expect(errorKept[0]?.endsWith("xTAIL")).toBe(true);
+        expect(errorKept[1]).toMatch(/^ {4}at /u);
       }).pipe(Effect.scoped),
   );
 
@@ -171,7 +185,7 @@ describe("a cell", () => {
   );
 
   it.live(
-    "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds when that process left the kernel's process group",
+    "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds, closing its end of the output, when that process left the kernel's process group",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -187,10 +201,13 @@ process.exit(3)`;
             const from = yield* Clock.currentTimeMillis;
             const exited = yield* cell(S1, dir, exits(false), { timeout: 10 });
             const took = (yield* Clock.currentTimeMillis) - from;
-            const left = yield* cell(S2, dir, exits(true), { timeout: 10 });
             const fs = yield* FileSystem.FileSystem;
+            const open = Effect.map(Effect.orDie(fs.readDirectory("/dev/fd")), (fds) => fds.length);
+            const before = yield* open;
+            const left = yield* cell(S2, dir, exits(true), { timeout: 10 });
+            const after = yield* open;
             process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
-            return { exited, took, left };
+            return { exited, took, left, closed: after - before };
           }).pipe(Effect.provide(BunFileSystem.layer)),
         );
         const exited = {
@@ -200,6 +217,7 @@ process.exit(3)`;
         expect(result.exited).toStrictEqual(exited);
         expect(result.took).toBeLessThan(1500);
         expect(result.left).toStrictEqual(exited);
+        expect(result.closed).toBe(0);
       }).pipe(Effect.scoped),
   );
 });

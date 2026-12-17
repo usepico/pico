@@ -21,13 +21,23 @@ const decode = Schema.decodeUnknownOption(FromKernel);
 const pipesGrace = 2000;
 
 // What the process writes past the kernel's capture, such as a crash report, is output too.
-const forward = async (
+const forward = (
   stream: ReadableStream<Uint8Array>,
   inbox: Queue.Queue<FromKernel, Cause.Done>,
 ) => {
+  const reader = stream.getReader();
   const decoder = new TextDecoder();
-  for await (const chunk of stream)
-    Queue.offerUnsafe(inbox, { type: "out", text: decoder.decode(chunk, { stream: true }) });
+  const read = async () => {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return;
+      Queue.offerUnsafe(inbox, {
+        type: "out",
+        text: decoder.decode(chunk.value, { stream: true }),
+      });
+    }
+  };
+  return { read: read(), cancel: () => reader.cancel().catch(() => undefined) };
 };
 
 export const spawnKernel = (cwd: string) =>
@@ -57,11 +67,13 @@ export const spawnKernel = (cwd: string) =>
       }
     };
     let ending: string | undefined;
-    const read = Promise.allSettled([forward(child.stdout, inbox), forward(child.stderr, inbox)]);
+    const pipes = [forward(child.stdout, inbox), forward(child.stderr, inbox)];
+    const read = Promise.allSettled(pipes.map((pipe) => pipe.read));
     void child.exited.then(async () => {
       // A process the kernel started holds its pipes open until it dies with the kernel's group.
       kill();
       await Promise.race([read, Bun.sleep(pipesGrace)]);
+      await Promise.all(pipes.map(({ cancel }) => cancel()));
       ending =
         child.signalCode === null
           ? `exited with code ${child.exitCode}`

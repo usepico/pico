@@ -39,7 +39,7 @@ export const replTool = "repl";
 
 export type Ended =
   | { readonly _tag: "Ok" }
-  | { readonly _tag: "Threw"; readonly error: string }
+  | { readonly _tag: "Threw" }
   | { readonly _tag: "TimedOut"; readonly seconds: number }
   | { readonly _tag: "Exited"; readonly ending: string };
 
@@ -58,9 +58,8 @@ const restartLine = (lost: ReadonlyArray<string>) =>
 const endLine = (ended: Ended) => {
   switch (ended._tag) {
     case "Ok":
-      return "";
     case "Threw":
-      return ended.error;
+      return "";
     case "TimedOut":
       return `[timed out after ${ended.seconds}s of kernel compute; the kernel was killed and the next cell starts a new one]`;
     case "Exited":

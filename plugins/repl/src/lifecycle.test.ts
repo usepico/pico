@@ -137,4 +137,40 @@ await tools.call("probe_hang", {})`;
         });
       }).pipe(Effect.scoped),
   );
+
+  it.live(
+    "started for a session deleted and used again is left running when a cell of the deleted session ends",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const probe = yield* probePlugin;
+        const { result } = yield* withKernel(
+          dir,
+          [],
+          [probe.definition],
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.create, { id: S1, cwd: dir, model: fable });
+            const old = yield* Effect.forkChild(
+              cell(S1, dir, 'await tools.call("probe_hold", {})'),
+            );
+            yield* Deferred.await(probe.holding);
+            yield* Actions.call(LoopApi.actions.archive, { session: S1, archived: true });
+            yield* Actions.call(LoopApi.actions.delete, { session: S1 });
+            const fresh = pidOf((yield* cell(S1, dir, "const kept = 1; process.pid")).text);
+            yield* Deferred.succeed(probe.released, undefined);
+            const ended = yield* Fiber.join(old);
+            return {
+              old: ended.failed,
+              alive: yield* runs(fresh),
+              next: yield* cell(S1, dir, "typeof kept"),
+            };
+          }),
+        );
+        expect(result).toStrictEqual({
+          old: true,
+          alive: true,
+          next: { failed: false, text: '"number"\n[ok]' },
+        });
+      }).pipe(Effect.scoped),
+  );
 });

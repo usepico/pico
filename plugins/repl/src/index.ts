@@ -60,8 +60,8 @@ export const repl = Plugin.define(ReplApi, {
       const kernels = new Map<SessionId, KernelProcess>();
       const lost = new Map<SessionId, ReadonlyArray<string>>();
       const locks = new Map<SessionId, Semaphore.Semaphore>();
-      // Archive and delete move a session to its next generation, which cells queued before it skip.
-      const generations = new Map<SessionId, number>();
+      // Archive and delete give a session a new epoch, so cells queued before them do not run.
+      const epochs = new Map<SessionId, object>();
       const running = new Map<CallId, SessionId>();
       let cells = 0;
       const lockOf = (session: SessionId) => {
@@ -69,18 +69,22 @@ export const repl = Plugin.define(ReplApi, {
         locks.set(session, lock);
         return lock;
       };
-      const stop = (session: SessionId) =>
+      const epochOf = (session: SessionId) => {
+        const epoch = epochs.get(session) ?? {};
+        epochs.set(session, epoch);
+        return epoch;
+      };
+      const stop = (session: SessionId, kernel: KernelProcess | undefined) =>
         Effect.sync(() => {
-          const kernel = kernels.get(session);
-          if (kernel === undefined) return;
+          kernel?.kill();
+          if (kernel === undefined || kernels.get(session) !== kernel) return;
           kernels.delete(session);
           lost.set(session, kernel.names);
-          kernel.kill();
         });
       const end = (session: SessionId) =>
         Effect.andThen(
-          Effect.sync(() => generations.set(session, (generations.get(session) ?? 0) + 1)),
-          stop(session),
+          Effect.sync(() => epochs.delete(session)),
+          stop(session, kernels.get(session)),
         );
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
@@ -153,20 +157,20 @@ export const repl = Plugin.define(ReplApi, {
         run: {
           run: ({ code, reset, timeout = defaultTimeout, cwd, session }, call) =>
             Effect.gen(function* () {
-              const generation = generations.get(session) ?? 0;
+              const epoch = epochOf(session);
               running.set(call.id, session);
               return yield* lockOf(session).withPermit(
                 Effect.gen(function* () {
                   const previous = kernels.get(session);
                   if (previous !== undefined && (reset === true || previous.ending() !== undefined))
-                    yield* stop(session);
+                    yield* stop(session, previous);
                   const live = kernels.get(session);
                   const kernel =
                     live ??
                     (yield* Effect.mapError(spawnKernel(cwd), (message) =>
                       ActionFailed.failed(startText(cwd, message)),
                     ));
-                  if ((generations.get(session) ?? 0) !== generation) {
+                  if (epochs.get(session) !== epoch) {
                     if (live === undefined) kernel.kill();
                     return yield* Effect.fail(ActionFailed.failed(goneText));
                   }
@@ -179,9 +183,9 @@ export const repl = Plugin.define(ReplApi, {
                     code,
                     timeout,
                     serve(session, cwd),
-                  ).pipe(Effect.onInterrupt(() => stop(session)));
+                  ).pipe(Effect.onInterrupt(() => stop(session, kernel)));
                   if (cell.ended._tag === "TimedOut" || cell.ended._tag === "Exited")
-                    yield* stop(session);
+                    yield* stop(session, kernel);
                   const text = cellText({ lost: restarted, ...cell });
                   return cell.ended._tag === "Ok"
                     ? text

@@ -3,7 +3,6 @@
 import { Console } from "node:console";
 import * as vm from "node:vm";
 
-const outputLimit = 30_000;
 const beatEvery = 100;
 const reserved = "tools";
 
@@ -131,12 +130,6 @@ const endsInDeclaration = (code: string, script: string) => {
   return /(?:^|[\s;{}])(?:const|let|var|using)$|,$/u.test(before);
 };
 
-// The value keeps its last characters, as the cell's output does.
-const shown = (value: unknown) => {
-  const text = Bun.inspect(value);
-  return { value: text.slice(-outputLimit), cut: Math.max(0, text.length - outputLimit) };
-};
-
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
   (typeof value === "object" || typeof value === "function") &&
   value !== null &&
@@ -155,16 +148,15 @@ const evaluate = async (code: string) => {
     const last =
       typeof result === "object" && result !== null && "value" in result ? result.value : undefined;
     const value = isThenable(last) ? await last : last;
-    return value === undefined ? { ok: true } : { ok: true, ...shown(value) };
+    return value === undefined ? { ok: true } : { ok: true, value: Bun.inspect(value) };
   } catch (error) {
-    return { ok: false, error: report(error) };
+    return { ok: false, value: report(error) };
   }
 };
 
 const run = async (cell: number, code: string) => {
   const running: Cell = { calls: new Set() };
   active = running;
-  // While tools.call runs, beats tell the plugin that the kernel waits rather than computes.
   const beats = setInterval(() => {
     if (running.calls.size > 0) send({ type: "beat" });
   }, beatEvery);

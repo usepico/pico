@@ -67,13 +67,20 @@ export const ProbeApi = Plugin.api("acme/probe", {
       timeout: Duration.minutes(5),
       output: Schema.String,
     }),
+    hold: Action.command({
+      description: "Wait until released, even when stopped.",
+      timeout: Duration.minutes(5),
+      output: Schema.String,
+    }),
   },
 });
 
-// acme/probe exposes wait and hang as eager tools and note as a deferred one. It counts the waits
-// that run at once, and signals when hang starts.
+// acme/probe exposes wait, hang and hold as eager tools and note as a deferred one. It counts the
+// waits that run at once, and signals when hang and hold start.
 export const probePlugin = Effect.gen(function* () {
   const hanging = yield* Deferred.make<void>();
+  const holding = yield* Deferred.make<void>();
+  const released = yield* Deferred.make<void>();
   const counts = { running: 0, most: 0 };
   const definition = Plugin.define(ProbeApi, {
     requires: [ToolsApi],
@@ -92,6 +99,7 @@ export const probePlugin = Effect.gen(function* () {
                   tools: [
                     { tool: "probe_wait", action: ProbeApi.actions.wait.name, mode: "eager" },
                     { tool: "probe_hang", action: ProbeApi.actions.hang.name, mode: "eager" },
+                    { tool: "probe_hold", action: ProbeApi.actions.hold.name, mode: "eager" },
                     { tool: "probe_note", action: ProbeApi.actions.note.name, mode: "deferred" },
                   ],
                 } as const,
@@ -112,10 +120,19 @@ export const probePlugin = Effect.gen(function* () {
           },
           note: { run: ({ text }) => Effect.succeed({ kept: text }) },
           hang: { run: () => Effect.andThen(Deferred.succeed(hanging, undefined), Effect.never) },
+          hold: {
+            run: () =>
+              Effect.uninterruptible(
+                Effect.andThen(
+                  Deferred.succeed(holding, undefined),
+                  Effect.as(Deferred.await(released), "released"),
+                ),
+              ),
+          },
         };
       }),
   });
-  return { definition, hanging, counts };
+  return { definition, hanging, holding, released, counts };
 });
 
 const AliasApi = Plugin.api("acme/alias", {

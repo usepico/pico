@@ -84,11 +84,9 @@ export const runCell = <R>(
           else if (message.type === "done") {
             if (message.cell !== cell) continue;
             kernel.names = message.names;
-            if (message.value !== undefined) {
+            if (message.value !== undefined)
               append(output === "" || output.endsWith("\n") ? message.value : `\n${message.value}`);
-              cut += message.cut ?? 0;
-            }
-            return message.ok ? { _tag: "Ok" } : { _tag: "Threw", error: message.error ?? "" };
+            return message.ok ? { _tag: "Ok" } : { _tag: "Threw" };
           } else {
             yield* moved(1);
             yield* FiberSet.run(served, answer(message));

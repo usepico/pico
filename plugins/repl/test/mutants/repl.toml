@@ -3,7 +3,7 @@ select = ['plugins/repl/**', '!plugins/repl/test/mutants/**']
 [[mutant]]
 id = 'repl: an interrupted cell leaves its kernel running'
 file = 'plugins/repl/src/index.ts'
-find = '.pipe(Effect.onInterrupt(() => stop(session)));'
+find = '.pipe(Effect.onInterrupt(() => stop(session, kernel)));'
 replace = ';'
 catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is killed when the run whose cell awaits a tool call is interrupted, and the next cell lists the names it had' }
 
@@ -153,28 +153,14 @@ id = 'repl: a cell that ends in an assignment hides the value'
 file = 'plugins/repl/kernel/main.ts'
 find = '''  return /(?:^|[\s;{}])(?:const|let|var|using)$|,$/u.test(before);'''
 replace = '  return true;'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration' }
-
-[[mutant]]
-id = 'repl: a long value keeps its first characters'
-file = 'plugins/repl/kernel/main.ts'
-find = 'return { value: text.slice(-outputLimit), cut: Math.max(0, text.length - outputLimit) };'
-replace = 'return { value: text.slice(0, outputLimit), cut: Math.max(0, text.length - outputLimit) };'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration' }
-
-[[mutant]]
-id = 'repl: the characters cut from a long value go uncounted'
-file = 'plugins/repl/src/cell.ts'
-find = '              cut += message.cut ?? 0;'
-replace = ''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: the value comes back beside the output, not inside its limit'
 file = 'plugins/repl/src/cell.ts'
 find = '''              append(output === "" || output.endsWith("\n") ? message.value : `\n${message.value}`);'''
 replace = '''              output += `\n${message.value}`;'''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value together, and shows the value of a trailing assignment but not of a trailing declaration' }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }
 
 [[mutant]]
 id = 'repl: a restart lists only the first 200 names'
@@ -188,7 +174,7 @@ id = "repl: a kernel's exit waits for the processes holding its output"
 file = 'plugins/repl/src/kernel-process.ts'
 find = '      await Promise.race([read, Bun.sleep(pipesGrace)]);'
 replace = '      await read;'
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds when that process left the kernel's process group" }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds, closing its end of the output, when that process left the kernel's process group" }
 
 [[mutant]]
 id = "repl: a kernel's exit leaves the processes it started running"
@@ -196,7 +182,7 @@ file = 'plugins/repl/src/kernel-process.ts'
 find = '''      kill();
       await Promise.race'''
 replace = '''      await Promise.race'''
-catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds when that process left the kernel's process group" }
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds, closing its end of the output, when that process left the kernel's process group" }
 
 [[mutant]]
 id = 'repl: a refusal of pico/tools/run reaches the cell with the action name'
@@ -215,6 +201,32 @@ catcher = { test = 'plugins/repl/src/tools-in-cells.test.ts', title = "reject th
 [[mutant]]
 id = 'repl: a cell queued before an archive starts a new kernel'
 file = 'plugins/repl/src/index.ts'
-find = 'if ((generations.get(session) ?? 0) !== generation) {'
+find = 'if (epochs.get(session) !== epoch) {'
 replace = 'if (false) {'
 catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'is not started again by a cell that waited for its turn when the session was archived' }
+
+[[mutant]]
+id = "repl: a cell of a deleted session stops the kernel its session id has now"
+file = 'plugins/repl/src/index.ts'
+find = '          if (kernel === undefined || kernels.get(session) !== kernel) return;'
+replace = """          const current = kernels.get(session);
+          if (current === undefined) return;
+          current.kill();
+          kernels.delete(session);
+          return;"""
+catcher = { test = 'plugins/repl/src/lifecycle.test.ts', title = 'started for a session deleted and used again is left running when a cell of the deleted session ends' }
+
+[[mutant]]
+id = "repl: a kernel's exit keeps reading output a process that left its group holds open"
+file = 'plugins/repl/src/kernel-process.ts'
+find = '      await Promise.all(pipes.map(({ cancel }) => cancel()));'
+replace = ''
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = "whose kernel exits fails at once with how it exited while a process the cell started holds the kernel's output open, and within seconds, closing its end of the output, when that process left the kernel's process group" }
+
+[[mutant]]
+id = 'repl: an error a cell throws comes back whole'
+file = 'plugins/repl/src/cell.ts'
+find = '            if (message.value !== undefined)'
+replace = """            if (!message.ok && message.value !== undefined) output += message.value;
+            else if (message.value !== undefined)"""
+catcher = { test = 'plugins/repl/src/cells.test.ts', title = 'keeps the last 30000 characters of what it printed and its value or error together, and shows the value of a trailing assignment but not of a trailing declaration' }

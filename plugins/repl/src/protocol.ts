@@ -22,8 +22,6 @@ const Done = Schema.Struct({
   cell: Schema.Int,
   ok: Schema.Boolean,
   value: Schema.optionalKey(Schema.String),
-  cut: Schema.optionalKey(Schema.Int),
-  error: Schema.optionalKey(Schema.String),
   names: Schema.Array(Schema.String),
 });
 

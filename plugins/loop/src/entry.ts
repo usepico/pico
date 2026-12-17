@@ -39,7 +39,11 @@ export const RunEnd = Schema.Union([
 ]);
 export type RunEnd = typeof RunEnd.Type;
 
-export const Archive = Schema.Struct({ archived: Schema.Boolean });
+export const Archive = Schema.Struct({
+  archived: Schema.Boolean,
+  since: Schema.optionalKey(Seq),
+  deleting: Schema.optionalKey(Schema.Literal(true)),
+});
 
 export const OwnEntry = Schema.Union([
   Schema.Struct({ seq: Seq, kind: Schema.Literal("model"), data: SessionModel }),
@@ -89,5 +93,10 @@ export const newEntry = {
   toolResult: (result: ToolResult) => ({ kind: "tool-result", data: result }) as const,
   resume: { kind: "resume", data: {} },
   runEnd: (end: RunEnd) => ({ kind: "run-end", data: end }) as const,
-  archive: (archived: boolean) => ({ kind: "archive", data: { archived } }) as const,
+  archive: (archived: boolean, since?: Seq) =>
+    ({
+      kind: "archive",
+      data: since === undefined ? { archived } : { archived, since },
+    }) as const,
+  deleting: { kind: "archive", data: { archived: true, deleting: true } },
 } as const;

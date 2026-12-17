@@ -52,7 +52,7 @@ describe("delete of an archived session", () => {
           ),
       );
       expect(seen).toStrictEqual({ _tag: "Deleted" });
-      expect(read).toStrictEqual([["model", "archive"]]);
+      expect(read).toStrictEqual([["model", "archive", "archive"]]);
     }).pipe(Effect.scoped),
   );
 });
@@ -100,7 +100,7 @@ describe("a send, an archive and a delete of one session", () => {
         expect(seen).toStrictEqual({
           sent: { _tag: "NoSession" },
           unarchived: { _tag: "NoSession" },
-          during: ["model", "archive"],
+          during: ["model", "archive", "archive"],
           deleted: { _tag: "Deleted" },
           session: null,
           requests: 0,
@@ -319,11 +319,70 @@ describe("a deleted handler that fails", () => {
         );
         expect(seen).toStrictEqual({
           failed: `pico/loop kept session ${S1}: the hook pico/loop/deleted failed, because the handler of test/ui failed; the details are in pico's log. Delete it again to retry, or turn test/ui off in pico.toml to delete the session without that plugin's cleanup.`,
-          kept: ["model", "archive"],
+          kept: ["model", "archive", "archive"],
           again: { _tag: "Deleted" },
           session: null,
         });
         expect(runs.count).toBe(2);
+      }).pipe(Effect.scoped),
+  );
+  it.effect(
+    "leaves the session taking no send or archive, also after a restart, until a delete of it succeeds",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const runs = { count: 0 };
+        const failOnce = () =>
+          Hooks.on(
+            LoopApi.hooks.deleted,
+            (value) =>
+              Effect.suspend(() => {
+                runs.count += 1;
+                return runs.count === 1 ? Effect.fail("disk full") : Effect.succeed(value);
+              }),
+            { stage: "extend" },
+          );
+        const before = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(archive, { session: S1, archived: true });
+            yield* Effect.exit(Actions.call(remove, { session: S1 }));
+            return {
+              sent: yield* Actions.call(send, { session: S1, id: I1, text: "hi" }),
+              unarchived: yield* Actions.call(archive, { session: S1, archived: false }),
+            };
+          }),
+          failOnce,
+        );
+        const models = yield* scriptedModels;
+        const after = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const sent = yield* Actions.call(send, { session: S1, id: I1, text: "hi" });
+            const kept = kinds(yield* readAll(S1));
+            return {
+              sent,
+              kept,
+              deleted: yield* Actions.call(remove, { session: S1 }),
+              session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+            };
+          }),
+          failOnce,
+        );
+        expect(before).toStrictEqual({
+          sent: { _tag: "NoSession" },
+          unarchived: { _tag: "NoSession" },
+        });
+        expect(after).toStrictEqual({
+          sent: { _tag: "NoSession" },
+          kept: ["model", "archive", "archive"],
+          deleted: { _tag: "Deleted" },
+          session: null,
+        });
+        expect(models.seen).toHaveLength(0);
       }).pipe(Effect.scoped),
   );
 });

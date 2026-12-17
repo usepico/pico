@@ -13,6 +13,7 @@ export type SessionState =
   | { readonly _tag: "Open"; readonly start: Seq }
   | { readonly _tag: "Held" }
   | { readonly _tag: "Archived" }
+  | { readonly _tag: "Deleting" }
   | { readonly _tag: "Idle" };
 
 const stateOfMark = (mark: OwnEntry | undefined): SessionState => {
@@ -22,6 +23,7 @@ const stateOfMark = (mark: OwnEntry | undefined): SessionState => {
     case "run-end":
       return mark.data._tag === "Interrupted" ? { _tag: "Held" } : { _tag: "Idle" };
     case "archive":
+      if (mark.data.deleting === true) return { _tag: "Deleting" };
       return mark.data.archived ? { _tag: "Archived" } : { _tag: "Idle" };
     default:
       return { _tag: "Idle" };

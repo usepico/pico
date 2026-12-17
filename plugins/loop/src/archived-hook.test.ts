@@ -1,0 +1,102 @@
+import { describe, expect, it } from "@effect/vitest";
+import * as Effect from "effect/Effect";
+import { Actions, Hooks } from "@usepico/kernel-api";
+import { LoopApi } from "@usepico/loop/api";
+import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import {
+  asUi,
+  dataDir,
+  fable,
+  I1,
+  readAll,
+  S1,
+  S2,
+  scriptedModels,
+  settle,
+  until,
+} from "../test/loop.ts";
+
+const { archive, create, send } = LoopApi.actions;
+
+const chain = Array.from({ length: 20 }, (_, at) =>
+  SessionId.make(`01KDVDNA006WS0A7AS7VS1T5${String(at).padStart(2, "0")}`),
+);
+
+// test/ui archives the session after each one in chain that the loop archives, as a plugin that
+// archives a session's children does, after letting other fibers run first when slow.
+const archivesNext =
+  (slow = false) =>
+  () =>
+    Hooks.on(
+      LoopApi.hooks.archived,
+      (value) => {
+        const next = chain[chain.indexOf(value.session) + 1];
+        return !value.archived || next === undefined
+          ? Effect.succeed(value)
+          : Effect.as(
+              Effect.andThen(
+                slow ? settle : Effect.void,
+                Actions.call(archive, { session: next, archived: true }),
+              ),
+              value,
+            );
+      },
+      { stage: "extend" },
+    );
+
+describe("archived handlers that archive another session", () => {
+  it.effect("reach every session of a chain longer than the kernel's limit of nested calls", () =>
+    Effect.gen(function* () {
+      const seen = yield* asUi(
+        yield* dataDir,
+        yield* scriptedModels,
+        Effect.gen(function* () {
+          yield* Effect.forEach(chain, (id) =>
+            Actions.call(create, { id, cwd: "/tmp/w", model: fable }),
+          );
+          yield* Actions.call(archive, { session: chain[0] ?? S1, archived: true });
+          return yield* Effect.forEach(chain, (session) =>
+            Effect.map(readAll(session), (entries) => entries.at(-1)?.kind),
+          );
+        }),
+        archivesNext(),
+      );
+      expect(seen).toStrictEqual(chain.map(() => "archive"));
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "run again when pico starts before another session's open run resumes, so a run the hook archives does not ask its model again",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        const [first = S1, second = S2] = chain;
+        yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: first, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(create, { id: second, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(send, { session: second, id: I1, text: "打印机打印不了" });
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: first,
+              entries: [{ kind: "archive", data: { archived: true } }],
+            });
+          }),
+        );
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            const entries = yield* until(second, (all) => all.at(-1)?.kind === "archive");
+            yield* settle;
+            return entries.slice(-2).map(({ kind }) => kind);
+          }),
+          archivesNext(true),
+        );
+        expect(seen).toStrictEqual(["run-end", "archive"]);
+        expect(models.seen.filter(({ cacheKey }) => cacheKey === second)).toHaveLength(0);
+      }).pipe(Effect.scoped),
+  );
+});

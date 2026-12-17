@@ -7,7 +7,8 @@ export type Delivery =
   | { readonly _tag: "Join" }
   | { readonly _tag: "Hold" }
   | { readonly _tag: "Start" }
-  | { readonly _tag: "Unarchive" };
+  | { readonly _tag: "Unarchive" }
+  | { readonly _tag: "Refuse" };
 
 export const deliveryOf = (state: SessionState, sender: Sender): Delivery => {
   switch (state._tag) {
@@ -19,12 +20,14 @@ export const deliveryOf = (state: SessionState, sender: Sender): Delivery => {
       return sender === "send" ? { _tag: "Start" } : { _tag: "Hold" };
     case "Archived":
       return sender === "send" ? { _tag: "Unarchive" } : { _tag: "Hold" };
+    case "Deleting":
+      return sender === "send" ? { _tag: "Refuse" } : { _tag: "Hold" };
   }
 };
 
 type InputEntry = ReturnType<typeof newEntry.input>;
 
-export const entriesOf = (delivery: Delivery, input: InputEntry) => {
+export const entriesOf = (delivery: Exclude<Delivery, { _tag: "Refuse" }>, input: InputEntry) => {
   switch (delivery._tag) {
     case "Join":
     case "Hold":

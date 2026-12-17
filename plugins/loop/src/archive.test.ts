@@ -351,7 +351,7 @@ describe("an archive entry written while a run waits on a tool call", () => {
 
 describe("archive with unchangedSince", () => {
   it.effect(
-    "answers Unchanged and writes nothing when the session's archive state changed after that seq",
+    "answers Unchanged and writes nothing when the session's archive state changed after that seq, and otherwise records it as since",
     () =>
       Effect.gen(function* () {
         const models = yield* scriptedModels;
@@ -375,7 +375,15 @@ describe("archive with unchangedSince", () => {
               archived: true,
               unchangedSince: second.seq,
             });
-            return { stale, before, fresh: fresh._tag, after: kinds(yield* readAll(S1)) };
+            const after = yield* readAll(S1);
+            return {
+              stale,
+              before,
+              fresh: fresh._tag,
+              after: kinds(after),
+              written: after.at(-1)?.data,
+              since: second.seq,
+            };
           }),
         );
         expect(seen).toStrictEqual({
@@ -383,6 +391,8 @@ describe("archive with unchangedSince", () => {
           before: ["model", "archive", "archive"],
           fresh: "Archived",
           after: ["model", "archive", "archive", "archive"],
+          written: { archived: true, since: seen.since },
+          since: seen.since,
         });
       }).pipe(Effect.scoped),
   );

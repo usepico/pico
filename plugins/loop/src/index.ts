@@ -56,16 +56,25 @@ export const loop = Plugin.define(LoopApi, {
         Effect.Error<Deletion>,
         Effect.Services<Deletion>
       >((effect) => Effect.asVoid(Queue.offer(background, effect)));
+      const detached = <A, E>(effect: Effect.Effect<A, E, Effect.Services<Deletion>>) =>
+        Effect.gen(function* () {
+          const done = yield* Deferred.make<A, E>();
+          yield* Queue.offer(
+            background,
+            Effect.flatMap(Effect.exit(effect), (exit) => Deferred.done(done, exit)),
+          );
+          return yield* Deferred.await(done);
+        });
       const archivedHook = (session: SessionId, archived: boolean) =>
-        Hooks.run(LoopApi.hooks.archived, { session, archived });
+        detached(Hooks.run(LoopApi.hooks.archived, { session, archived }));
       const owed = new Set<SessionId>();
       const paid = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
         Effect.andThen(
           Effect.suspend(() => (owed.delete(session) ? archivedHook(session, true) : Effect.void)),
           effect,
         );
-      const { recovered, recover } = yield* recovery(fibers.offer, owed, (session) =>
-        gates.alone(session, undefined, paid(session, Effect.void)),
+      const { recovered, recover } = yield* recovery(fibers.offer, owed, (session, effect) =>
+        gates.alone(session, undefined, paid(session, effect)),
       );
       const alone = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
         Effect.andThen(
@@ -94,6 +103,7 @@ export const loop = Plugin.define(LoopApi, {
           while (true) {
             const { state, last } = yield* stateOf(session);
             const delivery = deliveryOf(state, sender);
+            if (delivery._tag === "Refuse") return { _tag: "NoSession" } as const;
             const answer = yield* Actions.call(TranscriptApi.actions.write, {
               session,
               entries: entriesOf(delivery, input),
@@ -229,6 +239,7 @@ export const loop = Plugin.define(LoopApi, {
               Effect.gen(function* () {
                 while (true) {
                   const { state, last } = yield* stateOf(session);
+                  if (state._tag === "Deleting") return { _tag: "NoSession" } as const;
                   const newer =
                     unchangedSince !== undefined &&
                     ((yield* newestArchiveSeq(session)) ?? 0) > unchangedSince;
@@ -241,8 +252,11 @@ export const loop = Plugin.define(LoopApi, {
                     session,
                     entries:
                       state._tag === "Open"
-                        ? [newEntry.runEnd({ _tag: "Interrupted" }), newEntry.archive(archived)]
-                        : [newEntry.archive(archived)],
+                        ? [
+                            newEntry.runEnd({ _tag: "Interrupted" }),
+                            newEntry.archive(archived, unchangedSince),
+                          ]
+                        : [newEntry.archive(archived, unchangedSince)],
                     expect: { last },
                   });
                   if (answer._tag === "NoSession") return answer;
@@ -272,9 +286,18 @@ export const loop = Plugin.define(LoopApi, {
                   Effect.gen(function* () {
                     if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
                       return { _tag: "NotFound" } as const;
-                    if ((yield* stateOf(session)).state._tag !== "Archived")
-                      return { _tag: "NotArchived" } as const;
-                    return undefined;
+                    while (true) {
+                      const { state, last } = yield* stateOf(session);
+                      if (state._tag === "Deleting") return undefined;
+                      if (state._tag !== "Archived") return { _tag: "NotArchived" } as const;
+                      const marked = yield* Actions.call(TranscriptApi.actions.write, {
+                        session,
+                        entries: [newEntry.deleting],
+                        expect: { last },
+                      });
+                      if (marked._tag === "NoSession") return { _tag: "NotFound" } as const;
+                      if (marked._tag !== "Conflict") return undefined;
+                    }
                   }),
                 ),
                 deleted(session),

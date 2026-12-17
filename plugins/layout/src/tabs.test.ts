@@ -10,6 +10,7 @@ const gamma = { title: "Gamma", call: { action: "acme/gamma/view", input: {} } }
 // The value pico/layout keeps for a tab on the device: its action and input, as JSON.
 const alphaKey = '["acme/alpha/view",{}]';
 const betaKey = '["acme/beta/view",{}]';
+const gammaKey = '["acme/gamma/view",{}]';
 
 const hosted = (saved?: Schema.Json) => {
   const renders: Array<DeviceTree> = [];
@@ -42,6 +43,16 @@ const tabs = (tree: DeviceTree) =>
   nodes(tree).flatMap((node) =>
     node.t === "Pressable" ? [{ label: node.p.label, event: node.p.onPress.event }] : [],
   );
+
+const highlighted = (tree: DeviceTree) => {
+  const looks = nodes(tree).flatMap((node) =>
+    node.t === "Pressable" ? [{ label: node.p.label, look: JSON.stringify(node.p.style) }] : [],
+  );
+  if (looks.length < 3) throw new Error("the tab drawn unlike the others needs three tabs to tell");
+  return looks
+    .filter((tab) => looks.filter((other) => other.look === tab.look).length === 1)
+    .map((tab) => tab.label);
+};
 
 const texts = (tree: DeviceTree): ReadonlyArray<string> =>
   typeof tree === "string" ? [tree] : childrenOf(tree).flatMap(texts);
@@ -114,8 +125,8 @@ describe("Tabs", () => {
     expect(subscribes(last())).toStrictEqual([reordered.call]);
   });
 
-  it("ignores a press on a tab whose view is gone", () => {
-    const { host, renders, last } = hosted();
+  it("ignores a press on a tab whose view is gone, and saves only the pressed tab that is listed", () => {
+    const { host, renders, last, saves } = hosted();
     const instance = Tabs({ views: [alpha, beta] }, host);
     const stale = eventOf(last(), "Beta");
     instance.update({ views: [alpha, gamma] });
@@ -123,6 +134,7 @@ describe("Tabs", () => {
     instance.dispatch(stale);
     expect(renders).toHaveLength(3);
     expect(subscribes(last())).toStrictEqual([gamma.call]);
+    expect(saves).toStrictEqual([gammaKey]);
   });
 
   it("tells views apart by their calls, not their titles", () => {
@@ -152,13 +164,15 @@ describe("Tabs", () => {
     expect(renders).toHaveLength(1);
   });
 
-  it("shows the saved view from its first render, wherever it is listed, and never subscribes to the first view", () => {
+  it("shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view", () => {
     const { host, renders, last } = hosted(betaKey);
     const instance = Tabs({ views: [alpha, gamma, beta] }, host);
     expect(renders.flatMap(subscribes)).toStrictEqual([beta.call]);
+    expect(renders.map(highlighted)).toStrictEqual([["Beta"]]);
     expect(texts(last())).toStrictEqual(["Alpha", "Gamma", "Beta"]);
     instance.dispatch(eventOf(last(), "Alpha"));
     expect(subscribes(last())).toStrictEqual([alpha.call]);
+    expect(highlighted(last())).toStrictEqual(["Alpha"]);
   });
 
   it("saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back", () => {
@@ -184,6 +198,15 @@ describe("Tabs", () => {
     const { host, renders } = hosted(betaKey);
     Tabs({ views: [alpha, beta] }, host);
     expect(renders.flatMap(subscribes)).toStrictEqual([beta.call]);
+  });
+
+  it("saves the first view when its tab is pressed while the saved view is not listed", () => {
+    const { host, last, saves } = hosted(betaKey);
+    const instance = Tabs({ views: [alpha] }, host);
+    expect(subscribes(last())).toStrictEqual([alpha.call]);
+    expect(saves).toStrictEqual([]);
+    instance.dispatch(eventOf(last(), "Alpha"));
+    expect(saves).toStrictEqual([alphaKey]);
   });
 
   it("uses the saved view at mount only: when the shown view goes, it shows the first view even if the saved one is listed", () => {

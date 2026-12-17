@@ -10,7 +10,7 @@ import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
-import { deletion } from "./deletion.ts";
+import { deletion, refusal } from "./deletion.ts";
 import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
 import { type Input, newEntry, SessionModel } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
@@ -279,29 +279,7 @@ export const loop = Plugin.define(LoopApi, {
           run: ({ session }) =>
             Effect.andThen(
               Deferred.await(recovered),
-              gates.deleting(
-                session,
-                paid(
-                  session,
-                  Effect.gen(function* () {
-                    if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
-                      return { _tag: "NotFound" } as const;
-                    while (true) {
-                      const { state, last } = yield* stateOf(session);
-                      if (state._tag === "Deleting") return undefined;
-                      if (state._tag !== "Archived") return { _tag: "NotArchived" } as const;
-                      const marked = yield* Actions.call(TranscriptApi.actions.write, {
-                        session,
-                        entries: [newEntry.deleting],
-                        expect: { last },
-                      });
-                      if (marked._tag === "NoSession") return { _tag: "NotFound" } as const;
-                      if (marked._tag !== "Conflict") return undefined;
-                    }
-                  }),
-                ),
-                deleted(session),
-              ),
+              gates.deleting(session, paid(session, refusal(session)), deleted(session)),
             ),
         },
       };

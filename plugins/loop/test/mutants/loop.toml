@@ -1069,7 +1069,7 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers Unchange
 
 [[mutant]]
 id = 'loop: delete deletes a session that is not archived'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/deletion.ts'
 find = 'if (state._tag !== "Archived") return { _tag: "NotArchived" } as const;'
 replace = 'if (state._tag === "Held") return { _tag: "NotArchived" } as const;'
 catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'answers NotArchived and deletes nothing for a session that is not archived; once archive ends the model request, deletes the session, then answers NotFound' }

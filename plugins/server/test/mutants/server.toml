@@ -161,7 +161,7 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call w
 id = 'server: server.json stays after its scope closes'
 file = 'plugins/server/src/serve.ts'
 find = '''
-    yield* Effect.addFinalizer(() => removeServerFile(dataDir, token));
+    yield* Effect.addFinalizer(() => removeServerFile(dataDir, endpoint));
 '''
 replace = ''
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.json, closes every connection and stops listening when its scope closes' }
@@ -183,7 +183,7 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.j
 id = "server: shutdown removes a server.json with another token"
 file = 'plugins/server/src/server-file.ts'
 find = '''
-    if (written.token !== token) return;
+    if (written.token !== endpoint.token || written.port !== endpoint.port) return;
 '''
 replace = ''
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'leaves a server.json that holds another token in place when its scope closes' }
@@ -467,3 +467,52 @@ file = 'plugins/server/src/not-running.ts'
 find = 'Schema.TaggedStruct("NothingListens", { port: Schema.Int }),'
 replace = 'Schema.TaggedStruct("NothingListens", { port: Schema.String }),'
 catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open and rendererClient > ask the main process why a websocket did not open, and say it' }
+
+[[mutant]]
+id = 'server: each start makes a new token'
+file = 'plugins/server/src/last-endpoint.ts'
+find = 'if (Option.isSome(last)) return { token: last.value.token, port: last.value.port };'
+replace = 'if (Option.isSome(last)) return { token: yield* makeToken, port: last.value.port };'
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'listens on the port and token it used last time, which it keeps in last-endpoint.json for its owner only' }
+
+[[mutant]]
+id = 'server: each start listens on a new port'
+file = 'plugins/server/src/last-endpoint.ts'
+find = 'if (Option.isSome(last)) return { token: last.value.token, port: last.value.port };'
+replace = 'if (Option.isSome(last)) return { token: last.value.token, port: undefined };'
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'listens on the port and token it used last time, which it keeps in last-endpoint.json for its owner only' }
+
+[[mutant]]
+id = 'server: a port another listener holds fails the start'
+file = 'plugins/server/src/serve.ts'
+find = '(isInUse(defect) ? listenOn(0) : Effect.die(defect))'
+replace = 'Effect.die(defect)'
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'listens on another port with the same token when another listener holds the port it used last time, and keeps the new port' }
+
+[[mutant]]
+id = 'server: the port it fell back to goes unremembered'
+file = 'plugins/server/src/serve.ts'
+find = '    yield* writeLastEndpoint(dataDir, endpoint);'
+replace = '    if (last.port === undefined) yield* writeLastEndpoint(dataDir, endpoint);'
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'listens on another port with the same token when another listener holds the port it used last time, and keeps the new port' }
+
+[[mutant]]
+id = 'server: last-endpoint.json that holds no endpoint stops the start'
+file = 'plugins/server/src/last-endpoint.ts'
+find = 'Option.flatMap(text, Schema.decodeUnknownOption(endpointJson))'
+replace = 'Option.map(text, Schema.decodeUnknownSync(endpointJson))'
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'makes a new token when last-endpoint.json does not hold an endpoint' }
+
+[[mutant]]
+id = 'server: an unreadable last-endpoint.json is replaced with a new token'
+file = 'plugins/server/src/last-endpoint.ts'
+find = '(error) => error.reason._tag === "NotFound",'
+replace = '() => true,'
+catcher = { test = 'plugins/server/src/restart.test.ts', title = 'fails its started handler and listens nowhere when last-endpoint.json cannot be read, leaving it in place' }
+
+[[mutant]]
+id = 'server: shutdown removes a server.json with its token but another port'
+file = 'plugins/server/src/server-file.ts'
+find = 'if (written.token !== endpoint.token || written.port !== endpoint.port) return;'
+replace = 'if (written.token !== endpoint.token) return;'
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'leaves a server.json that holds its token with another port in place when its scope closes' }

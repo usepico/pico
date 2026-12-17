@@ -206,3 +206,10 @@ file = 'scripts/build-plugin.ts'
 find = '  if (deviceMain !== undefined && typeof deviceMain !== "string")'
 replace = '  if (false)'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device export that is not a path' }
+
+[[mutant]]
+id = 'build-plugin: the device bundle is built for bun'
+file = 'scripts/build-plugin.ts'
+find = '    target: "browser",'
+replace = '    target: "bun",'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }

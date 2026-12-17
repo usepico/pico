@@ -4,6 +4,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import { Hooks, Paths, Plugin } from "@usepico/kernel-api";
 import { LoopApi } from "@usepico/loop/api";
+import { SessionsApi } from "@usepico/sessions/api";
 import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { WorkspaceId, WorkspacesApi } from "./api.ts";
 import { groupDescription, workspacePart } from "./model-text.ts";
@@ -50,6 +51,19 @@ export const workspaces = Plugin.define(WorkspacesApi, {
                   ...request,
                   system: [...request.system, { priority: 150, text: workspacePart(workspace) }],
                 },
+          ),
+        { stage: "extend" },
+      );
+      yield* Hooks.on(
+        SessionsApi.hooks.spawned,
+        (spawned) =>
+          Effect.as(
+            Effect.flatMap(store.of(spawned.parent), (workspace) =>
+              workspace === undefined
+                ? Effect.void
+                : store.join(spawned.child, workspace.id, Effect.void),
+            ),
+            spawned,
           ),
         { stage: "extend" },
       );

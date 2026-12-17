@@ -11,6 +11,7 @@
     "@effect/platform-bun": "catalog:",
     "@usepico/kernel-api": "workspace:*",
     "@usepico/loop": "workspace:*",
+    "@usepico/sessions": "workspace:*",
     "@usepico/sqlite": "workspace:*",
     "@usepico/tools": "workspace:*",
     "@usepico/transcript": "workspace:*",

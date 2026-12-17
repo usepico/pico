@@ -71,11 +71,12 @@ describe("rewind/to", () => {
             yield* untilRunEnds(S1, 2);
             yield* rewindTo(b);
             const before = yield* readAll(S1);
-            const runStart = before.find(({ kind }) => kind === "run-start")?.seq ?? Seq.make(0);
+            const runStart = before.find(({ kind }) => kind === "run-start");
+            if (runStart === undefined) return yield* Effect.die("the session has no run-start");
             const answers = [
               yield* rewindTo(b),
               yield* rewindTo(Seq.make(b + 1)),
-              yield* rewindTo(runStart),
+              yield* rewindTo(runStart.seq),
               yield* rewindTo(Seq.make(999)),
               yield* rewindTo(Seq.make(0)),
               yield* rewindTo(Seq.make(Number.MAX_SAFE_INTEGER)),

@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { isForeign, type LoopEntry } from "@usepico/loop/api";
+import type { LoopEntry } from "@usepico/loop/api";
 import { Seq } from "@usepico/transcript/api";
 
 export const markerKind = "rewind";
@@ -30,5 +30,5 @@ export const hides = (ranges: ReadonlyArray<Range>, seq: Seq) =>
 
 export const shown = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<LoopEntry> => {
   const ranges = rangesOf(entries);
-  return entries.filter((entry) => isForeign(entry) || !hides(ranges, entry.seq));
+  return entries.filter((entry) => !hides(ranges, entry.seq));
 };

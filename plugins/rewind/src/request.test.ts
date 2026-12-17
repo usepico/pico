@@ -1,8 +1,8 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import { Actions, Hooks } from "@usepico/kernel-api";
-import { LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { Actions, Hooks, PluginName } from "@usepico/kernel-api";
+import { InputId, LoopApi, type LoopEntry } from "@usepico/loop/api";
 import { modelsPlugin } from "@usepico/models";
 import { TranscriptApi } from "@usepico/transcript/api";
 import { type Block, fakeAnthropic } from "../test/fake-anthropic.ts";
@@ -110,11 +110,16 @@ describe("the requests of a rewound session", () => {
   );
 
   it.effect(
-    "keep the entries of other plugins' kinds in the hidden range, and the rewind entry, for the filter handlers after pico/rewind",
+    "leave out every entry in the hidden range whatever its kind, so a filter handler after pico/rewind that makes inputs of another plugin's entries reads only those outside the range",
     () =>
       Effect.gen(function* () {
         const passed: Array<ReadonlyArray<LoopEntry>> = [];
-        const { value } = yield* withSession(
+        const note = (x: number) =>
+          Actions.call(TranscriptApi.actions.write, {
+            session: S1,
+            entries: [{ kind: "acme-note", data: { x } }],
+          });
+        const { value, seen } = yield* withSession(
           ({ answer, send }) =>
             Effect.gen(function* () {
               yield* create;
@@ -124,11 +129,9 @@ describe("the requests of a rewound session", () => {
               const b = yield* send(2, "B");
               yield* answer(text("b"));
               yield* untilRunEnds(S1, 2);
-              yield* Actions.call(TranscriptApi.actions.write, {
-                session: S1,
-                entries: [{ kind: "acme-note", data: { x: 1 } }],
-              });
+              yield* note(1);
               yield* rewindTo(b);
+              yield* note(2);
               yield* send(3, "C");
               yield* answer(text("c"));
               return yield* untilRunEnds(S1, 3);
@@ -137,29 +140,55 @@ describe("the requests of a rewound session", () => {
             more: () =>
               Hooks.on(
                 LoopApi.hooks.request,
-                (request) => Effect.sync(() => (passed.push(request.entries), request)),
+                (request) =>
+                  Effect.sync(() => {
+                    passed.push(request.entries);
+                    return {
+                      ...request,
+                      entries: request.entries.map((entry): LoopEntry =>
+                        entry.kind === "acme-note"
+                          ? {
+                              seq: entry.seq,
+                              kind: "input",
+                              key: InputId.make("01KDVDNB2B3W6KX8M3RXZ0Q4QZ"),
+                              data: {
+                                from: PluginName.make("test/ui"),
+                                text: `NOTE ${JSON.stringify(entry.data)}`,
+                              },
+                            }
+                          : entry,
+                      ),
+                    };
+                  }),
                 { stage: "filter" },
               ),
           },
         );
-        const note = value.find(({ kind }) => kind === "acme-note");
+        const notes = value.filter(({ kind }) => kind === "acme-note");
+        expect(notes.map(({ data }) => data)).toStrictEqual([{ x: 1 }, { x: 2 }]);
         expect(passed.at(-1)?.map(({ kind }) => kind)).toStrictEqual([
           "model",
           "input",
           "run-start",
           "model-result",
           "run-end",
-          "acme-note",
           "rewind",
+          "acme-note",
           "input",
           "run-start",
         ]);
-        expect(passed.at(-1)?.[5]).toStrictEqual({
-          seq: note?.seq,
+        expect(passed.at(-1)?.[6]).toStrictEqual({
+          seq: notes[1]?.seq,
           kind: "acme-note",
           key: null,
-          data: { x: 1 },
+          data: { x: 2 },
         });
+        expect(messages(seen).at(-1)).toStrictEqual([
+          user("A"),
+          said("a"),
+          user('NOTE {"x":2}'),
+          user("C"),
+        ]);
       }).pipe(Effect.scoped),
   );
 

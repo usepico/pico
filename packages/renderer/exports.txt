@@ -5,3 +5,9 @@
 . Roots const
 . Subscriber interface
 . Surface const
+./testing AnyTree type
+./testing DeviceView const
+./testing RendererContext const
+./testing Subscription const
+./testing TreeView const
+./testing makeModules const

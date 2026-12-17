@@ -98,14 +98,14 @@ catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a p
 [[mutant]]
 id = "renderer: device code runs without its SHA-256 checked"
 file = 'packages/renderer/src/modules.ts'
-find = 'if (digest !== module.sha256)'
+find = 'if (digest !== src.sha256)'
 replace = 'if (false)'
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose code's SHA-256 differs from its node's, and never runs that code" }
 
 [[mutant]]
 id = 'renderer: device code is fetched for every Device'
 file = 'packages/renderer/src/modules.ts'
-find = 'loaded.set(module.sha256, exports);'
+find = 'loaded.set(src.sha256, value);'
 replace = ''
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'fetches device code once per SHA-256 and runs it only after checking it' }
 
@@ -264,3 +264,59 @@ find = """
 replace = """
     const mounted = life.instance;"""
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose tree throws while it renders, disposes its instance once, and renders its siblings" }
+
+[[mutant]]
+id = "image: a fetched Image shows a placeholder"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'return <FetchedImage key={src.sha256} src={src} alt={alt} style={sized} />;'
+replace = 'return <Placeholder text={gapText("an Image whose bytes a plugin sends")} />;'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
+
+[[mutant]]
+id = "image: a fetched Image shows without its alt"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'return <Image source={{ uri: state.uri }} aria-label={alt} style={style} />;'
+replace = 'return <Image source={{ uri: state.uri }} style={style} />;'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
+
+[[mutant]]
+id = "image: a fetched Image is fetched for every Image"
+file = 'packages/renderer/src/modules.ts'
+find = 'loaded.set(src.sha256, value);'
+replace = ''
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
+
+[[mutant]]
+id = "image: a fetched Image shows without its SHA-256 checked"
+file = 'packages/renderer/src/modules.ts'
+find = 'if (digest !== src.sha256)'
+replace = 'if (false)'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder, and no image, in place of a fetched Image whose SHA-256 differs, whose fetch answers no data: URI or no text, or whose fetch fails, and the nodes beside it" }
+
+[[mutant]]
+id = "image: a fetched Image shows text that is no data: URI"
+file = 'packages/renderer/src/modules.ts'
+find = 'if (!uri.startsWith("data:"))'
+replace = 'if (false)'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder, and no image, in place of a fetched Image whose SHA-256 differs, whose fetch answers no data: URI or no text, or whose fetch fails, and the nodes beside it" }
+
+[[mutant]]
+id = "image: a fetched Image's problem takes down the window"
+file = 'packages/renderer/src/nodes.tsx'
+find = '(error: unknown) => live && setState({ _tag: "Failed", problem: problemOf(error) }),'
+replace = '(error: unknown) => { throw error; },'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder, and no image, in place of a fetched Image whose SHA-256 differs, whose fetch answers no data: URI or no text, or whose fetch fails, and the nodes beside it" }
+
+[[mutant]]
+id = "scrollview: child layout stays on the ScrollView's own style"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'style={resolveStyle(theme, own)}'
+replace = 'style={resolveStyle(theme, node.p?.style)}'
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a ScrollView's children out through its content container, as React Native requires, and renders them" }
+
+[[mutant]]
+id = "scrollview: child layout is dropped"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'contentContainerStyle={resolveStyle(theme, content)}'
+replace = ''
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a ScrollView's children out through its content container, as React Native requires, and renders them" }

@@ -2,7 +2,7 @@ import type * as Schema from "effect/Schema";
 import type { Component, Fetch, Outcome } from "@usepico/ui-api";
 import type { Client } from "./context.ts";
 
-export class DeviceProblem extends Error {}
+export class FetchProblem extends Error {}
 
 const failureText = (error: Schema.Json): string =>
   typeof error === "object" &&
@@ -12,11 +12,20 @@ const failureText = (error: Schema.Json): string =>
     ? error.message
     : JSON.stringify(error);
 
-const sourceOf = (outcome: Outcome): string => {
+// What a fetched text is for: how a problem names it, and what was not done with it.
+interface Use {
+  readonly noun: string;
+  readonly withheld: string;
+}
+
+const code: Use = { noun: "its code", withheld: "run" };
+const image: Use = { noun: "its image", withheld: "shown" };
+
+const textOf = (use: Use, outcome: Outcome): string => {
   if (outcome._tag === "Failure")
-    throw new DeviceProblem(`fetching its code failed: ${failureText(outcome.error)}`);
+    throw new FetchProblem(`fetching ${use.noun} failed: ${failureText(outcome.error)}`);
   if (typeof outcome.output !== "string")
-    throw new DeviceProblem("fetching its code answered something other than text");
+    throw new FetchProblem(`fetching ${use.noun} answered something other than text`);
   return outcome.output;
 };
 
@@ -27,7 +36,7 @@ const evaluate = (source: string): unknown => {
     // oxlint-disable-next-line typescript/no-implied-eval -- running device code is this function's job, and only code whose SHA-256 matched gets here
     new Function("module", "exports", source)(module, module.exports);
   } catch (error) {
-    throw new DeviceProblem(
+    throw new FetchProblem(
       `its code threw "${error instanceof Error ? error.message : String(error)}" while loading`,
     );
   }
@@ -40,36 +49,49 @@ const exported = (exports: unknown, name: string): Component => {
       ? Reflect.get(exports, name)
       : undefined;
   if (typeof value !== "function")
-    throw new DeviceProblem(`its code exports no component named ${name}`);
+    throw new FetchProblem(`its code exports no component named ${name}`);
   return (props, host) => Reflect.apply(value, undefined, [props, host]);
 };
 
-// Device code fetched and checked once per SHA-256 while the window lives.
+// Fetched texts, checked against their SHA-256 and kept by it while the window lives.
 export interface Modules {
   readonly component: (module: Fetch, name: string) => Promise<Component>;
+  // The data: URI a fetched Image shows.
+  readonly image: (src: Fetch) => Promise<string>;
 }
 
-export const makeModules = (client: Client): Modules => {
-  const loaded = new Map<string, Promise<unknown>>();
-  const load = async (module: Fetch): Promise<unknown> => {
-    const source = sourceOf(await client.call(module.fetch));
-    const digest = await client.sha256(source);
-    if (digest !== module.sha256)
-      throw new DeviceProblem(
-        `its code has SHA-256 ${digest}, not the ${module.sha256} its node names, so it was not run`,
-      );
-    return evaluate(source);
+const byHash = <A>(load: (src: Fetch) => Promise<A>) => {
+  const loaded = new Map<string, Promise<A>>();
+  return (src: Fetch): Promise<A> => {
+    let value = loaded.get(src.sha256);
+    if (value === undefined) {
+      value = load(src);
+      loaded.set(src.sha256, value);
+      // A failed load is fetched again when a node with this hash mounts next.
+      value.catch(() => loaded.delete(src.sha256));
+    }
+    return value;
   };
+};
+
+export const makeModules = (client: Client): Modules => {
+  const checked = async (use: Use, src: Fetch): Promise<string> => {
+    const text = textOf(use, await client.call(src.fetch));
+    const digest = await client.sha256(text);
+    if (digest !== src.sha256)
+      throw new FetchProblem(
+        `${use.noun} has SHA-256 ${digest}, not the ${src.sha256} its node names, so it was not ${use.withheld}`,
+      );
+    return text;
+  };
+  const exports = byHash(async (module) => evaluate(await checked(code, module)));
   return {
-    component: async (module, name) => {
-      let exports = loaded.get(module.sha256);
-      if (exports === undefined) {
-        exports = load(module);
-        loaded.set(module.sha256, exports);
-        // A failed load is fetched again when a Device with this code mounts next.
-        exports.catch(() => loaded.delete(module.sha256));
-      }
-      return exported(await exports, name);
-    },
+    component: async (module, name) => exported(await exports(module), name),
+    image: byHash(async (src) => {
+      const uri = await checked(image, src);
+      if (!uri.startsWith("data:"))
+        throw new FetchProblem(`${image.noun} is not a data: URI, so it was not shown`);
+      return uri;
+    }),
   };
 };

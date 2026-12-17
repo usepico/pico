@@ -1,4 +1,4 @@
-import { useContext } from "react";
+import { useContext, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -8,6 +8,8 @@ import {
   TextInput,
   View,
 } from "react-native";
+import type { Fetch, ViewStyle } from "@usepico/ui-api";
+import { problemOf } from "./contain.tsx";
 import { DispatchContext, useRenderer } from "./context.ts";
 import { DeviceView } from "./device.tsx";
 import { Subscription } from "./subscription.tsx";
@@ -30,6 +32,56 @@ const inheriting = (xml: string, fill: string): string =>
   xml.replace(/<svg\b([^>]*)>/, (tag, attributes: string) =>
     /\scolor\s*=/.test(attributes) ? tag : `<svg color="${fill}"${attributes}>`,
   );
+
+type Fetched =
+  | { readonly _tag: "Loading" }
+  | { readonly _tag: "Shown"; readonly uri: string }
+  | { readonly _tag: "Failed"; readonly problem: string };
+
+// Its parent keys it by the SHA-256, so another image mounts a new FetchedImage.
+const FetchedImage = ({
+  src,
+  alt,
+  style,
+}: {
+  readonly src: Fetch;
+  readonly alt: string;
+  readonly style: ReturnType<typeof resolveStyle>;
+}) => {
+  const { modules } = useRenderer();
+  const [state, setState] = useState<Fetched>({ _tag: "Loading" });
+  useEffect(() => {
+    let live = true;
+    modules.image(src).then(
+      (uri) => live && setState({ _tag: "Shown", uri }),
+      (error: unknown) => live && setState({ _tag: "Failed", problem: problemOf(error) }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [modules]);
+  switch (state._tag) {
+    case "Loading":
+      return <View style={style} />;
+    case "Shown":
+      return <Image source={{ uri: state.uri }} aria-label={alt} style={style} />;
+    case "Failed":
+      return <Placeholder text={`Cannot show the image "${alt}": ${state.problem}`} />;
+  }
+};
+
+// React Native lays a ScrollView's children out through its content container, and rejects these
+// keys on the ScrollView's own style.
+const contentLayout = (style: ViewStyle | undefined) => {
+  const { alignItems, justifyContent, ...own } = style ?? {};
+  return {
+    own,
+    content: {
+      ...(alignItems === undefined ? {} : { alignItems }),
+      ...(justifyContent === undefined ? {} : { justifyContent }),
+    },
+  };
+};
 
 const NodeView = ({
   node,
@@ -59,15 +111,18 @@ const NodeView = ({
           <Children trees={children} />
         </View>
       );
-    case "ScrollView":
+    case "ScrollView": {
+      const { own, content } = contentLayout(node.p?.style);
       return (
         <ScrollView
           horizontal={node.p?.horizontal ?? false}
-          style={resolveStyle(theme, node.p?.style)}
+          style={resolveStyle(theme, own)}
+          contentContainerStyle={resolveStyle(theme, content)}
         >
           <Children trees={children} />
         </ScrollView>
       );
+    }
     case "Pressable": {
       const { onPress, style, pressedStyle, label, disabled } = node.p;
       return (
@@ -100,15 +155,14 @@ const NodeView = ({
       );
     case "Image": {
       const { src, alt, width, height, style } = node.p;
+      const sized = resolveStyle(theme, {
+        ...style,
+        ...(width === undefined ? {} : { width }),
+        ...(height === undefined ? {} : { height }),
+      });
       if (!("uri" in src))
-        return <Placeholder text={gapText("an Image whose bytes a plugin sends")} />;
-      return (
-        <Image
-          source={{ uri: src.uri }}
-          alt={alt}
-          style={[resolveStyle(theme, style), { width, height }]}
-        />
-      );
+        return <FetchedImage key={src.sha256} src={src} alt={alt} style={sized} />;
+      return <Image source={{ uri: src.uri }} aria-label={alt} style={sized} />;
     }
     case "Svg": {
       const { xml, width, height } = node.p;

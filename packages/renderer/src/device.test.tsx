@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from "vitest";
 import type * as Schema from "effect/Schema";
-import { fakeDaemon, sha256, shown, snapshot } from "../test/daemon.tsx";
+import { DeviceView, TreeView } from "@usepico/renderer/testing";
+import { Faulty, fakeDaemon, inRenderer, sha256, shown, snapshot } from "../test/daemon.tsx";
 
 const root = { action: "acme/app/root", input: {} };
 const fetchAction = "acme/app/device";
@@ -240,29 +241,35 @@ it("mounts only the Device code loaded for the current client when the client ch
   expect(Reflect.get(globalThis, "lifeDisposed")).toBeUndefined();
 });
 
-const wide = `module.exports.Wide = function (props, host) {
-  host.render({ t: "ScrollView", p: { style: { alignItems: "center" } }, c: ["inside"] });
+const faulted = `module.exports.Faulted = function (props, host) {
+  host.render("fault");
   return {
     update: () => {},
     result: () => {},
     dispatch: () => {},
     resize: () => {},
-    dispose: () => { globalThis.wideDisposes = (globalThis.wideDisposes ?? 0) + 1; },
+    dispose: () => { globalThis.faultedDisposes = (globalThis.faultedDisposes ?? 0) + 1; },
   };
 };`;
 
-// react-native-web throws while rendering a ScrollView whose style lays out its children, a
-// style ui-api accepts.
 it("renders a placeholder for a Device whose tree throws while it renders, disposes its instance once, and renders its siblings", async () => {
-  const { daemon, screen } = await withSources([wide]);
-  daemon.send(root.action, snapshot(device(await sha256(wide), "Wide", {}), "sibling"));
-  await vi.waitFor(() => expect(screen.text()).toContain("Cannot show Wide: showing it threw"));
-  expect(screen.text()).toContain("contentContainerStyle");
-  expect(screen.text()).toContain("sibling");
-  await vi.waitFor(() => expect(Reflect.get(globalThis, "wideDisposes")).toBe(1));
+  const sha = await sha256(faulted);
+  const daemon = fakeDaemon({ [fetchAction]: () => ({ _tag: "Success", output: faulted }) });
+  const node = device(sha, "Faulted", {});
+  const screen = inRenderer(
+    daemon.client,
+    <>
+      <DeviceView node={{ t: "Device", p: node.p }} Tree={Faulty} />
+      <TreeView tree="sibling" />
+    </>,
+  );
+  await vi.waitFor(() =>
+    expect(screen.text()).toBe('Cannot show Faulted: showing it threw "injected fault"sibling'),
+  );
+  await vi.waitFor(() => expect(Reflect.get(globalThis, "faultedDisposes")).toBe(1));
   screen.unmount();
   // React unmounts a root synchronously, effect cleanups included, so a dispose the cleanup
   // schedules is queued ahead of this microtask.
   await new Promise<void>((resolve) => queueMicrotask(resolve));
-  expect(Reflect.get(globalThis, "wideDisposes")).toBe(1);
+  expect(Reflect.get(globalThis, "faultedDisposes")).toBe(1);
 });

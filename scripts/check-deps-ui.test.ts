@@ -103,9 +103,16 @@ describe("the renderer and desktop layers", () => {
     ["runtime", "packages/runtime/src/main.ts"],
     ["a plugin", "plugins/title/src/index.ts"],
     ["ui-api", "packages/ui-api/src/nodes.ts"],
-  ])("fails %s importing the renderer or the desktop", (_, file) => {
+  ])("fails %s importing the renderer or the desktop, naming their layers", (_, file) => {
     expect(
-      layerViolations({ [file]: 'import "@usepico/renderer";\nimport "@usepico/desktop";\n' }),
-    ).toEqual([`${file}:1 @usepico/renderer`, `${file}:2 @usepico/desktop`]);
+      messages({ [file]: 'import "@usepico/renderer";\nimport "@usepico/desktop";\n' }),
+    ).toEqual([
+      expect.stringMatching(
+        new RegExp(`^${file}:1 imports @usepico/renderer: it is layer renderer, and layer `),
+      ),
+      expect.stringMatching(
+        new RegExp(`^${file}:2 imports @usepico/desktop: it is layer desktop, and layer `),
+      ),
+    ]);
   });
 });

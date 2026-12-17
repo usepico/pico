@@ -1,8 +1,10 @@
 // A stand-in daemon behind the renderer's Client, and a DOM to render the renderer into.
+import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import type * as Schema from "effect/Schema";
 import type { Call, Outcome } from "@usepico/ui-api";
 import { type Client, Roots, type Subscriber } from "@usepico/renderer";
+import { type AnyTree, makeModules, RendererContext, TreeView } from "@usepico/renderer/testing";
 
 type Answer = (input: Schema.Json) => Outcome | Promise<Outcome>;
 
@@ -86,4 +88,31 @@ export const styleOf = (container: HTMLElement, text: string) => {
   );
   if (element === undefined) throw new Error(`no element shows ${text}`);
   return element.style;
+};
+
+// Renders the given elements with the renderer's context, as Roots gives it to the nodes inside.
+export const inRenderer = (client: Client, children: ReactNode) => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  root.render(
+    <RendererContext.Provider value={{ client, modules: makeModules(client) }}>
+      {children}
+    </RendererContext.Provider>,
+  );
+  return {
+    container,
+    text: () => container.textContent ?? "",
+    unmount: () => {
+      root.unmount();
+      container.remove();
+    },
+  };
+};
+
+// A fault the test injects: a tree that renders as the renderer does, except the text "fault",
+// which throws while it renders.
+export const Faulty = ({ tree }: { readonly tree: AnyTree }) => {
+  if (tree === "fault") throw new Error("injected fault");
+  return <TreeView tree={tree} />;
 };

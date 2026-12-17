@@ -130,13 +130,18 @@ it.each([
     "served",
     "component exploded",
   ],
-])("renders a placeholder for a Device %s, and its siblings", async (_, source, name, problem) => {
-  const { daemon, screen } = await withSources([source]);
-  const sha = await sha256(name === "unserved" ? "code the daemon does not have" : source);
-  daemon.send(root.action, snapshot(device(sha, "X", {}), "sibling"));
-  await vi.waitFor(() => expect(screen.text()).toContain(problem));
-  expect(screen.text()).toContain("sibling");
-});
+])(
+  "renders a placeholder for a Device %s, which takes only its own height, and its siblings",
+  async (_, source, name, problem) => {
+    const { daemon, screen } = await withSources([source]);
+    const sha = await sha256(name === "unserved" ? "code the daemon does not have" : source);
+    daemon.send(root.action, snapshot(device(sha, "X", {}), "sibling"));
+    await vi.waitFor(() => expect(screen.text()).toContain(problem));
+    expect(screen.text()).toContain("sibling");
+    const placeholder = screen.container.querySelector<HTMLElement>('[role="alert"]');
+    expect(placeholder?.parentElement?.style.flexGrow).toBe("0");
+  },
+);
 
 const echo = `module.exports.Echo = function (props, host) {
   const seen = [];

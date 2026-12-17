@@ -108,7 +108,9 @@ export const DeviceView = ({
     into((running) => running.dispatch(event, value));
 
   return (
-    <View style={{ flexGrow: 1 }} onLayout={onLayout}>
+    // A running component fills the space its parent gives it, as pico/ui's Tabs expects; a
+    // placeholder takes only its own height, so a failed Device leaves its siblings their space.
+    <View style={{ flexGrow: state._tag === "Running" ? 1 : 0 }} onLayout={onLayout}>
       {state._tag === "Failed" ? (
         <Placeholder text={`Cannot show ${node.p.export}: ${state.problem}`} />
       ) : state._tag === "Running" && state.tree !== undefined ? (

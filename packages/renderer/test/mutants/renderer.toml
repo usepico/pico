@@ -93,7 +93,7 @@ id = 'renderer: a throwing component is not named'
 file = 'packages/renderer/src/device.tsx'
 find = 'fail(`it threw "${problemOf(error)}"`);'
 replace = 'fail("it threw");'
-catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, and its siblings' }
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, which takes only its own height, and its siblings' }
 
 [[mutant]]
 id = "renderer: device code runs without its SHA-256 checked"
@@ -157,3 +157,10 @@ file = 'packages/renderer/src/surface.tsx'
 find = 'backgroundColor: color(theme, "$background")'
 replace = 'backgroundColor: "transparent"'
 catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = 'renderer: a failed Device takes the space its siblings need'
+file = 'packages/renderer/src/device.tsx'
+find = 'flexGrow: state._tag === "Running" ? 1 : 0'
+replace = 'flexGrow: 1'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, which takes only its own height, and its siblings' }

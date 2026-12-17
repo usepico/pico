@@ -76,17 +76,20 @@ describe("archiving a parent session", () => {
             yield* settle;
             return {
               child,
-              archived: archived._tag,
+              archived,
               parent: yield* readAll(R1),
               childEntries: yield* readAll(child),
               jobs: yield* jobStates(R1),
             };
           }),
         );
-        expect(seen.archived).toBe("Archived");
+        if (seen.archived._tag !== "Archived") return expect.fail("the parent was not archived");
         expect(kindsOf(seen.childEntries).slice(-2)).toStrictEqual(["run-end", "archive"]);
         expect(seen.childEntries.at(-2)?.data).toStrictEqual({ _tag: "Interrupted" });
-        expect(seen.childEntries.at(-1)?.data).toStrictEqual({ archived: true });
+        expect(seen.childEntries.at(-1)?.data).toStrictEqual({
+          archived: true,
+          since: seen.archived.seq,
+        });
         expect(afterLast(seen.parent, "archive")).toStrictEqual(["input"]);
         expect(seen.jobs).toStrictEqual([{ title: seen.child, state: "cancelled" }]);
         expect(models.seen.filter(({ cacheKey }) => cacheKey === R1)).toHaveLength(0);
@@ -117,7 +120,7 @@ describe("archiving a parent session", () => {
             };
           }),
         );
-        expect(seen).toStrictEqual({ kept: { archived: true }, woken: { archived: false } });
+        expect(seen).toMatchObject({ kept: { archived: true }, woken: { archived: false } });
       }).pipe(Effect.scoped),
   );
 });
@@ -324,7 +327,7 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
             return { left: left.at(-1)?.data, kept: (yield* readAll(before.kept)).at(-1)?.data };
           }),
         );
-        expect(seen).toStrictEqual({ left: { archived: true }, kept: { archived: false } });
+        expect(seen).toMatchObject({ left: { archived: true }, kept: { archived: false } });
       }).pipe(Effect.scoped),
   );
 });

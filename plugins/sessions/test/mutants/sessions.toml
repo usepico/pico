@@ -349,7 +349,7 @@ find = '''
         yield* Actions.call(LoopApi.actions.archive, {
           session: child,
           archived: true,
-          unchangedSince: mark.seq,
+          unchangedSince: mark.cutoff,
         });
 '''
 replace = ''
@@ -379,14 +379,14 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "deletes its 
 [[mutant]]
 id = "sessions: a parent's archive undoes a child's later unarchive"
 file = 'plugins/sessions/src/archive.ts'
-find = '          unchangedSince: mark.seq,'
+find = '          unchangedSince: mark.cutoff,'
 replace = ''
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "leaves a child the user unarchived after the parent's archive entry, though the cascade reached the child later" }
 
 [[mutant]]
 id = "sessions: a child the user unarchived after its parent is archived again at start"
 file = 'plugins/sessions/src/archive.ts'
-find = '          unchangedSince: mark.seq,'
+find = '          unchangedSince: mark.cutoff,'
 replace = '          unchangedSince: 0,'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
 
@@ -407,8 +407,8 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives its
 [[mutant]]
 id = "sessions: every archive entry reads as the oldest"
 file = 'plugins/sessions/src/marks.ts'
-find = '    return { seq: mark.seq, archived };'
-replace = '    return { seq: 0, archived };'
+find = '    return { archived, cutoff: since ?? mark.seq };'
+replace = '    return { archived, cutoff: 0 };'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
 
 [[mutant]]
@@ -500,3 +500,22 @@ file = 'plugins/sessions/src/index.ts'
 find = '          if ((yield* archivedAt(parent)) !== undefined)'
 replace = '          if (false)'
 catcher = { test = 'plugins/sessions/src/family.test.ts', title = 'from session_send to an idle child: the child is archived again once the message unarchived it' }
+
+[[mutant]]
+id = "sessions: a cascade compares a child with its parent's archive seq, not the cutoff the parent's archive carries"
+file = 'plugins/sessions/src/marks.ts'
+find = 'return { archived, cutoff: since ?? mark.seq };'
+replace = 'return { archived, cutoff: mark.seq };'
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = "leaves a grandchild the user unarchived after the parent's archive, though the cascade reached the child between them later" }
+
+[[mutant]]
+id = 'sessions: session_send times out after the default 5 seconds'
+file = 'plugins/sessions/src/api.ts'
+find = '''
+      description: sendText.description,
+      timeout: sendTimeout,
+'''
+replace = '''
+      description: sendText.description,
+'''
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = 'waits for the archive and reaches the child' }

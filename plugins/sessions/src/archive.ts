@@ -32,7 +32,7 @@ export const archiving = ({ childrenOf, forgetDeleted, leaving }: Family) => {
         yield* Actions.call(LoopApi.actions.archive, {
           session: child,
           archived: true,
-          unchangedSince: mark.seq,
+          unchangedSince: mark.cutoff,
         });
     });
   const deleteChild = (child: SessionId) =>

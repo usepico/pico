@@ -64,7 +64,14 @@ const FetchedImage = ({
     case "Loading":
       return <View style={style} />;
     case "Shown":
-      return <Image source={{ uri: state.uri }} aria-label={alt} style={style} />;
+      return (
+        <Image
+          source={{ uri: state.uri }}
+          aria-label={alt}
+          style={style}
+          onError={() => setState({ _tag: "Failed", problem: "its image data does not decode" })}
+        />
+      );
     case "Failed":
       return <Placeholder text={`Cannot show the image "${alt}": ${state.problem}`} />;
   }

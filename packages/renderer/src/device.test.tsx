@@ -273,3 +273,56 @@ it("renders a placeholder for a Device whose tree throws while it renders, dispo
   await new Promise<void>((resolve) => queueMicrotask(resolve));
   expect(Reflect.get(globalThis, "faultedDisposes")).toBe(1);
 });
+
+const picky = `let mounts = 0;
+module.exports.Picky = function (props, host) {
+  mounts++;
+  if (!props.ok) throw new Error("not ok");
+  host.render({ t: "Text", c: ["ok mounts=" + mounts] });
+  return { update: () => {}, result: () => {}, dispatch: () => {}, resize: () => {}, dispose: () => {} };
+};`;
+
+it("tries a failed Device again when a Put of its row changes its props", async () => {
+  const { daemon, screen } = await withSources([picky]);
+  const sha = await sha256(picky);
+  daemon.send(root.action, snapshot(device(sha, "Picky", { ok: false })));
+  await vi.waitFor(() => expect(screen.text()).toBe('Cannot show Picky: it threw "not ok"'));
+  daemon.send(root.action, {
+    _tag: "Put",
+    row: { key: "row0", order: "0", node: device(sha, "Picky", { ok: true }) },
+  });
+  await vi.waitFor(() => expect(screen.text()).toBe("ok mounts=2"));
+  screen.unmount();
+});
+
+const brittle = `module.exports.Brittle = function (props, host) {
+  host.render({ t: "Text", c: ["brittle"] });
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: () => {},
+    resize: () => {},
+    dispose: () => { globalThis.brittleDisposes = (globalThis.brittleDisposes ?? 0) + 1; throw new Error("dispose failed"); },
+  };
+};`;
+
+it("keeps a throw from a Device's dispose inside the renderer", async () => {
+  const uncaught: Array<unknown> = [];
+  const record = (error: unknown) => void uncaught.push(error);
+  process.on("uncaughtException", record);
+  try {
+    const { daemon, screen } = await withSources([brittle]);
+    const sha = await sha256(brittle);
+    daemon.send(root.action, snapshot(device(sha, "Brittle", {}), "beside"));
+    await vi.waitFor(() => expect(screen.text()).toBe("brittlebeside"));
+    daemon.send(root.action, snapshot("beside"));
+    await vi.waitFor(() => expect(Reflect.get(globalThis, "brittleDisposes")).toBe(1));
+    // React renders the next Snapshot in a later task, after an uncaught throw has been reported.
+    daemon.send(root.action, snapshot("after"));
+    await vi.waitFor(() => expect(screen.text()).toBe("after"));
+    expect(uncaught).toEqual([]);
+    screen.unmount();
+  } finally {
+    process.off("uncaughtException", record);
+  }
+});

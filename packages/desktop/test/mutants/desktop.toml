@@ -31,8 +31,14 @@ catcher = { test = 'packages/desktop/src/main.test.ts', title = 'finds the home 
 [[mutant]]
 id = 'desktop: the window runs with Node'
 file = 'packages/desktop/src/window.ts'
-find = 'contextIsolation: true, sandbox: true, nodeIntegration: false'
-replace = 'contextIsolation: false, sandbox: false, nodeIntegration: true'
+find = '''
+    contextIsolation: true,
+    sandbox: true,
+    nodeIntegration: false,'''
+replace = '''
+    contextIsolation: false,
+    sandbox: false,
+    nodeIntegration: true,'''
 catcher = { test = 'packages/desktop/src/main.test.ts', title = 'opens one sandboxed, isolated window without Node, which loads the built page and navigates nowhere' }
 
 [[mutant]]
@@ -118,3 +124,10 @@ file = 'packages/desktop/src/main.ts'
 find = '  if (background && platform === "darwin") app.setActivationPolicy("accessory");'
 replace = '  void app.whenReady().then(() => background && platform === "darwin" && app.setActivationPolicy("accessory"));'
 catcher = { test = 'packages/desktop/src/main.test.ts', title = 'with --background, opens its window hidden and, on macOS, becomes an accessory app before it is ready, so it never takes the front' }
+
+[[mutant]]
+id = "desktop: the window spellchecks, which downloads dictionaries"
+file = 'packages/desktop/src/window.ts'
+find = 'spellcheck: false,'
+replace = 'spellcheck: true,'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'opens one sandboxed, isolated window without Node, which loads the built page and navigates nowhere' }

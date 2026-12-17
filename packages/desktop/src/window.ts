@@ -18,5 +18,12 @@ export const windowOptions = (
   width: 1000,
   height: 700,
   title: "pico",
-  webPreferences: { preload, contextIsolation: true, sandbox: true, nodeIntegration: false },
+  // Electron's spellchecker downloads its dictionaries from Google on Windows and Linux.
+  webPreferences: {
+    preload,
+    contextIsolation: true,
+    sandbox: true,
+    nodeIntegration: false,
+    spellcheck: false,
+  },
 });

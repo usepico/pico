@@ -98,6 +98,7 @@ it("opens one sandboxed, isolated window without Node, which loads the built pag
     contextIsolation: true,
     sandbox: true,
     nodeIntegration: false,
+    spellcheck: false,
   });
   expect(window?.loaded).toBe("/app/index.html");
   let prevented = false;

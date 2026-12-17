@@ -31,12 +31,8 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'keeps the ro
 [[mutant]]
 id = 'renderer: a Subscribe node stays subscribed after it goes away'
 file = 'packages/renderer/src/subscription.tsx'
-find = '''
-    () =>
-      client.subscribe(call, {'''
-replace = '''
-    () =>
-      void client.subscribe(call, {'''
+find = 'return client.subscribe(call, {'
+replace = 'void client.subscribe(call, {'
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'subscribes once per Subscribe node, and closes a subscription when its node goes away' }
 
 [[mutant]]
@@ -84,8 +80,13 @@ catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'sends a pre
 [[mutant]]
 id = 'renderer: an unmounted Device is never disposed'
 file = 'packages/renderer/src/device.tsx'
-find = 'if (mounted !== undefined) later(() => mounted.dispose());'
-replace = ''
+find = '''
+      try {
+        mounted.dispose();
+      } catch {'''
+replace = '''
+      try {
+      } catch {'''
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'disposes the instance when its Device goes away' }
 
 [[mutant]]
@@ -275,8 +276,11 @@ catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetc
 [[mutant]]
 id = "image: a fetched Image shows without its alt"
 file = 'packages/renderer/src/nodes.tsx'
-find = 'return <Image source={{ uri: state.uri }} aria-label={alt} style={style} />;'
-replace = 'return <Image source={{ uri: state.uri }} style={style} />;'
+find = '''
+          aria-label={alt}
+          style={style}'''
+replace = '''
+          style={style}'''
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
 
 [[mutant]]
@@ -320,3 +324,39 @@ file = 'packages/renderer/src/nodes.tsx'
 find = 'contentContainerStyle={resolveStyle(theme, content)}'
 replace = ''
 catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "lays a ScrollView's children out through its content container, as React Native requires, and renders them" }
+
+[[mutant]]
+id = "renderer: a throw from a Device's dispose escapes the renderer"
+file = 'packages/renderer/src/device.tsx'
+find = '''
+    later(() => {
+      try {
+        mounted.dispose();
+      } catch {
+        // The Device is gone, so no placeholder is left to show a throw from its code's dispose.
+      }
+    });'''
+replace = '''
+    later(() => mounted.dispose());'''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "keeps a throw from a Device's dispose inside the renderer" }
+
+[[mutant]]
+id = "renderer: a failed Device stays failed when its props change"
+file = 'packages/renderer/src/device.tsx'
+find = 'setAttempt((count) => count + 1);'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "tries a failed Device again when a Put of its row changes its props" }
+
+[[mutant]]
+id = "renderer: a view keeps the previous client's state when the client changes"
+file = 'packages/renderer/src/subscription.tsx'
+find = 'send({ _tag: "Start" });'
+replace = ''
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "starts a view afresh when the client changes, so a view whose subscription ended before any row shows the new client's rows" }
+
+[[mutant]]
+id = "image: a fetched Image whose data does not decode shows nothing"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'onError={() => setState({ _tag: "Failed", problem: "its image data does not decode" })}'
+replace = ''
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of a fetched Image whose data does not decode, and shows one that does" }

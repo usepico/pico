@@ -39,6 +39,7 @@ export const DeviceView = ({
 }) => {
   const { client, modules } = useRenderer();
   const [state, setState] = useState<State>(loading);
+  const [attempt, setAttempt] = useState(0);
   const lifetime = useRef<Lifetime>(over);
   const size = useRef<{ readonly width: number; readonly height: number } | undefined>(undefined);
   const props = useRef(node.p.props);
@@ -49,7 +50,14 @@ export const DeviceView = ({
     life.live = false;
     const mounted = life.instance;
     life.instance = undefined;
-    if (mounted !== undefined) later(() => mounted.dispose());
+    if (mounted === undefined) return;
+    later(() => {
+      try {
+        mounted.dispose();
+      } catch {
+        // The Device is gone, so no placeholder is left to show a throw from its code's dispose.
+      }
+    });
   };
 
   const fail = (life: Lifetime, problem: unknown) => {
@@ -105,10 +113,14 @@ export const DeviceView = ({
       (error: unknown) => fail(life, error),
     );
     return () => end(life);
-  }, [client, modules]);
+  }, [client, modules, attempt]);
 
   useEffect(() => {
     const life = lifetime.current;
+    if (!life.live) {
+      setAttempt((count) => count + 1);
+      return;
+    }
     if (life.instance === undefined || life.mountedProps === propsKey) return;
     life.mountedProps = propsKey;
     const next = props.current;

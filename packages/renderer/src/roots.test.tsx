@@ -111,3 +111,18 @@ it("subscribes once per Subscribe node, and closes a subscription when its node 
   await vi.waitFor(() => expect(screen.text()).toBe("no more"));
   expect(daemon.open(inner.action)).toHaveLength(0);
 });
+
+it("starts a view afresh when the client changes, so a view whose subscription ended before any row shows the new client's rows", async () => {
+  const first = fakeDaemon();
+  const root = call("acme/app/root");
+  const screen = shown([root], first.client);
+  await vi.waitFor(() => expect(first.open(root.action)).toHaveLength(1));
+  first.end(root.action, "lost the connection to pico/server");
+  await vi.waitFor(() => expect(screen.text()).toContain("lost the connection to pico/server"));
+  const second = fakeDaemon();
+  screen.rerender(second.client);
+  await vi.waitFor(() => expect(second.open(root.action)).toHaveLength(1));
+  second.send(root.action, snapshot("from the second client"));
+  await vi.waitFor(() => expect(screen.text()).toBe("from the second client"));
+  screen.unmount();
+});

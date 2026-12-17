@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from "vitest";
+import { expect, it, onTestFinished, vi } from "vitest";
 import type * as Schema from "effect/Schema";
 import { fakeDaemon, sha256, shown, snapshot } from "../test/daemon.tsx";
 
@@ -82,5 +82,51 @@ it("renders a placeholder, and no image, in place of a fetched Image whose SHA-2
     'Cannot show the image "failing fetch": fetching its image failed: unknown action fixture/app/missing',
   );
   expect(screen.container.querySelectorAll("img")).toHaveLength(0);
+  screen.unmount();
+});
+
+// happy-dom decodes no image, so the test decodes in the browser's place: the 1x1 PNG decodes, and
+// anything else fails.
+class Decoder {
+  onload: ((event: object) => void) | null = null;
+  onerror: (() => void) | null = null;
+  naturalWidth = 0;
+  naturalHeight = 0;
+  set src(uri: string) {
+    queueMicrotask(() => {
+      if (uri !== png) return this.onerror?.();
+      this.naturalWidth = 1;
+      this.naturalHeight = 1;
+      this.onload?.({});
+    });
+  }
+  decode = () => Promise.resolve();
+}
+
+it("renders a placeholder in place of a fetched Image whose data does not decode, and shows one that does", async () => {
+  const browserImage = window.Image;
+  Reflect.set(window, "Image", Decoder);
+  onTestFinished(() => void Reflect.set(window, "Image", browserImage));
+  const broken = "data:image/png;base64,iVBORw0KGgo=";
+  const { daemon, screen } = await daemonWith({
+    "fixture/app/broken": answer(broken),
+    "fixture/app/image": answer(png),
+  });
+  daemon.send(
+    root.action,
+    snapshot(
+      image(await sha256(broken), "fixture/app/broken", "broken image"),
+      image(await sha256(png), "fixture/app/image", "fixture image"),
+      "sibling",
+    ),
+  );
+  await vi.waitFor(() =>
+    expect(screen.text()).toBe(
+      'Cannot show the image "broken image": its image data does not decode' + "sibling",
+    ),
+  );
+  expect(
+    [...screen.container.querySelectorAll("img")].map((img) => img.getAttribute("alt")),
+  ).toEqual(["fixture image"]);
   screen.unmount();
 });

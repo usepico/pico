@@ -35,12 +35,14 @@ const shown = (row: typeof LooseRow.Type): ShownRow => ({
 });
 
 export type Event =
+  | { readonly _tag: "Start" }
   | { readonly _tag: "Item"; readonly value: unknown }
   | { readonly _tag: "End"; readonly problem: string };
 
 const unreadableOp = "the view sent an update this app cannot read";
 
 export const reduce = (view: View, event: Event): View => {
+  if (event._tag === "Start") return waiting;
   if (event._tag === "End")
     return view._tag === "Shown" ? view : { _tag: "Failed", problem: event.problem };
   if (view._tag === "Failed") return view;

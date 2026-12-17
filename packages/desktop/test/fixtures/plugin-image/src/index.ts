@@ -10,18 +10,25 @@ import { type Node, type Row, ViewOp } from "@usepico/ui-api";
 const png =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6YQAAAABJRU5ErkJggg==";
 
+// The same PNG cut short after its signature, which no browser decodes.
+const truncated = "data:image/png;base64,iVBORw0KGgo=";
+
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 const ImageApi = Plugin.api("acme/image", {
   actions: {
     view: Action.query({
       description:
-        "Streams the view Image: an Image fetched from acme/image/image, the same Image under a SHA-256 that does not match it, and the text beside.",
+        "Streams the view Image: an Image fetched from acme/image/image, the same Image under a SHA-256 that does not match it, an Image fetched from acme/image/truncated, and the text beside.",
       stream: true,
       output: ViewOp,
     }),
     image: Action.query({
       description: "Answers a 1x1 PNG as a data: URI, and counts the call.",
+      output: Schema.String,
+    }),
+    truncated: Action.query({
+      description: "Answers a PNG cut short after its signature as a data: URI.",
       output: Schema.String,
     }),
     fetches: Action.query({
@@ -31,10 +38,10 @@ const ImageApi = Plugin.api("acme/image", {
   },
 });
 
-const image = (sha: string, alt: string): Node => ({
+const image = (sha: string, alt: string, action: string = ImageApi.actions.image.name): Node => ({
   t: "Image",
   p: {
-    src: { sha256: sha, fetch: { action: ImageApi.actions.image.name, input: {} } },
+    src: { sha256: sha, fetch: { action, input: {} } },
     alt,
     width: 40,
     height: 40,
@@ -58,7 +65,12 @@ export default Plugin.define(ImageApi, {
       const rows: ReadonlyArray<Row> = [
         { key: "image", order: "0", node: image(sha256(png), "fixture image") },
         { key: "mismatch", order: "1", node: image(sha256("other bytes"), "mismatched image") },
-        { key: "beside", order: "2", node: { t: "Text", c: ["beside"] } },
+        {
+          key: "truncated",
+          order: "2",
+          node: image(sha256(truncated), "truncated image", ImageApi.actions.truncated.name),
+        },
+        { key: "beside", order: "3", node: { t: "Text", c: ["beside"] } },
       ];
       return {
         view: {
@@ -68,6 +80,7 @@ export default Plugin.define(ImageApi, {
             ),
         },
         image: { run: () => Ref.update(fetches, (count) => count + 1).pipe(Effect.as(png)) },
+        truncated: { run: () => Effect.succeed(truncated) },
         fetches: { run: () => Ref.get(fetches) },
       };
     }),

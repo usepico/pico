@@ -18,14 +18,13 @@ export const Subscription = ({
   const { client } = useRenderer();
   const [view, send] = useReducer(reduce, waiting);
   const key = JSON.stringify(call);
-  useEffect(
-    () =>
-      client.subscribe(call, {
-        item: (value) => send({ _tag: "Item", value }),
-        end: (problem) => send({ _tag: "End", problem }),
-      }),
-    [client, key],
-  );
+  useEffect(() => {
+    send({ _tag: "Start" });
+    return client.subscribe(call, {
+      item: (value) => send({ _tag: "Item", value }),
+      end: (problem) => send({ _tag: "End", problem }),
+    });
+  }, [client, key]);
   switch (view._tag) {
     case "Waiting":
       return null;

@@ -266,7 +266,7 @@ describe("layer table", () => {
     ]);
   });
 
-  it("passes the runtime importing the daemon and its tests importing host and a plugin's exported entries, and fails runtime code importing host, kernel or a plugin", () => {
+  it("passes the runtime importing the daemon and its tests importing host, ui-api and a plugin's exported entries, and fails runtime code importing host, kernel, ui-api or a plugin", () => {
     expect(
       check({
         "plugins/server/package.json": {
@@ -278,10 +278,14 @@ describe("layer table", () => {
           exports: { ".": "./src/index.ts" },
         },
         "packages/host/package.json": { name: "@usepico/host", exports: { ".": "./src/index.ts" } },
+        "packages/ui-api/package.json": {
+          name: "@usepico/ui-api",
+          exports: { ".": "./src/index.ts" },
+        },
         "packages/runtime/src/main.ts":
-          'import "@usepico/daemon";\nimport "@usepico/host";\nimport "@usepico/kernel";\nimport "@usepico/server/client";\n',
+          'import "@usepico/daemon";\nimport "@usepico/host";\nimport "@usepico/kernel";\nimport "@usepico/server/client";\nimport "@usepico/ui-api";\n',
         "packages/runtime/src/daemon.test.ts":
-          'import "@usepico/daemon";\nimport "../test/runtime-process.ts";\n',
+          'import "@usepico/daemon";\nimport "../test/runtime-process.ts";\nimport "@usepico/ui-api";\n',
         "packages/runtime/test/runtime-process.ts":
           'import "@usepico/host";\nimport "@usepico/server/client";\nimport "@usepico/server/api";\nimport "@usepico/server/src/server.ts";\n',
       }),
@@ -289,6 +293,7 @@ describe("layer table", () => {
       layer("packages/runtime/src/main.ts", 2, "@usepico/host"),
       layer("packages/runtime/src/main.ts", 3, "@usepico/kernel"),
       layer("packages/runtime/src/main.ts", 4, "@usepico/server/client"),
+      layer("packages/runtime/src/main.ts", 5, "@usepico/ui-api"),
       layer("packages/runtime/test/runtime-process.ts", 3, "@usepico/server/api"),
       {
         kind: "testImport",

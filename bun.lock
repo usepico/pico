@@ -84,6 +84,7 @@
       "devDependencies": {
         "@usepico/host": "workspace:*",
         "@usepico/server": "workspace:*",
+        "@usepico/ui-api": "workspace:*",
       },
     },
     "packages/sqlite": {
@@ -351,6 +352,19 @@
       },
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
+        "@usepico/kernel": "workspace:*",
+      },
+    },
+    "plugins/ui": {
+      "name": "@usepico/ui",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/server": "workspace:*",
+        "@usepico/ui-api": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
         "@usepico/kernel": "workspace:*",
       },
     },
@@ -673,6 +687,8 @@
     "@usepico/tools": ["@usepico/tools@workspace:plugins/tools"],
 
     "@usepico/transcript": ["@usepico/transcript@workspace:plugins/transcript"],
+
+    "@usepico/ui": ["@usepico/ui@workspace:plugins/ui"],
 
     "@usepico/ui-api": ["@usepico/ui-api@workspace:packages/ui-api"],
 

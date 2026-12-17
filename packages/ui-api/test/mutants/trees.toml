@@ -3,34 +3,51 @@ select = ['packages/ui-api/**', '!packages/ui-api/test/mutants/**']
 [[mutant]]
 id = 'ui-api: (trees) a daemon tree takes TextInput'
 file = 'packages/ui-api/src/nodes.ts'
-find = '  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),'
+find = '''
+  SubscribeNode,
+  Schema.Struct({
+    t: Schema.Literal("Device"),'''
 replace = '''
-  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),
-  Schema.Struct({ t: Schema.Literal("TextInput"), p: Schema.Unknown }),'''
+  SubscribeNode,
+  Schema.Struct({ t: Schema.Literal("TextInput"), p: Schema.Unknown }),
+  Schema.Struct({
+    t: Schema.Literal("Device"),'''
 catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes TextInput only in device trees' }
 
 [[mutant]]
 id = 'ui-api: (trees) a daemon tree takes Switch'
 file = 'packages/ui-api/src/nodes.ts'
-find = '  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),'
+find = '''
+  SubscribeNode,
+  Schema.Struct({
+    t: Schema.Literal("Device"),'''
 replace = '''
-  Schema.Struct({ t: Schema.Literal("Subscribe"), p: CallSchema }),
-  Schema.Struct({ t: Schema.Literal("Switch"), p: Schema.Unknown }),'''
+  SubscribeNode,
+  Schema.Struct({ t: Schema.Literal("Switch"), p: Schema.Unknown }),
+  Schema.Struct({
+    t: Schema.Literal("Device"),'''
 catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Switch only in device trees' }
 
 [[mutant]]
-id = 'ui-api: (trees) a device tree takes Subscribe'
+id = 'ui-api: (trees) a device tree has no Subscribe'
 file = 'packages/ui-api/src/nodes.ts'
 find = '''
-  TextInputNode,
-  SwitchNode,
-]);'''
+  SubscribeNode,
+  TextInputNode,'''
 replace = '''
-  TextInputNode,
-  SwitchNode,
+  TextInputNode,'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Subscribe in both tree kinds, alone and as a child' }
+
+[[mutant]]
+id = 'ui-api: (trees) a device-tree Subscribe takes any call'
+file = 'packages/ui-api/src/nodes.ts'
+find = '''
+  SubscribeNode,
+  TextInputNode,'''
+replace = '''
   Schema.Struct({ t: Schema.Literal("Subscribe"), p: Schema.Unknown }),
-]);'''
-catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'takes Subscribe only in daemon trees' }
+  TextInputNode,'''
+catcher = { test = 'packages/ui-api/src/nodes.test.ts', title = 'fails a Subscribe whose action is not an action name, in both tree kinds' }
 
 [[mutant]]
 id = 'ui-api: (trees) a device tree takes Device'

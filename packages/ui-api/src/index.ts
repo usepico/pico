@@ -1,6 +1,6 @@
 export { Call, Fetch } from "./call.ts";
 export { Color } from "./color.ts";
-export type { Host, Instance, Outcome } from "./device.ts";
+export type { Component, Host, Instance, Outcome } from "./device.ts";
 export { DeviceTree, Node } from "./nodes.ts";
 export { defaults } from "./palette.ts";
 export { TextStyle, ViewStyle } from "./style.ts";

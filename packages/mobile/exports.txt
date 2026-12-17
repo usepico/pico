@@ -5,6 +5,8 @@
 ./app PhoneSvg interface
 ./app Platform interface
 ./app SvgElement interface
+./app needsNewLink const
+./app newLinkMayBeNeeded const
 ./app notConnected const
 ./app open const
 ./app readLink const

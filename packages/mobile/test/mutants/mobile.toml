@@ -171,8 +171,8 @@ catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why it cann
 [[mutant]]
 id = "app: the phone's websocket goes unused"
 file = 'packages/mobile/src/app.tsx'
-find = 'const opened = yield* open(target, lost, platform.openSocket);'
-replace = 'const opened = yield* open(target, lost, (url) => new WebSocket(url));'
+find = 'const opened = yield* open(endpoint, hear, openSocket);'
+replace = 'const opened = yield* open(endpoint, hear, (url) => new WebSocket(url));'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says nothing listens on the stored endpoint's port when the phone's websocket says so" }
 
 [[mutant]]
@@ -248,8 +248,8 @@ catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placehol
 [[mutant]]
 id = "app: one root of two shows"
 file = 'packages/mobile/src/app.tsx'
-find = 'roots: client.roots,'
-replace = 'roots: client.roots.slice(0, 1),'
+find = 'roots: opened.client.roots,'
+replace = 'roots: opened.client.roots.slice(0, 1),'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "names every root the server answers with when it answers with more than one" }
 
 [[mutant]]
@@ -272,3 +272,52 @@ file = 'packages/mobile/src/app.tsx'
 find = 'clientStore(platform.sql)'
 replace = 'clientStore({ ...platform.sql, rows: async () => [] })'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what a Device saves in the phone's database, where the next launch reads it" }
+
+[[mutant]]
+id = "app: the app never hears that it came to the front"
+file = 'packages/mobile/src/app.tsx'
+find = 'return platform.foreground.onChange(setActive);'
+replace = 'return () => undefined;'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "connects once it comes to the front when it opens in the background, and again after it lost the connection there" }
+
+[[mutant]]
+id = "app: a refused token waits as long as any outage before the app asks for a new link"
+file = 'packages/mobile/src/app.tsx'
+find = '(down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter))'
+replace = 'Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter)'
+catcher = { test = 'packages/mobile/src/stale.test.ts', title = "says a new link may be needed once the endpoint has been out of reach for 15 s, or at once when its port refused the token" }
+
+[[mutant]]
+id = "app: the app asks for a new link while pico could still be restarting"
+file = 'packages/mobile/src/app.tsx'
+find = 'const staleAfter = Duration.seconds(15);'
+replace = 'const staleAfter = Duration.seconds(5);'
+catcher = { test = 'packages/mobile/src/stale.test.ts', title = "says a new link may be needed once the endpoint has been out of reach for 15 s, or at once when its port refused the token" }
+
+[[mutant]]
+id = "app: the app waits a minute before it asks for a new link"
+file = 'packages/mobile/src/app.tsx'
+find = 'const staleAfter = Duration.seconds(15);'
+replace = 'const staleAfter = Duration.seconds(60);'
+catcher = { test = 'packages/mobile/src/stale.test.ts', title = "says a new link may be needed once the endpoint has been out of reach for 15 s, or at once when its port refused the token" }
+
+[[mutant]]
+id = "app: the app never says a new link may be needed"
+file = 'packages/mobile/src/app.tsx'
+find = '{stale ? <Banner text={newLinkMayBeNeeded} /> : null}'
+replace = '{null}'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link" }
+
+[[mutant]]
+id = "app: a lost connection shows no banner"
+file = 'packages/mobile/src/app.tsx'
+find = '{lost ? <Banner text={attemptingToReconnect(down.failure.problem)} /> : null}'
+replace = '{null}'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "connects again to the stored endpoint without a new link once pico/server is back on its port, keeping what it showed until then" }
+
+[[mutant]]
+id = "connect: a refused token looks like any other failure"
+file = 'packages/mobile/src/connect.ts'
+find = 'tokenRefused: error._tag === "NotRunning" && error.reason._tag === "TokenRefused",'
+replace = 'tokenRefused: false,'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link" }

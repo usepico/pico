@@ -66,7 +66,7 @@ const transport = (openSocket: OpenSocket): Transport => {
 
 export type Opened =
   | { readonly _tag: "Connected"; readonly client: Client }
-  | { readonly _tag: "Unreachable"; readonly problem: string };
+  | { readonly _tag: "Unreachable"; readonly problem: string; readonly tokenRefused: boolean };
 
 // pico/server ends its streams and closes the websocket cleanly when it stops, so no call or
 // subscription fails; the closed socket is the one sign. lost hears it once the socket had opened.
@@ -85,7 +85,11 @@ export const open = (endpoint: Endpoint, lost: (problem: string) => void, openSo
       Effect.provideService(RpcClient.ConnectionHooks, hooks),
       Effect.map((client): Opened => ({ _tag: "Connected", client })),
       Effect.catch((error) =>
-        Effect.succeed<Opened>({ _tag: "Unreachable", problem: error.message }),
+        Effect.succeed<Opened>({
+          _tag: "Unreachable",
+          problem: error.message,
+          tokenRefused: error._tag === "NotRunning" && error.reason._tag === "TokenRefused",
+        }),
       ),
     );
   });

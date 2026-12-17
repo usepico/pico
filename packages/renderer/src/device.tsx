@@ -72,7 +72,7 @@ export const DeviceView = ({
         mountedProps.current = JSON.stringify(props.current);
         instance.current = component(props.current, host);
       } catch (error) {
-        fail(`its component threw: ${problemOf(error)}`);
+        fail(`it threw "${problemOf(error)}"`);
         return;
       }
       setState((current) =>
@@ -110,7 +110,7 @@ export const DeviceView = ({
   return (
     <View style={{ flexGrow: 1 }} onLayout={onLayout}>
       {state._tag === "Failed" ? (
-        <Placeholder text={`Cannot show this part: ${state.problem}`} />
+        <Placeholder text={`Cannot show ${node.p.export}: ${state.problem}`} />
       ) : state._tag === "Running" && state.tree !== undefined ? (
         <DispatchContext.Provider value={dispatch}>
           <Tree tree={state.tree} />

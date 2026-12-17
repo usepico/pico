@@ -1,6 +1,6 @@
 import type * as Schema from "effect/Schema";
 import type { Component, Fetch, Outcome } from "@usepico/ui-api";
-import type { Client } from "./client.ts";
+import type { Client } from "./context.ts";
 
 export class DeviceProblem extends Error {}
 
@@ -27,7 +27,9 @@ const evaluate = (source: string): unknown => {
     // oxlint-disable-next-line typescript/no-implied-eval -- running device code is this function's job, and only code whose SHA-256 matched gets here
     new Function("module", "exports", source)(module, module.exports);
   } catch (error) {
-    throw new DeviceProblem(`its code threw while loading: ${String(error)}`);
+    throw new DeviceProblem(
+      `its code threw "${error instanceof Error ? error.message : String(error)}" while loading`,
+    );
   }
   return module.exports;
 };

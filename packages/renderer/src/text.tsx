@@ -31,7 +31,8 @@ export const StyledText = ({
   );
 };
 
-export const gapText = (what: string) => `Cannot show ${what}: this app does not know it`;
+export const gapText = (what: string) =>
+  `Cannot show ${what}: this version of the app does not support it`;
 
 export const Placeholder = ({ text }: { readonly text: string }) => {
   const theme = useTheme();

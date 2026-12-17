@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { act } from "react";
 import { expect, it, vi } from "vitest";
 import { fakeDaemon, shown, snapshot } from "../test/daemon.tsx";
 
@@ -62,8 +63,10 @@ it("keeps the rows it shows when the subscription ends, and shows the problem wh
   await vi.waitFor(() => expect(daemon.open(shownRoot.action)).toHaveLength(1));
   daemon.send(shownRoot.action, snapshot("still here"));
   await vi.waitFor(() => expect(screen.text()).toBe("still here"));
-  daemon.end(shownRoot.action, "lost the connection to pico/server");
-  await new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
+  // act flushes the render the end causes, so the text below is what the end left.
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  await act(async () => daemon.end(shownRoot.action, "lost the connection to pico/server"));
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
   expect(screen.text()).toBe("still here");
 
   const failed = fakeDaemon();

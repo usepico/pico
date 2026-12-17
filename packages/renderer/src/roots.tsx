@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 import type { Call } from "@usepico/ui-api";
-import type { Client } from "./client.ts";
+import type { Client } from "./context.ts";
 import { RendererContext } from "./context.ts";
 import { makeModules } from "./modules.ts";
 import { TreeView } from "./nodes.tsx";

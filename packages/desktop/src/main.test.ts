@@ -39,7 +39,11 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
       },
     },
     ipcMain: {
-      handle: (channel, handler) => void handlers.set(channel, handler),
+      handle: (channel, handler) => {
+        if (handlers.has(channel))
+          throw new Error(`Attempted to register a second handler for '${channel}'`);
+        handlers.set(channel, handler);
+      },
     },
     openWindow: (options) => {
       const window: (typeof windows)[number] = { options };

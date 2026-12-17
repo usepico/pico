@@ -91,8 +91,8 @@ catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'disposes th
 [[mutant]]
 id = 'renderer: a throwing component is not named'
 file = 'packages/renderer/src/device.tsx'
-find = 'fail(`its component threw: ${problemOf(error)}`);'
-replace = 'fail("its component threw");'
+find = 'fail(`it threw "${problemOf(error)}"`);'
+replace = 'fail("it threw");'
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, and its siblings' }
 
 [[mutant]]

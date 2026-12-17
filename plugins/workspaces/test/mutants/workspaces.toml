@@ -31,29 +31,36 @@ catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on m
 [[mutant]]
 id = 'workspaces: a path starting with / is absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
-replace = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/u, {'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
 
 [[mutant]]
 id = 'workspaces: a drive path is not absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
-replace = '? Schema.isPattern(/^(?:\\\\)/u, {'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:[\\/]{2})/u, {'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
 
 [[mutant]]
 id = 'workspaces: a UNC path is not absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
 replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/])/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: a UNC path with forward slashes is not absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
 
 [[mutant]]
 id = 'workspaces: a drive letter without a separator is absolute on Windows'
 file = 'plugins/workspaces/src/project.ts'
-find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
-replace = '? Schema.isPattern(/^(?:[A-Za-z]:|\\\\)/u, {'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:[A-Za-z]:|[\\/]{2})/u, {'
 catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
 
 [[mutant]]

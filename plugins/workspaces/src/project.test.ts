@@ -17,6 +17,7 @@ describe("absoluteProject", () => {
     expect(absolute("win32", "C:\\app")).toBe(true);
     expect(absolute("win32", "d:/app")).toBe(true);
     expect(absolute("win32", "\\\\server\\share")).toBe(true);
+    expect(absolute("win32", "//server/share/app")).toBe(true);
     expect(absolute("win32", "/a")).toBe(false);
     expect(absolute("win32", "C:app")).toBe(false);
     expect(absolute("win32", "rel\\path")).toBe(false);

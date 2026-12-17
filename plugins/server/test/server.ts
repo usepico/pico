@@ -12,19 +12,26 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as Rpc from "effect/rpc/Rpc";
+import * as RpcClient from "effect/rpc/RpcClient";
+import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as Queue from "effect/Queue";
+import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
+import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import * as Kernel from "@usepico/kernel";
 import { Action, ActionFailed, Decision, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import loop from "@usepico/loop";
 import { modelsPlugin } from "@usepico/models";
 import server from "@usepico/server";
-import { type Endpoint, readEndpoint, ServerRpcs } from "@usepico/server/client";
+import { ServerApi } from "@usepico/server/api";
+import { type Endpoint, ProtocolMismatch, readEndpoint, ServerRpcs } from "@usepico/server/client";
 import transcript from "@usepico/transcript";
+import type { Call } from "@usepico/ui-api";
 
 export const ProbeApi = Plugin.api("test/probe", {
   actions: {
@@ -105,6 +112,43 @@ export const probe = (state: ProbeState) =>
         };
       }),
   });
+
+type RootsHandler = (roots: ReadonlyArray<Call>) => Effect.Effect<ReadonlyArray<Call>, unknown>;
+
+const onRoots = (handler: RootsHandler) => () =>
+  Hooks.on(ServerApi.hooks.roots, handler, { stage: "extend" });
+
+const rootsPlugins = {
+  "acme/uiroot": (handler: RootsHandler) =>
+    Plugin.define(Plugin.api("acme/uiroot", {}), {
+      requires: [ServerApi],
+      setup: onRoots(handler),
+    }),
+  "acme/a": (handler: RootsHandler) =>
+    Plugin.define(Plugin.api("acme/a", {}), { requires: [ServerApi], setup: onRoots(handler) }),
+  "acme/b": (handler: RootsHandler) =>
+    Plugin.define(Plugin.api("acme/b", {}), { requires: [ServerApi], setup: onRoots(handler) }),
+  "acme/c": (handler: RootsHandler) =>
+    Plugin.define(Plugin.api("acme/c", {}), { requires: [ServerApi], setup: onRoots(handler) }),
+};
+
+const rootsPlugin = (name: keyof typeof rootsPlugins, handler: RootsHandler) => ({
+  definition: rootsPlugins[name](handler),
+  settings: {},
+  dir: name.replace("/", "-"),
+});
+
+export const appendsRoots = (name: keyof typeof rootsPlugins, calls: ReadonlyArray<unknown>) =>
+  rootsPlugin(name, (roots) =>
+    // The hook's schema is what rejects a call, so the test hands it values its type rules out.
+    Effect.succeed([...roots, ...(calls as ReadonlyArray<Call>)]),
+  );
+
+export const failsRoots = (name: keyof typeof rootsPlugins) =>
+  rootsPlugin(name, () => Effect.fail("the roots of this plugin are unavailable"));
+
+export const hangsRoots = (name: keyof typeof rootsPlugins, started: Deferred.Deferred<void>) =>
+  rootsPlugin(name, () => Effect.andThen(Deferred.succeed(started, undefined), Effect.never));
 
 export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
   fs.makeTempDirectoryScoped({ prefix: "pico-server-" }),
@@ -217,6 +261,41 @@ export const versionDouble = (version: number) =>
       yield* Effect.provideContext(RpcServer.toHttpEffectWebsocket(ServerRpcs), served),
     );
     return { port: http.address.port, token: "a".repeat(43) };
+  });
+
+// Initialize as a client of protocol version 1 sends and decodes it: the answer is protocolVersion
+// alone, and a key it does not define is a defect.
+class VersionOneRpcs extends RpcGroup.make(
+  Rpc.make("Initialize", {
+    payload: { protocolVersion: Schema.Int },
+    success: Schema.Struct({ protocolVersion: Schema.Int }),
+  }).annotate(Rpc.ParseOptions, { onExcessProperty: "error" }),
+) {}
+
+export const connectVersionOne = (endpoint: Endpoint) =>
+  Effect.gen(function* () {
+    const url = `ws://127.0.0.1:${endpoint.port}/rpc?token=${endpoint.token}`;
+    const socket = Layer.effect(
+      Socket.Socket,
+      Socket.fromWebSocket(
+        Effect.acquireRelease(
+          Effect.sync(() => new WebSocket(url)),
+          (ws) => Effect.sync(() => ws.terminate()),
+        ),
+        { disableReconnects: true },
+      ),
+    );
+    const protocol = yield* Layer.build(
+      RpcClient.layerProtocolSocket({ retryPolicy: Schedule.recurs(0) }).pipe(
+        Layer.provide(socket),
+        Layer.provide(RpcSerialization.layerNdjson),
+      ),
+    );
+    const rpc = yield* Effect.provideContext(RpcClient.make(VersionOneRpcs), protocol);
+    const answer = yield* rpc.Initialize({ protocolVersion: 1 });
+    if (answer.protocolVersion !== 1)
+      return yield* new ProtocolMismatch({ server: answer.protocolVersion, client: 1 });
+    return answer;
   });
 
 // Opens a websocket, sends each request as one frame, and answers once they are sent. Dropping it

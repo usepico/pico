@@ -15,6 +15,7 @@ import * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import * as Stream from "effect/Stream";
 import type { ActionFailed, Outcome } from "@usepico/kernel-api";
+import type { Call } from "@usepico/ui-api";
 import { Disconnected } from "./disconnected.ts";
 import { NotRunning, type NotRunningReason } from "./not-running.ts";
 import { ProtocolMismatch } from "./protocol-mismatch.ts";
@@ -28,6 +29,7 @@ export { ProtocolMismatch } from "./protocol-mismatch.ts";
 export { type Endpoint, readEndpoint } from "./server-file.ts";
 
 export interface Client {
+  readonly roots: ReadonlyArray<Call>;
   readonly call: (
     action: string,
     input: Schema.Json,
@@ -178,7 +180,12 @@ const opened = (endpoint: Endpoint) =>
         server: answer.protocolVersion,
         client: protocolVersion,
       });
+    if (answer.roots === undefined)
+      return yield* Effect.die(
+        `pico/server answered Initialize with protocol version ${protocolVersion} but no roots`,
+      );
     const client: Client = {
+      roots: answer.roots,
       call: (action, input, { timeout } = {}) => {
         if (timeout === undefined)
           return rpc.Call({ action, input }).pipe(Effect.catch(disconnected));

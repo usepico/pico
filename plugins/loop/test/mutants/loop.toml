@@ -1064,7 +1064,7 @@ find = '''
                 );
 '''
 replace = ''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = "runs the deleted hook while the session's entries can still be read" }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = "runs the deleted hook while the session's entries can still be read" }
 
 # archive: mutants of archiving and deleting sessions
 
@@ -1109,7 +1109,7 @@ replace = '''
               Effect.void,
               Effect.flatMap(deliver(session, id, { from: call.by, text }, "send"), (answer) =>
 '''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
 
 [[mutant]]
 id = 'loop: an archive does not keep a send waiting'
@@ -1127,7 +1127,7 @@ replace = '''
                 Effect.gen(function* () {
                   while (true) {
 '''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
 
 [[mutant]]
 id = 'loop: a send during a delete goes through'
@@ -1136,7 +1136,7 @@ find = '''
                   deleting.add(session);
 '''
 replace = ''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers NoSession to a send and to an archive while a delete is under way, and starts no run' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'answers NoSession to a send and to an archive while a delete is under way, and starts no run' }
 
 [[mutant]]
 id = 'loop: archive ignores unchangedSince'
@@ -1189,4 +1189,4 @@ replace = '''
       value: Schema.Struct({ session: SessionId }),
       onFailure: "skip",
 '''
-catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'fails the delete, which names the plugin and keeps the session; the next delete runs the handlers again and deletes it' }
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'fails the delete, which names the plugin and keeps the session; the next delete runs the handlers again and deletes it' }

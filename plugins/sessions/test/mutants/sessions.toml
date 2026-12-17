@@ -333,3 +333,10 @@ file = 'plugins/sessions/src/index.ts'
 find = '            const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));'
 replace = '            const job = { child, job: yield* freshJob, prompt: null };'
 catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'reports a period once when pico stopped after the job finished and before the report was recorded' }
+
+[[mutant]]
+id = "sessions: reports read another plugin's entries"
+file = 'plugins/sessions/src/marks.ts'
+find = 'values: ["run-start", "run-end", "model-result"] },'
+replace = 'values: ["run-start", "run-end", "model-result", "rewind"] },'
+catcher = { test = 'plugins/sessions/src/foreign.test.ts', title = 'reports each busy period as if those entries were not there' }

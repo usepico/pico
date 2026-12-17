@@ -387,7 +387,7 @@ id = "sessions: a parent's message to its child is a notice"
 file = 'plugins/sessions/src/index.ts'
 find = '          const answer = yield* Actions.call(LoopApi.actions.send, {'
 replace = '          const answer = yield* Actions.call(LoopApi.actions.notify, {'
-catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "starts a run on a child whose job the parent cancelled, and the child reads the prompt as given" }
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "starts a run on a child whose job the parent cancelled, and the child reads the prompt after a [from pico/sessions] line" }
 
 [[mutant]]
 id = "sessions: a parent's children are found by their own id"
@@ -402,13 +402,6 @@ file = 'plugins/sessions/src/marks.ts'
 find = '    return { seq: mark.seq, archived };'
 replace = '    return { seq: 0, archived };'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
-
-[[mutant]]
-id = "sessions: the sub-agent part does not name the first message as the brief"
-file = 'plugins/sessions/src/model-text.ts'
-find = "The first message in this session is the parent\\'s brief. "
-replace = ''
-catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
 
 [[mutant]]
 id = "sessions: a parent's delete gives up on a child a send unarchived"
@@ -464,3 +457,17 @@ file = 'plugins/sessions/src/index.ts'
 find = '          if (yield* wroteInput(open.child, open.job, after)) return false;'
 replace = ''
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "counts as delivered when pico restarts after the child was archived: the parent gets the report of the child's interrupted run" }
+
+[[mutant]]
+id = "sessions: a parent's message reaches the child without its [from pico/sessions] line"
+file = 'plugins/sessions/src/index.ts'
+find = '            text: fromParent(prompt),'
+replace = '            text: prompt,'
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "reaches the child's model as sent, with no [from line, while the parent's brief has its [from pico/sessions] line" }
+
+[[mutant]]
+id = "sessions: the parent's header names no plugin"
+file = 'plugins/sessions/src/model-text.ts'
+find = 'export const fromParent = (prompt: string) => `[from pico/sessions]\n${prompt}`;'
+replace = 'export const fromParent = (prompt: string) => `[from]\n${prompt}`;'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }

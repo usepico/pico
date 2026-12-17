@@ -124,7 +124,7 @@ describe("archiving a parent session", () => {
 
 describe("a parent's message to its child", () => {
   it.effect(
-    "unarchives an archived child in one write and starts a run that reads the prompt as given; the archived hook runs with false and the parent's job for it opens",
+    "unarchives an archived child in one write and starts a run that reads the prompt after a [from pico/sessions] line; the archived hook runs with false and the parent's job for it opens",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -164,7 +164,7 @@ describe("a parent's message to its child", () => {
           (unarchived?.seq ?? 0) + 1,
           (unarchived?.seq ?? 0) + 2,
         ]);
-        expect(seen.said).toBe("Now say done");
+        expect(seen.said).toBe("[from pico/sessions]\nNow say done");
         expect(recorder.archived).toStrictEqual([
           { session: seen.child, archived: true },
           { session: seen.child, archived: false },
@@ -174,7 +174,7 @@ describe("a parent's message to its child", () => {
   );
 
   it.effect(
-    "starts a run on a child whose job the parent cancelled, and the child reads the prompt as given",
+    "starts a run on a child whose job the parent cancelled, and the child reads the prompt after a [from pico/sessions] line",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -191,7 +191,33 @@ describe("a parent's message to its child", () => {
             return { sent: sent._tag, said: userText(request).at(-1) };
           }),
         );
-        expect(seen).toStrictEqual({ sent: "Sent", said: "try X" });
+        expect(seen).toStrictEqual({ sent: "Sent", said: "[from pico/sessions]\ntry X" });
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("a message to a child from outside pico/sessions", () => {
+  it.effect(
+    "reaches the child's model as sent, with no [from line, while the parent's brief has its [from pico/sessions] line",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUiWith(dir, models, () =>
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const child = yield* spawned(R1, dir);
+            yield* answer(models, child, text("ok"));
+            yield* until(R1, hasReport);
+            yield* Actions.call(LoopApi.actions.send, {
+              session: child,
+              id: I2,
+              text: "Also check the logs",
+            });
+            return userText(yield* models.next(child));
+          }),
+        );
+        expect(seen).toStrictEqual(["[from pico/sessions]\nSay ok", "Also check the logs"]);
       }).pipe(Effect.scoped),
   );
 });

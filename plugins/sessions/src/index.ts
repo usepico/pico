@@ -16,6 +16,7 @@ import { archivedAt, marksAfter, wroteInput } from "./marks.ts";
 import {
   archivedReport,
   deletedReport,
+  fromParent,
   groupDescription,
   reportText,
   sendText,
@@ -97,7 +98,7 @@ export const sessions = Plugin.define(SessionsApi, {
           const answer = yield* Actions.call(LoopApi.actions.send, {
             session: child,
             id,
-            text: prompt,
+            text: fromParent(prompt),
           });
           if (answer._tag !== "NoSession") return true;
           yield* deleted(parent, child);

@@ -200,7 +200,7 @@ describe("a child session that was deleted", () => {
         {
           loop: gatedLoop("pico/sessions", {
             send: notify,
-            when: (text) => text === "Now say done",
+            when: (text) => text === "[from pico/sessions]\nNow say done",
           }),
         },
       );

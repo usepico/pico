@@ -51,7 +51,7 @@ export const spawnedDescription =
 export const groupDescription = "Start child sessions and send them messages.";
 
 export const subAgentPart =
-  '# Sub-agent\nA parent session started you to do one part of its work. The first message in this session is the parent\'s brief. Later messages come from the parent or from the person using pico. Where these instructions say "the user", read "the parent session". Every reply that ends your turn reaches the parent as part of your report, so write it as the report the brief asks for. To ask the parent something, end your reply with the question. When you start a job, wait for it to end before your final reply.';
+  '# Sub-agent\nA parent session started you to do one part of its work. Messages after a [from pico/sessions] line come from the parent; the first one is its brief. Other messages come from the person using pico. Where these instructions say "the user", read "the parent session". Every reply that ends your turn reaches the parent as part of your report, so write it as the report the brief asks for. To ask the parent something, end your reply with the question. When you start a job, wait for it to end before your final reply.';
 
 const runLines = (n: number, { end, reply }: Run): ReadonlyArray<string> => {
   const last = reply === undefined ? [] : ["Its last reply:", reply];
@@ -66,6 +66,8 @@ const runLines = (n: number, { end, reply }: Run): ReadonlyArray<string> => {
       return [`Run ${n} failed: ${end.error}`, ...last];
   }
 };
+
+export const fromParent = (prompt: string) => `[from pico/sessions]\n${prompt}`;
 
 export const deletedReport = (child: SessionId) =>
   `Session ${child} was deleted, and its runs since its last report were deleted with it.`;

@@ -115,10 +115,10 @@ describe("pico/sessions across a restart", () => {
         expect(stopped.result).toMatchObject({ failed: true });
         expect(job?.state).toBe("running");
         expect(inputsFrom(seen.childEntries, "pico/sessions")).toStrictEqual([
-          { key: job?.id, text: "Say ok" },
+          { key: job?.id, text: "[from pico/sessions]\nSay ok" },
         ]);
         expect(seen.first.messages).toStrictEqual([
-          { role: "user", parts: [{ type: "text", text: "Say ok" }] },
+          { role: "user", parts: [{ type: "text", text: "[from pico/sessions]\nSay ok" }] },
         ]);
         expect(inputsFrom(seen.parent, "pico/jobs").map(({ key }) => key)).toStrictEqual([job?.id]);
       }).pipe(Effect.scoped),
@@ -162,7 +162,7 @@ describe("pico/sessions across a restart", () => {
         );
         expect(stopped.result).toMatchObject({ failed: true });
         expect(inputsFrom(seen.childEntries, "pico/sessions")).toStrictEqual([
-          { key: job?.id, text: "Say ok" },
+          { key: job?.id, text: "[from pico/sessions]\nSay ok" },
         ]);
         expect(inputsFrom(seen.parent, "pico/jobs").map(({ key }) => key)).toStrictEqual([job?.id]);
       }).pipe(Effect.scoped),

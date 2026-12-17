@@ -1,11 +1,40 @@
-import type { ReactNode } from "react";
+import { createContext, type ReactNode, useContext } from "react";
 import { View } from "react-native";
 import { color, useTheme } from "./theme.tsx";
+
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+const none: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+// Strips around the space a shell gives its content, such as a phone's status bar. The first
+// Surface inside paints them in its theme's background, and keeps its children out of them.
+export const Bleed = createContext<Insets>(none);
 
 // The background of the nearest theme, filling the space its parent gives it.
 export const Surface = ({ children }: { readonly children: ReactNode }) => {
   const theme = useTheme();
+  const bleed = useContext(Bleed);
   return (
-    <View style={{ flexGrow: 1, backgroundColor: color(theme, "$background") }}>{children}</View>
+    <View
+      style={{
+        flexGrow: 1,
+        backgroundColor: color(theme, "$background"),
+        marginTop: -bleed.top,
+        marginRight: -bleed.right,
+        marginBottom: -bleed.bottom,
+        marginLeft: -bleed.left,
+        paddingTop: bleed.top,
+        paddingRight: bleed.right,
+        paddingBottom: bleed.bottom,
+        paddingLeft: bleed.left,
+      }}
+    >
+      <Bleed.Provider value={none}>{children}</Bleed.Provider>
+    </View>
   );
 };

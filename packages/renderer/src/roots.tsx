@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ComponentType, useMemo } from "react";
 import { View } from "react-native";
 import type { Call } from "@usepico/ui-api";
 import type { Client } from "./context.ts";
@@ -7,6 +7,7 @@ import { makeModules } from "./modules.ts";
 import { TreeView } from "./nodes.tsx";
 import { Subscription } from "./subscription.tsx";
 import { Notice } from "./notice.tsx";
+import { SvgImage, type SvgProps } from "./svg.tsx";
 
 export const noRoots =
   "No UI plugin answered: pico/server sent no UI roots, so there is nothing to show.";
@@ -15,14 +16,17 @@ export const manyRoots = (roots: ReadonlyArray<Call>) =>
   `${roots.length} UI roots answered, so this window shows none of them: ${roots.map((root) => root.action).join(", ")}. Turn off the plugins that add all but one of them.`;
 
 // Renders the UI root Initialize answered. Roots is one row of the shell's window, and fills it.
+// Svg draws each Svg node, as an image unless the shell gives its own.
 export const Roots = ({
   roots,
   client,
+  Svg = SvgImage,
 }: {
   readonly roots: ReadonlyArray<Call>;
   readonly client: Client;
+  readonly Svg?: ComponentType<SvgProps>;
 }) => {
-  const renderer = useMemo(() => ({ client, modules: makeModules(client) }), [client]);
+  const renderer = useMemo(() => ({ client, modules: makeModules(client), Svg }), [client, Svg]);
   const [root] = roots;
   return (
     <RendererContext.Provider value={renderer}>

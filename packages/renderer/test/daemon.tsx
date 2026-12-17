@@ -4,7 +4,13 @@ import { createRoot } from "react-dom/client";
 import type * as Schema from "effect/Schema";
 import type { Call, Outcome } from "@usepico/ui-api";
 import { type Client, Roots, type Subscriber } from "@usepico/renderer";
-import { type AnyTree, makeModules, RendererContext, TreeView } from "@usepico/renderer/testing";
+import {
+  type AnyTree,
+  makeModules,
+  RendererContext,
+  SvgImage,
+  TreeView,
+} from "@usepico/renderer/testing";
 
 type Answer = (input: Schema.Json) => Outcome | Promise<Outcome>;
 
@@ -96,7 +102,7 @@ export const inRenderer = (client: Client, children: ReactNode) => {
   document.body.append(container);
   const root = createRoot(container);
   root.render(
-    <RendererContext.Provider value={{ client, modules: makeModules(client) }}>
+    <RendererContext.Provider value={{ client, modules: makeModules(client), Svg: SvgImage }}>
       {children}
     </RendererContext.Provider>,
   );

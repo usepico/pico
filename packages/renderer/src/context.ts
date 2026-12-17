@@ -1,6 +1,7 @@
-import { createContext, useContext } from "react";
+import { type ComponentType, createContext, useContext } from "react";
 import type { Call, Outcome } from "@usepico/ui-api";
 import type { Modules } from "./modules.ts";
+import type { SvgProps } from "./svg.tsx";
 
 export interface Subscriber {
   readonly item: (value: unknown) => void;
@@ -17,6 +18,7 @@ export interface Client {
 export interface Renderer {
   readonly client: Client;
   readonly modules: Modules;
+  readonly Svg: ComponentType<SvgProps>;
 }
 
 export const RendererContext = createContext<Renderer | undefined>(undefined);

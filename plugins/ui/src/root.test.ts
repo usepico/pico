@@ -6,7 +6,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Actions } from "@usepico/kernel-api";
 import { UiApi } from "@usepico/ui/api";
 import { defaults, merge, type Node, resolveColor, type ViewOp } from "@usepico/ui-api";
-import { deviceSha256, deviceSource, withUi } from "../test/ui.ts";
+import { deviceSha256, deviceSource, withUi, withWarnings } from "../test/ui.ts";
 
 const view = (name: string, title: string) => ({
   title,
@@ -57,7 +57,10 @@ describe("pico/ui/root", () => {
                       p: {
                         module: {
                           sha256: deviceSha256,
-                          fetch: { action: "pico/ui/device", input: { sha256: deviceSha256 } },
+                          fetch: {
+                            action: "pico/ui/device",
+                            input: { sha256: deviceSha256 },
+                          },
                         },
                         export: "Tabs",
                         props: { views: [] },
@@ -146,9 +149,13 @@ describe("pico/ui/root", () => {
   it.effect(
     "skips a views, tokens or themes handler that fails or returns a value the schema rejects, and keeps what the other plugins add",
     () =>
-      withUi(
-        ["alpha", "beta", "broken-views", "broken-theme", "rejected-theme", "solar", "tokens"],
-        Effect.map(root, (first) => {
+      withWarnings(
+        withUi(
+          ["alpha", "beta", "broken-views", "broken-theme", "rejected-theme", "solar", "tokens"],
+          root,
+        ),
+      ).pipe(
+        Effect.map(([first, warnings]) => {
           expect(propsOf(first)).toStrictEqual({
             views: [view("alpha", "Alpha"), view("beta", "Beta")],
           });
@@ -158,8 +165,47 @@ describe("pico/ui/root", () => {
               dark: { colors: { card: "#073642" } },
             }),
           );
+          const skipped = (hook: string, plugin: string) =>
+            `the pico/ui/${hook} handler of ${plugin} failed; the hook goes on without it`;
+          const rejected = expect.stringContaining("does not match the hook's value schema");
+          expect(warnings).toStrictEqual([
+            {
+              message: skipped("views", "acme/broken-views"),
+              cause: "the views of this plugin are unavailable",
+            },
+            {
+              message: skipped("tokens", "acme/broken-theme"),
+              cause: "the tokens of this plugin are unavailable",
+            },
+            {
+              message: skipped("tokens", "acme/rejected-theme"),
+              cause: rejected,
+            },
+            {
+              message: skipped("themes", "acme/broken-theme"),
+              cause: "the theme of this plugin is unavailable",
+            },
+            {
+              message: skipped("themes", "acme/rejected-theme"),
+              cause: rejected,
+            },
+          ]);
         }),
       ),
+  );
+
+  it.effect("runs the tokens and themes hooks again for each subscriber", () =>
+    withUi(
+      ["shifting-theme"],
+      Effect.gen(function* () {
+        const first = themeOf(yield* root).p;
+        const second = themeOf(yield* root).p;
+        expect(first.dark?.colors?.card).toBe("#000001");
+        expect(first.dark?.colors?.["acme/shifting-theme.accent"]).toBe("#000001");
+        expect(second.dark?.colors?.card).toBe("#000002");
+        expect(second.dark?.colors?.["acme/shifting-theme.accent"]).toBe("#000002");
+      }),
+    ),
   );
 });
 

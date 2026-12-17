@@ -29,6 +29,20 @@ replace = 'const themes: ReadonlyArray<never> = [];'
 catcher = { test = 'plugins/ui/src/root.test.ts', title = "adds a plugin's token defaults to both schemes, and a theme plugin's layer sets a default token in the scheme it names" }
 
 [[mutant]]
+id = 'ui: (root) the tokens hook runs only for the first subscriber'
+file = 'plugins/ui/src/index.ts'
+find = 'const tokens = yield* Hooks.run(UiApi.hooks.tokens, []);'
+replace = 'const tokens = ((device as { tokens?: typeof UiApi.hooks.tokens.value.Type }).tokens ??= yield* Hooks.run(UiApi.hooks.tokens, []));'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = 'runs the tokens and themes hooks again for each subscriber' }
+
+[[mutant]]
+id = 'ui: (root) the themes hook runs only for the first subscriber'
+file = 'plugins/ui/src/index.ts'
+find = 'const themes = yield* Hooks.run(UiApi.hooks.themes, []);'
+replace = 'const themes = ((device as { themes?: typeof UiApi.hooks.themes.value.Type }).themes ??= yield* Hooks.run(UiApi.hooks.themes, []));'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = 'runs the tokens and themes hooks again for each subscriber' }
+
+[[mutant]]
 id = 'ui: (root) the theme starts from no default colors'
 file = 'plugins/ui/src/index.ts'
 find = 'p: themes.reduce(merge, tokens.reduce(withDefault, defaults)),'

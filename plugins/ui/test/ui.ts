@@ -2,10 +2,12 @@
 // test names, and runs the test's script as a probe plugin that requires pico/ui, once every plugin
 // is up.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as Kernel from "@usepico/kernel";
 import { type HandlerServices, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
@@ -18,6 +20,7 @@ import beta from "./fixtures/plugin-beta/src/index.ts";
 import brokenTheme from "./fixtures/plugin-broken-theme/src/index.ts";
 import brokenViews from "./fixtures/plugin-broken-views/src/index.ts";
 import rejectedTheme from "./fixtures/plugin-rejected-theme/src/index.ts";
+import shiftingTheme from "./fixtures/plugin-shifting-theme/src/index.ts";
 import solar from "./fixtures/plugin-solar/src/index.ts";
 import tokens from "./fixtures/plugin-tokens/src/index.ts";
 import usurper from "./fixtures/plugin-usurper/src/index.ts";
@@ -30,6 +33,7 @@ const fixtures = {
   "broken-theme": brokenTheme,
   "broken-views": brokenViews,
   "rejected-theme": rejectedTheme,
+  "shifting-theme": shiftingTheme,
   solar,
   tokens,
   usurper,
@@ -80,10 +84,33 @@ export const withUi = <A>(named: ReadonlyArray<Fixture>, script: Script<A>) =>
     const plugins = definitions.map(([dir, definition]) => ({
       definition,
       settings: {},
-      paths: { data: `${root}/${dir}`, user: `${root}/user`, homedir: `${root}/home` },
+      paths: {
+        data: `${root}/${dir}`,
+        user: `${root}/user`,
+        homedir: `${root}/home`,
+      },
     }));
     yield* Effect.forEach(plugins, ({ paths }) => fs.makeDirectory(paths.data), { discard: true });
     return yield* Effect.scoped(
       Effect.andThen(Layer.build(Kernel.layer({ plugins })), Deferred.await(done)),
     );
   }).pipe(Effect.scoped, Effect.provide(BunFileSystem.layer));
+
+export type Warning = { readonly message: string; readonly cause: string };
+
+export const withWarnings = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => {
+    const warnings: Array<Warning> = [];
+    const logger = Logger.make<unknown, void>(({ logLevel, message, cause }) => {
+      if (logLevel === "Warn")
+        warnings.push({
+          message: String(Array.isArray(message) ? message[0] : message),
+          cause: Cause.prettyErrors(cause)
+            .map((error) => error.message)
+            .join("; "),
+        });
+    });
+    return Effect.map(effect, (result) => [result, warnings] as const).pipe(
+      Effect.provide(Logger.layer([logger])),
+    );
+  });

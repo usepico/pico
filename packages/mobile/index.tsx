@@ -7,7 +7,9 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { parse, SvgXml } from "react-native-svg";
 import { App, type Platform } from "@usepico/mobile/app";
 
-const database = SQLite.openDatabaseAsync("client.db");
+// Opened by the first statement, so a failure to open rejects a call the store handles.
+let database: Promise<SQLite.SQLiteDatabase> | undefined;
+const opened = () => (database ??= SQLite.openDatabaseAsync("client.db"));
 
 const platform: Platform = {
   keychain: SecureStore,
@@ -20,9 +22,9 @@ const platform: Platform = {
   openSocket: (url) => new WebSocket(url),
   sql: {
     rows: async (sql, params) =>
-      (await database).getAllAsync<object>(sql, params as SQLite.SQLiteBindParams),
+      (await opened()).getAllAsync<object>(sql, params as SQLite.SQLiteBindParams),
     values: async (sql, params) => {
-      const statement = await (await database).prepareAsync(sql);
+      const statement = await (await opened()).prepareAsync(sql);
       try {
         const result = await statement.executeForRawResultAsync<Record<string, unknown>>(
           params as SQLite.SQLiteBindParams,

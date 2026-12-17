@@ -36,7 +36,8 @@ const shower = `module.exports.Show = function (props, host) {
     result: () => {},
     dispatch: () => {
       const value = props.saves[next++];
-      host.save(value === "function" ? () => 1 : value === "cycle" ? (() => { const a = {}; a.a = a; return a; })() : value === "bigint" ? 10n : value === "NaN" ? NaN : value === "undefined" ? undefined : value === "inner undefined" ? { a: undefined } : value);
+      let reads = 0;
+      host.save(value === "function" ? () => 1 : value === "cycle" ? (() => { const a = {}; a.a = a; return a; })() : value === "bigint" ? 10n : value === "NaN" ? NaN : value === "undefined" ? undefined : value === "inner undefined" ? { a: undefined } : value === "throwing getter" ? { get a() { throw new Error("no a"); } } : value === "changing getter" ? { get a() { return reads++ === 0 ? 1 : 10n; } } : value);
       host.render({ t: "Pressable", p: { onPress: { event: "press" }, label: "show" }, c: ["after save " + next + ": " + JSON.stringify(host.saved)] });
     },
     resize: () => {},
@@ -137,6 +138,46 @@ it("gives a component the value its plugin saved for that export on this device 
   await vi.waitFor(() => expect(fresh.screen.text()).toBe("keep: 0"));
 });
 
+it("keeps the count of the plugin whose Counter was pressed after a relaunch, and leaves the other plugin's Counter at 0", async () => {
+  const db = database();
+  const sources = [counter("keep"), counter("other")];
+  const both = (shas: ReadonlyArray<string>) => [
+    device("acme/keep", shas[0] ?? "", "Counter"),
+    device("acme/other", shas[1] ?? "", "Counter"),
+  ];
+  const first = sqliteDriver(db);
+  const before = await launch(clientStore(first), sources, both);
+  await vi.waitFor(() => expect(before.screen.text()).toBe("keep: 0other: 0"));
+  await press(before.screen, "other", 2, (count) => `other: ${count}`);
+  await vi.waitFor(() =>
+    expect(rowsOf(first)).toStrictEqual([{ plugin: "acme/other", export: "Counter", value: "2" }]),
+  );
+  before.screen.unmount();
+
+  const after = await launch(clientStore(sqliteDriver(db)), sources, both);
+  await vi.waitFor(() => expect(after.screen.text()).toBe("keep: 0other: 2"));
+});
+
+it("gives a Device the value of the plugin that now serves its code, and saves there", async () => {
+  const driver = sqliteDriver();
+  const store = clientStore(driver);
+  (await store.saved({ plugin: "acme/keep", export: "Counter" })).save(1);
+  (await store.saved({ plugin: "acme/other", export: "Counter" })).save(2);
+  const { screen, shas, show } = await launch(store, [counter("count")], (all) => [
+    device("acme/keep", all[0] ?? "", "Counter"),
+  ]);
+  await vi.waitFor(() => expect(screen.text()).toBe("count: 1"));
+  show([device("acme/other", shas[0] ?? "", "Counter")]);
+  await vi.waitFor(() => expect(screen.text()).toBe("count: 2"));
+  await press(screen, "count", 1, () => "count: 3");
+  await vi.waitFor(() =>
+    expect(rowsOf(driver)).toStrictEqual([
+      { plugin: "acme/keep", export: "Counter", value: "1" },
+      { plugin: "acme/other", export: "Counter", value: "3" },
+    ]),
+  );
+});
+
 it("keeps one value per export of a plugin", async () => {
   const two = `${counter("one")}\nmodule.exports.One = module.exports.Counter;\n${counter("two").replace("Counter", "Two")}`;
   const driver = sqliteDriver();
@@ -169,7 +210,16 @@ it("gives a component that never saved undefined, and the saved value on its fir
 });
 
 it("saves no value that is not JSON, keeps the one before, and keeps the Device running", async () => {
-  const notJson = ["function", "cycle", "bigint", "NaN", "undefined", "inner undefined"];
+  const notJson = [
+    "function",
+    "cycle",
+    "bigint",
+    "NaN",
+    "undefined",
+    "inner undefined",
+    "throwing getter",
+    "changing getter",
+  ];
   const db = database();
   const driver = sqliteDriver(db);
   const { screen } = await launch(clientStore(driver), [shower], (shas) => [

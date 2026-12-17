@@ -38,6 +38,11 @@ const keyOf = ({ p }: DeviceNode): DeviceKey => ({
   export: p.export,
 });
 
+export const mountKey = (node: DeviceNode) => {
+  const key = keyOf(node);
+  return JSON.stringify([key.plugin, key.export, node.p.module.sha256]);
+};
+
 export const DeviceView = ({
   node,
   Tree,

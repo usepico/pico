@@ -24,6 +24,16 @@ export interface ClientStore {
 
 const isJson = Schema.is(Schema.Json);
 
+// The JSON text of a value Device code saves, or undefined when it is not JSON. Checking and
+// serializing each read the value, and a getter or a proxy can throw or answer differently each time.
+const jsonText = (value: unknown): string | undefined => {
+  try {
+    return isJson(value) ? JSON.stringify(value) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 const Stored = Schema.Array(Schema.Struct({ value: Schema.fromJsonString(Schema.Json) }));
 
 const select = (key: DeviceKey) =>
@@ -56,8 +66,8 @@ export const clientStore = (driver: SqlDriver): ClientStore => {
   const texts = new Map<string, string | undefined>();
   const save = (key: DeviceKey, id: string, value: unknown) => {
     const what = `the value ${key.plugin}'s ${key.export} gave`;
-    if (!isJson(value)) return warn(`Cannot save ${what}: it is not JSON`);
-    const text = JSON.stringify(value);
+    const text = jsonText(value);
+    if (text === undefined) return warn(`Cannot save ${what}: it is not JSON`);
     texts.set(id, text);
     run(upsert(key, text)).catch((error: unknown) =>
       warn(`Cannot save ${what}: ${problemOf(error)}`),

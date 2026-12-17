@@ -11,7 +11,7 @@ import {
 import type { Fetch, ViewStyle } from "@usepico/ui-api";
 import { problemOf } from "./contain.tsx";
 import { DispatchContext, useRenderer } from "./context.ts";
-import { DeviceView } from "./device.tsx";
+import { DeviceView, mountKey } from "./device.tsx";
 import { Subscription } from "./subscription.tsx";
 import { Bleed, noBleed, Surface } from "./surface.tsx";
 import { gapText, InText, Placeholder, StyledText, topText } from "./text.tsx";
@@ -183,7 +183,7 @@ const NodeView = ({
       return <Subscription key={JSON.stringify(node.p)} call={node.p} Tree={TreeView} />;
     case "Device":
       return (
-        <DeviceView key={`${node.p.module.sha256}:${node.p.export}`} node={node} Tree={TreeView} />
+        <DeviceView key={mountKey(node)} node={node} Tree={TreeView} />
       );
     case "Image": {
       const { src, alt, width, height, style } = node.p;

@@ -12,6 +12,7 @@ import { LoopApi } from "./api.ts";
 import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
 import { type Input, newEntry, SessionModel } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
+import { recovery } from "./recover.ts";
 import { driveRun } from "./run.ts";
 import { runFibers } from "./run-fibers.ts";
 import { endOpenRun, firstInputAfter, openRunOf, seenBy, stateOf } from "./run-marks.ts";
@@ -35,26 +36,7 @@ export const loop = Plugin.define(LoopApi, {
           Effect.annotateLogs({ session }),
         ),
       );
-      const resume = (session: SessionId) =>
-        Effect.flatMap(openRunOf(session), (open) =>
-          open.start === undefined
-            ? Effect.void
-            : fibers.offer({ session, start: open.start, resume: true }),
-        ).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logError("the loop could not resume the session's open run", cause),
-          ),
-          Effect.annotateLogs({ session }),
-        );
-      const recovered = yield* Deferred.make<void>();
-      const recover = Effect.flatMap(Actions.call(TranscriptApi.actions.list, {}), (sessions) =>
-        Effect.forEach(sessions, ({ id }) => resume(id), { discard: true }),
-      ).pipe(
-        Effect.catchCause((cause) =>
-          Effect.logError("the loop could not list sessions to resume", cause),
-        ),
-        Effect.ensuring(Deferred.succeed(recovered, undefined)),
-      );
+      const { recovered, recover } = yield* recovery(fibers.offer);
       yield* Hooks.on(
         KernelApi.hooks.started,
         () =>

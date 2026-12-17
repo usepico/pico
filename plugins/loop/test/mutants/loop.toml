@@ -67,9 +67,9 @@ catcher = { test = 'plugins/loop/src/create.test.ts', title = 'writes the model 
 
 [[mutant]]
 id = 'loop: a restart continues an open run without resume'
-file = 'plugins/loop/src/index.ts'
-find = ': fibers.offer({ session, start: open.start, resume: true }),'
-replace = ': fibers.offer({ session, start: open.start, resume: false }),'
+file = 'plugins/loop/src/recover.ts'
+find = ': offer({ session, start: open.start, resume: true }),'
+replace = ': offer({ session, start: open.start, resume: false }),'
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'writes resume for a run left open and finishes it without any call' }
 
 [[mutant]]
@@ -269,11 +269,11 @@ catcher = { test = 'plugins/loop/src/sessions.test.ts', title = "a session whose
 
 [[mutant]]
 id = "loop: one session's unreadable open run stops the resume of every later session"
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/recover.ts'
 find = '''
-          Effect.catchCause((cause) =>
-            Effect.logError("the loop could not resume the session's open run", cause),
-          ),
+        Effect.catchCause((cause) =>
+          Effect.logError("the loop could not resume the session's open run", cause),
+        ),
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "resumes every other session when one session's open run cannot be read" }
@@ -414,14 +414,14 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers a send made
 
 [[mutant]]
 id = 'loop: a restart resumes a session whose run already ended'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/recover.ts'
 find = '''
-          open.start === undefined
-            ? Effect.void
-            : fibers.offer({ session, start: open.start, resume: true }),
+          ? Effect.void
+          : offer({ session, start: open.start, resume: true }),
 '''
 replace = '''
-          fibers.offer({ session, start: open.start ?? open.last!, resume: true }),
+          ? offer({ session, start: open.last!, resume: true })
+          : offer({ session, start: open.start, resume: true }),
 '''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'resumes only the sessions whose run is still open' }
 

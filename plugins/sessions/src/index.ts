@@ -1,20 +1,17 @@
-import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
-import * as BunPath from "@effect/platform-bun/BunPath";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
-import * as Path from "effect/Path";
 import * as Schedule from "effect/Schedule";
 import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { ActionFailed, Actions, Hooks, KernelApi, Paths, Plugin } from "@usepico/kernel-api";
 import { type EndState, JobId, JobsApi } from "@usepico/jobs/api";
-import { InputId, LoopApi, type RunEnd } from "@usepico/loop/api";
+import { InputId, LoopApi } from "@usepico/loop/api";
 import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
+import { isDirectory } from "./cwd.ts";
 import { marksAfter } from "./marks.ts";
 import {
   deletedReport,
@@ -24,7 +21,7 @@ import {
   spawnText,
   subAgentPart,
 } from "./model-text.ts";
-import { periods } from "./periods.ts";
+import { endStateOf, periods } from "./periods.ts";
 import { childProfile } from "./profile.ts";
 import { type Open, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
@@ -44,28 +41,6 @@ const sessionsGroup: ToolGroup = {
   description: groupDescription,
   tools: [tool("session_spawn", "spawn"), tool("session_send", "send")],
 };
-
-const stateOf = (end: RunEnd): EndState => {
-  switch (end._tag) {
-    case "Done":
-      return "done";
-    case "Failed":
-      return "failed";
-    case "Interrupted":
-      return "cancelled";
-  }
-};
-
-const isDirectory = (cwd: string) =>
-  Effect.gen(function* () {
-    const path = yield* Path.Path;
-    if (!path.isAbsolute(cwd)) return false;
-    const fs = yield* FileSystem.FileSystem;
-    return yield* fs.stat(cwd).pipe(
-      Effect.map(({ type }) => type === "Directory"),
-      Effect.orElseSucceed(() => false),
-    );
-  }).pipe(Effect.provide([BunFileSystem.layer, BunPath.layer]));
 
 const isRunMark = (kind: string) => kind === "run-start" || kind === "run-end";
 
@@ -151,7 +126,7 @@ export const sessions = Plugin.define(SessionsApi, {
           for (const period of closed) {
             const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));
             yield* startJob(row.parent, job);
-            yield* finish(job.job, stateOf(period.end), reportText(child, period.runs));
+            yield* finish(job.job, endStateOf(period.end), reportText(child, period.runs));
             yield* Effect.orDie(store.reported(child, period.settled));
           }
           if (open)

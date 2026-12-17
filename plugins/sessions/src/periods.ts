@@ -1,3 +1,4 @@
+import type { EndState } from "@usepico/jobs/api";
 import type { RunEnd } from "@usepico/loop/api";
 import type { Seq } from "@usepico/transcript/api";
 
@@ -49,4 +50,15 @@ export const periods = (marks: ReadonlyArray<Mark>): Periods => {
     }
   });
   return { closed, open };
+};
+
+export const endStateOf = (end: RunEnd): EndState => {
+  switch (end._tag) {
+    case "Done":
+      return "done";
+    case "Failed":
+      return "failed";
+    case "Interrupted":
+      return "cancelled";
+  }
 };

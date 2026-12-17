@@ -59,7 +59,6 @@ describe("a request handler of a plugin whose name sorts before pico/rewind", ()
             }),
           { plugins: [["spy", spyAt(stage, seen)]] },
         );
-        // The model entry is seq 1, A's run is 3 to 5, B's run 7 to 9, and C's run-start 12.
         expect(value).toStrictEqual({ a: 2, b: 6, rewound: { _tag: "Rewound", seq: 10 }, c: 11 });
         expect(seen.at(-1)).toStrictEqual([1, 2, 3, 4, 5, 10, 11, 12]);
       }).pipe(Effect.scoped),

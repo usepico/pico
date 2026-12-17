@@ -978,3 +978,10 @@ file = 'plugins/loop/src/index.ts'
 find = 'if (entry === undefined) return { _tag: "NoSession" } as const;'
 replace = 'if (entry === undefined) return yield* Effect.die("no model");'
 catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers NoSession for an unknown session and for one pico/loop did not create' }
+
+[[mutant]]
+id = 'loop: model cannot answer NoSession'
+file = 'plugins/loop/src/api.ts'
+find = '      output: Schema.Union([SessionModel, NoSession]),'
+replace = '      output: SessionModel,'
+catcher = { test = 'plugins/loop/src/model.test.ts', title = 'answers NoSession for an unknown session and for one pico/loop did not create' }

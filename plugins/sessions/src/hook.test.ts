@@ -18,7 +18,7 @@ import {
 
 describe("the spawned hook", () => {
   it.effect(
-    "runs once per child, with the parent and the child, before the child's first request, and not for a later send",
+    "runs once per child, with the parent and the child, before the child has its prompt, and not for a later send",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -45,7 +45,7 @@ describe("the spawned hook", () => {
           { more: [recorder.definition] },
         );
         expect(seen.before).toBe(1);
-        expect(recorder.spawned).toStrictEqual([{ parent: R1, child: seen.child }]);
+        expect(recorder.spawned).toStrictEqual([{ parent: R1, child: seen.child, inputs: 0 }]);
       }).pipe(Effect.scoped),
   );
 });

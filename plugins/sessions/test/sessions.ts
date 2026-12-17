@@ -362,14 +362,24 @@ export const failingNotify = (plugin: string): typeof loop => ({
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });
 
-// acme/spawned records the value of each run of pico/sessions' spawned hook.
+// acme/spawned records the value of each run of pico/sessions' spawned hook, with the number of
+// inputs the child's transcript held then.
 export const spawnedRecorder = () => {
-  const spawned: Array<typeof SessionsApi.hooks.spawned.value.Type> = [];
+  const spawned: Array<typeof SessionsApi.hooks.spawned.value.Type & { readonly inputs: number }> =
+    [];
   const definition = Plugin.define(Plugin.api("acme/spawned", {}), {
+    requires: [TranscriptApi],
     setup: () =>
       Hooks.on(
         SessionsApi.hooks.spawned,
-        (value) => Effect.sync(() => (spawned.push(value), value)),
+        (value) =>
+          Effect.map(readAll(value.child), (entries) => {
+            spawned.push({
+              ...value,
+              inputs: entries.filter(({ kind }) => kind === "input").length,
+            });
+            return value;
+          }),
         { stage: "extend" },
       ),
   });

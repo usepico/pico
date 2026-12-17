@@ -72,11 +72,24 @@ describe("periods", () => {
         end(6, interrupted),
         start(8),
         end(9, failed),
+        start(11),
+        end(12, failed),
+        start(13),
+        said(14, "recovered"),
+        end(15),
       ]),
     ).toStrictEqual({
       closed: [
         { runs: [{ end: interrupted, reply: "second" }], end: interrupted, settled: 6 },
         { runs: [{ end: failed, reply: undefined }], end: failed, settled: 9 },
+        {
+          runs: [
+            { end: failed, reply: undefined },
+            { end: done, reply: "recovered" },
+          ],
+          end: done,
+          settled: 15,
+        },
       ],
       open: false,
     });

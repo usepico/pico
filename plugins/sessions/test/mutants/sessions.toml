@@ -79,7 +79,7 @@ id = 'sessions: the hook runs for every prompt'
 file = 'plugins/sessions/src/index.ts'
 find = '          if (!(yield* hasInput(open.child)))'
 replace = '          if (open.child !== undefined)'
-catcher = { test = 'plugins/sessions/src/hook.test.ts', title = "runs once per child, with the parent and the child, before the child's first request, and not for a later send" }
+catcher = { test = 'plugins/sessions/src/hook.test.ts', title = "runs once per child, with the parent and the child, before the child has its prompt, and not for a later send" }
 
 [[mutant]]
 id = 'sessions: the hook runs after the prompt'
@@ -104,7 +104,7 @@ replace = '''
           });
           if (first) yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
 '''
-catcher = { test = 'plugins/sessions/src/workspaces.test.ts', title = "is in the parent's workspace from its first request, after the sub-agent part, without a directory of its own" }
+catcher = { test = 'plugins/sessions/src/hook.test.ts', title = "runs once per child, with the parent and the child, before the child has its prompt, and not for a later send" }
 
 [[mutant]]
 id = "sessions: a prompt's input id is fresh, not its job's"
@@ -259,3 +259,24 @@ file = 'plugins/sessions/src/model-text.ts'
 find = '    ...runs.flatMap((run, at) => runLines(at + 1, run)),'
 replace = '    ...runs.slice(-1).flatMap((run, at) => runLines(at + 1, run)),'
 catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
+
+[[mutant]]
+id = 'sessions: send answers without the job'
+file = 'plugins/sessions/src/api.ts'
+find = 'const Sent = Schema.TaggedStruct("Sent", { job: JobId, text: Schema.String });'
+replace = 'const Sent = Schema.TaggedStruct("Sent", { text: Schema.String });'
+catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
+
+[[mutant]]
+id = 'sessions: a child has more than one open row'
+file = 'plugins/sessions/src/migrations/0001-sessions.ts'
+find = '  child TEXT PRIMARY KEY REFERENCES children (child),'
+replace = '  child TEXT NOT NULL REFERENCES children (child),'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
+
+[[mutant]]
+id = 'sessions: an id is one character too long'
+file = 'plugins/sessions/src/ulid.ts'
+find = 'for (let at = 0; at < 10; at++) {'
+replace = 'for (let at = 0; at < 11; at++) {'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }

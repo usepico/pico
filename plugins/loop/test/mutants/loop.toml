@@ -1159,22 +1159,29 @@ catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'fails the delete,
 [[mutant]]
 id = 'loop: a second delete of a session runs its own deleted hook'
 file = 'plugins/loop/src/session-gate.ts'
-find = '            if (running !== undefined) return { running } as const;'
+find = '            if (running !== undefined) return running;'
 replace = ''
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'share one run of the deleted hook: the second waits for the first and fails as it does, and a later delete deletes the session' }
 
 [[mutant]]
 id = 'loop: a delete stops when its caller stops waiting'
 file = 'plugins/loop/src/session-gate.ts'
-find = '                yield* background('
-replace = '                yield* Effect.forkChild('
+find = '            yield* background('
+replace = '            yield* Effect.forkChild('
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'go on when the first caller stops waiting: a send meanwhile answers NoSession, and the second delete waits for the first and answers Deleted' }
 
 [[mutant]]
+id = "loop: a delete's archived check and mark stop when its caller stops waiting"
+file = 'plugins/loop/src/session-gate.ts'
+find = '            yield* background('
+replace = '            yield* Effect.forkChild('
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'still runs the deleted hook' }
+
+[[mutant]]
 id = 'loop: a send at start goes ahead of the archived hook its session is owed'
-file = 'plugins/loop/src/index.ts'
-find = '          Effect.suspend(() => (owed.delete(session) ? archivedHook(session, true) : Effect.void)),'
-replace = '          Effect.suspend(() => Effect.void),'
+file = 'plugins/loop/src/archived-runs.ts'
+find = '        Effect.suspend(() => (owed.delete(session) ? archivedHook(session, true) : Effect.void)),'
+replace = '        Effect.suspend(() => Effect.void),'
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'waits until the archived hook ran again for that session, while the hook still runs for an earlier archived session' }
 
 [[mutant]]
@@ -1227,9 +1234,9 @@ catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = "run again 
 
 [[mutant]]
 id = "loop: the archived hook runs in the caller's chain of calls"
-file = 'plugins/loop/src/index.ts'
-find = 'detached(Hooks.run(LoopApi.hooks.archived, { session, archived }))'
-replace = 'Hooks.run(LoopApi.hooks.archived, { session, archived })'
+file = 'plugins/loop/src/archived-runs.ts'
+find = '      return yield* detached('
+replace = '      return yield* ('
 catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = "reach every session of a chain longer than the kernel's limit of nested calls" }
 
 [[mutant]]
@@ -1259,3 +1266,18 @@ file = 'plugins/loop/src/session-gate.ts'
 find = '    alone: gated,'
 replace = '    alone: <A, E1, R>(_: SessionId, effect: Effect.Effect<A, E1, R>) => effect,'
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
+
+[[mutant]]
+id = "loop: a send goes ahead of an archived hook whose archive's caller stopped waiting"
+file = 'plugins/loop/src/archived-runs.ts'
+find = '''
+      Effect.suspend(() => {
+        const running = hooking.get(session);
+        return running === undefined ? Effect.void : Deferred.await(running);
+      }),
+'''
+replace = '''
+      Effect.void,
+'''
+catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = 'keeps a send to the session waiting until the hook returns' }
+

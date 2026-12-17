@@ -344,22 +344,15 @@ catcher = { test = 'plugins/sessions/src/foreign.test.ts', title = 'reports each
 [[mutant]]
 id = "sessions: archiving a parent leaves its children running"
 file = 'plugins/sessions/src/archive.ts'
-find = '''
-      for (const child of yield* childrenOf(parent))
-        yield* Actions.call(LoopApi.actions.archive, {
-          session: child,
-          archived: true,
-          unchangedSince: mark.cutoff,
-        });
-'''
+find = '      if (mark?.archived === true) yield* archiveChildren(parent, mark.cutoff);'
 replace = ''
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives its busy child, whose run ends Interrupted; the parent's job for it ends cancelled, and its report is recorded in the parent without a run" }
 
 [[mutant]]
 id = "sessions: unarchiving a parent unarchives nothing but archives its children again"
 file = 'plugins/sessions/src/archive.ts'
-find = 'if (mark?.archived !== true) return;'
-replace = 'if (mark === undefined) return;'
+find = 'if (mark?.archived === true) yield* archiveChildren(parent, mark.cutoff);'
+replace = 'if (mark !== undefined) yield* archiveChildren(parent, mark.cutoff);'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "changes no child when it is unarchived: an archived child stays archived, and a child the user unarchived stays unarchived" }
 
 [[mutant]]
@@ -379,14 +372,14 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "deletes its 
 [[mutant]]
 id = "sessions: a parent's archive undoes a child's later unarchive"
 file = 'plugins/sessions/src/archive.ts'
-find = '          unchangedSince: mark.cutoff,'
+find = '          unchangedSince: cutoff,'
 replace = ''
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "leaves a child the user unarchived after the parent's archive entry, though the cascade reached the child later" }
 
 [[mutant]]
 id = "sessions: a child the user unarchived after its parent is archived again at start"
 file = 'plugins/sessions/src/archive.ts'
-find = '          unchangedSince: mark.cutoff,'
+find = '          unchangedSince: cutoff,'
 replace = '          unchangedSince: 0,'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
 
@@ -407,8 +400,8 @@ catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives its
 [[mutant]]
 id = "sessions: every archive entry reads as the oldest"
 file = 'plugins/sessions/src/marks.ts'
-find = '    return { archived, cutoff: since ?? mark.seq };'
-replace = '    return { archived, cutoff: 0 };'
+find = '    return { seq: mark.seq, archived, cutoff: since ?? mark.seq };'
+replace = '    return { seq: mark.seq, archived, cutoff: 0 };'
 catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
 
 [[mutant]]
@@ -504,8 +497,8 @@ catcher = { test = 'plugins/sessions/src/family.test.ts', title = 'from session_
 [[mutant]]
 id = "sessions: a cascade compares a child with its parent's archive seq, not the cutoff the parent's archive carries"
 file = 'plugins/sessions/src/marks.ts'
-find = 'return { archived, cutoff: since ?? mark.seq };'
-replace = 'return { archived, cutoff: mark.seq };'
+find = 'return { seq: mark.seq, archived, cutoff: since ?? mark.seq };'
+replace = 'return { seq: mark.seq, archived, cutoff: mark.seq };'
 catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = "leaves a grandchild the user unarchived after the parent's archive, though the cascade reached the child between them later" }
 
 [[mutant]]
@@ -519,3 +512,10 @@ replace = '''
       description: sendText.description,
 '''
 catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = 'waits for the archive and reaches the child' }
+
+[[mutant]]
+id = "sessions: a parent's archive stops at a child that was already archived"
+file = 'plugins/sessions/src/archive.ts'
+find = '        if (mark?.archived === true && mark.seq <= cutoff) yield* archiveChildren(child, cutoff);'
+replace = ''
+catcher = { test = 'plugins/sessions/src/archive-tree.test.ts', title = "archives a grandchild that a send unarchived after the child's archive, and leaves the child as it was" }

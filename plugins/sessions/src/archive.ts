@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import { ActionFailed, Actions, type HandlerServices, Hooks, type Uses } from "@usepico/kernel-api";
 import type { JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
-import type { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import type { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newestArchive } from "./marks.ts";
 
 const cascadeTimeout = Duration.minutes(2);
@@ -24,16 +24,26 @@ interface Family {
 }
 
 export const archiving = ({ childrenOf, forgetDeleted, leaving }: Family) => {
+  const archiveChildren = (
+    parent: SessionId,
+    cutoff: Seq,
+  ): Effect.Effect<void, ActionFailed, Services> =>
+    Effect.gen(function* () {
+      for (const child of yield* childrenOf(parent)) {
+        const answer = yield* Actions.call(LoopApi.actions.archive, {
+          session: child,
+          archived: true,
+          unchangedSince: cutoff,
+        });
+        if (answer._tag !== "Unchanged") continue;
+        const mark = yield* newestArchive(child);
+        if (mark?.archived === true && mark.seq <= cutoff) yield* archiveChildren(child, cutoff);
+      }
+    });
   const cascade = (parent: SessionId) =>
     Effect.gen(function* () {
       const mark = yield* newestArchive(parent);
-      if (mark?.archived !== true) return;
-      for (const child of yield* childrenOf(parent))
-        yield* Actions.call(LoopApi.actions.archive, {
-          session: child,
-          archived: true,
-          unchangedSince: mark.cutoff,
-        });
+      if (mark?.archived === true) yield* archiveChildren(parent, mark.cutoff);
     });
   const deleteChild = (child: SessionId) =>
     Effect.gen(function* () {

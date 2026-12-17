@@ -59,7 +59,7 @@ export const newestArchive = (session: SessionId) =>
     });
     if (mark === undefined) return undefined;
     const { archived, since } = yield* Effect.orDie(decodeArchive(mark.data));
-    return { archived, cutoff: since ?? mark.seq };
+    return { seq: mark.seq, archived, cutoff: since ?? mark.seq };
   });
 
 export const archivedAt = (session: SessionId) =>

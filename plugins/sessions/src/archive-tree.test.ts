@@ -14,6 +14,7 @@ import {
   asUi,
   create,
   gatedLoop,
+  I2,
   inputsFrom,
   makeGate,
   R1,
@@ -112,6 +113,53 @@ describe("archiving a parent with a tree of sessions under it", () => {
         );
         expect(seen.child).toMatchObject({ archived: true });
         expect(seen.grandchild).toStrictEqual({ archived: false });
+      }).pipe(Effect.scoped),
+  );
+});
+
+describe("archiving a parent whose child was archived before", () => {
+  it.effect(
+    "archives a grandchild that a send unarchived after the child's archive, and leaves the child as it was",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const child = yield* spawned(R1, dir);
+            yield* answer(models, child, text("ok"));
+            yield* until(R1, reported(1));
+            const grandchild = yield* spawned(child, dir);
+            yield* answer(models, grandchild, text("ok"));
+            yield* until(child, reported(1));
+            yield* archive(child);
+            const archives = (entries: ReadonlyArray<Entry>) =>
+              entries.filter(({ kind }) => kind === "archive").length;
+            const childArchives = archives(yield* readAll(child));
+            yield* Actions.call(LoopApi.actions.send, {
+              session: grandchild,
+              id: I2,
+              text: "keep going",
+            });
+            yield* models.next(grandchild);
+            yield* archive(R1);
+            yield* settle;
+            const grandchildEntries = yield* readAll(grandchild);
+            return {
+              childArchives: archives(yield* readAll(child)) - childArchives,
+              grandchild: grandchildEntries.slice(-2).map(({ kind }) => kind),
+              archived: lastArchive(grandchildEntries)?.archived,
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          childArchives: 0,
+          grandchild: ["run-end", "archive"],
+          archived: true,
+        });
       }).pipe(Effect.scoped),
   );
 });

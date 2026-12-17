@@ -37,7 +37,7 @@ const failed = (root: string, args: ReadonlyArray<string>) => finished({ args, r
 
 const listed = { _tag: "Success", output: [] };
 
-// The first row of pico/ui/root's Snapshot, down to the props of the Device node in its Theme node.
+// The first row of pico/layout/root's Snapshot, down to the props of the Device node in its Theme node.
 const rootRows = Schema.Struct({
   rows: Schema.Tuple([
     Schema.Struct({
@@ -93,6 +93,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
           expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
+          expect.stringMatching(/^@usepico\/layout +pico\/layout +on$/u),
           expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
           expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
           expect.stringMatching(/^@usepico\/profiles +pico\/profiles +on$/u),
@@ -128,15 +129,15 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails",
+    "boots a home with this checkout's plugins installed: a client's one root is pico/layout/root, whose Device node fetches pico/layout's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
         yield* started(root, home);
         const client = yield* clientOf(home);
-        expect(client.roots).toStrictEqual([{ action: "pico/ui/root", input: {} }]);
-        const ops = yield* client.subscribe("pico/ui/root", {});
+        expect(client.roots).toStrictEqual([{ action: "pico/layout/root", input: {} }]);
+        const ops = yield* client.subscribe("pico/layout/root", {});
         const [snapshot] = yield* Stream.runCollect(Stream.take(ops, 1));
         const [{ node }] = (yield* Schema.decodeUnknownEffect(rootRows)(snapshot)).rows;
         const [{ p }] = node.c;
@@ -146,11 +147,11 @@ describe("pico-runtime daemon", () => {
           rows: [{ key: "root", node: { t: "Theme" } }],
         });
         expect(p).toStrictEqual({
-          module: { sha256, fetch: { action: "pico/ui/device", input: { sha256 } } },
+          module: { sha256, fetch: { action: "pico/layout/device", input: { sha256 } } },
           export: "Tabs",
           props: { views: [] },
         });
-        const fetched = yield* client.call("pico/ui/device", { sha256 });
+        const fetched = yield* client.call("pico/layout/device", { sha256 });
         expect(fetched._tag).toBe("Success");
         const source = yield* Schema.decodeUnknownEffect(Schema.String)(
           fetched._tag === "Success" ? fetched.output : undefined,
@@ -166,7 +167,7 @@ describe("pico-runtime daemon", () => {
         Tabs(p.props, host);
         expect(renders).toHaveLength(1);
         yield* Schema.decodeUnknownEffect(DeviceTree)(renders[0]);
-        expect(yield* client.call("pico/ui/device", { sha256: "0".repeat(64) })).toMatchObject({
+        expect(yield* client.call("pico/layout/device", { sha256: "0".repeat(64) })).toMatchObject({
           _tag: "Failure",
           code: "failed",
           message: expect.stringContaining("0".repeat(64)),
@@ -383,6 +384,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(
             /^@usepico\/jobs +pico\/jobs +off +it requires pico\/loop, which is not on$/u,
           ),
+          expect.stringMatching(/^@usepico\/layout +pico\/layout +on$/u),
           expect.stringMatching(
             /^@usepico\/loop +pico\/loop +off +it requires pico\/models, which is not on$/u,
           ),
@@ -432,6 +434,9 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/files +pico\/files +on$/u),
           expect.stringMatching(/^@usepico\/instructions +pico\/instructions +on$/u),
           expect.stringMatching(/^@usepico\/jobs +pico\/jobs +on$/u),
+          expect.stringMatching(
+            /^@usepico\/layout +pico\/layout +off  it requires pico\/server, which is not on$/u,
+          ),
           expect.stringMatching(/^@usepico\/loop +pico\/loop +on$/u),
           expect.stringMatching(/^@usepico\/models +pico\/models +on$/u),
           expect.stringMatching(/^@usepico\/profiles +pico\/profiles +on$/u),
@@ -443,9 +448,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
           expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
           expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
-          expect.stringMatching(
-            /^@usepico\/ui +pico\/ui +off  it requires pico\/server, which is not on$/u,
-          ),
+          expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
           expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
           "pico-daemon ready",
           "",

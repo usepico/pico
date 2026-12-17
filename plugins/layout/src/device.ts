@@ -1,6 +1,8 @@
 import * as Schema from "effect/Schema";
-import type { Call, Component, DeviceTree } from "@usepico/ui-api";
-import { View } from "./view.ts";
+import { Call, type Component, type DeviceTree } from "@usepico/ui-api";
+
+const View = Schema.Struct({ title: Schema.String, call: Call });
+type View = typeof View.Type;
 
 const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ views: Schema.Array(View) }));
 

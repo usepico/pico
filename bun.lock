@@ -251,6 +251,20 @@
         "@usepico/models": "workspace:*",
       },
     },
+    "plugins/layout": {
+      "name": "@usepico/layout",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/server": "workspace:*",
+        "@usepico/ui": "workspace:*",
+        "@usepico/ui-api": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+      },
+    },
     "plugins/loop": {
       "name": "@usepico/loop",
       "dependencies": {
@@ -431,13 +445,12 @@
     "plugins/ui": {
       "name": "@usepico/ui",
       "dependencies": {
-        "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
-        "@usepico/server": "workspace:*",
         "@usepico/ui-api": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
       },
     },
@@ -1042,6 +1055,8 @@
     "@usepico/kernel": ["@usepico/kernel@workspace:packages/kernel"],
 
     "@usepico/kernel-api": ["@usepico/kernel-api@workspace:packages/kernel-api"],
+
+    "@usepico/layout": ["@usepico/layout@workspace:plugins/layout"],
 
     "@usepico/loop": ["@usepico/loop@workspace:plugins/loop"],
 

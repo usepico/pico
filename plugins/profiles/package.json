@@ -21,6 +21,7 @@
     "@usepico/jobs": "workspace:*",
     "@usepico/kernel": "workspace:*",
     "@usepico/models": "workspace:*",
-    "@usepico/shell": "workspace:*"
+    "@usepico/shell": "workspace:*",
+    "@usepico/workspaces": "workspace:*"
   }
 }

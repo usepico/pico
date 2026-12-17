@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { Hooks, Plugin } from "@usepico/kernel-api";
+import { ToolsApi } from "@usepico/tools/api";
 import { called, resultsIn, said, systemIn, toolNamesIn } from "../test/fake-anthropic.ts";
 import {
   assign,
@@ -19,6 +21,25 @@ const deferredShell = [
   "Deferred tools (tool_search finds, tool_run calls):",
   "- shell (shell_history): Run commands.",
 ].join("\n");
+
+// acme/fault sorts before pico/profiles, so its filter hands pico/profiles groups whose map throws.
+const faultPlugin = Plugin.define(Plugin.api("acme/fault", {}), {
+  requires: [ToolsApi],
+  setup: () =>
+    Hooks.on(
+      ToolsApi.hooks.expose,
+      (exposed) =>
+        Effect.succeed({
+          ...exposed,
+          groups: Object.assign([...exposed.groups], {
+            map: () => {
+              throw new Error("injected filter fault");
+            },
+          }),
+        }),
+      { stage: "filter" },
+    ),
+});
 
 describe("the tools the model of a session with a profile sees", () => {
   it.effect(
@@ -113,6 +134,28 @@ describe("the tools the model of a session with a profile sees", () => {
           expect.objectContaining({ call: "call_2", failed: true }),
         ]);
         expect(resultsIn(bodies[1]).map(({ failed }) => failed)).toStrictEqual([true, true]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "shows a session with a profile no tools when the groups it filters cannot be read, and leaves a session with no profile every tool",
+    () =>
+      Effect.gen(function* () {
+        const shell = shellPlugin();
+        const { bodies } = yield* withKernel(
+          yield* dataDir,
+          [[called("call_1", "shell_run", {})], [said("不行")], [said("好")]],
+          { profiles: { worker: { deny: ["acme/shell/*"] } } },
+          [faultPlugin, notesPlugin, shell.definition],
+          Effect.gen(function* () {
+            yield* assign(S1, "worker");
+            yield* turn(S1, 1);
+            yield* turn(S2, 1);
+          }),
+        );
+        expect(toolNamesIn(bodies[0])).toStrictEqual([]);
+        expect(shell.ran()).toBe(0);
+        expect(toolNamesIn(bodies[2])).toStrictEqual(every);
       }).pipe(Effect.scoped),
   );
 

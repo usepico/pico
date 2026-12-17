@@ -182,6 +182,17 @@ catcher = { test = 'plugins/profiles/src/assign.test.ts', title = 'a later assig
 id = 'profiles: a filter that fails shows every tool'
 file = 'plugins/profiles/src/index.ts'
 find = '''
-            Effect.catchCause(() => Effect.succeed(kept(() => false))),'''
+            Effect.catchCause(() =>
+              Effect.succeed({ session: exposed.session, cwd: exposed.cwd, groups: [] }),
+            ),'''
 replace = ''
 catcher = { test = 'plugins/profiles/src/define.test.ts', title = 'leaves a session with a profile no tools when logging that the profiles did not arrive fails' }
+
+[[mutant]]
+id = 'profiles: a filter that fails filters the groups that failed it'
+file = 'plugins/profiles/src/index.ts'
+find = '''
+              Effect.succeed({ session: exposed.session, cwd: exposed.cwd, groups: [] }),'''
+replace = '''
+              Effect.succeed(kept(() => false)),'''
+catcher = { test = 'plugins/profiles/src/filter.test.ts', title = 'shows a session with a profile no tools when the groups it filters cannot be read, and leaves a session with no profile every tool' }

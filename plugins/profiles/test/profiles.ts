@@ -215,6 +215,11 @@ const keeping = (requests: Array<Request>) =>
     },
   );
 
+export interface Configured {
+  readonly definition: Definition;
+  readonly settings: unknown;
+}
+
 // Starts a kernel on dir with pico/profiles set up with `settings` and `plugins`, the model
 // endpoint answering `replies`, runs script as test/ui once every plugin is up, and stops the
 // kernel when the script ends. Each request is kept as the last handler of the request hook sees it.
@@ -222,7 +227,7 @@ export const withKernel = <A>(
   dir: string,
   replies: ReadonlyArray<Reply>,
   settings: Settings,
-  plugins: ReadonlyArray<Definition>,
+  plugins: ReadonlyArray<Definition | Configured>,
   script: Script<A>,
 ) =>
   Effect.gen(function* () {
@@ -255,7 +260,10 @@ export const withKernel = <A>(
       fake.fetch,
       [
         { definition: profiles, name: "profiles", settings },
-        ...plugins.map((definition, at) => ({ definition, name: `plugin-${at}`, settings: {} })),
+        ...plugins.map((plugin, at) => ({
+          ...("api" in plugin ? { definition: plugin, settings: {} } : plugin),
+          name: `plugin-${at}`,
+        })),
         { definition: ui, name: "ui", settings: {} },
       ],
       done,

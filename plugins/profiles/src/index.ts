@@ -92,7 +92,9 @@ export const profiles = Plugin.define(ProfilesApi, {
             Effect.map(({ profile }) =>
               kept((action) => profile !== undefined && visible(profile, action)),
             ),
-            Effect.catchCause(() => Effect.succeed(kept(() => false))),
+            Effect.catchCause(() =>
+              Effect.succeed({ session: exposed.session, cwd: exposed.cwd, groups: [] }),
+            ),
           );
         },
         { stage: "filter", timeout: filterTimeout },

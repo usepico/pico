@@ -291,7 +291,16 @@ describe("pico-runtime daemon", () => {
       Effect.gen(function* () {
         const root = yield* tempDir;
         const home = `${root}/home`;
-        yield* writeFile(`${home}/user/pico.toml`, '[plugins."@usepico/models"]\nauthFile = 3\n');
+        yield* writeFile(
+          `${home}/user/pico.toml`,
+          [
+            '[plugins."@usepico/models"]',
+            "authFile = 3",
+            '[plugins."@usepico/profiles".profiles."team/worker"]',
+            'deny = ["pico/shell/*"]',
+            "",
+          ].join("\n"),
+        );
         const daemon = yield* started(root, home);
         expect(daemon.stdout().split("\n")).toEqual([
           expect.stringMatching(/^@usepico\/base +pico\/base +on$/u),
@@ -308,7 +317,7 @@ describe("pico-runtime daemon", () => {
             /^@usepico\/models +pico\/models +off +bad settings: authFile: Expected string/u,
           ),
           expect.stringMatching(
-            /^@usepico\/profiles +pico\/profiles +off +it requires pico\/loop, which is not on$/u,
+            /^@usepico\/profiles +pico\/profiles +off +bad settings: profiles\.team\/worker: Expected a profile name that is not empty and has no \/$/u,
           ),
           expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
           expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),

@@ -10,6 +10,7 @@ import {
   cancelJob,
   create,
   gatedLoop,
+  answer,
   inputsFrom,
   jobsOf,
   makeGate,
@@ -19,6 +20,7 @@ import {
   settle,
   spawnDirectly,
   tempDir,
+  text,
   until,
 } from "../test/sessions.ts";
 
@@ -145,6 +147,34 @@ describe("a child session that was deleted", () => {
       expect(inputsFrom(seen.parent, "pico/jobs")).toStrictEqual([
         { key: seen.job, text: deletedReport(seen.job, seen.child) },
       ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers Deleted to a send after its last report, and starts no job", () =>
+    Effect.gen(function* () {
+      const dir = yield* tempDir;
+      const models = yield* scriptedModels;
+      const seen = yield* asUi(
+        dir,
+        models,
+        Effect.gen(function* () {
+          yield* create(R1, dir);
+          const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+          if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+          const child = spawned.session;
+          yield* answer(models, child, text("ok"));
+          yield* until(R1, hasReport);
+          yield* Actions.call(LoopApi.actions.delete, { session: child });
+          return {
+            child,
+            job: spawned.job,
+            sent: yield* sendDirectly({ child, prompt: "Now say done", session: R1 }),
+            jobs: (yield* jobsOf(R1)).jobs.map(({ id, state }) => ({ id, state })),
+          };
+        }),
+      );
+      expect(seen.sent).toMatchObject({ _tag: "Deleted", child: seen.child });
+      expect(seen.jobs).toStrictEqual([{ id: seen.job, state: "done" }]);
     }).pipe(Effect.scoped),
   );
 });

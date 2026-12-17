@@ -304,7 +304,7 @@ id = 'sessions: a deleted child gets a new job on send'
 file = 'plugins/sessions/src/index.ts'
 find = '                  if (!(yield* reconcile(child))) return undefined;'
 replace = '                  yield* reconcile(child);'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted to a send, and its job ends cancelled' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted to a send after its last report, and starts no job' }
 
 [[mutant]]
 id = 'sessions: a notice to a deleted child counts as sent'

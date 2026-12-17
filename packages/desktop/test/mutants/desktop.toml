@@ -204,3 +204,17 @@ file = 'packages/desktop/src/page/app.tsx'
 find = 'clientStore(bridgeSql(bridge.sql))'
 replace = 'clientStore(bridgeSql(async () => []))'
 catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what a Device saves in the database the bridge reaches, where the next launch reads it' }
+
+[[mutant]]
+id = "client db: the bridge carries no statements"
+file = 'packages/desktop/src/bridge.ts'
+find = '''
+  readonly sql: (
+    sql: string,
+    params: ReadonlyArray<unknown>,
+    mode: "rows" | "values",
+  ) => Promise<unknown>;'''
+replace = ''
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', harness = 'typecheck', lines = [
+  '    sql,',
+] }

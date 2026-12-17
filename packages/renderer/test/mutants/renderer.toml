@@ -560,3 +560,10 @@ file = 'packages/renderer/src/roots.tsx'
 find = 'modules: makeModules(client), store, Svg }'
 replace = 'modules: makeModules(client), store: { saved: () => Promise.resolve({ value: () => undefined, save: () => undefined }) }, Svg }'
 catcher = { test = 'packages/renderer/src/saved.test.tsx', title = "gives a component the value its plugin saved for that export on this device after a relaunch, even from a new version of its code, and nothing to another plugin's" }
+
+[[mutant]]
+id = "saved: nodes reach a store other than the shell's"
+file = 'packages/renderer/src/context.ts'
+find = '  return renderer;'
+replace = '  return { ...renderer, store: { saved: () => Promise.resolve({ value: () => undefined, save: () => undefined }) } };'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = "gives a component the value its plugin saved for that export on this device after a relaunch, even from a new version of its code, and nothing to another plugin's" }

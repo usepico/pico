@@ -174,8 +174,8 @@ describe("the requests of a rewound session", () => {
         });
       const on = yield* withSession(script);
       const off = yield* withSession(script, { withoutRewind: true });
-      expect(on.seen.map(({ tools }) => tools)).toStrictEqual(off.seen.map(({ tools }) => tools));
-      expect(on.seen).toHaveLength(1);
+      expect(on.seen.map(({ tools }) => tools)).toStrictEqual([[]]);
+      expect(off.seen.map(({ tools }) => tools)).toStrictEqual([[]]);
     }).pipe(Effect.scoped),
   );
 });

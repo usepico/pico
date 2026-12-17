@@ -84,3 +84,51 @@ file = 'plugins/rewind/src/api.ts'
 find = 'output: Schema.Union([Rewound, Busy, NotAnInput, Hidden, NoSession]),'
 replace = 'output: Schema.Union([Rewound, Busy, NotAnInput, NoSession]),'
 catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input after the rewound one, though it is an input' }
+
+[[mutant]]
+id = 'rewind: to looks the input up before the seq after it, which fails for the largest seq'
+file = 'plugins/rewind/src/index.ts'
+find = '''
+        ...(input === 0 ? {} : { after: Seq.make(input - 1) }),
+        limit: 1,
+'''
+replace = '''
+        before: Seq.make(input + 1),
+        order: "desc",
+        limit: 1,
+'''
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input a rewind already left out, NotAnInput for a seq that holds another kind, and NoSession for a session that does not exist, and writes nothing' }
+
+[[mutant]]
+id = 'rewind: to looks the input up after the seq before it, which fails for seq 0'
+file = 'plugins/rewind/src/index.ts'
+find = '...(input === 0 ? {} : { after: Seq.make(input - 1) }),'
+replace = 'after: Seq.make(input - 1),'
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input a rewind already left out, NotAnInput for a seq that holds another kind, and NoSession for a session that does not exist, and writes nothing' }
+
+[[mutant]]
+id = 'rewind: to is a tool the model sees'
+file = 'plugins/rewind/src/index.ts'
+find = '''
+      return { to: { run: ({ session, input }) => rewindTo(session, input) } };
+'''
+replace = '''
+      yield* Hooks.on(
+        (yield* Effect.promise(() => import("@usepico/tools/api"))).ToolsApi.hooks.expose,
+        (exposed) =>
+          Effect.succeed({
+            ...exposed,
+            groups: [
+              ...exposed.groups,
+              {
+                group: "rewind",
+                description: "Rewind this session.",
+                tools: [{ tool: "rewind", action: RewindApi.actions.to.name, mode: "eager", context: ["session"] }],
+              },
+            ],
+          }),
+        { stage: "extend" },
+      );
+      return { to: { run: ({ session, input }) => rewindTo(session, input) } };
+'''
+catcher = { test = 'plugins/rewind/src/request.test.ts', title = 'offer the model no tool of pico/rewind' }

@@ -41,8 +41,7 @@ const rewindTo = (session: SessionId, input: Seq) =>
       } = yield* read({
         session,
         where: kinds(["input"]),
-        before: Seq.make(input + 1),
-        order: "desc",
+        ...(input === 0 ? {} : { after: Seq.make(input - 1) }),
         limit: 1,
       });
       if (found?.seq !== input) return { _tag: "NotAnInput" } as const;

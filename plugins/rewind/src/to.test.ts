@@ -77,6 +77,8 @@ describe("rewind/to", () => {
               yield* rewindTo(Seq.make(b + 1)),
               yield* rewindTo(runStart),
               yield* rewindTo(Seq.make(999)),
+              yield* rewindTo(Seq.make(0)),
+              yield* rewindTo(Seq.make(Number.MAX_SAFE_INTEGER)),
               yield* rewindTo(b, S9),
             ];
             return { answers, before, after: yield* readAll(S1) };
@@ -84,6 +86,8 @@ describe("rewind/to", () => {
         );
         expect(value.answers).toStrictEqual([
           { _tag: "Hidden" },
+          { _tag: "NotAnInput" },
+          { _tag: "NotAnInput" },
           { _tag: "NotAnInput" },
           { _tag: "NotAnInput" },
           { _tag: "NotAnInput" },

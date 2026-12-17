@@ -86,14 +86,14 @@ catcher = { test = 'plugins/server/src/roots.test.ts', title = "leaves out every
 
 [[mutant]]
 id = 'server: the client answers no roots'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = 'roots: answer.roots,'
 replace = 'roots: [],'
 catcher = { test = 'plugins/server/src/roots.test.ts', title = "answers the call a plugin appends to the roots hook as the client's roots" }
 
 [[mutant]]
 id = 'server: the client takes an answer of its version without roots'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = 'if (answer.roots === undefined)'
 replace = 'if (false)'
 catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'dies when a server of its protocol version answers Initialize without roots' }
@@ -152,7 +152,7 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call w
 
 [[mutant]]
 id = 'server: the client drops the timeout of a call'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = '.Call({ action, input, timeout: Duration.millis(millis) })'
 replace = '.Call({ action, input })'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = "answers a Call with the kernel's outcome: the output, invalid input, an unknown action, and a timeout" }
@@ -168,7 +168,7 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.j
 
 [[mutant]]
 id = 'server: a lost connection is a defect'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = '''
   error.reason._tag === "RpcClientDefect"
     ? Effect.die(error)
@@ -215,7 +215,7 @@ catcher = { test = 'plugins/server/src/subscribe.test.ts', title = "answers Read
 
 [[mutant]]
 id = 'server: the client returns a subscription before Ready'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = '''
             const first = yield* Queue.take(frames);
             if (first._tag !== "Ready")
@@ -292,7 +292,7 @@ catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'refuses a req
 
 [[mutant]]
 id = 'server: connect takes any protocol version'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = 'if (answer.protocolVersion !== protocolVersion)'
 replace = 'if (false)'
 catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'fails connect with ProtocolMismatch naming both versions when the server speaks another' }
@@ -306,7 +306,7 @@ catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'fails connect
 
 [[mutant]]
 id = 'server: a missing server.json is unreadable'
-file = 'plugins/server/src/server-file.ts'
+file = 'plugins/server/src/endpoint.ts'
 find = 'error.reason._tag === "NotFound"'
 replace = 'false'
 catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json' }
@@ -320,21 +320,21 @@ catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRu
 
 [[mutant]]
 id = 'server: a server.json with port 0 is read'
-file = 'plugins/server/src/server-file.ts'
+file = 'plugins/server/src/endpoint.ts'
 find = 'Schema.isBetween({ minimum: 1, maximum: 65_535 })'
 replace = 'Schema.isBetween({ minimum: 0, maximum: 65_535 })'
 catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning naming the problem when server.json is damaged' }
 
 [[mutant]]
 id = 'server: a refused connection is not told apart'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/probe.ts'
 find = 'isRefused(error.reason.cause)'
 replace = 'false'
 catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NothingListens, when nothing listens on the port in server.json' }
 
 [[mutant]]
 id = 'server: a 401 is not told apart'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/probe.ts'
 find = 'status === 401'
 replace = 'false'
 catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, TokenRefused, when the process on the port answers 401 to the token in server.json' }
@@ -355,7 +355,7 @@ catcher = { test = 'plugins/server/src/serve.test.ts', title = 'removes server.j
 
 [[mutant]]
 id = 'server: connect waits for the answer to Initialize without a bound'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = '''
       Effect.timeoutOrElse({
         duration: answerWithin,
@@ -374,21 +374,21 @@ catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRu
 
 [[mutant]]
 id = 'server: the client sends a zero or infinite timeout'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = 'if (!Number.isFinite(millis) || millis <= 0)'
 replace = 'if (false)'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one' }
 
 [[mutant]]
 id = 'server: the client sends a fraction of a millisecond as is'
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = 'Math.ceil(Duration.toMillis(timeout))'
 replace = 'Duration.toMillis(timeout)'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = 'answers a Call whose timeout is zero or infinite with Failure invalid, and sends a fraction of a millisecond as a whole one' }
 
 [[mutant]]
 id = "server: a subscribe interrupted before Ready leaves its subscription in the caller's scope"
-file = 'plugins/server/src/client.ts'
+file = 'plugins/server/src/connect.ts'
 find = """
       subscribe: (action, input) =>
         inChildScope(
@@ -435,3 +435,10 @@ file = 'plugins/server/src/index.ts'
 find = '        () => Effect.andThen(Effect.forkIn(serving, scope), Deferred.await(listening)),'
 replace = '        () => Effect.void,'
 catcher = { test = 'plugins/server/src/serve.test.ts', title = "has written server.json and listens by the time the kernel's boot returns, so a client connects at once" }
+
+[[mutant]]
+id = "server: a connection Node's fetch refuses is not told apart"
+file = 'plugins/server/src/probe.ts'
+find = 'Schema.is(Schema.Union([refused, Schema.Struct({ cause: refused })]))'
+replace = 'Schema.is(refused)'
+catcher = { test = 'plugins/server/src/probe.test.ts', title = "tells nothing listens when the fetch of Node refuses the connection" }

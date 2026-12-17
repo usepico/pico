@@ -11,3 +11,15 @@
 ./client connect const
 ./client protocolVersion const
 ./client readEndpoint const
+./protocol Client interface
+./protocol Disconnected class
+./protocol Endpoint const+type
+./protocol NotRunning class
+./protocol NotRunningReason const+type
+./protocol ProtocolMismatch class
+./protocol ServerRpcs class
+./protocol Transport interface
+./protocol connectWith const
+./protocol protocolVersion const
+./protocol readServerFile const
+./protocol unopened const

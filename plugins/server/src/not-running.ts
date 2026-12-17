@@ -1,7 +1,7 @@
 import * as Duration from "effect/Duration";
 import * as Schema from "effect/Schema";
 
-const NotRunningReason = Schema.Union([
+export const NotRunningReason = Schema.Union([
   Schema.TaggedStruct("NoServerFile", { file: Schema.String }),
   Schema.TaggedStruct("UnreadableServerFile", { file: Schema.String, code: Schema.String }),
   Schema.TaggedStruct("DamagedServerFile", { file: Schema.String, problem: Schema.String }),

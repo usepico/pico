@@ -22,7 +22,7 @@ import {
 } from "../test/sessions.ts";
 
 const subAgent =
-  '# Sub-agent\nA parent session started you to do one part of its work. Messages after a [from pico/sessions] line come from the parent; the first one is its brief. Other messages come from the person using pico. Where these instructions say "the user", read "the parent session". Every reply that ends your turn reaches the parent as part of your report, so write it as the report the brief asks for. To ask the parent something, end your reply with the question. When you start a job, wait for it to end before your final reply.';
+  '# Sub-agent\nA parent session started you to do one part of its work. The first message in this session is the parent\'s brief. Later messages come from the parent or from the person using pico. Where these instructions say "the user", read "the parent session". Every reply that ends your turn reaches the parent as part of your report, so write it as the report the brief asks for. To ask the parent something, end your reply with the question. When you start a job, wait for it to end before your final reply.';
 
 const project = (dir: string) =>
   Effect.gen(function* () {
@@ -90,7 +90,7 @@ describe("session_spawn", () => {
         expect(seen.childFirst.messages).toStrictEqual([
           {
             role: "user",
-            parts: [{ type: "text", text: "[from pico/sessions]\nReply with the word ok" }],
+            parts: [{ type: "text", text: "Reply with the word ok" }],
           },
         ]);
         const report = `job ${job?.id} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nok`;

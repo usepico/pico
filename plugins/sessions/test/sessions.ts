@@ -355,37 +355,37 @@ export const userText = (request: Request) =>
 
 export const toolNames = (request: Request) => (request.input.tools ?? []).map(({ name }) => name);
 
-// pico/loop, except that notify fails, before it writes anything, for each notice from plugin, as
-// when the daemon stops between a plugin's step before a notice and the notice.
-export const failingNotify = (plugin: string): typeof loop => ({
+// pico/loop, except that send fails, before it writes anything, for each message from plugin, as
+// when the daemon stops between a plugin's step before a message and the message.
+export const failingSend = (plugin: string): typeof loop => ({
   ...loop,
   setup: (settings) =>
     Effect.map(loop.setup(settings), (handlers) => ({
       ...handlers,
-      notify: {
+      send: {
         run: (input, call) =>
           call.by === plugin
             ? ActionFailed.failed("pico/loop is stopping")
-            : handlers.notify.run(input, call),
+            : handlers.send.run(input, call),
       },
     })),
 });
 
-// pico/loop, except that notify fails right after it writes each notice from plugin, as when the
-// daemon stops between the notice and a plugin's next step.
-export const stopAfterNotify = (plugin: string): typeof loop => ({
+// pico/loop, except that send fails right after it writes each message from plugin, as when the
+// daemon stops between the message and a plugin's next step.
+export const stopAfterSend = (plugin: string): typeof loop => ({
   ...loop,
   setup: (settings) =>
     Effect.map(loop.setup(settings), (handlers) => ({
       ...handlers,
-      notify: {
+      send: {
         run: (input, call) =>
           call.by === plugin
             ? Effect.andThen(
-                handlers.notify.run(input, call),
+                handlers.send.run(input, call),
                 ActionFailed.failed("pico/loop is stopping"),
               )
-            : handlers.notify.run(input, call),
+            : handlers.send.run(input, call),
       },
     })),
 });
@@ -429,12 +429,12 @@ const through =
           effect,
         );
 
-// pico/loop, except that each interrupt from plugin, and each notice from plugin whose text passes
+// pico/loop, except that each interrupt from plugin, and each message from plugin whose text passes
 // when, completes its gate's reached and waits until the test completes release before it runs.
 export const gatedLoop = (
   plugin: string,
   gates: {
-    readonly notify?: Gate;
+    readonly send?: Gate;
     readonly interrupt?: Gate;
     readonly when?: (text: string) => boolean;
   },
@@ -444,12 +444,12 @@ export const gatedLoop = (
     setup: (settings) =>
       Effect.map(loop.setup(settings), (handlers) => ({
         ...handlers,
-        notify: {
+        send: {
           run: (input, call) =>
             through(
-              gates.when === undefined || gates.when(input.text) ? gates.notify : undefined,
+              gates.when === undefined || gates.when(input.text) ? gates.send : undefined,
               plugin,
-            )(call.by, handlers.notify.run(input, call)),
+            )(call.by, handlers.send.run(input, call)),
         },
         interrupt: {
           run: (input, call) =>
@@ -513,3 +513,26 @@ export const eventually = <A, E, R>(
   Effect.flatMap(effect, (a) =>
     done(a) ? Effect.succeed(a) : Effect.andThen(Effect.yieldNow, eventually(effect, done)),
   );
+
+// acme/archived records the value of each run of pico/loop's archived hook.
+export const archivedRecorder = () => {
+  const archived: Array<typeof LoopApi.hooks.archived.value.Type> = [];
+  const definition = Plugin.define(Plugin.api("acme/archived", {}), {
+    setup: () =>
+      Hooks.on(
+        LoopApi.hooks.archived,
+        (value) =>
+          Effect.sync(() => {
+            archived.push(value);
+            return value;
+          }),
+        { stage: "extend" },
+      ),
+  });
+  return { definition, archived };
+};
+
+export const archive = (session: SessionId, archived = true) =>
+  Actions.call(LoopApi.actions.archive, { session, archived });
+
+export const kindsOf = (entries: ReadonlyArray<Entry>) => entries.map(({ kind }) => kind);

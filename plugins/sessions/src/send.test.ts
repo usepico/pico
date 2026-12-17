@@ -83,7 +83,7 @@ describe("session_send", () => {
         });
         expect(seen.second.messages.at(-1)).toStrictEqual({
           role: "user",
-          parts: [{ type: "text", text: "[from pico/sessions]\nAlso say done" }],
+          parts: [{ type: "text", text: "Also say done" }],
         });
         const reports = inputsFrom(seen.parent, "pico/jobs");
         const [first, later] = reports.map(({ key }) => key);

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Actions } from "@usepico/kernel-api";
-import { ModelResult, RunEnd } from "@usepico/loop/api";
+import { Archive, ModelResult, RunEnd } from "@usepico/loop/api";
 import { type Entry, type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import type { Mark } from "./periods.ts";
 
@@ -9,6 +9,7 @@ const pageSize = 200;
 
 const decodeEnd = Schema.decodeUnknownEffect(RunEnd);
 const decodeResult = Schema.decodeUnknownEffect(ModelResult);
+const decodeArchive = Schema.decodeUnknownEffect(Archive);
 
 const markOf = ({ seq, kind, data }: Entry) =>
   Effect.gen(function* () {
@@ -44,4 +45,19 @@ export const marksAfter = (child: SessionId, after: Seq) =>
       if (last === undefined || entries.length < pageSize) return marks;
       from = last.seq;
     }
+  });
+
+export const newestArchive = (session: SessionId) =>
+  Effect.gen(function* () {
+    const {
+      entries: [mark],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["archive"] },
+      order: "desc",
+      limit: 1,
+    });
+    if (mark === undefined) return undefined;
+    const { archived } = yield* Effect.orDie(decodeArchive(mark.data));
+    return { seq: mark.seq, archived };
   });

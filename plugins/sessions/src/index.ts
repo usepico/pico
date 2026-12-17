@@ -14,6 +14,7 @@ import { InputId, LoopApi, type RunEnd } from "@usepico/loop/api";
 import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
+import { archiving } from "./archive.ts";
 import { marksAfter } from "./marks.ts";
 import {
   deletedReport,
@@ -115,9 +116,9 @@ export const sessions = Plugin.define(SessionsApi, {
           Actions.call(TranscriptApi.actions.session, { session: child }),
           (session) => session !== null,
         );
-      const notified = (parent: SessionId, child: SessionId, id: InputId, prompt: string) =>
+      const sendTo = (parent: SessionId, child: SessionId, id: InputId, prompt: string) =>
         Effect.gen(function* () {
-          const answer = yield* Actions.call(LoopApi.actions.notify, {
+          const answer = yield* Actions.call(LoopApi.actions.send, {
             session: child,
             id,
             text: prompt,
@@ -131,7 +132,7 @@ export const sessions = Plugin.define(SessionsApi, {
           if (!(yield* hasInput(open.child)))
             yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
           yield* startJob(parent, open);
-          if (!(yield* notified(parent, open.child, InputId.make(open.job), prompt))) return false;
+          if (!(yield* sendTo(parent, open.child, InputId.make(open.job), prompt))) return false;
           yield* Effect.orDie(store.delivered(open.job));
           return true;
         });
@@ -170,9 +171,16 @@ export const sessions = Plugin.define(SessionsApi, {
           ),
           Effect.annotateLogs({ child }),
         );
+      const archived = archiving(
+        store,
+        (child) => Effect.asVoid(locked(child)(reconcile(child))),
+        (child) => children.delete(child),
+      );
+      yield* archived.hooks;
       const watch = Effect.scoped(
         Effect.gen(function* () {
           const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
+          yield* archived.archiveLeftBehind;
           yield* Effect.forEach([...children], reconciled, { discard: true });
           yield* Stream.runForEach(committed, ({ session, kind }) =>
             isRunMark(kind) && children.has(session) ? reconciled(session) : Effect.void,
@@ -252,7 +260,7 @@ export const sessions = Plugin.define(SessionsApi, {
                   const open = yield* Effect.orDie(store.ensureOpen(child, fresh, prompt));
                   return open.job === fresh
                     ? yield* deliver(session, open, prompt)
-                    : yield* notified(session, child, InputId.make(yield* newUlid), prompt);
+                    : yield* sendTo(session, child, InputId.make(yield* newUlid), prompt);
                 }),
               );
               return sent

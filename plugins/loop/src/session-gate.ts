@@ -29,7 +29,6 @@ export const sessionGates = <B, E, R2>(
         }),
     );
   return {
-    held: () => gates.size,
     alone: <A, E1, R, G>(
       session: SessionId,
       gone: G,

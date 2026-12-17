@@ -70,7 +70,7 @@ describe("the answers of session_spawn and session_send the model can act on", (
         });
         expect(seen.notChild).toMatchObject({
           failed: false,
-          text: `You did not start session ${R2}, so you cannot send to it. Send only to the sessions session_spawn started for you.`,
+          text: `You cannot send to session ${R2}: you did not start it, or it was deleted. Send only to the sessions session_spawn started for you that were not deleted.`,
           output: { _tag: "NotYourChild", child: R2 },
         });
         expect(seen.notParent).toMatchObject({ _tag: "NotYourChild" });

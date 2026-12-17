@@ -5,24 +5,25 @@ import type { JobsApi } from "@usepico/jobs/api";
 import { LoopApi } from "@usepico/loop/api";
 import type { SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { newestArchive } from "./marks.ts";
-import type { Store } from "./store.ts";
 
 const cascadeTimeout = Duration.minutes(2);
 const deleteTries = 3;
 
-type Forget = (
-  session: SessionId,
-) => Effect.Effect<
-  void,
-  ActionFailed,
+type Services =
   | HandlerServices
   | Uses<typeof LoopApi.name>
   | Uses<typeof JobsApi.name>
-  | Uses<typeof TranscriptApi.name>
->;
+  | Uses<typeof TranscriptApi.name>;
 
-export const archiving = (store: Store, forget: Forget) => {
-  const childrenOf = (parent: SessionId) => Effect.orDie(store.childrenOf(parent));
+interface Family {
+  readonly childrenOf: (
+    parent: SessionId,
+  ) => Effect.Effect<ReadonlyArray<SessionId>, ActionFailed, Services>;
+  readonly forgetDeleted: (child: SessionId) => Effect.Effect<void, ActionFailed, Services>;
+  readonly leaving: (session: SessionId) => Effect.Effect<void, ActionFailed, Services>;
+}
+
+export const archiving = ({ childrenOf, forgetDeleted, leaving }: Family) => {
   const cascade = (parent: SessionId) =>
     Effect.gen(function* () {
       const mark = yield* newestArchive(parent);
@@ -39,8 +40,7 @@ export const archiving = (store: Store, forget: Forget) => {
       for (let tried = 0; tried < deleteTries; tried += 1) {
         yield* Actions.call(LoopApi.actions.archive, { session: child, archived: true });
         const deleted = yield* Actions.call(LoopApi.actions.delete, { session: child });
-        if (deleted._tag === "NotFound") yield* forget(child);
-        if (deleted._tag !== "NotArchived") return;
+        if (deleted._tag !== "NotArchived") return yield* forgetDeleted(child);
       }
       return yield* ActionFailed.failed(
         `pico/sessions could not delete child session ${child}: a send unarchived it before each of ${deleteTries} deletes`,
@@ -56,7 +56,7 @@ export const archiving = (store: Store, forget: Forget) => {
       (value) =>
         Effect.gen(function* () {
           for (const child of yield* childrenOf(value.session)) yield* deleteChild(child);
-          yield* forget(value.session);
+          yield* leaving(value.session);
           return value;
         }),
       { stage: "extend", timeout: cascadeTimeout },

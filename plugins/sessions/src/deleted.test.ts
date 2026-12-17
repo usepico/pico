@@ -35,6 +35,9 @@ const archivedReport = (job: string, child: SessionId) =>
 const interruptedReport = (job: string, child: SessionId) =>
   `job ${job} cancelled: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 was interrupted.`;
 
+const deletingReport = (job: string, child: SessionId) =>
+  `job ${job} cancelled: pico/sessions "${child}"\nSession ${child} was deleted or is being deleted, so it did not get your message.`;
+
 const hasReport = (entries: ReadonlyArray<Entry>) => inputsFrom(entries, "pico/jobs").length > 0;
 
 // Creates R1 and a busy child of it, holds the child's first model request, archives the child,
@@ -78,7 +81,7 @@ describe("a child session that was deleted", () => {
         expect(seen.sent).toStrictEqual({
           _tag: "NotYourChild",
           child: seen.child,
-          text: `You did not start session ${seen.child}, so you cannot send to it. Send only to the sessions session_spawn started for you.`,
+          text: `You cannot send to session ${seen.child}: you did not start it, or it was deleted. Send only to the sessions session_spawn started for you that were not deleted.`,
         });
         expect(seen.jobs).toStrictEqual([{ id: seen.job, state: "cancelled" }]);
         expect(inputsFrom(seen.parent, "pico/jobs")).toStrictEqual([
@@ -204,11 +207,15 @@ describe("a child session that was deleted", () => {
           }),
         },
       );
-      expect(seen.sent).toMatchObject({ _tag: "Deleted", child: seen.child });
+      expect(seen.sent).toStrictEqual({
+        _tag: "Deleted",
+        child: seen.child,
+        text: `Session ${seen.child} was deleted or is being deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
+      });
       expect(seen.deleted).toStrictEqual({ _tag: "Deleted" });
       expect(seen.jobs).toStrictEqual([{ id: seen.job, state: "cancelled" }]);
       expect(inputsFrom(seen.parent, "pico/jobs")).toStrictEqual([
-        { key: seen.job, text: deletedReport(seen.job, seen.child) },
+        { key: seen.job, text: deletingReport(seen.job, seen.child) },
       ]);
     }).pipe(Effect.scoped),
   );
@@ -244,7 +251,7 @@ describe("a child session that was deleted", () => {
   );
 
   it.effect(
-    "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers Deleted and starts no job",
+    "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers NotYourChild and starts no job",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -288,9 +295,9 @@ describe("a child session that was deleted", () => {
         expect(seen).toStrictEqual({
           reports: [{ key: before.job, text: deletedReport(before.job, before.child) }],
           sent: {
-            _tag: "Deleted",
+            _tag: "NotYourChild",
             child: before.child,
-            text: `Session ${before.child} was deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
+            text: `You cannot send to session ${before.child}: you did not start it, or it was deleted. Send only to the sessions session_spawn started for you that were not deleted.`,
           },
           jobs: [{ id: before.job, state: "cancelled" }],
         });
@@ -298,7 +305,7 @@ describe("a child session that was deleted", () => {
   );
 
   it.effect(
-    "deleted while pico/sessions was off after its last report: when it is back, a send answers Deleted and starts no job",
+    "deleted while pico/sessions was off after its last report: when it is back, a send answers NotYourChild and starts no job",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -341,7 +348,10 @@ describe("a child session that was deleted", () => {
             };
           }),
         );
-        expect(seen).toStrictEqual({ sent: "Deleted", jobs: [{ id: before.job, state: "done" }] });
+        expect(seen).toStrictEqual({
+          sent: "NotYourChild",
+          jobs: [{ id: before.job, state: "done" }],
+        });
       }).pipe(Effect.scoped),
   );
 });

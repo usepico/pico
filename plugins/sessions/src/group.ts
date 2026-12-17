@@ -1,4 +1,4 @@
-import type { ExposedTool, ToolGroup } from "@usepico/tools/api";
+import { type ExposedTool, type ToolGroup } from "@usepico/tools/api";
 import { SessionsApi } from "./api.ts";
 import { groupDescription } from "./model-text.ts";
 

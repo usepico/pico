@@ -1,6 +1,6 @@
 // Runs pico/sessions on a real kernel with the real pico/transcript, pico/loop, pico/tools and
 // pico/jobs, a pico/models double whose requests the test answers per session, optionally
-// pico/base, pico/profiles and pico/workspaces, acme/work, which runs jobs for a session on request,
+// pico/base, pico/profiles, pico/workspaces and pico/prune, acme/work, which runs jobs for a session on request,
 // and a test plugin that runs the test's script. Each plugin keeps its data under dir, so a second
 // run on the same dir restarts on it.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
@@ -31,6 +31,7 @@ import { loop } from "@usepico/loop";
 import { InputId, LoopApi } from "@usepico/loop/api";
 import { type ModelRef, ModelsApi, type Reply, ToolCallId, ToolName } from "@usepico/models/api";
 import { profiles } from "@usepico/profiles";
+import { prune } from "@usepico/prune";
 import { sessions } from "@usepico/sessions";
 import { SessionsApi } from "@usepico/sessions/api";
 import { tools } from "@usepico/tools";
@@ -179,6 +180,7 @@ export interface Options {
   readonly base?: boolean;
   readonly profiles?: Parameters<typeof profiles.setup>[0];
   readonly workspaces?: boolean;
+  readonly prune?: boolean;
   readonly sessions?: boolean;
   readonly loop?: Definition;
   readonly jobs?: Definition;
@@ -229,6 +231,7 @@ export const asUi = <A>(
         ? []
         : [["profiles", profiles, options.profiles] as const]),
       ...(options.workspaces === true ? [["workspaces", workspaces, {}] as const] : []),
+      ...(options.prune === true ? [["prune", prune, {}] as const] : []),
       ["work", work, {}],
       ...(options.more ?? []).map((definition, at) => [`more-${at}`, definition, {}] as const),
       ["ui", ui, {}],

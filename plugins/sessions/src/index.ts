@@ -17,6 +17,7 @@ import { archivedAt, marksAfter, wroteInput } from "./marks.ts";
 import {
   archivedReport,
   deletedReport,
+  deletingReport,
   fromParent,
   reportText,
   sendText,
@@ -25,7 +26,8 @@ import {
 } from "./model-text.ts";
 import { endStateOf, periods } from "./periods.ts";
 import { childProfile } from "./profile.ts";
-import { type Open, openStore } from "./store.ts";
+import { childRows } from "./rows.ts";
+import { type Child, type Open, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
 
 const subAgentPriority = 110;
@@ -39,6 +41,7 @@ export const sessions = Plugin.define(SessionsApi, {
       const scope = yield* Scope.Scope;
       const store = yield* openStore(yield* Paths.data);
       const children = new Set((yield* Effect.orDie(store.children)).map(({ child }) => child));
+      const rows = childRows(store, children);
       const locks = new Map<SessionId, Semaphore.Semaphore>();
       const locked =
         (child: SessionId) =>
@@ -67,18 +70,14 @@ export const sessions = Plugin.define(SessionsApi, {
         );
       const finish = (job: JobId, state: EndState, report: string) =>
         Actions.call(JobsApi.actions.finish, { id: job, state, report });
-      const deleted = (parent: SessionId, child: SessionId) =>
+      const cancelled = (parent: SessionId, child: SessionId, report: string) =>
         Effect.gen(function* () {
           const open = yield* Effect.orDie(store.open(child));
           if (open === undefined) return;
           yield* startJob(parent, open);
-          yield* finish(open.job, "cancelled", deletedReport(child));
+          yield* finish(open.job, "cancelled", report);
         });
-      const exists = (child: SessionId) =>
-        Effect.map(
-          Actions.call(TranscriptApi.actions.session, { session: child }),
-          (session) => session !== null,
-        );
+      const gone = ({ parent, child }: Child) => cancelled(parent, child, deletedReport(child));
       const sendTo = (parent: SessionId, child: SessionId, id: InputId, prompt: string) =>
         Effect.gen(function* () {
           const answer = yield* Actions.call(LoopApi.actions.send, {
@@ -86,9 +85,17 @@ export const sessions = Plugin.define(SessionsApi, {
             id,
             text: fromParent(prompt),
           });
-          if (answer._tag !== "NoSession") return true;
-          yield* deleted(parent, child);
-          return false;
+          if (answer._tag === "NoSession") {
+            yield* cancelled(parent, child, deletingReport(child));
+            return false;
+          }
+          if ((yield* archivedAt(parent)) !== undefined)
+            yield* Actions.call(LoopApi.actions.archive, {
+              session: child,
+              archived: true,
+              unchangedSince: answer.seq,
+            });
+          return true;
         });
       const deliver = (parent: SessionId, open: Open, prompt: string) =>
         Effect.gen(function* () {
@@ -123,12 +130,8 @@ export const sessions = Plugin.define(SessionsApi, {
         });
       const reconcile = (child: SessionId) =>
         Effect.gen(function* () {
-          const row = yield* Effect.orDie(store.child(child));
+          const row = yield* rows.rowOf(child, gone);
           if (row === undefined) return false;
-          if (!(yield* exists(child))) {
-            yield* deleted(row.parent, child);
-            return false;
-          }
           const pending = yield* Effect.orDie(store.open(child));
           if (
             pending !== undefined &&
@@ -161,17 +164,19 @@ export const sessions = Plugin.define(SessionsApi, {
           ),
           Effect.annotateLogs({ child }),
         );
-      const forget = (session: SessionId) =>
-        locked(session)(
-          Effect.gen(function* () {
-            const row = yield* Effect.orDie(store.child(session));
-            if (row === undefined) return;
-            yield* reconcile(session);
-            yield* Effect.orDie(store.forget(session));
-            children.delete(session);
-          }),
-        );
-      yield* archiving(store, forget);
+      yield* archiving({
+        childrenOf: (parent) => rows.childrenOf(parent, gone),
+        forgetDeleted: (child) =>
+          locked(child)(
+            Effect.gen(function* () {
+              const row = yield* Effect.orDie(store.child(child));
+              if (row !== undefined) yield* gone(row);
+              yield* rows.forget(child);
+            }),
+          ),
+        leaving: (session) =>
+          locked(session)(Effect.andThen(reconcile(session), rows.deleting(session))),
+      });
       const watch = Effect.scoped(
         Effect.gen(function* () {
           const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
@@ -200,8 +205,8 @@ export const sessions = Plugin.define(SessionsApi, {
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) =>
-          Effect.succeed(
-            children.has(request.session)
+          Effect.map(rows.isChild(request.session), (child) =>
+            child
               ? {
                   ...request,
                   system: [...request.system, { priority: subAgentPriority, text: subAgentPart }],
@@ -246,7 +251,7 @@ export const sessions = Plugin.define(SessionsApi, {
         send: {
           run: ({ child, prompt, session }) =>
             Effect.gen(function* () {
-              const row = yield* Effect.orDie(store.child(child));
+              const row = yield* rows.rowOf(child, gone);
               if (row?.parent !== session)
                 return { _tag: "NotYourChild", child, text: sendText.notYourChild(child) } as const;
               const sent = yield* locked(child)(

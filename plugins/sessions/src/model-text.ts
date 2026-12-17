@@ -70,6 +70,11 @@ const runLines = (n: number, { end, reply }: Run): ReadonlyArray<string> => {
 export const deletedReport = (child: SessionId) =>
   `Session ${child} was deleted, and its runs since its last report were deleted with it.`;
 
+export const archivedReport = (child: SessionId, by: "parent" | "child") =>
+  by === "child"
+    ? `Session ${child} was archived before your message reached it, so it did not get the message. Send the message again to unarchive the session and run it.`
+    : `Your session was archived before your message reached session ${child}, so ${child} did not get the message and is archived too. Send the message again to unarchive ${child} and run it.`;
+
 export const reportText = (child: SessionId, runs: ReadonlyArray<Run>) =>
   [
     `Session ${child} finished ${runs.length === 1 ? "1 run" : `${runs.length} runs`} since its last report.`,

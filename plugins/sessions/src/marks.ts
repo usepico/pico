@@ -61,3 +61,34 @@ export const newestArchive = (session: SessionId) =>
     const { archived } = yield* Effect.orDie(decodeArchive(mark.data));
     return { seq: mark.seq, archived };
   });
+
+export const archivedAt = (session: SessionId) =>
+  Effect.gen(function* () {
+    const {
+      entries: [mark],
+    } = yield* Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: { _tag: "In", field: "kind", values: ["run-start", "run-end", "archive"] },
+      order: "desc",
+      limit: 1,
+    });
+    if (mark?.kind !== "archive") return undefined;
+    return (yield* Effect.orDie(decodeArchive(mark.data))).archived ? mark.seq : undefined;
+  });
+
+export const wroteInput = (session: SessionId, key: string, after: Seq) =>
+  Effect.gen(function* () {
+    let from = after;
+    while (true) {
+      const { entries } = yield* Actions.call(TranscriptApi.actions.read, {
+        session,
+        after: from,
+        where: { _tag: "In", field: "kind", values: ["input"] },
+        limit: pageSize,
+      });
+      if (entries.some((entry) => entry.key === key)) return true;
+      const last = entries.at(-1);
+      if (last === undefined || entries.length < pageSize) return false;
+      from = last.seq;
+    }
+  });

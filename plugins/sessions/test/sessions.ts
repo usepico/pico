@@ -429,13 +429,16 @@ const through =
           effect,
         );
 
-// pico/loop, except that each interrupt from plugin, and each message from plugin whose text passes
-// when, completes its gate's reached and waits until the test completes release before it runs.
+// pico/loop, except that each interrupt, archive and delete from plugin, and each message from
+// plugin whose text passes when, completes its gate's reached and waits until the test completes
+// release before it runs.
 export const gatedLoop = (
   plugin: string,
   gates: {
     readonly send?: Gate;
     readonly interrupt?: Gate;
+    readonly archive?: Gate;
+    readonly delete?: Gate;
     readonly when?: (text: string) => boolean;
   },
 ): typeof loop => {
@@ -454,6 +457,14 @@ export const gatedLoop = (
         interrupt: {
           run: (input, call) =>
             through(gates.interrupt, plugin)(call.by, handlers.interrupt.run(input, call)),
+        },
+        archive: {
+          run: (input, call) =>
+            through(gates.archive, plugin)(call.by, handlers.archive.run(input, call)),
+        },
+        delete: {
+          run: (input, call) =>
+            through(gates.delete, plugin)(call.by, handlers.delete.run(input, call)),
         },
       })),
   };

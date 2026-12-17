@@ -12,8 +12,9 @@ import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
 import { archiving } from "./archive.ts";
 import { isDirectory } from "./cwd.ts";
-import { marksAfter } from "./marks.ts";
+import { archivedAt, marksAfter, wroteInput } from "./marks.ts";
 import {
+  archivedReport,
   deletedReport,
   groupDescription,
   reportText,
@@ -111,6 +112,28 @@ export const sessions = Plugin.define(SessionsApi, {
           yield* Effect.orDie(store.delivered(open.job));
           return true;
         });
+      const dropped = (parent: SessionId, open: Open, after: Seq) =>
+        Effect.gen(function* () {
+          if (yield* wroteInput(open.child, open.job, after)) return false;
+          const parentArchived = yield* archivedAt(parent);
+          const by =
+            parentArchived !== undefined
+              ? "parent"
+              : (yield* archivedAt(open.child)) !== undefined
+                ? "child"
+                : undefined;
+          if (by === undefined) return false;
+          yield* startJob(parent, open);
+          yield* finish(open.job, "cancelled", archivedReport(open.child, by));
+          yield* Effect.orDie(store.dropOpen(open.job));
+          if (parentArchived !== undefined)
+            yield* Actions.call(LoopApi.actions.archive, {
+              session: open.child,
+              archived: true,
+              unchangedSince: parentArchived,
+            });
+          return true;
+        });
       const reconcile = (child: SessionId) =>
         Effect.gen(function* () {
           const row = yield* Effect.orDie(store.child(child));
@@ -120,8 +143,13 @@ export const sessions = Plugin.define(SessionsApi, {
             return false;
           }
           const pending = yield* Effect.orDie(store.open(child));
-          if (pending !== undefined && pending.prompt !== null)
-            if (!(yield* deliver(row.parent, pending, pending.prompt))) return false;
+          if (
+            pending !== undefined &&
+            pending.prompt !== null &&
+            !(yield* dropped(row.parent, pending, row.reported)) &&
+            !(yield* deliver(row.parent, pending, pending.prompt))
+          )
+            return false;
           const { closed, open } = periods(yield* marksAfter(child, row.reported));
           for (const period of closed) {
             const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));
@@ -146,16 +174,20 @@ export const sessions = Plugin.define(SessionsApi, {
           ),
           Effect.annotateLogs({ child }),
         );
-      const archived = archiving(
-        store,
-        (child) => Effect.asVoid(locked(child)(reconcile(child))),
-        (child) => children.delete(child),
-      );
-      yield* archived.hooks;
+      const forget = (session: SessionId) =>
+        locked(session)(
+          Effect.gen(function* () {
+            const row = yield* Effect.orDie(store.child(session));
+            if (row === undefined) return;
+            yield* reconcile(session);
+            yield* Effect.orDie(store.forget(session));
+            children.delete(session);
+          }),
+        );
+      yield* archiving(store, forget);
       const watch = Effect.scoped(
         Effect.gen(function* () {
           const committed = yield* Actions.subscribe(TranscriptApi.actions.tail, {});
-          yield* archived.archiveLeftBehind;
           yield* Effect.forEach([...children], reconciled, { discard: true });
           yield* Stream.runForEach(committed, ({ session, kind }) =>
             isRunMark(kind) && children.has(session) ? reconciled(session) : Effect.void,
@@ -216,7 +248,9 @@ export const sessions = Plugin.define(SessionsApi, {
                     store.spawned({ child, parent, root, reported: Seq.make(0) }, job, prompt),
                   );
                   children.add(child);
-                  yield* deliver(parent, { child, job, prompt }, prompt);
+                  const open = { child, job, prompt };
+                  if (!(yield* dropped(parent, open, Seq.make(0))))
+                    yield* deliver(parent, open, prompt);
                 }),
               );
               return { _tag: "Spawned", session: child, text: spawnText.started(child) } as const;

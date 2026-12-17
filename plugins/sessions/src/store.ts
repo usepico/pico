@@ -60,6 +60,7 @@ const store = (sql: SqlClient.SqlClient) => {
             : Effect.succeed(row),
       ),
     delivered: (job: JobId) => sql`UPDATE open SET prompt = NULL WHERE job = ${job}`,
+    dropOpen: (job: JobId) => sql`DELETE FROM open WHERE job = ${job}`,
     byJob: (job: JobId) =>
       Effect.map(sql<Open>`SELECT child, job, prompt FROM open WHERE job = ${job}`, ([row]) => row),
     reported: (child: SessionId, settled: Seq) =>

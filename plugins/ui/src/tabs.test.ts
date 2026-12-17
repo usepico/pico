@@ -5,6 +5,7 @@ import { Tabs } from "@usepico/ui/device";
 
 const alpha = { title: "Alpha", call: { action: "acme/alpha/view", input: {} } };
 const beta = { title: "Beta", call: { action: "acme/beta/view", input: {} } };
+const gamma = { title: "Gamma", call: { action: "acme/gamma/view", input: {} } };
 
 const hosted = () => {
   const renders: Array<DeviceTree> = [];
@@ -80,8 +81,41 @@ describe("Tabs", () => {
     instance.update({ views: [beta, alpha] });
     expect(tabs(last()).map((tab) => tab.label)).toStrictEqual(["Beta", "Alpha"]);
     expect(subscribes(last())).toStrictEqual([beta.call]);
-    instance.update({ views: [alpha] });
+    instance.update({ views: [alpha, gamma] });
     expect(subscribes(last())).toStrictEqual([alpha.call]);
+  });
+
+  it("keeps the view it fell back to when views are added before it later", () => {
+    const { host, last } = hosted();
+    const instance = Tabs({ views: [alpha, beta] }, host);
+    instance.dispatch(eventOf(last(), "Beta"));
+    instance.update({ views: [alpha] });
+    instance.update({ views: [gamma, beta, alpha] });
+    expect(subscribes(last())).toStrictEqual([alpha.call]);
+  });
+
+  it("keeps the pressed view when its input comes back with the same content in another key order", () => {
+    const { host, last } = hosted();
+    const page = (input: { readonly [key: string]: Schema.Json }) => ({
+      title: "Page",
+      call: { action: "acme/beta/view", input },
+    });
+    const instance = Tabs({ views: [alpha, page({ outer: { x: 1, y: 2 }, at: 0 })] }, host);
+    instance.dispatch(eventOf(last(), "Page"));
+    const reordered = page({ at: 0, outer: { y: 2, x: 1 } });
+    instance.update({ views: [alpha, reordered] });
+    expect(subscribes(last())).toStrictEqual([reordered.call]);
+  });
+
+  it("ignores a press on a tab whose view is gone", () => {
+    const { host, renders, last } = hosted();
+    const instance = Tabs({ views: [alpha, beta] }, host);
+    const stale = eventOf(last(), "Beta");
+    instance.update({ views: [alpha, gamma] });
+    instance.dispatch(eventOf(last(), "Gamma"));
+    instance.dispatch(stale);
+    expect(renders).toHaveLength(3);
+    expect(subscribes(last())).toStrictEqual([gamma.call]);
   });
 
   it("tells views apart by their calls, not their titles", () => {
@@ -107,7 +141,7 @@ describe("Tabs", () => {
   it("ignores an event it did not name", () => {
     const { host, renders } = hosted();
     const instance = Tabs({ views: [alpha, beta] }, host);
-    instance.dispatch('other:["acme/beta/view",{}]');
+    instance.dispatch('choose:["acme/beta/view",{}]');
     expect(renders).toHaveLength(1);
   });
 

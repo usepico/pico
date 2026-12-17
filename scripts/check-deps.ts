@@ -51,7 +51,7 @@ const layers: Readonly<Record<LayerName, Layer>> = {
   runtime: {
     dir: "packages/runtime",
     imports: ["daemon"],
-    testImports: ["host", "plugin"],
+    testImports: ["host", "plugin", "ui-api"],
     pluginEntries: true,
   },
 };

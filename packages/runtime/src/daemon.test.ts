@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { connect, readEndpoint } from "@usepico/server/client";
+import { type Component, DeviceTree, type Host } from "@usepico/ui-api";
 import {
   clientOf,
   created,
@@ -127,7 +128,7 @@ describe("pico-runtime daemon", () => {
   );
 
   it.live(
-    "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to the Tabs component",
+    "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails",
     () =>
       Effect.gen(function* () {
         const root = yield* tempDir;
@@ -159,6 +160,17 @@ describe("pico-runtime daemon", () => {
         // oxlint-disable-next-line typescript/no-implied-eval -- a client shell evaluates device code this way
         new Function("module", "exports", source)(module, module.exports);
         expect(module.exports).toStrictEqual({ Tabs: expect.any(Function) });
+        const renders: Array<unknown> = [];
+        const host: Host = { render: (tree) => renders.push(tree), call: () => undefined };
+        const { Tabs } = module.exports as { readonly Tabs: Component };
+        Tabs(p.props, host);
+        expect(renders).toHaveLength(1);
+        yield* Schema.decodeUnknownEffect(DeviceTree)(renders[0]);
+        expect(yield* client.call("pico/ui/device", { sha256: "0".repeat(64) })).toMatchObject({
+          _tag: "Failure",
+          code: "failed",
+          message: expect.stringContaining("0".repeat(64)),
+        });
       }).pipe(Effect.scoped),
     60_000,
   );

@@ -5,7 +5,19 @@ import { View } from "./view.ts";
 const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ views: Schema.Array(View) }));
 
 const selectPrefix = "select:";
-const keyOf = (call: Call) => JSON.stringify([call.action, call.input]);
+
+const canonical = (value: Schema.Json): Schema.Json =>
+  Array.isArray(value)
+    ? value.map(canonical)
+    : typeof value === "object" && value !== null
+      ? Object.fromEntries(
+          Object.entries(value)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([key, item]) => [key, canonical(item)]),
+        )
+      : value;
+
+const keyOf = (call: Call) => JSON.stringify([call.action, canonical(call.input)]);
 
 const empty: DeviceTree = {
   t: "View",
@@ -40,10 +52,11 @@ const tab = (view: View, selected: boolean): DeviceTree => ({
   ],
 });
 
-const tabs = (views: ReadonlyArray<View>, chosen: string | undefined): DeviceTree => {
-  const [first] = views;
-  if (first === undefined) return empty;
-  const shown = views.find((view) => keyOf(view.call) === chosen) ?? first;
+const viewOf = (views: ReadonlyArray<View>, key: string) =>
+  views.find((view) => keyOf(view.call) === key);
+
+const tabs = (views: ReadonlyArray<View>, shown: View | undefined): DeviceTree => {
+  if (shown === undefined) return empty;
   return {
     t: "View",
     p: { style: { flex: 1, gap: 8 } },
@@ -68,21 +81,24 @@ const tabs = (views: ReadonlyArray<View>, chosen: string | undefined): DeviceTre
 
 export const Tabs: Component = (props, host) => {
   let views = decodeProps(props).views;
-  let chosen: string | undefined;
+  let shown = views[0];
   let disposed = false;
   const render = () => {
-    if (!disposed) host.render(tabs(views, chosen));
+    if (!disposed) host.render(tabs(views, shown));
   };
   render();
   return {
     update: (next) => {
       views = decodeProps(next).views;
+      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];
       render();
     },
     result: () => undefined,
     dispatch: (event) => {
       if (!event.startsWith(selectPrefix)) return;
-      chosen = event.slice(selectPrefix.length);
+      const pressed = viewOf(views, event.slice(selectPrefix.length));
+      if (pressed === undefined) return;
+      shown = pressed;
       render();
     },
     resize: () => undefined,

@@ -5,7 +5,7 @@ id = 'ui: (root) pico/ui adds no root to pico/server'
 file = 'plugins/ui/src/index.ts'
 find = '(roots) => Effect.succeed([...roots, { action: UiApi.actions.root.name, input: {} }]),'
 replace = '(roots) => Effect.succeed(roots),'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to the Tabs component" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails" }
 
 [[mutant]]
 id = 'ui: (root) the views hook does not run'
@@ -72,7 +72,7 @@ id = 'ui: (device) pico/ui reads its daemon bundle for its device code'
 file = 'plugins/ui/src/index.ts'
 find = 'export default ui(new URL("./device.js", import.meta.url));'
 replace = 'export default ui(new URL("./index.js", import.meta.url));'
-catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to the Tabs component" }
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails" }
 
 [[mutant]]
 id = 'ui: (device) pico/ui/device answers its code for any sha256'
@@ -131,21 +131,21 @@ catcher = { test = 'plugins/ui/src/tabs.test.ts', title = "renders a tab labelle
 [[mutant]]
 id = 'ui: (tabs) the first view is not the default'
 file = 'plugins/ui/src/device.ts'
-find = 'views.find((view) => keyOf(view.call) === chosen) ?? first;'
-replace = 'views.find((view) => keyOf(view.call) === chosen) ?? views.at(-1) ?? first;'
+find = '  let shown = views[0];'
+replace = '  let shown = views.at(-1);'
 catcher = { test = 'plugins/ui/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
 
 [[mutant]]
 id = 'ui: (tabs) a pressed tab selects nothing'
 file = 'plugins/ui/src/device.ts'
-find = '      chosen = event.slice(selectPrefix.length);'
+find = '      shown = pressed;'
 replace = ''
 catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'subscribes to the view whose tab is pressed, and calls no action' }
 
 [[mutant]]
 id = 'ui: (tabs) views are told apart by action alone'
 file = 'plugins/ui/src/device.ts'
-find = 'const keyOf = (call: Call) => JSON.stringify([call.action, call.input]);'
+find = 'const keyOf = (call: Call) => JSON.stringify([call.action, canonical(call.input)]);'
 replace = 'const keyOf = (call: Call) => JSON.stringify([call.action]);'
 catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'tells views apart by their calls, not their titles' }
 
@@ -159,8 +159,8 @@ catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'keeps the pressed vie
 [[mutant]]
 id = 'ui: (tabs) it renders after dispose'
 file = 'plugins/ui/src/device.ts'
-find = '    if (!disposed) host.render(tabs(views, chosen));'
-replace = '    host.render(tabs(views, chosen));'
+find = '    if (!disposed) host.render(tabs(views, shown));'
+replace = '    host.render(tabs(views, shown));'
 catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'renders nothing more once it is disposed' }
 
 [[mutant]]
@@ -183,3 +183,53 @@ file = 'plugins/ui/src/view.ts'
 find = 'export const View = Schema.Struct({ title: Schema.String, call: Call });'
 replace = 'export const View = Schema.Struct({ title: Schema.String, call: Schema.Unknown });'
 catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'throws on props that hold no list of views, each a title and a call' }
+
+[[mutant]]
+id = 'ui: (tabs) a removed selection falls back to the last view'
+file = 'plugins/ui/src/device.ts'
+find = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];'
+replace = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views.at(-1);'
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'keeps the pressed view when the views are reordered, and shows the first view once the pressed one is gone' }
+
+[[mutant]]
+id = 'ui: (tabs) a removed selection comes back when its view does'
+file = 'plugins/ui/src/device.ts'
+find = '''
+      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];
+      render();
+    },
+    result: () => undefined,
+    dispatch: (event) => {
+      if (!event.startsWith(selectPrefix)) return;
+      const pressed = viewOf(views, event.slice(selectPrefix.length));
+      if (pressed === undefined) return;
+      shown = pressed;'''
+replace = '''
+      const chosen = (host as unknown as { chosen?: string }).chosen;
+      shown = (chosen === undefined ? undefined : viewOf(views, chosen)) ?? views[0];
+      render();
+    },
+    result: () => undefined,
+    dispatch: (event) => {
+      if (!event.startsWith(selectPrefix)) return;
+      const pressed = viewOf(views, event.slice(selectPrefix.length));
+      if (pressed === undefined) return;
+      (host as unknown as { chosen?: string }).chosen = keyOf(pressed.call);
+      shown = pressed;'''
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'keeps the view it fell back to when views are added before it later' }
+
+[[mutant]]
+id = "ui: (tabs) a call's key depends on its input's key order"
+file = 'plugins/ui/src/device.ts'
+find = '''
+            .sort(([a], [b]) => (a < b ? -1 : 1))'''
+replace = ''
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'keeps the pressed view when its input comes back with the same content in another key order' }
+
+[[mutant]]
+id = 'ui: (tabs) a press on a tab whose view is gone shows no view'
+file = 'plugins/ui/src/device.ts'
+find = '''
+      if (pressed === undefined) return;'''
+replace = ''
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'ignores a press on a tab whose view is gone' }

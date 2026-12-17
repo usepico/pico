@@ -1,0 +1,8 @@
+{
+  "name": "@acme/plugin-faulty",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

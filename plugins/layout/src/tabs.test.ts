@@ -44,15 +44,12 @@ const tabs = (tree: DeviceTree) =>
     node.t === "Pressable" ? [{ label: node.p.label, event: node.p.onPress.event }] : [],
   );
 
-const highlighted = (tree: DeviceTree) => {
-  const looks = nodes(tree).flatMap((node) =>
-    node.t === "Pressable" ? [{ label: node.p.label, look: JSON.stringify(node.p.style) }] : [],
+const highlighted = (tree: DeviceTree) =>
+  nodes(tree).flatMap((node) =>
+    node.t === "Pressable" && (node.p.style?.backgroundColor ?? "transparent") !== "transparent"
+      ? [node.p.label]
+      : [],
   );
-  if (looks.length < 3) throw new Error("the tab drawn unlike the others needs three tabs to tell");
-  return looks
-    .filter((tab) => looks.filter((other) => other.look === tab.look).length === 1)
-    .map((tab) => tab.label);
-};
 
 const texts = (tree: DeviceTree): ReadonlyArray<string> =>
   typeof tree === "string" ? [tree] : childrenOf(tree).flatMap(texts);

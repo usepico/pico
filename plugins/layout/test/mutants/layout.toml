@@ -336,3 +336,10 @@ replace = '''
         return;
       }'''
 catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores a press on a tab whose view is gone, and saves only the pressed tab that is listed' }
+
+[[mutant]]
+id = 'layout: (tabs) every tab but the shown one is drawn selected'
+file = 'plugins/layout/src/device.ts'
+find = '        c: views.map((view) => tab(view, view === shown)),'
+replace = '        c: views.map((view) => tab(view, view !== shown)),'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }

@@ -140,28 +140,28 @@ id = "build-plugin: a plugin's device entry gets no bundle"
 file = 'scripts/build-plugin.ts'
 find = '      : [{ path: device, main: join(dir, deviceMain), bundle: deviceBundle }]),'
 replace = '      : []),'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
 
 [[mutant]]
 id = 'build-plugin: package.json does not name the device bundle'
 file = 'scripts/build-plugin.ts'
 find = '{ entry, device, kernelApi, effect }'
 replace = '{ entry, kernelApi, effect }'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
 
 [[mutant]]
 id = 'build-plugin: the device bundle is an ES module'
 file = 'scripts/build-plugin.ts'
 find = '    format: "cjs",'
 replace = '    format: "esm",'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
 
 [[mutant]]
 id = "build-plugin: the device bundle's effect copy resolves from each importer"
 file = 'scripts/build-plugin.ts'
 find = '    plugins: [noBuiltins, oneCopyFrom(dir)],'
 replace = '    plugins: [noBuiltins],'
-catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles into the device code the one effect copy the plugin's directory resolves, also for @usepico/ui-api's imports of effect" }
+catcher = { test = 'scripts/device-bundle.test.ts', title = "bundles into the device code the one effect copy the plugin's directory resolves, also for @usepico/ui-api's imports of effect" }
 
 [[mutant]]
 id = 'build-plugin: the walk leaves out the device entry, so each build of a plugin with one runs twice'
@@ -175,63 +175,63 @@ id = 'build-plugin: device code may import Node and Bun builtins'
 file = 'scripts/build-plugin.ts'
 find = '    plugins: [noBuiltins, oneCopyFrom(dir)],'
 replace = '    plugins: [oneCopyFrom(dir)],'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = "build-plugin: device code may import a module node:module's builtinModules lists, such as fs"
 file = 'scripts/build-plugin.ts'
 find = 'const builtin = new RegExp(`^(?:node:|bun:|(?:${builtinModules.join("|")})$)`, "u");'
 replace = 'const builtin = new RegExp(`^(?:node:|bun:)`, "u");'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports fs, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports fs, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: device code may import a Node builtin by its node: name'
 file = 'scripts/build-plugin.ts'
 find = 'const builtin = new RegExp(`^(?:node:|'
 replace = 'const builtin = new RegExp(`^(?:'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: a failed device bundle does not name the plugin'
 file = 'scripts/build-plugin.ts'
 find = '    if (!(error instanceof AggregateError)) throw error;'
 replace = '    throw error;'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: a device bundle may call require'
 file = 'scripts/build-plugin.ts'
 find = '/(?:require|import)(?=\()/u'
 replace = '/(?:import)(?=\()/u'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device bundle that still calls require, as a dependency that requires a computed name leaves it, and writes nothing' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device bundle that still calls require, as a dependency that requires a computed name leaves it, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: a device export that is not a path is bundled'
 file = 'scripts/build-plugin.ts'
 find = '  if (deviceMain !== undefined && typeof deviceMain !== "string")'
 replace = '  if (false)'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device export that is not a path' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device export that is not a path' }
 
 [[mutant]]
 id = 'build-plugin: the device bundle is built for bun'
 file = 'scripts/build-plugin.ts'
 find = '    target: "browser",'
 replace = '    target: "bun",'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
 
 [[mutant]]
 id = 'build-plugin: device code may import a bun: module node:module does not list'
 file = 'scripts/build-plugin.ts'
 find = 'node:|bun:|'
 replace = 'node:|'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports bun:no-such-module, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device entry whose graph imports bun:no-such-module, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: a device bundle may call import'
 file = 'scripts/build-plugin.ts'
 find = '/(?:require|import)(?=\()/u'
 replace = '/(?:require)(?=\()/u'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device bundle that still calls import, as an import of a computed name leaves it, and writes nothing' }
+catcher = { test = 'scripts/device-bundle.test.ts', title = 'refuses a device bundle that still calls import, as an import of a computed name leaves it, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: the version ignores files bun loads that the walk does not reach'

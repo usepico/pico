@@ -1,84 +1,12 @@
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { runInNewContext } from "node:vm";
+import { chmodSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildPlugin } from "./build-plugin.ts";
-
-const repo = join(import.meta.dirname, "..");
-const fixtures = join(repo, "packages", "host", "test", "fixtures");
-
-const roots: string[] = [];
+import { devfix, fixtures, out, repo, roots, search, tempPackage } from "./test/plugin-package.ts";
 
 afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-
-const out = () => {
-  const root = mkdtempSync(join(tmpdir(), "build-plugin-"));
-  roots.push(root);
-  return root;
-};
-
-// A plugin package in a temporary directory whose @usepico packages are this repo's, as is its effect
-// unless the caller names another copy.
-const tempPackage = (
-  files: Record<string, string>,
-  effect = join(repo, "node_modules", "effect"),
-) => {
-  const dir = out();
-  for (const [path, content] of Object.entries(files)) {
-    mkdirSync(dirname(join(dir, path)), { recursive: true });
-    writeFileSync(join(dir, path), content);
-  }
-  mkdirSync(join(dir, "node_modules", "@usepico"), { recursive: true });
-  symlinkSync(effect, join(dir, "node_modules", "effect"));
-  for (const name of ["kernel-api", "ui-api"])
-    symlinkSync(join(repo, "packages", name), join(dir, "node_modules", "@usepico", name));
-  return dir;
-};
-
-const devfix = (device: string, more: Record<string, string> = {}) =>
-  tempPackage({
-    "package.json": JSON.stringify({
-      name: "@acme/devfix",
-      exports: { ".": "./src/index.ts", "./device": "./src/device.ts" },
-    }),
-    "src/index.ts": 'export default "devfix";\n',
-    "src/device.ts": device,
-    ...more,
-  });
-
-const search = [
-  'import * as Schema from "effect/Schema";',
-  'import { DeviceTree } from "@usepico/ui-api";',
-  "const Props = Schema.Struct({ query: Schema.String });",
-  "export const Search = (props: unknown) => {",
-  "  const { query } = Schema.decodeUnknownSync(Props)(props);",
-  '  return Schema.decodeUnknownSync(DeviceTree)({ t: "Text", c: [`results for ${query}`] });',
-  "};",
-  "",
-].join("\n");
-
-// Evaluates a device bundle the way a client shell does, in a fresh realm that has no require,
-// process or Bun. Effect constructs a TextEncoder and a TextDecoder as it loads, which browsers
-// define and a fresh realm lacks.
-const evaluated = (code: string) =>
-  runInNewContext(
-    'const module = { exports: {} }; new Function("module", "exports", code)(module, module.exports); module;',
-    { code, TextEncoder, TextDecoder },
-  ) as { readonly exports: Record<string, unknown> };
 
 const withFiles = (listed: string) =>
   tempPackage({
@@ -131,55 +59,6 @@ describe("buildPlugin", () => {
     60_000,
   );
 
-  it("bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device", async () => {
-    const built = await buildPlugin(devfix(search), out());
-    expect(readdirSync(built.dir, { encoding: "utf8", recursive: true }).toSorted()).toEqual([
-      "dist",
-      "dist/device.js",
-      "dist/index.js",
-      "package.json",
-    ]);
-    expect(JSON.parse(readFileSync(join(built.dir, "package.json"), "utf8"))).toStrictEqual({
-      name: "@acme/devfix",
-      type: "module",
-      pico: {
-        entry: "dist/index.js",
-        device: "dist/device.js",
-        kernelApi: "0.1.0",
-        effect: "4.2.0",
-      },
-    });
-    const code = readFileSync(join(built.dir, "dist", "device.js"), "utf8");
-    expect(/^\s*(?:import|export)\b/mu.test(code)).toBe(false);
-    expect(code.includes("require(")).toBe(false);
-    expect(code.includes('"~effect/Schema/Schema"')).toBe(true);
-    const { exports } = evaluated(code);
-    expect(typeof exports.Search).toBe("function");
-    const Search = exports.Search as (props: unknown) => unknown;
-    expect(JSON.parse(JSON.stringify(Search({ query: "pico" })))).toEqual({
-      t: "Text",
-      c: ["results for pico"],
-    });
-    expect(() => Search({ query: 7 })).toThrow();
-  }, 60_000);
-
-  it("bundles into the device code the one effect copy the plugin's directory resolves, also for @usepico/ui-api's imports of effect", async () => {
-    const pkg = tempPackage(
-      {
-        "package.json": JSON.stringify({
-          name: "@acme/devfix",
-          exports: { ".": "./src/index.ts", "./device": "./src/device.ts" },
-        }),
-        "src/index.ts": 'export default "devfix";\n',
-        "src/device.ts": search,
-      },
-      join(fixtures, "plugin-todo", "node_modules", "effect"),
-    );
-    const built = await buildPlugin(pkg, out());
-    const code = readFileSync(join(built.dir, "dist", "device.js"), "utf8");
-    expect(code.split('"~effect/Schema/Schema"').length - 1).toBe(1);
-  }, 60_000);
-
   it("builds a new version when only the device entry changes, and the version it built before when the change is undone", async () => {
     const dir = out();
     const pkg = devfix(search);
@@ -192,42 +71,6 @@ describe("buildPlugin", () => {
     writeFileSync(join(pkg, "src", "device.ts"), search);
     expect(await buildPlugin(pkg, dir)).toEqual(first);
     expect(readdirSync(first.dir)).toContain("kept");
-  }, 60_000);
-
-  it.each(["node:fs", "fs", "path", "bun:sqlite", "bun", "bun:no-such-module"])(
-    "refuses a device entry whose graph imports %s, naming the plugin, the import and its importer, and writes nothing",
-    async (specifier) => {
-      const dir = out();
-      const pkg = devfix('import { search } from "./search.ts";\nexport const Search = search;\n', {
-        "src/search.ts": `import * as builtin from ${JSON.stringify(specifier)};\nexport const search = () => Object.keys(builtin);\n`,
-      });
-      await expect(buildPlugin(pkg, dir)).rejects.toThrow(
-        `${pkg}: bundling its device code failed:\n  ${join(realpathSync(pkg), "src", "search.ts")} imports "${specifier}"; device code cannot import Node or Bun builtins`,
-      );
-      expect(readdirSync(dir)).toEqual([]);
-    },
-    60_000,
-  );
-
-  it("refuses a device bundle that still calls require, as a dependency that requires a computed name leaves it, and writes nothing", async () => {
-    const dir = out();
-    const pkg = devfix('import load from "dynamic";\nexport const Search = () => load("x");\n', {
-      "node_modules/dynamic/package.json": JSON.stringify({ name: "dynamic", main: "index.js" }),
-      "node_modules/dynamic/index.js": "module.exports = (name) => require(name);\n",
-    });
-    await expect(buildPlugin(pkg, dir)).rejects.toThrow(
-      `${pkg}: its device bundle calls require(), which no device defines; a module it bundles may require a name computed at run time`,
-    );
-    expect(readdirSync(dir)).toEqual([]);
-  }, 60_000);
-
-  it("refuses a device bundle that still calls import, as an import of a computed name leaves it, and writes nothing", async () => {
-    const dir = out();
-    const pkg = devfix("export const Search = (name: string) => import(name);\n");
-    await expect(buildPlugin(pkg, dir)).rejects.toThrow(
-      `${pkg}: its device bundle calls import(), which no device defines; a module it bundles may import a name computed at run time`,
-    );
-    expect(readdirSync(dir)).toEqual([]);
   }, 60_000);
 
   it.each([
@@ -327,19 +170,6 @@ describe("buildPlugin", () => {
     expect(readFileSync(join(built.dir, "dist", "index.js"), "utf8")).toContain('"new main"');
     expect(readFileSync(join(built.dir, "dist", "device.js"), "utf8")).toContain('"new device"');
   }, 60_000);
-
-  it("refuses a device export that is not a path", async () => {
-    const pkg = tempPackage({
-      "package.json": JSON.stringify({
-        name: "@acme/devfix",
-        exports: { ".": "./src/index.ts", "./device": { import: "./src/device.ts" } },
-      }),
-      "src/index.ts": 'export default "devfix";\n',
-    });
-    await expect(buildPlugin(pkg, out())).rejects.toThrow(
-      `${pkg}/package.json exports a "./device" entry that is not a path`,
-    );
-  });
 
   it("names the version by the content it builds, so building the same package again gives the same directory and another package another", async () => {
     const dir = out();

@@ -111,3 +111,14 @@ export const endOpenRun = <E = never, R = never>(
         : ({ _tag: "Ended", start: open.start, seq, next } as const);
     }
   });
+
+export const newestArchiveSeq = (session: SessionId) =>
+  Effect.map(
+    Actions.call(TranscriptApi.actions.read, {
+      session,
+      where: kinds(["archive"]),
+      order: "desc",
+      limit: 1,
+    }),
+    ({ entries: [mark] }) => mark?.seq,
+  );

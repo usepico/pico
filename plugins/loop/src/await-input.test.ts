@@ -339,10 +339,10 @@ describe("await-input", () => {
               Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
             );
             const sending = yield* Effect.forkChild(
-              Actions.call(send, { session: S1, id: I2, text: "job j1 done" }),
+              Actions.call(notify, { session: S1, id: I2, text: "job j1 done" }),
             );
             const [older] = yield* Deferred.await(held.committed);
-            const newer = yield* Actions.call(send, { session: S1, id: I3, text: "job j2 done" });
+            const newer = yield* Actions.call(notify, { session: S1, id: I3, text: "job j2 done" });
             const got = yield* Fiber.join(waiter);
             yield* Deferred.succeed(held.release, undefined);
             const sent = yield* Fiber.join(sending);
@@ -357,8 +357,8 @@ describe("await-input", () => {
         expect(seen.newer._tag === "Sent" && seen.newer.seq > (seen.older ?? 0)).toBe(true);
         expect(seen.got).toStrictEqual({ answer: { _tag: "Arrived", seq: seen.older }, millis: 0 });
         expect(seen.next.messages.slice(-2)).toStrictEqual([
-          user("job j1 done"),
-          user("job j2 done"),
+          user("[from test/ui]\njob j1 done"),
+          user("[from test/ui]\njob j2 done"),
         ]);
       }).pipe(Effect.scoped),
   );
@@ -427,49 +427,6 @@ describe("await-input", () => {
           written: seen.written,
           read: user("job j1 done"),
           got: { answer: { _tag: "Arrived", seq: seen.written }, millis: 0 },
-        });
-      }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "answers NoSession as soon as its session is deleted, before the delete has stopped the session's run",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* scriptedModels;
-        const watched = yield* watchedTranscript();
-        const seen = yield* asUi(
-          yield* dataDir,
-          models,
-          Effect.gen(function* () {
-            yield* started;
-            const first = yield* nextRequest(models);
-            models.stubborn.add(S1);
-            yield* reply(first, replyWith([waitCall]));
-            const second = yield* nextRequest(models);
-            const waiter = yield* thenInputRead(
-              watched,
-              Effect.forkChild(timed(Actions.call(awaitInput, { session: S1, timeout: 60 }))),
-            );
-            const archiving = yield* Effect.forkChild(
-              Actions.call(LoopApi.actions.archive, { session: S1, archived: true }),
-            );
-            yield* until(S1, (entries) => entries.some(({ kind }) => kind === "archive"));
-            const deleting = yield* Effect.forkChild(
-              Actions.call(LoopApi.actions.delete, { session: S1 }),
-            );
-            const got = yield* Fiber.join(waiter);
-            const deletingWhenAnswered = deleting.pollUnsafe() === undefined;
-            yield* reply(second, text("先看一下电源"));
-            yield* Fiber.join(archiving);
-            return { got, deletingWhenAnswered, deleted: yield* Fiber.join(deleting) };
-          }),
-          undefined,
-          { transcript: watched.definition },
-        );
-        expect(seen).toStrictEqual({
-          got: { answer: { _tag: "NoSession" }, millis: 0 },
-          deletingWhenAnswered: true,
-          deleted: { _tag: "Deleted" },
         });
       }).pipe(Effect.scoped),
   );

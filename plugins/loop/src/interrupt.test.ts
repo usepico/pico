@@ -134,54 +134,6 @@ describe("delete", () => {
         });
       }).pipe(Effect.scoped),
   );
-
-  it.effect("ends a run that a send starts while the delete is under way before it answers", () =>
-    Effect.gen(function* () {
-      const models = yield* scriptedModels;
-      const paused = yield* Deferred.make<void>();
-      const gate = yield* Deferred.make<void>();
-      const holdTranscriptDelete = () =>
-        Hooks.on(
-          KernelApi.hooks["action-call"],
-          (value) =>
-            value.call.action === TranscriptApi.actions.delete.name
-              ? Effect.as(
-                  Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                  value,
-                )
-              : Effect.succeed(value),
-          { stage: "extend" },
-        );
-      const seen = yield* asUi(
-        yield* dataDir,
-        models,
-        Effect.gen(function* () {
-          yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-          yield* Actions.call(archive, { session: S1, archived: true });
-          const deleting = yield* Effect.forkChild(
-            Effect.map(Actions.call(remove, { session: S1 }), (deleted) => ({
-              deleted,
-              requestWhenAnswered: models.inFlight.includes(S1),
-            })),
-          );
-          yield* Deferred.await(paused);
-          yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-          yield* nextRequest(models);
-          yield* Deferred.succeed(gate, undefined);
-          return {
-            ...(yield* Fiber.join(deleting)),
-            session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
-          };
-        }),
-        holdTranscriptDelete,
-      );
-      expect(seen).toStrictEqual({
-        deleted: { _tag: "Deleted" },
-        requestWhenAnswered: false,
-        session: null,
-      });
-    }).pipe(Effect.scoped),
-  );
 });
 
 describe("a session pico/transcript deletes before its run reads the session's cwd", () => {
@@ -379,53 +331,6 @@ describe("a model request that holds on through an interrupt", () => {
       );
       expect(seen).toStrictEqual({ stopped: { _tag: "Idle" }, heldWhenAnswered: false });
     }).pipe(Effect.scoped),
-  );
-
-  it.effect(
-    "keeps an interrupt during a delete from answering Idle until the run a send started during the delete ends",
-    () =>
-      Effect.gen(function* () {
-        const models = yield* held;
-        const paused = yield* Deferred.make<void>();
-        const gate = yield* Deferred.make<void>();
-        const seen = yield* asUi(
-          yield* dataDir,
-          models,
-          Effect.gen(function* () {
-            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
-            yield* Actions.call(archive, { session: S1, archived: true });
-            const deleting = yield* Effect.forkChild(Actions.call(remove, { session: S1 }));
-            yield* Deferred.await(paused);
-            yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
-            const first = yield* nextRequest(models);
-            yield* Deferred.succeed(gate, undefined);
-            yield* until(S1, (entries) => entries.length === 0);
-            const stopping = yield* Effect.forkChild(
-              Effect.map(Actions.call(interrupt, { session: S1 }), (stopped) => ({
-                stopped,
-                heldWhenAnswered: models.inFlight.includes(S1),
-              })),
-            );
-            yield* settle;
-            yield* reply(first, text("too late"));
-            yield* Fiber.join(deleting);
-            return yield* Fiber.join(stopping);
-          }),
-          () =>
-            Hooks.on(
-              KernelApi.hooks["action-call"],
-              (value) =>
-                value.call.action === TranscriptApi.actions.delete.name
-                  ? Effect.as(
-                      Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
-                      value,
-                    )
-                  : Effect.succeed(value),
-              { stage: "extend" },
-            ),
-        );
-        expect(seen).toStrictEqual({ stopped: { _tag: "Idle" }, heldWhenAnswered: false });
-      }).pipe(Effect.scoped),
   );
 
   it.effect("keeps archive from answering until it ends, though a later run waits behind it", () =>

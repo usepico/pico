@@ -1,4 +1,9 @@
-select = ['scripts/build-plugin.ts', 'scripts/bundle-inputs.ts', 'packages/host/test/fixtures/**', 'plugins/models/build/**']
+select = [
+  'scripts/build-plugin.ts',
+  'scripts/bundle-inputs.ts',
+  'packages/host/test/fixtures/**',
+  'plugins/models/build/**',
+]
 
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
@@ -68,11 +73,11 @@ replace = 'return { [`dist/${addon}`]: `${leaf}${addon}` };'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "builds pico/models with this platform's pi-natives addon at native/, beside dist/ where its bundle loads pi-natives from, under one version however often it builds" }
 
 [[mutant]]
-id = "build-plugin: the version names the entry module alone"
+id = "build-plugin: the walk reaches only the entry module, so each build runs twice"
 file = 'scripts/bundle-inputs.ts'
 find = '      if (isAbsolute(resolved)) queue.push(resolved);'
 replace = ''
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the entry imports changes, and the same one when nothing changed' }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds once when nothing changes while it builds, so the files() of pico.files runs once' }
 
 [[mutant]]
 id = "build-plugin: pico/models' addon path loses the separator after its package's directory"
@@ -159,11 +164,11 @@ replace = '    plugins: [noBuiltins],'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles into the device code the one effect copy the plugin's directory resolves, also for @usepico/ui-api's imports of effect" }
 
 [[mutant]]
-id = 'build-plugin: the version ignores the device entry'
+id = 'build-plugin: the walk leaves out the device entry, so each build of a plugin with one runs twice'
 file = 'scripts/build-plugin.ts'
 find = '    const mains = targets.map(({ main }) => main);'
 replace = '    const mains = targets.slice(0, 1).map(({ main }) => main);'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when only the device entry changes, and the version it built before when the change is undone' }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds once when nothing changes while it builds, so the files() of pico.files runs once' }
 
 [[mutant]]
 id = 'build-plugin: device code may import Node and Bun builtins'

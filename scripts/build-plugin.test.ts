@@ -275,6 +275,29 @@ describe("buildPlugin", () => {
     60_000,
   );
 
+  it("builds once when nothing changes while it builds, so the files() of pico.files runs once", async () => {
+    const calls = join(out(), "calls");
+    const pkg = devfix(search, {
+      "src/index.ts": 'import { text } from "./text.ts";\nexport default text;\n',
+      "src/text.ts": 'export const text = "deep";\n',
+      "files.ts": [
+        'import { appendFileSync } from "node:fs";',
+        "export const files = () => {",
+        `  appendFileSync(${JSON.stringify(calls)}, "call\\n");`,
+        "  return {};",
+        "};",
+        "",
+      ].join("\n"),
+    });
+    const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
+    writeFileSync(
+      join(pkg, "package.json"),
+      JSON.stringify({ ...manifest, pico: { files: "./files.ts" } }),
+    );
+    await buildPlugin(pkg, out());
+    expect(readFileSync(calls, "utf8")).toBe("call\n");
+  }, 60_000);
+
   it("builds again from the entries package.json names when package.json changes while it builds", async () => {
     const pkg = devfix('export const Search = () => "old device";\n', {
       "src/next.ts": 'export default "new main";\n',

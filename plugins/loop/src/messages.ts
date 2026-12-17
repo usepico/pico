@@ -1,6 +1,6 @@
 import type { Message, ReplyPart, ToolCallId } from "@usepico/models/api";
 import type { Seq } from "@usepico/transcript/api";
-import type { Input, LoopEntry, ModelResult } from "./entry.ts";
+import { type Input, isForeign, type LoopEntry, type ModelResult } from "./entry.ts";
 import { callsOf } from "./fold.ts";
 
 interface Said {
@@ -132,6 +132,7 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
   };
 
   for (const entry of entries) {
+    if (isForeign(entry)) continue;
     switch (entry.kind) {
       case "input":
         wait({

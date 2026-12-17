@@ -3,15 +3,21 @@ select = ['plugins/prune/**', '!plugins/prune/test/mutants/**']
 [[mutant]]
 id = 'prune: inputs before the last Done are dropped'
 file = 'plugins/prune/src/pruned.ts'
-find = 'entry.kind === "input" ? [entry] :'
-replace = 'entry.kind === "input" ? [] :'
+find = '''
+      isForeign(entry) || entry.kind === "input"
+        ? [entry]
+'''
+replace = '''
+      isForeign(entry) || entry.kind === "input"
+        ? entry.kind === "input" ? [] : [entry]
+'''
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'are the inputs and the last text reply of each run, as text alone with no native; the interrupted run after it reaches the model whole' }
 
 [[mutant]]
 id = 'prune: tool results before the last Done are kept'
 file = 'plugins/prune/src/pruned.ts'
-find = 'entry.kind === "input" ? [entry] :'
-replace = 'entry.kind === "input" || entry.kind === "tool-result" ? [entry] :'
+find = 'isForeign(entry) || entry.kind === "input"'
+replace = 'isForeign(entry) || entry.kind === "input" || entry.kind === "tool-result"'
 catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'are the inputs and the last text reply of each run, as text alone with no native; the interrupted run after it reaches the model whole' }
 
 [[mutant]]
@@ -341,3 +347,10 @@ file = 'plugins/prune/src/index-notice.ts'
 find = 'Effect.logWarning('
 replace = 'Effect.logDebug('
 catcher = { test = 'plugins/prune/src/index-notice.test.ts', title = 'is left out with a warning on each request while INDEX.md cannot be read, and the request is still pruned and ends with the rule' }
+
+[[mutant]]
+id = "prune: an entry of a kind pico/loop does not write is dropped before the last Done"
+file = 'plugins/prune/src/pruned.ts'
+find = 'isForeign(entry) || entry.kind === "input"'
+replace = 'entry.kind === "input"'
+catcher = { test = 'plugins/prune/src/prune.test.ts', title = 'keeps an entry of a kind pico/loop does not write, at its seq and with its data' }

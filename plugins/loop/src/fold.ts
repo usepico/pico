@@ -1,6 +1,6 @@
 import type { Message, ModelRef, ReplyPart, ToolCallId } from "@usepico/models/api";
 import type { Seq } from "@usepico/transcript/api";
-import type { LoopEntry, ModelResult } from "./entry.ts";
+import { isForeign, type LoopEntry, type ModelResult } from "./entry.ts";
 
 export type CallPart = Extract<ReplyPart, { readonly type: "call" }>;
 
@@ -39,6 +39,7 @@ const withoutFirst = (calls: ReadonlyArray<CallPart>, call: ToolCallId) => {
 
 export const fold = (folded: Folded, entry: LoopEntry): Folded => {
   const at = { ...folded, last: entry.seq };
+  if (isForeign(entry)) return at;
   switch (entry.kind) {
     case "model":
       return { ...at, model: entry.data.model };

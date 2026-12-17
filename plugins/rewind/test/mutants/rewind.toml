@@ -1,0 +1,138 @@
+select = ['plugins/rewind/**', '!plugins/rewind/test/mutants/**']
+
+[[mutant]]
+id = 'rewind: to writes the rewind entry without expect'
+file = 'plugins/rewind/src/index.ts'
+find = '''
+        entries: [marker(input)],
+        expect: { last },
+'''
+replace = '''
+        entries: [marker(input)],
+'''
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Busy and writes no rewind entry when a run starts between its check of the session and its write' }
+
+[[mutant]]
+id = 'rewind: to answers Busy after any write that lands between its check and its write'
+file = 'plugins/rewind/src/index.ts'
+find = 'if (written._tag === "Conflict") continue;'
+replace = 'if (written._tag === "Conflict") return { _tag: "Busy" } as const;'
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'checks the session again when another entry lands between its check and its write, and rewinds the session that is still idle' }
+
+[[mutant]]
+id = 'rewind: to rewinds a session whose run is open'
+file = 'plugins/rewind/src/index.ts'
+find = 'if (mark?.kind === "run-start") return { _tag: "Busy" } as const;'
+replace = ''
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = "answers Busy and writes nothing while the session's run is open" }
+
+[[mutant]]
+id = 'rewind: to takes the seq of an entry of another kind for an input'
+file = 'plugins/rewind/src/index.ts'
+find = 'if (found?.seq !== input) return { _tag: "NotAnInput" } as const;'
+replace = 'if (found === undefined) return { _tag: "NotAnInput" } as const;'
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input a rewind already left out, NotAnInput for a seq that holds another kind, and NoSession for a session that does not exist, and writes nothing' }
+
+[[mutant]]
+id = 'rewind: to rewinds an input an earlier rewind hid'
+file = 'plugins/rewind/src/index.ts'
+find = 'if (hides(rangesOf(yield* markersOf(session)), input)) return { _tag: "Hidden" } as const;'
+replace = ''
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input after the rewound one, though it is an input' }
+
+[[mutant]]
+id = 'rewind: to answers NotAnInput for a session that does not exist'
+file = 'plugins/rewind/src/index.ts'
+find = '''
+      if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+        return { _tag: "NoSession" } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input a rewind already left out, NotAnInput for a seq that holds another kind, and NoSession for a session that does not exist, and writes nothing' }
+
+[[mutant]]
+id = 'rewind: requests keep the hidden range'
+file = 'plugins/rewind/src/index.ts'
+find = '(request) => Effect.succeed({ ...request, entries: shown(request.entries) }),'
+replace = '(request) => Effect.succeed(request),'
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = "writes one rewind entry after the session's entries and answers Rewound with its seq; the next request leaves out the input and all that followed it" }
+
+[[mutant]]
+id = 'rewind: a rewind keeps the input it rewinds to'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'from <= seq && seq < to'
+replace = 'from < seq && seq < to'
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = "writes one rewind entry after the session's entries and answers Rewound with its seq; the next request leaves out the input and all that followed it" }
+
+[[mutant]]
+id = 'rewind: only the newest rewind hides its range'
+file = 'plugins/rewind/src/hidden.ts'
+find = 'ranges.some(({ from, to }) => from <= seq && seq < to)'
+replace = 'ranges.slice(-1).some(({ from, to }) => from <= seq && seq < to)'
+catcher = { test = 'plugins/rewind/src/request.test.ts', title = "leave out what each rewind hid: the rewinds add up, and a rewind to an input an earlier rewind kept hides the earlier rewind's range with the rest" }
+
+[[mutant]]
+id = "rewind: a rewind keeps entries of other plugins' kinds in its range"
+file = 'plugins/rewind/src/hidden.ts'
+find = 'entries.filter((entry) => !hides(ranges, entry.seq))'
+replace = '''entries.filter(
+    (entry) =>
+      !["model", "input", "run-start", "model-result", "tool-result", "resume", "run-end"].includes(entry.kind) ||
+      !hides(ranges, entry.seq),
+  )'''
+catcher = { test = 'plugins/rewind/src/request.test.ts', title = "leave out every entry in the hidden range whatever its kind, so a filter handler after pico/rewind that makes inputs of another plugin's entries reads only those outside the range" }
+
+[[mutant]]
+id = 'rewind: to has no Hidden answer'
+file = 'plugins/rewind/src/api.ts'
+find = 'output: Schema.Union([Rewound, Busy, NotAnInput, Hidden, NoSession]),'
+replace = 'output: Schema.Union([Rewound, Busy, NotAnInput, NoSession]),'
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input after the rewound one, though it is an input' }
+
+[[mutant]]
+id = 'rewind: to looks the input up before the seq after it, which fails for the largest seq'
+file = 'plugins/rewind/src/index.ts'
+find = '''
+        ...(input === 0 ? {} : { after: Seq.make(input - 1) }),
+        limit: 1,
+'''
+replace = '''
+        before: Seq.make(input + 1),
+        order: "desc",
+        limit: 1,
+'''
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input a rewind already left out, NotAnInput for a seq that holds another kind, and NoSession for a session that does not exist, and writes nothing' }
+
+[[mutant]]
+id = 'rewind: to looks the input up after the seq before it, which fails for seq 0'
+file = 'plugins/rewind/src/index.ts'
+find = '...(input === 0 ? {} : { after: Seq.make(input - 1) }),'
+replace = 'after: Seq.make(input - 1),'
+catcher = { test = 'plugins/rewind/src/to.test.ts', title = 'answers Hidden for an input a rewind already left out, NotAnInput for a seq that holds another kind, and NoSession for a session that does not exist, and writes nothing' }
+
+[[mutant]]
+id = 'rewind: to is a tool the model sees'
+file = 'plugins/rewind/src/index.ts'
+find = '''
+      return { to: { run: ({ session, input }) => rewindTo(session, input) } };
+'''
+replace = '''
+      yield* Hooks.on(
+        (yield* Effect.promise(() => import("@usepico/tools/api"))).ToolsApi.hooks.expose,
+        (exposed) =>
+          Effect.succeed({
+            ...exposed,
+            groups: [
+              ...exposed.groups,
+              {
+                group: "rewind",
+                description: "Rewind this session.",
+                tools: [{ tool: "rewind", action: RewindApi.actions.to.name, mode: "eager", context: ["session"] }],
+              },
+            ],
+          }),
+        { stage: "extend" },
+      );
+      return { to: { run: ({ session, input }) => rewindTo(session, input) } };
+'''
+catcher = { test = 'plugins/rewind/src/request.test.ts', title = 'offer the model no tool of pico/rewind' }

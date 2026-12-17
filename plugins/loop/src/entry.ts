@@ -1,7 +1,7 @@
 import * as Schema from "effect/Schema";
 import { ActionName, PluginName } from "@usepico/kernel-api";
 import { ModelRef, Reply, ReplyError, ToolCallId } from "@usepico/models/api";
-import { Seq } from "@usepico/transcript/api";
+import { Entry, Seq } from "@usepico/transcript/api";
 import { InputId } from "./input-id.ts";
 
 export const SessionModel = Schema.Struct({ model: ModelRef });
@@ -39,7 +39,7 @@ export const RunEnd = Schema.Union([
 ]);
 export type RunEnd = typeof RunEnd.Type;
 
-export const LoopEntry = Schema.Union([
+export const OwnEntry = Schema.Union([
   Schema.Struct({ seq: Seq, kind: Schema.Literal("model"), data: SessionModel }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("input"), key: InputId, data: Input }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("run-start"), data: RunStart }),
@@ -48,7 +48,33 @@ export const LoopEntry = Schema.Union([
   Schema.Struct({ seq: Seq, kind: Schema.Literal("resume"), data: Resume }),
   Schema.Struct({ seq: Seq, kind: Schema.Literal("run-end"), data: RunEnd }),
 ]);
+
+const ownKinds: ReadonlySet<string> = new Set(
+  OwnEntry.members.map(({ fields }) => fields.kind.literal),
+);
+
+export const isOwnKind = (kind: string) => ownKinds.has(kind);
+
+// Without the brand an own entry such as an input also has this type, and isForeign could not
+// narrow an entry to the seven own variants.
+export const ForeignEntry = Schema.Struct({
+  seq: Seq,
+  kind: Entry.fields.kind
+    .check(
+      Schema.makeFilter((kind: string) => !isOwnKind(kind), {
+        expected: "a kind pico/loop does not write",
+      }),
+    )
+    .pipe(Schema.brand("ForeignKind")),
+  key: Entry.fields.key,
+  data: Entry.fields.data,
+});
+export type ForeignEntry = typeof ForeignEntry.Type;
+
+export const LoopEntry = Schema.Union([...OwnEntry.members, ForeignEntry]);
 export type LoopEntry = typeof LoopEntry.Type;
+
+export const isForeign = (entry: LoopEntry): entry is ForeignEntry => !isOwnKind(entry.kind);
 
 export const newEntry = {
   model: (model: ModelRef) => ({ kind: "model", key: "model", data: { model } }) as const,

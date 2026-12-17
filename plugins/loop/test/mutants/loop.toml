@@ -894,3 +894,68 @@ file = 'plugins/loop/src/api.ts'
 find = 'system: Schema.Array(Schema.Struct({ priority: Schema.Finite, text: Schema.String })),'
 replace = 'system: Schema.Array(Schema.Struct({ priority: Schema.Number, text: Schema.String })),'
 catcher = { test = 'plugins/loop/src/request.test.ts', title = 'with a priority that is not a finite number skip the handler that returned them, while negative and fractional priorities sort like any other' }
+
+[[mutant]]
+id = "loop: an entry of another plugin's kind leaves last where the loop's last entry put it"
+file = 'plugins/loop/src/fold.ts'
+find = 'if (isForeign(entry)) return at;'
+replace = 'if (isForeign(entry)) return folded;'
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'written while a run waits on the model leaves the run to write its reply and end Done, and the next run too' }
+
+[[mutant]]
+id = "loop: an entry of another plugin's kind reaches the model as a user message"
+file = 'plugins/loop/src/messages.ts'
+find = 'if (isForeign(entry)) continue;'
+replace = '''
+if (isForeign(entry)) {
+      wait({ seq: entry.seq, message: { role: "user", parts: [{ type: "text", text: entry.kind }] } });
+      continue;
+    }
+'''
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+
+[[mutant]]
+id = "loop: an entry of the loop's own kind may decode as another plugin's entry"
+file = 'plugins/loop/src/entry.ts'
+find = 'Schema.makeFilter((kind: string) => !isOwnKind(kind), {'
+replace = 'Schema.makeFilter((kind: string) => kind.length > 0, {'
+catcher = { test = 'plugins/loop/src/request.test.ts', title = 'that are not loop entries skip the handler that returned them, and the request goes on without them' }
+
+[[mutant]]
+id = "loop: an entry of another plugin's kind kills the run that reads it"
+file = 'plugins/loop/src/session-reader.ts'
+find = 'isOwnKind(entry.kind) ? decodeOwn(entry) : decodeForeign(entry);'
+replace = 'decodeOwn(entry);'
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }
+
+[[mutant]]
+id = "loop: a broken own entry fails with every variant's complaint"
+file = 'plugins/loop/src/session-reader.ts'
+find = 'isOwnKind(entry.kind) ? decodeOwn(entry) : decodeForeign(entry);'
+replace = 'Schema.decodeUnknownEffect(Schema.Union([OwnEntry, ForeignEntry]))(entry);'
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'ends each run that reads it Failed with the decode error at its place in the session, and logs the error' }
+
+[[mutant]]
+id = "loop: a broken own entry's error leaves out its place in the session"
+file = 'plugins/loop/src/session-reader.ts'
+find = '({ issue }) => new Schema.SchemaError(new SchemaIssue.Pointer([at], issue)),'
+replace = '({ issue }) => new Schema.SchemaError(issue),'
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'ends each run that reads it Failed with the decode error at its place in the session, and logs the error' }
+
+[[mutant]]
+id = "loop: the request hook drops entries of other plugins' kinds"
+file = 'plugins/loop/src/run.ts'
+find = 'for (const entry of caught.read) entries.push(entry);'
+replace = '''
+for (const entry of caught.read)
+        if (["model", "input", "run-start", "model-result", "tool-result", "resume", "run-end"].includes(entry.kind))
+          entries.push(entry);
+'''
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'reaches a filter handler of the request hook in entries, with its seq, key and data' }
+
+[[mutant]]
+id = "loop: the request hook takes no entries of other plugins' kinds"
+file = 'plugins/loop/src/api.ts'
+find = 'entries: Schema.Array(LoopEntry),'
+replace = 'entries: Schema.Array(Schema.Union(LoopEntry.members.slice(0, 7))),'
+catcher = { test = 'plugins/loop/src/foreign-entries.test.ts', title = 'turns into no message, and the runs after it end Done without a warning or error logged' }

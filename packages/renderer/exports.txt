@@ -2,13 +2,16 @@
 . Banner const
 . Bleed const
 . Client interface
+. ClientStore interface
 . Insets interface
 . Notice const
 . Placeholder const
 . Roots const
+. SqlDriver interface
 . Subscriber interface
 . Surface const
 . SvgProps interface
+. clientStore const
 ./testing AnyTree type
 ./testing DeviceView const
 ./testing RendererContext const

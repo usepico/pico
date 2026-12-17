@@ -1,5 +1,6 @@
 import { type ComponentType, createContext, useContext } from "react";
 import type { Call, Outcome } from "@usepico/ui-api";
+import type { ClientStore } from "./client-store.ts";
 import type { Modules } from "./modules.ts";
 import type { SvgProps } from "./svg.tsx";
 
@@ -18,6 +19,7 @@ export interface Client {
 export interface Renderer {
   readonly client: Client;
   readonly modules: Modules;
+  readonly store: ClientStore;
   readonly Svg: ComponentType<SvgProps>;
 }
 

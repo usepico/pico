@@ -199,9 +199,9 @@ id = "renderer: code that loads after its Device's effect ended mounts anyway"
 file = 'packages/renderer/src/device.tsx'
 find = '''
         if (!life.live) return;
-        try {'''
+        const host: Host = {'''
 replace = '''
-        try {'''
+        const host: Host = {'''
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = "mounts only the Device code loaded for the current client when the client changes while the previous client's load is pending" }
 
 [[mutant]]
@@ -436,8 +436,8 @@ catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "leaves the
 [[mutant]]
 id = "svg: an Svg ignores the shell's component"
 file = 'packages/renderer/src/roots.tsx'
-find = 'modules: makeModules(client), Svg }'
-replace = 'modules: makeModules(client), Svg: SvgImage }'
+find = 'modules: makeModules(client), store, Svg }'
+replace = 'modules: makeModules(client), store, Svg: SvgImage }'
 catcher = { test = 'packages/renderer/src/svg.test.tsx', title = "draws each Svg with the component the shell gives Roots, in the color the node names" }
 
 [[mutant]]
@@ -446,3 +446,117 @@ file = 'packages/renderer/src/context.ts'
 find = '  return renderer;'
 replace = '  return { ...renderer, Svg: () => null };'
 catcher = { test = 'packages/renderer/src/svg.test.tsx', title = "draws each Svg with the component the shell gives Roots, in the color the node names" }
+
+[[mutant]]
+id = "saved: a Device's value belongs to its code's SHA-256"
+file = 'packages/renderer/src/device.tsx'
+find = '  plugin: p.module.fetch.action.split("/").slice(0, 2).join("/"),'
+replace = '  plugin: p.module.sha256,'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = "gives a component the value its plugin saved for that export on this device after a relaunch, even from a new version of its code, and nothing to another plugin's" }
+
+[[mutant]]
+id = "saved: a Device's plugin is its whole fetch action"
+file = 'packages/renderer/src/device.tsx'
+find = '.split("/").slice(0, 2).join("/")'
+replace = '.split("/").slice(0, 3).join("/")'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = "gives a component the value its plugin saved for that export on this device after a relaunch, even from a new version of its code, and nothing to another plugin's" }
+
+[[mutant]]
+id = "saved: a plugin keeps one value for all its exports"
+file = 'packages/renderer/src/device.tsx'
+find = '''
+  export: p.export,
+});'''
+replace = '''
+  export: "",
+});'''
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'keeps one value per export of a plugin' }
+
+[[mutant]]
+id = "saved: a mounted component reads no saved value"
+file = 'packages/renderer/src/device.tsx'
+find = '''
+          get saved() {
+            return saved.value();
+          },'''
+replace = '''
+          saved: undefined,'''
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'gives a component that never saved undefined, and the saved value on its first render' }
+
+[[mutant]]
+id = "saved: the store reads nothing from the database"
+file = 'packages/renderer/src/client-store.ts'
+find = '''
+      const read = texts.has(id)
+        ? Promise.resolve()'''
+replace = '''
+      const read = true
+        ? Promise.resolve()'''
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = "gives a component the value its plugin saved for that export on this device after a relaunch, even from a new version of its code, and nothing to another plugin's" }
+
+[[mutant]]
+id = "saved: a read that lands after a save replaces it"
+file = 'packages/renderer/src/client-store.ts'
+find = '              if (!texts.has(id))'
+replace = '              if (true)'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'gives a Device the latest save of its export even when its own read of the database lands after that save' }
+
+[[mutant]]
+id = "saved: a failed read fails the Device"
+file = 'packages/renderer/src/client-store.ts'
+find = '''
+            (error: unknown) =>
+              warn('''
+replace = '''
+            (error: unknown) =>
+              Promise.reject(error) ?? warn('''
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'shows a Device with nothing saved when the database fails' }
+
+[[mutant]]
+id = "save: a value that is not JSON is saved"
+file = 'packages/renderer/src/client-store.ts'
+find = '    if (!isJson(value)) return warn(`Cannot save ${what}: it is not JSON`);'
+replace = ''
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'saves no value that is not JSON, keeps the one before, and keeps the Device running' }
+
+[[mutant]]
+id = "save: the window forgets a save until SQLite has it"
+file = 'packages/renderer/src/client-store.ts'
+find = '    texts.set(id, text);'
+replace = ''
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'gives a Device that mounts again in the same session the value it saved before SQLite has it' }
+
+[[mutant]]
+id = "save: statements run at once on the shell's database"
+file = 'packages/renderer/src/sql.ts'
+find = 'semaphore: yield* Semaphore.make(1),'
+replace = 'semaphore: yield* Semaphore.make(3),'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'writes the saves in the order the Device made them, so the last one stays' }
+
+[[mutant]]
+id = "migrations: device_state keeps one value per plugin"
+file = 'packages/renderer/src/migrations/0001-device-state.ts'
+find = '  PRIMARY KEY (plugin, export)'
+replace = '  PRIMARY KEY (plugin)'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'keeps one value per export of a plugin' }
+
+[[mutant]]
+id = "migrations: the database skips WAL's power-loss safety"
+file = 'packages/renderer/src/migrate.ts'
+find = '  yield* sql`PRAGMA synchronous = FULL`;'
+replace = ''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'keeps what Device code saves in client.db under userData, where the next launch reads it' }
+
+[[mutant]]
+id = "migrations: the database keeps a rollback journal"
+file = 'packages/renderer/src/migrate.ts'
+find = '  yield* sql`PRAGMA journal_mode = WAL`;'
+replace = ''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'keeps what Device code saves in client.db under userData, where the next launch reads it' }
+
+[[mutant]]
+id = "saved: Roots gives Devices a store of its own"
+file = 'packages/renderer/src/roots.tsx'
+find = 'modules: makeModules(client), store, Svg }'
+replace = 'modules: makeModules(client), store: { saved: () => Promise.resolve({ value: () => undefined, save: () => undefined }) }, Svg }'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = "gives a component the value its plugin saved for that export on this device after a relaunch, even from a new version of its code, and nothing to another plugin's" }

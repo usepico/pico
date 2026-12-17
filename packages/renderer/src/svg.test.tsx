@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, onTestFinished, vi } from "vitest";
 import { defaults, resolveColor } from "@usepico/ui-api";
 import { Roots, type SvgProps } from "@usepico/renderer";
-import { fakeDaemon, snapshot } from "../test/daemon.tsx";
+import { fakeDaemon, freshStore, snapshot } from "../test/daemon.tsx";
 
 const root = { action: "acme/app/root", input: {} };
 
@@ -18,7 +18,7 @@ it("draws each Svg with the component the shell gives Roots, in the color the no
   document.body.append(container);
   const view = createRoot(container);
   onTestFinished(() => view.unmount());
-  view.render(<Roots roots={[root]} client={daemon.client} Svg={Listed} />);
+  view.render(<Roots roots={[root]} client={daemon.client} store={freshStore()} Svg={Listed} />);
   await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
   daemon.send(
     root.action,

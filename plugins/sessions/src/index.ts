@@ -150,10 +150,10 @@ export const sessions = Plugin.define(SessionsApi, {
           );
         }),
       ).pipe(
-        Effect.tapCause((cause) =>
+        Effect.tapError((error) =>
           Effect.logWarning(
             "pico/sessions stopped watching child sessions; it starts again in a second",
-            cause,
+            error,
           ),
         ),
         Effect.retry(Schedule.spaced(Duration.seconds(1))),

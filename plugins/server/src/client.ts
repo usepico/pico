@@ -1,12 +1,12 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as Scope from "effect/Scope";
 import * as Socket from "effect/socket/Socket";
 import { type Client, connectWith, type Transport } from "./connect.ts";
 import type { Endpoint } from "./endpoint.ts";
 import type { NotRunning } from "./not-running.ts";
 import { unopened } from "./probe.ts";
 import type { ProtocolMismatch } from "./protocol-mismatch.ts";
-import type * as Scope from "effect/Scope";
 
 export type { Client } from "./connect.ts";
 export { Disconnected } from "./disconnected.ts";

@@ -4,17 +4,12 @@ import * as Base64Url from "effect/encoding/Base64Url";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
-import {
-  type Endpoint,
-  Endpoint as EndpointSchema,
-  readServerFile,
-  serverFileIn,
-} from "./endpoint.ts";
+import { Endpoint, readServerFile, serverFileIn } from "./endpoint.ts";
 import type { NotRunning } from "./not-running.ts";
 
 export { Endpoint } from "./endpoint.ts";
 
-const json = Schema.fromJsonString(EndpointSchema);
+const json = Schema.fromJsonString(Endpoint);
 
 export const readEndpoint = (dataDir: string): Effect.Effect<Endpoint, NotRunning> =>
   readServerFile(dataDir).pipe(Effect.provide(BunFileSystem.layer));

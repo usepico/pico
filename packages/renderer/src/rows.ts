@@ -38,7 +38,7 @@ export type Event =
   | { readonly _tag: "Item"; readonly value: unknown }
   | { readonly _tag: "End"; readonly problem: string };
 
-export const unreadableOp = "the view sent an update this app cannot read";
+const unreadableOp = "the view sent an update this app cannot read";
 
 export const reduce = (view: View, event: Event): View => {
   if (event._tag === "End")

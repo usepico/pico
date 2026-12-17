@@ -1,25 +1,17 @@
-import { type ComponentType, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
-import {
-  Banner,
-  Bleed,
-  type Client,
-  type Insets,
-  Notice,
-  Roots,
-  Surface,
-  type SvgProps,
-} from "@usepico/renderer";
+import { Banner, Bleed, type Client, type Insets, Notice, Roots, Surface } from "@usepico/renderer";
 import type { Endpoint } from "@usepico/server/protocol";
 import type { Call } from "@usepico/ui-api";
 import { rendererClient } from "./client.ts";
 import { open, type OpenSocket } from "./connect.ts";
 import { connectLink, readLink } from "./link.ts";
 import { type Keychain, storedEndpoint, storeEndpoint } from "./stored.ts";
+import { localSvg, type PhoneSvg } from "./svg.tsx";
 
 // What the app needs of the phone, so tests can stand in for it.
 export interface Platform {
@@ -28,7 +20,7 @@ export interface Platform {
   readonly onUrl: (hear: (url: string) => void) => () => void;
   readonly sha256: (text: string) => Promise<string>;
   readonly openSocket: OpenSocket;
-  readonly Svg: ComponentType<SvgProps>;
+  readonly svg: PhoneSvg;
 }
 
 export const notConnected = `Not connected to pico. To connect, open ${connectLink} with the port and token in data/@usepico/server/server.json under the home of a running pico.`;
@@ -70,27 +62,31 @@ export const App = ({
   const [target, setTarget] = useState<Endpoint | undefined>(undefined);
   // What went wrong with the links and the keychain, shown above the rest.
   const [notes, setNotes] = useState<ReadonlyArray<string>>([]);
+  const Svg = useMemo(() => localSvg(platform.svg), [platform.svg]);
 
   useEffect(() => {
     let live = true;
     // A later link outranks the one the app opened with, even when that one arrives last.
     let followed = false;
-    // A link that names no endpoint changes nothing but the banner.
-    const follow = (url: string) => {
+    // A link that names no endpoint changes nothing but the banner. A later link's notes replace
+    // the earlier ones; the link the app opened with keeps what later links noted.
+    const follow = (url: string, later: boolean) => {
       const link = readLink(url);
+      const note = (added: ReadonlyArray<string>) =>
+        setNotes((shown) => (later ? added : [...shown, ...added]));
       if (link._tag === "Refused") {
-        setNotes([refusedLink(link.problem)]);
+        note([refusedLink(link.problem)]);
         return false;
       }
       followed = true;
       const saved = storeEndpoint(platform.keychain, link.endpoint);
-      setNotes(Result.isFailure(saved) ? [unsaved(saved.failure)] : []);
+      note(Result.isFailure(saved) ? [unsaved(saved.failure)] : []);
       setTarget(link.endpoint);
       return true;
     };
-    const stop = platform.onUrl(follow);
+    const stop = platform.onUrl((url) => follow(url, true));
     const launch = (url: string | null, problems: ReadonlyArray<string>) => {
-      if (!live || followed || (url !== null && follow(url))) return;
+      if (!live || followed || (url !== null && follow(url, false))) return;
       const stored = storedEndpoint(platform.keychain);
       const unread = Result.isFailure(stored) ? [unreadStore(stored.failure)] : [];
       setNotes((shown) => [...shown, ...problems, ...unread]);
@@ -168,7 +164,7 @@ export const App = ({
             ) : shown._tag === "Unreachable" ? (
               <Notice text={shown.problem} />
             ) : shown._tag === "Connected" ? (
-              <Roots roots={shown.roots} client={shown.client} Svg={platform.Svg} />
+              <Roots roots={shown.roots} client={shown.client} Svg={Svg} />
             ) : null}
           </Bleed.Provider>
         </View>

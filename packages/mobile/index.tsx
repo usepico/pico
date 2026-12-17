@@ -3,7 +3,7 @@ import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as SecureStore from "expo-secure-store";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { SvgXml } from "react-native-svg";
+import { parse, SvgXml } from "react-native-svg";
 import { App, type Platform } from "@usepico/mobile/app";
 
 const platform: Platform = {
@@ -15,7 +15,16 @@ const platform: Platform = {
   },
   sha256: (text) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text),
   openSocket: (url) => new WebSocket(url),
-  Svg: ({ xml, width, height }) => <SvgXml xml={xml} width={width} height={height} />,
+  svg: {
+    // parse turns the root's children into React elements once its middleware returns.
+    parse: (xml, inspect) => {
+      parse(xml, (root) => {
+        inspect(root);
+        return root;
+      });
+    },
+    Draw: ({ xml, width, height }) => <SvgXml xml={xml} width={width} height={height} />,
+  },
 };
 
 const Insetted = () => <App platform={platform} insets={useSafeAreaInsets()} />;

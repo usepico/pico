@@ -16,6 +16,7 @@ import {
   notConnected,
   type OpenSocket,
   type Platform,
+  type SvgElement,
   storedEndpoint,
   storeEndpoint,
 } from "@usepico/mobile/app";
@@ -50,6 +51,26 @@ const hex = (bytes: ArrayBuffer) =>
 const sha256 = async (text: string) =>
   hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 
+// Reads markup as react-native-svg's parser does: elements with their attributes camelCased.
+const parseSvg = (xml: string): SvgElement => {
+  const read = new DOMParser().parseFromString(xml, "image/svg+xml");
+  const broken = read.querySelector("parsererror");
+  if (broken !== null) throw new Error(broken.textContent ?? "parsererror");
+  const element = (node: Element): SvgElement => ({
+    tag: node.tagName,
+    props: Object.fromEntries(
+      [...node.attributes].map((attribute) => [
+        attribute.name.replace(/[:-]([a-z])/gu, (_, letter: string) => letter.toUpperCase()),
+        attribute.value,
+      ]),
+    ),
+    children: [...node.childNodes].map((child) =>
+      child instanceof Element ? element(child) : (child.textContent ?? ""),
+    ),
+  });
+  return element(read.documentElement);
+};
+
 // A phone whose app opens with the given link, or none, and later receives the links a test sends.
 const phone = (
   store: Keychain,
@@ -66,7 +87,10 @@ const phone = (
     },
     sha256,
     openSocket,
-    Svg: ({ width, height }) => <Text>{`the phone's svg ${width}x${height}`}</Text>,
+    svg: {
+      parse: (xml, inspect) => inspect(parseSvg(xml)),
+      Draw: ({ width, height }) => <Text>{`the phone's svg ${width}x${height}`}</Text>,
+    },
   };
   return {
     platform,
@@ -165,6 +189,8 @@ it("connects to a second link's endpoint while it runs, and keeps the stored end
     ),
   );
   expect(stored(store)).toStrictEqual(two.endpoint);
+  open(one.link);
+  await one.shownIn(app, "one");
   await one.stop();
   await two.stop();
 });
@@ -186,6 +212,21 @@ it("keeps the endpoint of a link heard while it opened when the link it opened w
   await two.shownIn(app, "two");
   await one.stop();
   await two.stop();
+});
+
+it("keeps saying why a link heard while it opened was refused when the link it opened with connects later", async () => {
+  const one = await served("one");
+  const { promise: initial, resolve } = Promise.withResolvers<string | null>();
+  const { platform, open, listening } = phone(keychain(), initial);
+  const app = launched(platform);
+  await vi.waitFor(() => expect(listening()).toBe(true));
+  open("pico-next://pair");
+  const refusal =
+    "Refused the link: it is not a link of the form pico-next://connect?port=<port>&token=<token>";
+  await vi.waitFor(() => expect(app.text()).toBe(refusal));
+  resolve(one.link);
+  await one.shownIn(app, "one", refusal);
+  await one.stop();
 });
 
 it("stores nothing from the link it opened with when that link comes after it quit", async () => {
@@ -395,4 +436,86 @@ it("draws Svg nodes with the phone's own Svg", async () => {
   const app = launched(phone(keychain(), server.link).platform);
   await server.shownIn(app, "the phone's svg 8x4");
   await server.stop();
+});
+
+const svg = (body: string) => ({
+  t: "Svg",
+  p: {
+    xml: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">${body}</svg>`,
+    width: 8,
+    height: 4,
+  },
+});
+
+it("draws an SVG that refers only to its own elements and to data: URIs", async () => {
+  const server = await served(
+    svg(
+      '<defs><rect id="a" width="1" height="1"/></defs><use href="#a"/><g><image xlink:href="data:image/png;base64,iVBORw0KGgo=" width="1" height="1"/></g>',
+    ),
+  );
+  const app = launched(phone(keychain(), server.link).platform);
+  await server.shownIn(app, "the phone's svg 8x4");
+  await server.stop();
+});
+
+const external = (reference: string) =>
+  `Cannot show an SVG: it refers to "${reference}", which is not a data: URI or a #id in the SVG, so it was not drawn`;
+
+it("shows a placeholder for an SVG that refers to anything else, and leaves it undrawn", async () => {
+  const server = await served({
+    t: "View",
+    c: [
+      svg('<image href="http://127.0.0.1:9/pixel.png" width="1" height="1"/>'),
+      svg('<g><image xlink:href="https://example.test/pixel.png" width="1" height="1"/></g>'),
+      svg('<use href="other.svg#a"/>'),
+      { t: "Text", c: ["beside"] },
+    ],
+  });
+  const app = launched(phone(keychain(), server.link).platform);
+  await server.shownIn(
+    app,
+    external("http://127.0.0.1:9/pixel.png") +
+      external("https://example.test/pixel.png") +
+      external("other.svg#a") +
+      "beside",
+  );
+  await server.stop();
+});
+
+it("shows a placeholder for an SVG whose markup does not parse", async () => {
+  const server = await served({ t: "View", c: [svg("<rect>"), { t: "Text", c: ["beside"] }] });
+  const { platform } = phone(keychain(), server.link);
+  const app = launched({
+    ...platform,
+    svg: {
+      ...platform.svg,
+      parse: () => {
+        throw new Error("Unexpected end of input");
+      },
+    },
+  });
+  await server.shownIn(
+    app,
+    "Cannot show an SVG: its markup does not parse: Unexpected end of input" + "beside",
+  );
+  await server.stop();
+});
+
+it("names every root the server answers with when it answers with more than one", async () => {
+  const scope = Scope.makeUnsafe();
+  const roots = [
+    { action: "acme/one/root", input: {} },
+    { action: "acme/two/root", input: {} },
+  ];
+  const server = await Effect.runPromise(fakeServer(roots).pipe(Scope.provide(scope)));
+  const { port, token } = server.endpoint;
+  const app = launched(
+    phone(keychain(), `pico-next://connect?port=${port}&token=${token}`).platform,
+  );
+  await vi.waitFor(() =>
+    expect(app.text()).toBe(
+      "2 UI roots answered, so this window shows none of them: acme/one/root, acme/two/root. Turn off the plugins that add all but one of them.",
+    ),
+  );
+  await Effect.runPromise(Scope.close(scope, Exit.void));
 });

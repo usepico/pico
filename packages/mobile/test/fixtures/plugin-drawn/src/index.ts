@@ -13,13 +13,24 @@ const png =
 const square =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="currentColor"/></svg>';
 
+// A 1x1 PNG of #ffab00.
+const amber =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4v5oBAARXAaudtXb4AAAAAElFTkSuQmCC";
+
+// A #2962ff square over an image on a loopback port, where a probe counts the requests a shell
+// makes for it.
+const probePort = 47391;
+const remote = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#2962ff"/><image href="http://127.0.0.1:${probePort}/pixel.png" width="10" height="10"/></svg>`;
+
+const embedded = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><image href="${amber}" width="10" height="10"/></svg>`;
+
 const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
 
 const DrawnApi = Plugin.api("acme/drawn", {
   actions: {
     view: Action.query({
       description:
-        "Streams the view Drawn: an Svg square in #ff00ff, a #00c853 Image fetched from acme/drawn/image, an Image with an https URI, and the text beside.",
+        "Streams the view Drawn: an Svg square in #ff00ff, a #00c853 Image fetched from acme/drawn/image, an Image with an https URI, an Svg that refers to an image on a loopback port, an Svg with an #ffab00 data: image, and the text beside.",
       stream: true,
       output: ViewOp,
     }),
@@ -78,7 +89,17 @@ export default Plugin.define(DrawnApi, {
             },
           },
         },
-        { key: "beside", order: "3", node: { t: "Text", c: ["beside"] } },
+        {
+          key: "remote-svg",
+          order: "3",
+          node: { t: "Svg", p: { xml: remote, width: 80, height: 80 } },
+        },
+        {
+          key: "embedded-svg",
+          order: "4",
+          node: { t: "Svg", p: { xml: embedded, width: 80, height: 80 } },
+        },
+        { key: "beside", order: "5", node: { t: "Text", c: ["beside"] } },
       ];
       return {
         view: {

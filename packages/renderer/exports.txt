@@ -4,6 +4,7 @@
 . Client interface
 . Insets interface
 . Notice const
+. Placeholder const
 . Roots const
 . Subscriber interface
 . Surface const

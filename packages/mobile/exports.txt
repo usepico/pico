@@ -2,7 +2,9 @@
 ./app App const
 ./app Keychain interface
 ./app OpenSocket type
+./app PhoneSvg interface
 ./app Platform interface
+./app SvgElement interface
 ./app notConnected const
 ./app open const
 ./app readLink const

@@ -87,7 +87,7 @@ catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to the 
 [[mutant]]
 id = "app: a refused link says nothing"
 file = 'packages/mobile/src/app.tsx'
-find = 'setNotes([refusedLink(link.problem)]);'
+find = 'note([refusedLink(link.problem)]);'
 replace = ''
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why a refused link was refused, then connects to the stored endpoint" }
 
@@ -101,7 +101,7 @@ catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says it is not c
 [[mutant]]
 id = "app: a link while it runs is ignored"
 file = 'packages/mobile/src/app.tsx'
-find = 'const stop = platform.onUrl(follow);'
+find = 'const stop = platform.onUrl((url) => follow(url, true));'
 replace = 'const stop = platform.onUrl(() => undefined);'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a second link's endpoint while it runs, and keeps the stored endpoint when a link is refused, saying why" }
 
@@ -122,7 +122,7 @@ catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it sh
 [[mutant]]
 id = "app: Svg nodes skip the phone's own Svg"
 file = 'packages/mobile/src/app.tsx'
-find = ' Svg={platform.Svg}'
+find = ' Svg={Svg}'
 replace = ''
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws Svg nodes with the phone's own Svg" }
 
@@ -136,22 +136,22 @@ catcher = { test = 'packages/mobile/src/stored.test.ts', title = "the stored end
 [[mutant]]
 id = "app: the link the app opened with outranks a later link"
 file = 'packages/mobile/src/app.tsx'
-find = 'if (!live || followed || (url !== null && follow(url))) return;'
-replace = 'if (!live || (url !== null && follow(url))) return;'
+find = 'if (!live || followed || (url !== null && follow(url, false))) return;'
+replace = 'if (!live || (url !== null && follow(url, false))) return;'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps the endpoint of a link heard while it opened when the link it opened with comes later" }
 
 [[mutant]]
 id = "app: a link that comes after the app quit is stored"
 file = 'packages/mobile/src/app.tsx'
-find = 'if (!live || followed || (url !== null && follow(url))) return;'
-replace = 'if (followed || (url !== null && follow(url))) return;'
+find = 'if (!live || followed || (url !== null && follow(url, false))) return;'
+replace = 'if (followed || (url !== null && follow(url, false))) return;'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "stores nothing from the link it opened with when that link comes after it quit" }
 
 [[mutant]]
 id = "app: an endpoint the keychain cannot save goes unsaid"
 file = 'packages/mobile/src/app.tsx'
-find = 'setNotes(Result.isFailure(saved) ? [unsaved(saved.failure)] : []);'
-replace = 'setNotes([]);'
+find = 'note(Result.isFailure(saved) ? [unsaved(saved.failure)] : []);'
+replace = 'note([]);'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a link's endpoint that the keychain cannot save, saying the next launch needs the link again" }
 
 [[mutant]]
@@ -174,3 +174,73 @@ file = 'packages/mobile/src/app.tsx'
 find = 'const opened = yield* open(target, lost, platform.openSocket);'
 replace = 'const opened = yield* open(target, lost, (url) => new WebSocket(url));'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says nothing listens on the stored endpoint's port when the phone's websocket says so" }
+
+[[mutant]]
+id = "app: the link the app opened with clears what a later link noted"
+file = 'packages/mobile/src/app.tsx'
+find = 'setNotes((shown) => (later ? added : [...shown, ...added]));'
+replace = 'setNotes(added);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps saying why a link heard while it opened was refused when the link it opened with connects later" }
+
+[[mutant]]
+id = "app: a later link keeps what earlier links noted"
+file = 'packages/mobile/src/app.tsx'
+find = 'setNotes((shown) => (later ? added : [...shown, ...added]));'
+replace = 'setNotes((shown) => [...shown, ...added]);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a second link's endpoint while it runs, and keeps the stored endpoint when a link is refused, saying why" }
+
+[[mutant]]
+id = "app: the phone draws SVGs that refer to anything"
+file = 'packages/mobile/src/app.tsx'
+find = 'const Svg = useMemo(() => localSvg(platform.svg), [platform.svg]);'
+replace = 'const Svg = platform.svg.Draw;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
+
+[[mutant]]
+id = "svg: only an href named href counts"
+file = 'packages/mobile/src/svg.tsx'
+find = 'if (/href/iu.test(name) && !local(value)) return String(value);'
+replace = 'if (name === "href" && !local(value)) return String(value);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
+
+[[mutant]]
+id = "svg: references inside an element go unread"
+file = 'packages/mobile/src/svg.tsx'
+find = 'const found = externalReference(child);'
+replace = 'const found = undefined;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
+
+[[mutant]]
+id = "svg: a same-document #id counts as external"
+file = 'packages/mobile/src/svg.tsx'
+find = '(value.startsWith("#") || value.startsWith("data:"))'
+replace = 'value.startsWith("data:")'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws an SVG that refers only to its own elements and to data: URIs" }
+
+[[mutant]]
+id = "svg: a data: URI counts as external"
+file = 'packages/mobile/src/svg.tsx'
+find = '(value.startsWith("#") || value.startsWith("data:"))'
+replace = 'value.startsWith("#")'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws an SVG that refers only to its own elements and to data: URIs" }
+
+[[mutant]]
+id = "svg: any value that contains # counts as local"
+file = 'packages/mobile/src/svg.tsx'
+find = 'value.startsWith("#") ||'
+replace = 'value.includes("#") ||'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
+
+[[mutant]]
+id = "svg: markup that does not parse takes down its view"
+file = 'packages/mobile/src/svg.tsx'
+find = 'return { _tag: "Unparsed", problem: error instanceof Error ? error.message : String(error) };'
+replace = 'throw error;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG whose markup does not parse" }
+
+[[mutant]]
+id = "app: one root of two shows"
+file = 'packages/mobile/src/app.tsx'
+find = 'roots: client.roots,'
+replace = 'roots: client.roots.slice(0, 1),'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "names every root the server answers with when it answers with more than one" }

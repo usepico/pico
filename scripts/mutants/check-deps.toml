@@ -148,7 +148,7 @@ catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon impo
 id = 'layer table: the daemon imports plugins'
 file = 'scripts/check-deps.ts'
 find = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api"] },'
-replace = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntry: "exported" },'
+replace = 'daemon: { dir: "packages/daemon", imports: ["host", "kernel-api", "plugin"], pluginEntries: "exported" },'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the daemon importing host and kernel-api, and fails it importing kernel, sqlite or any entry of a plugin" }
 
 [[mutant]]
@@ -179,15 +179,15 @@ catcher = { test = 'scripts/check-deps.test.ts', title = 'fails every other pack
 [[mutant]]
 id = "layer table: a plugin's code imports another plugin's exported entries"
 file = 'scripts/check-deps.ts'
-find = 'if (pluginEntry !== "exported") {'
+find = 'if (pluginEntries !== "exported") {'
 replace = 'if (false) {'
 catcher = { test = 'scripts/check-deps.test.ts', title = 'fails a plugin reaching another plugin anywhere but its /api entry, another exported entry among them' }
 
 [[mutant]]
 id = "layer table: the runtime's tests import a plugin's /api entry the plugin does not export"
 file = 'scripts/check-deps.ts'
-find = 'if (pluginEntry !== "exported") {'
-replace = 'if (pluginEntry !== "exported" || testCode) {'
+find = 'if (pluginEntries !== "exported") {'
+replace = 'if (pluginEntries !== "exported" || testCode) {'
 catcher = { test = 'scripts/check-deps.test.ts', title = "passes the runtime importing the daemon and its tests importing host, ui-api and a plugin's exported entries, and fails runtime code importing host, kernel, ui-api or a plugin" }
 
 [[mutant]]
@@ -216,7 +216,7 @@ id = "layer table: the runtime's tests reach plugins only through their /api ent
 file = 'scripts/check-deps.ts'
 find = '''
     testImports: ["host", "plugin", "ui-api"],
-    pluginEntry: "exported",
+    pluginEntries: "exported",
 '''
 replace = '''
     testImports: ["host", "plugin", "ui-api"],
@@ -495,20 +495,34 @@ catcher = { test = 'scripts/check-deps-ui.test.ts', title = 'the renderer and de
 [[mutant]]
 id = "layer table: the desktop imports a plugin's /api entry"
 file = 'scripts/check-deps.ts'
-find = 'pluginEntry: "/protocol",'
+find = 'pluginEntries: ["@usepico/server/protocol"],'
 replace = ''
-catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and a plugin's /protocol entry, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other entry of a plugin or the kernel" }
+catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }
 
 [[mutant]]
 id = "layer table: desktop test code imports no plugin's /api entry"
 file = 'scripts/check-deps.ts'
 find = 'testCode ? [`${target.name}/api`, target.name] : []'
 replace = 'testCode ? [target.name] : []'
-catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and a plugin's /protocol entry, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other entry of a plugin or the kernel" }
+catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }
 
 [[mutant]]
 id = 'layer table: the desktop imports the kernel'
 file = 'scripts/check-deps.ts'
 find = 'imports: ["ui-api", "renderer", "plugin"],'
 replace = 'imports: ["ui-api", "renderer", "plugin", "kernel"],'
-catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and a plugin's /protocol entry, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other entry of a plugin or the kernel" }
+catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }
+
+[[mutant]]
+id = "layer table: the desktop imports any plugin's /protocol entry"
+file = 'scripts/check-deps.ts'
+find = 'if ([...allowed, ...tests].includes(specifier)) return undefined;'
+replace = 'if ([...allowed, ...tests].includes(specifier) || specifier.endsWith("/protocol")) return undefined;'
+catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }
+
+[[mutant]]
+id = "layer table: the desktop's message names no allowed plugin entry"
+file = 'scripts/check-deps.ts'
+find = ': pluginEntries.join(", "),'
+replace = ''': "some plugin entries",'''
+catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }

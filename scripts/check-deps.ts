@@ -32,8 +32,9 @@ interface Layer {
   readonly dir: string;
   readonly imports: ReadonlyArray<LayerName>;
   readonly testImports?: ReadonlyArray<LayerName>;
-  // The entry of another plugin this layer's code imports: /api when unset, or any it exports.
-  readonly pluginEntry?: "/protocol" | "exported";
+  // The entries of plugins this layer's code imports: each plugin's /api entry when unset, any
+  // entry a plugin exports, or only the listed ones.
+  readonly pluginEntries?: "exported" | ReadonlyArray<string>;
 }
 
 const layers: Readonly<Record<LayerName, Layer>> = {
@@ -56,16 +57,16 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     dir: "packages/runtime",
     imports: ["daemon"],
     testImports: ["host", "plugin", "ui-api"],
-    pluginEntry: "exported",
+    pluginEntries: "exported",
   },
   renderer: { dir: "packages/renderer", imports: ["ui-api"] },
-  // Electron's main process and the window run neither Bun nor a kernel, so the desktop reaches
-  // pico/server only through its Bun-free /protocol entry; its fixture plugins use /api entries.
+  // Electron's main process and the window run neither Bun nor a kernel, so the desktop imports
+  // only pico/server's Bun-free wire protocol; its fixture plugins use /api entries.
   desktop: {
     dir: "packages/desktop",
     imports: ["ui-api", "renderer", "plugin"],
     testImports: ["kernel-api"],
-    pluginEntry: "/protocol",
+    pluginEntries: ["@usepico/server/protocol"],
   },
 };
 
@@ -116,12 +117,15 @@ const packageOfName = (root: string, name: string): Package | undefined => {
 };
 
 const describeImports = (layer: LayerName): string => {
-  const allowed = layers[layer].imports.map((each) =>
+  const { imports, pluginEntries } = layers[layer];
+  const allowed = imports.map((each) =>
     each !== "plugin"
       ? each
-      : layers[layer].pluginEntry === undefined
+      : pluginEntries === undefined
         ? "other plugins' /api entries"
-        : `plugins' ${layers[layer].pluginEntry} entries`,
+        : pluginEntries === "exported"
+          ? "plugins' exported entries"
+          : pluginEntries.join(", "),
   );
   return allowed.length === 0
     ? `layer ${layer} imports no other pico package`
@@ -188,17 +192,17 @@ export const checkDeps = (givenRoot: string, files: ReadonlyArray<string>): Viol
         ? `it leaves ${own.root} for a path no layer owns (${layerRule})`
         : `${name} belongs to no layer (${layerRule})`;
     if (target.root === own.root) return undefined;
-    const { imports, testImports = [], pluginEntry } = layers[own.layer];
+    const { imports, testImports = [], pluginEntries } = layers[own.layer];
     if (!imports.includes(target.layer) && !(testCode && testImports.includes(target.layer)))
       return `it is layer ${target.layer}, and ${describeImports(own.layer)} (${layerRule})`;
     if (target.layer !== "plugin") return undefined;
-    if (pluginEntry !== "exported") {
-      const entry = pluginEntry ?? "/api";
+    if (pluginEntries !== "exported") {
+      const allowed = pluginEntries ?? [`${target.name}/api`];
       const tests = testCode ? [`${target.name}/api`, target.name] : [];
-      if ([`${target.name}${entry}`, ...tests].includes(specifier)) return undefined;
-      const who =
-        pluginEntry === undefined ? "a plugin reaches another" : `layer ${own.layer} reaches a`;
-      return `${who} plugin only through its ${entry} entry, ${target.name}${entry} (${layerRule})`;
+      if ([...allowed, ...tests].includes(specifier)) return undefined;
+      return pluginEntries === undefined
+        ? `a plugin reaches another plugin only through its /api entry, ${target.name}/api (${layerRule})`
+        : `layer ${own.layer} imports only ${allowed.join(", ")} of the plugins (${layerRule})`;
     }
     const subpath = name === undefined ? undefined : `.${specifier.slice(name.length)}`;
     if (subpath === undefined || !packages.publishedBy(target.root).subpaths.has(subpath))

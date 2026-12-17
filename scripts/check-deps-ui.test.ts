@@ -46,7 +46,7 @@ const server = {
   },
   "plugins/loop/package.json": {
     name: "@usepico/loop",
-    exports: { ".": "./src/index.ts", "./api": "./src/api.ts" },
+    exports: { ".": "./src/index.ts", "./api": "./src/api.ts", "./protocol": "./src/protocol.ts" },
   },
   "packages/kernel-api/package.json": {
     name: "@usepico/kernel-api",
@@ -72,12 +72,12 @@ describe("the renderer and desktop layers", () => {
     );
   });
 
-  it("passes the desktop importing ui-api, the renderer and a plugin's /protocol entry, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other entry of a plugin or the kernel", () => {
+  it("passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel", () => {
     const file = "packages/desktop/src/page/connect.ts";
     const files = {
       ...server,
       [file]:
-        'import "@usepico/ui-api";\nimport "@usepico/renderer";\nimport "@usepico/server/protocol";\nimport "@usepico/loop";\nimport "@usepico/server/client";\nimport "@usepico/server/api";\nimport "@usepico/kernel-api";\nimport "@usepico/kernel";\n',
+        'import "@usepico/ui-api";\nimport "@usepico/renderer";\nimport "@usepico/server/protocol";\nimport "@usepico/loop";\nimport "@usepico/server/client";\nimport "@usepico/server/api";\nimport "@usepico/kernel-api";\nimport "@usepico/kernel";\nimport "@usepico/loop/protocol";\n',
       "packages/desktop/test/fixtures/plugin-card/src/index.ts":
         'import "@usepico/kernel-api";\nimport "@usepico/server/api";\n',
     };
@@ -87,9 +87,13 @@ describe("the renderer and desktop layers", () => {
       `${file}:6 @usepico/server/api`,
       `${file}:7 @usepico/kernel-api`,
       `${file}:8 @usepico/kernel`,
+      `${file}:9 @usepico/loop/protocol`,
     ]);
     expect(messages(files)[0]).toBe(
-      `${file}:4 imports @usepico/loop: layer desktop reaches a plugin only through its /protocol entry, @usepico/loop/protocol (the layer table in scripts/check-deps.ts)`,
+      `${file}:4 imports @usepico/loop: layer desktop imports only @usepico/server/protocol of the plugins (the layer table in scripts/check-deps.ts)`,
+    );
+    expect(messages(files)[4]).toBe(
+      `${file}:8 imports @usepico/kernel: it is layer kernel, and layer desktop imports only ui-api, renderer, @usepico/server/protocol (the layer table in scripts/check-deps.ts)`,
     );
   });
 

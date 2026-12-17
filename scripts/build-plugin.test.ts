@@ -4,6 +4,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -205,7 +206,7 @@ describe("buildPlugin", () => {
         "src/search.ts": `import * as builtin from ${JSON.stringify(specifier)};\nexport const search = () => Object.keys(builtin);\n`,
       });
       await expect(buildPlugin(pkg, dir)).rejects.toThrow(
-        `${pkg}: bundling its device code failed:\n  ${join(pkg, "src", "search.ts")} imports "${specifier}", ${kind}, which device code cannot import`,
+        `${pkg}: bundling its device code failed:\n  ${join(realpathSync(pkg), "src", "search.ts")} imports "${specifier}", ${kind}, which device code cannot import`,
       );
       expect(readdirSync(dir)).toEqual([]);
     },

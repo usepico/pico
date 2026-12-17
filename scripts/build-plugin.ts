@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   renameSync,
   statSync,
   writeFileSync,
@@ -51,7 +52,9 @@ const noBuiltins: Bun.BunPlugin = {
   setup(build) {
     build.onResolve({ filter: builtin }, ({ path, importer }) => {
       const kind = path.startsWith("bun:") ? "a Bun builtin" : "a Node builtin";
-      throw new Error(`${importer} imports "${path}", ${kind}, which device code cannot import`);
+      throw new Error(
+        `${realpathSync(importer)} imports "${path}", ${kind}, which device code cannot import`,
+      );
     });
   },
 };

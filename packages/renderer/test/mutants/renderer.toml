@@ -515,7 +515,7 @@ catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'shows a Devi
 [[mutant]]
 id = "save: a value that is not JSON is saved"
 file = 'packages/renderer/src/client-store.ts'
-find = '    return isJson(value) ? JSON.stringify(value) : undefined;'
+find = '    return textOf(value);'
 replace = '    return JSON.stringify(value);'
 catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'saves no value that is not JSON, keeps the one before, and keeps the Device running' }
 
@@ -524,12 +524,12 @@ id = "save: a value whose getter throws throws into Device code"
 file = 'packages/renderer/src/client-store.ts'
 find = '''
   try {
-    return isJson(value) ? JSON.stringify(value) : undefined;
+    return textOf(value);
   } catch {
     return undefined;
   }'''
 replace = '''
-  return isJson(value) ? JSON.stringify(value) : undefined;'''
+  return textOf(value);'''
 catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'saves no value that is not JSON, keeps the one before, and keeps the Device running' }
 
 [[mutant]]
@@ -594,3 +594,17 @@ file = 'packages/renderer/src/context.ts'
 find = '  return renderer;'
 replace = '  return { ...renderer, store: { saved: () => Promise.resolve({ value: () => undefined, save: () => undefined }) } };'
 catcher = { test = 'packages/renderer/src/saved.test.tsx', title = "gives a component the value its plugin saved for that export on this device after a relaunch, even from a new version of its code, and nothing to another plugin's" }
+
+[[mutant]]
+id = "save: a value is read once to check it and again to write it, so a getter or a proxy changes what is written"
+file = 'packages/renderer/src/client-store.ts'
+find = '    return textOf(value);'
+replace = '    return Schema.is(Schema.Json)(value) ? JSON.stringify(value) : undefined;'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'saves a value with getters or proxies as each part read once, the same in the Device and on disk' }
+
+[[mutant]]
+id = "save: an object that is not a plain object, such as a Date, is saved as its own fields"
+file = 'packages/renderer/src/client-store.ts'
+find = '  if (prototype !== Object.prototype && prototype !== null) throw new TypeError("not JSON");'
+replace = ''
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'saves no value that is not JSON, keeps the one before, and keeps the Device running' }

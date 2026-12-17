@@ -36,8 +36,21 @@ const shower = `module.exports.Show = function (props, host) {
     result: () => {},
     dispatch: () => {
       const value = props.saves[next++];
-      let reads = 0;
-      host.save(value === "function" ? () => 1 : value === "cycle" ? (() => { const a = {}; a.a = a; return a; })() : value === "bigint" ? 10n : value === "NaN" ? NaN : value === "undefined" ? undefined : value === "inner undefined" ? { a: undefined } : value === "throwing getter" ? { get a() { throw new Error("no a"); } } : value === "changing getter" ? { get a() { return reads++ === 0 ? 1 : 10n; } } : value);
+      const made = {
+        function: () => () => 1,
+        cycle: () => { const a = {}; a.a = a; return a; },
+        bigint: () => 10n,
+        NaN: () => NaN,
+        undefined: () => undefined,
+        "inner undefined": () => ({ a: undefined }),
+        toJSON: () => ({ a: 1, toJSON: () => 5 }),
+        date: () => new Date(0),
+        "throwing getter": () => ({ get a() { throw new Error("no a"); } }),
+        "getter to bigint": () => { let reads = 0; return { get a() { return reads++ === 0 ? 1 : 10n; } }; },
+        "getter to undefined": () => { let reads = 0; return { get a() { return reads++ === 0 ? 1 : undefined; } }; },
+        "proxy with toJSON": () => ({ proxy: new Proxy({ a: 1 }, { get: (target, key, receiver) => key === "toJSON" ? () => () => 1 : Reflect.get(target, key, receiver) }) }),
+      }[value];
+      host.save(made === undefined ? value : made());
       host.render({ t: "Pressable", p: { onPress: { event: "press" }, label: "show" }, c: ["after save " + next + ": " + JSON.stringify(host.saved)] });
     },
     resize: () => {},
@@ -217,8 +230,9 @@ it("saves no value that is not JSON, keeps the one before, and keeps the Device 
     "NaN",
     "undefined",
     "inner undefined",
+    "toJSON",
+    "date",
     "throwing getter",
-    "changing getter",
   ];
   const db = database();
   const driver = sqliteDriver(db);
@@ -230,6 +244,23 @@ it("saves no value that is not JSON, keeps the one before, and keeps the Device 
   await vi.waitFor(() =>
     expect(rowsOf(driver)).toStrictEqual([{ plugin: "acme/keep", export: "Show", value: "7" }]),
   );
+});
+
+it("saves a value with getters or proxies as each part read once, the same in the Device and on disk", async () => {
+  const driver = sqliteDriver();
+  const { screen } = await launch(clientStore(driver), [shower], (shas) => [
+    device("acme/keep", shas[0] ?? "", "Show", {
+      saves: [7, "getter to undefined", "proxy with toJSON", "getter to bigint"],
+    }),
+  ]);
+  await vi.waitFor(() => expect(screen.text()).toBe("first render: undefined"));
+  const saves = ["7", '{"a":1}', '{"proxy":{"a":1}}', '{"a":1}'];
+  for (const [at, text] of saves.entries()) {
+    await press(screen, "show", 1, () => `after save ${at + 1}: ${text}`);
+    await vi.waitFor(() =>
+      expect(rowsOf(driver)).toStrictEqual([{ plugin: "acme/keep", export: "Show", value: text }]),
+    );
+  }
 });
 
 // A driver whose writes wait until the test opens the gate.

@@ -1,7 +1,7 @@
 // The window's SQLite database, which the main process opens and the window reaches over IPC.
 // @effect-diagnostics nodeBuiltinImport:off
 // oxlint-disable-next-line import/no-nodejs-modules -- Electron's main process runs Node, whose node:sqlite is the only SQLite it has
-import { constants, DatabaseSync, type StatementSync } from "node:sqlite";
+import { constants, DatabaseSync } from "node:sqlite";
 // @effect-diagnostics nodeBuiltinImport:error
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
@@ -14,8 +14,6 @@ export const SqlCall = Schema.Tuple([
   Schema.Literals(["rows", "values"]),
 ]);
 export type SqlCall = typeof SqlCall.Type;
-
-const statementCacheSize = 256;
 
 // ATTACH, and VACUUM INTO, which SQLite authorizes as one, would write a file the window names.
 const fileActions = new Set([constants.SQLITE_ATTACH, constants.SQLITE_DETACH]);
@@ -35,15 +33,6 @@ export const openClientDb = (file: string) => {
     catch: (error) =>
       `Cannot open ${file}: ${error instanceof Error ? error.message : String(error)}`,
   });
-  const statements = new Map<string, StatementSync>();
-  const prepare = (db: DatabaseSync, sql: string) => {
-    const cached = statements.get(sql);
-    if (cached !== undefined) return cached;
-    if (statements.size >= statementCacheSize) statements.clear();
-    const statement = db.prepare(sql);
-    statements.set(sql, statement);
-    return statement;
-  };
   const rollback = () => {
     if (Result.isSuccess(opened) && opened.success.isTransaction) opened.success.exec("ROLLBACK");
   };
@@ -59,7 +48,7 @@ export const openClientDb = (file: string) => {
       if (Result.isFailure(opened)) throw new Error(opened.failure);
       if (load !== current)
         throw new Error("a page the window has since reloaded cannot use the client database");
-      const statement = prepare(opened.success, sql);
+      const statement = opened.success.prepare(sql);
       if (statement.columns().length === 0) {
         statement.run(...params);
         return [];

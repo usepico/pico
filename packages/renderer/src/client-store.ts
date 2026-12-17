@@ -22,13 +22,32 @@ export interface ClientStore {
   readonly saved: (key: DeviceKey) => Promise<Saved>;
 }
 
-const isJson = Schema.is(Schema.Json);
+// Reads each part of the value once, since a getter or a proxy can answer differently on each read,
+// and writes the text itself, so no toJSON runs.
+const textOf = (value: unknown): string => {
+  if (value === null || typeof value === "boolean" || typeof value === "string")
+    return JSON.stringify(value);
+  if (typeof value === "number" && Number.isFinite(value)) return JSON.stringify(value);
+  if (typeof value !== "object") throw new TypeError("not JSON");
+  if (Array.isArray(value)) {
+    const items: Array<string> = [];
+    const length = Number(value.length);
+    for (let at = 0; at < length; at++) items.push(textOf(value[at]));
+    return `[${items.join(",")}]`;
+  }
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) throw new TypeError("not JSON");
+  const fields = Object.keys(value).map(
+    (key) => `${JSON.stringify(key)}:${textOf(Reflect.get(value, key))}`,
+  );
+  return `{${fields.join(",")}}`;
+};
 
-// The JSON text of a value Device code saves, or undefined when it is not JSON. Checking and
-// serializing each read the value, and a getter or a proxy can throw or answer differently each time.
+// The JSON text of a value Device code saves, or undefined when it is not JSON or reading it throws,
+// as reading a cycle does once the stack runs out.
 const jsonText = (value: unknown): string | undefined => {
   try {
-    return isJson(value) ? JSON.stringify(value) : undefined;
+    return textOf(value);
   } catch {
     return undefined;
   }

@@ -346,3 +346,10 @@ file = 'packages/mobile/src/app.tsx'
 find = '(down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter))'
 replace = 'down.failure.tokenRefused'
 catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed once another process has held the stored port for 15 s while pico/server came back on another port, keeps the stored endpoint, and connects to a new link" }
+
+[[mutant]]
+id = "client: a call the closed connection failed carries a code the renderer does not fetch again on"
+file = 'packages/mobile/src/client.ts'
+find = 'error: { code: disconnected, message: error.message }'
+replace = 'error: { code: "lost", message: error.message }'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "rendererClient > answers a call made after the server closed with the code on which the renderer fetches again over the next connection" }

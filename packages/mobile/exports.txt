@@ -10,5 +10,6 @@
 ./app notConnected const
 ./app open const
 ./app readLink const
+./app rendererClient const
 ./app storeEndpoint const
 ./app storedEndpoint const

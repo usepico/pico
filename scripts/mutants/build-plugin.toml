@@ -283,8 +283,8 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version
 [[mutant]]
 id = 'build-plugin: a file the previous build loaded that is gone fails the build'
 file = 'scripts/bundle-inputs.ts'
-find = '(existsSync(file) ? realpathSync(file) : resolve(file));'
-replace = 'realpathSync(file);'
+find = '  existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";'
+replace = '  createHash("sha256").update(readFileSync(file)).digest("hex");'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "builds the device entry's new import when files() of pico.files switches to it and deletes the old one" }
 
 [[mutant]]
@@ -316,3 +316,10 @@ file = 'scripts/bundle-inputs.ts'
 find = '        for (const file of [path, ...packageOf(path), ...configsOf(path)]) {'
 replace = '        for (const file of [path]) {'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports a package only a module a browser export condition reaches imports' }
+
+[[mutant]]
+id = 'build-plugin: an entry that is a link names the module it links to, so switching it to another module the build reads keeps the version'
+file = 'scripts/bundle-inputs.ts'
+find = '  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);'
+replace = '  existsSync(file) ? realpathSync(file) : resolve(file);'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when the entry is a link that switches to another module the build already reads' }

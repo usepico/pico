@@ -388,6 +388,26 @@ describe("buildPlugin", () => {
     expect((await buildPlugin(pkg, out())).version).toBe(built.version);
   }, 60_000);
 
+  it("builds a new version when the entry is a link that switches to another module the build already reads", async () => {
+    const dir = out();
+    const pkg = tempPackage({
+      "package.json": JSON.stringify({
+        name: "@acme/plugin-linked",
+        exports: { ".": "./src/index.ts" },
+      }),
+      "src/a.ts": 'import "./b.ts";\nexport default "a";\n',
+      "src/b.ts": 'import "./a.ts";\nexport default "b";\n',
+    });
+    symlinkSync("a.ts", join(pkg, "src", "index.ts"));
+    const first = await buildPlugin(pkg, dir);
+    rmSync(join(pkg, "src", "index.ts"));
+    symlinkSync("b.ts", join(pkg, "src", "index.ts"));
+    const switched = await buildPlugin(pkg, dir);
+    expect(switched.version).not.toBe(first.version);
+    const { default: entry } = await import(join(switched.dir, "dist", "index.js"));
+    expect(entry).toBe("b");
+  }, 60_000);
+
   it("builds a new version when a module the entry imports changes, and the same one when nothing changed", async () => {
     const dir = out();
     const pkg = tempPackage({

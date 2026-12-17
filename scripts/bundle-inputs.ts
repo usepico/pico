@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 
 export const sharedImport = /^(?:effect|@usepico\/kernel-api)(?:\/|$)/u;
 
@@ -114,12 +114,15 @@ const packageOf = (source: string): ReadonlyArray<string> => {
   }
 };
 
-// What each file the bundles are built from held when it was read, by its real path: the sources, the
+// What each file the bundles are built from held when it was read, by its path with the links above it resolved: the sources, the
 // package.json files above them, the plugin's own package.json, which names the entries, and the
 // configs bun compiles them with. A file that is gone holds "gone".
 export type Snapshot = ReadonlyMap<string, string>;
 
-export const realOf = (file: string) => (existsSync(file) ? realpathSync(file) : resolve(file));
+// A link keeps its own path, so an entry that is a link and switches to another module the build reads
+// still names a different input.
+export const realOf = (file: string) =>
+  existsSync(dirname(file)) ? join(realpathSync(dirname(file)), basename(file)) : resolve(file);
 
 export const contentOf = (file: string) =>
   existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";

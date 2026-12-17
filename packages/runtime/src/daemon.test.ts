@@ -281,7 +281,7 @@ describe("pico-runtime daemon", () => {
         });
 
         yield* started(root, home);
-        expect((yield* endpointOf(home)).token).not.toBe(stale.token);
+        expect(yield* endpointOf(home)).toStrictEqual(stale);
         const client = yield* clientOf(home);
         expect(yield* client.call("pico/transcript/list", {})).toStrictEqual(listed);
       }),

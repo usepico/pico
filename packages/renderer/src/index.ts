@@ -2,9 +2,11 @@ export { type ClientStore, clientStore } from "./client-store.ts";
 export {
   type Attempt,
   type Attempted,
+  alwaysInFront,
   attemptingToConnect,
   attemptingToReconnect,
   type Down,
+  type InFront,
   type Shown,
   useConnection,
 } from "./connection.ts";

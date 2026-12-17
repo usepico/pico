@@ -180,19 +180,31 @@ export const reconnect = <F>(
 
 const initial: Shown<never> = { roots: undefined, down: undefined };
 
+// Whether the app is in front, and each change of it as the platform reports it. The loop hears
+// each change itself: React may batch a trip to the background and back into no change at all.
+export interface InFront {
+  readonly active: () => boolean;
+  readonly onChange: (hear: (active: boolean) => void) => () => void;
+}
+
+export const alwaysInFront: InFront = { active: () => true, onChange: () => () => undefined };
+
 // A new attempt starts over with a new client.
 export const useConnection = <F>(
   attempt: Attempt<F>,
   sha256: Client["sha256"],
-  active: boolean,
+  inFront: InFront,
 ): { readonly client: Client; readonly shown: Shown<F> } => {
   const relay = useMemo(() => makeRelay(sha256), [attempt, sha256]);
-  const foreground = useMemo(() => makeForeground(active), [relay]);
+  const foreground = useMemo(() => makeForeground(inFront.active()), [relay]);
   const [state, setState] = useState<{ readonly relay: Relay; readonly shown: Shown<F> }>({
     relay,
     shown: initial,
   });
-  useEffect(() => foreground.set(active), [foreground, active]);
+  useEffect(() => {
+    foreground.set(inFront.active());
+    return inFront.onChange(foreground.set);
+  }, [foreground, inFront]);
   useEffect(() => {
     const fiber = Effect.runFork(
       reconnect(attempt, relay, foreground, (shown) => setState({ relay, shown })),

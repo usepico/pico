@@ -6,6 +6,7 @@
 . Client interface
 . ClientStore interface
 . Down interface
+. InFront interface
 . Insets interface
 . Notice const
 . Placeholder const
@@ -15,6 +16,7 @@
 . Subscriber interface
 . Surface const
 . SvgProps interface
+. alwaysInFront const
 . attemptingToConnect const
 . attemptingToReconnect const
 . clientStore const

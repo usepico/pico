@@ -16,6 +16,7 @@ import {
   type ClientStore,
   clientStore,
   type Down,
+  type InFront,
   type Insets,
   Notice,
   Roots,
@@ -39,11 +40,7 @@ export interface Platform {
   readonly openSocket: OpenSocket;
   readonly sql: SqlDriver;
   readonly svg: PhoneSvg;
-  // Whether the app is in front, and each change of it.
-  readonly foreground: {
-    readonly active: () => boolean;
-    readonly onChange: (hear: (active: boolean) => void) => () => void;
-  };
+  readonly foreground: InFront;
 }
 
 const howToConnect = `open ${connectLink} with the port and token in data/@usepico/server/server.json under the home of a running pico`;
@@ -121,14 +118,12 @@ const Below = ({
 const Linked = ({
   endpoint,
   platform,
-  active,
   store,
   insets,
   noted,
 }: {
   readonly endpoint: Endpoint;
   readonly platform: Platform;
-  readonly active: boolean;
   readonly store: ClientStore;
   readonly insets: Insets;
   readonly noted: boolean;
@@ -138,7 +133,7 @@ const Linked = ({
     () => attemptOn(endpoint, platform.openSocket, platform.sha256),
     [endpoint, platform],
   );
-  const { client, shown } = useConnection(attempt, platform.sha256, active);
+  const { client, shown } = useConnection(attempt, platform.sha256, platform.foreground);
   const { roots, down } = shown;
   const stale = needsNewLink(down);
   const lost = roots !== undefined && down !== undefined;
@@ -175,13 +170,7 @@ export const App = ({
   const [target, setTarget] = useState<Target>({ _tag: "Starting" });
   // What went wrong with the links and the keychain, shown above the rest.
   const [notes, setNotes] = useState<ReadonlyArray<string>>([]);
-  const [active, setActive] = useState(() => platform.foreground.active());
   const store = useMemo(() => clientStore(platform.sql), [platform.sql]);
-
-  useEffect(() => {
-    setActive(platform.foreground.active());
-    return platform.foreground.onChange(setActive);
-  }, [platform]);
 
   useEffect(() => {
     let live = true;
@@ -242,7 +231,6 @@ export const App = ({
             <Linked
               endpoint={target.endpoint}
               platform={platform}
-              active={active}
               store={store}
               insets={insets}
               noted={noted}

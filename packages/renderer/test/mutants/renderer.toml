@@ -782,3 +782,17 @@ find = """
 replace = """
       next = nextUp();"""
 catcher = { test = 'packages/renderer/src/offline.test.tsx', title = "shows an Image whose fetch was made while no connection was up once the next one comes up" }
+
+[[mutant]]
+id = "connection: the loop never hears that the app came to the front"
+file = 'packages/renderer/src/connection.ts'
+find = 'return inFront.onChange(foreground.set);'
+replace = 'return () => undefined;'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "connects once it comes to the front when it opens in the background, and again after it lost the connection there" }
+
+[[mutant]]
+id = "connection: the loop reads whether the app is in front only after a batch of changes, missing a trip to the background and back"
+file = 'packages/renderer/src/connection.ts'
+find = 'return inFront.onChange(foreground.set);'
+replace = 'return inFront.onChange(() => queueMicrotask(() => foreground.set(inFront.active())));'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "gives up a hanging attempt and connects at once when it goes to the background and back before it renders" }

@@ -3,6 +3,7 @@ import { expect, it, vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
+import type * as Socket from "effect/socket/Socket";
 import { newLinkMayBeNeeded } from "@usepico/mobile/app";
 import {
   keychain,
@@ -90,6 +91,31 @@ it("connects once it comes to the front when it opens in the background, and aga
   await again.shownIn(app, "again");
   expect(again.subscriptions).toStrictEqual([root]);
   await again.stop();
+});
+
+// A socket that never opens, as one to a port whose process never answers the upgrade.
+const hanging = (): Socket.WebSocketLike => ({
+  readyState: 0,
+  addEventListener: () => undefined,
+  removeEventListener: () => undefined,
+  close: () => undefined,
+  send: () => undefined,
+});
+
+it("gives up a hanging attempt and connects at once when it goes to the background and back before it renders", async () => {
+  const first = await served("hello");
+  let opens = 0;
+  const { platform, front } = phone(keychain(), first.link, (url) => {
+    opens += 1;
+    return opens === 1 ? hanging() : new WebSocket(url);
+  });
+  const app = launched(platform);
+  await vi.waitFor(() => expect(opens).toBe(1));
+  front(false);
+  front(true);
+  await vi.waitFor(() => expect(opens).toBe(2), { timeout: 2000 });
+  await first.shownIn(app, "hello");
+  await first.stop();
 });
 
 it("says a new link may be needed at once when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link", async () => {

@@ -82,7 +82,6 @@ const lostConnection = (outcome: Outcome) =>
   outcome.error.code === disconnected;
 
 export const makeModules = (client: Client): Modules => {
-  // A fetch that failed because its connection closed goes again over the next one.
   const answered = async (call: Call): Promise<Outcome> => {
     const { connections } = client;
     if (connections === undefined) return client.call(call);

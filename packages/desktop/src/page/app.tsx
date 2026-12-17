@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { View } from "react-native";
 import {
+  alwaysInFront,
   attemptingToConnect,
   attemptingToReconnect,
   Banner,
@@ -20,7 +21,7 @@ import { bridgeSql } from "./sql.ts";
 export const App = ({ bridge }: { readonly bridge: Bridge }) => {
   const store = useMemo(() => clientStore(bridgeSql(bridge.sql)), [bridge]);
   const connect = useMemo(() => attempt(bridge), [bridge]);
-  const { client, shown } = useConnection(connect, sha256, true);
+  const { client, shown } = useConnection(connect, sha256, alwaysInFront);
   const { roots, down } = shown;
   return (
     <View style={{ flex: 1 }}>

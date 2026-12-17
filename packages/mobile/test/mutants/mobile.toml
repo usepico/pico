@@ -274,13 +274,6 @@ replace = 'clientStore({ ...platform.sql, rows: async () => [] })'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what a Device saves in the phone's database, where the next launch reads it" }
 
 [[mutant]]
-id = "app: the app never hears that it came to the front"
-file = 'packages/mobile/src/app.tsx'
-find = 'return platform.foreground.onChange(setActive);'
-replace = 'return () => undefined;'
-catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "connects once it comes to the front when it opens in the background, and again after it lost the connection there" }
-
-[[mutant]]
 id = "app: a refused token waits as long as any outage before the app asks for a new link"
 file = 'packages/mobile/src/app.tsx'
 find = '(down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter))'

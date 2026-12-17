@@ -124,6 +124,29 @@ export const realOf = (file: string) => (existsSync(file) ? realpathSync(file) :
 export const contentOf = (file: string) =>
   existsSync(file) ? createHash("sha256").update(readFileSync(file)).digest("hex") : "gone";
 
+// The files bun loads include those a browser condition or field resolves an import to, which the walk,
+// resolving the way bun runs code, does not reach. Each is read as bun loads it, with the package.json
+// and configs a package the walk never reached brings, so a later read of them has something to compare
+// with.
+export const loadRecorder = () => {
+  const loaded = new Set<string>();
+  const read = new Map<string, string>();
+  const plugin: Bun.BunPlugin = {
+    name: "record-loaded-files",
+    setup(builder) {
+      builder.onLoad({ filter: /.*/u }, ({ path }) => {
+        loaded.add(realOf(path));
+        for (const file of [path, ...packageOf(path), ...configsOf(path)]) {
+          const real = realOf(file);
+          if (!read.has(real)) read.set(real, contentOf(file));
+        }
+        return undefined;
+      });
+    },
+  };
+  return { plugin, loaded, read };
+};
+
 export const snapshotOf = (sources: ReadonlyArray<string>, dir: string): Snapshot => {
   const real = [...new Set(sources.map(realOf))];
   const read = new Set([

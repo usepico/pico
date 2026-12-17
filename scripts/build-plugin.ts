@@ -16,10 +16,9 @@ import { parseArgs } from "node:util";
 import { parse } from "@babel/parser";
 import { traverseFast } from "@babel/types";
 import {
-  contentOf,
   digestOf,
+  loadRecorder,
   manifest,
-  realOf,
   type Snapshot,
   sharedImport,
   snapshotOf,
@@ -109,32 +108,17 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
 
 interface Built {
   readonly code: Uint8Array;
-  readonly loaded: Snapshot;
+  readonly loaded: ReadonlySet<string>;
+  readonly read: Snapshot;
 }
 
-// The files bun loads, read as it loads them, include those a browser condition or field resolves an
-// import to, which the walk in bundle-inputs.ts, resolving the way bun runs code, does not reach.
 const bundled = async (dir: string, config: Bun.BuildConfig): Promise<Built> => {
-  const loaded = new Map<string, string>();
-  const build = await Bun.build({
-    ...config,
-    plugins: [
-      ...(config.plugins ?? []),
-      {
-        name: "record-loaded-files",
-        setup(builder) {
-          builder.onLoad({ filter: /.*/u }, ({ path }) => {
-            loaded.set(realOf(path), contentOf(path));
-            return undefined;
-          });
-        },
-      },
-    ],
-  });
+  const { plugin, loaded, read } = loadRecorder();
+  const build = await Bun.build({ ...config, plugins: [...(config.plugins ?? []), plugin] });
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
-  return { code: new Uint8Array(await bundle.arrayBuffer()), loaded };
+  return { code: new Uint8Array(await bundle.arrayBuffer()), loaded, read };
 };
 
 const daemonBundle = (main: string, dir: string) =>
@@ -241,14 +225,14 @@ const builtStable = async (dir: string) => {
       targets.map(async ({ path, main, bundle }) => ({ path, main, ...(await bundle(main, dir)) })),
     );
     const added = await addedFiles(dir, hook);
-    const loaded = new Map(bundles.flatMap((built) => [...built.loaded]));
+    const loaded = new Map(bundles.flatMap((built) => [...built.read]));
     const after = snapshotOf(
       bundles.flatMap((built) => [...sourcesOf(built.main, dir), ...built.loaded.keys()]),
       dir,
     );
     if (unchangedSince(before, loaded, after))
       return { pkg, bundles, added, inputs: digestOf(after, dir) };
-    previous = [...loaded.keys()];
+    previous = bundles.flatMap((built) => [...built.loaded]);
   }
   throw new Error(`${dir} changed each time it was built; build it again`);
 };

@@ -323,3 +323,10 @@ find = '''
 '''
 replace = ''
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when package.json changes while it builds, though its entry is a link to a file outside the plugin' }
+
+[[mutant]]
+id = 'build-plugin: a package only browser resolution reaches has its package.json read only after the build, so each build runs twice'
+file = 'scripts/bundle-inputs.ts'
+find = '        for (const file of [path, ...packageOf(path), ...configsOf(path)]) {'
+replace = '        for (const file of [path]) {'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports a package only a module a browser export condition reaches imports' }

@@ -168,6 +168,22 @@ describe("buildPlugin", () => {
       {},
       "browser",
     ],
+    [
+      "a package only a module a browser export condition reaches imports",
+      'import { text } from "dep";\nexport const Search = () => text;\n',
+      {
+        "node_modules/dep/package.json": JSON.stringify({
+          name: "dep",
+          exports: { ".": { browser: "./browser.js", default: "./default.js" } },
+        }),
+        "node_modules/dep/browser.js": 'export { text } from "other";\n',
+        "node_modules/dep/default.js": 'export const text = "default";\n',
+        "node_modules/other/package.json": JSON.stringify({ name: "other", main: "index.js" }),
+        "node_modules/other/index.js": 'export const text = "other";\n',
+      },
+      {},
+      "other",
+    ],
   ])(
     "builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports %s",
     async (_, device, more, props, result) => {

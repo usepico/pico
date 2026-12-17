@@ -29,9 +29,15 @@ const RunInput = Schema.Struct({
   args: Schema.Record(Schema.String, Schema.Json),
 });
 
+const searchLimit = 5;
+
 const failed = (text: string): Answer => ({ failed: true, text });
 
-const withContext = (tool: RegisteredTool, input: Schema.Json, value: ToolCall): Schema.Json =>
+export const withContext = (
+  tool: RegisteredTool,
+  input: Schema.Json,
+  value: Pick<ToolCall, "cwd" | "session">,
+): Schema.Json =>
   tool.context.length === 0 || !isJsonObject(input)
     ? input
     : Object.assign(
@@ -92,7 +98,7 @@ export const answer = (registry: Registry, value: ToolCall, warn: Warn) => {
               search(
                 registry.tools.filter(({ mode }) => mode === "deferred"),
                 query.success.query,
-              ),
+              ).slice(0, searchLimit),
             ),
           },
     );

@@ -253,7 +253,11 @@ export const UiApi = Plugin.api("test/ui", {});
 type Script<A> = Effect.Effect<
   A,
   ActionFailed,
-  HandlerServices | Uses<typeof LoopApi.name> | Uses<typeof TranscriptApi.name> | Scope.Scope
+  | HandlerServices
+  | Uses<typeof LoopApi.name>
+  | Uses<typeof TranscriptApi.name>
+  | Uses<typeof ToolsApi.name>
+  | Scope.Scope
 >;
 
 type Definition = Kernel.Enabled["definition"];
@@ -292,7 +296,7 @@ export const withKernel = <A>(
     const fake = fakeAnthropic(replies);
     const done = yield* Deferred.make<A, ActionFailed>();
     const ui = Plugin.define(UiApi, {
-      requires: [LoopApi, TranscriptApi],
+      requires: [LoopApi, TranscriptApi, ToolsApi],
       setup: () =>
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;

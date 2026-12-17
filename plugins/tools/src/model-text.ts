@@ -61,6 +61,12 @@ export const failedText = ({ tool, action }: RegisteredTool, code: string, messa
 export const renamedText = (name: string, tools: ReadonlyArray<RegisteredTool>) =>
   `${name} was renamed: ${tools.map(({ tool, action }) => `${tool} (${action})`).join(", ")}`;
 
+export const renamedToolText = (name: string, tools: ReadonlyArray<RegisteredTool>) =>
+  `${name} was renamed: ${tools.map(({ tool }) => tool).join(", ")}`;
+
+export const runFailedText = ({ tool, action }: RegisteredTool, code: string, message: string) =>
+  `${tool} ${code}: ${message.replaceAll(action, tool)}`;
+
 export const unknownText = (name: string, closest: ReadonlyArray<string>) =>
   closest.length === 0 ? `No tool ${name}.` : `No tool ${name}. Closest: ${closest.join(", ")}`;
 

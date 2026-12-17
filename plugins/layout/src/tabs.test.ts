@@ -7,21 +7,26 @@ const alpha = { title: "Alpha", call: { action: "acme/alpha/view", input: {} } }
 const beta = { title: "Beta", call: { action: "acme/beta/view", input: {} } };
 const gamma = { title: "Gamma", call: { action: "acme/gamma/view", input: {} } };
 
-const hosted = () => {
+// The value pico/layout keeps for a tab on the device: its action and input, as JSON.
+const alphaKey = '["acme/alpha/view",{}]';
+const betaKey = '["acme/beta/view",{}]';
+
+const hosted = (saved?: Schema.Json) => {
   const renders: Array<DeviceTree> = [];
   const calls: Array<unknown> = [];
+  const saves: Array<Schema.Json> = [];
   const host: Host = {
     render: (tree) => renders.push(Schema.decodeSync(DeviceTree)(tree)),
     call: (id, call) => calls.push({ id, call }),
-    saved: undefined,
-    save: () => undefined,
+    saved,
+    save: (value) => saves.push(value),
   };
   const last = () => {
     const tree = renders.at(-1);
     if (tree === undefined) throw new Error("Tabs rendered nothing");
     return tree;
   };
-  return { host, renders, calls, last };
+  return { host, renders, calls, saves, last };
 };
 
 const childrenOf = (tree: DeviceTree): ReadonlyArray<DeviceTree> =>
@@ -145,6 +150,50 @@ describe("Tabs", () => {
     const instance = Tabs({ views: [alpha, beta] }, host);
     instance.dispatch('choose:["acme/beta/view",{}]');
     expect(renders).toHaveLength(1);
+  });
+
+  it("shows the saved view from its first render, wherever it is listed, and never subscribes to the first view", () => {
+    const { host, renders, last } = hosted(betaKey);
+    const instance = Tabs({ views: [alpha, gamma, beta] }, host);
+    expect(renders.flatMap(subscribes)).toStrictEqual([beta.call]);
+    expect(texts(last())).toStrictEqual(["Alpha", "Gamma", "Beta"]);
+    instance.dispatch(eventOf(last(), "Alpha"));
+    expect(subscribes(last())).toStrictEqual([alpha.call]);
+  });
+
+  it("saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back", () => {
+    const { host, last, saves } = hosted();
+    const instance = Tabs({ views: [alpha, beta] }, host);
+    instance.update({ views: [beta, alpha] });
+    instance.dispatch(eventOf(last(), "Beta"));
+    instance.dispatch(eventOf(last(), "Alpha"));
+    instance.dispatch(eventOf(last(), "Alpha"));
+    instance.update({ views: [beta, gamma] });
+    instance.dispatch("choose:x");
+    expect(saves).toStrictEqual([betaKey, alphaKey, alphaKey]);
+  });
+
+  it("shows the first view and saves nothing when the saved value is not a string or names no view", () => {
+    const junk: ReadonlyArray<Schema.Json> = [42, null, { key: betaKey }, [betaKey], "Beta", ""];
+    for (const saved of junk) {
+      const { host, renders, saves } = hosted(saved);
+      expect(() => Tabs({ views: [alpha, beta] }, host)).not.toThrow();
+      expect(renders.flatMap(subscribes)).toStrictEqual([alpha.call]);
+      expect(saves).toStrictEqual([]);
+    }
+    const { host, renders } = hosted(betaKey);
+    Tabs({ views: [alpha, beta] }, host);
+    expect(renders.flatMap(subscribes)).toStrictEqual([beta.call]);
+  });
+
+  it("uses the saved view at mount only: when the shown view goes, it shows the first view even if the saved one is listed", () => {
+    const { host, last } = hosted(betaKey);
+    const instance = Tabs({ views: [alpha, beta] }, host);
+    expect(subscribes(last())).toStrictEqual([beta.call]);
+    instance.update({ views: [alpha] });
+    expect(subscribes(last())).toStrictEqual([alpha.call]);
+    instance.update({ views: [gamma, beta] });
+    expect(subscribes(last())).toStrictEqual([gamma.call]);
   });
 
   it("throws on props that hold no list of views, each a title and a call", () => {

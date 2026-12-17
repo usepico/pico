@@ -54,7 +54,7 @@ const tab = (view: View, selected: boolean): DeviceTree => ({
   ],
 });
 
-const viewOf = (views: ReadonlyArray<View>, key: string) =>
+const viewOf = (views: ReadonlyArray<View>, key: Schema.Json | undefined) =>
   views.find((view) => keyOf(view.call) === key);
 
 const tabs = (views: ReadonlyArray<View>, shown: View | undefined): DeviceTree => {
@@ -83,7 +83,7 @@ const tabs = (views: ReadonlyArray<View>, shown: View | undefined): DeviceTree =
 
 export const Tabs: Component = (props, host) => {
   let views = decodeProps(props).views;
-  let shown = views[0];
+  let shown = viewOf(views, host.saved) ?? views[0];
   let disposed = false;
   const render = () => {
     if (!disposed) host.render(tabs(views, shown));
@@ -101,6 +101,7 @@ export const Tabs: Component = (props, host) => {
       const pressed = viewOf(views, event.slice(selectPrefix.length));
       if (pressed === undefined) return;
       shown = pressed;
+      host.save(keyOf(pressed.call));
       render();
     },
     resize: () => undefined,

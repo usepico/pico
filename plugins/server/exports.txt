@@ -1,6 +1,7 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . default value
 . server const
+./api ServerApi const
 ./client Client interface
 ./client Disconnected class
 ./client Endpoint type-only const+type

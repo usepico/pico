@@ -245,6 +245,7 @@
       "dependencies": {
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel-api": "workspace:*",
+        "@usepico/ui-api": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {

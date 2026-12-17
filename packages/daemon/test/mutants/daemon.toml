@@ -161,8 +161,8 @@ catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "keeps server.
 [[mutant]]
 id = 'daemon: pico/server is reported under another name'
 file = 'plugins/server/src/api.ts'
-find = 'Plugin.api("pico/server", {})'
-replace = 'Plugin.api("pico/serve", {})'
+find = 'Plugin.api("pico/server", {'
+replace = 'Plugin.api("pico/serve", {'
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: reports each on, a client finds pico/server through the home's data dir, and creating a session loads pi-natives from pico/models' own version directory, writing no addon into the home and nothing under ~/.omp" }
 
 [[mutant]]

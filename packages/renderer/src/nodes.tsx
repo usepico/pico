@@ -13,7 +13,7 @@ import { problemOf } from "./contain.tsx";
 import { DispatchContext, useRenderer } from "./context.ts";
 import { DeviceView } from "./device.tsx";
 import { Subscription } from "./subscription.tsx";
-import { Surface } from "./surface.tsx";
+import { Bleed, noBleed, Surface } from "./surface.tsx";
 import { gapText, InText, Placeholder, StyledText, topText } from "./text.tsx";
 import { color, resolveStyle, ThemeLayerProvider, useTheme } from "./theme.tsx";
 import type { AnyNode, AnyTree } from "./tree.ts";
@@ -238,7 +238,12 @@ const NodeView = ({
 
 export const TreeView = ({ tree }: { readonly tree: AnyTree }) => {
   const inText = useContext(InText);
+  const bleed = useContext(Bleed);
   if (typeof tree === "string") return inText ? tree : <StyledText>{tree}</StyledText>;
   if (tree._tag === "Gap") return <Placeholder text={gapText(tree.what)} />;
-  return <NodeView node={tree.node} children={tree.children} />;
+  return (
+    <Bleed.Provider value={tree.node.t === "Theme" ? bleed : noBleed}>
+      <NodeView node={tree.node} children={tree.children} />
+    </Bleed.Provider>
+  );
 };

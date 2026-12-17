@@ -230,16 +230,18 @@ id = "renderer: a view whose tree throws while rendering takes down the window"
 file = 'packages/renderer/src/subscription.tsx'
 find = """
         <Contain what={call.action} reset={view.rows}>
-          {ordered(view.rows).map((row) => (
-            <Tree key={row.key} tree={row.tree} />
-          ))}
+          <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
+            {ordered(view.rows).map((row) => (
+              <Tree key={row.key} tree={row.tree} />
+            ))}
+          </Bleed.Provider>
         </Contain>"""
 replace = """
-        <>
+        <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
           {ordered(view.rows).map((row) => (
             <Tree key={row.key} tree={row.tree} />
           ))}
-        </>"""
+        </Bleed.Provider>"""
 catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "renders a placeholder in place of a view whose tree throws while it renders, and the view again once a new tree renders" }
 
 [[mutant]]
@@ -413,9 +415,23 @@ catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "paints the
 [[mutant]]
 id = "surface: inner Themes paint the strips again"
 file = 'packages/renderer/src/surface.tsx'
-find = '<Bleed.Provider value={none}>{children}</Bleed.Provider>'
+find = '<Bleed.Provider value={noBleed}>{children}</Bleed.Provider>'
 replace = '{children}'
 catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "paints the strips a shell names with the outermost Theme's background, keeping its children out of them, and leaves inner Themes as they are" }
+
+[[mutant]]
+id = "surface: a Theme beside a sibling paints the shell's strips"
+file = 'packages/renderer/src/nodes.tsx'
+find = '<Bleed.Provider value={tree.node.t === "Theme" ? bleed : noBleed}>'
+replace = '<Bleed.Provider value={bleed}>'
+catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "leaves the strips to the shell when a Theme shares the root's view with a sibling" }
+
+[[mutant]]
+id = "surface: each of a view's Themes paints the shell's strips"
+file = 'packages/renderer/src/subscription.tsx'
+find = '<Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>'
+replace = '<Bleed.Provider value={bleed}>'
+catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "leaves the strips to the shell when the root's view has two Themes" }
 
 [[mutant]]
 id = "svg: an Svg ignores the shell's component"

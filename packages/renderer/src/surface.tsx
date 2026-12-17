@@ -9,11 +9,12 @@ export interface Insets {
   readonly left: number;
 }
 
-const none: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+export const noBleed: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-// Strips around the space a shell gives its content, such as a phone's status bar. The first
-// Surface inside paints them in its theme's background, and keeps its children out of them.
-export const Bleed = createContext<Insets>(none);
+// Strips around the space a shell gives its content, such as a phone's status bar. A Surface that
+// fills that space paints them in its theme's background, and keeps its children out of them.
+// Only a Theme that is the whole of a root's view fills that space.
+export const Bleed = createContext<Insets>(noBleed);
 
 // The background of the nearest theme, filling the space its parent gives it.
 export const Surface = ({ children }: { readonly children: ReactNode }) => {
@@ -34,7 +35,7 @@ export const Surface = ({ children }: { readonly children: ReactNode }) => {
         paddingLeft: bleed.left,
       }}
     >
-      <Bleed.Provider value={none}>{children}</Bleed.Provider>
+      <Bleed.Provider value={noBleed}>{children}</Bleed.Provider>
     </View>
   );
 };

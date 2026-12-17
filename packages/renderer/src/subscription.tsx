@@ -1,8 +1,9 @@
-import { type ComponentType, useEffect, useReducer } from "react";
+import { type ComponentType, useContext, useEffect, useReducer } from "react";
 import type { Call } from "@usepico/ui-api";
 import { Contain } from "./contain.tsx";
 import { useRenderer } from "./context.ts";
 import { ordered, reduce, waiting } from "./rows.ts";
+import { Bleed, noBleed } from "./surface.tsx";
 import { Placeholder } from "./text.tsx";
 import type { AnyTree } from "./tree.ts";
 
@@ -16,6 +17,7 @@ export const Subscription = ({
   readonly Tree: ComponentType<{ readonly tree: AnyTree }>;
 }) => {
   const { client } = useRenderer();
+  const bleed = useContext(Bleed);
   const [view, send] = useReducer(reduce, waiting);
   const key = JSON.stringify(call);
   useEffect(() => {
@@ -33,9 +35,11 @@ export const Subscription = ({
     case "Shown":
       return (
         <Contain what={call.action} reset={view.rows}>
-          {ordered(view.rows).map((row) => (
-            <Tree key={row.key} tree={row.tree} />
-          ))}
+          <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
+            {ordered(view.rows).map((row) => (
+              <Tree key={row.key} tree={row.tree} />
+            ))}
+          </Bleed.Provider>
         </Contain>
       );
   }

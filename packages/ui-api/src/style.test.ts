@@ -39,7 +39,7 @@ describe("colors", () => {
       expect(decodesColor(color)).toBe(true);
   });
 
-  it("fails what React Native cannot parse: percentages, oklch, names, partial matches", () => {
+  it("fails colors outside the grammar: percentages, oklch, names, wrong case, text around the color", () => {
     for (const color of [
       "rgb(100%, 0%, 0%)",
       "rgba(0 0 0 / 50%)",

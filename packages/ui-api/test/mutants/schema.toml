@@ -5,7 +5,7 @@ id = 'ui-api: (color) rgb() takes percentages'
 file = 'packages/ui-api/src/color.ts'
 find = 'const number = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)`;'
 replace = 'const number = String.raw`[-+]?(?:\d+(?:\.\d+)?|\.\d+)%?`;'
-catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails what React Native cannot parse: percentages, oklch, names, partial matches' }
+catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails colors outside the grammar: percentages, oklch, names, wrong case, text around the color' }
 
 [[mutant]]
 id = 'ui-api: (color) a number splits a digit run many ways'
@@ -26,7 +26,7 @@ id = 'ui-api: (color) a literal matches anywhere in the string'
 file = 'packages/ui-api/src/color.ts'
 find = 'Schema.isPattern(new RegExp(`^(?:${hex}|rgba?(?:${rgbArgs})|transparent)$`), {'
 replace = 'Schema.isPattern(new RegExp(`(?:${hex}|rgba?(?:${rgbArgs})|transparent)`), {'
-catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails what React Native cannot parse: percentages, oklch, names, partial matches' }
+catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails colors outside the grammar: percentages, oklch, names, wrong case, text around the color' }
 
 [[mutant]]
 id = 'ui-api: (color) oklch passes'
@@ -63,7 +63,7 @@ id = 'ui-api: (color) rgb() takes four space-separated numbers'
 file = 'packages/ui-api/src/color.ts'
 find = 'String.raw`\(\s*${number}\s*,\s*${number}\s*,\s*${number}\s*,\s*${number}\s*\)`,'
 replace = 'String.raw`\(\s*${number}${separator}${number}${separator}${number}${separator}${number}\s*\)`,'
-catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails what React Native cannot parse: percentages, oklch, names, partial matches' }
+catcher = { test = 'packages/ui-api/src/style.test.ts', title = 'fails colors outside the grammar: percentages, oklch, names, wrong case, text around the color' }
 
 [[mutant]]
 id = 'ui-api: (color) transparent fails'

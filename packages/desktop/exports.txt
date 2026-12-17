@@ -2,6 +2,7 @@
 ./main Bridge interface
 ./main ElectronParts interface
 ./main Launch interface
+./main UnopenedReason const
 ./main Window interface
 ./main channels const
 ./main contentSecurityPolicy const

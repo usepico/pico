@@ -8,7 +8,7 @@ import { connectionTo, explainUnopened } from "./connection.ts";
 import { homeFrom } from "./home.ts";
 import { windowOptions } from "./window.ts";
 
-export type { Bridge } from "./bridge.ts";
+export { type Bridge, UnopenedReason } from "./bridge.ts";
 export { channels } from "./channels.ts";
 export { contentSecurityPolicy } from "./window.ts";
 

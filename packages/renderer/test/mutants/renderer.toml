@@ -176,23 +176,23 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'names every 
 [[mutant]]
 id = "svg: currentColor stays unfilled"
 file = 'packages/renderer/src/nodes.tsx'
-find = '/\scolor\s*=/.test(attributes) ? tag : `<svg color="${fill}"${attributes}>`'
+find = '/\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`'
 replace = 'tag'
-catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, and keeps the SVG's own color and text" }
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
 
 [[mutant]]
 id = "svg: a $token color skips the theme"
 file = 'packages/renderer/src/nodes.tsx'
 find = 'color(theme, node.p.color ?? "$foreground")'
 replace = 'node.p.color ?? "$foreground"'
-catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, and keeps the SVG's own color and text" }
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
 
 [[mutant]]
 id = "svg: an Svg with no color fills currentColor with black"
 file = 'packages/renderer/src/nodes.tsx'
 find = 'node.p.color ?? "$foreground"'
 replace = 'node.p.color ?? "#000000"'
-catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, and keeps the SVG's own color and text" }
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
 
 [[mutant]]
 id = "renderer: code that loads after its Device's effect ended mounts anyway"
@@ -245,16 +245,16 @@ catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "renders a pla
 [[mutant]]
 id = "svg: the color overrides the one the SVG declares"
 file = 'packages/renderer/src/nodes.tsx'
-find = '/\scolor\s*=/.test(attributes) ? tag : `<svg color="${fill}"${attributes}>`'
-replace = '`<svg color="${fill}"${attributes.replace(/\scolor\s*=\s*"[^"]*"/, "")}>`'
-catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, and keeps the SVG's own color and text" }
+find = '/\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`'
+replace = '`<${name} color="${fill}"${attributes.replace(/\scolor\s*=\s*"[^"]*"/, "")}>`'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
 
 [[mutant]]
 id = "svg: currentColor is written over in the SVG's text and attributes"
 file = 'packages/renderer/src/nodes.tsx'
-find = 'xml.replace(/<svg\b([^>]*)>/,'
-replace = 'xml.replace(/currentColor/gi, fill).replace(/<svg\b([^>]*)>/,'
-catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, and keeps the SVG's own color and text" }
+find = 'xml.replace(/<((?:[\w.-]+:)?svg)\b([^>]*)>/,'
+replace = 'xml.replace(/currentColor/gi, fill).replace(/<((?:[\w.-]+:)?svg)\b([^>]*)>/,'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
 
 [[mutant]]
 id = "renderer: a Device whose tree threw is disposed again when it unmounts"
@@ -360,3 +360,17 @@ file = 'packages/renderer/src/nodes.tsx'
 find = 'onError={() => setState({ _tag: "Failed", problem: "its image data does not decode" })}'
 replace = ''
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of a fetched Image whose data does not decode, and shows one that does" }
+
+[[mutant]]
+id = "svg: a prefixed root element loses its name"
+file = 'packages/renderer/src/nodes.tsx'
+find = '`<${name} color="${fill}"${attributes}>`'
+replace = '`<svg color="${fill}"${attributes}>`'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
+
+[[mutant]]
+id = "renderer: a TextInput submits the value its Device rendered"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'send(onSubmit.event, nativeEvent.text)'
+replace = 'send(onSubmit.event, value)'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "submits the text in the input, even before the Device renders it as the input's value" }

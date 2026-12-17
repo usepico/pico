@@ -131,3 +131,17 @@ file = 'packages/desktop/src/window.ts'
 find = 'spellcheck: false,'
 replace = 'spellcheck: true,'
 catcher = { test = 'packages/desktop/src/main.test.ts', title = 'opens one sandboxed, isolated window without Node, which loads the built page and navigates nowhere' }
+
+[[mutant]]
+id = "desktop: the main process answers why a websocket did not open without the JSON codec"
+file = 'packages/desktop/src/connection.ts'
+find = 'Effect.flatMap(Schema.encodeEffect(UnopenedReason)),'
+replace = 'Effect.flatMap(Effect.succeed),'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'tells the window a port took the connection but never answered, as JSON that survives IPC' }
+
+[[mutant]]
+id = "desktop: the window reads why a websocket did not open without the JSON codec"
+file = 'packages/desktop/src/page/connect.ts'
+find = 'Effect.flatMap(Schema.decodeUnknownEffect(UnopenedReason)),'
+replace = 'Effect.flatMap(Schema.decodeUnknownEffect(Schema.toType(UnopenedReason))),'
+catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'say a port took the connection but never answered, as that reason arrives over IPC' }

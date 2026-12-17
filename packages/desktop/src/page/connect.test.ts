@@ -1,14 +1,14 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import type { Bridge } from "@usepico/desktop/main";
+import { type Bridge, UnopenedReason } from "@usepico/desktop/main";
 import { open, rendererClient } from "@usepico/desktop/page";
-import { NotRunningReason } from "@usepico/server/protocol";
 import { fakeServer, token } from "../../test/server.ts";
 
 const root = { action: "acme/app/root", input: {} };
@@ -74,7 +74,7 @@ describe("open and rendererClient", () => {
 
   it.effect("ask the main process why a websocket did not open, and say it", () =>
     Effect.gen(function* () {
-      const reason = yield* Schema.encodeEffect(NotRunningReason)({
+      const reason = yield* Schema.encodeEffect(UnopenedReason)({
         _tag: "NothingListens",
         port: 1,
       });
@@ -88,5 +88,27 @@ describe("open and rendererClient", () => {
           "pico/server is not running: nothing listens on port 1 (its server.json is left from a pico that died)",
       });
     }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "say a port took the connection but never answered, as that reason arrives over IPC",
+    () =>
+      Effect.gen(function* () {
+        const reason = yield* Schema.encodeEffect(UnopenedReason)({
+          _tag: "NoAnswer",
+          port: 1,
+          after: Duration.seconds(10),
+        });
+        const opened = yield* open(
+          // Electron's IPC passes a structured clone, which keeps no class instance.
+          bridgeTo({ _tag: "Endpoint", endpoint: { port: 1, token } }, structuredClone(reason)),
+          () => undefined,
+        );
+        expect(opened).toStrictEqual({
+          _tag: "Unreachable",
+          problem:
+            "pico/server did not answer within 10s: port 1 took the connection but never answered; it may be frozen",
+        });
+      }).pipe(Effect.scoped),
   );
 });

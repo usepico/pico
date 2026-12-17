@@ -3,14 +3,8 @@ import * as Layer from "effect/Layer";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
-import {
-  type Client,
-  connectWith,
-  Disconnected,
-  NotRunningReason,
-  type Transport,
-} from "@usepico/server/protocol";
-import { type Bridge, Connection } from "../bridge.ts";
+import { type Client, connectWith, Disconnected, type Transport } from "@usepico/server/protocol";
+import { type Bridge, Connection, UnopenedReason } from "../bridge.ts";
 
 // The window opens pico/server's websocket itself. It cannot read why one did not open, so it asks
 // the main process, which can make a plain HTTP request to the port.
@@ -28,7 +22,7 @@ const transport = (bridge: Bridge): Transport => ({
     ),
   unopened: (endpoint) =>
     Effect.promise(() => bridge.unopened(endpoint)).pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(NotRunningReason)),
+      Effect.flatMap(Schema.decodeUnknownEffect(UnopenedReason)),
       Effect.orDie,
     ),
 });

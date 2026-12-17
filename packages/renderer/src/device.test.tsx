@@ -326,3 +326,38 @@ it("keeps a throw from a Device's dispose inside the renderer", async () => {
     process.off("uncaughtException", record);
   }
 });
+
+const submitter = `module.exports.Submitter = function (props, host) {
+  const seen = [];
+  const draw = () =>
+    host.render({
+      t: "View",
+      c: [
+        { t: "TextInput", p: { value: "", onChangeText: { event: "typed" }, onSubmit: { event: "submitted" } } },
+        { t: "Text", c: [seen.join(",")] },
+      ],
+    });
+  draw();
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: (event, value) => { seen.push(event + "=" + value); draw(); },
+    resize: () => {},
+    dispose: () => {},
+  };
+};`;
+
+it("submits the text in the input, even before the Device renders it as the input's value", async () => {
+  const { daemon, screen } = await withSources([submitter]);
+  daemon.send(root.action, snapshot(device(await sha256(submitter), "Submitter", {})));
+  const input = await vi.waitFor(() => {
+    const found = screen.container.querySelector("input");
+    if (!(found instanceof HTMLInputElement)) throw new Error("the Submitter shows no input");
+    return found;
+  });
+  // The text is in the input while the Device still renders the value "".
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "hi");
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  await vi.waitFor(() => expect(screen.text()).toBe("submitted=hi"));
+  screen.unmount();
+});

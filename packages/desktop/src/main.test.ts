@@ -72,7 +72,10 @@ const fakeElectron = (switches: Readonly<Record<string, string>> = {}, userHome 
   const ask = (channel: string, ...args: ReadonlyArray<unknown>) => {
     const handler = handlers.get(channel);
     if (handler === undefined) throw new Error(`nothing handles ${channel}`);
-    return handler({} as Electron.IpcMainInvokeEvent, ...args);
+    // Electron answers the window with a structured clone, which keeps no class instance.
+    return Promise.resolve(handler({} as Electron.IpcMainInvokeEvent, ...args)).then((answer) =>
+      structuredClone(answer),
+    );
   };
   return { parts, paths, windows, ask, listeners, events, quitted: () => quit };
 };
@@ -245,6 +248,31 @@ it("explains a websocket the window could not open by asking its port: nothing l
     port,
   });
 });
+
+it("tells the window a port took the connection but never answered, as JSON that survives IPC", async () => {
+  // A port that takes the connection and never answers, as a frozen pico/server does.
+  const frozen = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: { data: () => undefined },
+  });
+  try {
+    const electron = fakeElectron();
+    await start(electron.parts, {
+      argv: [],
+      env: { PICO_HOME: await empty() },
+      dir: "/app",
+      platform: "darwin",
+    });
+    expect(await electron.ask(channels.unopened, { port: frozen.port, token })).toStrictEqual({
+      _tag: "NoAnswer",
+      port: frozen.port,
+      after: { _tag: "Millis", value: 10_000 },
+    });
+  } finally {
+    frozen.stop(true);
+  }
+}, 20_000);
 
 it("lets the window run its own scripts and device code, load nothing remote, and reach only websockets on this machine", () => {
   const directives = Object.fromEntries(

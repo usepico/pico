@@ -1,5 +1,5 @@
 import * as Schema from "effect/Schema";
-import { Endpoint } from "@usepico/server/protocol";
+import { Endpoint, NotRunningReason } from "@usepico/server/protocol";
 
 // What the main process tells the window: the endpoint in pico/server's server.json, or why there
 // is none to connect to.
@@ -14,3 +14,7 @@ export interface Bridge {
   readonly connection: () => Promise<unknown>;
   readonly unopened: (endpoint: unknown) => Promise<unknown>;
 }
+
+// Why a websocket did not open, as the main process answers it over IPC. IPC keeps no class
+// instance, such as NoAnswer's Duration, so the answer is JSON.
+export const UnopenedReason = Schema.toCodecJson(NotRunningReason);

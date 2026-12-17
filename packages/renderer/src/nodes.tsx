@@ -29,8 +29,8 @@ const Children = ({ trees }: { readonly trees: ReadonlyArray<AnyTree> }) => (
 // An SVG drawn as an image inherits no CSS color, so its root element carries the color its
 // currentColor inherits, unless the SVG declares its own.
 const inheriting = (xml: string, fill: string): string =>
-  xml.replace(/<svg\b([^>]*)>/, (tag, attributes: string) =>
-    /\scolor\s*=/.test(attributes) ? tag : `<svg color="${fill}"${attributes}>`,
+  xml.replace(/<((?:[\w.-]+:)?svg)\b([^>]*)>/, (tag, name: string, attributes: string) =>
+    /\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`,
   );
 
 type Fetched =
@@ -194,7 +194,9 @@ const NodeView = ({
         <TextInput
           value={value}
           onChangeText={(text) => send(onChangeText.event, text)}
-          onSubmitEditing={() => (onSubmit === undefined ? undefined : send(onSubmit.event, value))}
+          onSubmitEditing={({ nativeEvent }) =>
+            onSubmit === undefined ? undefined : send(onSubmit.event, nativeEvent.text)
+          }
           placeholder={placeholder}
           placeholderTextColor={color(theme, "$muted-foreground")}
           multiline={multiline ?? false}

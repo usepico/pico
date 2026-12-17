@@ -36,6 +36,8 @@ const icon =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="currentColor"/></svg>';
 const ownColor =
   '<svg xmlns="http://www.w3.org/2000/svg" color="#0000ff"><text>currentColor</text><rect fill="currentColor"/></svg>';
+const prefixed =
+  '<svg:svg xmlns:svg="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><svg:rect width="1" height="1" fill="currentColor"/></svg:svg>';
 const svg = (color?: string, xml = icon) => ({
   t: "Svg",
   p: { xml, width: 10, height: 10, ...(color === undefined ? {} : { color }) },
@@ -45,7 +47,7 @@ const svg = (color?: string, xml = icon) => ({
 const inherited = (element: Element | null): string | null =>
   element === null ? null : (element.getAttribute("color") ?? inherited(element.parentElement));
 
-it("draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, and keeps the SVG's own color and text", async () => {
+it("draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed", async () => {
   const daemon = fakeDaemon();
   const screen = shown([root], daemon.client);
   await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
@@ -61,6 +63,7 @@ it("draws an Svg's currentColor in its color, a $token resolved through the near
       },
       svg(),
       svg("#ff0000", ownColor),
+      svg("#00ff00", prefixed),
     ),
   );
   // happy-dom percent-encodes the % signs of a data URI it is given once more.
@@ -75,13 +78,19 @@ it("draws an Svg's currentColor in its color, a $token resolved through the near
         "image/svg+xml",
       ),
     );
-  await vi.waitFor(() => expect(drawn()).toHaveLength(5));
-  expect(drawn().map((svg) => inherited(svg.querySelector("rect")))).toEqual([
+  await vi.waitFor(() => expect(drawn()).toHaveLength(6));
+  const rect = (doc: Document) =>
+    [...doc.querySelectorAll("*")].find((element) => element.localName === "rect") ?? null;
+  expect(drawn().map((svg) => inherited(rect(svg)))).toEqual([
     "#ff0000",
     "#0000ff",
     "#839496",
     resolveColor(defaults, "dark", "$foreground"),
     "#0000ff",
+    "#00ff00",
+  ]);
+  expect(drawn().map((svg) => svg.getElementsByTagName("parsererror").length)).toEqual([
+    0, 0, 0, 0, 0, 0,
   ]);
   expect(drawn()[4]?.querySelector("text")?.textContent).toBe("currentColor");
   expect(drawn()[0]?.querySelector("rect")?.getAttribute("fill")).toBe("currentColor");

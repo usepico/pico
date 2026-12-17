@@ -44,7 +44,7 @@ const lastRetry = Duration.seconds(5);
 
 // How long to wait before the next attempt, after the given number of waits since the last
 // connection, or since the app last became active.
-export const retryAfter = (waits: number): Duration.Duration =>
+const retryAfter = (waits: number): Duration.Duration =>
   Duration.min(Duration.times(firstRetry, 2 ** waits), lastRetry);
 
 const notConnected: Outcome = {

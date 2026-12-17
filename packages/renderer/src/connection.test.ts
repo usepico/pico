@@ -19,10 +19,12 @@ const daemon = () => {
   let lose: Deferred.Deferred<string> | undefined;
   const attempt: Attempt<string> = Effect.gen(function* () {
     times.push(yield* Clock.currentTimeMillis);
-    if (!up) return { _tag: "Unreachable", failure: "nothing listens" } as Attempted<string>;
     const lost = yield* Deferred.make<string>();
+    const attempted: Attempted<string> = up
+      ? { _tag: "Connected", roots: [], client, lost: Deferred.await(lost) }
+      : { _tag: "Unreachable", failure: "nothing listens" };
     lose = lost;
-    return { _tag: "Connected", roots: [], client, lost: Deferred.await(lost) };
+    return attempted;
   });
   return {
     attempt,

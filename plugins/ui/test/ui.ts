@@ -12,20 +12,28 @@ import { type HandlerServices, Hooks, KernelApi, Plugin, type Uses } from "@usep
 import server from "@usepico/server";
 import { ui } from "@usepico/ui";
 import { UiApi } from "@usepico/ui/api";
+import aaaTheme from "./fixtures/plugin-aaa-theme/src/index.ts";
 import alpha from "./fixtures/plugin-alpha/src/index.ts";
 import beta from "./fixtures/plugin-beta/src/index.ts";
 import brokenTheme from "./fixtures/plugin-broken-theme/src/index.ts";
 import brokenViews from "./fixtures/plugin-broken-views/src/index.ts";
+import rejectedTheme from "./fixtures/plugin-rejected-theme/src/index.ts";
 import solar from "./fixtures/plugin-solar/src/index.ts";
 import tokens from "./fixtures/plugin-tokens/src/index.ts";
+import usurper from "./fixtures/plugin-usurper/src/index.ts";
+import zzzTheme from "./fixtures/plugin-zzz-theme/src/index.ts";
 
 const fixtures = {
+  "aaa-theme": aaaTheme,
   alpha,
   beta,
   "broken-theme": brokenTheme,
   "broken-views": brokenViews,
+  "rejected-theme": rejectedTheme,
   solar,
   tokens,
+  usurper,
+  "zzz-theme": zzzTheme,
 };
 type Fixture = keyof typeof fixtures;
 

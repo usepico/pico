@@ -6,15 +6,12 @@ export default Plugin.define(Plugin.api("acme/tokens", {}), {
   requires: [UiApi],
   setup: () =>
     Hooks.on(
-      UiApi.hooks.theme,
-      (theme) =>
-        Effect.succeed({
-          ...theme,
-          dark: {
-            ...theme.dark,
-            colors: { ...theme.dark?.colors, "acme/tokens.highlight": "$card" },
-          },
-        }),
+      UiApi.hooks.tokens,
+      (tokens) =>
+        Effect.succeed([
+          ...tokens,
+          { name: "acme/tokens.highlight", light: "$card", dark: "$card" },
+        ]),
       { stage: "extend" },
     ),
 });

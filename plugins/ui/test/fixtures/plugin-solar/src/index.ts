@@ -6,12 +6,8 @@ export default Plugin.define(Plugin.api("acme/solar", {}), {
   requires: [UiApi],
   setup: () =>
     Hooks.on(
-      UiApi.hooks.theme,
-      (theme) =>
-        Effect.succeed({
-          ...theme,
-          dark: { ...theme.dark, colors: { ...theme.dark?.colors, card: "#073642" } },
-        }),
-      { stage: "filter" },
+      UiApi.hooks.themes,
+      (themes) => Effect.succeed([...themes, { dark: { colors: { card: "#073642" } } }]),
+      { stage: "extend" },
     ),
 });

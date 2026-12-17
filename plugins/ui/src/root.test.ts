@@ -88,7 +88,7 @@ describe("pico/ui/root", () => {
   );
 
   it.effect(
-    "keeps a plugin's own token defaults, lets a theme plugin's filter override a base token, and leaves the other scheme alone",
+    "adds a plugin's token defaults to both schemes, and a theme plugin's layer sets a default token in the scheme it names",
     () =>
       withUi(
         ["solar", "tokens"],
@@ -97,7 +97,7 @@ describe("pico/ui/root", () => {
           expect(theme.dark?.colors?.card).toBe("#073642");
           expect(theme.dark?.colors?.["acme/tokens.highlight"]).toBe("$card");
           expect(theme.light?.colors?.card).toBe(defaults.light.colors.card);
-          expect(theme.light?.colors?.["acme/tokens.highlight"]).toBeUndefined();
+          expect(theme.light?.colors?.["acme/tokens.highlight"]).toBe("$card");
           expect(resolveColor(merge(defaults, theme), "dark", "$acme/tokens.highlight")).toBe(
             "#073642",
           );
@@ -106,15 +106,58 @@ describe("pico/ui/root", () => {
   );
 
   it.effect(
-    "skips a views handler and a theme handler that fail, and keeps what the other plugins add",
+    "lets a theme layer set a plugin's token, whether the theme plugin's name sorts before or after the token's plugin",
+    () =>
+      Effect.gen(function* () {
+        for (const named of [
+          ["aaa-theme", "tokens"],
+          ["tokens", "zzz-theme"],
+        ] as const) {
+          const first = yield* withUi(named, root);
+          expect(themeOf(first).p.dark?.colors?.["acme/tokens.highlight"]).toBe("#ff0000");
+        }
+      }),
+  );
+
+  it.effect("merges theme layers in plugin-name order, so the later layer's value wins", () =>
+    Effect.gen(function* () {
+      const solarFirst = yield* withUi(["solar", "zzz-theme"], root);
+      expect(themeOf(solarFirst).p.dark?.colors?.card).toBe("#111111");
+      const solarLast = yield* withUi(["aaa-theme", "solar"], root);
+      expect(themeOf(solarLast).p.dark?.colors?.card).toBe("#073642");
+    }),
+  );
+
+  it.effect(
+    "keeps a default token and the first default a plugin token gets, whatever a later tokens entry says",
     () =>
       withUi(
-        ["alpha", "beta", "broken-views", "broken-theme", "tokens"],
+        ["tokens", "usurper"],
+        Effect.map(root, (first) => {
+          const theme = themeOf(first).p;
+          expect(theme.dark?.colors?.card).toBe(defaults.dark.colors.card);
+          expect(theme.light?.colors?.card).toBe(defaults.light.colors.card);
+          expect(theme.dark?.colors?.["acme/tokens.highlight"]).toBe("$card");
+          expect(theme.light?.colors?.["acme/tokens.highlight"]).toBe("$card");
+        }),
+      ),
+  );
+
+  it.effect(
+    "skips a views, tokens or themes handler that fails or returns a value the schema rejects, and keeps what the other plugins add",
+    () =>
+      withUi(
+        ["alpha", "beta", "broken-views", "broken-theme", "rejected-theme", "solar", "tokens"],
         Effect.map(root, (first) => {
           expect(propsOf(first)).toStrictEqual({
             views: [view("alpha", "Alpha"), view("beta", "Beta")],
           });
-          expect(themeOf(first).p.dark?.colors?.["acme/tokens.highlight"]).toBe("$card");
+          const highlight = { colors: { "acme/tokens.highlight": "$card" } };
+          expect(themeOf(first).p).toStrictEqual(
+            merge(merge(defaults, { light: highlight, dark: highlight }), {
+              dark: { colors: { card: "#073642" } },
+            }),
+          );
         }),
       ),
   );

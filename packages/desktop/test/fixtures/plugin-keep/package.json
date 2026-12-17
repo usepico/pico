@@ -1,0 +1,9 @@
+{
+  "name": "@acme/plugin-keep",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./device": "./src/device.ts"
+  }
+}

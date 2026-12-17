@@ -130,3 +130,36 @@ it("renders a placeholder in place of a fetched Image whose data does not decode
   ).toEqual(["fixture image"]);
   screen.unmount();
 });
+
+const linked = (uri: string, alt: string) => ({
+  t: "Image",
+  p: { src: { uri }, alt, width: 1, height: 1 },
+});
+
+it("renders a placeholder in place of an Image whose URI does not load, and shows one that does", async () => {
+  const browserImage = window.Image;
+  Reflect.set(window, "Image", Decoder);
+  onTestFinished(() => void Reflect.set(window, "Image", browserImage));
+  const remote = "http://127.0.0.1:9/one.png";
+  const { daemon, screen } = await daemonWith({});
+  daemon.send(
+    root.action,
+    snapshot(
+      linked(remote, "direct uri"),
+      linked("data:image/png;base64,iVBORw0KGgo=", "broken data"),
+      linked(png, "fixture image"),
+      "sibling",
+    ),
+  );
+  await vi.waitFor(() =>
+    expect(screen.text()).toBe(
+      `Cannot show the image "direct uri": loading ${remote} failed` +
+        'Cannot show the image "broken data": its image data does not decode' +
+        "sibling",
+    ),
+  );
+  expect(
+    [...screen.container.querySelectorAll("img")].map((img) => img.getAttribute("alt")),
+  ).toEqual(["fixture image"]);
+  screen.unmount();
+});

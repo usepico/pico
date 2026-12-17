@@ -277,10 +277,10 @@ catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetc
 id = "image: a fetched Image shows without its alt"
 file = 'packages/renderer/src/nodes.tsx'
 find = '''
-          aria-label={alt}
-          style={style}'''
+      aria-label={alt}
+      style={style}'''
 replace = '''
-          style={style}'''
+      style={style}'''
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "shows a fetched Image's data: URI once its SHA-256 matches, and fetches it once per SHA-256" }
 
 [[mutant]]
@@ -357,7 +357,7 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "starts a vie
 [[mutant]]
 id = "image: a fetched Image whose data does not decode shows nothing"
 file = 'packages/renderer/src/nodes.tsx'
-find = 'onError={() => setState({ _tag: "Failed", problem: "its image data does not decode" })}'
+find = 'onError={() => setState({ _tag: "Failed" })}'
 replace = ''
 catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of a fetched Image whose data does not decode, and shows one that does" }
 
@@ -374,3 +374,17 @@ file = 'packages/renderer/src/nodes.tsx'
 find = 'send(onSubmit.event, nativeEvent.text)'
 replace = 'send(onSubmit.event, value)'
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = "submits the text in the input, even before the Device renders it as the input's value" }
+
+[[mutant]]
+id = "image: an Image whose URI does not load shows nothing"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'onError={() => setState({ _tag: "Failed" })}'
+replace = 'onError={() => undefined}'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI does not load, and shows one that does" }
+
+[[mutant]]
+id = "image: an Image whose URI does not load claims its data does not decode"
+file = 'packages/renderer/src/nodes.tsx'
+find = ': `loading ${uri} failed`;'
+replace = ': "its image data does not decode";'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI does not load, and shows one that does" }

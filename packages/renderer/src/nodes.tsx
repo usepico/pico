@@ -33,6 +33,35 @@ const inheriting = (xml: string, fill: string): string =>
     /\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`,
   );
 
+type Loaded = { readonly _tag: "Showing" } | { readonly _tag: "Failed" };
+
+// Its parent keys it by the URI, so another image starts afresh.
+const LoadedImage = ({
+  uri,
+  alt,
+  style,
+}: {
+  readonly uri: string;
+  readonly alt: string;
+  readonly style: ReturnType<typeof resolveStyle>;
+}) => {
+  const [state, setState] = useState<Loaded>({ _tag: "Showing" });
+  if (state._tag === "Failed") {
+    const problem = uri.startsWith("data:")
+      ? "its image data does not decode"
+      : `loading ${uri} failed`;
+    return <Placeholder text={`Cannot show the image "${alt}": ${problem}`} />;
+  }
+  return (
+    <Image
+      source={{ uri }}
+      aria-label={alt}
+      style={style}
+      onError={() => setState({ _tag: "Failed" })}
+    />
+  );
+};
+
 type Fetched =
   | { readonly _tag: "Loading" }
   | { readonly _tag: "Shown"; readonly uri: string }
@@ -64,14 +93,7 @@ const FetchedImage = ({
     case "Loading":
       return <View style={style} />;
     case "Shown":
-      return (
-        <Image
-          source={{ uri: state.uri }}
-          aria-label={alt}
-          style={style}
-          onError={() => setState({ _tag: "Failed", problem: "its image data does not decode" })}
-        />
-      );
+      return <LoadedImage uri={state.uri} alt={alt} style={style} />;
     case "Failed":
       return <Placeholder text={`Cannot show the image "${alt}": ${state.problem}`} />;
   }
@@ -169,7 +191,7 @@ const NodeView = ({
       });
       if (!("uri" in src))
         return <FetchedImage key={src.sha256} src={src} alt={alt} style={sized} />;
-      return <Image source={{ uri: src.uri }} aria-label={alt} style={sized} />;
+      return <LoadedImage key={src.uri} uri={src.uri} alt={alt} style={sized} />;
     }
     case "Svg": {
       const { xml, width, height } = node.p;

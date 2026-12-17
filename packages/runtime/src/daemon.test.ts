@@ -77,6 +77,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
           expect.stringMatching(/^@usepico\/rewind +pico\/rewind +on$/u),
           expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
+          expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
           expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
           expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
@@ -324,6 +325,9 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/rewind +pico\/rewind +on$/u),
           expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
           expect.stringMatching(
+            /^@usepico\/sessions +pico\/sessions +off +it requires pico\/loop and pico\/jobs, which are not on$/u,
+          ),
+          expect.stringMatching(
             /^@usepico\/shell +pico\/shell +off +it requires pico\/jobs, which is not on$/u,
           ),
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
@@ -362,6 +366,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
           expect.stringMatching(/^@usepico\/rewind +pico\/rewind +on$/u),
           expect.stringMatching(/^@usepico\/server +- +off +disabled in pico\.toml$/u),
+          expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
           expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
           expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),

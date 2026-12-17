@@ -1,0 +1,261 @@
+select = ['plugins/sessions/**', '!plugins/sessions/test/mutants/**']
+
+[[mutant]]
+id = 'sessions: the sub-agent part goes after the workspace part'
+file = 'plugins/sessions/src/index.ts'
+find = 'const subAgentPriority = 110;'
+replace = 'const subAgentPriority = 160;'
+catcher = { test = 'plugins/sessions/src/workspaces.test.ts', title = "is in the parent's workspace from its first request, after the sub-agent part, without a directory of its own" }
+
+[[mutant]]
+id = 'sessions: every session gets the sub-agent part'
+file = 'plugins/sessions/src/index.ts'
+find = 'children.has(request.session)'
+replace = 'true'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
+
+[[mutant]]
+id = 'sessions: the tools are deferred'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+  mode: "eager",
+  context: ["session"],
+'''
+replace = '''
+  mode: "deferred",
+  context: ["session"],
+'''
+catcher = { test = 'plugins/sessions/src/tools.test.ts', title = 'shows the model session_spawn and session_send while on, and neither while off' }
+
+[[mutant]]
+id = "sessions: the model's tool input keeps no session"
+file = 'plugins/sessions/src/index.ts'
+find = '  context: ["session"],'
+replace = '  context: [],'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
+
+[[mutant]]
+id = 'sessions: an interrupted period ends its job done'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+    case "Interrupted":
+      return "cancelled";
+'''
+replace = '''
+    case "Interrupted":
+      return "done";
+'''
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end cancelled when the parent cancels the job: the child's run ends Interrupted and the report says so" }
+
+[[mutant]]
+id = 'sessions: a failed period ends its job done'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+    case "Failed":
+      return "failed";
+'''
+replace = '''
+    case "Failed":
+      return "done";
+'''
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end failed with the error when the child's run fails" }
+
+[[mutant]]
+id = 'sessions: a relative cwd is taken'
+file = 'plugins/sessions/src/index.ts'
+find = '    if (!path.isAbsolute(cwd)) return false;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+
+[[mutant]]
+id = 'sessions: a file is taken as cwd'
+file = 'plugins/sessions/src/index.ts'
+find = '      Effect.map(({ type }) => type === "Directory"),'
+replace = '      Effect.map(() => true),'
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+
+[[mutant]]
+id = 'sessions: the hook runs for every prompt'
+file = 'plugins/sessions/src/index.ts'
+find = '          if (!(yield* hasInput(open.child)))'
+replace = '          if (open.child !== undefined)'
+catcher = { test = 'plugins/sessions/src/hook.test.ts', title = "runs once per child, with the parent and the child, before the child's first request, and not for a later send" }
+
+[[mutant]]
+id = 'sessions: the hook runs after the prompt'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+          if (!(yield* hasInput(open.child)))
+            yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
+          yield* startJob(parent, open);
+          yield* Actions.call(LoopApi.actions.notify, {
+            session: open.child,
+            id: InputId.make(open.job),
+            text: prompt,
+          });
+'''
+replace = '''
+          const first = !(yield* hasInput(open.child));
+          yield* startJob(parent, open);
+          yield* Actions.call(LoopApi.actions.notify, {
+            session: open.child,
+            id: InputId.make(open.job),
+            text: prompt,
+          });
+          if (first) yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
+'''
+catcher = { test = 'plugins/sessions/src/workspaces.test.ts', title = "is in the parent's workspace from its first request, after the sub-agent part, without a directory of its own" }
+
+[[mutant]]
+id = "sessions: a prompt's input id is fresh, not its job's"
+file = 'plugins/sessions/src/index.ts'
+find = '            id: InputId.make(open.job),'
+replace = '            id: InputId.make(yield* newUlid),'
+catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once' }
+
+[[mutant]]
+id = 'sessions: a prompt pico stopped before delivering stays undelivered'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+          if (pending !== undefined && pending.prompt !== null)
+            yield* deliver(row.parent, pending, pending.prompt);
+'''
+replace = ''
+catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'delivers a prompt that pico stopped before delivering at the next start, once, and the child reports once' }
+
+[[mutant]]
+id = 'sessions: an open period starts no job'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+          if (open)
+            yield* startJob(
+'''
+replace = '''
+          if (open && !open)
+            yield* startJob(
+'''
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per busy period, so a child woken by its own job's notice reports again" }
+
+[[mutant]]
+id = 'sessions: a send to a busy child opens a new job'
+file = 'plugins/sessions/src/index.ts'
+find = '                  if (open.job === fresh) {'
+replace = '                  if (open.job !== undefined) {'
+catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
+
+[[mutant]]
+id = 'sessions: a session that is not the parent sends to the child'
+file = 'plugins/sessions/src/index.ts'
+find = '              if (row?.parent !== session)'
+replace = '              if (row === undefined)'
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+
+[[mutant]]
+id = 'sessions: cancel leaves the run going'
+file = 'plugins/sessions/src/index.ts'
+find = '              yield* Actions.call(LoopApi.actions.interrupt, { session: open.child });'
+replace = ''
+catcher = { test = 'plugins/sessions/src/report.test.ts', title = "end cancelled when the parent cancels the job: the child's run ends Interrupted and the report says so" }
+
+[[mutant]]
+id = 'sessions: a profile is taken while pico/profiles is off'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+            return profile === undefined
+              ? undefined
+              : ({ _tag: "ProfilesOff", text: spawnText.profilesOff(given) } as const);
+'''
+replace = '''
+            return undefined;
+'''
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'is ProfilesOff for a profile while pico/profiles is off, and a spawn without one works' }
+
+[[mutant]]
+id = "sessions: a child without a profile does not get the parent's"
+file = 'plugins/sessions/src/index.ts'
+find = '                  Option.isNone(of) ? Effect.succeed(null) : of.value({ session: parent }),'
+replace = '                  Effect.succeed(null),'
+catcher = { test = 'plugins/sessions/src/profiles.test.ts', title = "is the one spawn names, else the parent's, else none, and the child's model sees only the tools it allows" }
+
+[[mutant]]
+id = 'sessions: an unknown profile is ignored'
+file = 'plugins/sessions/src/index.ts'
+find = '''
+          return answer._tag === "Assigned"
+            ? undefined
+'''
+replace = '''
+          return answer._tag !== "Assigned"
+            ? undefined
+'''
+catcher = { test = 'plugins/sessions/src/answers.test.ts', title = 'are CwdNotFound for a relative, missing or file cwd, ProfileNotFound with the known profiles, and NotYourChild for a session the caller did not start, and none starts a session or a job' }
+
+[[mutant]]
+id = "sessions: the child gets the fixed default model, not the parent's"
+file = 'plugins/sessions/src/index.ts'
+find = '                model: parentModel.model,'
+replace = '                model: { provider: "anthropic", model: "claude-fable-5" },'
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
+
+[[mutant]]
+id = 'sessions: a report is sent again after a restart'
+file = 'plugins/sessions/src/store.ts'
+find = '          sql`UPDATE children SET reported = ${settled} WHERE child = ${child}`,'
+replace = '          sql`UPDATE children SET reported = reported WHERE child = ${child} AND ${settled} > 0`,'
+catcher = { test = 'plugins/sessions/src/restart.test.ts', title = 'reports a child that was busy when pico stopped once it finishes, and once only after later restarts' }
+
+[[mutant]]
+id = 'sessions: a busy period keeps no job across its runs'
+file = 'plugins/sessions/src/store.ts'
+find = '          ON CONFLICT (child) DO UPDATE SET child = excluded.child'
+replace = '          ON CONFLICT (child) DO UPDATE SET job = excluded.job'
+catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
+
+[[mutant]]
+id = 'sessions: a run-end right before a run-start closes the period'
+file = 'plugins/sessions/src/periods.ts'
+find = '        if (next?.kind === "run-start" && next.seq === mark.seq + 1) return;'
+replace = ''
+catcher = { test = 'plugins/sessions/src/periods.test.ts', title = 'keeps a run-end written right before a run-start busy, so both runs close one period' }
+
+[[mutant]]
+id = 'sessions: a run-start written later keeps the period open'
+file = 'plugins/sessions/src/periods.ts'
+find = '        if (next?.kind === "run-start" && next.seq === mark.seq + 1) return;'
+replace = '        if (next?.kind === "run-start") return;'
+catcher = { test = 'plugins/sessions/src/periods.test.ts', title = 'closes a period at a run-end whose next run starts later, and leaves the next one open' }
+
+[[mutant]]
+id = "sessions: a run carries the previous run's reply"
+file = 'plugins/sessions/src/periods.ts'
+find = '''
+        open = true;
+        reply = undefined;
+'''
+replace = '''
+        open = true;
+'''
+catcher = { test = 'plugins/sessions/src/periods.test.ts', title = "keeps the last reply of each run, none for a run without one, and each run's end" }
+
+[[mutant]]
+id = 'sessions: the period ends as its first run did'
+file = 'plugins/sessions/src/periods.ts'
+find = 'closed.push({ runs, end: mark.end, settled: mark.seq });'
+replace = 'closed.push({ runs, end: runs[0]?.end ?? mark.end, settled: mark.seq });'
+catcher = { test = 'plugins/sessions/src/periods.test.ts', title = "keeps the last reply of each run, none for a run without one, and each run's end" }
+
+[[mutant]]
+id = 'sessions: reports read every entry kind'
+file = 'plugins/sessions/src/marks.ts'
+find = '''
+        where: { _tag: "In", field: "kind", values: ["run-start", "run-end", "model-result"] },
+'''
+replace = ''
+catcher = { test = 'plugins/sessions/src/spawn.test.ts', title = "answers at once with the child's id and a running job, the child works on the prompt with the parent's model and the sub-agent part, and its final reply reaches the parent as one notice that opens a run" }
+
+[[mutant]]
+id = 'sessions: the report keeps only the last run'
+file = 'plugins/sessions/src/model-text.ts'
+find = '    ...runs.flatMap((run, at) => runLines(at + 1, run)),'
+replace = '    ...runs.slice(-1).flatMap((run, at) => runLines(at + 1, run)),'
+catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }

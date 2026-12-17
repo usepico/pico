@@ -34,6 +34,7 @@ import { profiles } from "@usepico/profiles";
 import { prune } from "@usepico/prune";
 import { rewind } from "@usepico/rewind";
 import { server } from "@usepico/server";
+import { sessions as sessionsPlugin } from "@usepico/sessions";
 import { skills } from "@usepico/skills";
 import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
@@ -261,6 +262,7 @@ export const requestsOf = <A>(
       { definition: jobs, name: "jobs", settings: {} },
       { definition: profiles, name: "profiles", settings: {} },
       { definition: server, name: "server", settings: {} },
+      { definition: sessionsPlugin, name: "sessions", settings: {} },
       { definition: workspaces, name: "workspaces", settings: {} },
       { definition: notes, name: "notes", settings: {} },
       { definition: watching(seen), name: "watch", settings: {} },

@@ -28,6 +28,7 @@ const firstParty = [
   "pico/prune",
   "pico/rewind",
   "pico/server",
+  "pico/sessions",
   "pico/shell",
   "pico/skills",
   "pico/tools",

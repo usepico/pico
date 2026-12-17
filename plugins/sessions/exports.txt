@@ -1,0 +1,9 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. default value
+. sessions const
+./api SessionsApi const
+./periods Mark type
+./periods Period interface
+./periods Periods interface
+./periods Run interface
+./periods periods const

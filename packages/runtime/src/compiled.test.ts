@@ -64,6 +64,7 @@ const report = [
   expect.stringMatching(/^@usepico\/prune +pico\/prune +on$/u),
   expect.stringMatching(/^@usepico\/rewind +pico\/rewind +on$/u),
   expect.stringMatching(/^@usepico\/server +pico\/server +on$/u),
+  expect.stringMatching(/^@usepico\/sessions +pico\/sessions +on$/u),
   expect.stringMatching(/^@usepico\/shell +pico\/shell +on$/u),
   expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
   expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),

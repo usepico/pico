@@ -1,0 +1,59 @@
+import * as Schema from "effect/Schema";
+import { Action, Hook, Plugin } from "@usepico/kernel-api";
+import { JobId } from "@usepico/jobs/api";
+import { SessionId } from "@usepico/transcript/api";
+import { cancelDescription, sendText, spawnedDescription, spawnText } from "./model-text.ts";
+
+const Spawned = Schema.TaggedStruct("Spawned", {
+  session: SessionId,
+  job: JobId,
+  text: Schema.String,
+});
+const CwdNotFound = Schema.TaggedStruct("CwdNotFound", { cwd: Schema.String, text: Schema.String });
+const ProfilesOff = Schema.TaggedStruct("ProfilesOff", { text: Schema.String });
+const ProfileNotFound = Schema.TaggedStruct("ProfileNotFound", {
+  profile: Schema.String,
+  known: Schema.Array(Schema.String),
+  text: Schema.String,
+});
+const Sent = Schema.TaggedStruct("Sent", { job: JobId, text: Schema.String });
+const NotYourChild = Schema.TaggedStruct("NotYourChild", {
+  child: SessionId,
+  text: Schema.String,
+});
+
+export const SessionsApi = Plugin.api("pico/sessions", {
+  actions: {
+    spawn: Action.command({
+      description: spawnText.description,
+      input: Schema.Struct({
+        prompt: Schema.String,
+        cwd: Schema.String,
+        profile: Schema.optionalKey(Schema.String),
+        session: SessionId.annotate({ description: spawnText.session }),
+      }),
+      output: Schema.Union([Spawned, CwdNotFound, ProfilesOff, ProfileNotFound]),
+    }),
+    send: Action.command({
+      description: sendText.description,
+      input: Schema.Struct({
+        child: SessionId.annotate({ description: sendText.child }),
+        prompt: Schema.String,
+        session: SessionId.annotate({ description: sendText.session }),
+      }),
+      output: Schema.Union([Sent, NotYourChild]),
+    }),
+    cancel: Action.command({
+      description: cancelDescription,
+      input: Schema.Struct({ job: JobId }),
+      output: Schema.Null,
+    }),
+  },
+  hooks: {
+    spawned: Hook.define({
+      description: spawnedDescription,
+      value: Schema.Struct({ parent: SessionId, child: SessionId }),
+      onFailure: "skip",
+    }),
+  },
+});

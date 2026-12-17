@@ -3,4 +3,3 @@
 . ui const
 ./api UiApi const
 ./api View const+type
-./device Tabs const

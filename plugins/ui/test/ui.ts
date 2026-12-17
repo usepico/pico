@@ -1,6 +1,5 @@
-// Boots pico/server and pico/ui on a real kernel in a temporary dir, beside the fixture plugins a
-// test names, and runs the test's script as a probe plugin that requires pico/ui, once every plugin
-// is up.
+// Boots pico/ui on a real kernel in a temporary dir, beside the fixture plugins a test names, and
+// runs the test's script as a probe plugin that requires pico/ui, once every plugin is up.
 import * as BunFileSystem from "@effect/platform-bun/BunFileSystem";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
@@ -11,8 +10,7 @@ import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as Kernel from "@usepico/kernel";
 import { type HandlerServices, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
-import server from "@usepico/server";
-import { ui } from "@usepico/ui";
+import ui from "@usepico/ui";
 import { UiApi } from "@usepico/ui/api";
 import aaaTheme from "./fixtures/plugin-aaa-theme/src/index.ts";
 import alpha from "./fixtures/plugin-alpha/src/index.ts";
@@ -20,7 +18,9 @@ import beta from "./fixtures/plugin-beta/src/index.ts";
 import brokenTheme from "./fixtures/plugin-broken-theme/src/index.ts";
 import brokenViews from "./fixtures/plugin-broken-views/src/index.ts";
 import rejectedTheme from "./fixtures/plugin-rejected-theme/src/index.ts";
+import rejectedViews from "./fixtures/plugin-rejected-views/src/index.ts";
 import shiftingTheme from "./fixtures/plugin-shifting-theme/src/index.ts";
+import shiftingViews from "./fixtures/plugin-shifting-views/src/index.ts";
 import solar from "./fixtures/plugin-solar/src/index.ts";
 import tokens from "./fixtures/plugin-tokens/src/index.ts";
 import usurper from "./fixtures/plugin-usurper/src/index.ts";
@@ -33,16 +33,15 @@ const fixtures = {
   "broken-theme": brokenTheme,
   "broken-views": brokenViews,
   "rejected-theme": rejectedTheme,
+  "rejected-views": rejectedViews,
   "shifting-theme": shiftingTheme,
+  "shifting-views": shiftingViews,
   solar,
   tokens,
   usurper,
   "zzz-theme": zzzTheme,
 };
 type Fixture = keyof typeof fixtures;
-
-export const deviceSource = 'module.exports.Tabs = function Tabs() { return "a stand-in"; };\n';
-export const deviceSha256 = new Bun.CryptoHasher("sha256").update(deviceSource).digest("hex");
 
 type Script<A> = Effect.Effect<A, unknown, HandlerServices | Scope.Scope | Uses<typeof UiApi.name>>;
 
@@ -68,16 +67,13 @@ const probe = <A>(script: Script<A>, done: Deferred.Deferred<A, unknown>) =>
       }),
   });
 
-// pico/ui reads its device code from a file in the temporary dir that holds deviceSource.
 export const withUi = <A>(named: ReadonlyArray<Fixture>, script: Script<A>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const root = yield* fs.makeTempDirectoryScoped({ prefix: "pico-ui-" });
-    yield* fs.writeFileString(`${root}/device.js`, deviceSource);
     const done = yield* Deferred.make<A, unknown>();
     const definitions: ReadonlyArray<readonly [string, Kernel.Enabled["definition"]]> = [
-      ["server", server],
-      ["ui", ui(Bun.pathToFileURL(`${root}/device.js`))],
+      ["ui", ui],
       ["probe", probe(script, done)],
       ...named.map((name) => [name, fixtures[name]] as const),
     ];

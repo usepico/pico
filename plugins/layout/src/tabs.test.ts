@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as Schema from "effect/Schema";
 import { DeviceTree, type Host } from "@usepico/ui-api";
-import { Tabs } from "@usepico/ui/device";
+import { Tabs } from "@usepico/layout/device";
 
 const alpha = { title: "Alpha", call: { action: "acme/alpha/view", input: {} } };
 const beta = { title: "Beta", call: { action: "acme/beta/view", input: {} } };

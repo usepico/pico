@@ -4,17 +4,15 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts",
-    "./device": "./src/device.ts"
+    "./api": "./src/api.ts"
   },
   "dependencies": {
-    "@effect/platform-bun": "catalog:",
     "@usepico/kernel-api": "workspace:*",
-    "@usepico/server": "workspace:*",
     "@usepico/ui-api": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
+    "@effect/platform-bun": "catalog:",
     "@usepico/kernel": "workspace:*"
   }
 }

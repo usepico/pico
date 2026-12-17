@@ -1,0 +1,235 @@
+select = ['plugins/layout/**', '!plugins/layout/test/mutants/**']
+
+[[mutant]]
+id = 'layout: (root) pico/layout adds no root to pico/server'
+file = 'plugins/layout/src/index.ts'
+find = '(roots) => Effect.succeed([...roots, { action: LayoutApi.actions.root.name, input: {} }]),'
+replace = '(roots) => Effect.succeed(roots),'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/layout/root, whose Device node fetches pico/layout's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails" }
+
+[[mutant]]
+id = 'layout: (root) the stream ends after its Snapshot'
+file = 'plugins/layout/src/index.ts'
+find = '''
+                  Stream.never,'''
+replace = '''
+                  Stream.empty,'''
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'layout: (root) the stream sends a second op a second later'
+file = 'plugins/layout/src/index.ts'
+find = '''
+                  Stream.never,'''
+replace = '''
+                  Stream.fromEffect(Effect.as(Effect.sleep("1 second"), { _tag: "Drop", key: "root" } as const)),'''
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'layout: (root) the Device node names another export'
+file = 'plugins/layout/src/index.ts'
+find = 'export: "Tabs",'
+replace = 'export: "Root",'
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'layout: (root) the module fetch leaves out the sha256'
+file = 'plugins/layout/src/index.ts'
+find = 'input: { sha256: device.sha256 },'
+replace = 'input: {},'
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'layout: (device) the sha256 is not lowercase hex'
+file = 'plugins/layout/src/index.ts'
+find = 'sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),'
+replace = 'sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex").toUpperCase(),'
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'layout: (device) pico/layout reads its daemon bundle for its device code'
+file = 'plugins/layout/src/index.ts'
+find = 'export default layout(new URL("./device.js", import.meta.url));'
+replace = 'export default layout(new URL("./index.js", import.meta.url));'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/layout/root, whose Device node fetches pico/layout's device code by its sha256, which evaluates without require to a Tabs component that renders a device tree, and fetching another sha256 fails" }
+
+[[mutant]]
+id = 'layout: (device) pico/layout/device answers its code for any sha256'
+file = 'plugins/layout/src/index.ts'
+find = 'sha256 === device.sha256'
+replace = 'sha256.length > 0'
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "answers pico/layout's device code for its sha256, and fails for another sha256" }
+
+[[mutant]]
+id = 'layout: (device) a sha256 that does not match is a defect'
+file = 'plugins/layout/src/index.ts'
+find = '''
+                : Effect.fail(
+                    ActionFailed.failed('''
+replace = '''
+                : Effect.die(
+                    ActionFailed.failed('''
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "answers pico/layout's device code for its sha256, and fails for another sha256" }
+
+[[mutant]]
+id = 'layout: (tabs) no views render no text'
+file = 'plugins/layout/src/device.ts'
+find = '  c: [{ t: "Text", p: { style: { color: "$muted-foreground" } }, c: ["No views"] }],'
+replace = '  c: [],'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'renders a text and subscribes to nothing when there are no views' }
+
+[[mutant]]
+id = 'layout: (tabs) a tab has no label'
+file = 'plugins/layout/src/device.ts'
+find = '    label: view.title,'
+replace = ''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
+
+[[mutant]]
+id = 'layout: (tabs) the first view is not the default'
+file = 'plugins/layout/src/device.ts'
+find = '  let shown = views[0];'
+replace = '  let shown = views.at(-1);'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
+
+[[mutant]]
+id = 'layout: (tabs) a pressed tab selects nothing'
+file = 'plugins/layout/src/device.ts'
+find = '      shown = pressed;'
+replace = ''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'subscribes to the view whose tab is pressed, and calls no action' }
+
+[[mutant]]
+id = 'layout: (tabs) views are told apart by action alone'
+file = 'plugins/layout/src/device.ts'
+find = 'const keyOf = (call: Call) => JSON.stringify([call.action, canonical(call.input)]);'
+replace = 'const keyOf = (call: Call) => JSON.stringify([call.action]);'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'tells views apart by their calls, not their titles' }
+
+[[mutant]]
+id = 'layout: (tabs) new props are ignored'
+file = 'plugins/layout/src/device.ts'
+find = '      views = decodeProps(next).views;'
+replace = '      decodeProps(next);'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'keeps the pressed view when the views are reordered, and shows the first view once the pressed one is gone' }
+
+[[mutant]]
+id = 'layout: (tabs) it renders after dispose'
+file = 'plugins/layout/src/device.ts'
+find = '    if (!disposed) host.render(tabs(views, shown));'
+replace = '    host.render(tabs(views, shown));'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'renders nothing more once it is disposed' }
+
+[[mutant]]
+id = 'layout: (tabs) any event selects a view'
+file = 'plugins/layout/src/device.ts'
+find = '      if (!event.startsWith(selectPrefix)) return;'
+replace = ''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores an event it did not name' }
+
+[[mutant]]
+id = 'layout: (tabs) props are not checked'
+file = 'plugins/layout/src/device.ts'
+find = 'const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ views: Schema.Array(View) }));'
+replace = 'const decodeProps = (props: unknown) => props as { views: ReadonlyArray<View> };'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'throws on props that hold no list of views, each a title and a call' }
+
+[[mutant]]
+id = 'layout: (tabs) a removed selection falls back to the last view'
+file = 'plugins/layout/src/device.ts'
+find = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];'
+replace = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views.at(-1);'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'keeps the pressed view when the views are reordered, and shows the first view once the pressed one is gone' }
+
+[[mutant]]
+id = 'layout: (tabs) a removed selection comes back when its view does'
+file = 'plugins/layout/src/device.ts'
+find = '''
+      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];
+      render();
+    },
+    result: () => undefined,
+    dispatch: (event) => {
+      if (!event.startsWith(selectPrefix)) return;
+      const pressed = viewOf(views, event.slice(selectPrefix.length));
+      if (pressed === undefined) return;
+      shown = pressed;'''
+replace = '''
+      const chosen = (host as unknown as { chosen?: string }).chosen;
+      shown = (chosen === undefined ? undefined : viewOf(views, chosen)) ?? views[0];
+      render();
+    },
+    result: () => undefined,
+    dispatch: (event) => {
+      if (!event.startsWith(selectPrefix)) return;
+      const pressed = viewOf(views, event.slice(selectPrefix.length));
+      if (pressed === undefined) return;
+      (host as unknown as { chosen?: string }).chosen = keyOf(pressed.call);
+      shown = pressed;'''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'keeps the view it fell back to when views are added before it later' }
+
+[[mutant]]
+id = "layout: (tabs) a call's key depends on its input's key order"
+file = 'plugins/layout/src/device.ts'
+find = '''
+            .sort(([a], [b]) => (a < b ? -1 : 1))'''
+replace = ''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'keeps the pressed view when its input comes back with the same content in another key order' }
+
+[[mutant]]
+id = 'layout: (tabs) a press on a tab whose view is gone shows no view'
+file = 'plugins/layout/src/device.ts'
+find = '''
+      if (pressed === undefined) return;'''
+replace = ''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores a press on a tab whose view is gone' }
+
+[[mutant]]
+id = 'layout: (root) the Theme node sets no token, whatever pico/ui/theme answers'
+file = 'plugins/layout/src/index.ts'
+find = '                  p: theme,'
+replace = '                  p: {},'
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "wraps the views pico/ui/list answers, in their order, in a Theme of the table pico/ui/theme answers" }
+
+[[mutant]]
+id = 'layout: (root) the Tabs get no views'
+file = 'plugins/layout/src/index.ts'
+find = '                        props: { views },'
+replace = '                        props: { views: [] },'
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "wraps the views pico/ui/list answers, in their order, in a Theme of the table pico/ui/theme answers" }
+
+[[mutant]]
+id = 'layout: (root) pico/ui/list is called only for the first subscriber'
+file = 'plugins/layout/src/index.ts'
+find = 'const views = yield* Actions.call(UiApi.actions.list, {});'
+replace = 'const views = ((device as { views?: typeof UiApi.actions.list.output.Type }).views ??= yield* Actions.call(UiApi.actions.list, {}));'
+catcher = { test = 'plugins/layout/src/root.test.ts', title = 'asks pico/ui for the views and the theme again for each subscriber' }
+
+[[mutant]]
+id = 'layout: (root) pico/ui/theme is called only for the first subscriber'
+file = 'plugins/layout/src/index.ts'
+find = 'const theme = yield* Actions.call(UiApi.actions.theme, {});'
+replace = 'const theme = ((device as { theme?: typeof UiApi.actions.theme.output.Type }).theme ??= yield* Actions.call(UiApi.actions.theme, {}));'
+catcher = { test = 'plugins/layout/src/root.test.ts', title = 'asks pico/ui for the views and the theme again for each subscriber' }
+
+[[mutant]]
+id = 'layout: (tabs) a view takes any call'
+file = 'plugins/layout/src/device.ts'
+find = 'const View = Schema.Struct({ title: Schema.String, call: Call });'
+replace = 'const View = Schema.Struct({ title: Schema.String, call: Schema.Unknown });'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'throws on props that hold no list of views, each a title and a call' }
+
+[[mutant]]
+id = 'layout: (root) the root answers once instead of streaming'
+file = 'plugins/layout/src/api.ts'
+find = '''
+      stream: true,'''
+replace = ''
+catcher = { test = 'plugins/layout/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/layout's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'layout: (setup) pico/layout does not require pico/ui'
+file = 'plugins/layout/src/index.ts'
+find = 'requires: [ServerApi, UiApi],'
+replace = 'requires: [ServerApi],'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "runs with pico/ui disabled in pico.toml, reports pico/layout off because it requires pico/ui, and a client's Initialize answers no roots" }

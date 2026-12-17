@@ -10,6 +10,7 @@ import * as Scope from "effect/Scope";
 import { NotRunning } from "@usepico/server/protocol";
 import { type Answers, fakeServer } from "../test/server.ts";
 import { failing, refused } from "../test/sockets.ts";
+import { memorySql } from "../test/sqlite.ts";
 import {
   App,
   type Keychain,
@@ -87,6 +88,7 @@ const phone = (
     },
     sha256,
     openSocket,
+    sql: memorySql(),
     svg: {
       parse: (xml, inspect) => inspect(parseSvg(xml)),
       Draw: ({ width, height }) => <Text>{`the phone's svg ${width}x${height}`}</Text>,
@@ -170,6 +172,49 @@ it("connects to the endpoint a link names, stores it, and connects to it again o
   first.quit();
   const second = launched(phone(store).platform);
   await server.shownIn(second, "hello");
+  await server.stop();
+});
+
+// A counter that starts at the value it saved on the phone, and saves one more on each press.
+const counter = `module.exports.Counter = function (props, host) {
+  let count = host.saved ?? 0;
+  const draw = () => host.render({ t: "Pressable", p: { onPress: { event: "add" } }, c: ["count: " + count] });
+  draw();
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: () => { count++; host.save(count); draw(); },
+    resize: () => {},
+    dispose: () => {},
+  };
+};`;
+
+it("keeps what a Device saves in the phone's database, where the next launch reads it", async () => {
+  const sha = await sha256(counter);
+  const node = {
+    t: "Device",
+    p: {
+      module: { sha256: sha, fetch: { action: "acme/keep/device", input: { sha256: sha } } },
+      export: "Counter",
+      props: {},
+    },
+  };
+  const server = await served(node, { answers: { "acme/keep/device": counter } });
+  const sql = memorySql();
+  const store = keychain();
+  const first = launched({ ...phone(store, server.link).platform, sql });
+  await server.shownIn(first, "count: 0");
+  first.press("count: 0");
+  await vi.waitFor(() => expect(first.text()).toBe("count: 1"));
+  first.press("count: 1");
+  await vi.waitFor(async () =>
+    expect(await sql.rows("SELECT plugin, export, value FROM device_state", [])).toStrictEqual([
+      { plugin: "acme/keep", export: "Counter", value: "2" },
+    ]),
+  );
+  first.quit();
+  const second = launched({ ...phone(store).platform, sql });
+  await server.shownIn(second, "count: 2");
   await server.stop();
 });
 

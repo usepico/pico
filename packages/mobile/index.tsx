@@ -2,9 +2,12 @@ import { registerRootComponent } from "expo";
 import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as SecureStore from "expo-secure-store";
+import * as SQLite from "expo-sqlite";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { parse, SvgXml } from "react-native-svg";
 import { App, type Platform } from "@usepico/mobile/app";
+
+const database = SQLite.openDatabaseAsync("client.db");
 
 const platform: Platform = {
   keychain: SecureStore,
@@ -15,6 +18,21 @@ const platform: Platform = {
   },
   sha256: (text) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text),
   openSocket: (url) => new WebSocket(url),
+  sql: {
+    rows: async (sql, params) =>
+      (await database).getAllAsync<object>(sql, params as SQLite.SQLiteBindParams),
+    values: async (sql, params) => {
+      const statement = await (await database).prepareAsync(sql);
+      try {
+        const result = await statement.executeForRawResultAsync<Record<string, unknown>>(
+          params as SQLite.SQLiteBindParams,
+        );
+        return await result.getAllAsync();
+      } finally {
+        await statement.finalizeAsync();
+      }
+    },
+  },
   svg: {
     // parse turns the root's children into React elements once its middleware returns.
     parse: (xml, inspect) => {

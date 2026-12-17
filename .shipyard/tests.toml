@@ -78,11 +78,12 @@ shell-process = [
   "bun.lock",
 ]
 # runs every first-party plugin on a kernel, pico/shell among them, whose bash commands run as
-# processes of their own, and checks the order of the system parts pico/base, pico/skills, pico/tools,
-# pico/instructions and pico/prune add to a request
+# processes of their own, and checks the order of the system parts pico/base, pico/workspaces,
+# pico/skills, pico/tools, pico/instructions and pico/prune add to a request
 system-order-process = [
   "plugins/shell/**",
   "plugins/base/**",
+  "plugins/workspaces/**",
   "plugins/skills/**",
   "plugins/tools/**",
   "plugins/instructions/**",

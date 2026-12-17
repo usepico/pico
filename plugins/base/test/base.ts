@@ -37,6 +37,8 @@ import { tools } from "@usepico/tools";
 import { ToolsApi } from "@usepico/tools/api";
 import { transcript } from "@usepico/transcript";
 import { SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { workspaces } from "@usepico/workspaces";
+import { WorkspacesApi } from "@usepico/workspaces/api";
 import { fakeAnthropic, type Reply, said, systemIn, toolsIn } from "./fake-anthropic.ts";
 
 export const notesPart = "Notes: the user keeps notes.";
@@ -100,7 +102,11 @@ const UiApi = Plugin.api("test/ui", {});
 type Script<A> = Effect.Effect<
   A,
   ActionFailed,
-  HandlerServices | Uses<typeof LoopApi.name> | Uses<typeof TranscriptApi.name> | Scope.Scope
+  | HandlerServices
+  | Uses<typeof LoopApi.name>
+  | Uses<typeof TranscriptApi.name>
+  | Uses<typeof WorkspacesApi.name>
+  | Scope.Scope
 >;
 
 // A temp directory, removed when the test's scope closes.
@@ -131,9 +137,11 @@ const authFile = (dir: string) =>
     return file;
   });
 
+export const firstSession = SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR");
+
 const sessions = [
   {
-    session: SessionId.make("01KDVDNA006WS0A7AS7VS1T4TR"),
+    session: firstSession,
     input: InputId.make("01KDVDNAZ9GMVY4WD7SY5WWXHK"),
   },
   {
@@ -212,7 +220,7 @@ export const requestsOf = <A>(
     const seen: Array<ReadonlyArray<SystemPart>> = [];
     const done = yield* Deferred.make<A, ActionFailed>();
     const ui = Plugin.define(UiApi, {
-      requires: [LoopApi, TranscriptApi],
+      requires: [LoopApi, TranscriptApi, WorkspacesApi],
       setup: () =>
         Effect.gen(function* () {
           const scope = yield* Scope.Scope;
@@ -244,6 +252,7 @@ export const requestsOf = <A>(
       { definition: files, name: "files", settings: {} },
       { definition: jobs, name: "jobs", settings: {} },
       { definition: server, name: "server", settings: {} },
+      { definition: workspaces, name: "workspaces", settings: {} },
       { definition: notes, name: "notes", settings: {} },
       { definition: watching(seen), name: "watch", settings: {} },
       ...(settings === "off" ? [] : [{ definition: base, name: "base", settings }]),

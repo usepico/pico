@@ -1,0 +1,402 @@
+select = ['plugins/workspaces/**', '!plugins/workspaces/test/mutants/**']
+
+[[mutant]]
+id = 'workspaces: create keeps the spaces around a name'
+file = 'plugins/workspaces/src/api.ts'
+find = 'SchemaTransformation.trim(),'
+replace = 'SchemaTransformation.passthrough(),'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answers a new ULID per workspace and stores the name trimmed' }
+
+[[mutant]]
+id = 'workspaces: a name of only spaces passes'
+file = 'plugins/workspaces/src/api.ts'
+find = 'Schema.String.check(Schema.isNonEmpty({ expected: "a name that is not only spaces" })),'
+replace = 'Schema.String,'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'refuses at input decode a name of only spaces and a relative project path' }
+
+[[mutant]]
+id = 'workspaces: a relative project path passes'
+file = 'plugins/workspaces/src/project.ts'
+find = ': Schema.isPattern(/^\//u, {'
+replace = ': Schema.isPattern(/^/u, {'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'refuses at input decode a name of only spaces and a relative project path' }
+
+[[mutant]]
+id = 'workspaces: a Windows drive path is absolute on macOS and Linux'
+file = 'plugins/workspaces/src/project.ts'
+find = ': Schema.isPattern(/^\//u, {'
+replace = ': Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|\\\\)/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on macOS and Linux only a path starting with /' }
+
+[[mutant]]
+id = 'workspaces: a path starting with / is absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:\/|[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: a drive path is not absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:[\\/]{2})/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: a UNC path is not absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/])/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: a UNC path with forward slashes is not absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|\\\\)/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: a drive letter without a separator is absolute on Windows'
+file = 'plugins/workspaces/src/project.ts'
+find = '? Schema.isPattern(/^(?:[A-Za-z]:[\\/]|[\\/]{2})/u, {'
+replace = '? Schema.isPattern(/^(?:[A-Za-z]:|[\\/]{2})/u, {'
+catcher = { test = 'plugins/workspaces/src/project.test.ts', title = 'takes on Windows only a drive path or a UNC path' }
+
+[[mutant]]
+id = 'workspaces: create checks paths with the Windows rule on every platform'
+file = 'plugins/workspaces/src/api.ts'
+find = 'absoluteProject(process.platform)'
+replace = 'absoluteProject("win32")'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'refuses at input decode a path that is absolute only on another platform' }
+
+[[mutant]]
+id = 'workspaces: a project given twice is kept twice'
+file = 'plugins/workspaces/src/api.ts'
+find = 'decode: (paths): ReadonlyArray<string> => [...new Set(paths)],'
+replace = 'decode: (paths): ReadonlyArray<string> => paths,'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answers a new ULID per workspace and stores the name trimmed' }
+
+[[mutant]]
+id = 'workspaces: a project given twice is kept where it last appears'
+file = 'plugins/workspaces/src/api.ts'
+find = 'decode: (paths): ReadonlyArray<string> => [...new Set(paths)],'
+replace = 'decode: (paths): ReadonlyArray<string> => [...new Set(paths.toReversed())].toReversed(),'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answers a new ULID per workspace and stores the name trimmed' }
+
+[[mutant]]
+id = 'workspaces: ids have 27 characters, so they are no ULIDs'
+file = 'plugins/workspaces/src/ulid.ts'
+find = 'for (let at = 0; at < 10; at++) {'
+replace = 'for (let at = 0; at < 11; at++) {'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answers a new ULID per workspace and stores the name trimmed' }
+
+[[mutant]]
+id = 'workspaces: create stores a workspace as archived'
+file = 'plugins/workspaces/src/index.ts'
+find = 'yield* store.insert({ id, name, projects, archived: false });'
+replace = 'yield* store.insert({ id, name, projects, archived: true });'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = 'answers a new ULID per workspace and stores the name trimmed' }
+
+[[mutant]]
+id = 'workspaces: list with archived true lists every workspace'
+file = 'plugins/workspaces/src/store.ts'
+find = 'WHERE archived = ${bit(archived)}'
+replace = 'WHERE archived <= ${bit(archived)}'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = "answers the workspaces whose archived equals the input's" }
+
+[[mutant]]
+id = 'workspaces: list without archived lists the archived ones'
+file = 'plugins/workspaces/src/index.ts'
+find = 'list: { run: ({ archived = false }) => store.list(archived) },'
+replace = 'list: { run: ({ archived = true }) => store.list(archived) },'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = "answers the workspaces whose archived equals the input's" }
+
+[[mutant]]
+id = 'workspaces: list puts the newest first'
+file = 'plugins/workspaces/src/store.ts'
+find = 'ORDER BY rowid'
+replace = 'ORDER BY rowid DESC'
+catcher = { test = 'plugins/workspaces/src/create-list.test.ts', title = "answers the workspaces whose archived equals the input's" }
+
+[[mutant]]
+id = 'workspaces: a patch without name blanks the name'
+file = 'plugins/workspaces/src/store.ts'
+find = 'name = coalesce(${change.name ?? null}, name),'
+replace = "name = coalesce(${change.name ?? null}, ''),"
+catcher = { test = 'plugins/workspaces/src/patch.test.ts', title = 'replaces the fields it gets and keeps the rest' }
+
+[[mutant]]
+id = 'workspaces: a patch without projects empties them'
+file = 'plugins/workspaces/src/store.ts'
+find = 'projects = coalesce(${change.projects === undefined ? null : projectsJson(change.projects)}, projects),'
+replace = "projects = coalesce(${change.projects === undefined ? null : projectsJson(change.projects)}, '[]'),"
+catcher = { test = 'plugins/workspaces/src/patch.test.ts', title = 'replaces the fields it gets and keeps the rest' }
+
+[[mutant]]
+id = 'workspaces: a patch without archived unarchives'
+file = 'plugins/workspaces/src/store.ts'
+find = 'archived = coalesce(${change.archived === undefined ? null : bit(change.archived)}, archived)'
+replace = 'archived = coalesce(${change.archived === undefined ? null : bit(change.archived)}, 0)'
+catcher = { test = 'plugins/workspaces/src/patch.test.ts', title = 'keeps an archived workspace archived when another field changes' }
+
+[[mutant]]
+id = 'workspaces: a patch of projects adds to them'
+file = 'plugins/workspaces/src/store.ts'
+find = 'projects = coalesce(${change.projects === undefined ? null : projectsJson(change.projects)}, projects),'
+replace = '''projects = coalesce(json_insert(projects, '$[#]', ${change.projects?.[0] ?? null}), projects),'''
+catcher = { test = 'plugins/workspaces/src/patch.test.ts', title = 'replaces the fields it gets and keeps the rest' }
+
+[[mutant]]
+id = 'workspaces: patch answers Patched for an unknown id'
+file = 'plugins/workspaces/src/store.ts'
+find = '(rows) => rows.length > 0,'
+replace = '() => true,'
+catcher = { test = 'plugins/workspaces/src/patch.test.ts', title = 'answers WorkspaceNotFound for an id no workspace has' }
+
+[[mutant]]
+id = 'workspaces: open looks at the session before the workspace'
+file = 'plugins/workspaces/src/index.ts'
+find = '''
+              if ((yield* store.find(workspace)) === undefined)
+                return { _tag: "WorkspaceNotFound" } as const;
+'''
+replace = ''
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers WorkspaceNotFound for an unknown workspace before it looks at the session' }
+
+[[mutant]]
+id = 'workspaces: open puts a new session in an archived workspace'
+file = 'plugins/workspaces/src/store.ts'
+find = 'WHERE id = ${workspace} AND archived = 0'
+replace = 'WHERE id = ${workspace}'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers WorkspaceArchived for a new session in an archived workspace' }
+
+[[mutant]]
+id = 'workspaces: open refuses a session already in a workspace once it is archived'
+file = 'plugins/workspaces/src/index.ts'
+find = '''
+              if ((yield* store.find(workspace)) === undefined)
+                return { _tag: "WorkspaceNotFound" } as const;
+'''
+replace = '''
+              const found = yield* store.find(workspace);
+              if (found === undefined) return { _tag: "WorkspaceNotFound" } as const;
+              if (found.archived) return { _tag: "WorkspaceArchived" } as const;
+'''
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers WorkspaceArchived for a new session in an archived workspace' }
+
+[[mutant]]
+id = 'workspaces: open moves a session to another workspace'
+file = 'plugins/workspaces/src/store.ts'
+find = 'ON CONFLICT (session) DO NOTHING'
+replace = 'ON CONFLICT (session) DO UPDATE SET workspace = excluded.workspace'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionInOtherWorkspace with the session's workspace" }
+
+[[mutant]]
+id = 'workspaces: open answers Opened in a workspace the session is not in'
+file = 'plugins/workspaces/src/index.ts'
+find = 'if (recorded !== workspace)'
+replace = 'if (false)'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionInOtherWorkspace with the session's workspace" }
+
+[[mutant]]
+id = 'workspaces: two opens at once both answer Opened'
+file = 'plugins/workspaces/src/index.ts'
+find = 'const recorded = yield* store.join(session, workspace, made(cwd));'
+replace = '''
+              const prior = (yield* store.of(session))?.id;
+              yield* Effect.yieldNow;
+              const joined = yield* store.join(session, workspace, made(cwd));
+              const recorded = prior ?? (joined === undefined ? undefined : workspace);
+'''
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'puts a session that two calls open at once in one workspace' }
+
+[[mutant]]
+id = 'workspaces: open makes no directory'
+file = 'plugins/workspaces/src/store.ts'
+find = 'if (recorded?.workspace === workspace) yield* enter;'
+replace = ''
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers the cwd <data dir>/<workspace>/<session> and makes it' }
+
+[[mutant]]
+id = 'workspaces: open keeps the session in the workspace when it cannot make the directory'
+file = 'plugins/workspaces/src/index.ts'
+find = 'const recorded = yield* store.join(session, workspace, made(cwd));'
+replace = '''
+              const recorded = yield* store.join(session, workspace, Effect.void);
+              if (recorded === workspace) yield* made(cwd);
+'''
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'fails and leaves the session in no workspace when it cannot make the directory' }
+
+[[mutant]]
+id = 'workspaces: open answers WorkspaceArchived for a session in another workspace'
+file = 'plugins/workspaces/src/index.ts'
+find = 'if (recorded === undefined) return { _tag: "WorkspaceArchived" } as const;'
+replace = '''
+              if (
+                recorded === undefined ||
+                (recorded !== workspace && (yield* store.find(workspace))?.archived === true)
+              )
+                return { _tag: "WorkspaceArchived" } as const;
+'''
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers SessionInOtherWorkspace, not WorkspaceArchived, for a session in another workspace when this one is archived' }
+
+[[mutant]]
+id = 'workspaces: the cwd leaves out the workspace'
+file = 'plugins/workspaces/src/index.ts'
+find = 'const cwd = `${data}/${workspace}/${session}`;'
+replace = 'const cwd = `${data}/${session}`;'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers the cwd <data dir>/<workspace>/<session> and makes it' }
+
+[[mutant]]
+id = 'workspaces: the store forgets everything on a restart'
+file = 'plugins/workspaces/src/store.ts'
+find = 'Sqlite.open(`${dir}/workspaces.db`,'
+replace = 'Sqlite.open(`${dir}/workspaces-${Math.random()}.db`,'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'list and of answer as before' }
+
+[[mutant]]
+id = 'workspaces: the part has priority 175'
+file = 'plugins/workspaces/src/index.ts'
+find = '{ priority: 150, text: workspacePart(workspace) }'
+replace = '{ priority: 175, text: workspacePart(workspace) }'
+catcher = { test = 'plugins/workspaces/src/request.test.ts', title = "names the session's workspace with its id and projects at priority 150" }
+
+[[mutant]]
+id = 'workspaces: the part goes after the skills list'
+file = 'plugins/workspaces/src/index.ts'
+find = '{ priority: 150, text: workspacePart(workspace) }'
+replace = '{ priority: 250, text: workspacePart(workspace) }'
+catcher = { test = 'plugins/base/src/order.test.ts', title = "then pico/workspaces' 150" }
+
+[[mutant]]
+id = 'workspaces: the part leaves out the id'
+file = 'plugins/workspaces/src/model-text.ts'
+find = '`Workspace: ${name} (${id})`,'
+replace = '`Workspace: ${name}`,'
+catcher = { test = 'plugins/workspaces/src/request.test.ts', title = "names the session's workspace with its id and projects at priority 150" }
+
+[[mutant]]
+id = 'workspaces: the part runs the projects together'
+file = 'plugins/workspaces/src/model-text.ts'
+find = 'projects.join(", ")'
+replace = 'projects.join(" ")'
+catcher = { test = 'plugins/workspaces/src/request.test.ts', title = "names the session's workspace with its id and projects at priority 150" }
+
+[[mutant]]
+id = 'workspaces: the part says nothing for no projects'
+file = 'plugins/workspaces/src/model-text.ts'
+find = 'projects.length === 0 ? "none" :'
+replace = 'false ? "none" :'
+catcher = { test = 'plugins/workspaces/src/request.test.ts', title = 'says none for a workspace with no projects' }
+
+[[mutant]]
+id = 'workspaces: the part keeps the projects a session first saw'
+file = 'plugins/workspaces/src/index.ts'
+find = '      const store = yield* openStore(data);'
+replace = '''
+      const opened = yield* openStore(data);
+      const cache = new Map<string, Effect.Success<ReturnType<typeof opened.of>>>();
+      const store = {
+        ...opened,
+        of: (session: Parameters<typeof opened.of>[0]) =>
+          cache.has(session)
+            ? Effect.succeed(cache.get(session))
+            : Effect.tap(opened.of(session), (found) => Effect.sync(() => cache.set(session, found))),
+      };
+'''
+catcher = { test = 'plugins/workspaces/src/request.test.ts', title = 'and the next request after a patch shows the new projects' }
+
+[[mutant]]
+id = 'workspaces: an archived workspace drops the part'
+file = 'plugins/workspaces/src/index.ts'
+find = '''
+            workspace === undefined
+              ? request
+'''
+replace = '''
+            workspace === undefined || workspace.archived
+              ? request
+'''
+catcher = { test = 'plugins/workspaces/src/request.test.ts', title = 'stays after the workspace is archived' }
+
+[[mutant]]
+id = 'workspaces: a session in no workspace gets the first one'
+file = 'plugins/workspaces/src/index.ts'
+find = 'Effect.map(store.of(request.session), (workspace) =>'
+replace = 'Effect.map(Effect.map(store.list(false), ([first]) => first), (workspace) =>'
+catcher = { test = 'plugins/workspaces/src/request.test.ts', title = 'is left out for a session that opened in no workspace' }
+
+[[mutant]]
+id = 'workspaces: the tools are on by default'
+file = 'plugins/workspaces/src/index.ts'
+find = 'if (settings.tools === true)'
+replace = 'if (settings.tools !== false)'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are not tools at all by default' }
+
+[[mutant]]
+id = 'workspaces: tools = true exposes nothing'
+file = 'plugins/workspaces/src/index.ts'
+find = 'if (settings.tools === true)'
+replace = 'if (false)'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: the tools are eager'
+file = 'plugins/workspaces/src/index.ts'
+find = 'mode: "deferred",'
+replace = 'mode: "eager",'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: the list tool has another name'
+file = 'plugins/workspaces/src/index.ts'
+find = 'tool("workspace_list", "list"),'
+replace = 'tool("workspaces_list", "list"),'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: the create tool calls list'
+file = 'plugins/workspaces/src/index.ts'
+find = 'tool("workspace_create", "create"),'
+replace = 'tool("workspace_create", "list"),'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: the patch tool calls create'
+file = 'plugins/workspaces/src/index.ts'
+find = 'tool("workspace_patch", "patch"),'
+replace = 'tool("workspace_patch", "create"),'
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: open is a tool'
+file = 'plugins/workspaces/src/index.ts'
+find = '    tool("workspace_patch", "patch"),'
+replace = '''
+    tool("workspace_patch", "patch"),
+    tool("workspace_open", "open" as never),'''
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: of is a tool'
+file = 'plugins/workspaces/src/index.ts'
+find = '    tool("workspace_patch", "patch"),'
+replace = '''
+    tool("workspace_patch", "patch"),
+    tool("workspace_of", "of" as never),'''
+catcher = { test = 'plugins/workspaces/src/tools.test.ts', title = 'are deferred tools under one workspaces group with tools = true' }
+
+[[mutant]]
+id = 'workspaces: of answers a workspace for a session in none'
+file = 'plugins/workspaces/src/index.ts'
+find = '(workspace) => workspace ?? null'
+replace = '(workspace) => workspace ?? { id: session, name: "none", projects: [], archived: false }'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = 'answers the cwd <data dir>/<workspace>/<session> and makes it' }
+
+[[mutant]]
+id = 'workspaces: the sessions table holds a session more than once'
+file = 'plugins/workspaces/src/migrations/0001-workspaces.ts'
+find = 'session TEXT PRIMARY KEY,'
+replace = 'session TEXT NOT NULL,'
+catcher = { test = 'plugins/workspaces/src/open.test.ts', title = "answers SessionInOtherWorkspace with the session's workspace" }

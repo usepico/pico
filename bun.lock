@@ -115,6 +115,7 @@
         "@usepico/skills": "workspace:*",
         "@usepico/tools": "workspace:*",
         "@usepico/transcript": "workspace:*",
+        "@usepico/workspaces": "workspace:*",
       },
     },
     "plugins/files": {
@@ -282,6 +283,22 @@
       "devDependencies": {
         "@effect/platform-bun": "catalog:",
         "@usepico/kernel": "workspace:*",
+      },
+    },
+    "plugins/workspaces": {
+      "name": "@usepico/workspaces",
+      "dependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/sqlite": "workspace:*",
+        "@usepico/tools": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@usepico/kernel": "workspace:*",
+        "@usepico/models": "workspace:*",
       },
     },
   },
@@ -580,6 +597,8 @@
     "@usepico/tools": ["@usepico/tools@workspace:plugins/tools"],
 
     "@usepico/transcript": ["@usepico/transcript@workspace:plugins/transcript"],
+
+    "@usepico/workspaces": ["@usepico/workspaces@workspace:plugins/workspaces"],
 
     "@vitest/mocker": ["@vitest/mocker@5.1.2", "", { "dependencies": { "@jridgewell/trace-mapping": "0.3.31", "@vitest/spy": "5.1.2", "estree-walker": "^3.0.3", "magic-string": "^1.4.5" }, "peerDependencies": { "msw": "^2.4.9 || ^3.0.0", "vite": "^6.0.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["msw", "vite"] }, "sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ=="],
 

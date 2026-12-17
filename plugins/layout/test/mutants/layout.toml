@@ -83,14 +83,14 @@ id = 'layout: (tabs) a tab has no label'
 file = 'plugins/layout/src/device.ts'
 find = '    label: view.title,'
 replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }
 
 [[mutant]]
 id = 'layout: (tabs) the first view is not the default'
 file = 'plugins/layout/src/device.ts'
 find = '  let shown = viewOf(views, host.saved) ?? views[0];'
 replace = '  let shown = viewOf(views, host.saved) ?? views.at(-1);'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }
 
 [[mutant]]
 id = 'layout: (tabs) a pressed tab selects nothing'
@@ -343,3 +343,24 @@ file = 'plugins/layout/src/device.ts'
 find = '        c: views.map((view) => tab(view, view === shown)),'
 replace = '        c: views.map((view) => tab(view, view !== shown)),'
 catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+
+[[mutant]]
+id = 'layout: (tabs) a press saves its call with the input keys in the order they came'
+file = 'plugins/layout/src/device.ts'
+find = '      host.save(keyOf(pressed.call));'
+replace = '      host.save(JSON.stringify([pressed.call.action, pressed.call.input]));'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves a key that finds the pressed tab at the next mount when its input comes back with the same content in another key order' }
+
+[[mutant]]
+id = 'layout: (tabs) a saved view that is listed shows the last view'
+file = 'plugins/layout/src/device.ts'
+find = '  let shown = viewOf(views, host.saved) ?? views[0];'
+replace = '  let shown = (viewOf(views, host.saved) && views.at(-1)) ?? views[0];'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+
+[[mutant]]
+id = 'layout: (tabs) the first view shown at mount is drawn unselected'
+file = 'plugins/layout/src/device.ts'
+find = '  let shown = viewOf(views, host.saved) ?? views[0];'
+replace = '  let shown = viewOf(views, host.saved) ?? (views[0] && { ...views[0] });'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }

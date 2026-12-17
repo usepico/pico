@@ -71,12 +71,13 @@ describe("Tabs", () => {
     expect(subscribes(first)).toStrictEqual([]);
   });
 
-  it("renders a tab labelled with each view's title, in order, and subscribes to the first view", () => {
+  it("renders a tab labelled with each view's title, in order, and shows the first view with its tab selected", () => {
     const { host, last } = hosted();
     Tabs({ views: [alpha, beta] }, host);
     expect(tabs(last()).map((tab) => tab.label)).toStrictEqual(["Alpha", "Beta"]);
     expect(texts(last())).toStrictEqual(["Alpha", "Beta"]);
     expect(subscribes(last())).toStrictEqual([alpha.call]);
+    expect(highlighted(last())).toStrictEqual(["Alpha"]);
   });
 
   it("subscribes to the view whose tab is pressed, and calls no action", () => {
@@ -162,6 +163,10 @@ describe("Tabs", () => {
   });
 
   it("shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view", () => {
+    const listedFirst = hosted(betaKey);
+    Tabs({ views: [beta, alpha] }, listedFirst.host);
+    expect(listedFirst.renders.flatMap(subscribes)).toStrictEqual([beta.call]);
+    expect(listedFirst.renders.map(highlighted)).toStrictEqual([["Beta"]]);
     const { host, renders, last } = hosted(betaKey);
     const instance = Tabs({ views: [alpha, gamma, beta] }, host);
     expect(renders.flatMap(subscribes)).toStrictEqual([beta.call]);
@@ -184,12 +189,29 @@ describe("Tabs", () => {
     expect(saves).toStrictEqual([betaKey, alphaKey, alphaKey]);
   });
 
+  it("saves a key that finds the pressed tab at the next mount when its input comes back with the same content in another key order", () => {
+    const page = (input: { readonly [key: string]: Schema.Json }) => ({
+      title: "Page",
+      call: { action: "acme/beta/view", input },
+    });
+    const before = hosted();
+    const instance = Tabs({ views: [alpha, page({ z: 1, a: 2 })] }, before.host);
+    instance.dispatch(eventOf(before.last(), "Page"));
+    expect(before.saves).toHaveLength(1);
+    const reordered = page({ a: 2, z: 1 });
+    const after = hosted(before.saves[0]);
+    Tabs({ views: [alpha, reordered] }, after.host);
+    expect(after.renders.flatMap(subscribes)).toStrictEqual([reordered.call]);
+    expect(after.renders.map(highlighted)).toStrictEqual([["Page"]]);
+  });
+
   it("shows the first view and saves nothing when the saved value is not a string or names no view", () => {
     const junk: ReadonlyArray<Schema.Json> = [42, null, { key: betaKey }, [betaKey], "Beta", ""];
     for (const saved of junk) {
       const { host, renders, saves } = hosted(saved);
       expect(() => Tabs({ views: [alpha, beta] }, host)).not.toThrow();
       expect(renders.flatMap(subscribes)).toStrictEqual([alpha.call]);
+      expect(renders.map(highlighted)).toStrictEqual([["Alpha"]]);
       expect(saves).toStrictEqual([]);
     }
     const { host, renders } = hosted(betaKey);

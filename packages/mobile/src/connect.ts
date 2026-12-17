@@ -1,5 +1,7 @@
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as RpcClient from "effect/rpc/RpcClient";
 import * as Socket from "effect/socket/Socket";
@@ -8,43 +10,57 @@ import {
   connectWith,
   Disconnected,
   type Endpoint,
-  type NotRunningReason,
   type Transport,
   unopened,
 } from "@usepico/server/protocol";
 
-// React Native's WebSocket on iOS names a refused connection only in the reason of its close
-// event. Any other failure, such as a refused token, pico/server's plain HTTP request explains.
-export const unopenedAfter =
-  (closeReason: string) =>
-  (endpoint: Endpoint): Effect.Effect<NotRunningReason> =>
-    /\bConnection refused\b/u.test(closeReason)
-      ? Effect.succeed({ _tag: "NothingListens", port: endpoint.port })
-      : unopened(endpoint);
+export type OpenSocket = (url: string) => Socket.WebSocketLike;
 
-// The error event that fails the open comes before the close event that carries the reason.
-const transport = (): Transport => {
-  const closed = Deferred.makeUnsafe<string>();
+// How long a websocket that failed to open may take to close after its error event.
+const closeWithin = Duration.seconds(1);
+
+const openFailed = (kind: "Timeout" | "Unknown", cause: unknown) =>
+  new Socket.SocketError({ reason: new Socket.SocketOpenError({ kind, cause }) });
+
+// React Native's WebSocket on iOS names a refused connection only in the reason of its close
+// event, which may come before its error event, after it, or never. The transport waits for the
+// open itself, before Socket listens, so each of those orders reaches transport.unopened.
+const transport = (openSocket: OpenSocket): Transport => {
+  let closeReason = "";
+  const opened = (url: string, openTimeout: Duration.Duration) =>
+    Effect.gen(function* () {
+      const socket = openSocket(url);
+      yield* Effect.addFinalizer(() => Effect.sync(() => socket.close()));
+      const settled = Deferred.makeUnsafe<boolean>();
+      const closed = Deferred.makeUnsafe<string>();
+      socket.addEventListener("open", () => Deferred.doneUnsafe(settled, Exit.succeed(true)));
+      socket.addEventListener("error", () => Deferred.doneUnsafe(settled, Exit.succeed(false)));
+      socket.addEventListener("close", (event) => {
+        Deferred.doneUnsafe(closed, Exit.succeed(event.reason ?? ""));
+        Deferred.doneUnsafe(settled, Exit.succeed(false));
+      });
+      const open = yield* Deferred.await(settled).pipe(
+        Effect.timeoutOrElse({
+          duration: openTimeout,
+          orElse: () => Effect.fail(openFailed("Timeout", "the websocket did not open in time")),
+        }),
+      );
+      if (open) return socket;
+      closeReason = yield* Deferred.await(closed).pipe(
+        Effect.timeoutOrElse({ duration: closeWithin, orElse: () => Effect.succeed("") }),
+      );
+      return yield* openFailed("Unknown", closeReason);
+    });
   return {
     socket: (url, openTimeout) =>
       Layer.effect(
         Socket.Socket,
-        Socket.fromWebSocket(
-          Effect.acquireRelease(
-            Effect.sync(() => {
-              const socket = new WebSocket(url);
-              socket.addEventListener("close", (event) => {
-                Deferred.doneUnsafe(closed, Effect.succeed(event.reason));
-              });
-              return socket;
-            }),
-            (socket) => Effect.sync(() => socket.close()),
-          ),
-          { openTimeout, disableReconnects: true },
-        ),
+        Socket.fromWebSocket(opened(url, openTimeout), { openTimeout, disableReconnects: true }),
       ),
     unopened: (endpoint) =>
-      Effect.flatMap(Deferred.await(closed), (reason) => unopenedAfter(reason)(endpoint)),
+      /\bConnection refused\b/u.test(closeReason)
+        ? Effect.succeed({ _tag: "NothingListens", port: endpoint.port })
+        : unopened(endpoint),
   };
 };
 
@@ -54,7 +70,7 @@ export type Opened =
 
 // pico/server ends its streams and closes the websocket cleanly when it stops, so no call or
 // subscription fails; the closed socket is the one sign. lost hears it once the socket had opened.
-export const open = (endpoint: Endpoint, lost: (problem: string) => void) =>
+export const open = (endpoint: Endpoint, lost: (problem: string) => void, openSocket: OpenSocket) =>
   Effect.gen(function* () {
     let opened = false;
     const hooks = {
@@ -65,7 +81,7 @@ export const open = (endpoint: Endpoint, lost: (problem: string) => void) =>
         if (opened) lost(new Disconnected({ detail: "its websocket closed" }).message);
       }),
     };
-    return yield* connectWith(transport(), endpoint).pipe(
+    return yield* connectWith(transport(openSocket), endpoint).pipe(
       Effect.provideService(RpcClient.ConnectionHooks, hooks),
       Effect.map((client): Opened => ({ _tag: "Connected", client })),
       Effect.catch((error) =>

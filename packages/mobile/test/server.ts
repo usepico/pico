@@ -1,6 +1,6 @@
 // A stand-in pico/server: it speaks the protocol on a port of this machine and answers Initialize
-// with the given roots, each Call with the number of calls so far, and each Subscribe with items the
-// test sends once it has subscribed. Closing its scope stops it the way pico/server stops: streams end, sockets close.
+// with the given roots, each Call with the number of calls so far or the answer the test gives its
+// action, and each Subscribe with items the test sends once it has subscribed, or a Call sends. Closing its scope stops it the way pico/server stops: streams end, sockets close.
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,12 +15,23 @@ import type { Call } from "@usepico/ui-api";
 
 export const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
 
-export const fakeServer = (roots: ReadonlyArray<Call>) =>
+interface Item {
+  readonly action: string;
+  readonly value: Schema.Json;
+}
+
+export interface Answers {
+  readonly answers?: Readonly<Record<string, Schema.Json>>;
+  // What a Call of the action sends, given how many calls the server has had.
+  readonly sends?: Readonly<Record<string, (calls: number) => Item>>;
+}
+
+export const fakeServer = (
+  roots: ReadonlyArray<Call>,
+  { answers = {}, sends = {} }: Answers = {},
+) =>
   Effect.gen(function* () {
-    const items = yield* PubSub.unbounded<{
-      readonly action: string;
-      readonly value: Schema.Json;
-    }>();
+    const items = yield* PubSub.unbounded<Item>();
     const subscribed = yield* Queue.unbounded<string>();
     const calls: Array<{ readonly action: string; readonly input: Schema.Json }> = [];
     const http = yield* BunHttpServer.make({
@@ -32,9 +43,11 @@ export const fakeServer = (roots: ReadonlyArray<Call>) =>
     const handlers = ServerRpcs.toLayer({
       Initialize: () => Effect.succeed({ protocolVersion, roots }),
       Call: ({ action, input }) =>
-        Effect.sync(() => {
+        Effect.gen(function* () {
           calls.push({ action, input });
-          return { _tag: "Success" as const, output: calls.length };
+          const send = sends[action];
+          if (send !== undefined) yield* PubSub.publish(items, send(calls.length));
+          return { _tag: "Success" as const, output: answers[action] ?? calls.length };
         }),
       Subscribe: ({ action }) =>
         Stream.unwrap(

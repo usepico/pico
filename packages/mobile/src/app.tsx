@@ -3,6 +3,7 @@ import { View } from "react-native";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Result from "effect/Result";
 import {
   Banner,
   Bleed,
@@ -16,7 +17,7 @@ import {
 import type { Endpoint } from "@usepico/server/protocol";
 import type { Call } from "@usepico/ui-api";
 import { rendererClient } from "./client.ts";
-import { open } from "./connect.ts";
+import { open, type OpenSocket } from "./connect.ts";
 import { connectLink, readLink } from "./link.ts";
 import { type Keychain, storedEndpoint, storeEndpoint } from "./stored.ts";
 
@@ -26,12 +27,22 @@ export interface Platform {
   readonly initialUrl: () => Promise<string | null>;
   readonly onUrl: (hear: (url: string) => void) => () => void;
   readonly sha256: (text: string) => Promise<string>;
+  readonly openSocket: OpenSocket;
   readonly Svg: ComponentType<SvgProps>;
 }
 
 export const notConnected = `Not connected to pico. To connect, open ${connectLink} with the port and token in data/@usepico/server/server.json under the home of a running pico.`;
 
 const refusedLink = (problem: string) => `Refused the link: ${problem}`;
+
+const unsaved = (problem: string) =>
+  `Cannot save the endpoint to the keychain, so the next launch needs the link again: ${problem}`;
+
+const unreadStore = (problem: string) =>
+  `Cannot read the stored endpoint from the keychain: ${problem}`;
+
+const unreadLink = (problem: unknown) =>
+  `Cannot read the link the app opened with: ${problem instanceof Error ? problem.message : String(problem)}`;
 
 type Shown =
   | { readonly _tag: "Starting" }
@@ -57,29 +68,40 @@ export const App = ({
   const [shown, setShown] = useState<Shown>({ _tag: "Starting" });
   // Each endpoint a link names is a new object, so it connects anew even to the endpoint it shows.
   const [target, setTarget] = useState<Endpoint | undefined>(undefined);
-  const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  // What went wrong with the links and the keychain, shown above the rest.
+  const [notes, setNotes] = useState<ReadonlyArray<string>>([]);
 
   useEffect(() => {
     let live = true;
+    // A later link outranks the one the app opened with, even when that one arrives last.
+    let followed = false;
     // A link that names no endpoint changes nothing but the banner.
     const follow = (url: string) => {
       const link = readLink(url);
       if (link._tag === "Refused") {
-        setRefusal(link.problem);
+        setNotes([refusedLink(link.problem)]);
         return false;
       }
-      storeEndpoint(platform.keychain, link.endpoint);
-      setRefusal(undefined);
+      followed = true;
+      const saved = storeEndpoint(platform.keychain, link.endpoint);
+      setNotes(Result.isFailure(saved) ? [unsaved(saved.failure)] : []);
       setTarget(link.endpoint);
       return true;
     };
     const stop = platform.onUrl(follow);
-    void platform.initialUrl().then((url) => {
-      if (!live || (url !== null && follow(url))) return;
+    const launch = (url: string | null, problems: ReadonlyArray<string>) => {
+      if (!live || followed || (url !== null && follow(url))) return;
       const stored = storedEndpoint(platform.keychain);
-      if (stored === undefined) setShown({ _tag: "NotConnected" });
-      else setTarget(stored);
-    });
+      const unread = Result.isFailure(stored) ? [unreadStore(stored.failure)] : [];
+      setNotes((shown) => [...shown, ...problems, ...unread]);
+      const endpoint = Result.getOrUndefined(stored);
+      if (endpoint === undefined) setShown({ _tag: "NotConnected" });
+      else setTarget(endpoint);
+    };
+    void platform.initialUrl().then(
+      (url) => launch(url, []),
+      (error: unknown) => launch(null, [unreadLink(error)]),
+    );
     return () => {
       live = false;
       stop();
@@ -88,18 +110,18 @@ export const App = ({
 
   useEffect(() => {
     if (target === undefined) return;
-    let live = true;
     setShown({ _tag: "Connecting" });
+    // A connection a new target replaces says it is lost while it closes, before the new one opens.
     const lost = (problem: string) =>
       setShown((current) =>
-        live && current._tag === "Connected" && current.lost === undefined
+        current._tag === "Connected" && current.lost === undefined
           ? { ...current, lost: problem }
           : current,
       );
     const fiber = Effect.runFork(
       Effect.scoped(
         Effect.gen(function* () {
-          const opened = yield* open(target, lost);
+          const opened = yield* open(target, lost, platform.openSocket);
           if (opened._tag === "Unreachable") return setShown(opened);
           const { client } = opened;
           setShown({
@@ -117,13 +139,12 @@ export const App = ({
       ),
     );
     return () => {
-      live = false;
       Effect.runFork(Fiber.interrupt(fiber));
     };
   }, [target, platform]);
 
   const lost = shown._tag === "Connected" ? shown.lost : undefined;
-  const banner = refusal !== undefined || lost !== undefined;
+  const banner = notes.length > 0 || lost !== undefined;
   return (
     <View style={{ flex: 1 }}>
       <Surface>
@@ -136,7 +157,9 @@ export const App = ({
             paddingLeft: insets.left,
           }}
         >
-          {refusal === undefined ? null : <Banner text={refusedLink(refusal)} />}
+          {notes.map((note) => (
+            <Banner key={note} text={note} />
+          ))}
           {lost === undefined ? null : <Banner text={lost} />}
           {/* Under a banner, the top strip keeps the shell's background, which the banner shares. */}
           <Bleed.Provider value={banner ? { ...insets, top: 0 } : insets}>

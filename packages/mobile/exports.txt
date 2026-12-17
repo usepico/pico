@@ -1,9 +1,10 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 ./app App const
 ./app Keychain interface
+./app OpenSocket type
 ./app Platform interface
 ./app notConnected const
+./app open const
 ./app readLink const
 ./app storeEndpoint const
 ./app storedEndpoint const
-./app unopenedAfter const

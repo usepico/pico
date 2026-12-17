@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as Result from "effect/Result";
 import { type Keychain, storedEndpoint, storeEndpoint } from "@usepico/mobile/app";
 
 const token = "Ol9sdx3RmZ0bXAG9P8u2a1kZtUhq2c3Vl7bMYkC7f0w";
@@ -14,10 +15,10 @@ const keychain = (items: Record<string, string> = {}): Keychain & { items: typeo
 describe("the stored endpoint", () => {
   it("reads back the endpoint stored last, from one key", () => {
     const store = keychain();
-    expect(storedEndpoint(store)).toBeUndefined();
-    storeEndpoint(store, { port: 1, token });
+    expect(storedEndpoint(store)).toStrictEqual(Result.succeed(undefined));
+    expect(storeEndpoint(store, { port: 1, token })).toStrictEqual(Result.succeed(undefined));
     storeEndpoint(store, { port: 2, token });
-    expect(storedEndpoint(store)).toStrictEqual({ port: 2, token });
+    expect(storedEndpoint(store)).toStrictEqual(Result.succeed({ port: 2, token }));
     expect(Object.keys(store.items)).toHaveLength(1);
   });
 
@@ -31,6 +32,21 @@ describe("the stored endpoint", () => {
     const [key] = Object.keys(store.items);
     if (key === undefined) throw new Error("storeEndpoint stored nothing");
     store.items[key] = value;
-    expect(storedEndpoint(store)).toBeUndefined();
+    expect(storedEndpoint(store)).toStrictEqual(Result.succeed(undefined));
+  });
+
+  it("gives the problem of a keychain that fails to read or write", () => {
+    const broken: Keychain = {
+      getItem: () => {
+        throw new Error("the keychain is locked");
+      },
+      setItem: () => {
+        throw new Error("the keychain is full");
+      },
+    };
+    expect(storedEndpoint(broken)).toStrictEqual(Result.fail("the keychain is locked"));
+    expect(storeEndpoint(broken, { port: 1, token })).toStrictEqual(
+      Result.fail("the keychain is full"),
+    );
   });
 });

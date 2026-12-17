@@ -14,6 +14,7 @@ const platform: Platform = {
     return () => subscription.remove();
   },
   sha256: (text) => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, text),
+  openSocket: (url) => new WebSocket(url),
   Svg: ({ xml, width, height }) => <SvgXml xml={xml} width={width} height={height} />,
 };
 

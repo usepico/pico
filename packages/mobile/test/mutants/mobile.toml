@@ -24,8 +24,8 @@ catcher = { test = 'packages/mobile/src/link.test.ts', title = "readLink > reads
 [[mutant]]
 id = "stored: a value that does not decode breaks the launch"
 file = 'packages/mobile/src/stored.ts'
-find = 'Option.getOrUndefined(Schema.decodeUnknownOption(Stored)(keychain.getItem(key)))'
-replace = 'Schema.decodeUnknownSync(Stored)(keychain.getItem(key))'
+find = 'Option.getOrUndefined(Schema.decodeUnknownOption(Stored)(value))'
+replace = 'Schema.decodeUnknownSync(Stored)(value)'
 catcher = { test = 'packages/mobile/src/stored.test.ts', title = "the stored endpoint > counts a stored value of no JSON as none" }
 
 [[mutant]]
@@ -33,40 +33,61 @@ id = "connect: a refused connection is asked over HTTP"
 file = 'packages/mobile/src/connect.ts'
 find = '/\bConnection refused\b/u.test(closeReason)'
 replace = 'false'
-catcher = { test = 'packages/mobile/src/connect.test.ts', title = "unopenedAfter > says nothing listens when the websocket closed because the connection was refused" }
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > says nothing listens when the websocket closes because the connection was refused, after an error event" }
 
 [[mutant]]
 id = "connect: any websocket that did not open counts as a free port"
 file = 'packages/mobile/src/connect.ts'
-find = '      : unopened(endpoint);'
-replace = '      : Effect.succeed({ _tag: "NothingListens", port: endpoint.port });'
-catcher = { test = 'packages/mobile/src/connect.test.ts', title = "unopenedAfter > asks the port with a plain HTTP request for any other close reason" }
+find = '        : unopened(endpoint),'
+replace = '        : Effect.succeed({ _tag: "NothingListens" as const, port: endpoint.port }),'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > asks the port with a plain HTTP request when the close reason names no refusal" }
+
+[[mutant]]
+id = "connect: the close reason goes unread"
+file = 'packages/mobile/src/connect.ts'
+find = 'Deferred.doneUnsafe(closed, Exit.succeed(event.reason ?? ""));'
+replace = 'Deferred.doneUnsafe(closed, Exit.succeed(""));'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > says nothing listens when the websocket closes because the connection was refused, before an error event" }
+
+[[mutant]]
+id = "connect: a close with no error event leaves the open waiting"
+file = 'packages/mobile/src/connect.ts'
+find = '        Deferred.doneUnsafe(settled, Exit.succeed(false));'
+replace = ''
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > says nothing listens when the websocket closes because the connection was refused, with no error event" }
+
+[[mutant]]
+id = "connect: an error that no close follows waits for the close"
+file = 'packages/mobile/src/connect.ts'
+find = 'Effect.timeoutOrElse({ duration: closeWithin, orElse: () => Effect.succeed("") })'
+replace = 'Effect.timeoutOrElse({ duration: "1 hour", orElse: () => Effect.succeed("") })'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > asks the port with a plain HTTP request a second after an error that no close follows" }
 
 [[mutant]]
 id = "connect: a closed socket goes unheard"
 file = 'packages/mobile/src/connect.ts'
 find = 'if (opened) lost(new Disconnected({ detail: "its websocket closed" }).message);'
 replace = ''
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows under a banner once the connection is lost" }
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows under a banner once the connection is lost, in the colors of the scheme the phone switches to" }
 
 [[mutant]]
 id = "client: a press reaches no action"
 file = 'packages/mobile/src/client.ts'
 find = 'client.call(call.action, call.input).pipe('
 replace = 'client.call("acme/app/other", call.input).pipe('
-catcher = { test = 'packages/mobile/src/app.test.tsx', title = "calls the action of a pressed Pressable on the server once" }
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "calls the action of a pressed Pressable on the server once, and shows what the server sends back" }
 
 [[mutant]]
 id = "app: a link's endpoint is not stored"
 file = 'packages/mobile/src/app.tsx'
-find = 'storeEndpoint(platform.keychain, link.endpoint);'
-replace = ''
+find = 'const saved = storeEndpoint(platform.keychain, link.endpoint);'
+replace = 'const saved = Result.succeed(undefined);'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to the endpoint a link names, stores it, and connects to it again on the next launch without a link" }
 
 [[mutant]]
 id = "app: a refused link says nothing"
 file = 'packages/mobile/src/app.tsx'
-find = 'setRefusal(link.problem);'
+find = 'setNotes([refusedLink(link.problem)]);'
 replace = ''
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why a refused link was refused, then connects to the stored endpoint" }
 
@@ -104,3 +125,52 @@ file = 'packages/mobile/src/app.tsx'
 find = ' Svg={platform.Svg}'
 replace = ''
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws Svg nodes with the phone's own Svg" }
+
+[[mutant]]
+id = "stored: a keychain that fails breaks the launch"
+file = 'packages/mobile/src/stored.ts'
+find = 'return Result.fail(error instanceof Error ? error.message : String(error));'
+replace = 'throw error;'
+catcher = { test = 'packages/mobile/src/stored.test.ts', title = "the stored endpoint > gives the problem of a keychain that fails to read or write" }
+
+[[mutant]]
+id = "app: the link the app opened with outranks a later link"
+file = 'packages/mobile/src/app.tsx'
+find = 'if (!live || followed || (url !== null && follow(url))) return;'
+replace = 'if (!live || (url !== null && follow(url))) return;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps the endpoint of a link heard while it opened when the link it opened with comes later" }
+
+[[mutant]]
+id = "app: a link that comes after the app quit is stored"
+file = 'packages/mobile/src/app.tsx'
+find = 'if (!live || followed || (url !== null && follow(url))) return;'
+replace = 'if (followed || (url !== null && follow(url))) return;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "stores nothing from the link it opened with when that link comes after it quit" }
+
+[[mutant]]
+id = "app: an endpoint the keychain cannot save goes unsaid"
+file = 'packages/mobile/src/app.tsx'
+find = 'setNotes(Result.isFailure(saved) ? [unsaved(saved.failure)] : []);'
+replace = 'setNotes([]);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a link's endpoint that the keychain cannot save, saying the next launch needs the link again" }
+
+[[mutant]]
+id = "app: a keychain that cannot be read goes unsaid"
+file = 'packages/mobile/src/app.tsx'
+find = 'const unread = Result.isFailure(stored) ? [unreadStore(stored.failure)] : [];'
+replace = 'const unread: Array<string> = [];'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why it cannot read the stored endpoint, and how to connect" }
+
+[[mutant]]
+id = "app: a link the app cannot read goes unsaid"
+file = 'packages/mobile/src/app.tsx'
+find = '(error: unknown) => launch(null, [unreadLink(error)]),'
+replace = '() => launch(null, []),'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why it cannot read the link it opened with, then connects to the stored endpoint" }
+
+[[mutant]]
+id = "app: the phone's websocket goes unused"
+file = 'packages/mobile/src/app.tsx'
+find = 'const opened = yield* open(target, lost, platform.openSocket);'
+replace = 'const opened = yield* open(target, lost, (url) => new WebSocket(url));'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says nothing listens on the stored endpoint's port when the phone's websocket says so" }

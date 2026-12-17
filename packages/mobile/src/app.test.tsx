@@ -1,16 +1,20 @@
 // @vitest-environment happy-dom
-import { Text } from "react-native";
+import { Appearance, Text } from "react-native";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Result from "effect/Result";
 import type * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { fakeServer } from "../test/server.ts";
+import { NotRunning } from "@usepico/server/protocol";
+import { type Answers, fakeServer } from "../test/server.ts";
+import { failing, refused } from "../test/sockets.ts";
 import {
   App,
   type Keychain,
   notConnected,
+  type OpenSocket,
   type Platform,
   storedEndpoint,
   storeEndpoint,
@@ -23,16 +27,35 @@ afterEach(() => {
   for (const unmount of unmounts.splice(0)) unmount();
 });
 
-const keychain = (): Keychain => {
+// A keychain that throws the given problem on each read or write it names.
+const keychain = (fails: { readonly read?: string; readonly write?: string } = {}): Keychain => {
   const items = new Map<string, string>();
   return {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => void items.set(key, value),
+    getItem: (key) => {
+      if (fails.read !== undefined) throw new Error(fails.read);
+      return items.get(key) ?? null;
+    },
+    setItem: (key, value) => {
+      if (fails.write !== undefined) throw new Error(fails.write);
+      items.set(key, value);
+    },
   };
 };
 
+const stored = (store: Keychain) => Result.getOrUndefined(storedEndpoint(store));
+
+const hex = (bytes: ArrayBuffer) =>
+  [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+
+const sha256 = async (text: string) =>
+  hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+
 // A phone whose app opens with the given link, or none, and later receives the links a test sends.
-const phone = (store: Keychain, initial: string | null = null) => {
+const phone = (
+  store: Keychain,
+  initial: string | null | Promise<string | null> = null,
+  openSocket: OpenSocket = (url) => new WebSocket(url),
+) => {
   const listeners = new Set<(url: string) => void>();
   const platform: Platform = {
     keychain: store,
@@ -41,10 +64,15 @@ const phone = (store: Keychain, initial: string | null = null) => {
       listeners.add(hear);
       return () => listeners.delete(hear);
     },
-    sha256: () => Promise.reject(new Error("unused")),
+    sha256,
+    openSocket,
     Svg: ({ width, height }) => <Text>{`the phone's svg ${width}x${height}`}</Text>,
   };
-  return { platform, open: (url: string) => listeners.forEach((hear) => hear(url)) };
+  return {
+    platform,
+    open: (url: string) => listeners.forEach((hear) => hear(url)),
+    listening: () => listeners.size > 0,
+  };
 };
 
 const launched = (platform: Platform) => {
@@ -54,31 +82,50 @@ const launched = (platform: Platform) => {
   view.render(<App platform={platform} insets={insets} />);
   const quit = () => view.unmount();
   unmounts.push(quit);
-  return { container, text: () => container.textContent ?? "", quit };
+  return {
+    container,
+    text: () => container.textContent ?? "",
+    press: (label: string) => {
+      const button = [...container.querySelectorAll<HTMLElement>('[role="button"]')].find(
+        (each) => each.getAttribute("aria-label") === label || each.textContent === label,
+      );
+      if (button === undefined) throw new Error(`no button is labelled ${label}`);
+      button.click();
+    },
+    quit,
+  };
 };
 
-const served = async (row: Schema.Json) => {
+const snapshot = (...nodes: ReadonlyArray<Schema.Json>) => ({
+  _tag: "Snapshot",
+  rows: nodes.map((node, index) => ({ key: `row${index}`, order: String(index), node })),
+});
+
+const served = async (row: Schema.Json, answers: Answers = {}) => {
   const scope = Scope.makeUnsafe();
-  const server = await Effect.runPromise(fakeServer([root]).pipe(Scope.provide(scope)));
+  const server = await Effect.runPromise(fakeServer([root], answers).pipe(Scope.provide(scope)));
   const { port, token } = server.endpoint;
+  // Sends a view's rows until the app shows the text, since the app subscribes when it connects.
+  const sentUntil = (
+    app: { readonly text: () => string },
+    action: string,
+    rows: Schema.Json,
+    text: string,
+  ) =>
+    vi.waitFor(
+      async () => {
+        await Effect.runPromise(server.send(action, rows));
+        expect(app.text()).toBe(text);
+      },
+      { timeout: 5000 },
+    );
   return {
     endpoint: server.endpoint,
     calls: server.calls,
     link: `pico-next://connect?port=${port}&token=${token}`,
-    // Sends the root's rows until the app shows them, since the app subscribes when it connects.
+    sentUntil,
     shownIn: (app: { readonly text: () => string }, text: string, before = "") =>
-      vi.waitFor(
-        async () => {
-          await Effect.runPromise(
-            server.send(root.action, {
-              _tag: "Snapshot",
-              rows: [{ key: "a", order: "0", node: row }],
-            }),
-          );
-          expect(app.text()).toBe(before + text);
-        },
-        { timeout: 5000 },
-      ),
+      sentUntil(app, root.action, snapshot(row), before + text),
     stop: () => Effect.runPromise(Scope.close(scope, Exit.void)),
   };
 };
@@ -94,7 +141,7 @@ it("connects to the endpoint a link names, stores it, and connects to it again o
   const store = keychain();
   const first = launched(phone(store, server.link).platform);
   await server.shownIn(first, "hello");
-  expect(storedEndpoint(store)).toStrictEqual(server.endpoint);
+  expect(stored(store)).toStrictEqual(server.endpoint);
   first.quit();
   const second = launched(phone(store).platform);
   await server.shownIn(second, "hello");
@@ -110,16 +157,49 @@ it("connects to a second link's endpoint while it runs, and keeps the stored end
   await one.shownIn(app, "one");
   open(two.link);
   await two.shownIn(app, "two");
-  expect(storedEndpoint(store)).toStrictEqual(two.endpoint);
+  expect(stored(store)).toStrictEqual(two.endpoint);
   open("pico-next://connect?port=1&token=short");
   await vi.waitFor(() =>
     expect(app.text()).toBe(
       "Refused the link: token: expected the 43 base64url characters of a token" + "two",
     ),
   );
-  expect(storedEndpoint(store)).toStrictEqual(two.endpoint);
+  expect(stored(store)).toStrictEqual(two.endpoint);
   await one.stop();
   await two.stop();
+});
+
+it("keeps the endpoint of a link heard while it opened when the link it opened with comes later", async () => {
+  const one = await served("one");
+  const two = await served("two");
+  const store = keychain();
+  const { promise: initial, resolve } = Promise.withResolvers<string | null>();
+  const { platform, open, listening } = phone(store, initial);
+  const app = launched(platform);
+  await vi.waitFor(() => expect(listening()).toBe(true));
+  open(two.link);
+  await two.shownIn(app, "two");
+  resolve(one.link);
+  // The app heard the link it opened with before this await returns.
+  await initial;
+  expect(stored(store)).toStrictEqual(two.endpoint);
+  await two.shownIn(app, "two");
+  await one.stop();
+  await two.stop();
+});
+
+it("stores nothing from the link it opened with when that link comes after it quit", async () => {
+  const one = await served("one");
+  const store = keychain();
+  const { promise: initial, resolve } = Promise.withResolvers<string | null>();
+  const { platform, listening } = phone(store, initial);
+  const app = launched(platform);
+  await vi.waitFor(() => expect(listening()).toBe(true));
+  app.quit();
+  resolve(one.link);
+  await initial;
+  expect(stored(store)).toBeUndefined();
+  await one.stop();
 });
 
 it("says why a refused link was refused, then connects to the stored endpoint", async () => {
@@ -132,41 +212,144 @@ it("says why a refused link was refused, then connects to the stored endpoint", 
     "hello",
     "Refused the link: it is not a link of the form pico-next://connect?port=<port>&token=<token>",
   );
-  expect(storedEndpoint(store)).toStrictEqual(server.endpoint);
+  expect(stored(store)).toStrictEqual(server.endpoint);
   await server.stop();
 });
 
-it("keeps what it shows under a banner once the connection is lost", async () => {
-  const server = await served("hello");
-  const app = launched(phone(keychain(), server.link).platform);
-  await server.shownIn(app, "hello");
-  await server.stop();
-  await vi.waitFor(() =>
-    expect(app.text()).toBe("lost the connection to pico/server: its websocket closedhello"),
-  );
-});
-
-// How the websocket fails differs by platform; connect.test.ts reads what iOS gives.
-it("says why the stored endpoint is unreachable", async () => {
+it("says why it cannot read the link it opened with, then connects to the stored endpoint", async () => {
   const server = await served("hello");
   const store = keychain();
   storeEndpoint(store, server.endpoint);
+  const app = launched({
+    ...phone(store).platform,
+    initialUrl: () => Promise.reject(new Error("no activity")),
+  });
+  await server.shownIn(app, "hello", "Cannot read the link the app opened with: no activity");
   await server.stop();
-  const app = launched(phone(store).platform);
+});
+
+it("says why it cannot read the stored endpoint, and how to connect", async () => {
+  const app = launched(phone(keychain({ read: "the keychain is locked" })).platform);
   await vi.waitFor(() =>
-    expect(app.text()).toMatch(
-      new RegExp(`^cannot reach pico/server on port ${server.endpoint.port}: `),
+    expect(app.text()).toBe(
+      "Cannot read the stored endpoint from the keychain: the keychain is locked" + notConnected,
     ),
   );
 });
 
-it("calls the action of a pressed Pressable on the server once", async () => {
-  const ping = { action: "acme/app/ping", input: {} };
-  const server = await served({ t: "Pressable", p: { onPress: { call: ping } }, c: ["Ping"] });
+it("connects to a link's endpoint that the keychain cannot save, saying the next launch needs the link again", async () => {
+  const server = await served("hello");
+  const app = launched(phone(keychain({ write: "the keychain is locked" }), server.link).platform);
+  await server.shownIn(
+    app,
+    "hello",
+    "Cannot save the endpoint to the keychain, so the next launch needs the link again: the keychain is locked",
+  );
+  await server.stop();
+});
+
+// What react-native-web writes for a #rrggbb color.
+const rgba = (hex: string) => {
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+  return `rgba(${r}, ${g}, ${b}, 1.00)`;
+};
+
+it("keeps what it shows under a banner once the connection is lost, in the colors of the scheme the phone switches to", async () => {
+  const server = await served({
+    t: "Theme",
+    p: { dark: { colors: { card: "#073642" } }, light: { colors: { card: "#fdf6e3" } } },
+    c: [{ t: "View", p: { style: { backgroundColor: "$card" } }, c: ["card"] }],
+  });
   const app = launched(phone(keychain(), server.link).platform);
-  await server.shownIn(app, "Ping");
-  app.container.querySelector<HTMLElement>('[role="button"]')?.click();
-  await vi.waitFor(() => expect(server.calls).toStrictEqual([ping]));
+  await server.shownIn(app, "card");
+  await server.stop();
+  await vi.waitFor(() =>
+    expect(app.text()).toBe("lost the connection to pico/server: its websocket closedcard"),
+  );
+  const card = () => holderOf(app.container, "card").style.backgroundColor;
+  try {
+    Appearance.setColorScheme("dark");
+    await vi.waitFor(() => expect(card()).toBe(rgba("#073642")));
+    Appearance.setColorScheme("light");
+    await vi.waitFor(() => expect(card()).toBe(rgba("#fdf6e3")));
+  } finally {
+    Appearance.setColorScheme("unspecified");
+  }
+});
+
+// The websocket of React Native on iOS fails this way when nothing listens on the port.
+it("says nothing listens on the stored endpoint's port when the phone's websocket says so", async () => {
+  const server = await served("hello");
+  const store = keychain();
+  storeEndpoint(store, server.endpoint);
+  await server.stop();
+  const app = launched(phone(store, null, failing("error", refused)).platform);
+  await vi.waitFor(() =>
+    expect(app.text()).toBe(
+      new NotRunning({ reason: { _tag: "NothingListens", port: server.endpoint.port } }).message,
+    ),
+  );
+});
+
+it("calls the action of a pressed Pressable on the server once, and shows what the server sends back", async () => {
+  const ping = { action: "acme/app/ping", input: {} };
+  const view = (pings: number) =>
+    snapshot({ t: "Pressable", p: { onPress: { call: ping } }, c: ["Ping"] }, `pings: ${pings}`);
+  const server = await served("", {
+    sends: { [ping.action]: (calls) => ({ action: root.action, value: view(calls) }) },
+  });
+  const app = launched(phone(keychain(), server.link).platform);
+  await server.sentUntil(app, root.action, view(0), "Pingpings: 0");
+  app.press("Ping");
+  await vi.waitFor(() => expect(app.text()).toBe("Pingpings: 1"));
+  expect(server.calls).toStrictEqual([ping]);
+  await server.stop();
+});
+
+// Two tabs whose press only changes which view the device subscribes to, as pico/ui's Tabs does.
+const tabs = `module.exports.Tabs = function (props, host) {
+  let chosen = 0;
+  const draw = () => host.render({ t: "View", c: [
+    ...props.views.map((view, at) => ({ t: "Pressable", p: { onPress: { event: "tab" + at }, label: view.title }, c: [view.title] })),
+    { t: "Subscribe", p: props.views[chosen].call },
+  ] });
+  draw();
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: (event) => { chosen = Number(event.slice(3)); draw(); },
+    resize: () => {},
+    dispose: () => {},
+  };
+};`;
+
+it("switches tabs that the server's device code draws without calling the server", async () => {
+  const fetch = { action: "acme/app/device", input: {} };
+  const alpha = { action: "acme/alpha/view", input: {} };
+  const beta = { action: "acme/beta/view", input: {} };
+  const server = await served(
+    {
+      t: "Device",
+      p: {
+        module: { sha256: await sha256(tabs), fetch },
+        export: "Tabs",
+        props: {
+          views: [
+            { title: "Alpha", call: alpha },
+            { title: "Beta", call: beta },
+          ],
+        },
+      },
+    },
+    { answers: { [fetch.action]: tabs } },
+  );
+  const app = launched(phone(keychain(), server.link).platform);
+  await server.shownIn(app, "AlphaBeta");
+  await server.sentUntil(app, alpha.action, snapshot("alpha's view"), "AlphaBetaalpha's view");
+  expect(server.calls).toStrictEqual([fetch]);
+  app.press("Beta");
+  await server.sentUntil(app, beta.action, snapshot("beta's view"), "AlphaBetabeta's view");
+  expect(server.calls).toStrictEqual([fetch]);
   await server.stop();
 });
 

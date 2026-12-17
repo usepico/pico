@@ -117,6 +117,22 @@ export const profiles = Plugin.define(ProfilesApi, {
         },
         { stage: "extend" },
       );
+      yield* Hooks.on(
+        LoopApi.hooks.deleted,
+        (deleted) =>
+          Effect.as(
+            writes.withPermit(
+              Effect.uninterruptible(
+                Effect.andThen(
+                  Effect.orDie(store.unassign(deleted.session)),
+                  Effect.sync(() => assigned.delete(deleted.session)),
+                ),
+              ),
+            ),
+            deleted,
+          ),
+        { stage: "extend" },
+      );
       return {
         assign: {
           run: ({ session, profile }) =>

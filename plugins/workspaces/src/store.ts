@@ -80,6 +80,8 @@ const store = (sql: SqlClient.SqlClient) => {
           }),
         )
         .pipe(Effect.orDie),
+    leave: (session: SessionId) =>
+      Effect.orDie(sql`DELETE FROM sessions WHERE session = ${session}`),
     of: (session: SessionId) =>
       Effect.map(
         workspaces(sql`

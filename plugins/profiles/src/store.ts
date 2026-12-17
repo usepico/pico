@@ -19,6 +19,7 @@ const store = (sql: SqlClient.SqlClient) => ({
       INSERT INTO assignments (session, profile) VALUES (${session}, ${profile})
       ON CONFLICT (session) DO UPDATE SET profile = excluded.profile
     `,
+  unassign: (session: SessionId) => sql`DELETE FROM assignments WHERE session = ${session}`,
 });
 
 export const openStore = (dir: string) =>

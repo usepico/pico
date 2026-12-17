@@ -52,7 +52,10 @@ describe("tree kinds", () => {
   });
 
   it("fails a Subscribe whose action is not an action name, in both tree kinds", () => {
+    const good = { t: "Subscribe", p: { action: "acme/notes/view", input: {} } };
     const bad = { t: "Subscribe", p: { action: "notes", input: {} } };
+    expect(decoded(Node, good)).toEqual(good);
+    expect(decoded(DeviceTree, good)).toEqual(good);
     expect(decodes(Node, bad)).toBe(false);
     expect(decodes(DeviceTree, bad)).toBe(false);
   });

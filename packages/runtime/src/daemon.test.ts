@@ -1,5 +1,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { connect, readEndpoint } from "@usepico/server/client";
 import {
   clientOf,
@@ -33,6 +35,25 @@ const started = (root: string, home: string) =>
 const failed = (root: string, args: ReadonlyArray<string>) => finished({ args, root });
 
 const listed = { _tag: "Success", output: [] };
+
+// The first row of pico/ui/root's Snapshot, down to the props of the Device node in its Theme node.
+const rootRows = Schema.Struct({
+  rows: Schema.Tuple([
+    Schema.Struct({
+      node: Schema.Struct({
+        c: Schema.Tuple([
+          Schema.Struct({
+            p: Schema.Struct({
+              module: Schema.Struct({ sha256: Schema.String, fetch: Schema.Json }),
+              export: Schema.String,
+              props: Schema.Json,
+            }),
+          }),
+        ]),
+      }),
+    }),
+  ]),
+});
 
 describe("pico-runtime daemon", () => {
   it.live(
@@ -82,6 +103,7 @@ describe("pico-runtime daemon", () => {
           expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
           expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
           expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
+          expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
           expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
           "pico-daemon ready",
           "",
@@ -101,6 +123,43 @@ describe("pico-runtime daemon", () => {
           ),
         ).toEqual([]);
       }),
+    60_000,
+  );
+
+  it.live(
+    "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to the Tabs component",
+    () =>
+      Effect.gen(function* () {
+        const root = yield* tempDir;
+        const home = `${root}/home`;
+        yield* started(root, home);
+        const client = yield* clientOf(home);
+        expect(client.roots).toStrictEqual([{ action: "pico/ui/root", input: {} }]);
+        const ops = yield* client.subscribe("pico/ui/root", {});
+        const [snapshot] = yield* Stream.runCollect(Stream.take(ops, 1));
+        const [{ node }] = (yield* Schema.decodeUnknownEffect(rootRows)(snapshot)).rows;
+        const [{ p }] = node.c;
+        const { sha256 } = p.module;
+        expect(snapshot).toMatchObject({
+          _tag: "Snapshot",
+          rows: [{ key: "root", node: { t: "Theme" } }],
+        });
+        expect(p).toStrictEqual({
+          module: { sha256, fetch: { action: "pico/ui/device", input: { sha256 } } },
+          export: "Tabs",
+          props: { views: [] },
+        });
+        const fetched = yield* client.call("pico/ui/device", { sha256 });
+        expect(fetched._tag).toBe("Success");
+        const source = yield* Schema.decodeUnknownEffect(Schema.String)(
+          fetched._tag === "Success" ? fetched.output : undefined,
+        );
+        expect(new Bun.CryptoHasher("sha256").update(source).digest("hex")).toBe(sha256);
+        const module = { exports: {} };
+        // oxlint-disable-next-line typescript/no-implied-eval -- a client shell evaluates device code this way
+        new Function("module", "exports", source)(module, module.exports);
+        expect(module.exports).toStrictEqual({ Tabs: expect.any(Function) });
+      }).pipe(Effect.scoped),
     60_000,
   );
 

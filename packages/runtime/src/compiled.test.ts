@@ -69,6 +69,7 @@ const report = [
   expect.stringMatching(/^@usepico\/skills +pico\/skills +on$/u),
   expect.stringMatching(/^@usepico\/tools +pico\/tools +on$/u),
   expect.stringMatching(/^@usepico\/transcript +pico\/transcript +on$/u),
+  expect.stringMatching(/^@usepico\/ui +pico\/ui +on$/u),
   expect.stringMatching(/^@usepico\/workspaces +pico\/workspaces +on$/u),
   "pico-daemon ready",
   "",

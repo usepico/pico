@@ -146,6 +146,7 @@ const served = async (row: Schema.Json, answers: Answers = {}) => {
   return {
     endpoint: server.endpoint,
     calls: server.calls,
+    subscriptions: server.subscriptions,
     link: `pico-next://connect?port=${port}&token=${token}`,
     sentUntil,
     shownIn: (app: { readonly text: () => string }, text: string, before = "") =>
@@ -388,9 +389,11 @@ it("switches tabs that the server's device code draws without calling the server
   await server.shownIn(app, "AlphaBeta");
   await server.sentUntil(app, alpha.action, snapshot("alpha's view"), "AlphaBetaalpha's view");
   expect(server.calls).toStrictEqual([fetch]);
+  expect(server.subscriptions).toStrictEqual([root, alpha]);
   app.press("Beta");
   await server.sentUntil(app, beta.action, snapshot("beta's view"), "AlphaBetabeta's view");
   expect(server.calls).toStrictEqual([fetch]);
+  expect(server.subscriptions).toStrictEqual([root, alpha, beta]);
   await server.stop();
 });
 

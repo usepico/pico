@@ -5,7 +5,6 @@ import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
-import * as Queue from "effect/Queue";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import type * as Schema from "effect/Schema";
@@ -32,8 +31,8 @@ export const fakeServer = (
 ) =>
   Effect.gen(function* () {
     const items = yield* PubSub.unbounded<Item>();
-    const subscribed = yield* Queue.unbounded<string>();
     const calls: Array<{ readonly action: string; readonly input: Schema.Json }> = [];
+    const subscriptions: Array<{ readonly action: string; readonly input: Schema.Json }> = [];
     const http = yield* BunHttpServer.make({
       hostname: "127.0.0.1",
       port: 0,
@@ -49,11 +48,11 @@ export const fakeServer = (
           if (send !== undefined) yield* PubSub.publish(items, send(calls.length));
           return { _tag: "Success" as const, output: answers[action] ?? calls.length };
         }),
-      Subscribe: ({ action }) =>
+      Subscribe: ({ action, input }) =>
         Stream.unwrap(
           Effect.gen(function* () {
             const subscription = yield* PubSub.subscribe(items);
-            yield* Queue.offer(subscribed, action);
+            subscriptions.push({ action, input });
             return Stream.concat(
               Stream.succeed({ _tag: "Ready" } as const),
               Stream.fromSubscription(subscription).pipe(
@@ -71,8 +70,7 @@ export const fakeServer = (
     return {
       endpoint: { port: http.address.port, token },
       calls,
-      // Takes the action of the next subscription the server set up.
-      subscribed: Queue.take(subscribed),
+      subscriptions,
       send: (action: string, value: Schema.Json) => PubSub.publish(items, { action, value }),
     };
   });

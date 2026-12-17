@@ -244,3 +244,17 @@ file = 'packages/mobile/src/app.tsx'
 find = 'roots: client.roots,'
 replace = 'roots: client.roots.slice(0, 1),'
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "names every root the server answers with when it answers with more than one" }
+
+[[mutant]]
+id = "client: a subscription also calls its action"
+file = 'packages/mobile/src/client.ts'
+find = 'Effect.flatMap(client.subscribe(call.action, call.input), (items) =>'
+replace = 'Effect.flatMap(Effect.andThen(client.call(call.action, call.input), client.subscribe(call.action, call.input)), (items) =>'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "switches tabs that the server's device code draws without calling the server" }
+
+[[mutant]]
+id = "client: a subscription subscribes twice"
+file = 'packages/mobile/src/client.ts'
+find = 'Effect.flatMap(client.subscribe(call.action, call.input), (items) =>'
+replace = 'Effect.flatMap(Effect.andThen(client.subscribe(call.action, call.input), client.subscribe(call.action, call.input)), (items) =>'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "switches tabs that the server's device code draws without calling the server" }

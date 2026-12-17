@@ -19,16 +19,22 @@ const tab = (view: View, selected: boolean): DeviceTree => ({
     onPress: { event: `${selectPrefix}${keyOf(view.call)}` },
     label: view.title,
     style: {
-      paddingHorizontal: 12,
-      paddingVertical: 6,
+      paddingHorizontal: 8,
+      paddingVertical: 4,
       borderRadius: "$radius",
-      backgroundColor: selected ? "$accent" : "transparent",
+      backgroundColor: selected ? "$background" : "transparent",
     },
   },
   c: [
     {
       t: "Text",
-      p: { style: { color: selected ? "$accent-foreground" : "$muted-foreground" } },
+      p: {
+        style: {
+          fontSize: 14,
+          fontWeight: "500",
+          color: selected ? "$foreground" : "$muted-foreground",
+        },
+      },
       c: [view.title],
     },
   ],
@@ -40,11 +46,19 @@ const tabs = (views: ReadonlyArray<View>, chosen: string | undefined): DeviceTre
   const shown = views.find((view) => keyOf(view.call) === chosen) ?? first;
   return {
     t: "View",
-    p: { style: { flex: 1 } },
+    p: { style: { flex: 1, gap: 8 } },
     c: [
       {
         t: "View",
-        p: { style: { flexDirection: "row", gap: 4, paddingHorizontal: 8, paddingVertical: 4 } },
+        p: {
+          style: {
+            flexDirection: "row",
+            alignSelf: "flex-start",
+            padding: 3,
+            borderRadius: "$radius",
+            backgroundColor: "$muted",
+          },
+        },
         c: views.map((view) => tab(view, view === shown)),
       },
       { t: "View", p: { style: { flex: 1 } }, c: [{ t: "Subscribe", p: shown.call }] },

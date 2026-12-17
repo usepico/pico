@@ -132,6 +132,7 @@ describe("pico/ui/device", () => {
           Actions.call(UiApi.actions.device, { sha256: "0".repeat(64) }),
         );
         expect(failed.reason._tag).toBe("Failed");
+        expect(failed.message).toContain("0".repeat(64));
       }),
     ),
   );

@@ -112,12 +112,11 @@ describe("Tabs", () => {
   });
 
   it("throws on props that hold no list of views, each a title and a call", () => {
-    const { host } = hosted();
+    const host: Host = { render: () => undefined, call: () => undefined };
+    const notes = { title: "Notes", call: { action: "notes", input: {} } };
     expect(() => Tabs({ views: "Alpha" }, host)).toThrow();
-    expect(() =>
-      Tabs({ views: [{ title: "Notes", call: { action: "notes", input: {} } }] }, host),
-    ).toThrow();
+    expect(() => Tabs({ views: [notes] }, host)).toThrow();
     const instance = Tabs({ views: [alpha] }, host);
-    expect(() => instance.update({ views: [{ title: "Beta" }] })).toThrow();
+    expect(() => instance.update({ views: [alpha, notes] })).toThrow();
   });
 });

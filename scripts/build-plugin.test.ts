@@ -147,10 +147,16 @@ describe("buildPlugin", () => {
   );
 
   it.each([
-    ["effect and @usepico/ui-api", search, {}],
+    [
+      "effect and @usepico/ui-api",
+      search,
+      {},
+      { query: "pico" },
+      { t: "Text", c: ["results for pico"] },
+    ],
     [
       "a module only a browser export condition reaches",
-      'export { text as Search } from "dep";\n',
+      'import { text } from "dep";\nexport const Search = () => text;\n',
       {
         "node_modules/dep/package.json": JSON.stringify({
           name: "dep",
@@ -159,10 +165,12 @@ describe("buildPlugin", () => {
         "node_modules/dep/browser.js": 'export const text = "browser";\n',
         "node_modules/dep/default.js": 'export const text = "default";\n',
       },
+      {},
+      "browser",
     ],
   ])(
     "builds once when nothing changes while it builds, so the files() of pico.files runs once, for device code that imports %s",
-    async (_, device, more) => {
+    async (_, device, more, props, result) => {
       const calls = join(out(), "calls");
       const pkg = withHook(
         devfix(device, {
@@ -178,8 +186,11 @@ describe("buildPlugin", () => {
           "};",
         ],
       );
-      await buildPlugin(pkg, out());
+      const built = await buildPlugin(pkg, out());
       expect(readFileSync(calls, "utf8")).toBe("call\n");
+      const Search = evaluated(readFileSync(join(built.dir, "dist", "device.js"), "utf8")).exports
+        .Search as (props: unknown) => unknown;
+      expect(JSON.parse(JSON.stringify(Search(props)))).toEqual(result);
     },
     60_000,
   );

@@ -83,14 +83,14 @@ id = 'layout: (tabs) a tab has no label'
 file = 'plugins/layout/src/device.ts'
 find = '    label: view.title,'
 replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }
 
 [[mutant]]
 id = 'layout: (tabs) the first view is not the default'
 file = 'plugins/layout/src/device.ts'
-find = '  let shown = views[0];'
-replace = '  let shown = views.at(-1);'
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
+find = '  let shown = viewOf(views, host.saved) ?? views[0];'
+replace = '  let shown = viewOf(views, host.saved) ?? views.at(-1);'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }
 
 [[mutant]]
 id = 'layout: (tabs) a pressed tab selects nothing'
@@ -182,7 +182,7 @@ file = 'plugins/layout/src/device.ts'
 find = '''
       if (pressed === undefined) return;'''
 replace = ''
-catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores a press on a tab whose view is gone' }
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores a press on a tab whose view is gone, and saves only the pressed tab that is listed' }
 
 [[mutant]]
 id = 'layout: (root) the Theme node sets no token, whatever pico/ui/theme answers'
@@ -233,3 +233,134 @@ file = 'plugins/layout/src/index.ts'
 find = 'requires: [ServerApi, UiApi],'
 replace = 'requires: [ServerApi],'
 catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "runs with pico/ui disabled in pico.toml, reports pico/layout off because it requires pico/ui, and a client's Initialize answers no roots" }
+
+[[mutant]]
+id = 'layout: (tabs) the saved view is ignored at mount'
+file = 'plugins/layout/src/device.ts'
+find = '  let shown = viewOf(views, host.saved) ?? views[0];'
+replace = '  let shown = views[0];'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+
+[[mutant]]
+id = 'layout: (tabs) the first view shows before the saved one'
+file = 'plugins/layout/src/device.ts'
+find = '''
+  let shown = viewOf(views, host.saved) ?? views[0];
+  let disposed = false;
+  const render = () => {
+    if (!disposed) host.render(tabs(views, shown));
+  };
+  render();'''
+replace = '''
+  let shown = views[0];
+  let disposed = false;
+  const render = () => {
+    if (!disposed) host.render(tabs(views, shown));
+  };
+  render();
+  shown = viewOf(views, host.saved) ?? views[0];
+  render();'''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+
+[[mutant]]
+id = 'layout: (tabs) a press saves nothing'
+file = 'plugins/layout/src/device.ts'
+find = '''
+      host.save(keyOf(pressed.call));'''
+replace = ''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back' }
+
+[[mutant]]
+id = 'layout: (tabs) a press saves the title instead of the call'
+file = 'plugins/layout/src/device.ts'
+find = '      host.save(keyOf(pressed.call));'
+replace = '      host.save(pressed.title);'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back' }
+
+[[mutant]]
+id = 'layout: (tabs) mount saves the view it shows'
+file = 'plugins/layout/src/device.ts'
+find = '''
+  render();
+  return {'''
+replace = '''
+  if (shown) host.save(keyOf(shown.call));
+  render();
+  return {'''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back' }
+
+[[mutant]]
+id = 'layout: (tabs) an update saves the view it shows'
+file = 'plugins/layout/src/device.ts'
+find = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];'
+replace = '''      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];
+      if (shown) host.save(keyOf(shown.call));'''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the key of each pressed tab, even the shown one, and saves nothing at mount or when it falls back' }
+
+[[mutant]]
+id = 'layout: (tabs) the saved value is taken to be a string'
+file = 'plugins/layout/src/device.ts'
+find = 'viewOf(views, host.saved)'
+replace = 'viewOf(views, (host.saved as string | undefined)?.trim())'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the first view and saves nothing when the saved value is not a string or names no view' }
+
+[[mutant]]
+id = 'layout: (tabs) an update falls back to the saved view'
+file = 'plugins/layout/src/device.ts'
+find = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? views[0];'
+replace = '      shown = (shown && viewOf(views, keyOf(shown.call))) ?? viewOf(views, host.saved) ?? views[0];'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'uses the saved view at mount only: when the shown view goes, it shows the first view even if the saved one is listed' }
+
+[[mutant]]
+id = 'layout: (tabs) the first tab is drawn selected whichever view is shown'
+file = 'plugins/layout/src/device.ts'
+find = '        c: views.map((view) => tab(view, view === shown)),'
+replace = '        c: views.map((view) => tab(view, view === views[0])),'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+
+[[mutant]]
+id = 'layout: (tabs) a press saves nothing while the saved view is not listed'
+file = 'plugins/layout/src/device.ts'
+find = '      host.save(keyOf(pressed.call));'
+replace = '      if (host.saved === undefined || viewOf(views, host.saved) !== undefined) host.save(keyOf(pressed.call));'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves the first view when its tab is pressed while the saved view is not listed' }
+
+[[mutant]]
+id = 'layout: (tabs) a press on a tab whose view is gone saves its key'
+file = 'plugins/layout/src/device.ts'
+find = '''
+      if (pressed === undefined) return;'''
+replace = '''
+      if (pressed === undefined) {
+        host.save(event.slice(selectPrefix.length));
+        return;
+      }'''
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'ignores a press on a tab whose view is gone, and saves only the pressed tab that is listed' }
+
+[[mutant]]
+id = 'layout: (tabs) every tab but the shown one is drawn selected'
+file = 'plugins/layout/src/device.ts'
+find = '        c: views.map((view) => tab(view, view === shown)),'
+replace = '        c: views.map((view) => tab(view, view !== shown)),'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+
+[[mutant]]
+id = 'layout: (tabs) a press saves its call with the input keys in the order they came'
+file = 'plugins/layout/src/device.ts'
+find = '      host.save(keyOf(pressed.call));'
+replace = '      host.save(JSON.stringify([pressed.call.action, pressed.call.input]));'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'saves a key that finds the pressed tab at the next mount when its input comes back with the same content in another key order' }
+
+[[mutant]]
+id = 'layout: (tabs) a saved view that is listed shows the last view'
+file = 'plugins/layout/src/device.ts'
+find = '  let shown = viewOf(views, host.saved) ?? views[0];'
+replace = '  let shown = (viewOf(views, host.saved) && views.at(-1)) ?? views[0];'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = 'shows the saved view from its first render, wherever it is listed, with its tab selected, and never subscribes to the first view' }
+
+[[mutant]]
+id = 'layout: (tabs) the first view shown at mount is drawn unselected'
+file = 'plugins/layout/src/device.ts'
+find = '  let shown = viewOf(views, host.saved) ?? views[0];'
+replace = '  let shown = viewOf(views, host.saved) ?? (views[0] && { ...views[0] });'
+catcher = { test = 'plugins/layout/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and shows the first view with its tab selected" }

@@ -3,19 +3,14 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
-import {
-  ActionFailed,
-  Actions,
-  type HookFailed,
-  Hooks,
-  KernelApi,
-  Plugin,
-} from "@usepico/kernel-api";
+import { Actions, Hooks, KernelApi, Plugin } from "@usepico/kernel-api";
 import { ModelsApi } from "@usepico/models/api";
 import { type Seq, type SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { LoopApi } from "./api.ts";
+import { deletion } from "./deletion.ts";
 import { deliveryOf, entriesOf, type Sender } from "./delivery.ts";
 import { type Input, newEntry, SessionModel } from "./entry.ts";
 import type { InputId } from "./input-id.ts";
@@ -34,9 +29,6 @@ import { sessionGates } from "./session-gate.ts";
 
 const decodeModel = Schema.decodeUnknownEffect(SessionModel);
 
-const cleanupFailed = (session: SessionId, failed: HookFailed) =>
-  `pico/loop kept session ${session}: ${failed.message}. Delete it again to retry, or turn ${failed.plugin} off in pico.toml to delete the session without that plugin's cleanup.`;
-
 export const loop = Plugin.define(LoopApi, {
   requires: [TranscriptApi, ModelsApi],
   setup: () =>
@@ -54,20 +46,47 @@ export const loop = Plugin.define(LoopApi, {
           Effect.annotateLogs({ session }),
         ),
       );
-      const gates = sessionGates();
+      const changed = yield* PubSub.unbounded<SessionId>();
+      const deleted = deletion(changed);
+      type Deletion = ReturnType<typeof deleted>;
+      const background =
+        yield* Queue.unbounded<Effect.Effect<void, never, Effect.Services<Deletion>>>();
+      const gates = sessionGates<
+        Effect.Success<Deletion>,
+        Effect.Error<Deletion>,
+        Effect.Services<Deletion>
+      >((effect) => Effect.asVoid(Queue.offer(background, effect)));
       const archivedHook = (session: SessionId, archived: boolean) =>
         Hooks.run(LoopApi.hooks.archived, { session, archived });
-      const { recovered, recover } = yield* recovery(fibers.offer, gates);
+      const owed = new Set<SessionId>();
+      const paid = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
+        Effect.andThen(
+          Effect.suspend(() => (owed.delete(session) ? archivedHook(session, true) : Effect.void)),
+          effect,
+        );
+      const { recovered, recover } = yield* recovery(fibers.offer, owed, (session) =>
+        gates.alone(session, undefined, paid(session, Effect.void)),
+      );
+      const alone = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
+        Effect.andThen(
+          Deferred.await(recovered),
+          gates.alone(session, { _tag: "NoSession" } as const, paid(session, effect)),
+        );
       yield* Hooks.on(
         KernelApi.hooks.started,
         () =>
           Effect.gen(function* () {
             yield* Effect.forkIn(fibers.supervise, scope);
+            yield* Effect.forkIn(
+              Effect.forever(
+                Effect.flatMap(Queue.take(background), (effect) => Effect.forkIn(effect, scope)),
+              ),
+              scope,
+            );
             yield* Effect.forkIn(recover, scope);
           }),
         { stage: "init" },
       );
-      const changed = yield* PubSub.unbounded<SessionId>();
       const deliver = (session: SessionId, id: InputId, data: typeof Input.Type, sender: Sender) =>
         Effect.gen(function* () {
           yield* Deferred.await(recovered);
@@ -140,9 +159,8 @@ export const loop = Plugin.define(LoopApi, {
         },
         send: {
           run: ({ session, id, text }, call) =>
-            gates.alone(
+            alone(
               session,
-              { _tag: "NoSession" } as const,
               Effect.flatMap(deliver(session, id, { from: call.by, text }, "send"), (answer) =>
                 answer._tag === "Held"
                   ? Effect.die("pico/loop held a send, which starts a run on a held session")
@@ -206,69 +224,61 @@ export const loop = Plugin.define(LoopApi, {
         },
         archive: {
           run: ({ session, archived, unchangedSince }) =>
-            Effect.andThen(
-              Deferred.await(recovered),
-              gates.alone(
-                session,
-                { _tag: "NoSession" } as const,
-                Effect.gen(function* () {
-                  while (true) {
-                    const { state, last } = yield* stateOf(session);
-                    const newer =
-                      unchangedSince !== undefined &&
-                      ((yield* newestArchiveSeq(session)) ?? 0) > unchangedSince;
-                    if ((state._tag === "Archived") === archived || newer)
-                      return last === null &&
-                        (yield* Actions.call(TranscriptApi.actions.session, { session })) === null
-                        ? ({ _tag: "NoSession" } as const)
-                        : ({ _tag: "Unchanged" } as const);
-                    const answer = yield* Actions.call(TranscriptApi.actions.write, {
-                      session,
-                      entries:
-                        state._tag === "Open"
-                          ? [newEntry.runEnd({ _tag: "Interrupted" }), newEntry.archive(archived)]
-                          : [newEntry.archive(archived)],
-                      expect: { last },
-                    });
-                    if (answer._tag === "NoSession") return answer;
-                    if (answer._tag === "Conflict") continue;
-                    if (answer._tag === "Duplicate")
-                      return yield* Effect.die(
-                        "the transcript took a keyless archive as a duplicate",
-                      );
-                    const seq = answer.seqs.at(-1);
-                    if (seq === undefined)
-                      return yield* Effect.die("the transcript wrote no archive");
-                    if (archived) yield* fibers.stop(session, seq);
-                    yield* archivedHook(session, archived);
-                    return { _tag: "Archived", seq } as const;
-                  }
-                }),
-              ),
+            alone(
+              session,
+              Effect.gen(function* () {
+                while (true) {
+                  const { state, last } = yield* stateOf(session);
+                  const newer =
+                    unchangedSince !== undefined &&
+                    ((yield* newestArchiveSeq(session)) ?? 0) > unchangedSince;
+                  if ((state._tag === "Archived") === archived || newer)
+                    return last === null &&
+                      (yield* Actions.call(TranscriptApi.actions.session, { session })) === null
+                      ? ({ _tag: "NoSession" } as const)
+                      : ({ _tag: "Unchanged" } as const);
+                  const answer = yield* Actions.call(TranscriptApi.actions.write, {
+                    session,
+                    entries:
+                      state._tag === "Open"
+                        ? [newEntry.runEnd({ _tag: "Interrupted" }), newEntry.archive(archived)]
+                        : [newEntry.archive(archived)],
+                    expect: { last },
+                  });
+                  if (answer._tag === "NoSession") return answer;
+                  if (answer._tag === "Conflict") continue;
+                  if (answer._tag === "Duplicate")
+                    return yield* Effect.die(
+                      "the transcript took a keyless archive as a duplicate",
+                    );
+                  const seq = answer.seqs.at(-1);
+                  if (seq === undefined)
+                    return yield* Effect.die("the transcript wrote no archive");
+                  if (archived) yield* fibers.stop(session, seq);
+                  yield* archivedHook(session, archived);
+                  return { _tag: "Archived", seq } as const;
+                }
+              }),
             ),
         },
         delete: {
           run: ({ session }) =>
-            gates.deleting(
-              session,
-              { _tag: "NotFound" } as const,
-              Effect.gen(function* () {
-                if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
-                  return { _tag: "NotFound" } as const;
-                if ((yield* stateOf(session)).state._tag !== "Archived")
-                  return { _tag: "NotArchived" } as const;
-                return undefined;
-              }),
-              Effect.gen(function* () {
-                yield* Hooks.run(LoopApi.hooks.deleted, { session }).pipe(
-                  Effect.catchTag("HookFailed", (failed) =>
-                    ActionFailed.failed(cleanupFailed(session, failed)),
-                  ),
-                );
-                return yield* Actions.call(TranscriptApi.actions.delete, { session }).pipe(
-                  Effect.ensuring(PubSub.publish(changed, session)),
-                );
-              }),
+            Effect.andThen(
+              Deferred.await(recovered),
+              gates.deleting(
+                session,
+                paid(
+                  session,
+                  Effect.gen(function* () {
+                    if ((yield* Actions.call(TranscriptApi.actions.session, { session })) === null)
+                      return { _tag: "NotFound" } as const;
+                    if ((yield* stateOf(session)).state._tag !== "Archived")
+                      return { _tag: "NotArchived" } as const;
+                    return undefined;
+                  }),
+                ),
+                deleted(session),
+              ),
             ),
         },
       };

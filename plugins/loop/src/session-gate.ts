@@ -1,53 +1,78 @@
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 import type { SessionId } from "@usepico/transcript/api";
 
-export const sessionGates = () => {
-  const locks = new Map<SessionId, Semaphore.Semaphore>();
-  const deleting = new Set<SessionId>();
-  const lockOf = (session: SessionId) => {
-    const lock = locks.get(session) ?? Semaphore.makeUnsafe(1);
-    locks.set(session, lock);
-    return lock;
-  };
+interface Gate {
+  readonly lock: Semaphore.Semaphore;
+  users: number;
+}
+
+export const sessionGates = <B, E, R2>(
+  background: (effect: Effect.Effect<void, never, R2>) => Effect.Effect<void>,
+) => {
+  const gates = new Map<SessionId, Gate>();
+  const deletions = new Map<SessionId, Deferred.Deferred<B, E>>();
+  const gated = <A, E1, R>(session: SessionId, effect: Effect.Effect<A, E1, R>) =>
+    Effect.acquireUseRelease(
+      Effect.sync(() => {
+        const gate = gates.get(session) ?? { lock: Semaphore.makeUnsafe(1), users: 0 };
+        gate.users += 1;
+        gates.set(session, gate);
+        return gate;
+      }),
+      (gate) => gate.lock.withPermit(effect),
+      (gate) =>
+        Effect.sync(() => {
+          gate.users -= 1;
+          if (gate.users === 0) gates.delete(session);
+        }),
+    );
   return {
-    alone: <A, E, R, G>(
+    held: () => gates.size,
+    alone: <A, E1, R, G>(
       session: SessionId,
       gone: G,
-      effect: Effect.Effect<A, E, R>,
-    ): Effect.Effect<A | G, E, R> =>
-      Effect.suspend(() =>
-        lockOf(session).withPermit(
-          Effect.suspend((): Effect.Effect<A | G, E, R> =>
-            deleting.has(session) ? Effect.succeed(gone) : effect,
-          ),
+      effect: Effect.Effect<A, E1, R>,
+    ): Effect.Effect<A | G, E1, R> =>
+      gated(
+        session,
+        Effect.suspend((): Effect.Effect<A | G, E1, R> =>
+          deletions.has(session) ? Effect.succeed(gone) : effect,
         ),
       ),
-    deleting: <G, A, E, R, B, E2, R2>(
+    deleting: <A, E1, R>(
       session: SessionId,
-      gone: G,
-      refusal: Effect.Effect<A | undefined, E, R>,
-      deletion: Effect.Effect<B, E2, R2>,
-    ): Effect.Effect<G | A | B, E | E2, R | R2> =>
-      Effect.uninterruptibleMask((restore) =>
-        Effect.gen(function* () {
-          const lock = lockOf(session);
-          yield* restore(lock.take(1));
-          const refused = yield* Effect.suspend(
-            (): Effect.Effect<{ readonly answer: G | A } | undefined, E, R> =>
-              deleting.has(session)
-                ? Effect.succeed({ answer: gone })
-                : Effect.map(refusal, (answer) => {
-                    if (answer !== undefined) return { answer };
-                    deleting.add(session);
-                    return undefined;
-                  }),
-          ).pipe(Effect.ensuring(lock.release(1)));
-          if (refused !== undefined) return refused.answer;
-          return yield* restore(deletion).pipe(
-            Effect.ensuring(Effect.sync(() => deleting.delete(session))),
-          );
-        }),
+      refusal: Effect.Effect<A | undefined, E1, R>,
+      deletion: Effect.Effect<B, E, R2>,
+    ): Effect.Effect<A | B, E1 | E, R> =>
+      Effect.flatMap(
+        gated(
+          session,
+          Effect.gen(function* () {
+            const running = deletions.get(session);
+            if (running !== undefined) return { running } as const;
+            const refused = yield* refusal;
+            if (refused !== undefined) return { refused } as const;
+            return yield* Effect.uninterruptible(
+              Effect.gen(function* () {
+                const done = yield* Deferred.make<B, E>();
+                deletions.set(session, done);
+                yield* background(
+                  Effect.flatMap(Effect.exit(deletion), (exit) =>
+                    Effect.andThen(
+                      Effect.sync(() => deletions.delete(session)),
+                      Deferred.done(done, exit),
+                    ),
+                  ),
+                );
+                return { running: done } as const;
+              }),
+            );
+          }),
+        ),
+        (started): Effect.Effect<A | B, E> =>
+          "refused" in started ? Effect.succeed(started.refused) : Deferred.await(started.running),
       ),
   };
 };

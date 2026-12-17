@@ -57,8 +57,8 @@ catcher = { test = 'plugins/loop/src/create.test.ts', title = 'writes the model 
 [[mutant]]
 id = 'loop: a restart continues an open run without resume'
 file = 'plugins/loop/src/recover.ts'
-find = '? Effect.as(offer({ session, start: state.start, resume: true }), [])'
-replace = '? Effect.as(offer({ session, start: state.start, resume: false }), [])'
+find = '? offer({ session, start: state.start, resume: true })'
+replace = '? offer({ session, start: state.start, resume: false })'
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'writes resume for a run left open and finishes it without any call' }
 
 [[mutant]]
@@ -261,7 +261,7 @@ id = "loop: one session's unreadable open run stops the resume of every later se
 file = 'plugins/loop/src/recover.ts'
 find = '''
         Effect.catchCause((cause) =>
-          Effect.as(Effect.logError("the loop could not resume the session's open run", cause), []),
+          Effect.logError("the loop could not resume the session's open run", cause),
         ),
 '''
 replace = ''
@@ -384,14 +384,16 @@ catcher = { test = 'plugins/loop/src/send.test.ts', title = 'answers a send made
 id = 'loop: a restart resumes a session whose run already ended'
 file = 'plugins/loop/src/recover.ts'
 find = '''
-      Effect.flatMap(stateOf(session), ({ state }) =>
-        state._tag === "Open"
-          ? Effect.as(offer({ session, start: state.start, resume: true }), [])
+      Effect.flatMap(stateOf(session), ({ state }) => {
+        if (state._tag === "Archived") owed.add(session);
+        return state._tag === "Open"
+          ? offer({ session, start: state.start, resume: true })
 '''
 replace = '''
-      Effect.flatMap(stateOf(session), ({ state, last }) =>
-        state._tag === "Open" || last !== null
-          ? Effect.as(offer({ session, start: state._tag === "Open" ? state.start : last!, resume: true }), [])
+      Effect.flatMap(stateOf(session), ({ state, last }) => {
+        if (state._tag === "Archived") owed.add(session);
+        return state._tag === "Open" || last !== null
+          ? offer({ session, start: state._tag === "Open" ? state.start : last!, resume: true })
 '''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'resumes only the sessions whose run is still open' }
 
@@ -695,14 +697,14 @@ catcher = { test = 'plugins/loop/src/await-input.test.ts', title = "answers at o
 
 [[mutant]]
 id = 'loop: a delete wakes no waiting await-input'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/deletion.ts'
 find = '''
-                return yield* Actions.call(TranscriptApi.actions.delete, { session }).pipe(
-                  Effect.ensuring(PubSub.publish(changed, session)),
-                );
+    return yield* Actions.call(TranscriptApi.actions.delete, { session }).pipe(
+      Effect.ensuring(PubSub.publish(changed, session)),
+    );
 '''
 replace = '''
-                return yield* Actions.call(TranscriptApi.actions.delete, { session });
+    return yield* Actions.call(TranscriptApi.actions.delete, { session });
 '''
 catcher = { test = 'plugins/loop/src/await-input.test.ts', title = 'answers NoSession at once when its session is deleted while it waits' }
 
@@ -1037,12 +1039,12 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'archived false o
 id = 'loop: archive of a missing session answers Unchanged'
 file = 'plugins/loop/src/index.ts'
 find = '''
-                      return last === null &&
-                        (yield* Actions.call(TranscriptApi.actions.session, { session })) === null
+                    return last === null &&
+                      (yield* Actions.call(TranscriptApi.actions.session, { session })) === null
 '''
 replace = '''
-                      return last === null &&
-                        (yield* Actions.call(TranscriptApi.actions.session, { session })) === undefined
+                    return last === null &&
+                      (yield* Actions.call(TranscriptApi.actions.session, { session })) === undefined
 '''
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'answers Unchanged for archived false on a session that is not archived, and NoSession for a session that does not exist' }
 
@@ -1055,13 +1057,13 @@ catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'answers NotArc
 
 [[mutant]]
 id = 'loop: delete runs no deleted hook'
-file = 'plugins/loop/src/index.ts'
+file = 'plugins/loop/src/deletion.ts'
 find = '''
-                yield* Hooks.run(LoopApi.hooks.deleted, { session }).pipe(
-                  Effect.catchTag("HookFailed", (failed) =>
-                    ActionFailed.failed(cleanupFailed(session, failed)),
-                  ),
-                );
+    yield* Hooks.run(LoopApi.hooks.deleted, { session }).pipe(
+      Effect.catchTag("HookFailed", (failed) =>
+        ActionFailed.failed(cleanupFailed(session, failed)),
+      ),
+    );
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = "runs the deleted hook while the session's entries can still be read" }
@@ -1096,58 +1098,33 @@ replace = 'output: Schema.Union([Sent, Duplicate, NoSession]),'
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = "is written without a run-start and answers Held; the next send starts one run that reads the notice, then the message" }
 
 [[mutant]]
-id = 'loop: a send does not wait for an archive of its session'
+id = 'loop: sends and archives of a session do not wait for each other'
 file = 'plugins/loop/src/index.ts'
 find = '''
-            gates.alone(
-              session,
-              { _tag: "NoSession" } as const,
-              Effect.flatMap(deliver(session, id, { from: call.by, text }, "send"), (answer) =>
+          gates.alone(session, { _tag: "NoSession" } as const, paid(session, effect)),
 '''
 replace = '''
-            Effect.andThen(
-              Effect.void,
-              Effect.flatMap(deliver(session, id, { from: call.by, text }, "send"), (answer) =>
-'''
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
-
-[[mutant]]
-id = 'loop: an archive does not keep a send waiting'
-file = 'plugins/loop/src/index.ts'
-find = '''
-              gates.alone(
-                session,
-                { _tag: "NoSession" } as const,
-                Effect.gen(function* () {
-                  while (true) {
-'''
-replace = '''
-              Effect.andThen(
-                Effect.void,
-                Effect.gen(function* () {
-                  while (true) {
+          paid(session, effect),
 '''
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
 
 [[mutant]]
 id = 'loop: a send during a delete goes through'
 file = 'plugins/loop/src/session-gate.ts'
-find = '''
-                  deleting.add(session);
-'''
-replace = ''
+find = '          deletions.has(session) ? Effect.succeed(gone) : effect,'
+replace = '          effect,'
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'answers NoSession to a send and to an archive while a delete is under way, and starts no run' }
 
 [[mutant]]
 id = 'loop: archive ignores unchangedSince'
 file = 'plugins/loop/src/index.ts'
 find = '''
-                    const newer =
-                      unchangedSince !== undefined &&
-                      ((yield* newestArchiveSeq(session)) ?? 0) > unchangedSince;
+                  const newer =
+                    unchangedSince !== undefined &&
+                    ((yield* newestArchiveSeq(session)) ?? 0) > unchangedSince;
 '''
 replace = '''
-                    const newer = false;
+                  const newer = false;
 '''
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = "answers Unchanged and writes nothing when the session's archive state changed after that seq" }
 
@@ -1155,7 +1132,7 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = "answers Unchange
 id = 'loop: start runs the archived hook for no archived session'
 file = 'plugins/loop/src/recover.ts'
 find = '''
-      Effect.flatMap((archived) => Effect.forEach(archived, rearchive, { discard: true })),
+      Effect.andThen(Effect.suspend(() => Effect.forEach([...owed], repay, { discard: true }))),
 '''
 replace = ''
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'runs the archived hook with archived true for each archived session, and for no other session' }
@@ -1163,20 +1140,9 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'runs the archive
 [[mutant]]
 id = 'loop: start runs the archived hook for a session that is not archived'
 file = 'plugins/loop/src/recover.ts'
-find = ': Effect.succeed(state._tag === "Archived" ? [session] : []),'
-replace = ': Effect.succeed([session]),'
+find = '        if (state._tag === "Archived") owed.add(session);'
+replace = '        owed.add(session);'
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'runs the archived hook with archived true for each archived session, and for no other session' }
-
-[[mutant.also]]
-file = 'plugins/loop/src/recover.ts'
-find = '''
-            state._tag === "Archived"
-              ? Effect.asVoid(Hooks.run(LoopApi.hooks.archived, { session, archived: true }))
-'''
-replace = '''
-            state._tag !== "Open"
-              ? Effect.asVoid(Hooks.run(LoopApi.hooks.archived, { session, archived: true }))
-'''
 
 [[mutant]]
 id = "loop: a failed cleanup deletes the session anyway"
@@ -1190,3 +1156,24 @@ replace = '''
       onFailure: "skip",
 '''
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'fails the delete, which names the plugin and keeps the session; the next delete runs the handlers again and deletes it' }
+
+[[mutant]]
+id = 'loop: a second delete of a session runs its own deleted hook'
+file = 'plugins/loop/src/session-gate.ts'
+find = '            if (running !== undefined) return { running } as const;'
+replace = ''
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'share one run of the deleted hook: the second waits for the first and fails as it does, and a later delete deletes the session' }
+
+[[mutant]]
+id = 'loop: a delete stops when its caller stops waiting'
+file = 'plugins/loop/src/session-gate.ts'
+find = '                yield* background('
+replace = '                yield* Effect.forkChild('
+catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'go on when the first caller stops waiting: a send meanwhile answers NoSession, and the second delete waits for the first and answers Deleted' }
+
+[[mutant]]
+id = 'loop: a send at start goes ahead of the archived hook its session is owed'
+file = 'plugins/loop/src/index.ts'
+find = '          Effect.suspend(() => (owed.delete(session) ? archivedHook(session, true) : Effect.void)),'
+replace = '          Effect.suspend(() => Effect.void),'
+catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'waits until the archived hook ran again for that session, while the hook still runs for an earlier archived session' }

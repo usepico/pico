@@ -426,3 +426,65 @@ describe("the loop starting", () => {
       }).pipe(Effect.scoped),
   );
 });
+
+describe("a send to an archived session while pico starts", () => {
+  it.effect(
+    "waits until the archived hook ran again for that session, while the hook still runs for an earlier archived session",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* dataDir;
+        yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(create, { id: S2, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(archive, { session: S1, archived: true });
+            yield* Actions.call(archive, { session: S2, archived: true });
+          }),
+        );
+        const calls: Array<{ session: string; archived: boolean; entries: Array<string> }> = [];
+        const paused = yield* Deferred.make<void>();
+        const gate = yield* Deferred.make<void>();
+        const models = yield* scriptedModels;
+        const sent = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* Deferred.await(paused);
+            const sent = yield* Actions.call(send, { session: S2, id: I1, text: "打印机打印不了" });
+            yield* Deferred.succeed(gate, undefined);
+            yield* nextRequest(models);
+            return sent._tag;
+          }),
+          () =>
+            Hooks.on(
+              LoopApi.hooks.archived,
+              (value) =>
+                Effect.gen(function* () {
+                  calls.push({
+                    ...value,
+                    entries: kinds(yield* Effect.orDie(readAll(value.session))),
+                  });
+                  if (value.session === S1) {
+                    yield* Deferred.succeed(paused, undefined);
+                    yield* Deferred.await(gate);
+                  }
+                  return value;
+                }),
+              { stage: "extend" },
+            ),
+        );
+        expect(sent).toBe("Sent");
+        expect(calls).toStrictEqual([
+          { session: S1, archived: true, entries: ["model", "archive"] },
+          { session: S2, archived: true, entries: ["model", "archive"] },
+          {
+            session: S2,
+            archived: false,
+            entries: ["model", "archive", "archive", "input", "run-start"],
+          },
+        ]);
+      }).pipe(Effect.scoped),
+  );
+});

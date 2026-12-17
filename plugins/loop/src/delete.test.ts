@@ -159,6 +159,126 @@ describe("a send, an archive and a delete of one session", () => {
   );
 });
 
+describe("two deletes of one session", () => {
+  it.effect(
+    "share one run of the deleted hook: the second waits for the first and fails as it does, and a later delete deletes the session",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const paused = yield* Deferred.make<void>();
+        const gate = yield* Deferred.make<void>();
+        const runs = { count: 0 };
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(archive, { session: S1, archived: true });
+            const failure = Effect.map(
+              Effect.flip(
+                Effect.andThen(
+                  Actions.call(remove, { session: S1 }),
+                  Effect.die("the delete answered"),
+                ),
+              ),
+              (failed) => failed.reason.message,
+            );
+            const first = yield* Effect.forkChild(failure);
+            yield* Deferred.await(paused);
+            const second = yield* Effect.forkChild(failure);
+            yield* settle;
+            yield* Deferred.succeed(gate, undefined);
+            const failures = [yield* Fiber.join(first), yield* Fiber.join(second)];
+            const runsBoth = runs.count;
+            return {
+              failures,
+              runsBoth,
+              later: yield* Actions.call(remove, { session: S1 }),
+              session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+            };
+          }),
+          () =>
+            Hooks.on(
+              LoopApi.hooks.deleted,
+              (value) =>
+                Effect.suspend(() => {
+                  runs.count += 1;
+                  return runs.count === 1
+                    ? Effect.andThen(
+                        Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                        Effect.fail("disk full"),
+                      )
+                    : Effect.succeed(value);
+                }),
+              { stage: "extend" },
+            ),
+        );
+        const message = `pico/loop kept session ${S1}: the hook pico/loop/deleted failed, because the handler of test/ui failed; the details are in pico's log. Delete it again to retry, or turn test/ui off in pico.toml to delete the session without that plugin's cleanup.`;
+        expect(seen).toStrictEqual({
+          failures: [message, message],
+          runsBoth: 1,
+          later: { _tag: "Deleted" },
+          session: null,
+        });
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "go on when the first caller stops waiting: a send meanwhile answers NoSession, and the second delete waits for the first and answers Deleted",
+    () =>
+      Effect.gen(function* () {
+        const models = yield* scriptedModels;
+        const paused = yield* Deferred.make<void>();
+        const gate = yield* Deferred.make<void>();
+        const runs = { count: 0 };
+        const seen = yield* asUi(
+          yield* dataDir,
+          models,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            yield* Actions.call(archive, { session: S1, archived: true });
+            const first = yield* Effect.forkChild(Actions.call(remove, { session: S1 }));
+            yield* Deferred.await(paused);
+            yield* Fiber.interrupt(first);
+            const sent = yield* Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" });
+            const second = yield* Effect.forkChild(Actions.call(remove, { session: S1 }));
+            yield* settle;
+            yield* Deferred.succeed(gate, undefined);
+            return {
+              sent,
+              second: yield* Fiber.join(second),
+              session: yield* Actions.call(TranscriptApi.actions.session, { session: S1 }),
+              runs: runs.count,
+              requests: models.seen.length,
+            };
+          }),
+          () =>
+            Hooks.on(
+              LoopApi.hooks.deleted,
+              (value) =>
+                Effect.as(
+                  Effect.andThen(
+                    Effect.sync(() => {
+                      runs.count += 1;
+                    }),
+                    Effect.andThen(Deferred.succeed(paused, undefined), Deferred.await(gate)),
+                  ),
+                  value,
+                ),
+              { stage: "extend" },
+            ),
+        );
+        expect(seen).toStrictEqual({
+          sent: { _tag: "NoSession" },
+          second: { _tag: "Deleted" },
+          session: null,
+          runs: 1,
+          requests: 0,
+        });
+      }).pipe(Effect.scoped),
+  );
+});
+
 describe("a deleted handler that fails", () => {
   it.effect(
     "fails the delete, which names the plugin and keeps the session; the next delete runs the handlers again and deletes it",

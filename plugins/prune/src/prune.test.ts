@@ -2,6 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { Actions, Hooks } from "@usepico/kernel-api";
 import { LoopApi, type LoopEntry } from "@usepico/loop/api";
+import { TranscriptApi } from "@usepico/transcript/api";
 import {
   assistant,
   call,
@@ -218,6 +219,55 @@ describe("the request pico/prune passes on", () => {
         );
         expect(passed.at(-1)?.[1]?.data).toMatchObject({ content: [{ type: "text", text: "c1" }] });
       }).pipe(Effect.scoped),
+  );
+
+  it.effect("keeps an entry of a kind pico/loop does not write, at its seq and with its data", () =>
+    Effect.gen(function* () {
+      const passed: Array<ReadonlyArray<LoopEntry>> = [];
+      const { value } = yield* withSession(
+        ({ answer, next }) =>
+          Effect.gen(function* () {
+            yield* start;
+            yield* sendText(1, "U1");
+            yield* answer(text("c1"));
+            yield* untilRunEnds(S1, 1);
+            yield* Actions.call(TranscriptApi.actions.write, {
+              session: S1,
+              entries: [{ kind: "acme-note", data: { x: 1 } }],
+            });
+            yield* sendText(2, "U2");
+            yield* answer(text("c2"));
+            yield* untilRunEnds(S1, 2);
+            yield* sendText(3, "U3");
+            yield* next;
+            return yield* readAll(S1);
+          }),
+        {
+          more: () =>
+            Hooks.on(
+              LoopApi.hooks.request,
+              (request) => Effect.sync(() => (passed.push(request.entries), request)),
+              { stage: "check" },
+            ),
+        },
+      );
+      const note = value.find(({ kind }) => kind === "acme-note");
+      expect(passed.at(-1)?.map(({ kind }) => kind)).toStrictEqual([
+        "input",
+        "model-result",
+        "acme-note",
+        "input",
+        "model-result",
+        "input",
+        "run-start",
+      ]);
+      expect(passed.at(-1)?.[2]).toStrictEqual({
+        seq: note?.seq,
+        kind: "acme-note",
+        key: null,
+        data: { x: 1 },
+      });
+    }).pipe(Effect.scoped),
   );
 
   it.effect(

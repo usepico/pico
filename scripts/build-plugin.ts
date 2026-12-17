@@ -9,6 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { builtinModules } from "node:module";
 import { dirname, extname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -42,6 +43,18 @@ const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
     build.onResolve({ filter: sharedImport }, ({ path }) => ({ path: Bun.resolveSync(path, dir) }));
   },
 });
+
+const builtin = new RegExp(`^(?:node:|bun:|(?:${builtinModules.join("|")})$)`, "u");
+
+const noBuiltins: Bun.BunPlugin = {
+  name: "no-builtins-on-the-device",
+  setup(build) {
+    build.onResolve({ filter: builtin }, ({ path, importer }) => {
+      const kind = path.startsWith("bun:") ? "a Bun builtin" : "a Node builtin";
+      throw new Error(`${importer} imports "${path}", ${kind}, which device code cannot import`);
+    });
+  },
+};
 
 const loaders: Readonly<Record<string, "ts" | "tsx" | "js" | "jsx">> = {
   ".ts": "ts",
@@ -148,6 +161,7 @@ const packageOf = (source: string): ReadonlyArray<string> => {
 };
 
 const entry = "dist/index.js";
+const device = "dist/device.js";
 
 interface Added {
   readonly path: string;
@@ -187,24 +201,49 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
     .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 };
 
-const bundled = async (main: string, dir: string) => {
-  const build = await Bun.build({
-    entrypoints: [main],
-    target: "bun",
-    format: "esm",
-    plugins: [oneCopyFrom(dir)],
-  });
+const bundled = async (dir: string, config: Bun.BuildConfig) => {
+  const build = await Bun.build(config);
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
   return new Uint8Array(await bundle.arrayBuffer());
 };
 
-// A digest of the sources the bundle is built from, the package.json files above them and the
+const daemonBundle = (main: string, dir: string) =>
+  bundled(dir, { entrypoints: [main], target: "bun", format: "esm", plugins: [oneCopyFrom(dir)] });
+
+// A client shell evaluates its plugins' device code with new Function("module", "exports", code)
+// in a JavaScript engine that has no require, no module loader and no Node or Bun builtins.
+const deviceBundle = async (main: string, dir: string) => {
+  const code = await bundled(dir, {
+    entrypoints: [main],
+    target: "browser",
+    format: "cjs",
+    minify: true,
+    plugins: [noBuiltins, oneCopyFrom(dir)],
+  }).catch((error: unknown) => {
+    if (!(error instanceof AggregateError)) throw error;
+    const messages = error.errors.map((cause) => `\n  ${String(cause.message)}`);
+    throw new Error(`${dir}: bundling its device code failed:${messages.join("")}`);
+  });
+  if (new TextDecoder().decode(code).includes("require("))
+    throw new Error(
+      `${dir}: its device bundle calls require(), which no device defines; a module it bundles may require a name computed at run time`,
+    );
+  return code;
+};
+
+interface Target {
+  readonly path: string;
+  readonly main: string;
+  readonly bundle: (main: string, dir: string) => Promise<Uint8Array>;
+}
+
+// A digest of the sources the bundles are built from, the package.json files above them and the
 // configs bun compiles them with.
-const inputsOf = (main: string, dir: string) => {
+const inputsOf = (targets: ReadonlyArray<Target>, dir: string) => {
   const hash = createHash("sha256");
-  const sources = sourcesOf(main, dir);
+  const sources = [...new Set(targets.flatMap(({ main }) => sourcesOf(main, dir)))];
   const read = new Set([...sources, ...sources.flatMap(packageOf), ...sources.flatMap(configsOf)]);
   for (const file of [...read].toSorted())
     hash.update(`\0${relative(dir, file)}\0`).update(readFileSync(file));
@@ -213,13 +252,15 @@ const inputsOf = (main: string, dir: string) => {
 
 // A source that changes while bun builds would leave the bundle of the old one under the new one's
 // version, so the build runs again until the sources read the same before and after it.
-const builtStable = async (main: string, dir: string, pico: unknown) => {
+const builtStable = async (targets: ReadonlyArray<Target>, dir: string, pico: unknown) => {
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const before = inputsOf(main, dir);
-    const code = await bundled(main, dir);
+    const before = inputsOf(targets, dir);
+    const bundles = await Promise.all(
+      targets.map(async ({ path, main, bundle }) => ({ path, code: await bundle(main, dir) })),
+    );
     const added = await addedFiles(dir, pico);
-    const inputs = inputsOf(main, dir);
-    if (inputs === before) return { code, added, inputs };
+    const inputs = inputsOf(targets, dir);
+    if (inputs === before) return { bundles, added, inputs };
   }
   throw new Error(`${dir} changed each time it was built; build it again`);
 };
@@ -239,13 +280,23 @@ export const buildPlugin = async (
         : undefined;
   if (typeof source.name !== "string") throw new Error(`${dir}/package.json has no name`);
   if (typeof main !== "string") throw new Error(`${dir}/package.json exports no "." entry`);
+  const deviceMain =
+    typeof exported === "object" && exported !== null && "./device" in exported
+      ? exported["./device"]
+      : undefined;
+  if (deviceMain !== undefined && typeof deviceMain !== "string")
+    throw new Error(`${dir}/package.json exports a "./device" entry that is not a path`);
+  const targets: ReadonlyArray<Target> = [
+    { path: entry, main: join(dir, main), bundle: daemonBundle },
+    ...(deviceMain === undefined
+      ? []
+      : [{ path: device, main: join(dir, deviceMain), bundle: deviceBundle }]),
+  ];
   const [kernelApi, effect] = shared.map((name) => versionFrom(name, dir));
-  const pkg = `${JSON.stringify(
-    { name: source.name, type: "module", pico: { entry, kernelApi, effect } },
-    null,
-    2,
-  )}\n`;
-  const { code, added, inputs } = await builtStable(join(dir, main), dir, source.pico);
+  const pico =
+    deviceMain === undefined ? { entry, kernelApi, effect } : { entry, device, kernelApi, effect };
+  const pkg = `${JSON.stringify({ name: source.name, type: "module", pico }, null, 2)}\n`;
+  const { bundles, added, inputs } = await builtStable(targets, dir, source.pico);
   // The version names what the bundle is built from: bun, this script, the sources, the package.json
   // files and configs bun compiles them with, and the files beside the bundle with their modes.
   const hash = createHash("sha256")
@@ -261,7 +312,7 @@ export const buildPlugin = async (
     mkdirSync(resolve(out), { recursive: true });
     const temp = mkdtempSync(join(resolve(out), ".build-"));
     mkdirSync(join(temp, dirname(entry)));
-    writeFileSync(join(temp, entry), code);
+    for (const { path, code } of bundles) writeFileSync(join(temp, path), code);
     writeFileSync(join(temp, "package.json"), pkg);
     for (const { path, from } of added) {
       mkdirSync(dirname(join(temp, path)), { recursive: true });

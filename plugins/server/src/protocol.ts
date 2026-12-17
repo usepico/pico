@@ -3,15 +3,17 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { ActionFailed, Outcome } from "@usepico/kernel-api";
+import { Call as RootCall } from "@usepico/ui-api";
 
-export const protocolVersion = 1;
+export const protocolVersion = 2;
 
-const Version = Schema.Struct({ protocolVersion: Schema.Int });
-
-const Initialize = Rpc.make("Initialize", { payload: Version, success: Version }).annotate(
-  Rpc.ParseOptions,
-  { onExcessProperty: "error" },
-);
+const Initialize = Rpc.make("Initialize", {
+  payload: { protocolVersion: Schema.Int },
+  success: Schema.Struct({
+    protocolVersion: Schema.Int,
+    roots: Schema.optionalKey(Schema.Array(RootCall)),
+  }),
+}).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });
 
 const Millis = Schema.Int.check(Schema.isGreaterThan(0)).pipe(
   Schema.decodeTo(Schema.Duration, SchemaTransformation.durationFromMillis),

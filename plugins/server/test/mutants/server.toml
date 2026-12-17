@@ -5,21 +5,63 @@ id = 'server: the token has 64 bits'
 file = 'plugins/server/src/token.ts'
 find = 'const tokenBytes = 32;'
 replace = 'const tokenBytes = 8;'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up' }
 
 [[mutant]]
 id = 'server: server.json is readable by every user'
 file = 'plugins/server/src/server-file.ts'
 find = 'fs.chmod(temp, 0o600)'
 replace = 'fs.chmod(temp, 0o644)'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up' }
 
 [[mutant]]
 id = 'server: Initialize answers another version'
 file = 'plugins/server/src/serve.ts'
-find = 'Initialize: () => Effect.succeed({ protocolVersion }),'
-replace = 'Initialize: () => Effect.succeed({ protocolVersion: protocolVersion + 1 }),'
-catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
+find = '(roots) => ({ protocolVersion, roots })'
+replace = '(roots) => ({ protocolVersion: protocolVersion + 1, roots })'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = 'answers Initialize with protocol version 2 and no roots when no plugin handles the roots hook' }
+
+[[mutant]]
+id = 'server: the protocol stays at version 1'
+file = 'plugins/server/src/protocol.ts'
+find = 'export const protocolVersion = 2;'
+replace = 'export const protocolVersion = 1;'
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'answers a client of another protocol version with its own version alone, so a client of version 1 fails with ProtocolMismatch' }
+
+[[mutant]]
+id = 'server: Initialize answers without roots'
+file = 'plugins/server/src/serve.ts'
+find = '(roots) => ({ protocolVersion, roots })'
+replace = '() => ({ protocolVersion })'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = 'answers Initialize with protocol version 2 and no roots when no plugin handles the roots hook' }
+
+[[mutant]]
+id = 'server: Initialize does not run the roots hook'
+file = 'plugins/server/src/serve.ts'
+find = 'Effect.map(Hooks.run(ServerApi.hooks.roots, []), (roots) => ({ protocolVersion, roots }))'
+replace = 'Effect.succeed({ protocolVersion, roots: [] })'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = "answers the call a plugin appends to the roots hook as the client's roots" }
+
+[[mutant]]
+id = 'server: Initialize sends roots to a client of another version'
+file = 'plugins/server/src/serve.ts'
+find = 'peer.protocolVersion === protocolVersion'
+replace = 'true'
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'answers a client of another protocol version with its own version alone, so a client of version 1 fails with ProtocolMismatch' }
+
+[[mutant]]
+id = 'server: the client answers no roots'
+file = 'plugins/server/src/client.ts'
+find = 'roots: answer.roots,'
+replace = 'roots: [],'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = "answers the call a plugin appends to the roots hook as the client's roots" }
+
+[[mutant]]
+id = 'server: the client takes an answer of its version without roots'
+file = 'plugins/server/src/client.ts'
+find = 'if (answer.roots === undefined)'
+replace = 'if (false)'
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'dies when a server of its protocol version answers Initialize without roots' }
 
 [[mutant]]
 id = 'server: the serving work ends once server.json is written'
@@ -28,7 +70,7 @@ find = '''
         Effect.andThen(Effect.never),
 '''
 replace = ''
-catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1' }
+catcher = { test = 'plugins/server/src/serve.test.ts', title = 'writes server.json with its port and a 43-character token for its owner only once every plugin is set up' }
 
 [[mutant]]
 id = 'server: any token is accepted'
@@ -202,13 +244,14 @@ catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'refuses a req
 id = 'server: an Initialize accepts keys the protocol does not define'
 file = 'plugins/server/src/protocol.ts'
 find = '''
-const Initialize = Rpc.make("Initialize", { payload: Version, success: Version }).annotate(
-  Rpc.ParseOptions,
-  { onExcessProperty: "error" },
-);
+    roots: Schema.optionalKey(Schema.Array(RootCall)),
+  }),
+}).annotate(Rpc.ParseOptions, { onExcessProperty: "error" });
 '''
 replace = '''
-const Initialize = Rpc.make("Initialize", { payload: Version, success: Version });
+    roots: Schema.optionalKey(Schema.Array(RootCall)),
+  }),
+});
 '''
 catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'refuses a request whose payload has a key the protocol does not define' }
 

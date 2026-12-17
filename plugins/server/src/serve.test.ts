@@ -29,7 +29,7 @@ import {
 
 describe("pico/server", () => {
   it.effect(
-    "writes server.json with its port and a 43-character token for its owner only once every plugin is set up, and answers Initialize with protocol version 1",
+    "writes server.json with its port and a 43-character token for its owner only once every plugin is set up",
     () =>
       Effect.gen(function* () {
         const { dataDir, endpoint, statuses } = yield* withProbe;

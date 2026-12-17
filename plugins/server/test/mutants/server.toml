@@ -26,7 +26,7 @@ id = 'server: the protocol stays at version 1'
 file = 'plugins/server/src/protocol.ts'
 find = 'export const protocolVersion = 2;'
 replace = 'export const protocolVersion = 1;'
-catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'answers a client of another protocol version with its own version alone, so a client of version 1 fails with ProtocolMismatch' }
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'answers a client of another protocol version with its own version alone' }
 
 [[mutant]]
 id = 'server: Initialize answers without roots'
@@ -38,8 +38,8 @@ catcher = { test = 'plugins/server/src/roots.test.ts', title = 'answers Initiali
 [[mutant]]
 id = 'server: Initialize does not run the roots hook'
 file = 'plugins/server/src/serve.ts'
-find = 'Effect.map(Hooks.run(ServerApi.hooks.roots, []), (roots) => ({ protocolVersion, roots }))'
-replace = 'Effect.succeed({ protocolVersion, roots: [] })'
+find = 'Hooks.run(ServerApi.hooks.roots, [])'
+replace = 'Effect.succeed([])'
 catcher = { test = 'plugins/server/src/roots.test.ts', title = "answers the call a plugin appends to the roots hook as the client's roots" }
 
 [[mutant]]
@@ -47,7 +47,35 @@ id = 'server: Initialize sends roots to a client of another version'
 file = 'plugins/server/src/serve.ts'
 find = 'peer.protocolVersion === protocolVersion'
 replace = 'true'
-catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'answers a client of another protocol version with its own version alone, so a client of version 1 fails with ProtocolMismatch' }
+catcher = { test = 'plugins/server/src/protocol.test.ts', title = 'fails a client of protocol version 1 with ProtocolMismatch naming both versions' }
+
+[[mutant]]
+id = 'server: Initialize answers each call with the keys its handler added'
+file = 'plugins/server/src/serve.ts'
+find = 'Effect.map((calls) => calls.map(({ action, input }) => ({ action, input }))),'
+replace = 'Effect.map((calls) => calls),'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = 'answers each call with only its action and input when a handler adds other keys' }
+
+[[mutant]]
+id = 'server: the roots hook may run as long as the client waits for Initialize'
+file = 'plugins/server/src/serve.ts'
+find = 'const rootsWithin = Duration.seconds(5);'
+replace = 'const rootsWithin = Duration.seconds(10);'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = 'answers no roots once the roots hook runs past 5 seconds, and the client still connects' }
+
+[[mutant]]
+id = 'server: a failing roots handler fails Initialize'
+file = 'plugins/server/src/api.ts'
+find = 'onFailure: "skip",'
+replace = 'onFailure: "fail",'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = "answers the calls of the other plugins when one plugin's roots handler fails" }
+
+[[mutant]]
+id = 'server: the roots hook takes any value as a call'
+file = 'plugins/server/src/api.ts'
+find = 'value: Schema.Array(Call),'
+replace = 'value: Schema.Array(Schema.Unknown),'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = "leaves out every call of a roots handler that returns a call the hook's schema rejects" }
 
 [[mutant]]
 id = 'server: the client answers no roots'

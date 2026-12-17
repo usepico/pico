@@ -1,4 +1,5 @@
 import * as BunHttpServer from "@effect/platform-bun/BunHttpServer";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -13,10 +14,26 @@ import { protocolVersion, ServerRpcs } from "./protocol.ts";
 import { removeServerFile, writeServerFile } from "./server-file.ts";
 import { tokenMatches } from "./token.ts";
 
+const rootsWithin = Duration.seconds(5);
+
+const roots = Hooks.run(ServerApi.hooks.roots, []).pipe(
+  Effect.map((calls) => calls.map(({ action, input }) => ({ action, input }))),
+  Effect.timeoutOrElse({
+    duration: rootsWithin,
+    orElse: () =>
+      Effect.as(
+        Effect.logWarning(
+          `the pico/server/roots hook did not finish within ${Duration.format(rootsWithin)}; Initialize answers no roots`,
+        ),
+        [],
+      ),
+  }),
+);
+
 const handlers = ServerRpcs.toLayer({
   Initialize: (peer) =>
     peer.protocolVersion === protocolVersion
-      ? Effect.map(Hooks.run(ServerApi.hooks.roots, []), (roots) => ({ protocolVersion, roots }))
+      ? Effect.map(roots, (roots) => ({ protocolVersion, roots }))
       : Effect.succeed({ protocolVersion }),
   Call: ({ action, input, timeout }) =>
     Kernel.call(action, input, timeout === undefined ? {} : { timeout }),

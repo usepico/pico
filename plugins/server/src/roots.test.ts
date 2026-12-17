@@ -1,7 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as TestClock from "effect/testing/TestClock";
 import { connect } from "@usepico/server/client";
-import { appendsRoots, booted, failsRoots, rawExits } from "../test/server.ts";
+import { appendsRoots, booted, failsRoots, hangsRoots, rawExits } from "../test/server.ts";
 
 const initialize = (protocolVersion: number) => ({
   _tag: "Request",
@@ -36,7 +39,10 @@ describe("pico/server roots", () => {
     Effect.gen(function* () {
       const { endpoint } = yield* booted([appendsRoots("acme/uiroot", [root("acme/uiroot")])]);
       expect(yield* rawExits(endpoint, [initialize(2)])).toStrictEqual([
-        answered({ protocolVersion: 2, roots: [{ action: "acme/uiroot/root", input: {} }] }),
+        answered({
+          protocolVersion: 2,
+          roots: [{ action: "acme/uiroot/root", input: {} }],
+        }),
       ]);
       expect((yield* connect(endpoint)).roots).toStrictEqual([
         { action: "acme/uiroot/root", input: {} },
@@ -85,6 +91,40 @@ describe("pico/server roots", () => {
         expect((yield* connect(endpoint)).roots).toStrictEqual([
           { action: "acme/a/root", input: {} },
         ]);
+      }).pipe(Effect.scoped),
+  );
+
+  it.effect("answers each call with only its action and input when a handler adds other keys", () =>
+    Effect.gen(function* () {
+      const { endpoint } = yield* booted([
+        appendsRoots("acme/a", [{ action: "acme/a/root", input: {}, metadata: "x" }]),
+      ]);
+      expect((yield* connect(endpoint)).roots).toStrictEqual([
+        { action: "acme/a/root", input: {} },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect(
+    "answers no roots once the roots hook runs past 5 seconds, and the client still connects",
+    () =>
+      Effect.gen(function* () {
+        const started = yield* Deferred.make<void>();
+        const { endpoint } = yield* booted([
+          hangsRoots("acme/a", started),
+          appendsRoots("acme/b", [root("acme/b")]),
+        ]);
+        const connecting = yield* Effect.forkChild(connect(endpoint));
+        yield* Deferred.await(started);
+        // Small steps let the client's pings and their answers pass between ticks.
+        for (let elapsed = 0; elapsed < 5_000; elapsed += 10) yield* TestClock.adjust("10 millis");
+        const client = yield* Fiber.join(connecting);
+        expect(client.roots).toStrictEqual([]);
+        expect(yield* client.call("acme/b/root", {})).toStrictEqual({
+          _tag: "Failure",
+          code: "invalid",
+          message: "action acme/b/root not found: no plugin that is on defines it",
+        });
       }).pipe(Effect.scoped),
   );
 });

@@ -37,7 +37,11 @@ describe("pico/server protocol", () => {
       const answers = yield* rawExits(endpoint, [
         request("1", "Initialize", { protocolVersion: 2, client: "x" }),
         request("2", "Call", { ...echo, session: "s" }),
-        request("3", "Subscribe", { action: "test/probe/feed", input: { name: "x" }, under: 1 }),
+        request("3", "Subscribe", {
+          action: "test/probe/feed",
+          input: { name: "x" },
+          under: 1,
+        }),
         request("4", "Call", echo),
       ]);
       expect(answers).toStrictEqual(
@@ -48,7 +52,10 @@ describe("pico/server protocol", () => {
           {
             _tag: "Exit",
             requestId: "4",
-            exit: { _tag: "Success", value: { _tag: "Success", output: { text: "x" } } },
+            exit: {
+              _tag: "Success",
+              value: { _tag: "Success", output: { text: "x" } },
+            },
           },
         ]),
       );
@@ -69,34 +76,40 @@ describe("pico/server protocol", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect(
-    "answers a client of another protocol version with its own version alone, so a client of version 1 fails with ProtocolMismatch",
-    () =>
-      Effect.gen(function* () {
-        const { endpoint } = yield* booted([
-          appendsRoots("acme/uiroot", [{ action: "acme/uiroot/root", input: {} }]),
-        ]);
-        expect(
-          yield* rawExits(endpoint, [
-            {
-              _tag: "Request",
-              id: "1",
-              tag: "Initialize",
-              payload: { protocolVersion: 1 },
-              headers: [],
-            },
-          ]),
-        ).toStrictEqual([
+  it.effect("answers a client of another protocol version with its own version alone", () =>
+    Effect.gen(function* () {
+      const { endpoint } = yield* booted([
+        appendsRoots("acme/uiroot", [{ action: "acme/uiroot/root", input: {} }]),
+      ]);
+      expect(
+        yield* rawExits(endpoint, [
           {
-            _tag: "Exit",
-            requestId: "1",
-            exit: { _tag: "Success", value: { protocolVersion: 2 } },
+            _tag: "Request",
+            id: "1",
+            tag: "Initialize",
+            payload: { protocolVersion: 1 },
+            headers: [],
           },
-        ]);
-        const error = yield* Effect.flip(connectVersionOne(endpoint));
-        expect(error).toBeInstanceOf(ProtocolMismatch);
-        expect(error).toMatchObject({ server: 2, client: 1 });
-      }).pipe(Effect.scoped),
+        ]),
+      ).toStrictEqual([
+        {
+          _tag: "Exit",
+          requestId: "1",
+          exit: { _tag: "Success", value: { protocolVersion: 2 } },
+        },
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
+  it.effect("fails a client of protocol version 1 with ProtocolMismatch naming both versions", () =>
+    Effect.gen(function* () {
+      const { endpoint } = yield* booted([
+        appendsRoots("acme/uiroot", [{ action: "acme/uiroot/root", input: {} }]),
+      ]);
+      const error = yield* Effect.flip(connectVersionOne(endpoint));
+      expect(error).toBeInstanceOf(ProtocolMismatch);
+      expect(error).toMatchObject({ server: 2, client: 1 });
+    }).pipe(Effect.scoped),
   );
 
   it.effect("dies when a server of its protocol version answers Initialize without roots", () =>

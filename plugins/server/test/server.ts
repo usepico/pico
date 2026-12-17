@@ -147,6 +147,9 @@ export const appendsRoots = (name: keyof typeof rootsPlugins, calls: ReadonlyArr
 export const failsRoots = (name: keyof typeof rootsPlugins) =>
   rootsPlugin(name, () => Effect.fail("the roots of this plugin are unavailable"));
 
+export const hangsRoots = (name: keyof typeof rootsPlugins, started: Deferred.Deferred<void>) =>
+  rootsPlugin(name, () => Effect.andThen(Deferred.succeed(started, undefined), Effect.never));
+
 export const tempDir = Effect.flatMap(FileSystem.FileSystem, (fs) =>
   fs.makeTempDirectoryScoped({ prefix: "pico-server-" }),
 ).pipe(Effect.provide(BunFileSystem.layer));

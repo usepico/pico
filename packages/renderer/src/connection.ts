@@ -1,0 +1,189 @@
+import { useEffect, useMemo, useState } from "react";
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
+import * as Ref from "effect/Ref";
+import type * as Scope from "effect/Scope";
+import type { Call, Outcome } from "@usepico/ui-api";
+import type { Client, Subscriber } from "./context.ts";
+
+// What one attempt to reach the daemon gave: a connection, with its roots, a client over it, and
+// an effect that completes with the failure once the connection is gone; or why there is none.
+// F is how the shell describes a failure.
+export type Attempted<F> =
+  | {
+      readonly _tag: "Connected";
+      readonly roots: ReadonlyArray<Call>;
+      readonly client: Client;
+      readonly lost: Effect.Effect<F>;
+    }
+  | { readonly _tag: "Unreachable"; readonly failure: F };
+
+// One attempt. Its scope holds what the attempt opened, and closes once the connection is lost or
+// the attempt failed.
+export type Attempt<F> = Effect.Effect<Attempted<F>, never, Scope.Scope>;
+
+export interface Down<F> {
+  readonly failure: F;
+  // How long the daemon has been out of reach, since the connection was lost or since the first
+  // attempt when there was none.
+  readonly downFor: Duration.Duration;
+}
+
+// What the shell shows: the roots of the last connection, which stay while it is down, and why
+// it is down.
+export interface Shown<F> {
+  readonly roots: ReadonlyArray<Call> | undefined;
+  readonly down: Down<F> | undefined;
+}
+
+const firstRetry = Duration.millis(250);
+const lastRetry = Duration.seconds(5);
+
+// How long to wait before the next attempt, after the given number of waits since the last
+// connection, or since the app last became active.
+export const retryAfter = (waits: number): Duration.Duration =>
+  Duration.min(Duration.times(firstRetry, 2 ** waits), lastRetry);
+
+const notConnected: Outcome = {
+  _tag: "Failure",
+  error: { code: "disconnected", message: "not connected to pico/server" },
+};
+
+interface Watch {
+  readonly call: Call;
+  readonly subscriber: Subscriber;
+  stop: (() => void) | undefined;
+}
+
+// One client for the renderer while connections come and go. Each connection subscribes again to
+// what the renderer still watches, and calls made while none is up fail at once.
+export const makeRelay = (sha256: Client["sha256"]) => {
+  let current: Client | undefined;
+  const watches = new Set<Watch>();
+  const client: Client = {
+    call: (call) => (current === undefined ? Promise.resolve(notConnected) : current.call(call)),
+    subscribe: (call, subscriber) => {
+      const watch: Watch = { call, subscriber, stop: current?.subscribe(call, subscriber) };
+      watches.add(watch);
+      return () => {
+        watches.delete(watch);
+        watch.stop?.();
+      };
+    },
+    sha256,
+  };
+  return {
+    client,
+    up: (next: Client) => {
+      current = next;
+      for (const watch of watches) {
+        watch.subscriber.restart();
+        watch.stop = next.subscribe(watch.call, watch.subscriber);
+      }
+    },
+    down: () => {
+      current = undefined;
+      for (const watch of watches) {
+        watch.stop?.();
+        watch.stop = undefined;
+      }
+    },
+  };
+};
+export type Relay = ReturnType<typeof makeRelay>;
+
+// Whether the app is in front. Attempts wait while it is not, and becoming active starts one at
+// once.
+export const makeForeground = (active: boolean) => {
+  const state = Ref.makeUnsafe(active);
+  const woken = Effect.runSync(Queue.sliding<void>(1));
+  return {
+    set: (next: boolean) => {
+      const was = Effect.runSync(Ref.getAndSet(state, next));
+      if (next && !was) Queue.offerUnsafe(woken, undefined);
+    },
+    active: Ref.get(state),
+    woken: Queue.take(woken),
+    forget: Effect.asVoid(Queue.clear(woken)),
+  };
+};
+export type Foreground = ReturnType<typeof makeForeground>;
+
+// Connects, and connects again each time the connection is lost, until interrupted.
+export const reconnect = <F>(
+  attempt: Attempt<F>,
+  relay: Relay,
+  foreground: Foreground,
+  publish: (shown: Shown<F>) => void,
+) =>
+  Effect.gen(function* () {
+    let roots: ReadonlyArray<Call> | undefined;
+    let downSince: number | undefined;
+    let waits = 0;
+    for (;;) {
+      if (!(yield* foreground.active)) {
+        yield* foreground.woken;
+        waits = 0;
+      }
+      yield* foreground.forget;
+      downSince ??= yield* Clock.currentTimeMillis;
+      const since = downSince;
+      const down = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const attempted = yield* attempt;
+          if (attempted._tag === "Unreachable") {
+            const now = yield* Clock.currentTimeMillis;
+            return { failure: attempted.failure, downFor: Duration.millis(now - since) };
+          }
+          roots = attempted.roots;
+          waits = 0;
+          relay.up(attempted.client);
+          publish({ roots, down: undefined });
+          const failure = yield* attempted.lost;
+          relay.down();
+          downSince = yield* Clock.currentTimeMillis;
+          return { failure, downFor: Duration.zero };
+        }),
+      );
+      publish({ roots, down });
+      const woke = yield* Effect.raceFirst(
+        Effect.as(Effect.sleep(retryAfter(waits)), false),
+        Effect.as(foreground.woken, true),
+      );
+      waits = woke ? 0 : waits + 1;
+    }
+  });
+
+const initial: Shown<never> = { roots: undefined, down: undefined };
+
+// Runs reconnect while the component is mounted. A new attempt starts over with a new client.
+export const useConnection = <F>(
+  attempt: Attempt<F>,
+  sha256: Client["sha256"],
+  active: boolean,
+): { readonly client: Client; readonly shown: Shown<F> } => {
+  const relay = useMemo(() => makeRelay(sha256), [attempt, sha256]);
+  const foreground = useMemo(() => makeForeground(active), [relay]);
+  const [state, setState] = useState<{ readonly relay: Relay; readonly shown: Shown<F> }>({
+    relay,
+    shown: initial,
+  });
+  useEffect(() => foreground.set(active), [foreground, active]);
+  useEffect(() => {
+    const fiber = Effect.runFork(
+      reconnect(attempt, relay, foreground, (shown) => setState({ relay, shown })),
+    );
+    return () => {
+      relay.down();
+      Effect.runFork(Fiber.interrupt(fiber));
+    };
+  }, [attempt, relay, foreground]);
+  return { client: relay.client, shown: state.relay === relay ? state.shown : initial };
+};
+
+// What the shell says while it has no connection: before the first, or after it lost one.
+export const attemptingToConnect = (problem: string) => `${problem}. Attempting to connect...`;
+export const attemptingToReconnect = (problem: string) => `${problem}. Attempting to reconnect...`;

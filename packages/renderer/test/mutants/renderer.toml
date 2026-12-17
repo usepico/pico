@@ -608,3 +608,127 @@ file = 'packages/renderer/src/client-store.ts'
 find = '  if (prototype !== Object.prototype && prototype !== null) throw new TypeError("not JSON");'
 replace = ''
 catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'saves no value that is not JSON, keeps the one before, and keeps the Device running' }
+
+[[mutant]]
+id = "connection: attempts follow each other with no wait"
+file = 'packages/renderer/src/connection.ts'
+find = 'const firstRetry = Duration.millis(250);'
+replace = 'const firstRetry = Duration.zero;'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts again after 250 ms, then after twice the last wait up to 5 s, and starts the waits over once it connects" }
+
+[[mutant]]
+id = "connection: the wait between attempts never grows"
+file = 'packages/renderer/src/connection.ts'
+find = 'Duration.times(firstRetry, 2 ** waits)'
+replace = 'firstRetry'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts again after 250 ms, then after twice the last wait up to 5 s, and starts the waits over once it connects" }
+
+[[mutant]]
+id = "connection: the wait between attempts grows without a cap"
+file = 'packages/renderer/src/connection.ts'
+find = 'Duration.min(Duration.times(firstRetry, 2 ** waits), lastRetry)'
+replace = 'Duration.times(firstRetry, 2 ** waits)'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts again after 250 ms, then after twice the last wait up to 5 s, and starts the waits over once it connects" }
+
+[[mutant]]
+id = "connection: the wait between attempts caps at 30 s"
+file = 'packages/renderer/src/connection.ts'
+find = 'const lastRetry = Duration.seconds(5);'
+replace = 'const lastRetry = Duration.seconds(30);'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts again after 250 ms, then after twice the last wait up to 5 s, and starts the waits over once it connects" }
+
+[[mutant]]
+id = "connection: the waits go on growing after a connection"
+file = 'packages/renderer/src/connection.ts'
+find = """
+          roots = attempted.roots;
+          waits = 0;"""
+replace = """
+          roots = attempted.roots;"""
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts again after 250 ms, then after twice the last wait up to 5 s, and starts the waits over once it connects" }
+
+[[mutant]]
+id = "connection: attempts go on in the background"
+file = 'packages/renderer/src/connection.ts'
+find = 'if (!(yield* foreground.active)) {'
+replace = 'if (false) {'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts nothing while the app is in the background, and attempts at once when it comes to the front, during a wait or after, with the waits started over" }
+
+[[mutant]]
+id = "connection: coming to the front starts no attempt"
+file = 'packages/renderer/src/connection.ts'
+find = 'if (next && !was) Queue.offerUnsafe(woken, undefined);'
+replace = ''
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts nothing while the app is in the background, and attempts at once when it comes to the front, during a wait or after, with the waits started over" }
+
+[[mutant]]
+id = "connection: coming to the front during a wait keeps the waits"
+file = 'packages/renderer/src/connection.ts'
+find = 'waits = woke ? 0 : waits + 1;'
+replace = 'waits = waits + 1;'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > attempts nothing while the app is in the background, and attempts at once when it comes to the front, during a wait or after, with the waits started over" }
+
+[[mutant]]
+id = "connection: the shell hears no outage time"
+file = 'packages/renderer/src/connection.ts'
+find = 'downFor: Duration.millis(now - since)'
+replace = 'downFor: Duration.zero'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > shows the last roots while down, how long the daemon has been out of reach, and the last failure" }
+
+[[mutant]]
+id = "connection: a lost connection forgets the roots it showed"
+file = 'packages/renderer/src/connection.ts'
+find = 'publish({ roots, down });'
+replace = 'publish({ roots: undefined, down });'
+catcher = { test = 'packages/renderer/src/connection.test.ts', title = "reconnect > shows the last roots while down, how long the daemon has been out of reach, and the last failure" }
+
+[[mutant]]
+id = "connection: a new connection subscribes to nothing the renderer still watches"
+file = 'packages/renderer/src/connection.ts'
+find = 'watch.stop = next.subscribe(watch.call, watch.subscriber);'
+replace = ''
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = "keeps the tab it shows across a reconnect, subscribes to that tab's view again, and calls the server that came back" }
+
+[[mutant]]
+id = "connection: a resubscribed view adds the new stream to the last one's rows"
+file = 'packages/renderer/src/connection.ts'
+find = 'watch.subscriber.restart();'
+replace = ''
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port' }
+
+[[mutant]]
+id = "rows: a restarted view goes blank until its new stream sends"
+file = 'packages/renderer/src/rows.ts'
+find = 'if (event._tag === "Restart") return { _tag: "Restarting", showing: showing(current) };'
+replace = 'if (event._tag === "Restart") return waiting;'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "keeps showing a restarted subscription's rows until its new stream sends, then shows only what the new stream sent" }
+
+[[mutant]]
+id = "rows: a restarted view keeps the last stream's rows"
+file = 'packages/renderer/src/rows.ts'
+find = 'const view = current._tag === "Restarting" ? waiting : current;'
+replace = 'const view = showing(current);'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "keeps showing a restarted subscription's rows until its new stream sends, then shows only what the new stream sent" }
+
+[[mutant]]
+id = "rows: a restarted view that had failed stays failed"
+file = 'packages/renderer/src/rows.ts'
+find = 'const view = current._tag === "Restarting" ? waiting : current;'
+replace = 'const view = current._tag === "Restarting" && current.showing._tag !== "Failed" ? waiting : showing(current);'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "shows what a restarted subscription's new stream sends after its last stream failed" }
+
+[[mutant]]
+id = "subscription: the renderer hears no restart"
+file = 'packages/renderer/src/subscription.tsx'
+find = 'restart: () => send({ _tag: "Restart" }),'
+replace = 'restart: () => undefined,'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port' }
+
+[[mutant]]
+id = "subscription: a subscriber may leave out restart"
+file = 'packages/renderer/src/context.ts'
+find = '  readonly restart: () => void;'
+replace = '  readonly restart?: () => void;'
+catcher = { test = 'packages/renderer/src/connection.ts', harness = 'typecheck', lines = [
+  '        watch.subscriber.restart();',
+] }

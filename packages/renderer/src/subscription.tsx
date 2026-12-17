@@ -2,7 +2,7 @@ import { type ComponentType, useContext, useEffect, useReducer } from "react";
 import type { Call } from "@usepico/ui-api";
 import { Contain } from "./contain.tsx";
 import { useRenderer } from "./context.ts";
-import { ordered, reduce, waiting } from "./rows.ts";
+import { ordered, reduce, showing, waiting } from "./rows.ts";
 import { Bleed, noBleed } from "./surface.tsx";
 import { Placeholder } from "./text.tsx";
 import type { AnyTree } from "./tree.ts";
@@ -18,15 +18,17 @@ export const Subscription = ({
 }) => {
   const { client } = useRenderer();
   const bleed = useContext(Bleed);
-  const [view, send] = useReducer(reduce, waiting);
+  const [state, send] = useReducer(reduce, waiting);
   const key = JSON.stringify(call);
   useEffect(() => {
     send({ _tag: "Start" });
     return client.subscribe(call, {
       item: (value) => send({ _tag: "Item", value }),
       end: (problem) => send({ _tag: "End", problem }),
+      restart: () => send({ _tag: "Restart" }),
     });
   }, [client, key]);
+  const view = showing(state);
   switch (view._tag) {
     case "Waiting":
       return null;

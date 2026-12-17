@@ -1,4 +1,13 @@
 export { type ClientStore, clientStore } from "./client-store.ts";
+export {
+  type Attempt,
+  type Attempted,
+  attemptingToConnect,
+  attemptingToReconnect,
+  type Down,
+  type Shown,
+  useConnection,
+} from "./connection.ts";
 export type { Client, Subscriber } from "./context.ts";
 export { Banner, Notice } from "./notice.tsx";
 export { Roots } from "./roots.tsx";

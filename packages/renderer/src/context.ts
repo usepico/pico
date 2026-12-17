@@ -7,6 +7,8 @@ import type { SvgProps } from "./svg.tsx";
 export interface Subscriber {
   readonly item: (value: unknown) => void;
   readonly end: (problem: string) => void;
+  // The subscription starts over on a new connection: what comes next is a new stream.
+  readonly restart: () => void;
 }
 
 // What a shell gives the renderer to reach the daemon, and the SHA-256 of its platform.

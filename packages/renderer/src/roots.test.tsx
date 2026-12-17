@@ -126,3 +126,32 @@ it("starts a view afresh when the client changes, so a view whose subscription e
   await vi.waitFor(() => expect(screen.text()).toBe("from the second client"));
   screen.unmount();
 });
+
+it("keeps showing a restarted subscription's rows until its new stream sends, then shows only what the new stream sent", async () => {
+  const daemon = fakeDaemon();
+  const root = call("acme/app/root");
+  const screen = shown([root], daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot("one", "two"));
+  await vi.waitFor(() => expect(screen.text()).toBe("onetwo"));
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
+  await act(async () => daemon.restart(root.action));
+  Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", false);
+  expect(screen.text()).toBe("onetwo");
+  daemon.send(root.action, { _tag: "Put", row: { key: "new", order: "0", node: "new" } });
+  await vi.waitFor(() => expect(screen.text()).toBe("new"));
+});
+
+it("shows what a restarted subscription's new stream sends after its last stream failed", async () => {
+  const daemon = fakeDaemon();
+  const root = call("acme/app/root");
+  const screen = shown([root], daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.end(root.action, "lost the connection");
+  await vi.waitFor(() =>
+    expect(screen.text()).toBe("Cannot show acme/app/root: lost the connection"),
+  );
+  daemon.restart(root.action);
+  daemon.send(root.action, snapshot("back"));
+  await vi.waitFor(() => expect(screen.text()).toBe("back"));
+});

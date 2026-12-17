@@ -1,3 +1,4 @@
+export { makeForeground, makeRelay, reconnect } from "../connection.ts";
 export { RendererContext } from "../context.ts";
 export { DeviceView } from "../device.tsx";
 export { makeModules } from "../modules.ts";

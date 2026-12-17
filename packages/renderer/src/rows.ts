@@ -21,12 +21,16 @@ export interface ShownRow {
   readonly tree: DaemonTree;
 }
 
-export type View =
+type Settled =
   | { readonly _tag: "Waiting" }
   | { readonly _tag: "Shown"; readonly rows: ReadonlyMap<string, ShownRow> }
   | { readonly _tag: "Failed"; readonly problem: string };
 
-export const waiting: View = { _tag: "Waiting" };
+// A restarted subscription keeps showing what its last stream left until the new stream sends
+// its first item or ends.
+export type View = Settled | { readonly _tag: "Restarting"; readonly showing: Settled };
+
+export const waiting: Settled = { _tag: "Waiting" };
 
 const shown = (row: typeof LooseRow.Type): ShownRow => ({
   key: row.key,
@@ -36,13 +40,18 @@ const shown = (row: typeof LooseRow.Type): ShownRow => ({
 
 export type Event =
   | { readonly _tag: "Start" }
+  | { readonly _tag: "Restart" }
   | { readonly _tag: "Item"; readonly value: unknown }
   | { readonly _tag: "End"; readonly problem: string };
 
 const unreadableOp = "the view sent an update this app cannot read";
 
-export const reduce = (view: View, event: Event): View => {
+export const showing = (view: View): Settled => (view._tag === "Restarting" ? view.showing : view);
+
+export const reduce = (current: View, event: Event): View => {
   if (event._tag === "Start") return waiting;
+  if (event._tag === "Restart") return { _tag: "Restarting", showing: showing(current) };
+  const view = current._tag === "Restarting" ? waiting : current;
   if (event._tag === "End")
     return view._tag === "Shown" ? view : { _tag: "Failed", problem: event.problem };
   if (view._tag === "Failed") return view;

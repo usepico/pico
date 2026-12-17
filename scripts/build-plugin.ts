@@ -45,15 +45,14 @@ const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
   },
 });
 
-// Bun lists its own modules, such as bun and bun:sqlite, among node:module's builtinModules.
-const builtin = new RegExp(`^(?:node:|(?:${builtinModules.join("|")})$)`, "u");
+const builtin = new RegExp(`^(?:node:|bun:|(?:${builtinModules.join("|")})$)`, "u");
 
 const noBuiltins: Bun.BunPlugin = {
   name: "no-builtins-on-the-device",
   setup(build) {
     build.onResolve({ filter: builtin }, ({ path, importer }) => {
       throw new Error(
-        `${realpathSync(importer)} imports "${path}", a Node or Bun builtin, which device code cannot import`,
+        `${realpathSync(importer)} imports "${path}"; device code cannot import Node or Bun builtins`,
       );
     });
   },
@@ -70,9 +69,10 @@ const loaders: Readonly<Record<string, "ts" | "tsx" | "js" | "jsx">> = {
   ".jsx": "jsx",
 };
 
-// Every file the module imports, directly or not, resolved the way the bundle resolves them. bun build
-// leaves out a different few of these from one run to the next, and orders some module initializers
-// differently, so neither its output nor its own list of inputs names what a bundle is built from.
+// Every file the module imports, directly or not, resolved the way bun resolves them at run time. bun
+// build leaves out a different few of these from one run to the next, and orders some module
+// initializers differently, so neither its output nor its own list of inputs names what a bundle is
+// built from.
 const sourcesOf = (main: string, dir: string): ReadonlyArray<string> => {
   const seen = new Set<string>();
   const queue = [main];
@@ -204,12 +204,34 @@ const addedFiles = async (dir: string, pico: unknown): Promise<ReadonlyArray<Add
     .toSorted((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 };
 
-const bundled = async (dir: string, config: Bun.BuildConfig) => {
-  const build = await Bun.build(config);
+interface Built {
+  readonly code: Uint8Array;
+  readonly loaded: ReadonlyArray<string>;
+}
+
+// The files bun loads include those a browser condition or field resolves an import to, which the
+// walk in sourcesOf, resolving the way bun runs code, does not reach.
+const bundled = async (dir: string, config: Bun.BuildConfig): Promise<Built> => {
+  const loaded = new Set<string>();
+  const build = await Bun.build({
+    ...config,
+    plugins: [
+      ...(config.plugins ?? []),
+      {
+        name: "record-loaded-files",
+        setup(builder) {
+          builder.onLoad({ filter: /.*/u }, ({ path }) => {
+            loaded.add(path);
+            return undefined;
+          });
+        },
+      },
+    ],
+  });
   const [bundle, ...rest] = build.outputs;
   if (bundle === undefined || rest.length > 0)
     throw new Error(`bundling ${dir} made ${build.outputs.length} files, not one`);
-  return new Uint8Array(await bundle.arrayBuffer());
+  return { code: new Uint8Array(await bundle.arrayBuffer()), loaded: [...loaded] };
 };
 
 const daemonBundle = (main: string, dir: string) =>
@@ -218,7 +240,7 @@ const daemonBundle = (main: string, dir: string) =>
 // A client shell evaluates its plugins' device code with new Function("module", "exports", code)
 // in a JavaScript engine that has no require, no module loader and no Node or Bun builtins.
 const deviceBundle = async (main: string, dir: string) => {
-  const code = await bundled(dir, {
+  const built = await bundled(dir, {
     entrypoints: [main],
     target: "browser",
     format: "cjs",
@@ -229,50 +251,34 @@ const deviceBundle = async (main: string, dir: string) => {
     const messages = error.errors.map((cause) => `\n  ${String(cause.message)}`);
     throw new Error(`${dir}: bundling its device code failed:${messages.join("")}`);
   });
-  if (new TextDecoder().decode(code).includes("require("))
+  const [call] = /(?:require|import)(?=\()/u.exec(new TextDecoder().decode(built.code)) ?? [];
+  if (call !== undefined)
     throw new Error(
-      `${dir}: its device bundle calls require(), which no device defines; a module it bundles may require a name computed at run time`,
+      `${dir}: its device bundle calls ${call}(), which no device defines; a module it bundles may ${call} a name computed at run time`,
     );
-  return code;
+  return built;
 };
 
 interface Target {
   readonly path: string;
   readonly main: string;
-  readonly bundle: (main: string, dir: string) => Promise<Uint8Array>;
+  readonly bundle: (main: string, dir: string) => Promise<Built>;
 }
 
 // A digest of the sources the bundles are built from, the package.json files above them and the
 // configs bun compiles them with.
-const inputsOf = (targets: ReadonlyArray<Target>, dir: string) => {
+const inputsOf = (targets: ReadonlyArray<Target>, loaded: ReadonlyArray<string>, dir: string) => {
   const hash = createHash("sha256");
-  const sources = [...new Set(targets.flatMap(({ main }) => sourcesOf(main, dir)))];
+  const walked = targets.flatMap(({ main }) => sourcesOf(main, dir));
+  const sources = [...new Set([...walked, ...loaded].map((file) => realpathSync(file)))];
   const read = new Set([...sources, ...sources.flatMap(packageOf), ...sources.flatMap(configsOf)]);
   for (const file of [...read].toSorted())
-    hash.update(`\0${relative(dir, file)}\0`).update(readFileSync(file));
+    hash.update(`\0${relative(realpathSync(dir), file)}\0`).update(readFileSync(file));
   return hash.digest("hex");
 };
 
-// A source that changes while bun builds would leave the bundle of the old one under the new one's
-// version, so the build runs again until the sources read the same before and after it.
-const builtStable = async (targets: ReadonlyArray<Target>, dir: string, pico: unknown) => {
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    const before = inputsOf(targets, dir);
-    const bundles = await Promise.all(
-      targets.map(async ({ path, main, bundle }) => ({ path, code: await bundle(main, dir) })),
-    );
-    const added = await addedFiles(dir, pico);
-    const inputs = inputsOf(targets, dir);
-    if (inputs === before) return { bundles, added, inputs };
-  }
-  throw new Error(`${dir} changed each time it was built; build it again`);
-};
-
-export const buildPlugin = async (
-  packageDir: string,
-  out: string,
-): Promise<{ readonly version: string; readonly dir: string }> => {
-  const dir = resolve(packageDir);
+// What package.json asks the build for: the bundles and the package.json to write beside them.
+const planOf = (dir: string) => {
   const source = manifest(join(dir, "package.json"));
   const exported = source.exports;
   const main =
@@ -299,7 +305,33 @@ export const buildPlugin = async (
   const pico =
     deviceMain === undefined ? { entry, kernelApi, effect } : { entry, device, kernelApi, effect };
   const pkg = `${JSON.stringify({ name: source.name, type: "module", pico }, null, 2)}\n`;
-  const { bundles, added, inputs } = await builtStable(targets, dir, source.pico);
+  return { targets, pkg, hook: source.pico };
+};
+
+// A source that changes while bun builds would leave the bundle of the old one under the new one's
+// version, so the build runs again until the sources read the same before and after it.
+const builtStable = async (dir: string) => {
+  let loaded: ReadonlyArray<string> = [];
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const { targets, pkg, hook } = planOf(dir);
+    const before = inputsOf(targets, loaded, dir);
+    const bundles = await Promise.all(
+      targets.map(async ({ path, main, bundle }) => ({ path, ...(await bundle(main, dir)) })),
+    );
+    const added = await addedFiles(dir, hook);
+    loaded = bundles.flatMap((built) => built.loaded);
+    const inputs = inputsOf(targets, loaded, dir);
+    if (inputs === before) return { pkg, bundles, added, inputs };
+  }
+  throw new Error(`${dir} changed each time it was built; build it again`);
+};
+
+export const buildPlugin = async (
+  packageDir: string,
+  out: string,
+): Promise<{ readonly version: string; readonly dir: string }> => {
+  const dir = resolve(packageDir);
+  const { pkg, bundles, added, inputs } = await builtStable(dir);
   // The version names what the bundles are built from: bun, this script, the sources, the package.json
   // files and configs bun compiles them with, and the files beside them with their modes.
   const hash = createHash("sha256")

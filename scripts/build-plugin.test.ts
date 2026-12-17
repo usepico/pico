@@ -194,15 +194,15 @@ describe("buildPlugin", () => {
     expect(readdirSync(first.dir)).toContain("kept");
   }, 60_000);
 
-  it.each(["node:fs", "fs", "path", "bun:sqlite", "bun"])(
-    "refuses a device entry whose graph imports %s, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing",
+  it.each(["node:fs", "fs", "path", "bun:sqlite", "bun", "bun:no-such-module"])(
+    "refuses a device entry whose graph imports %s, naming the plugin, the import and its importer, and writes nothing",
     async (specifier) => {
       const dir = out();
       const pkg = devfix('import { search } from "./search.ts";\nexport const Search = search;\n', {
         "src/search.ts": `import * as builtin from ${JSON.stringify(specifier)};\nexport const search = () => Object.keys(builtin);\n`,
       });
       await expect(buildPlugin(pkg, dir)).rejects.toThrow(
-        `${pkg}: bundling its device code failed:\n  ${join(realpathSync(pkg), "src", "search.ts")} imports "${specifier}", a Node or Bun builtin, which device code cannot import`,
+        `${pkg}: bundling its device code failed:\n  ${join(realpathSync(pkg), "src", "search.ts")} imports "${specifier}"; device code cannot import Node or Bun builtins`,
       );
       expect(readdirSync(dir)).toEqual([]);
     },
@@ -219,6 +219,90 @@ describe("buildPlugin", () => {
       `${pkg}: its device bundle calls require(), which no device defines; a module it bundles may require a name computed at run time`,
     );
     expect(readdirSync(dir)).toEqual([]);
+  }, 60_000);
+
+  it("refuses a device bundle that still calls import, as an import of a computed name leaves it, and writes nothing", async () => {
+    const dir = out();
+    const pkg = devfix("export const Search = (name: string) => import(name);\n");
+    await expect(buildPlugin(pkg, dir)).rejects.toThrow(
+      `${pkg}: its device bundle calls import(), which no device defines; a module it bundles may import a name computed at run time`,
+    );
+    expect(readdirSync(dir)).toEqual([]);
+  }, 60_000);
+
+  it.each([
+    [
+      "a browser export condition",
+      { exports: { ".": { browser: "./browser.js", default: "./default.js" } } },
+    ],
+    ["a browser field", { main: "./default.js", browser: { "./default.js": "./browser.js" } }],
+  ])(
+    "builds a new version when a module the device entry imports through %s changes, also while it builds",
+    async (_, fields) => {
+      const dir = out();
+      const pkg = devfix('export { text as Search } from "dep";\n', {
+        "node_modules/dep/package.json": JSON.stringify({ name: "dep", ...fields }),
+        "node_modules/dep/browser.js": 'export const text = "one";\n',
+        "node_modules/dep/default.js": 'export const text = "default";\n',
+      });
+      const first = await buildPlugin(pkg, dir);
+      expect(readFileSync(join(first.dir, "dist", "device.js"), "utf8")).toContain('"one"');
+      writeFileSync(join(pkg, "node_modules", "dep", "browser.js"), 'export const text = "two";\n');
+      const changed = await buildPlugin(pkg, dir);
+      expect(changed.version).not.toBe(first.version);
+      expect(readFileSync(join(changed.dir, "dist", "device.js"), "utf8")).toContain('"two"');
+      const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
+      writeFileSync(
+        join(pkg, "package.json"),
+        JSON.stringify({ ...manifest, pico: { files: "./files.ts" } }),
+      );
+      writeFileSync(
+        join(pkg, "files.ts"),
+        [
+          'import { writeFileSync } from "node:fs";',
+          "let calls = 0;",
+          "export const files = () => {",
+          "  calls += 1;",
+          '  if (calls === 1) writeFileSync(new URL("node_modules/dep/browser.js", import.meta.url), \'export const text = "three";\\n\');',
+          "  return {};",
+          "};",
+          "",
+        ].join("\n"),
+      );
+      const edited = await buildPlugin(pkg, out());
+      expect(readFileSync(join(edited.dir, "dist", "device.js"), "utf8")).toContain('"three"');
+    },
+    60_000,
+  );
+
+  it("builds again from the entries package.json names when package.json changes while it builds", async () => {
+    const pkg = devfix('export const Search = () => "old device";\n', {
+      "src/next.ts": 'export default "new main";\n',
+      "src/next-device.ts": 'export const Search = () => "new device";\n',
+      "files.ts": [
+        'import { readFileSync, writeFileSync } from "node:fs";',
+        'const manifest = new URL("package.json", import.meta.url);',
+        "let calls = 0;",
+        "export const files = () => {",
+        "  calls += 1;",
+        "  if (calls === 1)",
+        "    writeFileSync(manifest, JSON.stringify({",
+        '      ...JSON.parse(readFileSync(manifest, "utf8")),',
+        '      exports: { ".": "./src/next.ts", "./device": "./src/next-device.ts" },',
+        "    }));",
+        "  return {};",
+        "};",
+        "",
+      ].join("\n"),
+    });
+    const manifest = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
+    writeFileSync(
+      join(pkg, "package.json"),
+      JSON.stringify({ ...manifest, pico: { files: "./files.ts" } }),
+    );
+    const built = await buildPlugin(pkg, out());
+    expect(readFileSync(join(built.dir, "dist", "index.js"), "utf8")).toContain('"new main"');
+    expect(readFileSync(join(built.dir, "dist", "device.js"), "utf8")).toContain('"new device"');
   }, 60_000);
 
   it("refuses a device export that is not a path", async () => {

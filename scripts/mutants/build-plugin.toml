@@ -126,8 +126,8 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by
 [[mutant]]
 id = 'build-plugin: a source edited while bun builds keeps the bundle of the old one'
 file = 'scripts/build-plugin.ts'
-find = '    if (inputs === before) return { bundles, added, inputs };'
-replace = '    return { bundles, added, inputs };'
+find = '    if (inputs === before) return { pkg, bundles, added, inputs };'
+replace = '    return { pkg, bundles, added, inputs };'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when a source changes while it builds, so the bundle under a version is the one its sources give' }
 
 [[mutant]]
@@ -161,8 +161,8 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles into the dev
 [[mutant]]
 id = 'build-plugin: the version ignores the device entry'
 file = 'scripts/build-plugin.ts'
-find = '  const sources = [...new Set(targets.flatMap(({ main }) => sourcesOf(main, dir)))];'
-replace = '  const sources = [...new Set(targets.slice(0, 1).flatMap(({ main }) => sourcesOf(main, dir)))];'
+find = '  const walked = targets.flatMap(({ main }) => sourcesOf(main, dir));'
+replace = '  const walked = targets.slice(0, 1).flatMap(({ main }) => sourcesOf(main, dir));'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when only the device entry changes, and the version it built before when the change is undone' }
 
 [[mutant]]
@@ -170,34 +170,34 @@ id = 'build-plugin: device code may import Node and Bun builtins'
 file = 'scripts/build-plugin.ts'
 find = '    plugins: [noBuiltins, oneCopyFrom(dir)],'
 replace = '    plugins: [oneCopyFrom(dir)],'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = "build-plugin: device code may import a module node:module's builtinModules lists, such as fs"
 file = 'scripts/build-plugin.ts'
-find = 'const builtin = new RegExp(`^(?:node:|(?:${builtinModules.join("|")})$)`, "u");'
-replace = 'const builtin = new RegExp(`^node:`, "u");'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports fs, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
+find = 'const builtin = new RegExp(`^(?:node:|bun:|(?:${builtinModules.join("|")})$)`, "u");'
+replace = 'const builtin = new RegExp(`^(?:node:|bun:)`, "u");'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports fs, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: device code may import a Node builtin by its node: name'
 file = 'scripts/build-plugin.ts'
 find = 'const builtin = new RegExp(`^(?:node:|'
 replace = 'const builtin = new RegExp(`^(?:'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: a failed device bundle does not name the plugin'
 file = 'scripts/build-plugin.ts'
 find = '    if (!(error instanceof AggregateError)) throw error;'
 replace = '    throw error;'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: a device bundle may call require'
 file = 'scripts/build-plugin.ts'
-find = '  if (new TextDecoder().decode(code).includes("require("))'
-replace = '  if (false)'
+find = '/(?:require|import)(?=\()/u'
+replace = '/(?:import)(?=\()/u'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device bundle that still calls require, as a dependency that requires a computed name leaves it, and writes nothing' }
 
 [[mutant]]
@@ -213,3 +213,37 @@ file = 'scripts/build-plugin.ts'
 find = '    target: "browser",'
 replace = '    target: "bun",'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'bundles the entry its package.json exports at ./device into dist/device.js, one CommonJS file with its own effect that runs where no require exists, and names it in pico.device' }
+
+[[mutant]]
+id = 'build-plugin: device code may import a bun: module node:module does not list'
+file = 'scripts/build-plugin.ts'
+find = 'node:|bun:|'
+replace = 'node:|'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports bun:no-such-module, naming the plugin, the import and its importer, and writes nothing' }
+
+[[mutant]]
+id = 'build-plugin: a device bundle may call import'
+file = 'scripts/build-plugin.ts'
+find = '/(?:require|import)(?=\()/u'
+replace = '/(?:require)(?=\()/u'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device bundle that still calls import, as an import of a computed name leaves it, and writes nothing' }
+
+[[mutant]]
+id = 'build-plugin: the version ignores files bun loads that the walk does not reach'
+file = 'scripts/build-plugin.ts'
+find = '[...walked, ...loaded]'
+replace = '[...walked]'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds a new version when a module the device entry imports through a browser export condition changes, also while it builds' }
+
+[[mutant]]
+id = 'build-plugin: a build that runs again keeps the entries package.json named before it changed'
+file = 'scripts/build-plugin.ts'
+find = '''
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const { targets, pkg, hook } = planOf(dir);
+'''
+replace = '''
+  const { targets, pkg, hook } = planOf(dir);
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+'''
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again from the entries package.json names when package.json changes while it builds' }

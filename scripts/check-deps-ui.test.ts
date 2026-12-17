@@ -116,3 +116,39 @@ describe("the renderer and desktop layers", () => {
     ]);
   });
 });
+
+describe("the mobile layer", () => {
+  it("passes the mobile app importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails app code importing the kernel, kernel-api or any other plugin entry", () => {
+    const file = "packages/mobile/src/connect.ts";
+    const files = {
+      ...server,
+      [file]:
+        'import "@usepico/ui-api";\nimport "@usepico/renderer";\nimport "@usepico/server/protocol";\nimport "@usepico/kernel";\nimport "@usepico/server/client";\nimport "@usepico/kernel-api";\nimport "@usepico/server/api";\nimport "@usepico/loop/protocol";\n',
+      "packages/mobile/test/fixtures/plugin-drawn/src/index.ts":
+        'import "@usepico/kernel-api";\nimport "@usepico/server/api";\n',
+    };
+    expect(layerViolations(files)).toEqual([
+      `${file}:4 @usepico/kernel`,
+      `${file}:5 @usepico/server/client`,
+      `${file}:6 @usepico/kernel-api`,
+      `${file}:7 @usepico/server/api`,
+      `${file}:8 @usepico/loop/protocol`,
+    ]);
+    expect(messages(files)[1]).toBe(
+      `${file}:5 imports @usepico/server/client: layer mobile imports only @usepico/server/protocol of the plugins (the layer table in scripts/check-deps.ts)`,
+    );
+  });
+
+  it.each([
+    ["kernel", "packages/kernel/src/boot.ts"],
+    ["the renderer", "packages/renderer/src/nodes.tsx"],
+    ["the desktop", "packages/desktop/src/page/app.tsx"],
+    ["a plugin", "plugins/title/src/index.ts"],
+  ])("fails %s importing the mobile app, naming its layer", (_, file) => {
+    expect(messages({ [file]: 'import "@usepico/mobile";\n' })).toEqual([
+      expect.stringMatching(
+        new RegExp(`^${file}:1 imports @usepico/mobile: it is layer mobile, and layer `),
+      ),
+    ]);
+  });
+});

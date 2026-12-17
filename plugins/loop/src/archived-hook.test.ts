@@ -9,6 +9,7 @@ import {
   asUi,
   dataDir,
   fable,
+  holdingTranscript,
   I1,
   readAll,
   S1,
@@ -145,5 +146,53 @@ describe("an archive whose caller stops waiting while the archived hook runs", (
         after: ["model", "archive", "archive", "input", "run-start"],
       });
     }).pipe(Effect.scoped),
+  );
+});
+
+describe("a send while an archive's entry is written", () => {
+  it.effect(
+    "waits until the archive's hook returns, so the hooks run in the order of the entries",
+    () =>
+      Effect.gen(function* () {
+        const reached = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const calls: Array<boolean> = [];
+        yield* asUi(
+          yield* dataDir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* Actions.call(create, { id: S1, cwd: "/tmp/w", model: fable });
+            const archiving = yield* Effect.forkScoped(
+              Actions.call(archive, { session: S1, archived: true }),
+            );
+            yield* Deferred.await(reached);
+            const sending = yield* Effect.forkScoped(
+              Actions.call(send, { session: S1, id: I1, text: "打印机打印不了" }),
+            );
+            yield* settle;
+            yield* Deferred.succeed(release, undefined);
+            yield* Fiber.join(archiving);
+            yield* Fiber.join(sending);
+          }),
+          () =>
+            Hooks.on(
+              LoopApi.hooks.archived,
+              (value) =>
+                Effect.sync(() => {
+                  calls.push(value.archived);
+                  return value;
+                }),
+              { stage: "extend" },
+            ),
+          {
+            transcript: holdingTranscript(
+              (data) => data.archived && data.deleting !== true,
+              reached,
+              release,
+            ),
+          },
+        );
+        expect(calls).toStrictEqual([true, false]);
+      }).pipe(Effect.scoped),
   );
 });

@@ -2,17 +2,15 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 import { Actions, Hooks } from "@usepico/kernel-api";
-import { Archive, LoopApi } from "@usepico/loop/api";
-import { transcript } from "@usepico/transcript";
+import { LoopApi } from "@usepico/loop/api";
 import { TranscriptApi } from "@usepico/transcript/api";
 import {
   answer,
   asUi,
   dataDir,
   fable,
+  holdingTranscript,
   I1,
   readAll,
   runEnds,
@@ -390,31 +388,6 @@ describe("a deleted handler that fails", () => {
   );
 });
 
-const decodeArchive = Schema.decodeUnknownOption(Archive);
-
-// pico/transcript, except that a write of a deleting mark answers only after release, once the
-// transcript has committed it.
-const holdingDeletingMark = (
-  reached: Deferred.Deferred<void>,
-  release: Deferred.Deferred<void>,
-) => ({
-  ...transcript,
-  setup: (settings: Parameters<typeof transcript.setup>[0]) =>
-    Effect.map(transcript.setup(settings), (handlers) => ({
-      ...handlers,
-      write: {
-        run: (...[write, call]: Parameters<typeof handlers.write.run>) =>
-          Effect.tap(handlers.write.run(write, call), () =>
-            write.entries.some(
-              ({ data }) => Option.getOrUndefined(decodeArchive(data))?.deleting === true,
-            )
-              ? Effect.andThen(Deferred.succeed(reached, undefined), Deferred.await(release))
-              : Effect.void,
-          ),
-      },
-    })),
-});
-
 describe("a delete whose caller stops waiting just after the deleting mark is written", () => {
   it.effect("still runs the deleted hook", () =>
     Effect.gen(function* () {
@@ -443,7 +416,9 @@ describe("a delete whose caller stops waiting just after the deleting mark is wr
             (value) => Effect.as(Deferred.succeed(ran, undefined), value),
             { stage: "extend" },
           ),
-        { transcript: holdingDeletingMark(reached, release) },
+        {
+          transcript: holdingTranscript((data) => data.deleting === true, reached, release),
+        },
       );
       expect(seen).toBe("ran");
     }).pipe(Effect.scoped),

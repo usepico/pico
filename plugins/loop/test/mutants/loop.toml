@@ -1114,7 +1114,7 @@ id = 'loop: sends and archives of a session do not wait for each other'
 file = 'plugins/loop/src/index.ts'
 find = 'Effect.andThen(Deferred.await(recovered), gates.alone(session, paid(session, effect)));'
 replace = 'Effect.andThen(Deferred.await(recovered), paid(session, effect));'
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
+catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = "waits until the archive's hook returns, so the hooks run in the order of the entries" }
 
 [[mutant]]
 id = 'loop: archive ignores unchangedSince'
@@ -1236,7 +1236,7 @@ catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = "run again 
 id = "loop: the archived hook runs in the caller's chain of calls"
 file = 'plugins/loop/src/archived-runs.ts'
 find = '      return yield* detached('
-replace = '      return yield* ('
+replace = '      return yield* ((effect) => effect)('
 catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = "reach every session of a chain longer than the kernel's limit of nested calls" }
 
 [[mutant]]
@@ -1265,7 +1265,7 @@ id = 'loop: a session alone with its sends and archives takes no turns'
 file = 'plugins/loop/src/session-gate.ts'
 find = '    alone: gated,'
 replace = '    alone: <A, E1, R>(_: SessionId, effect: Effect.Effect<A, E1, R>) => effect,'
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
+catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = "waits until the archive's hook returns, so the hooks run in the order of the entries" }
 
 [[mutant]]
 id = "loop: a send goes ahead of an archived hook whose archive's caller stopped waiting"
@@ -1280,4 +1280,3 @@ replace = '''
       Effect.void,
 '''
 catcher = { test = 'plugins/loop/src/archived-hook.test.ts', title = 'keeps a send to the session waiting until the hook returns' }
-

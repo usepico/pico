@@ -170,28 +170,28 @@ id = 'build-plugin: device code may import Node and Bun builtins'
 file = 'scripts/build-plugin.ts'
 find = '    plugins: [noBuiltins, oneCopyFrom(dir)],'
 replace = '    plugins: [oneCopyFrom(dir)],'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, a Node builtin, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
-id = 'build-plugin: device code may import a Node builtin by its bare name'
+id = "build-plugin: device code may import a module node:module's builtinModules lists, such as fs"
 file = 'scripts/build-plugin.ts'
-find = 'const builtin = new RegExp(`^(?:node:|bun:|(?:${builtinModules.join("|")})$)`, "u");'
-replace = 'const builtin = new RegExp(`^(?:node:|bun:)`, "u");'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports fs, a Node builtin, naming the plugin, the import and its importer, and writes nothing' }
+find = 'const builtin = new RegExp(`^(?:node:|(?:${builtinModules.join("|")})$)`, "u");'
+replace = 'const builtin = new RegExp(`^node:`, "u");'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports fs, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
-id = 'build-plugin: device code may import a Bun builtin'
+id = 'build-plugin: device code may import a Node builtin by its node: name'
 file = 'scripts/build-plugin.ts'
-find = 'const builtin = new RegExp(`^(?:node:|bun:|'
-replace = 'const builtin = new RegExp(`^(?:node:|'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports bun:sqlite, a Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
+find = 'const builtin = new RegExp(`^(?:node:|'
+replace = 'const builtin = new RegExp(`^(?:'
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: a failed device bundle does not name the plugin'
 file = 'scripts/build-plugin.ts'
 find = '    if (!(error instanceof AggregateError)) throw error;'
 replace = '    throw error;'
-catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, a Node builtin, naming the plugin, the import and its importer, and writes nothing' }
+catcher = { test = 'scripts/build-plugin.test.ts', title = 'refuses a device entry whose graph imports node:fs, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing' }
 
 [[mutant]]
 id = 'build-plugin: a device bundle may call require'

@@ -193,20 +193,15 @@ describe("buildPlugin", () => {
     expect(readdirSync(first.dir)).toContain("kept");
   }, 60_000);
 
-  it.each([
-    ["node:fs", "a Node builtin"],
-    ["fs", "a Node builtin"],
-    ["path", "a Node builtin"],
-    ["bun:sqlite", "a Bun builtin"],
-  ])(
-    "refuses a device entry whose graph imports %s, %s, naming the plugin, the import and its importer, and writes nothing",
-    async (specifier, kind) => {
+  it.each(["node:fs", "fs", "path", "bun:sqlite", "bun"])(
+    "refuses a device entry whose graph imports %s, a Node or Bun builtin, naming the plugin, the import and its importer, and writes nothing",
+    async (specifier) => {
       const dir = out();
       const pkg = devfix('import { search } from "./search.ts";\nexport const Search = search;\n', {
         "src/search.ts": `import * as builtin from ${JSON.stringify(specifier)};\nexport const search = () => Object.keys(builtin);\n`,
       });
       await expect(buildPlugin(pkg, dir)).rejects.toThrow(
-        `${pkg}: bundling its device code failed:\n  ${join(realpathSync(pkg), "src", "search.ts")} imports "${specifier}", ${kind}, which device code cannot import`,
+        `${pkg}: bundling its device code failed:\n  ${join(realpathSync(pkg), "src", "search.ts")} imports "${specifier}", a Node or Bun builtin, which device code cannot import`,
       );
       expect(readdirSync(dir)).toEqual([]);
     },

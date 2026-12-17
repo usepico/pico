@@ -45,15 +45,15 @@ const oneCopyFrom = (dir: string): Bun.BunPlugin => ({
   },
 });
 
-const builtin = new RegExp(`^(?:node:|bun:|(?:${builtinModules.join("|")})$)`, "u");
+// Bun lists its own modules, such as bun and bun:sqlite, among node:module's builtinModules.
+const builtin = new RegExp(`^(?:node:|(?:${builtinModules.join("|")})$)`, "u");
 
 const noBuiltins: Bun.BunPlugin = {
   name: "no-builtins-on-the-device",
   setup(build) {
     build.onResolve({ filter: builtin }, ({ path, importer }) => {
-      const kind = path.startsWith("bun:") ? "a Bun builtin" : "a Node builtin";
       throw new Error(
-        `${realpathSync(importer)} imports "${path}", ${kind}, which device code cannot import`,
+        `${realpathSync(importer)} imports "${path}", a Node or Bun builtin, which device code cannot import`,
       );
     });
   },

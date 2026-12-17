@@ -37,9 +37,10 @@ export const fakeServer = (
       Call: ({ action, input }) =>
         Effect.sync(() => {
           calls.push({ action, input });
+          const answer = answers[action];
           return action === "acme/app/fail"
             ? { _tag: "Failure" as const, code: "failed" as const, message: "it failed on purpose" }
-            : { _tag: "Success" as const, output: answers[action] ?? calls.length };
+            : { _tag: "Success" as const, output: answer === undefined ? calls.length : answer };
         }),
       Subscribe: ({ action }) =>
         Stream.unwrap(

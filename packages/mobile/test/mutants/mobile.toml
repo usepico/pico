@@ -1,0 +1,267 @@
+select = ['packages/mobile/**', '!packages/mobile/test/mutants/**']
+
+[[mutant]]
+id = "link: a link of another form names an endpoint"
+file = 'packages/mobile/src/link.ts'
+find = 'if (!url.startsWith(prefix)) return refused('
+replace = 'if (false) return refused('
+catcher = { test = 'packages/mobile/src/link.test.ts', title = "readLink > refuses a link with another host" }
+
+[[mutant]]
+id = "link: a name given twice takes the last value"
+file = 'packages/mobile/src/link.ts'
+find = 'if (Object.hasOwn(query, name)) return refused('
+replace = 'if (false) return refused('
+catcher = { test = 'packages/mobile/src/link.test.ts', title = "readLink > refuses a connect link with the port twice, saying why" }
+
+[[mutant]]
+id = "link: percent-encoded values stay encoded"
+file = 'packages/mobile/src/link.ts'
+find = 'query[name] = decodeURIComponent(at === -1 ? "" : pair.slice(at + 1));'
+replace = 'query[name] = at === -1 ? "" : pair.slice(at + 1);'
+catcher = { test = 'packages/mobile/src/link.test.ts', title = "readLink > reads the endpoint a connect link names, percent-encoded or not" }
+
+[[mutant]]
+id = "stored: a value that does not decode breaks the launch"
+file = 'packages/mobile/src/stored.ts'
+find = 'Option.getOrUndefined(Schema.decodeUnknownOption(Stored)(value))'
+replace = 'Schema.decodeUnknownSync(Stored)(value)'
+catcher = { test = 'packages/mobile/src/stored.test.ts', title = "the stored endpoint > counts a stored value of no JSON as none" }
+
+[[mutant]]
+id = "connect: a refused connection is asked over HTTP"
+file = 'packages/mobile/src/connect.ts'
+find = '/\bConnection refused\b/u.test(closeReason)'
+replace = 'false'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > says nothing listens when the websocket closes because the connection was refused, after an error event" }
+
+[[mutant]]
+id = "connect: any websocket that did not open counts as a free port"
+file = 'packages/mobile/src/connect.ts'
+find = '        : unopened(endpoint),'
+replace = '        : Effect.succeed({ _tag: "NothingListens" as const, port: endpoint.port }),'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > asks the port with a plain HTTP request when the close reason names no refusal" }
+
+[[mutant]]
+id = "connect: the close reason goes unread"
+file = 'packages/mobile/src/connect.ts'
+find = 'Deferred.doneUnsafe(closed, Exit.succeed(event.reason ?? ""));'
+replace = 'Deferred.doneUnsafe(closed, Exit.succeed(""));'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > says nothing listens when the websocket closes because the connection was refused, before an error event" }
+
+[[mutant]]
+id = "connect: a close with no error event leaves the open waiting"
+file = 'packages/mobile/src/connect.ts'
+find = '        Deferred.doneUnsafe(settled, Exit.succeed(false));'
+replace = ''
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > says nothing listens when the websocket closes because the connection was refused, with no error event" }
+
+[[mutant]]
+id = "connect: an error that no close follows waits for the close"
+file = 'packages/mobile/src/connect.ts'
+find = 'Effect.timeoutOrElse({ duration: closeWithin, orElse: () => Effect.succeed("") })'
+replace = 'Effect.timeoutOrElse({ duration: "1 hour", orElse: () => Effect.succeed("") })'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "open > asks the port with a plain HTTP request a second after an error that no close follows" }
+
+[[mutant]]
+id = "connect: a closed socket goes unheard"
+file = 'packages/mobile/src/connect.ts'
+find = 'if (opened) lost(new Disconnected({ detail: "its websocket closed" }).message);'
+replace = ''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows under a banner once the connection is lost, in the colors of the scheme the phone switches to" }
+
+[[mutant]]
+id = "client: a press reaches no action"
+file = 'packages/mobile/src/client.ts'
+find = 'client.call(call.action, call.input).pipe('
+replace = 'client.call("acme/app/other", call.input).pipe('
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "calls the action of a pressed Pressable on the server once, and shows what the server sends back" }
+
+[[mutant]]
+id = "app: a link's endpoint is not stored"
+file = 'packages/mobile/src/app.tsx'
+find = 'const saved = storeEndpoint(platform.keychain, link.endpoint);'
+replace = 'const saved = Result.succeed(undefined);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to the endpoint a link names, stores it, and connects to it again on the next launch without a link" }
+
+[[mutant]]
+id = "app: a refused link says nothing"
+file = 'packages/mobile/src/app.tsx'
+find = 'note([refusedLink(link.problem)]);'
+replace = ''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why a refused link was refused, then connects to the stored endpoint" }
+
+[[mutant]]
+id = "app: nothing stored shows a blank screen"
+file = 'packages/mobile/src/app.tsx'
+find = '<Notice text={notConnected} />'
+replace = 'null'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says it is not connected and how to connect when it opens with no link and nothing stored" }
+
+[[mutant]]
+id = "app: a link while it runs is ignored"
+file = 'packages/mobile/src/app.tsx'
+find = 'const stop = platform.onUrl((url) => follow(url, true));'
+replace = 'const stop = platform.onUrl(() => undefined);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a second link's endpoint while it runs, and keeps the stored endpoint when a link is refused, saying why" }
+
+[[mutant]]
+id = "app: content runs into the phone's strips"
+file = 'packages/mobile/src/app.tsx'
+find = '            paddingTop: insets.top,'
+replace = '            paddingTop: 0,'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows out of the phone's strips, which the root's Theme paints, or the shell under a banner" }
+
+[[mutant]]
+id = "app: a banner sits under the root Theme's strip"
+file = 'packages/mobile/src/app.tsx'
+find = 'value={banner ? { ...insets, top: 0 } : insets}'
+replace = 'value={insets}'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows out of the phone's strips, which the root's Theme paints, or the shell under a banner" }
+
+[[mutant]]
+id = "app: Svg nodes skip the phone's own Svg"
+file = 'packages/mobile/src/app.tsx'
+find = ' Svg={Svg}'
+replace = ''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws Svg nodes with the phone's own Svg" }
+
+[[mutant]]
+id = "stored: a keychain that fails breaks the launch"
+file = 'packages/mobile/src/stored.ts'
+find = 'return Result.fail(error instanceof Error ? error.message : String(error));'
+replace = 'throw error;'
+catcher = { test = 'packages/mobile/src/stored.test.ts', title = "the stored endpoint > gives the problem of a keychain that fails to read or write" }
+
+[[mutant]]
+id = "app: the link the app opened with outranks a later link"
+file = 'packages/mobile/src/app.tsx'
+find = 'if (!live || followed || (url !== null && follow(url, false))) return;'
+replace = 'if (!live || (url !== null && follow(url, false))) return;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps the endpoint of a link heard while it opened when the link it opened with comes later" }
+
+[[mutant]]
+id = "app: a link that comes after the app quit is stored"
+file = 'packages/mobile/src/app.tsx'
+find = 'if (!live || followed || (url !== null && follow(url, false))) return;'
+replace = 'if (followed || (url !== null && follow(url, false))) return;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "stores nothing from the link it opened with when that link comes after it quit" }
+
+[[mutant]]
+id = "app: an endpoint the keychain cannot save goes unsaid"
+file = 'packages/mobile/src/app.tsx'
+find = 'note(Result.isFailure(saved) ? [unsaved(saved.failure)] : []);'
+replace = 'note([]);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a link's endpoint that the keychain cannot save, saying the next launch needs the link again" }
+
+[[mutant]]
+id = "app: a keychain that cannot be read goes unsaid"
+file = 'packages/mobile/src/app.tsx'
+find = 'const unread = Result.isFailure(stored) ? [unreadStore(stored.failure)] : [];'
+replace = 'const unread: Array<string> = [];'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why it cannot read the stored endpoint, and how to connect" }
+
+[[mutant]]
+id = "app: a link the app cannot read goes unsaid"
+file = 'packages/mobile/src/app.tsx'
+find = '(error: unknown) => launch(null, [unreadLink(error)]),'
+replace = '() => launch(null, []),'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why it cannot read the link it opened with, then connects to the stored endpoint" }
+
+[[mutant]]
+id = "app: the phone's websocket goes unused"
+file = 'packages/mobile/src/app.tsx'
+find = 'const opened = yield* open(target, lost, platform.openSocket);'
+replace = 'const opened = yield* open(target, lost, (url) => new WebSocket(url));'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says nothing listens on the stored endpoint's port when the phone's websocket says so" }
+
+[[mutant]]
+id = "app: the link the app opened with clears what a later link noted"
+file = 'packages/mobile/src/app.tsx'
+find = 'setNotes((shown) => (later ? added : [...shown, ...added]));'
+replace = 'setNotes(added);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps saying why a link heard while it opened was refused when the link it opened with connects later" }
+
+[[mutant]]
+id = "app: a later link keeps what earlier links noted"
+file = 'packages/mobile/src/app.tsx'
+find = 'setNotes((shown) => (later ? added : [...shown, ...added]));'
+replace = 'setNotes((shown) => [...shown, ...added]);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a second link's endpoint while it runs, and keeps the stored endpoint when a link is refused, saying why" }
+
+[[mutant]]
+id = "app: the phone draws SVGs that refer to anything"
+file = 'packages/mobile/src/app.tsx'
+find = 'const Svg = useMemo(() => localSvg(platform.svg), [platform.svg]);'
+replace = 'const Svg = platform.svg.Draw;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
+
+[[mutant]]
+id = "svg: only an href named href counts"
+file = 'packages/mobile/src/svg.tsx'
+find = 'if (/href/iu.test(name) && !local(value)) return String(value);'
+replace = 'if (name === "href" && !local(value)) return String(value);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
+
+[[mutant]]
+id = "svg: references inside an element go unread"
+file = 'packages/mobile/src/svg.tsx'
+find = 'const found = externalReference(child);'
+replace = 'const found = undefined;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
+
+[[mutant]]
+id = "svg: a same-document #id counts as external"
+file = 'packages/mobile/src/svg.tsx'
+find = '(value.startsWith("#") || value.startsWith("data:"))'
+replace = 'value.startsWith("data:")'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws an SVG that refers only to its own elements and to data: URIs" }
+
+[[mutant]]
+id = "svg: a data: URI counts as external"
+file = 'packages/mobile/src/svg.tsx'
+find = '(value.startsWith("#") || value.startsWith("data:"))'
+replace = 'value.startsWith("#")'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws an SVG that refers only to its own elements and to data: URIs" }
+
+[[mutant]]
+id = "svg: any value that contains # counts as local"
+file = 'packages/mobile/src/svg.tsx'
+find = 'value.startsWith("#") ||'
+replace = 'value.includes("#") ||'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG that refers to anything else, and leaves it undrawn" }
+
+[[mutant]]
+id = "svg: markup that does not parse takes down its view"
+file = 'packages/mobile/src/svg.tsx'
+find = 'return { _tag: "Unparsed", problem: error instanceof Error ? error.message : String(error) };'
+replace = 'throw error;'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG whose markup does not parse" }
+
+[[mutant]]
+id = "svg: markup with no element draws nothing"
+file = 'packages/mobile/src/svg.tsx'
+find = 'if (inspected === undefined) return { _tag: "Unparsed", problem: "it holds no element" };'
+replace = 'if (inspected === undefined) return { _tag: "Local" };'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "shows a placeholder for an SVG whose markup holds no element" }
+
+[[mutant]]
+id = "app: one root of two shows"
+file = 'packages/mobile/src/app.tsx'
+find = 'roots: client.roots,'
+replace = 'roots: client.roots.slice(0, 1),'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "names every root the server answers with when it answers with more than one" }
+
+[[mutant]]
+id = "client: a subscription also calls its action"
+file = 'packages/mobile/src/client.ts'
+find = 'Effect.flatMap(client.subscribe(call.action, call.input), (items) =>'
+replace = 'Effect.flatMap(Effect.andThen(client.call(call.action, call.input), client.subscribe(call.action, call.input)), (items) =>'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "switches tabs that the server's device code draws without calling the server" }
+
+[[mutant]]
+id = "client: a subscription subscribes twice"
+file = 'packages/mobile/src/client.ts'
+find = 'Effect.flatMap(client.subscribe(call.action, call.input), (items) =>'
+replace = 'Effect.flatMap(Effect.andThen(client.subscribe(call.action, call.input), client.subscribe(call.action, call.input)), (items) =>'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "switches tabs that the server's device code draws without calling the server" }

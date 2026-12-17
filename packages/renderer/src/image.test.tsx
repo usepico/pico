@@ -88,11 +88,13 @@ it("renders a placeholder, and no image, in place of a fetched Image whose SHA-2
 // happy-dom decodes no image, so the test decodes in the browser's place: the 1x1 PNG decodes, and
 // anything else fails.
 class Decoder {
+  static requested: string[] = [];
   onload: ((event: object) => void) | null = null;
   onerror: (() => void) | null = null;
   naturalWidth = 0;
   naturalHeight = 0;
   set src(uri: string) {
+    Decoder.requested.push(uri);
     queueMicrotask(() => {
       if (uri !== png) return this.onerror?.();
       this.naturalWidth = 1;
@@ -136,9 +138,10 @@ const linked = (uri: string, alt: string) => ({
   p: { src: { uri }, alt, width: 1, height: 1 },
 });
 
-it("renders a placeholder in place of an Image whose URI does not load, and shows one that does", async () => {
+it("renders a placeholder in place of an Image whose URI is not a data: URI without loading it, and of one whose data does not decode, and shows one that does", async () => {
   const browserImage = window.Image;
   Reflect.set(window, "Image", Decoder);
+  Decoder.requested = [];
   onTestFinished(() => void Reflect.set(window, "Image", browserImage));
   const remote = "http://127.0.0.1:9/one.png";
   const { daemon, screen } = await daemonWith({});
@@ -153,7 +156,7 @@ it("renders a placeholder in place of an Image whose URI does not load, and show
   );
   await vi.waitFor(() =>
     expect(screen.text()).toBe(
-      `Cannot show the image "direct uri": loading ${remote} failed` +
+      'Cannot show the image "direct uri": its URI is not a data: URI, so it was not loaded' +
         'Cannot show the image "broken data": its image data does not decode' +
         "sibling",
     ),
@@ -161,5 +164,6 @@ it("renders a placeholder in place of an Image whose URI does not load, and show
   expect(
     [...screen.container.querySelectorAll("img")].map((img) => img.getAttribute("alt")),
   ).toEqual(["fixture image"]);
+  expect(Decoder.requested).not.toContain(remote);
   screen.unmount();
 });

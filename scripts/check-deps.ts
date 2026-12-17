@@ -26,7 +26,8 @@ type LayerName =
   | "daemon"
   | "runtime"
   | "renderer"
-  | "desktop";
+  | "desktop"
+  | "mobile";
 
 interface Layer {
   readonly dir: string;
@@ -36,6 +37,15 @@ interface Layer {
   // entry a plugin exports, or only the listed ones.
   readonly pluginEntries?: "exported" | ReadonlyArray<string>;
 }
+
+// Electron's main process, its window and Hermes run neither Bun nor a kernel, so a shell imports
+// only pico/server's Bun-free wire protocol; its fixture plugins use /api entries.
+const shell = (dir: string): Layer => ({
+  dir,
+  imports: ["ui-api", "renderer", "plugin"],
+  testImports: ["kernel-api"],
+  pluginEntries: ["@usepico/server/protocol"],
+});
 
 const layers: Readonly<Record<LayerName, Layer>> = {
   "kernel-api": { dir: "packages/kernel-api", imports: [] },
@@ -60,14 +70,8 @@ const layers: Readonly<Record<LayerName, Layer>> = {
     pluginEntries: "exported",
   },
   renderer: { dir: "packages/renderer", imports: ["ui-api"] },
-  // Electron's main process and the window run neither Bun nor a kernel, so the desktop imports
-  // only pico/server's Bun-free wire protocol; its fixture plugins use /api entries.
-  desktop: {
-    dir: "packages/desktop",
-    imports: ["ui-api", "renderer", "plugin"],
-    testImports: ["kernel-api"],
-    pluginEntries: ["@usepico/server/protocol"],
-  },
+  desktop: shell("packages/desktop"),
+  mobile: shell("packages/mobile"),
 };
 
 const layerNames = Object.keys(layers) as ReadonlyArray<LayerName>;

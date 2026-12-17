@@ -230,16 +230,18 @@ id = "renderer: a view whose tree throws while rendering takes down the window"
 file = 'packages/renderer/src/subscription.tsx'
 find = """
         <Contain what={call.action} reset={view.rows}>
-          {ordered(view.rows).map((row) => (
-            <Tree key={row.key} tree={row.tree} />
-          ))}
+          <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
+            {ordered(view.rows).map((row) => (
+              <Tree key={row.key} tree={row.tree} />
+            ))}
+          </Bleed.Provider>
         </Contain>"""
 replace = """
-        <>
+        <Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>
           {ordered(view.rows).map((row) => (
             <Tree key={row.key} tree={row.tree} />
           ))}
-        </>"""
+        </Bleed.Provider>"""
 catcher = { test = 'packages/renderer/src/tree.test.tsx', title = "renders a placeholder in place of a view whose tree throws while it renders, and the view again once a new tree renders" }
 
 [[mutant]]
@@ -376,15 +378,71 @@ replace = 'send(onSubmit.event, value)'
 catcher = { test = 'packages/renderer/src/device.test.tsx', title = "submits the text in the input, even before the Device renders it as the input's value" }
 
 [[mutant]]
-id = "image: an Image whose URI does not load shows nothing"
+id = "image: an Image whose data: URI does not decode shows nothing"
 file = 'packages/renderer/src/nodes.tsx'
 find = 'onError={() => setState({ _tag: "Failed" })}'
 replace = 'onError={() => undefined}'
-catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI does not load, and shows one that does" }
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI is not a data: URI without loading it, and of one whose data does not decode, and shows one that does" }
 
 [[mutant]]
-id = "image: an Image whose URI does not load claims its data does not decode"
+id = "image: an Image loads a URI that is not a data: URI"
 file = 'packages/renderer/src/nodes.tsx'
-find = ': `loading ${uri} failed`;'
-replace = ': "its image data does not decode";'
-catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI does not load, and shows one that does" }
+find = 'if (!uri.startsWith("data:"))'
+replace = 'if (false)'
+catcher = { test = 'packages/renderer/src/image.test.tsx', title = "renders a placeholder in place of an Image whose URI is not a data: URI without loading it, and of one whose data does not decode, and shows one that does" }
+
+[[mutant]]
+id = "svg: the web's image of an SVG names another type"
+file = 'packages/renderer/src/svg.tsx'
+find = 'data:image/svg+xml;utf8,'
+replace = 'data:image/png;utf8,'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = "draws an Svg's currentColor in its color, a $token resolved through the nearest Theme, and $foreground when it names none, keeps the SVG's own color and text, and keeps a prefixed root element well formed" }
+
+[[mutant]]
+id = "surface: a Theme leaves the shell's strips unpainted"
+file = 'packages/renderer/src/surface.tsx'
+find = 'marginTop: -bleed.top,'
+replace = 'marginTop: 0,'
+catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "paints the strips a shell names with the outermost Theme's background, keeping its children out of them, and leaves inner Themes as they are" }
+
+[[mutant]]
+id = "surface: a Theme lets its children into the shell's strips"
+file = 'packages/renderer/src/surface.tsx'
+find = 'paddingTop: bleed.top,'
+replace = 'paddingTop: 0,'
+catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "paints the strips a shell names with the outermost Theme's background, keeping its children out of them, and leaves inner Themes as they are" }
+
+[[mutant]]
+id = "surface: inner Themes paint the strips again"
+file = 'packages/renderer/src/surface.tsx'
+find = '<Bleed.Provider value={noBleed}>{children}</Bleed.Provider>'
+replace = '{children}'
+catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "paints the strips a shell names with the outermost Theme's background, keeping its children out of them, and leaves inner Themes as they are" }
+
+[[mutant]]
+id = "surface: a Theme beside a sibling paints the shell's strips"
+file = 'packages/renderer/src/nodes.tsx'
+find = '<Bleed.Provider value={tree.node.t === "Theme" ? bleed : noBleed}>'
+replace = '<Bleed.Provider value={bleed}>'
+catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "leaves the strips to the shell when a Theme shares the root's view with a sibling" }
+
+[[mutant]]
+id = "surface: each of a view's Themes paints the shell's strips"
+file = 'packages/renderer/src/subscription.tsx'
+find = '<Bleed.Provider value={view.rows.size > 1 ? noBleed : bleed}>'
+replace = '<Bleed.Provider value={bleed}>'
+catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "leaves the strips to the shell when the root's view has two Themes" }
+
+[[mutant]]
+id = "svg: an Svg ignores the shell's component"
+file = 'packages/renderer/src/roots.tsx'
+find = 'modules: makeModules(client), Svg }'
+replace = 'modules: makeModules(client), Svg: SvgImage }'
+catcher = { test = 'packages/renderer/src/svg.test.tsx', title = "draws each Svg with the component the shell gives Roots, in the color the node names" }
+
+[[mutant]]
+id = "svg: nodes reach an Svg other than the shell's"
+file = 'packages/renderer/src/context.ts'
+find = '  return renderer;'
+replace = '  return { ...renderer, Svg: () => null };'
+catcher = { test = 'packages/renderer/src/svg.test.tsx', title = "draws each Svg with the component the shell gives Roots, in the color the node names" }

@@ -13,7 +13,7 @@ import { problemOf } from "./contain.tsx";
 import { DispatchContext, useRenderer } from "./context.ts";
 import { DeviceView } from "./device.tsx";
 import { Subscription } from "./subscription.tsx";
-import { Surface } from "./surface.tsx";
+import { Bleed, noBleed, Surface } from "./surface.tsx";
 import { gapText, InText, Placeholder, StyledText, topText } from "./text.tsx";
 import { color, resolveStyle, ThemeLayerProvider, useTheme } from "./theme.tsx";
 import type { AnyNode, AnyTree } from "./tree.ts";
@@ -26,8 +26,8 @@ const Children = ({ trees }: { readonly trees: ReadonlyArray<AnyTree> }) => (
   </>
 );
 
-// An SVG drawn as an image inherits no CSS color, so its root element carries the color its
-// currentColor inherits, unless the SVG declares its own.
+// An SVG drawn as an image or by react-native-svg inherits no CSS color, so its root element
+// carries the color its currentColor inherits, unless the SVG declares its own.
 const inheriting = (xml: string, fill: string): string =>
   xml.replace(/<((?:[\w.-]+:)?svg)\b([^>]*)>/, (tag, name: string, attributes: string) =>
     /\scolor\s*=/.test(attributes) ? tag : `<${name} color="${fill}"${attributes}>`,
@@ -35,7 +35,8 @@ const inheriting = (xml: string, fill: string): string =>
 
 type Loaded = { readonly _tag: "Showing" } | { readonly _tag: "Failed" };
 
-// Its parent keys it by the URI, so another image starts afresh.
+// Its parent keys it by the URI, so another image starts afresh. It shows only data: URIs, so
+// nothing it shows leaves the machine.
 const LoadedImage = ({
   uri,
   alt,
@@ -46,12 +47,14 @@ const LoadedImage = ({
   readonly style: ReturnType<typeof resolveStyle>;
 }) => {
   const [state, setState] = useState<Loaded>({ _tag: "Showing" });
-  if (state._tag === "Failed") {
-    const problem = uri.startsWith("data:")
-      ? "its image data does not decode"
-      : `loading ${uri} failed`;
-    return <Placeholder text={`Cannot show the image "${alt}": ${problem}`} />;
-  }
+  if (!uri.startsWith("data:"))
+    return (
+      <Placeholder
+        text={`Cannot show the image "${alt}": its URI is not a data: URI, so it was not loaded`}
+      />
+    );
+  if (state._tag === "Failed")
+    return <Placeholder text={`Cannot show the image "${alt}": its image data does not decode`} />;
   return (
     <Image
       source={{ uri }}
@@ -120,7 +123,7 @@ const NodeView = ({
   readonly children: ReadonlyArray<AnyTree>;
 }) => {
   const theme = useTheme();
-  const { client } = useRenderer();
+  const { client, Svg } = useRenderer();
   const dispatch = useContext(DispatchContext);
   const send = (event: string, value?: string | boolean) => dispatch?.(event, value);
   switch (node.t) {
@@ -196,12 +199,7 @@ const NodeView = ({
     case "Svg": {
       const { xml, width, height } = node.p;
       const painted = inheriting(xml, color(theme, node.p.color ?? "$foreground"));
-      return (
-        <Image
-          source={{ uri: `data:image/svg+xml;utf8,${encodeURIComponent(painted)}` }}
-          style={{ width, height }}
-        />
-      );
+      return <Svg xml={painted} width={width} height={height} />;
     }
     case "ActivityIndicator":
       return (
@@ -240,7 +238,12 @@ const NodeView = ({
 
 export const TreeView = ({ tree }: { readonly tree: AnyTree }) => {
   const inText = useContext(InText);
+  const bleed = useContext(Bleed);
   if (typeof tree === "string") return inText ? tree : <StyledText>{tree}</StyledText>;
   if (tree._tag === "Gap") return <Placeholder text={gapText(tree.what)} />;
-  return <NodeView node={tree.node} children={tree.children} />;
+  return (
+    <Bleed.Provider value={tree.node.t === "Theme" ? bleed : noBleed}>
+      <NodeView node={tree.node} children={tree.children} />
+    </Bleed.Provider>
+  );
 };

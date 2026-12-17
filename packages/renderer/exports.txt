@@ -1,13 +1,18 @@
 # bun run exports writes this list of the names each package.json "exports" entry exports.
 . Banner const
+. Bleed const
 . Client interface
+. Insets interface
 . Notice const
+. Placeholder const
 . Roots const
 . Subscriber interface
 . Surface const
+. SvgProps interface
 ./testing AnyTree type
 ./testing DeviceView const
 ./testing RendererContext const
 ./testing Subscription const
+./testing SvgImage const
 ./testing TreeView const
 ./testing makeModules const

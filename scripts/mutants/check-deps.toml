@@ -526,3 +526,24 @@ file = 'scripts/check-deps.ts'
 find = ': pluginEntries.join(", "),'
 replace = ''': "some plugin entries",'''
 catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the renderer and desktop layers > passes the desktop importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails desktop code importing any other plugin entry, another plugin's /protocol entry among them, or the kernel" }
+
+[[mutant]]
+id = 'layer table: the mobile app imports the kernel'
+file = 'scripts/check-deps.ts'
+find = '  mobile: shell("packages/mobile"),'
+replace = '  mobile: { ...shell("packages/mobile"), imports: ["ui-api", "renderer", "plugin", "kernel"] },'
+catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the mobile layer > passes the mobile app importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails app code importing the kernel, kernel-api or any other plugin entry" }
+
+[[mutant]]
+id = 'layer table: the mobile app imports any entry of pico/server'
+file = 'scripts/check-deps.ts'
+find = '  mobile: shell("packages/mobile"),'
+replace = '  mobile: { ...shell("packages/mobile"), pluginEntries: "exported" },'
+catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the mobile layer > passes the mobile app importing ui-api, the renderer and @usepico/server/protocol, and its fixture plugins importing kernel-api and /api entries, and fails app code importing the kernel, kernel-api or any other plugin entry" }
+
+[[mutant]]
+id = 'layer table: other layers import the mobile app'
+file = 'scripts/check-deps.ts'
+find = '  renderer: { dir: "packages/renderer", imports: ["ui-api"] },'
+replace = '  renderer: { dir: "packages/renderer", imports: ["ui-api", "mobile"] },'
+catcher = { test = 'scripts/check-deps-ui.test.ts', title = "the mobile layer > fails the renderer importing the mobile app, naming its layer" }

@@ -1,0 +1,106 @@
+select = ['packages/mobile/**', '!packages/mobile/test/mutants/**']
+
+[[mutant]]
+id = "link: a link of another form names an endpoint"
+file = 'packages/mobile/src/link.ts'
+find = 'if (!url.startsWith(prefix)) return refused('
+replace = 'if (false) return refused('
+catcher = { test = 'packages/mobile/src/link.test.ts', title = "readLink > refuses a link with another host" }
+
+[[mutant]]
+id = "link: a name given twice takes the last value"
+file = 'packages/mobile/src/link.ts'
+find = 'if (Object.hasOwn(query, name)) return refused('
+replace = 'if (false) return refused('
+catcher = { test = 'packages/mobile/src/link.test.ts', title = "readLink > refuses a connect link with the port twice, saying why" }
+
+[[mutant]]
+id = "link: percent-encoded values stay encoded"
+file = 'packages/mobile/src/link.ts'
+find = 'query[name] = decodeURIComponent(at === -1 ? "" : pair.slice(at + 1));'
+replace = 'query[name] = at === -1 ? "" : pair.slice(at + 1);'
+catcher = { test = 'packages/mobile/src/link.test.ts', title = "readLink > reads the endpoint a connect link names, percent-encoded or not" }
+
+[[mutant]]
+id = "stored: a value that does not decode breaks the launch"
+file = 'packages/mobile/src/stored.ts'
+find = 'Option.getOrUndefined(Schema.decodeUnknownOption(Stored)(keychain.getItem(key)))'
+replace = 'Schema.decodeUnknownSync(Stored)(keychain.getItem(key))'
+catcher = { test = 'packages/mobile/src/stored.test.ts', title = "the stored endpoint > counts a stored value of no JSON as none" }
+
+[[mutant]]
+id = "connect: a refused connection is asked over HTTP"
+file = 'packages/mobile/src/connect.ts'
+find = '/\bConnection refused\b/u.test(closeReason)'
+replace = 'false'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "unopenedAfter > says nothing listens when the websocket closed because the connection was refused" }
+
+[[mutant]]
+id = "connect: any websocket that did not open counts as a free port"
+file = 'packages/mobile/src/connect.ts'
+find = '      : unopened(endpoint);'
+replace = '      : Effect.succeed({ _tag: "NothingListens", port: endpoint.port });'
+catcher = { test = 'packages/mobile/src/connect.test.ts', title = "unopenedAfter > asks the port with a plain HTTP request for any other close reason" }
+
+[[mutant]]
+id = "connect: a closed socket goes unheard"
+file = 'packages/mobile/src/connect.ts'
+find = 'if (opened) lost(new Disconnected({ detail: "its websocket closed" }).message);'
+replace = ''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows under a banner once the connection is lost" }
+
+[[mutant]]
+id = "client: a press reaches no action"
+file = 'packages/mobile/src/client.ts'
+find = 'client.call(call.action, call.input).pipe('
+replace = 'client.call("acme/app/other", call.input).pipe('
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "calls the action of a pressed Pressable on the server once" }
+
+[[mutant]]
+id = "app: a link's endpoint is not stored"
+file = 'packages/mobile/src/app.tsx'
+find = 'storeEndpoint(platform.keychain, link.endpoint);'
+replace = ''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to the endpoint a link names, stores it, and connects to it again on the next launch without a link" }
+
+[[mutant]]
+id = "app: a refused link says nothing"
+file = 'packages/mobile/src/app.tsx'
+find = 'setRefusal(link.problem);'
+replace = ''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says why a refused link was refused, then connects to the stored endpoint" }
+
+[[mutant]]
+id = "app: nothing stored shows a blank screen"
+file = 'packages/mobile/src/app.tsx'
+find = '<Notice text={notConnected} />'
+replace = 'null'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says it is not connected and how to connect when it opens with no link and nothing stored" }
+
+[[mutant]]
+id = "app: a link while it runs is ignored"
+file = 'packages/mobile/src/app.tsx'
+find = 'const stop = platform.onUrl(follow);'
+replace = 'const stop = platform.onUrl(() => undefined);'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "connects to a second link's endpoint while it runs, and keeps the stored endpoint when a link is refused, saying why" }
+
+[[mutant]]
+id = "app: content runs into the phone's strips"
+file = 'packages/mobile/src/app.tsx'
+find = '            paddingTop: insets.top,'
+replace = '            paddingTop: 0,'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows out of the phone's strips, which the root's Theme paints, or the shell under a banner" }
+
+[[mutant]]
+id = "app: a banner sits under the root Theme's strip"
+file = 'packages/mobile/src/app.tsx'
+find = 'value={banner ? { ...insets, top: 0 } : insets}'
+replace = 'value={insets}'
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "keeps what it shows out of the phone's strips, which the root's Theme paints, or the shell under a banner" }
+
+[[mutant]]
+id = "app: Svg nodes skip the phone's own Svg"
+file = 'packages/mobile/src/app.tsx'
+find = ' Svg={platform.Svg}'
+replace = ''
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "draws Svg nodes with the phone's own Svg" }

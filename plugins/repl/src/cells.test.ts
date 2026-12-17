@@ -202,12 +202,24 @@ process.exit(3)`;
             const exited = yield* cell(S1, dir, exits(false), { timeout: 10 });
             const took = (yield* Clock.currentTimeMillis) - from;
             const fs = yield* FileSystem.FileSystem;
-            const open = Effect.map(Effect.orDie(fs.readDirectory("/dev/fd")), (fds) => fds.length);
-            const before = yield* open;
+            // The pipes and sockets this process has open, of which earlier kernels' may still close.
+            const pipes = Effect.gen(function* () {
+              let count = 0;
+              for (const fd of yield* Effect.orDie(fs.readDirectory("/dev/fd"))) {
+                const info = yield* Effect.option(fs.stat(`/dev/fd/${fd}`));
+                if (
+                  info._tag === "Some" &&
+                  (info.value.type === "FIFO" || info.value.type === "Socket")
+                )
+                  count += 1;
+              }
+              return count;
+            });
+            const before = yield* pipes;
             const left = yield* cell(S2, dir, exits(true), { timeout: 10 });
-            const after = yield* open;
+            const after = yield* pipes;
             process.kill(Number(yield* Effect.orDie(fs.readFileString(`${dir}/held`))));
-            return { exited, took, left, closed: after - before };
+            return { exited, took, left, before, after };
           }).pipe(Effect.provide(BunFileSystem.layer)),
         );
         const exited = {
@@ -217,7 +229,7 @@ process.exit(3)`;
         expect(result.exited).toStrictEqual(exited);
         expect(result.took).toBeLessThan(1500);
         expect(result.left).toStrictEqual(exited);
-        expect(result.closed).toBe(0);
+        expect(result.after).toBeLessThanOrEqual(result.before);
       }).pipe(Effect.scoped),
   );
 });

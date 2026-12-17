@@ -6,7 +6,9 @@ import { Answer, LoopEntry } from "./entry.ts";
 import { InputId } from "./input-id.ts";
 
 export {
+  ForeignEntry,
   Input,
+  isForeign,
   LoopEntry,
   ModelResult,
   Resume,
@@ -74,7 +76,7 @@ export const LoopApi = Plugin.api("pico/loop", {
   hooks: {
     request: Hook.define({
       description:
-        "Runs before each model request of a run. The value is the session, the session's working directory as cwd, and the request: model, system parts, tools and entries. entries are the session's loop entries in seq order. The loop reads cwd from pico/transcript once when the run starts and passes that value to every hook of the run. The loop starts the request with the session's model, no system parts, no tools and the session's entries. Extend handlers append system parts, tools and entries. Filter handlers may drop tools, and drop or change entries. A system part is a text with a priority: after the last handler the loop sorts the parts by priority, lowest first and parts of equal priority in the order handlers appended them, and sends their texts with model, tools and the messages made from entries to pico/models/reply. The entries a handler returns change only the messages of this request: the loop never writes them, and it decides the run's next step from the transcript alone.",
+        "Runs before each model request of a run. The value is the session, the session's working directory as cwd, and the request: model, system parts, tools and entries. entries are every entry of the session in seq order, including entries of kinds other plugins wrote, which the loop turns into no message. The loop reads cwd from pico/transcript once when the run starts and passes that value to every hook of the run. The loop starts the request with the session's model, no system parts, no tools and the session's entries. Extend handlers append system parts, tools and entries. Filter handlers may drop tools, and drop or change entries of the kinds they know; they keep entries of every other kind, which a later handler may read. A system part is a text with a priority: after the last handler the loop sorts the parts by priority, lowest first and parts of equal priority in the order handlers appended them, and sends their texts with model, tools and the messages made from entries to pico/models/reply. The entries a handler returns change only the messages of this request: the loop never writes them, and it decides the run's next step from the transcript alone.",
       value: Schema.Struct({
         session: SessionId,
         cwd: Schema.String,

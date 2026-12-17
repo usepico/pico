@@ -1,11 +1,24 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as SchemaIssue from "effect/SchemaIssue";
 import { Actions } from "@usepico/kernel-api";
-import { type SessionId, TranscriptApi } from "@usepico/transcript/api";
-import { LoopEntry } from "./entry.ts";
+import { type Entry, type SessionId, TranscriptApi } from "@usepico/transcript/api";
+import { ForeignEntry, isOwnKind, type LoopEntry, OwnEntry } from "./entry.ts";
 import { fold, type Folded } from "./fold.ts";
 
-const decodeEntries = Schema.decodeUnknownEffect(Schema.Array(LoopEntry));
+const decodeOwn = Schema.decodeUnknownEffect(OwnEntry);
+const decodeForeign = Schema.decodeUnknownEffect(ForeignEntry);
+
+const decodeEntry = (entry: Entry): Effect.Effect<LoopEntry, Schema.SchemaError> =>
+  isOwnKind(entry.kind) ? decodeOwn(entry) : decodeForeign(entry);
+
+const decodeEntries = (entries: ReadonlyArray<Entry>) =>
+  Effect.forEach(entries, (entry, at) =>
+    Effect.mapError(
+      decodeEntry(entry),
+      ({ issue }) => new Schema.SchemaError(new SchemaIssue.Pointer([at], issue)),
+    ),
+  );
 
 export const catchUp = (session: SessionId, folded: Folded) =>
   Effect.gen(function* () {

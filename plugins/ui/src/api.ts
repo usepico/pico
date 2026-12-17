@@ -1,9 +1,9 @@
 import * as Schema from "effect/Schema";
 import { Action, Hook, Plugin } from "@usepico/kernel-api";
-import { Color, ThemeLayer, ThemeMode } from "@usepico/ui-api";
-import { View } from "./view.ts";
+import { Call, Color, ThemeLayer, ThemeMode } from "@usepico/ui-api";
 
-export { View } from "./view.ts";
+export const View = Schema.Struct({ title: Schema.String, call: Call });
+export type View = typeof View.Type;
 
 const isThemeMode = Schema.is(ThemeMode);
 

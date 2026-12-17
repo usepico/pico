@@ -65,7 +65,7 @@ const lettersOf = (plugins: ReadonlyArray<Definition>) =>
 
 describe("the order of a hook's handlers", () => {
   it.effect(
-    "is init, extend, filter, check, and by plugin name inside a stage, whatever order the plugins boot in",
+    "is init, extend, filter, final, and by plugin name inside a stage, whatever order the plugins boot in",
     () =>
       Effect.gen(function* () {
         // acme/b requires acme/d, so acme/d sets up and registers its handler first.
@@ -74,7 +74,7 @@ describe("the order of a hook's handlers", () => {
           Plugin.define(A, { setup: () => appending("filter", "a") }),
           Plugin.define(C, { setup: () => appending("init", "c") }),
           Plugin.define(B, { requires: [D], setup: () => appending("extend", "b") }),
-          Plugin.define(E, { setup: () => appending("check", "e") }),
+          Plugin.define(E, { setup: () => appending("final", "e") }),
         ];
         const expected = { _tag: "Success", output: ["c", "b", "d", "a", "e"] };
         expect(yield* lettersOf(plugins)).toStrictEqual(expected);
@@ -95,6 +95,20 @@ describe("the order of a hook's handlers", () => {
       ).toStrictEqual({
         _tag: "Success",
         output: ["2", "1"],
+      });
+    }),
+  );
+
+  it.effect("runs one plugin's handlers by stage, whatever order it registered them in", () =>
+    Effect.gen(function* () {
+      const reversed = Effect.forEach(
+        ["final", "filter", "extend", "init"] as const,
+        (stage) => appending(stage, stage),
+        { discard: true },
+      );
+      expect(yield* lettersOf([Plugin.define(A, { setup: () => reversed })])).toStrictEqual({
+        _tag: "Success",
+        output: ["init", "extend", "filter", "final"],
       });
     }),
   );

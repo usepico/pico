@@ -88,10 +88,10 @@ replace = '''names each thing you did not verify.
 catcher = { test = 'plugins/base/src/request.test.ts', title = "starts the part with base.md without the newline that ends the file, so one blank line comes before the Environment heading" }
 
 [[mutant]]
-id = 'base: the part is appended in check'
+id = 'base: the part is appended in final'
 file = 'plugins/base/src/index.ts'
 find = '      { stage: "extend" },'
-replace = '      { stage: "check" },'
+replace = '      { stage: "final" },'
 catcher = { test = 'plugins/base/src/request.test.ts', title = 'adds the part in extend, so a filter handler of a plugin whose name sorts earlier sees it' }
 
 [[mutant]]

@@ -300,7 +300,7 @@ export const kernelInHookHandlerPassesUses: Types.Equals<
 
 // A handler names its stage, and may set a timeout.
 export const stages: ReadonlyArray<Stage> = Stage.order.map(({ stage }) => stage);
-export const stageNames: Types.Equals<Stage, "init" | "extend" | "filter" | "check"> = true;
+export const stageNames: Types.Equals<Stage, "init" | "extend" | "filter" | "final"> = true;
 
 // A pico/kernel/action-call handler passes the call on, and may block it.
 const blocksDeepCalls: HandlerOptions = { stage: "filter", timeout: Duration.seconds(2) };

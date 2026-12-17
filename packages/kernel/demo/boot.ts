@@ -79,7 +79,7 @@ const plugins: ReadonlyArray<Kernel.Enabled["definition"]> = [
   }),
   Plugin.define(FlakyReport, { requires: [Flaky], setup: traced("acme/flaky-report") }),
   Plugin.define(Slow, { setup: traced("acme/slow", { setup: Effect.never }) }),
-  Plugin.define(Audit, { setup: traced("acme/audit", { started: { stage: "check" } }) }),
+  Plugin.define(Audit, { setup: traced("acme/audit", { started: { stage: "final" } }) }),
   eager,
   Plugin.define(EagerPanel, { requires: [Eager], setup: traced("acme/eager-panel") }),
   Plugin.define(BrokenStart, {

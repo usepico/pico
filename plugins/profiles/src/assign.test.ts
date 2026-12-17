@@ -115,7 +115,7 @@ describe("assign and of", () => {
               yield* Hooks.on(
                 LoopApi.hooks.request,
                 (request) => Effect.sync(() => ((armed = true), request)),
-                { stage: "check" },
+                { stage: "final" },
               );
             }),
         });

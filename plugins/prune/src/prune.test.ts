@@ -204,7 +204,7 @@ describe("the request pico/prune passes on", () => {
                     passed.push(request.entries);
                     return request;
                   }),
-                { stage: "check" },
+                { stage: "final" },
               ),
           },
         );
@@ -247,7 +247,7 @@ describe("the request pico/prune passes on", () => {
             Hooks.on(
               LoopApi.hooks.request,
               (request) => Effect.sync(() => (passed.push(request.entries), request)),
-              { stage: "check" },
+              { stage: "final" },
             ),
         },
       );

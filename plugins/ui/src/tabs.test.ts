@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import * as Schema from "effect/Schema";
+import { DeviceTree, type Host } from "@usepico/ui-api";
+import { Tabs } from "@usepico/ui/device";
+
+const alpha = { title: "Alpha", call: { action: "acme/alpha/view", input: {} } };
+const beta = { title: "Beta", call: { action: "acme/beta/view", input: {} } };
+
+const hosted = () => {
+  const renders: Array<DeviceTree> = [];
+  const calls: Array<unknown> = [];
+  const host: Host = {
+    render: (tree) => renders.push(Schema.decodeSync(DeviceTree)(tree)),
+    call: (id, call) => calls.push({ id, call }),
+  };
+  const last = () => {
+    const tree = renders.at(-1);
+    if (tree === undefined) throw new Error("Tabs rendered nothing");
+    return tree;
+  };
+  return { host, renders, calls, last };
+};
+
+const childrenOf = (tree: DeviceTree): ReadonlyArray<DeviceTree> =>
+  typeof tree !== "string" && "c" in tree ? (tree.c ?? []) : [];
+
+const nodes = (tree: DeviceTree): ReadonlyArray<Exclude<DeviceTree, string>> =>
+  typeof tree === "string" ? [] : [tree, ...childrenOf(tree).flatMap(nodes)];
+
+const subscribes = (tree: DeviceTree) =>
+  nodes(tree).flatMap((node) => (node.t === "Subscribe" ? [node.p] : []));
+
+const tabs = (tree: DeviceTree) =>
+  nodes(tree).flatMap((node) =>
+    node.t === "Pressable" ? [{ label: node.p.label, event: node.p.onPress.event }] : [],
+  );
+
+const texts = (tree: DeviceTree): ReadonlyArray<string> =>
+  typeof tree === "string" ? [tree] : childrenOf(tree).flatMap(texts);
+
+const eventOf = (tree: DeviceTree, label: string) => {
+  const found = tabs(tree).find((tab) => tab.label === label);
+  if (found === undefined) throw new Error(`no tab is labelled ${label}`);
+  return found.event;
+};
+
+describe("Tabs", () => {
+  it("renders a text and subscribes to nothing when there are no views", () => {
+    const { host, renders } = hosted();
+    Tabs({ views: [] }, host);
+    const [first] = renders;
+    expect(first).toBeDefined();
+    if (first === undefined) return;
+    expect(nodes(first).some((node) => node.t === "Text")).toBe(true);
+    expect(subscribes(first)).toStrictEqual([]);
+  });
+
+  it("renders a tab labelled with each view's title, in order, and subscribes to the first view", () => {
+    const { host, last } = hosted();
+    Tabs({ views: [alpha, beta] }, host);
+    expect(tabs(last()).map((tab) => tab.label)).toStrictEqual(["Alpha", "Beta"]);
+    expect(texts(last())).toStrictEqual(["Alpha", "Beta"]);
+    expect(subscribes(last())).toStrictEqual([alpha.call]);
+  });
+
+  it("subscribes to the view whose tab is pressed, and calls no action", () => {
+    const { host, last, calls } = hosted();
+    const instance = Tabs({ views: [alpha, beta] }, host);
+    instance.dispatch(eventOf(last(), "Beta"));
+    expect(subscribes(last())).toStrictEqual([beta.call]);
+    instance.dispatch(eventOf(last(), "Alpha"));
+    expect(subscribes(last())).toStrictEqual([alpha.call]);
+    expect(calls).toStrictEqual([]);
+  });
+
+  it("keeps the pressed view when the views are reordered, and shows the first view once the pressed one is gone", () => {
+    const { host, last } = hosted();
+    const instance = Tabs({ views: [alpha, beta] }, host);
+    instance.dispatch(eventOf(last(), "Beta"));
+    instance.update({ views: [beta, alpha] });
+    expect(tabs(last()).map((tab) => tab.label)).toStrictEqual(["Beta", "Alpha"]);
+    expect(subscribes(last())).toStrictEqual([beta.call]);
+    instance.update({ views: [alpha] });
+    expect(subscribes(last())).toStrictEqual([alpha.call]);
+  });
+
+  it("tells views apart by their calls, not their titles", () => {
+    const { host, last } = hosted();
+    const other = { title: "Alpha", call: { action: "acme/alpha/view", input: { page: 2 } } };
+    const instance = Tabs({ views: [alpha, other] }, host);
+    const [, second] = tabs(last());
+    if (second === undefined) throw new Error("Tabs rendered one tab");
+    instance.dispatch(second.event);
+    expect(subscribes(last())).toStrictEqual([other.call]);
+  });
+
+  it("renders nothing more once it is disposed", () => {
+    const { host, renders, last } = hosted();
+    const instance = Tabs({ views: [alpha, beta] }, host);
+    const event = eventOf(last(), "Beta");
+    instance.dispose();
+    instance.dispatch(event);
+    instance.update({ views: [beta] });
+    expect(renders).toHaveLength(1);
+  });
+
+  it("ignores an event it did not name", () => {
+    const { host, renders } = hosted();
+    const instance = Tabs({ views: [alpha, beta] }, host);
+    instance.dispatch('other:["acme/beta/view",{}]');
+    expect(renders).toHaveLength(1);
+  });
+
+  it("throws on props that hold no list of views, each a title and a call", () => {
+    const { host } = hosted();
+    expect(() => Tabs({ views: "Alpha" }, host)).toThrow();
+    expect(() =>
+      Tabs({ views: [{ title: "Notes", call: { action: "notes", input: {} } }] }, host),
+    ).toThrow();
+    const instance = Tabs({ views: [alpha] }, host);
+    expect(() => instance.update({ views: [{ title: "Beta" }] })).toThrow();
+  });
+});

@@ -1,0 +1,185 @@
+select = ['plugins/ui/**', '!plugins/ui/test/mutants/**']
+
+[[mutant]]
+id = 'ui: (root) pico/ui adds no root to pico/server'
+file = 'plugins/ui/src/index.ts'
+find = '(roots) => Effect.succeed([...roots, { action: UiApi.actions.root.name, input: {} }]),'
+replace = '(roots) => Effect.succeed(roots),'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to the Tabs component" }
+
+[[mutant]]
+id = 'ui: (root) the views hook does not run'
+file = 'plugins/ui/src/index.ts'
+find = 'const views = yield* Hooks.run(UiApi.hooks.views, []);'
+replace = 'const views: ReadonlyArray<never> = [];'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = 'lists the views every plugin adds, in plugin-name order' }
+
+[[mutant]]
+id = 'ui: (root) the theme hook does not run'
+file = 'plugins/ui/src/index.ts'
+find = 'const theme = yield* Hooks.run(UiApi.hooks.theme, defaults);'
+replace = 'const theme = defaults;'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "keeps a plugin's own token defaults, lets a theme plugin's filter override a base token, and leaves the other scheme alone" }
+
+[[mutant]]
+id = 'ui: (root) the theme hook starts from an empty theme'
+file = 'plugins/ui/src/index.ts'
+find = 'const theme = yield* Hooks.run(UiApi.hooks.theme, defaults);'
+replace = 'const theme = yield* Hooks.run(UiApi.hooks.theme, {});'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/ui's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'ui: (root) the stream ends after its Snapshot'
+file = 'plugins/ui/src/index.ts'
+find = '''
+                  Stream.never,'''
+replace = '''
+                  Stream.empty,'''
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/ui's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'ui: (root) the stream sends a second op a second later'
+file = 'plugins/ui/src/index.ts'
+find = '''
+                  Stream.never,'''
+replace = '''
+                  Stream.fromEffect(Effect.as(Effect.sleep("1 second"), { _tag: "Drop", key: "root" } as const)),'''
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/ui's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'ui: (root) the Device node names another export'
+file = 'plugins/ui/src/index.ts'
+find = 'export: "Tabs",'
+replace = 'export: "Root",'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/ui's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'ui: (root) the module fetch leaves out the sha256'
+file = 'plugins/ui/src/index.ts'
+find = 'input: { sha256: device.sha256 },'
+replace = 'input: {},'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/ui's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'ui: (device) the sha256 is not lowercase hex'
+file = 'plugins/ui/src/index.ts'
+find = 'sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex"),'
+replace = 'sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex").toUpperCase(),'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "sends one Snapshot, a Theme of the default theme around pico/ui's Tabs on no views, and nothing after it" }
+
+[[mutant]]
+id = 'ui: (device) pico/ui reads its daemon bundle for its device code'
+file = 'plugins/ui/src/index.ts'
+find = 'export default ui(new URL("./device.js", import.meta.url));'
+replace = 'export default ui(new URL("./index.js", import.meta.url));'
+catcher = { test = 'packages/runtime/src/daemon.test.ts', title = "boots a home with this checkout's plugins installed: a client's one root is pico/ui/root, whose Device node fetches pico/ui's device code by its sha256, which evaluates without require to the Tabs component" }
+
+[[mutant]]
+id = 'ui: (device) pico/ui/device answers its code for any sha256'
+file = 'plugins/ui/src/index.ts'
+find = 'sha256 === device.sha256'
+replace = 'sha256.length > 0'
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "answers pico/ui's device code for its sha256, and fails for another sha256" }
+
+[[mutant]]
+id = 'ui: (device) a sha256 that does not match is a defect'
+file = 'plugins/ui/src/index.ts'
+find = '''
+                : Effect.fail(
+                    ActionFailed.failed('''
+replace = '''
+                : Effect.die(
+                    ActionFailed.failed('''
+catcher = { test = 'plugins/ui/src/root.test.ts', title = "answers pico/ui's device code for its sha256, and fails for another sha256" }
+
+[[mutant]]
+id = 'ui: (hooks) a views handler that fails fails the root'
+file = 'plugins/ui/src/api.ts'
+find = '''
+      value: Schema.Array(View),
+      onFailure: "skip",'''
+replace = '''
+      value: Schema.Array(View),
+      onFailure: "fail",'''
+catcher = { test = 'plugins/ui/src/root.test.ts', title = 'skips a views handler and a theme handler that fail, and keeps what the other plugins add' }
+
+[[mutant]]
+id = 'ui: (hooks) a theme handler that fails fails the root'
+file = 'plugins/ui/src/api.ts'
+find = '''
+      value: ThemeLayer,
+      onFailure: "skip",'''
+replace = '''
+      value: ThemeLayer,
+      onFailure: "fail",'''
+catcher = { test = 'plugins/ui/src/root.test.ts', title = 'skips a views handler and a theme handler that fail, and keeps what the other plugins add' }
+
+[[mutant]]
+id = 'ui: (tabs) no views render no text'
+file = 'plugins/ui/src/device.ts'
+find = '  c: [{ t: "Text", p: { style: { color: "$muted-foreground" } }, c: ["No views"] }],'
+replace = '  c: [],'
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'renders a text and subscribes to nothing when there are no views' }
+
+[[mutant]]
+id = 'ui: (tabs) a tab has no label'
+file = 'plugins/ui/src/device.ts'
+find = '    label: view.title,'
+replace = ''
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
+
+[[mutant]]
+id = 'ui: (tabs) the first view is not the default'
+file = 'plugins/ui/src/device.ts'
+find = 'views.find((view) => keyOf(view.call) === chosen) ?? first;'
+replace = 'views.find((view) => keyOf(view.call) === chosen) ?? views.at(-1) ?? first;'
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = "renders a tab labelled with each view's title, in order, and subscribes to the first view" }
+
+[[mutant]]
+id = 'ui: (tabs) a pressed tab selects nothing'
+file = 'plugins/ui/src/device.ts'
+find = '      chosen = event.slice(selectPrefix.length);'
+replace = ''
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'subscribes to the view whose tab is pressed, and calls no action' }
+
+[[mutant]]
+id = 'ui: (tabs) views are told apart by action alone'
+file = 'plugins/ui/src/device.ts'
+find = 'const keyOf = (call: Call) => JSON.stringify([call.action, call.input]);'
+replace = 'const keyOf = (call: Call) => JSON.stringify([call.action]);'
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'tells views apart by their calls, not their titles' }
+
+[[mutant]]
+id = 'ui: (tabs) new props are ignored'
+file = 'plugins/ui/src/device.ts'
+find = '      views = decodeProps(next).views;'
+replace = '      decodeProps(next);'
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'keeps the pressed view when the views are reordered, and shows the first view once the pressed one is gone' }
+
+[[mutant]]
+id = 'ui: (tabs) it renders after dispose'
+file = 'plugins/ui/src/device.ts'
+find = '    if (!disposed) host.render(tabs(views, chosen));'
+replace = '    host.render(tabs(views, chosen));'
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'renders nothing more once it is disposed' }
+
+[[mutant]]
+id = 'ui: (tabs) any event selects a view'
+file = 'plugins/ui/src/device.ts'
+find = '      if (!event.startsWith(selectPrefix)) return;'
+replace = ''
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'ignores an event it did not name' }
+
+[[mutant]]
+id = 'ui: (tabs) props are not checked'
+file = 'plugins/ui/src/device.ts'
+find = 'const decodeProps = Schema.decodeUnknownSync(Schema.Struct({ views: Schema.Array(View) }));'
+replace = 'const decodeProps = (props: unknown) => props as { views: ReadonlyArray<View> };'
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'throws on props that hold no list of views, each a title and a call' }
+
+[[mutant]]
+id = 'ui: (tabs) a view takes any call'
+file = 'plugins/ui/src/view.ts'
+find = 'export const View = Schema.Struct({ title: Schema.String, call: Call });'
+replace = 'export const View = Schema.Struct({ title: Schema.String, call: Schema.Unknown });'
+catcher = { test = 'plugins/ui/src/tabs.test.ts', title = 'throws on props that hold no list of views, each a title and a call' }

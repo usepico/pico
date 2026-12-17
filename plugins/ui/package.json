@@ -1,0 +1,20 @@
+{
+  "name": "@usepico/ui",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./device": "./src/device.ts"
+  },
+  "dependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@usepico/kernel-api": "workspace:*",
+    "@usepico/server": "workspace:*",
+    "@usepico/ui-api": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@usepico/kernel": "workspace:*"
+  }
+}

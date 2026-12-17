@@ -74,13 +74,10 @@ export const loop = Plugin.define(LoopApi, {
           effect,
         );
       const { recovered, recover } = yield* recovery(fibers.offer, owed, (session, effect) =>
-        gates.alone(session, undefined, paid(session, effect)),
+        gates.alone(session, paid(session, effect)),
       );
       const alone = <A, E, R>(session: SessionId, effect: Effect.Effect<A, E, R>) =>
-        Effect.andThen(
-          Deferred.await(recovered),
-          gates.alone(session, { _tag: "NoSession" } as const, paid(session, effect)),
-        );
+        Effect.andThen(Deferred.await(recovered), gates.alone(session, paid(session, effect)));
       yield* Hooks.on(
         KernelApi.hooks.started,
         () =>

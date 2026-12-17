@@ -334,15 +334,8 @@ catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fail
 [[mutant]]
 id = "loop: a send does not wait for the restart's recovery"
 file = 'plugins/loop/src/index.ts'
-find = '''
-        Effect.andThen(
-          Deferred.await(recovered),
-          gates.alone(session, { _tag: "NoSession" } as const, paid(session, effect)),
-        );
-'''
-replace = '''
-        gates.alone(session, { _tag: "NoSession" } as const, paid(session, effect));
-'''
+find = 'Effect.andThen(Deferred.await(recovered), gates.alone(session, paid(session, effect)));'
+replace = 'gates.alone(session, paid(session, effect));'
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = 'keeps a send waiting until the loop has looked at every session for a run to resume' }
 
 [[mutant.also]]
@@ -1119,20 +1112,9 @@ catcher = { test = 'plugins/loop/src/archive.test.ts', title = "is written witho
 [[mutant]]
 id = 'loop: sends and archives of a session do not wait for each other'
 file = 'plugins/loop/src/index.ts'
-find = '''
-          gates.alone(session, { _tag: "NoSession" } as const, paid(session, effect)),
-'''
-replace = '''
-          paid(session, effect),
-'''
+find = 'Effect.andThen(Deferred.await(recovered), gates.alone(session, paid(session, effect)));'
+replace = 'Effect.andThen(Deferred.await(recovered), paid(session, effect));'
 catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'keeps a send waiting until the archived hook of an archive returns; the send then unarchives the session' }
-
-[[mutant]]
-id = 'loop: a send during a delete goes through'
-file = 'plugins/loop/src/session-gate.ts'
-find = '          deletions.has(session) ? Effect.succeed(gone) : effect,'
-replace = '          effect,'
-catcher = { test = 'plugins/loop/src/delete.test.ts', title = 'answers NoSession to a send and to an archive while a delete is under way, and starts no run' }
 
 [[mutant]]
 id = 'loop: archive ignores unchangedSince'

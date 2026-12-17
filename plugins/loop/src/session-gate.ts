@@ -29,17 +29,7 @@ export const sessionGates = <B, E, R2>(
         }),
     );
   return {
-    alone: <A, E1, R, G>(
-      session: SessionId,
-      gone: G,
-      effect: Effect.Effect<A, E1, R>,
-    ): Effect.Effect<A | G, E1, R> =>
-      gated(
-        session,
-        Effect.suspend((): Effect.Effect<A | G, E1, R> =>
-          deletions.has(session) ? Effect.succeed(gone) : effect,
-        ),
-      ),
+    alone: gated,
     deleting: <A, E1, R>(
       session: SessionId,
       refusal: Effect.Effect<A | undefined, E1, R>,

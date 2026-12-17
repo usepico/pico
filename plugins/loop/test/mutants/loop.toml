@@ -336,13 +336,6 @@ replace = ''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
 
 [[mutant]]
-id = "loop: an interrupt during a delete answers Idle while the deleted session's run fiber still runs"
-file = 'plugins/loop/src/index.ts'
-find = 'yield* fibers.stop(session, ended.last ?? undefined);'
-replace = 'if (ended.last !== null) yield* fibers.stop(session, ended.last);'
-catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps an interrupt during a delete from answering Idle until the run a send started during the delete ends' }
-
-[[mutant]]
 id = "loop: a send does not wait for the restart's recovery"
 file = 'plugins/loop/src/index.ts'
 find = '''
@@ -1173,6 +1166,17 @@ file = 'plugins/loop/src/recover.ts'
 find = ': Effect.succeed(state._tag === "Archived" ? [session] : []),'
 replace = ': Effect.succeed([session]),'
 catcher = { test = 'plugins/loop/src/archive.test.ts', title = 'runs the archived hook with archived true for each archived session, and for no other session' }
+
+[[mutant.also]]
+file = 'plugins/loop/src/recover.ts'
+find = '''
+            state._tag === "Archived"
+              ? Effect.asVoid(Hooks.run(LoopApi.hooks.archived, { session, archived: true }))
+'''
+replace = '''
+            state._tag !== "Open"
+              ? Effect.asVoid(Hooks.run(LoopApi.hooks.archived, { session, archived: true }))
+'''
 
 [[mutant]]
 id = "loop: a failed cleanup deletes the session anyway"

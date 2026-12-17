@@ -262,7 +262,7 @@ describe("deleting an archived parent", () => {
 
 describe("pico/sessions starting after an archive whose hook did not run", () => {
   it.effect(
-    "archives a child whose parent was archived after it, and leaves a child the user unarchived after the parent",
+    "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent",
     () =>
       Effect.gen(function* () {
         const dir = yield* tempDir;
@@ -275,6 +275,8 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
             const kept = yield* spawned(R1, dir);
             yield* answer(models, kept, text("ok"));
             yield* until(R1, (entries) => inputsFrom(entries, "pico/jobs").length === 2);
+            yield* archive(left);
+            yield* archive(left, false);
             yield* settle;
             yield* Actions.call(TranscriptApi.actions.write, {
               session: R1,
@@ -288,7 +290,10 @@ describe("pico/sessions starting after an archive whose hook did not run", () =>
         const again = yield* scriptedModels;
         const seen = yield* asUiWith(dir, again, () =>
           Effect.gen(function* () {
-            const left = yield* until(before.left, (entries) => entries.at(-1)?.kind === "archive");
+            const left = yield* until(
+              before.left,
+              (entries) => entries.filter(({ kind }) => kind === "archive").length === 3,
+            );
             yield* settle;
             return { left: left.at(-1)?.data, kept: (yield* readAll(before.kept)).at(-1)?.data };
           }),

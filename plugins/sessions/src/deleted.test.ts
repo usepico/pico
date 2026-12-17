@@ -242,4 +242,58 @@ describe("a child session that was deleted", () => {
       expect(seen.jobs).toStrictEqual([{ id: seen.job, state: "done" }]);
     }).pipe(Effect.scoped),
   );
+
+  it.effect(
+    "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers Deleted and starts no job",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const before = yield* asUi(
+          dir,
+          models,
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
+            if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            yield* models.next(spawned.session);
+            return { child: spawned.session, job: yield* runningJob(R1, spawned.session) };
+          }),
+        );
+        yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            yield* Actions.call(LoopApi.actions.archive, { session: before.child, archived: true });
+            yield* Actions.call(LoopApi.actions.delete, { session: before.child });
+          }),
+          { sessions: false },
+        );
+        const seen = yield* asUi(
+          dir,
+          yield* scriptedModels,
+          Effect.gen(function* () {
+            const parent = yield* until(R1, hasReport);
+            return {
+              reports: inputsFrom(parent, "pico/jobs"),
+              sent: yield* sendDirectly({
+                child: before.child,
+                prompt: "Now say done",
+                session: R1,
+              }),
+              jobs: (yield* jobsOf(R1)).jobs.map(({ id, state }) => ({ id, state })),
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({
+          reports: [{ key: before.job, text: deletedReport(before.job, before.child) }],
+          sent: {
+            _tag: "Deleted",
+            child: before.child,
+            text: `Session ${before.child} was deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
+          },
+          jobs: [{ id: before.job, state: "cancelled" }],
+        });
+      }).pipe(Effect.scoped),
+  );
 });

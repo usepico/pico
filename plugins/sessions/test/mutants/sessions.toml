@@ -287,14 +287,14 @@ find = '''
 replace = '''
           if (!(yield* exists(child))) {
 '''
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'has its job ended as cancelled with the deleted report when pico next starts, after pico stopped while a message to it was on its way' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers Deleted and starts no job" }
 
 [[mutant]]
 id = 'sessions: a deleted child gets a new job on send'
 file = 'plugins/sessions/src/index.ts'
 find = '                  if (!(yield* reconcile(child))) return false;'
 replace = '                  yield* reconcile(child);'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted to a send after its last report, and starts no job' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers Deleted and starts no job" }
 
 [[mutant]]
 id = 'sessions: a notice to a deleted child counts as sent'
@@ -315,7 +315,7 @@ id = 'sessions: send answers Sent for a deleted child'
 file = 'plugins/sessions/src/api.ts'
 find = 'output: Schema.Union([Sent, NotYourChild, Deleted]),'
 replace = 'output: Schema.Union([Sent, NotYourChild]),'
-catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'ends its job as cancelled with the report of its interrupted run when it is archived, and answers Deleted to a send once deleted' }
+catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = "deleted while pico/sessions was off: when it is back, the child's job ends cancelled with the deleted report, and a send answers Deleted and starts no job" }
 
 [[mutant]]
 id = 'sessions: a period reported again after a stop'
@@ -380,7 +380,7 @@ id = "sessions: a child the user unarchived after its parent is archived again a
 file = 'plugins/sessions/src/archive.ts'
 find = '          unchangedSince: mark.seq,'
 replace = '          unchangedSince: 0,'
-catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after it, and leaves a child the user unarchived after the parent" }
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
 
 [[mutant]]
 id = "sessions: a parent's message to its child is a notice"
@@ -401,7 +401,7 @@ id = "sessions: every archive entry reads as the oldest"
 file = 'plugins/sessions/src/marks.ts'
 find = '    return { seq: mark.seq, archived };'
 replace = '    return { seq: 0, archived };'
-catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after it, and leaves a child the user unarchived after the parent" }
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "archives a child whose parent was archived after the child's last archive change, and leaves a child the user unarchived after the parent" }
 
 [[mutant]]
 id = "sessions: the sub-agent part does not name the first message as the brief"

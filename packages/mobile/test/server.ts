@@ -77,10 +77,11 @@ export const fakeServer = (
     };
   });
 
-// A process on the given port that refuses every request with 401, as a pico/server with another
-// token does. It writes the response itself, since happy-dom's Response is not one Bun can send, and
-// lets any origin read it, since happy-dom's fetch asks first as a browser does.
-export const refusingServer = (port: number) =>
+// A process on the given port that answers every request with the given status: 401 as a
+// pico/server with another token does, 404 as a web server that took the port does. It writes the
+// response itself, since happy-dom's Response is not one Bun can send, and lets any origin read it,
+// since happy-dom's fetch asks first as a browser does.
+export const answeringServer = (port: number, status: string) =>
   Effect.acquireRelease(
     Effect.sync(() =>
       Bun.listen({
@@ -88,11 +89,11 @@ export const refusingServer = (port: number) =>
         port,
         socket: {
           data: (socket, request) => {
-            const status = new TextDecoder().decode(request).startsWith("OPTIONS ")
+            const line = new TextDecoder().decode(request).startsWith("OPTIONS ")
               ? "204 No Content"
-              : "401 Unauthorized";
+              : status;
             socket.end(
-              `HTTP/1.1 ${status}\r\naccess-control-allow-origin: *\r\naccess-control-allow-headers: *\r\ncontent-length: 0\r\nconnection: close\r\n\r\n`,
+              `HTTP/1.1 ${line}\r\naccess-control-allow-origin: *\r\naccess-control-allow-headers: *\r\ncontent-length: 0\r\nconnection: close\r\n\r\n`,
             );
           },
         },

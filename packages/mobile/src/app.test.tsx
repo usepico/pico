@@ -4,12 +4,21 @@ import { expect, it, vi } from "vitest";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Scope from "effect/Scope";
-import { NotRunning } from "@usepico/server/protocol";
 import { fakeServer } from "../test/server.ts";
 import { failing, refused } from "../test/sockets.ts";
 import { memorySql } from "../test/sqlite.ts";
 import { notConnected, storeEndpoint } from "@usepico/mobile/app";
-import { keychain, launched, phone, root, served, sha256, snapshot, stored } from "../test/app.tsx";
+import {
+  keychain,
+  launched,
+  phone,
+  root,
+  served,
+  sha256,
+  snapshot,
+  stored,
+  tabs,
+} from "../test/app.tsx";
 
 it("says it is not connected and how to connect when it opens with no link and nothing stored", async () => {
   const app = launched(phone(keychain()).platform);
@@ -234,8 +243,7 @@ it("says nothing listens on the stored endpoint's port when the phone's websocke
   const app = launched(phone(store, null, failing("error", refused)).platform);
   await vi.waitFor(() =>
     expect(app.text()).toBe(
-      new NotRunning({ reason: { _tag: "NothingListens", port: server.endpoint.port } }).message +
-        ". Attempting to connect...",
+      `pico/server is not running: nothing listens on port ${server.endpoint.port}. Attempting to connect...`,
     ),
   );
 });
@@ -254,23 +262,6 @@ it("calls the action of a pressed Pressable on the server once, and shows what t
   expect(server.calls).toStrictEqual([ping]);
   await server.stop();
 });
-
-// Two tabs whose press only changes the view the device subscribes to, as pico/layout's Tabs does.
-const tabs = `module.exports.Tabs = function (props, host) {
-  let chosen = 0;
-  const draw = () => host.render({ t: "View", c: [
-    ...props.views.map((view, at) => ({ t: "Pressable", p: { onPress: { event: "tab" + at }, label: view.title }, c: [view.title] })),
-    { t: "Subscribe", p: props.views[chosen].call },
-  ] });
-  draw();
-  return {
-    update: () => {},
-    result: () => {},
-    dispatch: (event) => { chosen = Number(event.slice(3)); draw(); },
-    resize: () => {},
-    dispose: () => {},
-  };
-};`;
 
 it("switches tabs that the server's device code draws without calling the server", async () => {
   const fetch = { action: "acme/app/device", input: {} };

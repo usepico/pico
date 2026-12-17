@@ -306,7 +306,7 @@ id = "app: the app never says a new link may be needed"
 file = 'packages/mobile/src/app.tsx'
 find = '{stale ? <Banner text={newLinkMayBeNeeded} /> : null}'
 replace = '{null}'
-catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link" }
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed at once when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link" }
 
 [[mutant]]
 id = "app: a lost connection shows no banner"
@@ -320,4 +320,29 @@ id = "connect: a refused token looks like any other failure"
 file = 'packages/mobile/src/connect.ts'
 find = 'tokenRefused: error._tag === "NotRunning" && error.reason._tag === "TokenRefused",'
 replace = 'tokenRefused: false,'
-catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link" }
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed at once when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link" }
+
+[[mutant]]
+id = "connect: the phone says nothing listens with the desktop's server.json wording"
+file = 'packages/mobile/src/connect.ts'
+find = """
+  if (reason._tag === "NothingListens")
+    return `pico/server is not running: nothing listens on port ${reason.port}`;"""
+replace = ""
+catcher = { test = 'packages/mobile/src/app.test.tsx', title = "says nothing listens on the stored endpoint's port when the phone's websocket says so" }
+
+[[mutant]]
+id = "connect: the phone says the token was refused with the desktop's server.json wording"
+file = 'packages/mobile/src/connect.ts'
+find = """
+  if (reason._tag === "TokenRefused")
+    return `pico/server is not running: the process on port ${reason.port} refused the token`;"""
+replace = ""
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed at once when the process on the stored port refuses the token, keeps the stored endpoint, and connects to a new link" }
+
+[[mutant]]
+id = "app: a long outage on a port another process took never asks for a new link"
+file = 'packages/mobile/src/app.tsx'
+find = '(down.failure.tokenRefused || Duration.isGreaterThanOrEqualTo(down.downFor, staleAfter))'
+replace = 'down.failure.tokenRefused'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new link may be needed once another process has held the stored port for 15 s while pico/server came back on another port, keeps the stored endpoint, and connects to a new link" }

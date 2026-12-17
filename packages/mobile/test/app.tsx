@@ -169,3 +169,20 @@ export const served = async (row: Schema.Json, answers: Answers = {}) => {
     stop: () => Effect.runPromise(Scope.close(scope, Exit.void)),
   };
 };
+
+// Two tabs whose press only changes the view the device subscribes to, as pico/layout's Tabs does.
+export const tabs = `module.exports.Tabs = function (props, host) {
+  let chosen = 0;
+  const draw = () => host.render({ t: "View", c: [
+    ...props.views.map((view, at) => ({ t: "Pressable", p: { onPress: { event: "tab" + at }, label: view.title }, c: [view.title] })),
+    { t: "Subscribe", p: props.views[chosen].call },
+  ] });
+  draw();
+  return {
+    update: () => {},
+    result: () => {},
+    dispatch: (event) => { chosen = Number(event.slice(3)); draw(); },
+    resize: () => {},
+    dispose: () => {},
+  };
+};`;

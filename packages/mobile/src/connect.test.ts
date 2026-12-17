@@ -4,13 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as TestClock from "effect/testing/TestClock";
-import { type Endpoint, NotRunning } from "@usepico/server/protocol";
+import type { Endpoint } from "@usepico/server/protocol";
 import { fakeServer, token } from "../test/server.ts";
 import { failing, refused } from "../test/sockets.ts";
 import { open, type OpenSocket } from "@usepico/mobile/app";
-
-const said = (reason: Parameters<typeof NotRunning.make>[0]["reason"]) =>
-  new NotRunning({ reason }).message;
 
 const problemOf = (endpoint: Endpoint, openSocket: OpenSocket) =>
   Effect.map(
@@ -38,7 +35,9 @@ describe("open", () => {
       Effect.gen(function* () {
         const { endpoint } = yield* fakeServer([]);
         const problem = yield* problemOf(endpoint, failing(...steps));
-        expect(problem).toBe(said({ _tag: "NothingListens", port: endpoint.port }));
+        expect(problem).toBe(
+          `pico/server is not running: nothing listens on port ${endpoint.port}`,
+        );
       }).pipe(Effect.scoped),
   );
 
@@ -61,7 +60,9 @@ describe("open", () => {
         const port = yield* refusingToken;
         const opening = yield* Effect.forkChild(problemOf({ port, token }, failing("error")));
         for (let elapsed = 0; elapsed < 1000; elapsed += 10) yield* TestClock.adjust("10 millis");
-        expect(yield* Fiber.join(opening)).toBe(said({ _tag: "TokenRefused", port }));
+        expect(yield* Fiber.join(opening)).toBe(
+          `pico/server is not running: the process on port ${port} refused the token`,
+        );
       }).pipe(Effect.scoped),
   );
 });

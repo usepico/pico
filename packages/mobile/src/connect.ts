@@ -10,6 +10,7 @@ import {
   connectWith,
   Disconnected,
   type Endpoint,
+  type NotRunning,
   type Transport,
   unopened,
 } from "@usepico/server/protocol";
@@ -64,6 +65,17 @@ const transport = (openSocket: OpenSocket): Transport => {
   };
 };
 
+// The phone has no server.json, so it words on its own the reasons whose text names that file.
+const problemOf = (error: { readonly message: string } | NotRunning): string => {
+  if (!("reason" in error)) return error.message;
+  const { reason } = error;
+  if (reason._tag === "NothingListens")
+    return `pico/server is not running: nothing listens on port ${reason.port}`;
+  if (reason._tag === "TokenRefused")
+    return `pico/server is not running: the process on port ${reason.port} refused the token`;
+  return error.message;
+};
+
 export type Opened =
   | { readonly _tag: "Connected"; readonly client: Client }
   | { readonly _tag: "Unreachable"; readonly problem: string; readonly tokenRefused: boolean };
@@ -87,7 +99,7 @@ export const open = (endpoint: Endpoint, lost: (problem: string) => void, openSo
       Effect.catch((error) =>
         Effect.succeed<Opened>({
           _tag: "Unreachable",
-          problem: error.message,
+          problem: problemOf(error),
           tokenRefused: error._tag === "NotRunning" && error.reason._tag === "TokenRefused",
         }),
       ),

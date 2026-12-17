@@ -393,7 +393,7 @@ it("calls the action of a pressed Pressable on the server once, and shows what t
   await server.stop();
 });
 
-// Two tabs whose press only changes which view the device subscribes to, as pico/ui's Tabs does.
+// Two tabs whose press only changes the view the device subscribes to, as pico/layout's Tabs does.
 const tabs = `module.exports.Tabs = function (props, host) {
   let chosen = 0;
   const draw = () => host.render({ t: "View", c: [

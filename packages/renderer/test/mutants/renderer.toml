@@ -515,9 +515,29 @@ catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'shows a Devi
 [[mutant]]
 id = "save: a value that is not JSON is saved"
 file = 'packages/renderer/src/client-store.ts'
-find = '    if (!isJson(value)) return warn(`Cannot save ${what}: it is not JSON`);'
-replace = ''
+find = '    return isJson(value) ? JSON.stringify(value) : undefined;'
+replace = '    return JSON.stringify(value);'
 catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'saves no value that is not JSON, keeps the one before, and keeps the Device running' }
+
+[[mutant]]
+id = "save: a value whose getter throws throws into Device code"
+file = 'packages/renderer/src/client-store.ts'
+find = '''
+  try {
+    return isJson(value) ? JSON.stringify(value) : undefined;
+  } catch {
+    return undefined;
+  }'''
+replace = '''
+  return isJson(value) ? JSON.stringify(value) : undefined;'''
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'saves no value that is not JSON, keeps the one before, and keeps the Device running' }
+
+[[mutant]]
+id = "saved: a Device keeps the value of the plugin that served it before"
+file = 'packages/renderer/src/device.tsx'
+find = '  return JSON.stringify([key.plugin, key.export, node.p.module.sha256]);'
+replace = '  return JSON.stringify([key.export, node.p.module.sha256]);'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'gives a Device the value of the plugin that now serves its code, and saves there' }
 
 [[mutant]]
 id = "save: the window forgets a save until SQLite has it"

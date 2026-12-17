@@ -182,9 +182,7 @@ const NodeView = ({
     case "Subscribe":
       return <Subscription key={JSON.stringify(node.p)} call={node.p} Tree={TreeView} />;
     case "Device":
-      return (
-        <DeviceView key={mountKey(node)} node={node} Tree={TreeView} />
-      );
+      return <DeviceView key={mountKey(node)} node={node} Tree={TreeView} />;
     case "Image": {
       const { src, alt, width, height, style } = node.p;
       const sized = resolveStyle(theme, {

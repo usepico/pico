@@ -66,7 +66,7 @@ export const rewind = Plugin.define(RewindApi, {
       yield* Hooks.on(
         LoopApi.hooks.request,
         (request) => Effect.succeed({ ...request, entries: shown(request.entries) }),
-        { stage: "filter" },
+        { stage: "init" },
       );
       return { to: { run: ({ session, input }) => rewindTo(session, input) } };
     }),

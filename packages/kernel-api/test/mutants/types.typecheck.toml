@@ -463,6 +463,15 @@ catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harne
 ] }
 
 [[mutant]]
+id = 'kernel-api: (stage) check still names the last stage [Stage keeps check beside final]'
+file = 'packages/kernel-api/src/hooks.ts'
+find = 'export type Stage = (typeof Stage.order)[number]["stage"];'
+replace = 'export type Stage = (typeof Stage.order)[number]["stage"] | "check";'
+catcher = { test = 'packages/kernel-api/test/types/handlers.type-test.ts', harness = 'typecheck', lines = [
+  '  // @ts-expect-error handler options: check, the old name of final',
+] }
+
+[[mutant]]
 id = 'kernel-api: (stage) a handler may still name the plugins it runs before [HandlerOptions keeps before and after]'
 file = 'packages/kernel-api/src/hooks.ts'
 find = '  readonly stage: Stage;'

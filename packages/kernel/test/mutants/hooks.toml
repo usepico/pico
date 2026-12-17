@@ -23,28 +23,28 @@ id = 'kernel: hook handlers run in setup order'
 file = 'packages/kernel/src/hook-registry.ts'
 find = '            hookOrder(kept.filter((registration) => registration.hook === hook)),'
 replace = '            kept.filter((registration) => registration.hook === hook),'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = "kernel: a handler's stage does not order it"
 file = 'packages/kernel/src/hook-order.ts'
 find = '  Stage.order.findIndex(({ stage }) => stage === options.stage);'
 replace = '  0;'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: stages run last to first'
 file = 'packages/kernel/src/hook-order.ts'
 find = '  Stage.order.findIndex(({ stage }) => stage === options.stage);'
 replace = '  -Stage.order.findIndex(({ stage }) => stage === options.stage);'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: hook handlers run by plugin name in reverse inside a stage'
 file = 'packages/kernel/src/hook-order.ts'
 find = '        : a.owner < b.owner'
 replace = '        : a.owner > b.owner'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: a plugin name does not order handlers inside a stage'
@@ -59,7 +59,7 @@ find = '''
 replace = '''
       : 0,
 '''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = "kernel: one plugin's handlers in one stage run against their registration order"
@@ -89,7 +89,7 @@ id = "kernel: a handler's options are dropped"
 file = 'packages/kernel/src/hooks.ts'
 find = '          options,'
 replace = '          options: { stage: "extend" },'
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant]]
 id = 'kernel: a hook handler has 11 seconds by default'

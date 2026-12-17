@@ -39,7 +39,7 @@ const todoAdd = {
 };
 
 // test/ui adds a system part and a tool in init, before pico/tools runs in extend, and keeps each
-// request in check, after every other handler.
+// request in final, after every other handler.
 const around = (seen: Array<Request>) =>
   Effect.andThen(
     Hooks.on(
@@ -53,7 +53,7 @@ const around = (seen: Array<Request>) =>
       { stage: "init" },
     ),
     Hooks.on(LoopApi.hooks.request, (request) => Effect.sync(() => (seen.push(request), request)), {
-      stage: "check",
+      stage: "final",
     }),
   );
 

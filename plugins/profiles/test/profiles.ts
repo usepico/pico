@@ -211,7 +211,7 @@ const keeping = (requests: Array<Request>) =>
     LoopApi.hooks.request,
     (request) => Effect.sync(() => (requests.push(request), request)),
     {
-      stage: "check",
+      stage: "final",
     },
   );
 

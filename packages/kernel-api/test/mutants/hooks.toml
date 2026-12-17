@@ -137,10 +137,13 @@ find = '''
 replace = '''
     {
       stage: "filter",'''
-catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, check, and by plugin name inside a stage' }
+catcher = { test = 'packages/kernel/src/hook-order.test.ts', title = 'is init, extend, filter, final, and by plugin name inside a stage' }
 
 [[mutant.also]]
-find = '    { stage: "check", rule: "Returns the value unchanged, or fails." },'
+find = '''
+    {
+      stage: "final",'''
 replace = '''
     { stage: "extend", rule: "Only appends to the value and keeps what is already there." },
-    { stage: "check", rule: "Returns the value unchanged, or fails." },'''
+    {
+      stage: "final",'''

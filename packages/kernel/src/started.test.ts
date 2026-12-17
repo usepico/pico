@@ -42,7 +42,7 @@ describe("pico/kernel/started", () => {
         });
         yield* statusesOf(
           [
-            entry(Plugin.define(A, { setup: started(lines, A, { stage: "check" }) })),
+            entry(Plugin.define(A, { setup: started(lines, A, { stage: "final" }) })),
             entry(twice),
             entry(Plugin.define(B, { setup: started(lines, B, { stage: "extend" }) })),
             entry(Plugin.define(C, { setup: started(lines, C, { stage: "filter" }) })),

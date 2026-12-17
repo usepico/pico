@@ -221,6 +221,12 @@ export const unknownStage = Hooks.on(
   // @ts-expect-error handler options: a stage that is not one of the four
   { stage: "first" },
 );
+export const checkStage = Hooks.on(
+  Declared.hooks.text,
+  Effect.succeed,
+  // @ts-expect-error handler options: check, the old name of final
+  { stage: "check" },
+);
 export const stageWithBefore = Hooks.on(Declared.hooks.text, Effect.succeed, {
   stage: "extend",
   // @ts-expect-error handler options: before

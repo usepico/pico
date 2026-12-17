@@ -354,7 +354,7 @@ replace = '''
             true
               ? Effect.flatMap(childrenOf(value.session), (all) =>
 '''
-catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "leaves its children archived when it is unarchived" }
+catcher = { test = 'plugins/sessions/src/archive.test.ts', title = "changes no child when it is unarchived: an archived child stays archived, and a child the user unarchived stays unarchived" }
 
 [[mutant]]
 id = "sessions: deleting a parent deletes a child the user unarchived without archiving it"

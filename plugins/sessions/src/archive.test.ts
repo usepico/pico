@@ -85,24 +85,32 @@ describe("archiving a parent session", () => {
       }).pipe(Effect.scoped),
   );
 
-  it.effect("leaves its children archived when it is unarchived", () =>
-    Effect.gen(function* () {
-      const dir = yield* tempDir;
-      const models = yield* scriptedModels;
-      const seen = yield* asUiWith(dir, models, () =>
-        Effect.gen(function* () {
-          yield* create(R1, dir);
-          const child = yield* spawned(R1, dir);
-          yield* answer(models, child, text("ok"));
-          yield* until(R1, hasReport);
-          yield* archive(R1);
-          yield* archive(R1, false);
-          yield* settle;
-          return (yield* readAll(child)).at(-1);
-        }),
-      );
-      expect(seen).toMatchObject({ kind: "archive", data: { archived: true } });
-    }).pipe(Effect.scoped),
+  it.effect(
+    "changes no child when it is unarchived: an archived child stays archived, and a child the user unarchived stays unarchived",
+    () =>
+      Effect.gen(function* () {
+        const dir = yield* tempDir;
+        const models = yield* scriptedModels;
+        const seen = yield* asUiWith(dir, models, () =>
+          Effect.gen(function* () {
+            yield* create(R1, dir);
+            const kept = yield* spawned(R1, dir);
+            yield* answer(models, kept, text("ok"));
+            const woken = yield* spawned(R1, dir);
+            yield* answer(models, woken, text("ok"));
+            yield* until(R1, (entries) => inputsFrom(entries, "pico/jobs").length === 2);
+            yield* archive(R1);
+            yield* archive(woken, false);
+            yield* archive(R1, false);
+            yield* settle;
+            return {
+              kept: (yield* readAll(kept)).at(-1)?.data,
+              woken: (yield* readAll(woken)).at(-1)?.data,
+            };
+          }),
+        );
+        expect(seen).toStrictEqual({ kept: { archived: true }, woken: { archived: false } });
+      }).pipe(Effect.scoped),
   );
 });
 

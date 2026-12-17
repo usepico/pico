@@ -361,11 +361,11 @@ replace = ''
 catcher = { test = 'plugins/loop/src/restart.test.ts', title = "a send that fails picks up the session's open run that no fiber drives" }
 
 [[mutant]]
-id = "loop: an interrupt during an archive answers Idle while the archived session's run fiber still runs"
+id = "loop: an interrupt during a delete answers Idle while the deleted session's run fiber still runs"
 file = 'plugins/loop/src/index.ts'
 find = 'yield* fibers.stop(session, ended.last ?? undefined);'
 replace = 'if (ended.last !== null) yield* fibers.stop(session, ended.last);'
-catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps an interrupt during an archive from answering Idle until it ends' }
+catcher = { test = 'plugins/loop/src/interrupt.test.ts', title = 'keeps an interrupt during a delete from answering Idle until the run a send started during the delete ends' }
 
 [[mutant]]
 id = "loop: a send does not wait for the restart's recovery"

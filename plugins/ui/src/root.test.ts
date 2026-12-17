@@ -57,10 +57,7 @@ describe("pico/ui/root", () => {
                       p: {
                         module: {
                           sha256: deviceSha256,
-                          fetch: {
-                            action: "pico/ui/device",
-                            input: { sha256: deviceSha256 },
-                          },
+                          fetch: { action: "pico/ui/device", input: { sha256: deviceSha256 } },
                         },
                         export: "Tabs",
                         props: { views: [] },

@@ -84,11 +84,7 @@ export const withUi = <A>(named: ReadonlyArray<Fixture>, script: Script<A>) =>
     const plugins = definitions.map(([dir, definition]) => ({
       definition,
       settings: {},
-      paths: {
-        data: `${root}/${dir}`,
-        user: `${root}/user`,
-        homedir: `${root}/home`,
-      },
+      paths: { data: `${root}/${dir}`, user: `${root}/user`, homedir: `${root}/home` },
     }));
     yield* Effect.forEach(plugins, ({ paths }) => fs.makeDirectory(paths.data), { discard: true });
     return yield* Effect.scoped(

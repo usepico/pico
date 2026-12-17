@@ -540,6 +540,13 @@ replace = '  return JSON.stringify([key.export, node.p.module.sha256]);'
 catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'gives a Device the value of the plugin that now serves its code, and saves there' }
 
 [[mutant]]
+id = "saved: a Device whose plugin changes stays mounted"
+file = 'packages/renderer/src/nodes.tsx'
+find = 'key={mountKey(node)}'
+replace = 'key={`${node.p.module.sha256}:${node.p.export}`}'
+catcher = { test = 'packages/renderer/src/saved.test.tsx', title = 'gives a Device the value of the plugin that now serves its code, and saves there' }
+
+[[mutant]]
 id = "save: the window forgets a save until SQLite has it"
 file = 'packages/renderer/src/client-store.ts'
 find = '    texts.set(id, text);'

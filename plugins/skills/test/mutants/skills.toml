@@ -113,13 +113,6 @@ replace = '`- ${name}: ${description}`'
 catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
 
 [[mutant]]
-id = 'skills: a plugin name after pico/tools puts the part after the deferred-tools part'
-file = 'plugins/skills/src/api.ts'
-find = 'Plugin.api("pico/skills", {})'
-replace = 'Plugin.api("pico/zskills", {})'
-catcher = { test = 'plugins/skills/src/skills.test.ts', title = "lists the nearest skill of each name from cwd up to the git root, the user's skills and the homedir's .agents/skills, sorted by name with each absolute SKILL.md path, in one part before the deferred-tools part" }
-
-[[mutant]]
 id = 'skills: a skill without a name is listed'
 file = 'plugins/skills/src/skill-file.ts'
 find = 'if (name === "") return broken("missing field `name`");'

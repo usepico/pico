@@ -21,6 +21,7 @@ const NotYourChild = Schema.TaggedStruct("NotYourChild", {
   child: SessionId,
   text: Schema.String,
 });
+const Deleted = Schema.TaggedStruct("Deleted", { child: SessionId, text: Schema.String });
 
 export const SessionsApi = Plugin.api("pico/sessions", {
   actions: {
@@ -41,7 +42,7 @@ export const SessionsApi = Plugin.api("pico/sessions", {
         prompt: Schema.String,
         session: SessionId.annotate({ description: sendText.session }),
       }),
-      output: Schema.Union([Sent, NotYourChild]),
+      output: Schema.Union([Sent, NotYourChild, Deleted]),
     }),
     cancel: Action.command({
       description: cancelDescription,

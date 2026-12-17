@@ -42,7 +42,6 @@ const store = (sql: SqlClient.SqlClient) => {
         ),
       ),
     open,
-    prompted: sql<Open>`SELECT child, job, prompt FROM open WHERE prompt IS NOT NULL`,
     ensureOpen: (child: SessionId, job: JobId, prompt: string | null) =>
       Effect.flatMap(
         sql<Open>`

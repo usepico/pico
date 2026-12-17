@@ -17,7 +17,14 @@ import { type ExposedTool, type ToolGroup, ToolsApi } from "@usepico/tools/api";
 import { Seq, SessionId, TranscriptApi } from "@usepico/transcript/api";
 import { SessionsApi } from "./api.ts";
 import { marksAfter } from "./marks.ts";
-import { groupDescription, reportText, sendText, spawnText, subAgentPart } from "./model-text.ts";
+import {
+  deletedReport,
+  groupDescription,
+  reportText,
+  sendText,
+  spawnText,
+  subAgentPart,
+} from "./model-text.ts";
 import { periods } from "./periods.ts";
 import { type Open, openStore } from "./store.ts";
 import { newUlid } from "./ulid.ts";
@@ -95,34 +102,56 @@ export const sessions = Plugin.define(SessionsApi, {
           }),
           ({ entries }) => entries.length > 0,
         );
+      const finish = (job: JobId, state: EndState, report: string) =>
+        Actions.call(JobsApi.actions.finish, { id: job, state, report });
+      const deleted = (parent: SessionId, child: SessionId) =>
+        Effect.gen(function* () {
+          const open = yield* Effect.orDie(store.open(child));
+          if (open === undefined) return;
+          yield* startJob(parent, open);
+          yield* finish(open.job, "cancelled", deletedReport(child));
+        });
+      const exists = (child: SessionId) =>
+        Effect.map(
+          Actions.call(TranscriptApi.actions.session, { session: child }),
+          (session) => session !== null,
+        );
+      const notified = (parent: SessionId, child: SessionId, id: InputId, prompt: string) =>
+        Effect.gen(function* () {
+          const answer = yield* Actions.call(LoopApi.actions.notify, {
+            session: child,
+            id,
+            text: prompt,
+          });
+          if (answer._tag !== "NoSession") return true;
+          yield* deleted(parent, child);
+          return false;
+        });
       const deliver = (parent: SessionId, open: Open, prompt: string) =>
         Effect.gen(function* () {
           if (!(yield* hasInput(open.child)))
             yield* Hooks.run(SessionsApi.hooks.spawned, { parent, child: open.child });
           yield* startJob(parent, open);
-          yield* Actions.call(LoopApi.actions.notify, {
-            session: open.child,
-            id: InputId.make(open.job),
-            text: prompt,
-          });
+          if (!(yield* notified(parent, open.child, InputId.make(open.job), prompt))) return false;
           yield* Effect.orDie(store.delivered(open.job));
+          return true;
         });
       const reconcile = (child: SessionId) =>
         Effect.gen(function* () {
           const row = yield* Effect.orDie(store.child(child));
-          if (row === undefined) return;
+          if (row === undefined) return false;
+          if (!(yield* exists(child))) {
+            yield* deleted(row.parent, child);
+            return false;
+          }
           const pending = yield* Effect.orDie(store.open(child));
           if (pending !== undefined && pending.prompt !== null)
-            yield* deliver(row.parent, pending, pending.prompt);
+            if (!(yield* deliver(row.parent, pending, pending.prompt))) return false;
           const { closed, open } = periods(yield* marksAfter(child, row.reported));
           for (const period of closed) {
             const job = yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null));
             yield* startJob(row.parent, job);
-            yield* Actions.call(JobsApi.actions.finish, {
-              id: job.job,
-              state: stateOf(period.end),
-              report: reportText(child, period.runs),
-            });
+            yield* finish(job.job, stateOf(period.end), reportText(child, period.runs));
             yield* Effect.orDie(store.reported(child, period.settled));
           }
           if (open)
@@ -130,6 +159,7 @@ export const sessions = Plugin.define(SessionsApi, {
               row.parent,
               yield* Effect.orDie(store.ensureOpen(child, yield* freshJob, null)),
             );
+          return true;
         });
       const reconciled = (child: SessionId) =>
         locked(child)(reconcile(child)).pipe(
@@ -245,22 +275,19 @@ export const sessions = Plugin.define(SessionsApi, {
                 return { _tag: "NotYourChild", child, text: sendText.notYourChild(child) } as const;
               const job = yield* locked(child)(
                 Effect.gen(function* () {
-                  yield* reconcile(child);
+                  if (!(yield* reconcile(child))) return undefined;
                   const fresh = yield* freshJob;
                   const open = yield* Effect.orDie(store.ensureOpen(child, fresh, prompt));
-                  if (open.job === fresh) {
-                    yield* deliver(session, open, prompt);
-                    return open.job;
-                  }
-                  yield* Actions.call(LoopApi.actions.notify, {
-                    session: child,
-                    id: InputId.make(yield* newUlid),
-                    text: prompt,
-                  });
-                  return open.job;
+                  const sent =
+                    open.job === fresh
+                      ? yield* deliver(session, open, prompt)
+                      : yield* notified(session, child, InputId.make(yield* newUlid), prompt);
+                  return sent ? open.job : undefined;
                 }),
               );
-              return { _tag: "Sent", job, text: sendText.sent(child) } as const;
+              return job === undefined
+                ? ({ _tag: "Deleted", child, text: sendText.deleted(child) } as const)
+                : ({ _tag: "Sent", job, text: sendText.sent(child) } as const);
             }),
         },
         cancel: {
@@ -268,8 +295,14 @@ export const sessions = Plugin.define(SessionsApi, {
             Effect.gen(function* () {
               const open = yield* Effect.orDie(store.byJob(job));
               if (open === undefined) return null;
-              yield* Actions.call(LoopApi.actions.interrupt, { session: open.child });
-              yield* locked(open.child)(reconcile(open.child));
+              yield* locked(open.child)(
+                Effect.gen(function* () {
+                  if (!(yield* reconcile(open.child))) return;
+                  if ((yield* Effect.orDie(store.byJob(job))) === undefined) return;
+                  yield* Actions.call(LoopApi.actions.interrupt, { session: open.child });
+                  yield* reconcile(open.child);
+                }),
+              );
               return null;
             }),
         },

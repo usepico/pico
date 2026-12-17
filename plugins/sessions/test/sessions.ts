@@ -181,6 +181,7 @@ export interface Options {
   readonly workspaces?: boolean;
   readonly sessions?: boolean;
   readonly loop?: Definition;
+  readonly jobs?: Definition;
   readonly more?: ReadonlyArray<Definition>;
 }
 
@@ -221,7 +222,7 @@ export const asUi = <A>(
       ["models", models.definition, {}],
       ["loop", options.loop ?? loop, {}],
       ["tools", tools, {}],
-      ["jobs", jobs, {}],
+      ["jobs", options.jobs ?? jobs, {}],
       ...(options.sessions === false ? [] : [["sessions", sessions, {}] as const]),
       ...(options.base === true ? [["base", base, { os: false }] as const] : []),
       ...(options.profiles === undefined
@@ -358,6 +359,113 @@ export const failingNotify = (plugin: string): typeof loop => ({
       },
     })),
 });
+
+// pico/loop, except that notify fails right after it writes each notice from plugin, as when the
+// daemon stops between the notice and a plugin's next step.
+export const stopAfterNotify = (plugin: string): typeof loop => ({
+  ...loop,
+  setup: (settings) =>
+    Effect.map(loop.setup(settings), (handlers) => ({
+      ...handlers,
+      notify: {
+        run: (input, call) =>
+          call.by === plugin
+            ? Effect.andThen(
+                handlers.notify.run(input, call),
+                ActionFailed.failed("pico/loop is stopping"),
+              )
+            : handlers.notify.run(input, call),
+      },
+    })),
+});
+
+// pico/jobs, except that finish fails right after it ends each job of plugin, as when the daemon
+// stops between finish and the plugin's next step.
+export const stopAfterFinish = (plugin: string): typeof jobs => ({
+  ...jobs,
+  setup: (settings) =>
+    Effect.map(jobs.setup(settings), (handlers) => ({
+      ...handlers,
+      finish: {
+        run: (input, call) =>
+          call.by === plugin
+            ? Effect.andThen(
+                handlers.finish.run(input, call),
+                ActionFailed.failed("pico/jobs is stopping"),
+              )
+            : handlers.finish.run(input, call),
+      },
+    })),
+});
+
+export interface Gate {
+  readonly reached: Deferred.Deferred<void>;
+  readonly release: Deferred.Deferred<void>;
+}
+
+export const makeGate: Effect.Effect<Gate> = Effect.all({
+  reached: Deferred.make<void>(),
+  release: Deferred.make<void>(),
+});
+
+const through =
+  (gate: Gate | undefined, plugin: string) =>
+  <A, E, R>(by: string, effect: Effect.Effect<A, E, R>) =>
+    gate === undefined || by !== plugin
+      ? effect
+      : Effect.andThen(
+          Effect.andThen(Deferred.succeed(gate.reached, undefined), Deferred.await(gate.release)),
+          effect,
+        );
+
+// pico/loop, except that each interrupt from plugin, and each notice from plugin whose text passes
+// when, completes its gate's reached and waits until the test completes release before it runs.
+export const gatedLoop = (
+  plugin: string,
+  gates: {
+    readonly notify?: Gate;
+    readonly interrupt?: Gate;
+    readonly when?: (text: string) => boolean;
+  },
+): typeof loop => {
+  return {
+    ...loop,
+    setup: (settings) =>
+      Effect.map(loop.setup(settings), (handlers) => ({
+        ...handlers,
+        notify: {
+          run: (input, call) =>
+            through(
+              gates.when === undefined || gates.when(input.text) ? gates.notify : undefined,
+              plugin,
+            )(call.by, handlers.notify.run(input, call)),
+        },
+        interrupt: {
+          run: (input, call) =>
+            through(gates.interrupt, plugin)(call.by, handlers.interrupt.run(input, call)),
+        },
+      })),
+  };
+};
+
+// pico/jobs, except that each finish from plugin completes the gate's reached and waits until the
+// test completes release before it runs.
+export const gatedJobs = (plugin: string, gate: Gate): typeof jobs => ({
+  ...jobs,
+  setup: (settings) =>
+    Effect.map(jobs.setup(settings), (handlers) => ({
+      ...handlers,
+      finish: {
+        run: (input, call) => through(gate, plugin)(call.by, handlers.finish.run(input, call)),
+      },
+    })),
+});
+
+export const sendDirectly = (input: typeof SessionsApi.actions.send.input.Type) =>
+  found(SessionsApi.actions.send, input);
+
+export const cancelJob = (session: SessionId, job: JobId) =>
+  Actions.call(JobsApi.actions.cancel, { job, session });
 
 // Lets every other fiber take many turns, for a check that something did not happen.
 export const settle = Effect.repeat(Effect.yieldNow, { times: 100 });

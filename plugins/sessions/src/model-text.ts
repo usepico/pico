@@ -30,7 +30,7 @@ export const sendText = {
     "Send prompt to a child session you started.",
     "A busy child reads it at its next model call; an idle child starts working on it.",
     "Its answer comes in its next report, so send what changes its work: a correction, a fact it is missing, or a new task, not a status question.",
-    "Answers NotYourChild for a session you did not start.",
+    "Answers NotYourChild for a session you did not start, and Deleted for a child that was deleted.",
   ].join(" "),
   child: "The child session's id, as session_spawn answered it",
   session: "The session that sends: the child's parent",
@@ -38,10 +38,12 @@ export const sendText = {
     `Sent to session ${child}. Its report arrives as a notice when it finishes.`,
   notYourChild: (child: SessionId) =>
     `You did not start session ${child}, so you cannot send to it. Send only to the sessions session_spawn started for you.`,
+  deleted: (child: SessionId) =>
+    `Session ${child} was deleted, so it cannot take messages. Start a new session with session_spawn if the work still needs one.`,
 };
 
 export const cancelDescription =
-  "Stop a child session's open run: pico/loop ends it as Interrupted, and the child's job ends cancelled with a report of its runs. pico/jobs calls this when a job of pico/sessions is cancelled.";
+  "Stop the child session's work that job tracks: pico/loop ends the child's open run as Interrupted, and the job ends cancelled with a report of its runs. A job whose runs already ended ends as its last run did, and the child's later work goes on. The job of a deleted child ends cancelled. pico/jobs calls this when a job of pico/sessions is cancelled.";
 
 export const spawnedDescription =
   "Runs when a session starts a child session, after the child exists and before it reads its first prompt, so a handler's effect shows in the child's first model request. The value is parent and child, the two session ids; handlers return it unchanged. pico/sessions runs the hook again for the same child when pico restarts before the child got its prompt, so a handler must leave the same state when it runs twice.";
@@ -64,6 +66,9 @@ const runLines = (n: number, { end, reply }: Run): ReadonlyArray<string> => {
       return [`Run ${n} failed: ${end.error}`, ...last];
   }
 };
+
+export const deletedReport = (child: SessionId) =>
+  `Session ${child} was deleted, and its runs since its last report were deleted with it.`;
 
 export const reportText = (child: SessionId, runs: ReadonlyArray<Run>) =>
   [

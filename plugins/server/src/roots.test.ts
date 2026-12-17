@@ -106,7 +106,7 @@ describe("pico/server roots", () => {
   );
 
   it.effect(
-    "answers no roots once the roots hook runs past 5 seconds, and the client still connects",
+    "answers no roots once the roots hook runs past 5 seconds and not before, and the client still connects",
     () =>
       Effect.gen(function* () {
         const started = yield* Deferred.make<void>();
@@ -117,7 +117,9 @@ describe("pico/server roots", () => {
         const connecting = yield* Effect.forkChild(connect(endpoint));
         yield* Deferred.await(started);
         // Small steps let the client's pings and their answers pass between ticks.
-        for (let elapsed = 0; elapsed < 5_000; elapsed += 10) yield* TestClock.adjust("10 millis");
+        for (let elapsed = 0; elapsed < 4_990; elapsed += 10) yield* TestClock.adjust("10 millis");
+        expect(connecting.pollUnsafe()).toBeUndefined();
+        yield* TestClock.adjust("10 millis");
         const client = yield* Fiber.join(connecting);
         expect(client.roots).toStrictEqual([]);
         expect(yield* client.call("acme/b/root", {})).toStrictEqual({

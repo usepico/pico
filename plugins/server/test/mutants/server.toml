@@ -61,7 +61,14 @@ id = 'server: the roots hook may run as long as the client waits for Initialize'
 file = 'plugins/server/src/serve.ts'
 find = 'const rootsWithin = Duration.seconds(5);'
 replace = 'const rootsWithin = Duration.seconds(10);'
-catcher = { test = 'plugins/server/src/roots.test.ts', title = 'answers no roots once the roots hook runs past 5 seconds, and the client still connects' }
+catcher = { test = 'plugins/server/src/roots.test.ts', title = 'answers no roots once the roots hook runs past 5 seconds and not before, and the client still connects' }
+
+[[mutant]]
+id = 'server: the roots hook gets less than its 5 seconds'
+file = 'plugins/server/src/serve.ts'
+find = 'const rootsWithin = Duration.seconds(5);'
+replace = 'const rootsWithin = Duration.seconds(1);'
+catcher = { test = 'plugins/server/src/roots.test.ts', title = 'answers no roots once the roots hook runs past 5 seconds and not before, and the client still connects' }
 
 [[mutant]]
 id = 'server: a failing roots handler fails Initialize'

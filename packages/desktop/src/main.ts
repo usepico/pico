@@ -10,6 +10,7 @@ import { windowOptions } from "./window.ts";
 
 export type { Bridge } from "./bridge.ts";
 export { channels } from "./channels.ts";
+export { contentSecurityPolicy } from "./window.ts";
 
 // The parts of Electron the main process uses, so a test can stand in for them.
 export interface ElectronParts {

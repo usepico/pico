@@ -1,0 +1,106 @@
+select = ['packages/desktop/**', '!packages/desktop/test/mutants/**']
+
+[[mutant]]
+id = 'desktop: --home loses to PICO_HOME'
+file = 'packages/desktop/src/home.ts'
+find = '  if (option !== undefined) return option;'
+replace = '  if (option?._tag === "BadArguments") return option;'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'finds the home in --home <dir> or --home=<dir>, else PICO_HOME, else ~/.pico-next, as the pico launcher does' }
+
+[[mutant]]
+id = 'desktop: --home may come twice'
+file = 'packages/desktop/src/home.ts'
+find = '    if (found !== undefined)'
+replace = '    if (false)'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = "refuses the arguments [\"--home\",\"/a\",\"--home=/b\"]: option '--home' cannot be given twice" }
+
+[[mutant]]
+id = "desktop: pico/server's endpoint is looked for outside its package's data dir"
+file = 'packages/desktop/src/home.ts'
+find = '`${home}/data/@usepico/server`'
+replace = '`${home}/data/server`'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = "answers the window the endpoint in pico/server's server.json, or that the file is damaged" }
+
+[[mutant]]
+id = 'desktop: the window hears no reason pico/server is unreachable'
+file = 'packages/desktop/src/connection.ts'
+find = 'problem: error.message }),'
+replace = 'problem: "unreachable" }),'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'finds the home in --home <dir> or --home=<dir>, else PICO_HOME, else ~/.pico-next, as the pico launcher does' }
+
+[[mutant]]
+id = 'desktop: the window runs with Node'
+file = 'packages/desktop/src/window.ts'
+find = 'contextIsolation: true, sandbox: true, nodeIntegration: false'
+replace = 'contextIsolation: false, sandbox: false, nodeIntegration: true'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'opens one sandboxed, isolated window without Node, which loads the built page and navigates nowhere' }
+
+[[mutant]]
+id = 'desktop: the window reaches any host'
+file = 'packages/desktop/src/window.ts'
+find = '"connect-src ws://127.0.0.1:*",'
+replace = '"connect-src *",'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'lets the window run its own scripts and device code, load nothing remote, and reach only websockets on this machine' }
+
+[[mutant]]
+id = 'desktop: the window navigates where a page sends it'
+file = 'packages/desktop/src/main.ts'
+find = 'window.webContents.on("will-navigate", (event) => event.preventDefault());'
+replace = ''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'opens one sandboxed, isolated window without Node, which loads the built page and navigates nowhere' }
+
+[[mutant]]
+id = 'desktop: --user-data-dir is ignored'
+file = 'packages/desktop/src/main.ts'
+find = 'if (userData !== "") app.setPath("userData", absolute(userData));'
+replace = ''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'keeps its data in the directory --user-data-dir names, made absolute' }
+
+[[mutant]]
+id = 'desktop: the app stays open with no window'
+file = 'packages/desktop/src/main.ts'
+find = 'app.on("window-all-closed", () => app.quit());'
+replace = ''
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'quits once its window closes' }
+
+[[mutant]]
+id = 'desktop: the main process does not explain an unopened websocket'
+file = 'packages/desktop/src/connection.ts'
+find = '    Effect.flatMap(unopened),'
+replace = '    Effect.as({ _tag: "Other" as const, port: 0, detail: "unknown" }),'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'explains a websocket the window could not open by asking its port: nothing listens there' }
+
+[[mutant]]
+id = 'desktop: one channel answers both questions'
+file = 'packages/desktop/src/channels.ts'
+find = 'unopened: "pico:unopened",'
+replace = 'unopened: "pico:connection",'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = 'explains a websocket the window could not open by asking its port: nothing listens there' }
+
+[[mutant]]
+id = 'desktop: the window reads an endpoint under another tag'
+file = 'packages/desktop/src/bridge.ts'
+find = 'Schema.TaggedStruct("Endpoint", { endpoint: Endpoint }),'
+replace = 'Schema.TaggedStruct("Reachable", { endpoint: Endpoint }),'
+catcher = { test = 'packages/desktop/src/main.test.ts', title = "answers the window the endpoint in pico/server's server.json, or that the file is damaged" }
+
+[[mutant]]
+id = 'desktop: the window does not hear the socket close'
+file = 'packages/desktop/src/page/connect.ts'
+find = 'Effect.provideService(RpcClient.ConnectionHooks, hooks),'
+replace = ''
+catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open and rendererClient > connect to the endpoint the main process names, carry calls and subscriptions, and hear the server close' }
+
+[[mutant]]
+id = "desktop: a failed call reaches device code without its code"
+file = 'packages/desktop/src/page/client.ts'
+find = 'error: { code: outcome.code, message: outcome.message }'
+replace = 'error: outcome.message'
+catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open and rendererClient > connect to the endpoint the main process names, carry calls and subscriptions, and hear the server close' }
+
+[[mutant]]
+id = 'desktop: a lost connection shows no banner'
+file = 'packages/desktop/src/page/app.tsx'
+find = '? { ...current, lost: problem }'
+replace = '? current'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'renders the root pico/server names, and keeps it under a banner once the connection is lost' }

@@ -4,6 +4,7 @@
 ./main Launch interface
 ./main Window interface
 ./main channels const
+./main contentSecurityPolicy const
 ./main start const
 ./page App const
 ./page open const

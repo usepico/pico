@@ -74,7 +74,10 @@ describe("open and rendererClient", () => {
 
   it.effect("ask the main process why a websocket did not open, and say it", () =>
     Effect.gen(function* () {
-      const reason = Schema.encodeSync(NotRunningReason)({ _tag: "NothingListens", port: 1 });
+      const reason = yield* Schema.encodeEffect(NotRunningReason)({
+        _tag: "NothingListens",
+        port: 1,
+      });
       const opened = yield* open(
         bridgeTo({ _tag: "Endpoint", endpoint: { port: 1, token } }, reason),
         () => undefined,

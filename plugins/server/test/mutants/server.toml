@@ -442,3 +442,28 @@ file = 'plugins/server/src/probe.ts'
 find = 'Schema.is(Schema.Union([refused, Schema.Struct({ cause: refused })]))'
 replace = 'Schema.is(refused)'
 catcher = { test = 'plugins/server/src/probe.test.ts', title = "tells nothing listens when the fetch of Node refuses the connection" }
+
+[[mutant]]
+id = 'server: readEndpoint reads another data dir'
+file = 'plugins/server/src/server-file.ts'
+find = 'readServerFile(dataDir).pipe(Effect.provide(BunFileSystem.layer))'
+replace = 'readServerFile(`${dataDir}/elsewhere`).pipe(Effect.provide(BunFileSystem.layer))'
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning when the data dir holds no server.json' }
+
+[[mutant]]
+id = 'server: the Bun client does not explain a websocket that did not open'
+file = 'plugins/server/src/client.ts'
+find = '''
+  unopened,
+};'''
+replace = '''
+  unopened: (endpoint) => Effect.succeed({ _tag: "Other", port: endpoint.port, detail: "unknown" }),
+};'''
+catcher = { test = 'plugins/server/src/client.test.ts', title = 'fail with NotRunning, NothingListens, when nothing listens on the port in server.json' }
+
+[[mutant]]
+id = 'server: the NothingListens reason carries its port as text'
+file = 'plugins/server/src/not-running.ts'
+find = 'Schema.TaggedStruct("NothingListens", { port: Schema.Int }),'
+replace = 'Schema.TaggedStruct("NothingListens", { port: Schema.String }),'
+catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open and rendererClient > ask the main process why a websocket did not open, and say it' }

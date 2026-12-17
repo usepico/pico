@@ -1,0 +1,159 @@
+select = ['packages/renderer/**', '!packages/renderer/test/mutants/**']
+
+[[mutant]]
+id = 'renderer: an unknown node hides the nodes after it'
+file = 'packages/renderer/src/tree.ts'
+find = 'children: children.map(decode)'
+replace = 'children: []'
+catcher = { test = 'packages/renderer/src/tree.test.tsx', title = 'renders a placeholder in place of a node it does not know, and the nodes beside it' }
+
+[[mutant]]
+id = 'renderer: rows sort by key alone'
+file = 'packages/renderer/src/rows.ts'
+find = 'compare(a.order, b.order) || compare(a.key, b.key)'
+replace = 'compare(a.key, b.key)'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'subscribes to the one root and renders its rows sorted by order, then by key' }
+
+[[mutant]]
+id = 'renderer: Drop keeps the row'
+file = 'packages/renderer/src/rows.ts'
+find = 'next.delete(op.value.key);'
+replace = ''
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'puts a row by its key, drops a row by its key, and replaces every row on a Snapshot' }
+
+[[mutant]]
+id = 'renderer: an ended subscription drops the rows it showed'
+file = 'packages/renderer/src/rows.ts'
+find = 'return view._tag === "Shown" ? view : { _tag: "Failed", problem: event.problem };'
+replace = 'return { _tag: "Failed", problem: event.problem };'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'keeps the rows it shows when the subscription ends, and shows the problem when it ends before any row' }
+
+[[mutant]]
+id = 'renderer: a Subscribe node stays subscribed after it goes away'
+file = 'packages/renderer/src/subscription.tsx'
+find = '''
+    () =>
+      client.subscribe(call, {'''
+replace = '''
+    () =>
+      void client.subscribe(call, {'''
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'subscribes once per Subscribe node, and closes a subscription when its node goes away' }
+
+[[mutant]]
+id = 'renderer: more than one root renders the first'
+file = 'packages/renderer/src/roots.tsx'
+find = 'roots.length > 1 ?'
+replace = 'roots.length > 2 ?'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'names every root action when more than one answers, and subscribes to none' }
+
+[[mutant]]
+id = 'renderer: a press calls twice'
+file = 'packages/renderer/src/nodes.tsx'
+find = 'void client.call(onPress.call)'
+replace = '(void client.call(onPress.call), void client.call(onPress.call))'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'calls the action of a pressed Pressable once per press' }
+
+[[mutant]]
+id = "renderer: nodes reach a client other than the shell's"
+file = 'packages/renderer/src/context.ts'
+find = '  return renderer;'
+replace = '  return { ...renderer, client: { ...renderer.client, call: () => new Promise(() => undefined) } };'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'calls the action of a pressed Pressable once per press' }
+
+[[mutant]]
+id = 'renderer: a Notice shows nothing'
+file = 'packages/renderer/src/notice.tsx'
+find = '<StyledText style={{ color: "$muted-foreground", textAlign: "center" }}>{text}</StyledText>'
+replace = '<StyledText style={{ color: "$muted-foreground", textAlign: "center" }}>{""}</StyledText>'
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'says no UI plugin answered when Initialize answers no roots, and subscribes to nothing' }
+
+[[mutant]]
+id = 'renderer: a Put of new props mounts nothing new and updates nothing'
+file = 'packages/renderer/src/device.tsx'
+find = 'into((running) => running.update(next));'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "calls update on the mounted instance when a Put changes the Device's props, without mounting it again" }
+
+[[mutant]]
+id = 'renderer: device code hears an event inside the press'
+file = 'packages/renderer/src/device.tsx'
+find = 'const later = (work: () => void) => queueMicrotask(work);'
+replace = 'const later = (work: () => void) => work();'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'sends a press, a text change and a switch change to the instance as events, after the press returns, and the outcome of its call as a result' }
+
+[[mutant]]
+id = 'renderer: an unmounted Device is never disposed'
+file = 'packages/renderer/src/device.tsx'
+find = 'if (mounted !== undefined) later(() => mounted.dispose());'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'disposes the instance when its Device goes away' }
+
+[[mutant]]
+id = 'renderer: a throwing component is not named'
+file = 'packages/renderer/src/device.tsx'
+find = 'fail(`its component threw: ${problemOf(error)}`);'
+replace = 'fail("its component threw");'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'renders a placeholder for a Device whose component throws, and its siblings' }
+
+[[mutant]]
+id = "renderer: device code runs without its SHA-256 checked"
+file = 'packages/renderer/src/modules.ts'
+find = 'if (digest !== module.sha256)'
+replace = 'if (false)'
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = "renders a placeholder for a Device whose code's SHA-256 differs from its node's, and never runs that code" }
+
+[[mutant]]
+id = 'renderer: device code is fetched for every Device'
+file = 'packages/renderer/src/modules.ts'
+find = 'loaded.set(module.sha256, exports);'
+replace = ''
+catcher = { test = 'packages/renderer/src/device.test.tsx', title = 'fetches device code once per SHA-256 and runs it only after checking it' }
+
+[[mutant]]
+id = 'renderer: $tokens stay unresolved'
+file = 'packages/renderer/src/theme.tsx'
+find = 'if (typeof value === "string" && colorKeys.has(key)) resolved[key] = color(theme, value);'
+replace = 'if (typeof value === "string" && colorKeys.has(key)) resolved[key] = value;'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = "renderer: a Theme node's layer is ignored"
+file = 'packages/renderer/src/theme.tsx'
+find = 'useMemo(() => merge(parent, layer), [parent, layer])'
+replace = 'useMemo(() => parent, [parent])'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = 'renderer: the scheme is always light'
+file = 'packages/renderer/src/theme.tsx'
+find = 'useColorScheme() === "dark" ? "dark" : "light"'
+replace = '"light" as const'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = 'renderer: the scheme is always dark'
+file = 'packages/renderer/src/theme.tsx'
+find = 'useColorScheme() === "dark" ? "dark" : "light"'
+replace = '"dark" as const'
+catcher = { test = 'packages/renderer/src/theme-light.test.tsx', title = 'resolves $tokens with the light table when the OS prefers light, leaving the dark-only override out' }
+
+[[mutant]]
+id = 'renderer: System is passed to the web as is'
+file = 'packages/renderer/src/fonts.ts'
+find = '''System: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif','''
+replace = ''
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = 'renderer: text outside a Text keeps the default black'
+file = 'packages/renderer/src/text.tsx'
+find = 'inText ? style : { ...topText, ...style }'
+replace = 'style'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }
+
+[[mutant]]
+id = "renderer: a Theme paints no background"
+file = 'packages/renderer/src/surface.tsx'
+find = 'backgroundColor: color(theme, "$background")'
+replace = 'backgroundColor: "transparent"'
+catcher = { test = 'packages/renderer/src/theme.test.tsx', title = 'resolves $tokens through the nearest Theme in the dark scheme the OS prefers, and maps the default fonts to web families' }

@@ -3,8 +3,8 @@ select = ['scripts/build-plugin.ts', 'packages/host/test/fixtures/**', 'plugins/
 [[mutant]]
 id = "build-plugin: kernel-api's imports of effect resolve from kernel-api's own directory"
 file = 'scripts/build-plugin.ts'
-find = '    plugins: [oneCopyFrom(dir)],'
-replace = ''
+find = 'format: "esm", plugins: [oneCopyFrom(dir)] });'
+replace = 'format: "esm" });'
 catcher = { test = 'scripts/build-plugin.test.ts', title = "bundles plugin-todo into <out>/<version>/ with the one effect copy its own directory resolves, also for kernel-api's imports of effect, and records the versions it bundled in package.json" }
 
 [[mutant]]
@@ -126,8 +126,8 @@ catcher = { test = 'scripts/build-plugin.test.ts', title = 'names the version by
 [[mutant]]
 id = 'build-plugin: a source edited while bun builds keeps the bundle of the old one'
 file = 'scripts/build-plugin.ts'
-find = '    if (inputs === before) return { code, added, inputs };'
-replace = '    return { code, added, inputs };'
+find = '    if (inputs === before) return { bundles, added, inputs };'
+replace = '    return { bundles, added, inputs };'
 catcher = { test = 'scripts/build-plugin.test.ts', title = 'builds again when a source changes while it builds, so the bundle under a version is the one its sources give' }
 
 [[mutant]]

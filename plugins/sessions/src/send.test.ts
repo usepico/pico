@@ -98,8 +98,8 @@ describe("session_send", () => {
             text: `job ${later} done: pico/sessions "${child}"\nSession ${child} finished 1 run since its last report.\nRun 1 final reply:\nmore`,
           },
         ]);
-        expect(seen.busy).toMatchObject({ output: { _tag: "Sent", job: first } });
-        expect(seen.idle).toMatchObject({ output: { _tag: "Sent", job: later } });
+        expect(seen.busy).toMatchObject({ output: { _tag: "Sent" } });
+        expect(seen.idle).toMatchObject({ output: { _tag: "Sent" } });
         expect(inputsFrom(seen.childEntries, "pico/sessions").map(({ key }) => key)).toStrictEqual([
           first,
           expect.any(String),

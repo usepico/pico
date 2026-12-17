@@ -325,6 +325,17 @@ export const inputsFrom = (entries: ReadonlyArray<Entry>, plugin: string) =>
 
 export const jobsOf = (session: SessionId) => Actions.call(JobsApi.actions.list, { session });
 
+export const runningJob = (parent: SessionId, child: SessionId) =>
+  Effect.gen(function* () {
+    const running = (yield* jobsOf(parent)).jobs.filter(
+      ({ title, state }) => title === child && state === "running",
+    );
+    const [job] = running;
+    if (job === undefined || running.length > 1)
+      return yield* Effect.die(`${child} has ${running.length} running jobs`);
+    return job.id;
+  });
+
 // Calls an action of a plugin the test may turn off, so test/ui does not require it.
 export const found = <D extends AnyAction & { readonly stream: false }>(
   action: D,

@@ -131,8 +131,8 @@ catcher = { test = 'plugins/sessions/src/report.test.ts', title = "come one per 
 [[mutant]]
 id = 'sessions: a send to a busy child opens a new job'
 file = 'plugins/sessions/src/index.ts'
-find = '                    open.job === fresh'
-replace = '                    open.job !== undefined'
+find = '                  return open.job === fresh'
+replace = '                  return open.job !== undefined'
 catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
 
 [[mutant]]
@@ -253,13 +253,6 @@ replace = '    ...runs.slice(-1).flatMap((run, at) => runLines(at + 1, run)),'
 catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
 
 [[mutant]]
-id = 'sessions: send answers without the job'
-file = 'plugins/sessions/src/api.ts'
-find = 'const Sent = Schema.TaggedStruct("Sent", { job: JobId, text: Schema.String });'
-replace = 'const Sent = Schema.TaggedStruct("Sent", { text: Schema.String });'
-catcher = { test = 'plugins/sessions/src/send.test.ts', title = 'to a busy child opens no job, and its runs report as one period; to an idle child it opens a new job that reports on its own' }
-
-[[mutant]]
 id = 'sessions: a child has more than one open row'
 file = 'plugins/sessions/src/migrations/0001-sessions.ts'
 find = '  child TEXT PRIMARY KEY REFERENCES children (child),'
@@ -302,7 +295,7 @@ catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'has its job 
 [[mutant]]
 id = 'sessions: a deleted child gets a new job on send'
 file = 'plugins/sessions/src/index.ts'
-find = '                  if (!(yield* reconcile(child))) return undefined;'
+find = '                  if (!(yield* reconcile(child))) return false;'
 replace = '                  yield* reconcile(child);'
 catcher = { test = 'plugins/sessions/src/deleted.test.ts', title = 'answers Deleted to a send after its last report, and starts no job' }
 

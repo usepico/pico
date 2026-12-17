@@ -17,6 +17,7 @@ import {
   makeGate,
   R1,
   readAll,
+  runningJob,
   reply,
   runEnds,
   scriptedModels,
@@ -86,9 +87,10 @@ describe("cancelling a child session's job", () => {
             yield* create(R1, dir);
             const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
             if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            const spawnedJob = yield* runningJob(R1, spawned.session);
             const child = spawned.session;
             const first = yield* models.next(child);
-            const cancelling = yield* Effect.forkScoped(cancelJob(R1, spawned.job));
+            const cancelling = yield* Effect.forkScoped(cancelJob(R1, spawnedJob));
             yield* Deferred.await(interrupt.reached);
             yield* reply(first, text("ok"));
             yield* until(child, runEnds(1));
@@ -109,7 +111,7 @@ describe("cancelling a child session's job", () => {
               (entries) => inputsFrom(entries, "pico/jobs").length >= 2,
             );
             return {
-              first: spawned.job,
+              first: spawnedJob,
               cancelled: cancelled.job,
               sent,
               childEntries: yield* readAll(child),
@@ -119,19 +121,15 @@ describe("cancelling a child session's job", () => {
           }),
           { loop: gatedLoop("pico/sessions", { interrupt }) },
         );
-        if (seen.sent._tag !== "Sent") return expect.unreachable("not sent");
+        expect(seen.sent._tag).toBe("Sent");
         expect(seen.cancelled).toMatchObject({ id: seen.first, state: "done" });
         expect(
           seen.childEntries.flatMap(({ kind, data }) =>
             kind === "run-end" ? [(data as { _tag: string })._tag] : [],
           ),
         ).toStrictEqual(["Done", "Done"]);
-        expect(new Set(seen.jobs)).toStrictEqual(
-          new Set([
-            { id: seen.first, state: "done" },
-            { id: seen.sent.job, state: "done" },
-          ]),
-        );
+        expect(seen.jobs.map(({ state }) => state)).toStrictEqual(["done", "done"]);
+        expect(seen.jobs.map(({ id }) => id)).toContain(seen.first);
       }).pipe(Effect.scoped),
   );
 
@@ -149,10 +147,11 @@ describe("cancelling a child session's job", () => {
             yield* create(R1, dir);
             const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
             if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            const spawnedJob = yield* runningJob(R1, spawned.session);
             const child = spawned.session;
             yield* answer(models, child, text("ok"));
             yield* Deferred.await(finish.reached);
-            const cancelling = yield* Effect.forkScoped(cancelJob(R1, spawned.job));
+            const cancelling = yield* Effect.forkScoped(cancelJob(R1, spawnedJob));
             yield* settle;
             yield* Actions.call(LoopApi.actions.notify, {
               session: child,

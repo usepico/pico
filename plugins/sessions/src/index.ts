@@ -236,12 +236,7 @@ export const sessions = Plugin.define(SessionsApi, {
                   yield* deliver(parent, { child, job, prompt }, prompt);
                 }),
               );
-              return {
-                _tag: "Spawned",
-                session: child,
-                job,
-                text: spawnText.started(child),
-              } as const;
+              return { _tag: "Spawned", session: child, text: spawnText.started(child) } as const;
             }),
         },
         send: {
@@ -250,21 +245,19 @@ export const sessions = Plugin.define(SessionsApi, {
               const row = yield* Effect.orDie(store.child(child));
               if (row?.parent !== session)
                 return { _tag: "NotYourChild", child, text: sendText.notYourChild(child) } as const;
-              const job = yield* locked(child)(
+              const sent = yield* locked(child)(
                 Effect.gen(function* () {
-                  if (!(yield* reconcile(child))) return undefined;
+                  if (!(yield* reconcile(child))) return false;
                   const fresh = yield* freshJob;
                   const open = yield* Effect.orDie(store.ensureOpen(child, fresh, prompt));
-                  const sent =
-                    open.job === fresh
-                      ? yield* deliver(session, open, prompt)
-                      : yield* notified(session, child, InputId.make(yield* newUlid), prompt);
-                  return sent ? open.job : undefined;
+                  return open.job === fresh
+                    ? yield* deliver(session, open, prompt)
+                    : yield* notified(session, child, InputId.make(yield* newUlid), prompt);
                 }),
               );
-              return job === undefined
-                ? ({ _tag: "Deleted", child, text: sendText.deleted(child) } as const)
-                : ({ _tag: "Sent", job, text: sendText.sent(child) } as const);
+              return sent
+                ? ({ _tag: "Sent", text: sendText.sent(child) } as const)
+                : ({ _tag: "Deleted", child, text: sendText.deleted(child) } as const);
             }),
         },
         cancel: {

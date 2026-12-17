@@ -4,11 +4,7 @@ import { JobId } from "@usepico/jobs/api";
 import { SessionId } from "@usepico/transcript/api";
 import { cancelDescription, sendText, spawnedDescription, spawnText } from "./model-text.ts";
 
-const Spawned = Schema.TaggedStruct("Spawned", {
-  session: SessionId,
-  job: JobId,
-  text: Schema.String,
-});
+const Spawned = Schema.TaggedStruct("Spawned", { session: SessionId, text: Schema.String });
 const CwdNotFound = Schema.TaggedStruct("CwdNotFound", { cwd: Schema.String, text: Schema.String });
 const ProfilesOff = Schema.TaggedStruct("ProfilesOff", { text: Schema.String });
 const ProfileNotFound = Schema.TaggedStruct("ProfileNotFound", {
@@ -16,7 +12,7 @@ const ProfileNotFound = Schema.TaggedStruct("ProfileNotFound", {
   known: Schema.Array(Schema.String),
   text: Schema.String,
 });
-const Sent = Schema.TaggedStruct("Sent", { job: JobId, text: Schema.String });
+const Sent = Schema.TaggedStruct("Sent", { text: Schema.String });
 const NotYourChild = Schema.TaggedStruct("NotYourChild", {
   child: SessionId,
   text: Schema.String,

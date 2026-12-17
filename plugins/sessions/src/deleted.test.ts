@@ -15,6 +15,7 @@ import {
   jobsOf,
   makeGate,
   R1,
+  runningJob,
   scriptedModels,
   sendDirectly,
   settle,
@@ -33,9 +34,10 @@ const deletedChild = (dir: string, models: Effect.Success<typeof scriptedModels>
     yield* create(R1, dir);
     const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
     if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+    const job = yield* runningJob(R1, spawned.session);
     yield* models.next(spawned.session);
     yield* Actions.call(LoopApi.actions.delete, { session: spawned.session });
-    return { child: spawned.session, job: spawned.job };
+    return { child: spawned.session, job };
   });
 
 const hasReport = (entries: ReadonlyArray<Entry>) => inputsFrom(entries, "pico/jobs").length > 0;
@@ -122,6 +124,7 @@ describe("a child session that was deleted", () => {
           yield* create(R1, dir);
           const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
           if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+          const spawnedJob = yield* runningJob(R1, spawned.session);
           const child = spawned.session;
           yield* models.next(child);
           const sending = yield* Effect.forkScoped(
@@ -132,7 +135,7 @@ describe("a child session that was deleted", () => {
           yield* Deferred.succeed(notify.release, undefined);
           return {
             child,
-            job: spawned.job,
+            job: spawnedJob,
             sent: yield* Fiber.join(sending),
             jobs: (yield* jobsOf(R1)).jobs.map(({ id, state }) => ({ id, state })),
             parent: yield* until(R1, hasReport),
@@ -161,13 +164,14 @@ describe("a child session that was deleted", () => {
           yield* create(R1, dir);
           const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
           if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+          const spawnedJob = yield* runningJob(R1, spawned.session);
           const child = spawned.session;
           yield* answer(models, child, text("ok"));
           yield* until(R1, hasReport);
           yield* Actions.call(LoopApi.actions.delete, { session: child });
           return {
             child,
-            job: spawned.job,
+            job: spawnedJob,
             sent: yield* sendDirectly({ child, prompt: "Now say done", session: R1 }),
             jobs: (yield* jobsOf(R1)).jobs.map(({ id, state }) => ({ id, state })),
           };

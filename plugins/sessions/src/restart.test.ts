@@ -11,6 +11,7 @@ import {
   jobsOf,
   R1,
   readAll,
+  runningJob,
   runEnds,
   scriptedModels,
   sendDirectly,
@@ -180,9 +181,10 @@ describe("pico/sessions across a restart", () => {
             yield* create(R1, dir);
             const spawned = yield* spawnDirectly({ prompt: "Say ok", cwd: dir, session: R1 });
             if (spawned._tag !== "Spawned") return yield* Effect.die("no child");
+            const job = yield* runningJob(R1, spawned.session);
             yield* answer(models, spawned.session, text("ok"));
             yield* until(R1, (entries) => inputsFrom(entries, "pico/jobs").length > 0);
-            return { child: spawned.session, job: spawned.job };
+            return { child: spawned.session, job };
           }),
           { jobs: stopAfterFinish("pico/sessions") },
         );
@@ -209,16 +211,17 @@ describe("pico/sessions across a restart", () => {
             };
           }),
         );
-        if (seen.sent._tag !== "Sent") return expect.unreachable("not sent");
-        expect(seen.sent.job).not.toBe(first.job);
+        expect(seen.sent._tag).toBe("Sent");
+        const [, later] = inputsFrom(seen.parent, "pico/jobs").map(({ key }) => key);
+        expect(later).not.toBe(first.job);
         expect(inputsFrom(seen.parent, "pico/jobs").map(({ key }) => key)).toStrictEqual([
           first.job,
-          seen.sent.job,
+          later,
         ]);
         expect(new Set(seen.jobs)).toStrictEqual(
           new Set([
             { id: first.job, state: "done" },
-            { id: seen.sent.job, state: "done" },
+            { id: later, state: "done" },
           ]),
         );
       }).pipe(Effect.scoped),

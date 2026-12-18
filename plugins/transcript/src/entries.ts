@@ -1,4 +1,3 @@
-import * as Arr from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -25,17 +24,14 @@ const encodeRows = Schema.encodeEffect(
   ),
 );
 const encodeValues = Schema.encodeEffect(Schema.fromJsonString(Schema.Array(Schema.String)));
-// SQLite walks entries_session_seq for `kind IN (...)`; one UNION ALL arm per kind lets it merge kind-index scans in seq order instead. The arms' cost grows per kind and passed one sort of the covering index's seqs between 32 and 48 kinds on a 5607-entry session.
-const maxArms = 16;
-const columns = "seq, session_id AS session, created_at AS at, kind, key, data";
-const column = { kind: "kind" } as const satisfies Record<Field, string>;
 
 type Range = typeof TranscriptApi.actions.read.input.Type;
-type Field = NonNullable<Range["where"]>["field"];
 type Write = typeof TranscriptApi.actions.write.input.Type;
 
 export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
-  const select = sql.literal(`SELECT ${columns} FROM entries`);
+  const select = sql.literal(
+    "SELECT seq, session_id AS session, created_at AS at, kind, key, data FROM entries",
+  );
   const decoded = (rows: ReadonlyArray<unknown>) => Effect.orDie(decodeRows(rows));
   const lastOf = (session: SessionId) =>
     Effect.map(
@@ -44,34 +40,6 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
       `,
       ([row]) => row?.last ?? null,
     );
-  // Built as text: as tagged templates, the arms' statement objects cost a marks read about 3 µs, its margin over the seq walk.
-  const byKind = (
-    field: Field,
-    kinds: ReadonlyArray<string>,
-    range: {
-      readonly session: SessionId;
-      readonly after: Seq | undefined;
-      readonly before: Seq | undefined;
-      readonly direction: "ASC" | "DESC";
-      readonly limit: number;
-    },
-  ) => {
-    const bounds = [
-      ...(range.after === undefined ? [] : [["AND seq > ?", range.after] as const]),
-      ...(range.before === undefined ? [] : [["AND seq < ?", range.before] as const]),
-    ];
-    const arm = [
-      `SELECT ${columns} FROM entries WHERE session_id = ? AND ${column[field]} = ?`,
-      ...bounds.map(([text]) => text),
-    ].join(" ");
-    return sql.unsafe(
-      `${kinds.map(() => arm).join(" UNION ALL ")} ORDER BY seq ${range.direction} LIMIT ?`,
-      [
-        ...kinds.flatMap((kind) => [range.session, kind, ...bounds.map(([, seq]) => seq)]),
-        range.limit,
-      ],
-    );
-  };
   return {
     read: ({ session, after, before, order = "asc", limit = pageSize, where }: Range) =>
       Effect.gen(function* () {
@@ -81,23 +49,20 @@ export const entries = (sql: SqlClient.SqlClient, wakeUps: WakeUps) => {
           ${before === undefined ? sql.literal("") : sql`AND seq < ${before}`}
         `;
         const page = sql`ORDER BY seq ${sql.literal(direction)} LIMIT ${limit}`;
-        const kinds = where === undefined ? [] : Arr.dedupe(where.values);
         const selected =
           where === undefined
             ? sql`${select} WHERE session_id = ${session} ${bounds} ${page}`
-            : kinds.length <= maxArms
-              ? byKind(where.field, kinds, { session, after, before, direction, limit })
-              : sql`
-                  ${select}
-                  WHERE seq IN (
-                    SELECT seq FROM entries INDEXED BY entries_session_kind_seq
-                    WHERE session_id = ${session}
-                    ${bounds}
-                    AND ${sql(where.field)} IN (SELECT value FROM json_each(${yield* Effect.orDie(encodeValues(where.values))}))
-                    ${page}
-                  )
-                  ORDER BY seq ${sql.literal(direction)}
-                `;
+            : sql`
+                ${select}
+                WHERE seq IN (
+                  SELECT seq FROM entries INDEXED BY entries_session_kind_seq
+                  WHERE session_id = ${session}
+                  ${bounds}
+                  AND ${sql(where.field)} IN (SELECT value FROM json_each(${yield* Effect.orDie(encodeValues(where.values))}))
+                  ${page}
+                )
+                ORDER BY seq ${sql.literal(direction)}
+              `;
         return yield* sql.withTransaction(
           Effect.all({
             entries: Effect.flatMap(selected, decoded),

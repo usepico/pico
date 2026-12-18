@@ -324,7 +324,7 @@ id = "ui: (open) reached counts every subscription, also one that fell behind"
 file = 'plugins/ui/src/index.ts'
 find = 'return { reached: offered.filter(Boolean).length };'
 replace = 'return { reached: offered.length };'
-catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription that falls 16 opens behind with a failure, and counts only the subscriptions that received an open" }
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription with a failure when an open comes while 16 wait unread, and counts only the subscriptions that received an open" }
 
 [[mutant]]
 id = "ui: (open) reached is always zero"
@@ -338,11 +338,39 @@ id = "ui: (opens) a subscription's backlog is unbounded"
 file = 'plugins/ui/src/index.ts'
 find = 'Queue.dropping<Open, ActionFailed>(backlog)'
 replace = 'Queue.unbounded<Open, ActionFailed>()'
-catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription that falls 16 opens behind with a failure, and counts only the subscriptions that received an open" }
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription with a failure when an open comes while 16 wait unread, and counts only the subscriptions that received an open" }
 
 [[mutant]]
 id = "ui: (opens) a subscription that falls behind misses opens without ending"
 file = 'plugins/ui/src/index.ts'
 find = ''': Queue.fail('''
 replace = ''': Effect.as(Effect.void, queue) ?? Queue.fail('''
-catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription that falls 16 opens behind with a failure, and counts only the subscriptions that received an open" }
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription with a failure when an open comes while 16 wait unread, and counts only the subscriptions that received an open" }
+
+[[mutant]]
+id = "ui: (opens) a subscription holds one open fewer than 16"
+file = 'plugins/ui/src/index.ts'
+find = 'const backlog = 16;'
+replace = 'const backlog = 15;'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription with a failure when an open comes while 16 wait unread, and counts only the subscriptions that received an open" }
+
+[[mutant]]
+id = "ui: (opens) a subscription holds one open more than 16"
+file = 'plugins/ui/src/index.ts'
+find = 'const backlog = 16;'
+replace = 'const backlog = 17;'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "ends a subscription with a failure when an open comes while 16 wait unread, and counts only the subscriptions that received an open" }
+
+[[mutant]]
+id = "ui: (open) an open must match a view's whole call, input included"
+file = 'plugins/ui/src/index.ts'
+find = 'if (!views.some((view) => view.call.action === call.action))'
+replace = 'if (!views.some((view) => JSON.stringify(view.call) === JSON.stringify(call)))'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "accepts a call whose input differs from its view's in pico/ui/list, and delivers that input unchanged" }
+
+[[mutant]]
+id = "ui: (open) an open delivers its view's call with an empty input"
+file = 'plugins/ui/src/index.ts'
+find = 'const open = { id: crypto.randomUUID(), call };'
+replace = 'const open = { id: crypto.randomUUID(), call: { ...call, input: {} } };'
+catcher = { test = 'plugins/ui/src/open.test.ts', title = "accepts a call whose input differs from its view's in pico/ui/list, and delivers that input unchanged" }

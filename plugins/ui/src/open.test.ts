@@ -13,7 +13,8 @@ const call = { action: "acme/alpha/view", input: {} };
 
 const opens = Actions.subscribe(UiApi.actions.opens, {});
 
-const open = (sent: typeof call) => Actions.call(UiApi.actions.open, { call: sent });
+const open = (sent: typeof UiApi.actions.open.input.Type.call) =>
+  Actions.call(UiApi.actions.open, { call: sent });
 
 const nothingWithin = (items: Stream.Stream<unknown, unknown>) =>
   Effect.gen(function* () {
@@ -40,6 +41,21 @@ describe("pico/ui/open", () => {
           yield* nothingWithin(first);
           yield* nothingWithin(second);
           yield* nothingWithin(yield* opens);
+        }),
+      ),
+  );
+
+  it.effect(
+    "accepts a call whose input differs from its view's in pico/ui/list, and delivers that input unchanged",
+    () =>
+      withUi(
+        ["alpha"],
+        Effect.gen(function* () {
+          const items = yield* opens;
+          const sent = { action: "acme/alpha/view", input: { session: "s-42" } };
+          expect(yield* open(sent)).toStrictEqual({ reached: 1 });
+          const [item] = yield* Stream.runCollect(Stream.take(items, 1));
+          expect(item?.call).toStrictEqual(sent);
         }),
       ),
   );
@@ -83,7 +99,7 @@ describe("pico/ui/open", () => {
       ),
   );
   it.effect(
-    "ends a subscription that falls 16 opens behind with a failure, and counts only the subscriptions that received an open",
+    "ends a subscription with a failure when an open comes while 16 wait unread, and counts only the subscriptions that received an open",
     () =>
       withUi(
         ["alpha"],
@@ -95,10 +111,12 @@ describe("pico/ui/open", () => {
             Effect.map(open(call), (answer) => answer.reached),
           );
           expect((yield* Fiber.join(read)).length).toBe(40);
-          const firstMissed = reached.indexOf(1);
-          expect(firstMissed).toBeGreaterThanOrEqual(16);
-          expect(reached.slice(0, firstMissed).every((count) => count === 2)).toBe(true);
-          expect(reached.slice(firstMissed).every((count) => count === 1)).toBe(true);
+          // The kernel holds two more items of an unread subscription: one in its queue and one it waits to offer.
+          const firstMissed = 16 + 2;
+          expect(reached).toStrictEqual([
+            ...Array.from({ length: firstMissed }, () => 2),
+            ...Array.from({ length: 40 - firstMissed }, () => 1),
+          ]);
           const delivered = yield* Ref.make(0);
           const drained = yield* Effect.forkChild(
             Effect.flip(

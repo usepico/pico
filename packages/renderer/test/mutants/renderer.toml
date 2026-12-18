@@ -357,7 +357,7 @@ id = "renderer: a view keeps the previous client's state when the client changes
 file = 'packages/renderer/src/subscription.tsx'
 find = 'send({ _tag: "Start" });'
 replace = ''
-catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "starts a view afresh when the client changes, so a view whose subscription ended before any row shows the new client's rows" }
+catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "starts a view afresh when the client changes, so a Put from the new client shows without the old client's rows" }
 
 [[mutant]]
 id = "image: a fetched Image whose data does not decode shows nothing"

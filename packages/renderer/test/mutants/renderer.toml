@@ -1052,8 +1052,8 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'scrolls a S
 [[mutant]]
 id = 'renderer: (reveal) a removed child keeps its box'
 file = 'packages/renderer/src/scroll.tsx'
-find = '    () => (k === undefined || own === undefined ? undefined : () => own(undefined)),'
-replace = '    () => undefined,'
+find = '    return () => reporting.report(k, undefined);'
+replace = '    return undefined;'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when siblings before it are inserted, grow or reorder, and forgets children that are gone' }
 
 [[mutant]]
@@ -1113,8 +1113,8 @@ catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the r
 [[mutant]]
 id = 'renderer: (reveal) a node with no k reports no layout'
 file = 'packages/renderer/src/scroll.tsx'
-find = '(inText ? undefined : reveals?.report(k))'
-replace = '(inText || k === undefined ? undefined : reveals?.report(k))'
+find = '      reporting?.report(k, host.current);'
+replace = '      if (k !== undefined) reporting?.report(k, host.current);'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a sibling before it grows as much as one after it shrinks' }
 
 [[mutant]]
@@ -1845,8 +1845,8 @@ catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'leav
 [[mutant]]
 id = 'renderer: (reveal) a key on Text inside Text is revealed'
 file = 'packages/renderer/src/scroll.tsx'
-find = '(inText ? undefined : reveals?.report(k))'
-replace = '(reveals?.report(k))'
+find = '  const reporting = inText ? undefined : reveals;'
+replace = '  const reporting = reveals;'
 catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'reveals nothing for a key on Text inside Text, which draws no box of its own on the phone' }
 
 [[mutant]]
@@ -1886,3 +1886,25 @@ file = 'packages/renderer/src/device.tsx'
 find = '  useKeyOrder(state._tag === "Running" && state.tree !== undefined ? [state.tree] : []);'
 replace = ''
 catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = "keeps a keyed node a Device draws inside the content in view when the Device's tree reorders" }
+
+[[mutant]]
+id = 'renderer: (reveal) a node that takes another key leaves the ScrollView without its host'
+file = 'packages/renderer/src/scroll.tsx'
+find = '''
+    if (host.current !== undefined) reporting.report(k, host.current);
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'reveals a row of a view inside the content that takes a new node key while its row stays' }
+
+[[mutant]]
+id = "renderer: (reveal) a drag ghost reports to the ScrollView around its Device"
+file = 'packages/renderer/src/drag.tsx'
+find = '''
+              <Unreported>
+                <TreeView tree={ghost.tree} />
+              </Unreported>
+'''
+replace = '''
+              <TreeView tree={ghost.tree} />
+'''
+catcher = { test = 'packages/renderer/src/reveal-nested.test.tsx', title = 'keeps revealing a keyed node a Device draws inside the content after a drag whose ghost has its key' }

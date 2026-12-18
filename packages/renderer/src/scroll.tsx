@@ -1,10 +1,11 @@
 import {
   type ComponentType,
   createContext,
+  type ReactNode,
   type RefObject,
+  useCallback,
   useContext,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
 } from "react";
@@ -28,29 +29,49 @@ export const useBoxless = (onLayout: Measured | undefined, boxless: boolean) =>
 
 export type TreeProps = { readonly tree: AnyTree; readonly onLayout?: Measured | undefined };
 
-type Report = (k: string | undefined) => Measured;
-
 const Reporting = createContext<Revealer | undefined>(undefined);
 
+// react-native-web fires no onLayout when an element only moves, and puts the element, which
+// measures itself, on nativeEvent.target; React Native fires onLayout on every move, and puts the
+// element on the event's own target.
+const hostOf = ({ target, nativeEvent }: LayoutChangeEvent): HostInstance | undefined => {
+  if (typeof target === "object") return target;
+  const element: unknown = Reflect.get(nativeEvent, "target");
+  return typeof element === "object" && element !== null && "measureLayout" in element
+    ? (element as HostInstance)
+    : undefined;
+};
+
 // A node inside a ScrollView reports each layout to the nearest one; a node with a key also hands
-// over the host that measures it, until it unmounts.
+// over the host that measures it, until it unmounts or takes another key.
 export const useReported = (
   k: string | undefined,
   onLayout: Measured | undefined,
 ): Measured | undefined => {
   const reveals = useContext(Reporting);
   const inText = useContext(InText);
-  const own = useMemo(() => (inText ? undefined : reveals?.report(k)), [reveals, inText, k]);
-  useLayoutEffect(
-    () => (k === undefined || own === undefined ? undefined : () => own(undefined)),
-    [k, own],
+  const reporting = inText ? undefined : reveals;
+  const host = useRef<HostInstance | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (reporting === undefined || k === undefined) return undefined;
+    if (host.current !== undefined) reporting.report(k, host.current);
+    return () => reporting.report(k, undefined);
+  }, [reporting, k]);
+  const reported = useCallback<Measured>(
+    (event) => {
+      host.current = event === undefined ? undefined : hostOf(event);
+      reporting?.report(k, host.current);
+      onLayout?.(event);
+    },
+    [reporting, k, onLayout],
   );
-  if (own === undefined || onLayout === undefined) return own ?? onLayout;
-  return (event) => {
-    own(event);
-    onLayout(event);
-  };
+  return reporting === undefined ? onLayout : reported;
 };
+
+// A drag ghost draws outside every ScrollView, though React hands it the context of its source.
+export const Unreported = ({ children }: { readonly children: ReactNode }) => (
+  <Reporting.Provider value={undefined}>{children}</Reporting.Provider>
+);
 
 // Nodes that only change places draw no new layout, so the nearest ScrollView measures again
 // whenever the React keys of the trees a node draws, or the node keys inside them, change order.
@@ -79,17 +100,6 @@ interface Child {
   readonly host: HostInstance;
   readonly box: Box | undefined;
 }
-
-// react-native-web fires no onLayout when an element only moves, and puts the element, which
-// measures itself, on nativeEvent.target; React Native fires onLayout on every move, and puts the
-// element on the event's own target.
-const hostOf = ({ target, nativeEvent }: LayoutChangeEvent): HostInstance | undefined => {
-  if (typeof target === "object") return target;
-  const element: unknown = Reflect.get(nativeEvent, "target");
-  return typeof element === "object" && element !== null && "measureLayout" in element
-    ? (element as HostInstance)
-    : undefined;
-};
 
 interface Shown {
   readonly horizontal: boolean;
@@ -124,8 +134,7 @@ const revealer = (view: RefObject<ScrollViewInstance | null>, shown: RefObject<S
       show();
     });
   };
-  const report: Report = (k) => (event) => {
-    const host = event === undefined ? undefined : hostOf(event);
+  const report = (k: string | undefined, host: HostInstance | undefined) => {
     if (k !== undefined && host === undefined) children.delete(k);
     if (k !== undefined && host !== undefined && children.get(k)?.host !== host)
       children.set(k, { host, box: undefined });

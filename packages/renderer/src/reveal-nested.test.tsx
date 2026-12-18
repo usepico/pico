@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import type * as Schema from "effect/Schema";
+import { drag } from "@usepico/renderer/drag";
 import { snapshot } from "../test/daemon.tsx";
+import { escape, ghost, hold } from "../test/dragging.tsx";
 import { arrangeDeep, handlerOf, textOf, timed } from "../test/layout.ts";
-import { forgetHeard, recorders, recording } from "../test/recording.tsx";
+import { button, forgetHeard, recorders, recording } from "../test/recording.tsx";
 
 afterEach(() => {
   forgetHeard();
@@ -146,6 +148,35 @@ it("keeps a keyed row of a view inside the content in view when rows without a n
   screen.unmount();
 });
 
+it("reveals a row of a view inside the content that takes a new node key while its row stays", async () => {
+  const strip = { action: "acme/fix/chips", input: {} };
+  const { daemon, screen } = await recording({
+    t: "View",
+    c: [
+      {
+        t: "ScrollView",
+        p: { horizontal: true, reveal: "z" },
+        c: [nest(0, [{ t: "Subscribe", p: strip }])],
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(daemon.open(strip.action)).toHaveLength(1));
+  const rowOf = (key: string, at: number, k = key) => ({
+    key,
+    order: String(at).padStart(2, "0"),
+    node: chip(k),
+  });
+  daemon.send(strip.action, { _tag: "Snapshot", rows: chips.map((k, at) => rowOf(k, at)) });
+  const scroller = await scrollerOf(screen.container, 1);
+  const row = arrangeDeep(scroller, true, (element) => (element === scroller ? 300 : undefined));
+  await textOf(screen.container, "c19");
+  // Row c12 now draws z, which spans 960 to 1040 as c12 did, so no element changes size.
+  daemon.send(strip.action, { _tag: "Put", row: rowOf("c12", 12, "z") });
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(740));
+  row.stop();
+  screen.unmount();
+});
+
 it("keeps a keyed node a Device draws inside the content in view when the Device's tree reorders", async () => {
   const { daemon, screen, device, root } = await recorders();
   const strip = (ks: ReadonlyArray<string>) => ({
@@ -160,6 +191,49 @@ it("keeps a keyed node a Device draws inside the content in view when the Device
   const reordered = ["c12", ...chips.filter((k) => k !== "c12")];
   daemon.send(root, { _tag: "Put", row: { key: "row0", order: "0", node: strip(reordered) } });
   await vi.waitFor(() => expect(scroller.scrollLeft).toBe(0));
+  row.stop();
+  screen.unmount();
+});
+
+it("keeps revealing a keyed node a Device draws inside the content after a drag whose ghost has its key", async () => {
+  const { daemon, screen, device, root } = await recorders(drag);
+  const grip = {
+    t: "Pressable",
+    k: "x",
+    p: {
+      onPress: { event: "press:x" },
+      label: "x",
+      drag: { id: "x", kind: "chip", ghost: { t: "View", k: "x", c: ["ghost x"] } },
+    },
+    c: ["x"],
+  };
+  const chipsAndGrip = {
+    t: "View",
+    p: { onDrag: { event: "drag" } },
+    c: [...chips.slice(0, 12).map(chip), grip],
+  };
+  daemon.send(
+    root,
+    snapshot({
+      t: "ScrollView",
+      p: { horizontal: true, reveal: "x" },
+      c: [device("chips", chipsAndGrip)],
+    }),
+  );
+  const scroller = await scrollerOf(screen.container, 2);
+  let viewport = 300;
+  const row = arrangeDeep(scroller, true, (element) =>
+    element === scroller ? viewport : undefined,
+  );
+  // x spans 960 to 1040.
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(740));
+  await hold(await button(screen.container, "x"), [20, 0], [40, 0]);
+  expect(ghost()?.textContent).toBe("ghost x");
+  await escape();
+  expect(ghost()).toBeUndefined();
+  viewport = 200;
+  row.lay();
+  await vi.waitFor(() => expect(scroller.scrollLeft).toBe(840));
   row.stop();
   screen.unmount();
 });

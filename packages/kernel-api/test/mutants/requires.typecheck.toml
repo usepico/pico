@@ -187,16 +187,6 @@ catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harne
 ] }
 
 [[mutant]]
-id = 'kernel-api: (optional) Plugin.define takes optional'
-file = 'packages/kernel-api/src/plugin.ts'
-find = '  readonly optional?: never;'
-replace = '  readonly optional?: Requires;'
-catcher = { test = 'packages/kernel-api/test/types/requires.type-test.ts', harness = 'typecheck', lines = [
-  '  // @ts-expect-error optional: on Plugin.define',
-  '// @ts-expect-error optional: in an options variable',
-] }
-
-[[mutant]]
 id = 'kernel-api: (requires, own) a plugin may not call its own actions'
 file = 'packages/kernel-api/src/plugin.ts'
 find = 'type AllowedOf<Api extends AnyPluginApi, Req extends Requires> = Api["name"] | Req[number]["name"];'

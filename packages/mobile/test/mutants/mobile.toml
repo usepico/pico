@@ -368,7 +368,7 @@ id = 'app: kept roots shown before any connection say attempting to reconnect'
 file = 'packages/mobile/src/app.tsx'
 find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
 replace = 'attemptingToReconnect'
-catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = 'shows what it showed on the last launch under a banner while the stored endpoint is out of reach, and the live view once pico/server is back on its port' }
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = 'shows what it showed on the last launch under a banner while the stored endpoint is out of reach, a view it showed before when its tab is pressed, and the live views once pico/server is back on its port' }
 
 [[mutant]]
 id = 'app: a lost connection says attempting to connect'

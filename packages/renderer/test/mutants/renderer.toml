@@ -1313,11 +1313,11 @@ replace = '${added}'
 catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'counts the rows a view keeps as they stand after each write, not every row it ever kept' }
 
 [[mutant]]
-id = 'kept: a view in use is dropped'
+id = 'kept: an eviction stops at a view in use'
 file = 'packages/renderer/src/kept.ts'
 find = '          if (inUse(view.call)) continue;'
-replace = ''
-catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'keeps the rows of a view it shows that alone takes more than the cap' }
+replace = '          if (inUse(view.call)) break;'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows' }
 
 [[mutant]]
 id = 'kept: texts of dropped views stay'

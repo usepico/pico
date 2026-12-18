@@ -217,6 +217,22 @@
         "@usepico/workspaces": "workspace:*",
       },
     },
+    "plugins/compaction": {
+      "name": "@usepico/compaction",
+      "dependencies": {
+        "@usepico/kernel-api": "workspace:*",
+        "@usepico/loop": "workspace:*",
+        "@usepico/models": "workspace:*",
+        "@usepico/transcript": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/platform-bun": "catalog:",
+        "@usepico/kernel": "workspace:*",
+        "@usepico/prune": "workspace:*",
+        "@usepico/rewind": "workspace:*",
+      },
+    },
     "plugins/files": {
       "name": "@usepico/files",
       "dependencies": {
@@ -1084,6 +1100,8 @@
     "@usepico/base": ["@usepico/base@workspace:plugins/base"],
 
     "@usepico/catchwire": ["@usepico/catchwire@https://github.com/usepico/catchwire/releases/download/v0.1.4/usepico-catchwire-0.1.4.tgz", { "bin": { "catchwire": "bin/catchwire.js", "catchwire-command": "bin/catchwire-command.js" } }, "sha512-3926MZIkoYlkVZNoMiP8HDiZjnp2Cd28UmDP3P2N+BnXLbcWOj/0/ut9gm5NzSJTybM6R8ZV/m8JU7ZHwVHrNw=="],
+
+    "@usepico/compaction": ["@usepico/compaction@workspace:plugins/compaction"],
 
     "@usepico/daemon": ["@usepico/daemon@workspace:packages/daemon"],
 

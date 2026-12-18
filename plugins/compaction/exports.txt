@@ -1,0 +1,7 @@
+# bun run exports writes this list of the names each package.json "exports" entry exports.
+. compaction const
+. default value
+./api Compaction const+type
+./api CompactionApi const
+./api DropReason const+type
+./api compactionKind const

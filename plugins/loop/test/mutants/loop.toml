@@ -456,9 +456,26 @@ catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = 'a restart wri
 [[mutant]]
 id = "loop: a run's end leaves its unanswered calls without a result"
 file = 'plugins/loop/src/messages.ts'
-find = 'if (run !== undefined) interrupted(run, "interrupted: the run ended");'
-replace = ''
+find = '''
+        if (run !== undefined) interrupted(run, "interrupted: the run ended");
+        run = undefined;
+'''
+replace = '''
+        run = undefined;
+'''
 catcher = { test = 'plugins/loop/src/tool-calls.test.ts', title = "an interrupt stops the handler and writes no tool-result; the next run's request answers the call as failed, the run ended" }
+
+[[mutant]]
+id = "loop: a run-start drops the calls an earlier run left open without a run-end"
+file = 'plugins/loop/src/messages.ts'
+find = '''
+        if (run !== undefined) interrupted(run, "interrupted: the run ended");
+        run = unanswered([]);
+'''
+replace = '''
+        run = unanswered([]);
+'''
+catcher = { test = 'plugins/loop/src/conversation.test.ts', title = "answer a run's open calls as ended when a run starts with no run-end before it" }
 
 [[mutant]]
 id = 'loop: a call no plugin ran is answered without its name'

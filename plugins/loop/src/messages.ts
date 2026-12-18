@@ -151,6 +151,7 @@ export const messagesOf = (entries: ReadonlyArray<LoopEntry>): ReadonlyArray<Mes
         break;
       }
       case "run-start":
+        if (run !== undefined) interrupted(run, "interrupted: the run ended");
         run = unanswered([]);
         break;
       case "resume":

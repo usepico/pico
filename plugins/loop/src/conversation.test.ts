@@ -193,6 +193,18 @@ describe("the messages of a request handler's entries", () => {
       }).pipe(Effect.scoped),
   );
 
+  it.effect("answer a run's open calls as ended when a run starts with no run-end before it", () =>
+    Effect.gen(function* () {
+      expect(
+        yield* messagesFor([runStart(1), replied(2, 1, [call("c1")]), runStart(3), input(4, "U2")]),
+      ).toStrictEqual([
+        assistant([call("c1")]),
+        result("c1", true, "interrupted: the run ended"),
+        user("U2"),
+      ]);
+    }).pipe(Effect.scoped),
+  );
+
   it.effect(
     "put each result of a reply after it in the order the results came, then answer the calls left",
     () =>

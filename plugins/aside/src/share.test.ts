@@ -7,6 +7,7 @@ import {
   afterA,
   ask,
   asides,
+  failureOf,
   call,
   readAll,
   render,
@@ -124,7 +125,7 @@ describe("pico/aside/share", () => {
     withKernel((kit) =>
       Effect.gen(function* () {
         const { thread } = yield* withExchange(kit);
-        const sharing = yield* Effect.forkChild(Effect.flip(share(thread)));
+        const sharing = yield* Effect.forkChild(failureOf(share(thread)));
         yield* kit.answer(text(""));
         expect((yield* Fiber.join(sharing)).message).toContain("nothing was sent");
         yield* settle;

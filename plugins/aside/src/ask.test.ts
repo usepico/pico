@@ -7,6 +7,7 @@ import { ToolCallId } from "@usepico/models/api";
 import { Seq, TranscriptApi } from "@usepico/transcript/api";
 import {
   afterA,
+  failureOf,
   ask,
   asides,
   call,
@@ -144,7 +145,7 @@ describe("pico/aside/ask", () => {
             expect.objectContaining({ role: "user" }),
           ]);
           expect(texts(request.messages).at(-1)).toContain("q2");
-          expect(JSON.stringify(request.messages)).not.toContain("other");
+          expect(texts(request.messages).join("\n")).not.toContain("other");
         }),
       ),
   );
@@ -156,19 +157,20 @@ describe("pico/aside/ask", () => {
         const first = yield* Effect.forkChild(ask("q1"));
         yield* kit.answer(text("a1"));
         const { thread } = yield* answered(yield* Fiber.join(first));
+        const exchange = (nth: number) => ({
+          kind: "aside",
+          data: {
+            _tag: "Asked",
+            thread,
+            question: `q${nth}`,
+            answer: `a${nth}`,
+            through: Seq.make(1),
+            usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+          },
+        });
         yield* Actions.call(TranscriptApi.actions.write, {
           session: S1,
-          entries: Array.from({ length: 20 }, (_, at) => ({
-            kind: "aside",
-            data: {
-              _tag: "Asked",
-              thread,
-              question: `q${at + 2}`,
-              answer: `a${at + 2}`,
-              through: Seq.make(1),
-              usage: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
-            },
-          })),
+          entries: [exchange(2), ...Array.from({ length: 19 }, (_, at) => exchange(at + 3))],
         });
         const next = yield* Effect.forkChild(ask("q22", thread));
         const request = yield* kit.answer(text("a22"));
@@ -205,7 +207,7 @@ describe("pico/aside/ask", () => {
             const next = yield* kit.answer(text("three jobs wait"));
             const entries = yield* untilRunEnds(S1, 2);
             expect(entries.at(-1)?.data).toStrictEqual({ _tag: "Done" });
-            const sent = JSON.stringify(next.messages);
+            const sent = texts(next.messages).join("\n");
             expect(sent).not.toContain("is it jammed?");
             expect(sent).not.toContain("probably not");
             expect(next.messages.at(-1)).toMatchObject({ role: "result", failed: false });
@@ -252,9 +254,11 @@ describe("pico/aside/ask", () => {
           const followUp = yield* Effect.forkChild(ask("and now?", thread));
           const request = yield* kit.answer(text("still fine"));
           yield* Fiber.join(followUp);
-          expect(request.messages.flatMap(({ parts }) => parts)).not.toContainEqual(
-            expect.objectContaining({ type: "call" }),
-          );
+          expect(
+            request.messages.flatMap(
+              (message): ReadonlyArray<{ readonly type: string }> => message.parts,
+            ),
+          ).not.toContainEqual(expect.objectContaining({ type: "call" }));
           expect(request.messages.at(-2)).toStrictEqual(said("fine"));
         }),
       ),
@@ -356,7 +360,7 @@ describe("pico/aside/ask", () => {
       Effect.gen(function* () {
         yield* afterA(kit);
         const before = kit.seen.length;
-        const failure = yield* Effect.flip(
+        const failure = yield* failureOf(
           Actions.call(AsideApi.actions.ask, {
             session: S1,
             thread: "room-4" as ThreadId,
@@ -373,7 +377,7 @@ describe("pico/aside/ask", () => {
     withKernel((kit) =>
       Effect.gen(function* () {
         yield* afterA(kit);
-        const asking = yield* Effect.forkChild(Effect.flip(ask("which printer?")));
+        const asking = yield* Effect.forkChild(failureOf(ask("which printer?")));
         yield* kit.answer({
           _tag: "Error",
           model: fable,

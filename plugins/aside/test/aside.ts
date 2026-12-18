@@ -303,3 +303,9 @@ export const texts = (messages: ReplyInput["messages"]) =>
   messages.map(({ parts }) =>
     parts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join(""),
   );
+
+// The failure of a call that should fail.
+export const failureOf = <A, R>(effect: Effect.Effect<A, ActionFailed, R>) =>
+  Effect.flatMap(Effect.result(effect), (result) =>
+    result._tag === "Failure" ? Effect.succeed(result.failure) : Effect.die("the call succeeded"),
+  );

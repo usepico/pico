@@ -10,8 +10,8 @@ import { defaults, merge, type Node, resolveColor, type ViewOp } from "@usepico/
 import { deviceSha256, deviceSource, type OpensGate, withLayout } from "../test/layout.ts";
 
 const tokens = {
-  "pico/layout.drop": "$primary",
-  "pico/layout.splitter": "$primary",
+  "pico/layout.drop": "$info",
+  "pico/layout.splitter": "$info",
   "pico/layout.divider": "$border",
   "pico/layout.focus": "$ring",
 } as const;
@@ -112,10 +112,10 @@ describe("pico/layout/root", () => {
   );
 
   it.effect(
-    "draws drops in the color a theme sets for pico/layout.drop, or else in the theme's primary",
+    "draws drops in the color a theme sets for pico/layout.drop, or else in the theme's info",
     () =>
       Effect.gen(function* () {
-        const dropIn = (fixture: "red-drop" | "teal-primary") =>
+        const dropIn = (fixture: "red-drop" | "teal-info") =>
           withLayout(
             [fixture],
             Effect.map(root, (first) =>
@@ -125,7 +125,7 @@ describe("pico/layout/root", () => {
             ),
           );
         expect(yield* dropIn("red-drop")).toStrictEqual(["#ff0000", "#ff0000"]);
-        expect(yield* dropIn("teal-primary")).toStrictEqual(["#008080", "#008080"]);
+        expect(yield* dropIn("teal-info")).toStrictEqual(["#008080", "#008080"]);
       }),
   );
 

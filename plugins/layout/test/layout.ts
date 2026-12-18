@@ -28,7 +28,7 @@ import opener from "./fixtures/plugin-opener/src/index.ts";
 import redDrop from "./fixtures/plugin-red-drop/src/index.ts";
 import shifting from "./fixtures/plugin-shifting/src/index.ts";
 import solar from "./fixtures/plugin-solar/src/index.ts";
-import tealPrimary from "./fixtures/plugin-teal-primary/src/index.ts";
+import tealInfo from "./fixtures/plugin-teal-info/src/index.ts";
 import tools from "./fixtures/plugin-tools/src/index.ts";
 
 const fixtures = {
@@ -40,7 +40,7 @@ const fixtures = {
   solar,
   tools,
   "red-drop": redDrop,
-  "teal-primary": tealPrimary,
+  "teal-info": tealInfo,
 };
 type Fixture = keyof typeof fixtures;
 

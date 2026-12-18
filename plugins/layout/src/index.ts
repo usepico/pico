@@ -14,8 +14,8 @@ type Open = typeof UiApi.actions.opens.output.Type;
 const kept = 64;
 
 const ownTokens = [
-  { name: "pico/layout.drop", light: "$primary", dark: "$primary" },
-  { name: "pico/layout.splitter", light: "$primary", dark: "$primary" },
+  { name: "pico/layout.drop", light: "$info", dark: "$info" },
+  { name: "pico/layout.splitter", light: "$info", dark: "$info" },
   { name: "pico/layout.divider", light: "$border", dark: "$border" },
   { name: "pico/layout.focus", light: "$ring", dark: "$ring" },
 ] as const;

@@ -759,8 +759,8 @@ catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapsho
 [[mutant]]
 id = "layout: (tokens) the drop color defaults to ring"
 file = 'plugins/layout/src/index.ts'
-find = "{ name: \"pico/layout.drop\", light: \"$primary\", dark: \"$primary\" },"
-replace = "{ name: \"pico/layout.drop\", light: \"$ring\", dark: \"$primary\" },"
+find = "{ name: \"pico/layout.drop\", light: \"$info\", dark: \"$info\" },"
+replace = "{ name: \"pico/layout.drop\", light: \"$ring\", dark: \"$info\" },"
 catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
 
 [[mutant]]
@@ -878,8 +878,8 @@ catcher = { test = "plugins/layout/src/drag.test.ts", title = "splits a Pane whe
 [[mutant]]
 id = "layout: (drag) a cancelled drag keeps its marks"
 file = 'plugins/layout/src/gesture.ts'
-find = "case \"cancel\":\n        return endGesture();"
-replace = "case \"cancel\":\n        return;"
+find = "        endGesture();\n        return from === tabs.layout().current"
+replace = "        return from === tabs.layout().current"
 catcher = { test = "plugins/layout/src/drag.test.ts", title = "forgets a drag that is cancelled or leaves every target: the marks go and nothing changes" }
 
 [[mutant]]
@@ -1140,3 +1140,38 @@ file = 'plugins/layout/src/layout.ts'
 find = "a.length === b.length && [...a].sort().join(\"\\n\") === [...b].sort().join(\"\\n\");"
 replace = "a.length === b.length && a.join(\"\\n\") === b.join(\"\\n\");"
 catcher = { test = "plugins/layout/src/drag.test.ts", title = "switches to the Space whose chip a dragged tab hovers for 600 ms, not when it leaves sooner, and drops the tab into a Pane there; the Space it left shows the launcher once empty, also once reloaded" }
+
+[[mutant]]
+id = "layout: (drag) a cancel after a hover switch keeps the switched Space"
+file = 'plugins/layout/src/gesture.ts'
+find = "          : tabs.commit(switchTo(tabs.layout(), from));"
+replace = "          : undefined;"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "returns to the Space a drag started in when the drag is cancelled after its hover switched Spaces, and saves the layout it had before the drag" }
+
+[[mutant]]
+id = "layout: (drag) a cancel undoes only the last hover switch"
+file = 'plugins/layout/src/gesture.ts'
+find = "        gesture = { ...gesture, over };"
+replace = "        gesture = { ...gesture, over, from: tabs.layout().current };"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "returns to the Space a drag started in when the drag is cancelled after its hover switched Spaces, and saves the layout it had before the drag" }
+
+[[mutant]]
+id = "layout: (drag) a cancel that switched no Space saves"
+file = 'plugins/layout/src/gesture.ts'
+find = "        return from === tabs.layout().current\n"
+replace = "        return false\n"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "forgets a drag that is cancelled or leaves every target: the marks go and nothing changes" }
+
+[[mutant]]
+id = "layout: (tokens) the drop color defaults to primary"
+file = 'plugins/layout/src/index.ts'
+find = "{ name: \"pico/layout.drop\", light: \"$info\", dark: \"$info\" },"
+replace = "{ name: \"pico/layout.drop\", light: \"$primary\", dark: \"$primary\" },"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "draws drops in the color a theme sets for pico/layout.drop, or else in the theme's info" }
+
+[[mutant]]
+id = "layout: (tokens) the splitter color defaults to primary"
+file = 'plugins/layout/src/index.ts'
+find = "{ name: \"pico/layout.splitter\", light: \"$info\", dark: \"$info\" },"
+replace = "{ name: \"pico/layout.splitter\", light: \"$primary\", dark: \"$primary\" },"
+catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }

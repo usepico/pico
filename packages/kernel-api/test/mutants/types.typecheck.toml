@@ -302,6 +302,7 @@ find = '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: Invalid<"not a field
 replace = '  readonly [K in Exclude<MemberKeys<S>, SpecKey>]?: unknown;'
 catcher = { test = 'packages/kernel-api/test/types/specs.type-test.ts', harness = 'typecheck', lines = [
   '  // @ts-expect-error spec field: extra',
+  '  // @ts-expect-error command spec field: extra',
   '// @ts-expect-error spec field: in one member of a union, extra',
 ] }
 

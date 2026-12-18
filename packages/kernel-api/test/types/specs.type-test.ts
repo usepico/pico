@@ -12,6 +12,12 @@ export const specWithExtraField = Action.query({
   extra: true,
   output: Text,
 });
+export const commandSpecWithExtraField = Action.command({
+  description: "Answer.",
+  // @ts-expect-error command spec field: extra
+  extra: true,
+  output: Text,
+});
 interface TextSpec {
   readonly description: string;
   readonly input: typeof Text;

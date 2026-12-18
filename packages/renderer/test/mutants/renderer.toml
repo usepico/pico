@@ -1644,21 +1644,21 @@ id = 'drag: a View hovers on iOS'
 file = 'packages/renderer/src/nodes.tsx'
 find = '  Platform.OS === "web" && hoverStyle !== undefined'
 replace = '  hoverStyle !== undefined'
-catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'on iOS, draws no cursor and no hoverStyle' }
+catcher = { test = 'packages/renderer/src/hover.test.tsx', title = 'on iOS, draws no cursor and no hoverStyle' }
 
 [[mutant]]
 id = 'drag: a View draws no hoverStyle'
 file = 'packages/renderer/src/nodes.tsx'
 find = 'hovered ? { ...style, ...hoverStyle } : style'
 replace = 'style'
-catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws a View's and a Pressable's hoverStyle while the pointer is over it, and the cursor its style names" }
+catcher = { test = 'packages/renderer/src/hover.test.tsx', title = "draws a View's and a Pressable's hoverStyle while the pointer is over it, and the cursor its style names" }
 
 [[mutant]]
 id = 'drag: a Pressable draws no hoverStyle'
 file = 'packages/renderer/src/press.tsx'
 find = '    ...(hovered ? hoverStyle : undefined),'
 replace = ''
-catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "draws a View's and a Pressable's hoverStyle while the pointer is over it, and the cursor its style names" }
+catcher = { test = 'packages/renderer/src/hover.test.tsx', title = "draws a View's and a Pressable's hoverStyle while the pointer is over it, and the cursor its style names" }
 
 [[mutant]]
 id = 'drag: a Pressable never starts a drag'
@@ -1672,7 +1672,7 @@ id = 'drag: an iOS style keeps its cursor'
 file = 'packages/renderer/src/theme.tsx'
 find = '    if (key === "cursor" && Platform.OS !== "web") continue;'
 replace = ''
-catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'on iOS, draws no cursor and no hoverStyle' }
+catcher = { test = 'packages/renderer/src/hover.test.tsx', title = 'on iOS, draws no cursor and no hoverStyle' }
 
 [[mutant]]
 id = 'drag: a Device holds no drags'
@@ -1792,4 +1792,4 @@ id = 'drag: a View keeps a hover it lost while it had no hoverStyle'
 file = 'packages/renderer/src/nodes.tsx'
 find = '      if (hovered && hoverStyle === undefined) setHovered(false);'
 replace = ''
-catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'draws no hoverStyle for a pointer that left while the View had none' }
+catcher = { test = 'packages/renderer/src/hover.test.tsx', title = 'draws no hoverStyle for a pointer that left while the View had none' }

@@ -5,6 +5,7 @@ import { needsNewLink } from "@usepico/mobile/app";
 const down = (seconds: number, tokenRefused = false) => ({
   failure: { problem: "nothing listens", tokenRefused },
   downFor: Duration.seconds(seconds),
+  lost: true,
 });
 
 it("says a new link may be needed once the endpoint has been out of reach for 15 s, or at once when its port refused the token", () => {

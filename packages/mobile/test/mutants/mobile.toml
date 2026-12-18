@@ -304,8 +304,8 @@ catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "says a new
 [[mutant]]
 id = "app: a lost connection shows no banner"
 file = 'packages/mobile/src/app.tsx'
-find = '{lost ? <Banner text={attemptingToReconnect(down.failure.problem)} /> : null}'
-replace = '{null}'
+find = '{covered ? ('
+replace = '{false ? ('
 catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = "connects again to the stored endpoint without a new link once pico/server is back on its port, keeping what it showed until then" }
 
 [[mutant]]
@@ -362,3 +362,17 @@ find = '''does not parse: ${checked.problem}`}
         onLayout={props.onLayout}'''
 replace = '''does not parse: ${checked.problem}`}'''
 catcher = { test = 'packages/mobile/src/app.test.tsx', title = "reveals the placeholder of an SVG that does not parse in a ScrollView" }
+
+[[mutant]]
+id = 'app: kept roots shown before any connection say attempting to reconnect'
+file = 'packages/mobile/src/app.tsx'
+find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
+replace = 'attemptingToReconnect'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = 'shows what it showed on the last launch under a banner while the stored endpoint is out of reach, and the live view once pico/server is back on its port' }
+
+[[mutant]]
+id = 'app: a lost connection says attempting to connect'
+file = 'packages/mobile/src/app.tsx'
+find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
+replace = 'attemptingToConnect'
+catcher = { test = 'packages/mobile/src/reconnect.test.tsx', title = 'connects again to the stored endpoint without a new link once pico/server is back on its port, keeping what it showed until then' }

@@ -114,7 +114,7 @@ const Below = ({
 }) => <Bleed.Provider value={banner ? { ...insets, top: 0 } : insets}>{children}</Bleed.Provider>;
 
 // The UI of the pico/server at one endpoint, connected again each time the connection is lost.
-// What it last showed stays under a banner while it is down.
+// While no connection is up, what it last showed, in this launch or the last, stays under a banner.
 const Linked = ({
   endpoint,
   platform,
@@ -133,15 +133,19 @@ const Linked = ({
     () => attemptOn(endpoint, platform.openSocket, platform.sha256),
     [endpoint, platform],
   );
-  const { client, shown } = useConnection(attempt, platform.sha256, platform.foreground);
+  const { client, shown } = useConnection(attempt, platform.sha256, platform.foreground, store);
   const { roots, down } = shown;
   const stale = needsNewLink(down);
-  const lost = roots !== undefined && down !== undefined;
+  const covered = roots !== undefined && down !== undefined;
   return (
     <>
-      {lost ? <Banner text={attemptingToReconnect(down.failure.problem)} /> : null}
+      {covered ? (
+        <Banner
+          text={(down.lost ? attemptingToReconnect : attemptingToConnect)(down.failure.problem)}
+        />
+      ) : null}
       {stale ? <Banner text={newLinkMayBeNeeded} /> : null}
-      <Below banner={noted || lost || stale} insets={insets}>
+      <Below banner={noted || covered || stale} insets={insets}>
         {roots !== undefined ? (
           <Roots roots={roots} client={client} store={store} Svg={Svg} />
         ) : down !== undefined ? (

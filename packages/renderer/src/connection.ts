@@ -7,6 +7,7 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import type * as Scope from "effect/Scope";
 import type { Call, Outcome } from "@usepico/ui-api";
+import type { ClientStore } from "./client-store.ts";
 import { type Client, disconnected, type Subscriber } from "./context.ts";
 
 // lost completes with the failure once the connection is gone. F is how the shell describes a
@@ -29,10 +30,12 @@ export interface Down<F> {
   // How long the daemon has been out of reach, since the connection was lost or since the first
   // attempt when there was none.
   readonly downFor: Duration.Duration;
+  // Whether a connection came up since the app started, and was lost.
+  readonly lost: boolean;
 }
 
 // What the shell shows: the roots of the last connection, which stay while it is down, and why
-// it is down.
+// it is down. Before the first connection, the roots are those this device kept from its last.
 export interface Shown<F> {
   readonly roots: ReadonlyArray<Call> | undefined;
   readonly down: Down<F> | undefined;
@@ -125,14 +128,17 @@ export const makeForeground = (active: boolean) => {
 };
 export type Foreground = ReturnType<typeof makeForeground>;
 
+// keep hears the roots of each connection as it comes up.
 export const reconnect = <F>(
   attempt: Attempt<F>,
   relay: Relay,
   foreground: Foreground,
+  keep: (roots: ReadonlyArray<Call>) => void,
   publish: (shown: Shown<F>) => void,
 ) =>
   Effect.gen(function* () {
     let roots: ReadonlyArray<Call> | undefined;
+    let lost = false;
     let downSince: number | undefined;
     let waits = 0;
     for (;;) {
@@ -153,16 +159,18 @@ export const reconnect = <F>(
           if (attempted === undefined) return undefined;
           if (attempted._tag === "Unreachable") {
             const now = yield* Clock.currentTimeMillis;
-            return { failure: attempted.failure, downFor: Duration.millis(now - since) };
+            return { failure: attempted.failure, downFor: Duration.millis(now - since), lost };
           }
           roots = attempted.roots;
           waits = 0;
+          keep(roots);
           relay.up(attempted.client);
           publish({ roots, down: undefined });
           const failure = yield* attempted.lost;
           relay.down();
+          lost = true;
           downSince = yield* Clock.currentTimeMillis;
-          return { failure, downFor: Duration.zero };
+          return { failure, downFor: Duration.zero, lost };
         }),
       );
       if (down === undefined) {
@@ -189,11 +197,15 @@ export interface InFront {
 
 export const alwaysInFront: InFront = { active: () => true, onChange: () => () => undefined };
 
-// A new attempt starts over with a new client.
+type KeptRoots = Pick<ClientStore, "roots" | "keepRoots">;
+
+// A new attempt starts over with a new client. Until the store has read the roots it kept, the
+// shell hears of no failure, so it shows no notice the kept roots would replace.
 export const useConnection = <F>(
   attempt: Attempt<F>,
   sha256: Client["sha256"],
   inFront: InFront,
+  store: KeptRoots,
 ): { readonly client: Client; readonly shown: Shown<F> } => {
   const relay = useMemo(() => makeRelay(sha256), [attempt, sha256]);
   const foreground = useMemo(() => makeForeground(inFront.active()), [relay]);
@@ -201,20 +213,36 @@ export const useConnection = <F>(
     relay,
     shown: initial,
   });
+  const [kept, setKept] = useState<{
+    readonly store: KeptRoots;
+    readonly roots: ReadonlyArray<Call> | undefined;
+  }>();
+  useEffect(() => {
+    let live = true;
+    void store.roots().then((roots) => {
+      if (live) setKept({ store, roots });
+    });
+    return () => {
+      live = false;
+    };
+  }, [store]);
   useEffect(() => {
     foreground.set(inFront.active());
     return inFront.onChange(foreground.set);
   }, [foreground, inFront]);
   useEffect(() => {
     const fiber = Effect.runFork(
-      reconnect(attempt, relay, foreground, (shown) => setState({ relay, shown })),
+      reconnect(attempt, relay, foreground, store.keepRoots, (shown) => setState({ relay, shown })),
     );
     return () => {
       relay.down();
       Effect.runFork(Fiber.interrupt(fiber));
     };
-  }, [attempt, relay, foreground]);
-  return { client: relay.client, shown: state.relay === relay ? state.shown : initial };
+  }, [attempt, relay, foreground, store]);
+  const shown = state.relay === relay ? state.shown : initial;
+  if (shown.roots !== undefined) return { client: relay.client, shown };
+  if (kept?.store !== store) return { client: relay.client, shown: initial };
+  return { client: relay.client, shown: { roots: kept.roots, down: shown.down } };
 };
 
 // What the shell says while it has no connection: before the first, or after it lost one.

@@ -31,8 +31,9 @@ catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'keeps the ro
 [[mutant]]
 id = 'renderer: a Subscribe node stays subscribed after it goes away'
 file = 'packages/renderer/src/subscription.tsx'
-find = 'return client.subscribe(call, {'
-replace = 'void client.subscribe(call, {'
+find = '''      stop();
+      view.release();'''
+replace = '''      view.release();'''
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = 'subscribes once per Subscribe node, and closes a subscription when its node goes away' }
 
 [[mutant]]
@@ -438,8 +439,8 @@ catcher = { test = 'packages/renderer/src/surface.test.tsx', title = "leaves the
 [[mutant]]
 id = "svg: an Svg ignores the shell's component"
 file = 'packages/renderer/src/roots.tsx'
-find = 'modules: makeModules(client), store, Svg }'
-replace = 'modules: makeModules(client), store, Svg: SvgImage }'
+find = 'modules: makeModules(client, store), store, Svg }'
+replace = 'modules: makeModules(client, store), store, Svg: SvgImage }'
 catcher = { test = 'packages/renderer/src/svg.test.tsx', title = "draws each Svg with the component the shell gives Roots, in the color the node names" }
 
 [[mutant]]
@@ -586,8 +587,8 @@ catcher = { test = 'packages/desktop/src/main.test.ts', title = 'keeps what Devi
 [[mutant]]
 id = "saved: Roots gives Devices a store of its own"
 file = 'packages/renderer/src/roots.tsx'
-find = 'modules: makeModules(client), store, Svg }'
-replace = 'modules: makeModules(client), store: { saved: () => Promise.resolve({ value: () => undefined, save: () => undefined }) }, Svg }'
+find = 'modules: makeModules(client, store), store, Svg }'
+replace = 'modules: makeModules(client, store), store: { ...store, saved: () => Promise.resolve({ value: () => undefined, save: () => undefined }) }, Svg }'
 catcher = { test = 'packages/renderer/src/saved.test.tsx', title = "gives a component the value its plugin saved for that export on this device after a relaunch, even from a new version of its code, and nothing to another plugin's" }
 
 [[mutant]]
@@ -701,22 +702,22 @@ catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what
 [[mutant]]
 id = "rows: a restarted view goes blank until its new stream sends"
 file = 'packages/renderer/src/rows.ts'
-find = 'if (event._tag === "Restart") return { _tag: "Restarting", showing: showing(current) };'
+find = 'if (event._tag === "Restart") return { _tag: "Stale", showing: showing(current) };'
 replace = 'if (event._tag === "Restart") return waiting;'
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "keeps showing a restarted subscription's rows until its new stream sends, then shows only what the new stream sent" }
 
 [[mutant]]
 id = "rows: a restarted view keeps the last stream's rows"
 file = 'packages/renderer/src/rows.ts'
-find = 'const view = current._tag === "Restarting" ? waiting : current;'
+find = 'const view = current._tag === "Stale" ? waiting : current;'
 replace = 'const view = showing(current);'
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "keeps showing a restarted subscription's rows until its new stream sends, then shows only what the new stream sent" }
 
 [[mutant]]
 id = "rows: a restarted view that had failed stays failed"
 file = 'packages/renderer/src/rows.ts'
-find = 'const view = current._tag === "Restarting" ? waiting : current;'
-replace = 'const view = current._tag === "Restarting" && current.showing._tag !== "Failed" ? waiting : showing(current);'
+find = 'const view = current._tag === "Stale" ? waiting : current;'
+replace = 'const view = current._tag === "Stale" && current.showing._tag !== "Failed" ? waiting : showing(current);'
 catcher = { test = 'packages/renderer/src/roots.test.tsx', title = "shows what a restarted subscription's new stream sends after its last stream failed" }
 
 [[mutant]]
@@ -1211,3 +1212,145 @@ file = 'packages/renderer/src/subscription.tsx'
 find = '        view.rows.size === 1 || onLayout === undefined ? onLayout : () => onLayout(undefined);'
 replace = '        view.rows.size === 1 || onLayout === undefined ? onLayout : undefined;'
 catcher = { test = 'packages/renderer/src/reveal.test.tsx', title = 'keeps the revealed child in view when a row of a view before it grows as much as a row of one after it shrinks' }
+
+[[mutant]]
+id = 'kept: a view shows nothing it kept until its stream sends'
+file = 'packages/renderer/src/rows.ts'
+find = '''      ? { _tag: "Stale", showing: { _tag: "Shown", rows: event.rows } }'''
+replace = '''      ? current'''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the rows a view last showed on this device when it mounts with no connection on the next launch, as they stood after its last Put and Drop' }
+
+[[mutant]]
+id = 'kept: kept rows read late replace the live ones'
+file = 'packages/renderer/src/rows.ts'
+find = '''    return showing(current)._tag === "Waiting"'''
+replace = '''    return true'''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "leaves the live rows shown when the rows it kept are read after the live stream's first item" }
+
+[[mutant]]
+id = 'kept: a view keeps no rows'
+file = 'packages/renderer/src/subscription.tsx'
+find = 'if (view._tag === "Shown") kept.current?.keep(view.rows);'
+replace = 'if (view._tag === "Waiting") kept.current?.keep(new Map());'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the rows a view last showed on this device when it mounts with no connection on the next launch, as they stood after its last Put and Drop' }
+
+[[mutant]]
+id = 'kept: a dropped row stays kept'
+file = 'packages/renderer/src/client-store.ts'
+find = 'const dropped = [...base.keys()].filter((key) => !next.has(key));'
+replace = 'const dropped: Array<string> = [];'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the rows a view last showed on this device when it mounts with no connection on the next launch, as they stood after its last Put and Drop' }
+
+[[mutant]]
+id = 'kept: a changed row keeps its old node'
+file = 'packages/renderer/src/client-store.ts'
+find = 'const put = [...next.values()].filter((row) => base.get(row.key) !== row);'
+replace = 'const put = [...next.values()].filter((row) => !base.has(row.key));'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows the rows a view last showed on this device when it mounts with no connection on the next launch, as they stood after its last Put and Drop' }
+
+[[mutant]]
+id = 'kept: input key order tells views apart'
+file = 'packages/renderer/src/kept.ts'
+find = 'export const viewKey = (call: Call): string => JSON.stringify(canonical(call));'
+replace = 'export const viewKey = (call: Call): string => JSON.stringify(call);'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows nothing for a view this device never showed, and the kept rows of a view whose input names the same keys in another order' }
+
+[[mutant]]
+id = 'kept: every view shares one key'
+file = 'packages/renderer/src/kept.ts'
+find = 'export const viewKey = (call: Call): string => JSON.stringify(canonical(call));'
+replace = 'export const viewKey = (call: Call): string => call.action.slice(0, 8);'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows nothing for a view this device never showed, and the kept rows of a view whose input names the same keys in another order' }
+
+[[mutant]]
+id = 'kept: fetched code is not kept'
+file = 'packages/renderer/src/modules.ts'
+find = '    store.keepText(src.sha256, text);'
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "runs a Device's code and shows an Image it fetched before, with no connection on the next launch" }
+
+[[mutant]]
+id = 'kept: kept code runs without its SHA-256 checked'
+file = 'packages/renderer/src/modules.ts'
+find = '      if (digest === src.sha256) return kept;'
+replace = '      return kept;'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows a placeholder in place of a Device whose kept code no longer has its SHA-256, runs none of it, and fetches the code again on the next launch' }
+
+[[mutant]]
+id = 'kept: kept code that fails its check stays kept'
+file = 'packages/renderer/src/modules.ts'
+find = '      store.dropText(src.sha256);'
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'shows a placeholder in place of a Device whose kept code no longer has its SHA-256, runs none of it, and fetches the code again on the next launch' }
+
+[[mutant]]
+id = 'kept: the most recently shown views go first'
+file = 'packages/renderer/src/kept.ts'
+find = 'SELECT call, bytes FROM views ORDER BY shown, call'
+replace = 'SELECT call, bytes FROM views ORDER BY shown DESC, call'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows' }
+
+[[mutant]]
+id = 'kept: eviction drops every view'
+file = 'packages/renderer/src/kept.ts'
+find = '''          if (total <= cap) break;
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows' }
+
+[[mutant]]
+id = 'kept: a view shown again keeps its old place'
+file = 'packages/renderer/src/kept.ts'
+find = 'UPDATE views SET shown = (SELECT MAX(shown) + 1 FROM views)'
+replace = 'UPDATE views SET shown = shown'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'counts showing a view again, with no new rows, as its most recent show' }
+
+[[mutant]]
+id = 'kept: rows replaced still count'
+file = 'packages/renderer/src/kept.ts'
+find = '${added - gone}'
+replace = '${added}'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'counts the rows a view keeps as they stand after each write, not every row it ever kept' }
+
+[[mutant]]
+id = 'kept: a view in use is dropped'
+file = 'packages/renderer/src/kept.ts'
+find = '          if (inUse(view.call)) continue;'
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'keeps the rows of a view it shows that alone takes more than the cap' }
+
+[[mutant]]
+id = 'kept: texts of dropped views stay'
+file = 'packages/renderer/src/kept.ts'
+find = '''        yield* collectTexts;
+'''
+replace = ''
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = 'drops the texts that only the rows of dropped views named' }
+
+[[mutant]]
+id = 'kept: texts that kept rows name are dropped'
+file = 'packages/renderer/src/kept.ts'
+find = 'DELETE FROM texts WHERE sha256 NOT IN (SELECT sha256 FROM row_texts)'
+replace = 'DELETE FROM texts'
+catcher = { test = 'packages/renderer/src/kept.test.tsx', title = "runs a Device's code and shows an Image it fetched before, with no connection on the next launch" }
+
+[[mutant]]
+id = 'kept: Initialize roots are not kept'
+file = 'packages/renderer/src/connection.ts'
+find = '          keep(roots);'
+replace = ''
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'shows what it showed on the last launch under a banner while pico/server is not running, a view it showed before when its tab is pressed, and the live views once pico/server starts' }
+
+[[mutant]]
+id = 'kept: kept roots are not shown'
+file = 'packages/renderer/src/connection.ts'
+find = 'return { client: relay.client, shown: { roots: kept.roots, down: shown.down } };'
+replace = 'return { client: relay.client, shown };'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'shows what it showed on the last launch under a banner while pico/server is not running, a view it showed before when its tab is pressed, and the live views once pico/server starts' }
+
+[[mutant]]
+id = 'kept: a failure shows before the kept roots are read'
+file = 'packages/renderer/src/connection.ts'
+find = '  if (kept?.store !== store) return { client: relay.client, shown: initial };'
+replace = '  if (kept?.store !== store) return { client: relay.client, shown };'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'shows what it showed on the last launch under a banner while pico/server is not running, a view it showed before when its tab is pressed, and the live views once pico/server starts' }

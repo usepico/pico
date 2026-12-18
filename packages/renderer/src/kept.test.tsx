@@ -1,0 +1,318 @@
+// @vitest-environment happy-dom
+import { Database } from "bun:sqlite";
+import { afterEach, expect, it, vi } from "vitest";
+import { type Call } from "@usepico/ui-api";
+import { clientStore, type SqlDriver } from "@usepico/renderer";
+import { makeRelay } from "@usepico/renderer/testing";
+import { fakeDaemon, sha256, shown, snapshot } from "../test/daemon.tsx";
+import { sqliteDriver } from "../test/sqlite.ts";
+
+const root = { action: "acme/app/root", input: {} };
+const screens: Array<{ unmount(): void }> = [];
+afterEach(() => {
+  for (const screen of screens.splice(0)) screen.unmount();
+});
+
+const database = () => new Database(":memory:", { strict: true });
+
+// A window over the database with the given client, as a launch of the shell opens one.
+const launch = (
+  db: Database,
+  client: Parameters<typeof shown>[1],
+  roots: ReadonlyArray<Call> = [root],
+  driver: SqlDriver = sqliteDriver(db),
+  limits?: Parameters<typeof clientStore>[1],
+) => {
+  const screen = shown(roots, client, clientStore(driver, limits));
+  screens.push(screen);
+  return screen;
+};
+
+// A client whose daemon never comes up.
+const offline = () => makeRelay(sha256).client;
+
+// The rows the database keeps for the view, in their order.
+const keptRows = (db: Database, call: Call) =>
+  db
+    .query("SELECT node FROM view_rows WHERE call = ? ORDER BY ord, key")
+    .values(JSON.stringify({ action: call.action, input: call.input }))
+    .map(([node]) => node);
+
+const subscribe = (action: string, input: Record<string, unknown> = {}) => ({
+  t: "Subscribe",
+  p: { action, input },
+});
+
+it("shows the rows a view last showed on this device when it mounts with no connection on the next launch, as they stood after its last Put and Drop", async () => {
+  const db = database();
+  const daemon = fakeDaemon();
+  const first = launch(db, daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot("one", "two", "three"));
+  daemon.send(root.action, { _tag: "Put", row: { key: "row0", order: "5", node: "ONE" } });
+  daemon.send(root.action, { _tag: "Drop", key: "row1" });
+  await vi.waitFor(() => expect(first.text()).toBe("threeONE"));
+  await vi.waitFor(() => expect(keptRows(db, root)).toStrictEqual(['"three"', '"ONE"']));
+  first.unmount();
+  const second = launch(db, offline());
+  await vi.waitFor(() => expect(second.text()).toBe("threeONE"));
+});
+
+it("shows the rows it kept at once while connected, until the live stream's first item replaces them, and keeps the live rows in their place", async () => {
+  const db = database();
+  const before = fakeDaemon();
+  const first = launch(db, before.client);
+  await vi.waitFor(() => expect(before.open(root.action)).toHaveLength(1));
+  before.send(root.action, snapshot("kept", "rows"));
+  await vi.waitFor(() => expect(keptRows(db, root)).toStrictEqual(['"kept"', '"rows"']));
+  first.unmount();
+  const daemon = fakeDaemon();
+  const second = launch(db, daemon.client);
+  await vi.waitFor(() => expect(second.text()).toBe("keptrows"));
+  expect(daemon.open(root.action)).toHaveLength(1);
+  daemon.send(root.action, { _tag: "Put", row: { key: "live", order: "0", node: "live" } });
+  await vi.waitFor(() => expect(second.text()).toBe("live"));
+  await vi.waitFor(() => expect(keptRows(db, root)).toStrictEqual(['"live"']));
+  second.unmount();
+  const third = launch(db, offline());
+  await vi.waitFor(() => expect(third.text()).toBe("live"));
+});
+
+// A driver whose reads of kept rows wait until the test opens the gate.
+const heldReads = (driver: SqlDriver) => {
+  let open = () => {};
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const held: SqlDriver = {
+    rows: async (sql, params) => {
+      if (sql.startsWith("SELECT key, ord, node FROM view_rows")) await gate;
+      return driver.rows(sql, params);
+    },
+    values: driver.values,
+  };
+  return { held, open };
+};
+
+it("leaves the live rows shown when the rows it kept are read after the live stream's first item", async () => {
+  const db = database();
+  const before = fakeDaemon();
+  const first = launch(db, before.client);
+  await vi.waitFor(() => expect(before.open(root.action)).toHaveLength(1));
+  before.send(root.action, snapshot("kept"));
+  await vi.waitFor(() => expect(keptRows(db, root)).toStrictEqual(['"kept"']));
+  first.unmount();
+  const { held, open } = heldReads(sqliteDriver(db));
+  const daemon = fakeDaemon();
+  const second = launch(db, daemon.client, [root], held);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot("live"));
+  await vi.waitFor(() => expect(second.text()).toBe("live"));
+  open();
+  // The store writes the live rows once it has read the kept ones.
+  await vi.waitFor(() => expect(keptRows(db, root)).toStrictEqual(['"live"']));
+  daemon.send(root.action, { _tag: "Put", row: { key: "more", order: "1", node: "more" } });
+  await vi.waitFor(() => expect(second.text()).toBe("livemore"));
+});
+
+it("shows nothing for a view this device never showed, and the kept rows of a view whose input names the same keys in another order", async () => {
+  const db = database();
+  const daemon = fakeDaemon();
+  const first = launch(db, daemon.client, [
+    { action: "acme/app/page", input: { a: 1, b: { c: 2, d: 3 } } },
+  ]);
+  await vi.waitFor(() => expect(daemon.open("acme/app/page")).toHaveLength(1));
+  daemon.send("acme/app/page", snapshot("page ab"));
+  await vi.waitFor(() => expect(first.text()).toBe("page ab"));
+  await vi.waitFor(() =>
+    expect(
+      keptRows(db, { action: "acme/app/page", input: { a: 1, b: { c: 2, d: 3 } } }),
+    ).toStrictEqual(['"page ab"']),
+  );
+  first.unmount();
+  // The store reads what it kept for each view in the order they mount.
+  const again = fakeDaemon();
+  const second = launch(db, again.client);
+  await vi.waitFor(() => expect(again.open(root.action)).toHaveLength(1));
+  again.send(
+    root.action,
+    snapshot(subscribe("acme/app/other"), subscribe("acme/app/page", { b: { d: 3, c: 2 }, a: 1 })),
+  );
+  await vi.waitFor(() => expect(second.text()).toBe("page ab"));
+});
+
+const counter = `module.exports.Counter = function (props, host) {
+  host.render({ t: "Text", c: [props.label] });
+  return { update: () => {}, result: () => {}, dispatch: () => {}, resize: () => {}, dispose: () => {} };
+};`;
+const png =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6YQAAAABJRU5ErkJggg==";
+
+const nodes = async () => [
+  {
+    t: "Device",
+    p: {
+      module: { sha256: await sha256(counter), fetch: { action: "acme/app/device", input: {} } },
+      export: "Counter",
+      props: { label: "counter runs" },
+    },
+  },
+  {
+    t: "Image",
+    p: {
+      src: { sha256: await sha256(png), fetch: { action: "acme/app/image", input: {} } },
+      alt: "kept image",
+      width: 1,
+      height: 1,
+    },
+  },
+  "sibling",
+];
+
+const serving = () =>
+  fakeDaemon({
+    "acme/app/device": () => ({ _tag: "Success", output: counter }),
+    "acme/app/image": () => ({ _tag: "Success", output: png }),
+  });
+
+const fetches = (calls: ReadonlyArray<Call>, action: string) =>
+  calls.filter((call) => call.action === action).length;
+
+// Shows the Device and the Image once while connected, and leaves the window closed.
+const shownOnce = async (db: Database) => {
+  const daemon = serving();
+  const first = launch(db, daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot(...(await nodes())));
+  await vi.waitFor(() => {
+    expect(first.text()).toBe("counter runssibling");
+    expect(first.container.querySelector("img")?.getAttribute("src")).toBe(png);
+  });
+  await vi.waitFor(() =>
+    expect(db.query("SELECT COUNT(*) AS count FROM texts").get()).toStrictEqual({ count: 2 }),
+  );
+  first.unmount();
+};
+
+it("runs a Device's code and shows an Image it fetched before, with no connection on the next launch", async () => {
+  const db = database();
+  await shownOnce(db);
+  const second = launch(db, offline());
+  await vi.waitFor(() => {
+    expect(second.text()).toBe("counter runssibling");
+    expect(second.container.querySelector("img")?.getAttribute("src")).toBe(png);
+  });
+});
+
+it("shows a placeholder in place of a Device whose kept code no longer has its SHA-256, runs none of it, and fetches the code again on the next launch", async () => {
+  const db = database();
+  await shownOnce(db);
+  db.run(`UPDATE texts SET text = replace(text, 'props.label', '"tampered"')`);
+  const second = launch(db, offline());
+  await vi.waitFor(() => expect(second.text()).toContain("sibling"));
+  await vi.waitFor(() =>
+    expect(second.text()).toMatch(
+      /^Cannot show Counter: its code as this device kept it has SHA-256 [0-9a-f]{64}, not the [0-9a-f]{64} its node names, so it was not runsibling$/u,
+    ),
+  );
+  second.unmount();
+  const daemon = serving();
+  const third = launch(db, daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot(...(await nodes())));
+  await vi.waitFor(() => expect(third.text()).toBe("counter runssibling"));
+  expect(fetches(daemon.calls, "acme/app/device")).toBe(1);
+  expect(fetches(daemon.calls, "acme/app/image")).toBe(0);
+});
+
+const page = (n: number) => ({ action: "acme/app/page", input: { n } });
+// A page's one row: 300 bytes of text, then its number.
+const pageText = (n: number) => `${"x".repeat(300)}${n}`;
+
+// Shows each page in turn in the root, as a tab bar switches the view it subscribes to.
+const shownInTurn = async (
+  db: Database,
+  pages: ReadonlyArray<number>,
+  limits: Parameters<typeof clientStore>[1],
+  driver: SqlDriver = sqliteDriver(db),
+) => {
+  const daemon = fakeDaemon();
+  const screen = launch(db, daemon.client, [root], driver, limits);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  for (const n of pages) {
+    daemon.send(root.action, snapshot(subscribe("acme/app/page", { n })));
+    await vi.waitFor(() =>
+      expect(daemon.open("acme/app/page").map((each) => each.call.input)).toStrictEqual([{ n }]),
+    );
+    daemon.send("acme/app/page", snapshot(pageText(n)));
+    await vi.waitFor(() => expect(screen.text()).toBe(pageText(n)));
+    await vi.waitFor(() =>
+      expect(keptRows(db, page(n))).toStrictEqual([JSON.stringify(pageText(n))]),
+    );
+  }
+  return screen;
+};
+
+const keptBytes = (db: Database) =>
+  db.query("SELECT SUM(length(CAST(node AS BLOB))) AS bytes FROM view_rows").get();
+
+const keptPages = (db: Database, pages: ReadonlyArray<number>) =>
+  pages.filter((n) => keptRows(db, page(n)).length > 0);
+
+it("drops whole views, least recently shown first, until the rows it keeps take at most the cap, and keeps the views it shows", async () => {
+  const db = database();
+  // The root's row takes 64 bytes and each page's 303, so the cap holds the root and three pages.
+  const screen = await shownInTurn(db, [1, 2, 3, 4, 5, 6, 7], { viewBytes: 1000 });
+  await vi.waitFor(() => expect(keptPages(db, [1, 2, 3, 4, 5, 6, 7])).toStrictEqual([5, 6, 7]));
+  expect(keptBytes(db)).toStrictEqual({ bytes: 64 + 3 * 303 });
+  screen.unmount();
+  const daemon = fakeDaemon();
+  const again = launch(db, daemon.client);
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot(...[4, 5, 7].map((n) => subscribe("acme/app/page", { n }))));
+  await vi.waitFor(() => expect(again.text()).toBe(pageText(5) + pageText(7)));
+});
+
+it("counts showing a view again, with no new rows, as its most recent show", async () => {
+  const db = database();
+  const screen = await shownInTurn(db, [1, 2, 3, 1, 4], { viewBytes: 1000 });
+  await vi.waitFor(() => expect(keptPages(db, [1, 2, 3, 4])).toStrictEqual([1, 3, 4]));
+  screen.unmount();
+});
+
+it("counts the rows a view keeps as they stand after each write, not every row it ever kept", async () => {
+  const db = database();
+  const daemon = fakeDaemon();
+  const screen = launch(db, daemon.client, [root], sqliteDriver(db), { viewBytes: 1000 });
+  await vi.waitFor(() => expect(daemon.open(root.action)).toHaveLength(1));
+  daemon.send(root.action, snapshot(subscribe("acme/app/page", { n: 1 })));
+  await vi.waitFor(() => expect(daemon.open("acme/app/page")).toHaveLength(1));
+  for (let n = 1; n <= 10; n++) {
+    daemon.send("acme/app/page", snapshot(pageText(n)));
+    await vi.waitFor(() =>
+      expect(keptRows(db, page(1))).toStrictEqual([JSON.stringify(pageText(n))]),
+    );
+  }
+  screen.unmount();
+  const again = await shownInTurn(db, [2, 3], { viewBytes: 1000 });
+  await vi.waitFor(() => expect(keptRows(db, page(3))).toHaveLength(1));
+  expect(keptPages(db, [1, 2, 3])).toStrictEqual([1, 2, 3]);
+  again.unmount();
+});
+
+it("keeps the rows of a view it shows that alone takes more than the cap", async () => {
+  const db = database();
+  const screen = await shownInTurn(db, [1, 2], { viewBytes: 100 });
+  await vi.waitFor(() => expect(keptPages(db, [1, 2])).toStrictEqual([2]));
+  screen.unmount();
+});
+
+it("drops the texts that only the rows of dropped views named", async () => {
+  const db = database();
+  await shownOnce(db);
+  const screen = await shownInTurn(db, [1, 2], { viewBytes: 400 });
+  await vi.waitFor(() =>
+    expect(db.query("SELECT COUNT(*) AS count FROM texts").get()).toStrictEqual({ count: 0 }),
+  );
+  screen.unmount();
+});

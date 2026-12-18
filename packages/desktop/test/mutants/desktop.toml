@@ -107,8 +107,10 @@ catcher = { test = 'packages/desktop/src/page/connect.test.ts', title = 'open an
 [[mutant]]
 id = 'desktop: a lost connection shows no banner'
 file = 'packages/desktop/src/page/app.tsx'
-find = '{down === undefined ? null : <Banner text={attemptingToReconnect(down.failure)} />}'
-replace = '{null}'
+find = '''{down === undefined ? null : (
+              <Banner'''
+replace = '''{down === undefined || true ? null : (
+              <Banner'''
 catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port' }
 
 [[mutant]]
@@ -263,3 +265,17 @@ file = 'packages/desktop/src/menu.ts'
 find = '      { role: "paste" },'
 replace = ''
 catcher = { test = 'packages/desktop/src/main.test.ts', title = 'sets a menu that leaves the page ⌘W, ⌘T, ⌘K, ⌃Tab, ⌃⇧Tab and ⌥1 to ⌥9, closes the window on ⇧⌘W, and keeps the edit keys' }
+
+[[mutant]]
+id = 'desktop: kept roots shown before any connection say attempting to reconnect'
+file = 'packages/desktop/src/page/app.tsx'
+find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
+replace = 'attemptingToReconnect'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'shows what it showed on the last launch under a banner while pico/server is not running, a view it showed before when its tab is pressed, and the live views once pico/server starts' }
+
+[[mutant]]
+id = 'desktop: a lost connection says attempting to connect'
+file = 'packages/desktop/src/page/app.tsx'
+find = '(down.lost ? attemptingToReconnect : attemptingToConnect)'
+replace = 'attemptingToConnect'
+catcher = { test = 'packages/desktop/src/page/app.test.tsx', title = 'keeps what it showed under a banner while pico/server is gone, and shows the new stream in its place with no blank frame once pico/server is back on its port' }

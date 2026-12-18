@@ -17,6 +17,7 @@ import {
   tabs,
 } from "../test/app.tsx";
 import { answeringServer } from "../test/server.ts";
+import { memorySql } from "../test/sqlite.ts";
 
 // A process that took the port pico/server listened on, until the returned function frees it.
 const occupied = async (port: number, status: string) => {
@@ -168,4 +169,22 @@ it("says a new link may be needed once another process has held the stored port 
   expect(stored(store)).toStrictEqual(moved.endpoint);
   await moved.stop();
   await free();
+});
+
+it("shows what it showed on the last launch under a banner while the stored endpoint is out of reach, and the live view once pico/server is back on its port", async () => {
+  const first = await served("hello");
+  const store = keychain();
+  const sql = memorySql();
+  const before = launched({ ...phone(store, first.link).platform, sql });
+  await first.shownIn(before, "hello");
+  await vi.waitFor(async () =>
+    expect(await sql.rows("SELECT node FROM view_rows", [])).toStrictEqual([{ node: '"hello"' }]),
+  );
+  before.quit();
+  await first.stop();
+  const app = launched({ ...phone(store).platform, sql });
+  await vi.waitFor(() => expect(app.text()).toMatch(/\. Attempting to connect\.\.\.hello$/u));
+  const again = await served("again", { port: first.endpoint.port });
+  await again.shownIn(app, "again");
+  await again.stop();
 });

@@ -259,3 +259,77 @@ it("keeps the tab it shows across a reconnect, subscribes to that tab's view aga
   await vi.waitFor(() => expect(daemon.server.calls).toStrictEqual([ping]));
   await daemon.stop();
 });
+
+it("shows what it showed on the last launch under a banner while pico/server is not running, a view it showed before when its tab is pressed, and the live views once pico/server starts", async () => {
+  const fetch = { action: "acme/app/device", input: {} };
+  const alpha = { action: "acme/alpha/view", input: {} };
+  const beta = { action: "acme/beta/view", input: {} };
+  const ping = { action: "acme/app/ping", input: {} };
+  const node = {
+    t: "Device",
+    p: {
+      module: { sha256: await sha256(tabs), fetch },
+      export: "Tabs",
+      props: {
+        views: [
+          { title: "Alpha", call: alpha },
+          { title: "Beta", call: beta },
+        ],
+      },
+    },
+  };
+  const daemon = await serving([root], { [fetch.action]: tabs });
+  const bridge = bridgeTo(daemon);
+  const first = shown(bridge);
+  await sentUntil(daemon, first.text, "AlphaBeta", rowsOf(node));
+  first.press("Beta");
+  const pressable = { t: "Pressable", p: { onPress: { call: ping }, label: "Ping" }, c: ["Ping"] };
+  await sentUntil(daemon, first.text, "AlphaBetaPing", rowsOf(pressable), beta.action);
+  await vi.waitFor(async () =>
+    expect(await bridge.sql("SELECT call FROM views ORDER BY call", [], "values")).toStrictEqual([
+      [JSON.stringify(root)],
+      [JSON.stringify(beta)],
+    ]),
+  );
+  first.quit();
+  await daemon.stop();
+  let running = false;
+  const second = shown({
+    ...bridge,
+    connection: () =>
+      Promise.resolve(
+        running
+          ? { _tag: "Endpoint", endpoint: daemon.server.endpoint }
+          : { _tag: "Unreachable", problem: "pico/server is not running" },
+      ),
+  });
+  // Whether each text the window showed was a notice in place of the window.
+  const notices: Array<boolean> = [];
+  const observer = new MutationObserver(() =>
+    notices.push(
+      second.text() !== "" && second.container.querySelector('[role="status"]') === null,
+    ),
+  );
+  observer.observe(second.container, { childList: true, subtree: true, characterData: true });
+  await vi.waitFor(() =>
+    expect(second.text()).toBe("pico/server is not running. Attempting to connect...AlphaBeta"),
+  );
+  observer.disconnect();
+  expect(notices).not.toContain(true);
+  second.press("Beta");
+  await vi.waitFor(() =>
+    expect(second.text()).toBe("pico/server is not running. Attempting to connect...AlphaBetaPing"),
+  );
+  await daemon.start();
+  running = true;
+  await sentUntil(
+    daemon,
+    second.text,
+    "AlphaBetaPing live",
+    rowsOf({ ...pressable, c: ["Ping live"] }),
+    beta.action,
+  );
+  second.press("Ping");
+  await vi.waitFor(() => expect(daemon.server.calls).toStrictEqual([ping]));
+  await daemon.stop();
+});

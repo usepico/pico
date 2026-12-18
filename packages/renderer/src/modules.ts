@@ -1,5 +1,6 @@
 import type * as Schema from "effect/Schema";
 import type { Call, Component, Fetch, Outcome } from "@usepico/ui-api";
+import type { ClientStore } from "./client-store.ts";
 import { type Client, disconnected } from "./context.ts";
 
 export class FetchProblem extends Error {}
@@ -53,7 +54,8 @@ const exported = (exports: unknown, name: string): Component => {
   return (props, host) => Reflect.apply(value, undefined, [props, host]);
 };
 
-// Fetched texts, checked against their SHA-256 and kept by it while the window lives.
+// Fetched texts, checked against their SHA-256 and kept by it: in memory while the window lives,
+// and in the client store, where they are checked again each time they are read.
 export interface Modules {
   readonly component: (module: Fetch, name: string) => Promise<Component>;
   // The data: URI a fetched Image shows.
@@ -81,7 +83,7 @@ const lostConnection = (outcome: Outcome) =>
   "code" in outcome.error &&
   outcome.error.code === disconnected;
 
-export const makeModules = (client: Client): Modules => {
+export const makeModules = (client: Client, store: ClientStore): Modules => {
   const answered = async (call: Call): Promise<Outcome> => {
     const { connections } = client;
     if (connections === undefined) return client.call(call);
@@ -93,12 +95,22 @@ export const makeModules = (client: Client): Modules => {
     }
   };
   const checked = async (use: Use, src: Fetch): Promise<string> => {
+    const kept = await store.text(src.sha256);
+    if (kept !== undefined) {
+      const digest = await client.sha256(kept);
+      if (digest === src.sha256) return kept;
+      store.dropText(src.sha256);
+      throw new FetchProblem(
+        `${use.noun} as this device kept it has SHA-256 ${digest}, not the ${src.sha256} its node names, so it was not ${use.withheld}`,
+      );
+    }
     const text = textOf(use, await answered(src.fetch));
     const digest = await client.sha256(text);
     if (digest !== src.sha256)
       throw new FetchProblem(
         `${use.noun} has SHA-256 ${digest}, not the ${src.sha256} its node names, so it was not ${use.withheld}`,
       );
+    store.keepText(src.sha256, text);
     return text;
   };
   const exports = byHash(async (module) => evaluate(await checked(code, module)));

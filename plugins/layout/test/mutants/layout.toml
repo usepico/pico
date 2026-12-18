@@ -803,7 +803,7 @@ id = "layout: (drag) a hovered Space chip is not outlined"
 file = 'plugins/layout/src/desktop.ts'
 find = "...(hovered ? [hot] : [])"
 replace = ""
-catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing" }
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing" }
 
 [[mutant]]
 id = "layout: (drag) a tab drags with no ghost"
@@ -838,14 +838,14 @@ id = "layout: (drag) the Space strip takes tabs"
 file = 'plugins/layout/src/desktop.ts'
 find = "drop: { id: dropId.strip, accepts: [kinds.space],"
 replace = "drop: { id: dropId.strip, accepts: [kinds.tab],"
-catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, and keeps the current Space" }
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, its own included, and keeps the current Space" }
 
 [[mutant]]
 id = "layout: (drag) a Space chip takes no tabs"
 file = 'plugins/layout/src/desktop.ts'
 find = "drop: { id: dropId.chip(space.id), accepts: [kinds.tab], mode: \"plain\" },"
 replace = ""
-catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing" }
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing" }
 
 [[mutant]]
 id = "layout: (drag) the root hears no drags"
@@ -859,12 +859,12 @@ id = "layout: (drag) a drop on a Space chip is not taken"
 file = 'plugins/layout/src/drag.ts'
 find = "case \"chip\":\n      return { _tag: \"Space\", space: SpaceId.make(rest) };"
 replace = "case \"chip\":\n      return undefined;"
-catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing" }
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing" }
 
 [[mutant]]
-id = "layout: (drag) a drop that changes nothing still shows its target"
+id = "layout: (drag) a Pane zone whose drop changes nothing still shows its indicator"
 file = 'plugins/layout/src/gesture.ts'
-find = "target !== undefined && dropped(tabs.layout(), item, target) !== tabs.layout()"
+find = "target?._tag !== \"Pane\" || dropped(tabs.layout(), item, target) !== tabs.layout()"
 replace = "target !== undefined"
 catcher = { test = "plugins/layout/src/drag.test.ts", title = "shows nothing and changes nothing for a drop on its own Pane's center, or on any edge of its own Pane when it is that Pane's only tab" }
 
@@ -908,7 +908,7 @@ id = "layout: (move) a reorder in its own bar counts the gap after the tab left"
 file = 'plugins/layout/src/move.ts'
 find = "const insertIndex = drop.insertIndex > at ? drop.insertIndex - 1 : drop.insertIndex;"
 replace = "const insertIndex = drop.insertIndex;"
-catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders a tab within its own tab bar, counting the gap before the tab leaves, and does nothing at the gaps either side of it" }
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders a tab within its own tab bar, counting the gap before the tab leaves, and shows the line but changes nothing at the gaps either side of it" }
 
 [[mutant]]
 id = "layout: (move) a drop on its own Pane's center moves the tab to its end"
@@ -950,7 +950,7 @@ id = "layout: (move) a tab moved to another Space leaves the current Space as it
 file = 'plugins/layout/src/move.ts'
 find = "    { ...left, current: to.id },"
 replace = "    left,"
-catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing" }
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing" }
 
 [[mutant]]
 id = "layout: (move) a tab dropped on a Space chip lands in its first Pane"
@@ -999,7 +999,7 @@ id = "layout: (move) a Space reorder counts the gap after the Space left"
 file = 'plugins/layout/src/move.ts'
 find = "const to = index > at ? index - 1 : index;"
 replace = "const to = index;"
-catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, and keeps the current Space" }
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, its own included, and keeps the current Space" }
 
 [[mutant]]
 id = "layout: (resize) a side may shrink to 1%"
@@ -1077,3 +1077,31 @@ file = 'plugins/layout/src/controls.ts'
 find = "    ...gestures,\n"
 replace = ""
 catcher = { test = "plugins/layout/src/drag.test.ts", title = "drags each tab and each Space chip with a ghost of its title, and hears drags on its root" }
+
+[[mutant]]
+id = "layout: (drag) a tab's own gap in its tab bar hides its mark"
+file = 'plugins/layout/src/gesture.ts'
+find = "target?._tag !== \"Pane\" ||"
+replace = "(target?._tag !== \"Pane\" && target?._tag !== \"Bar\") ||"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders a tab within its own tab bar, counting the gap before the tab leaves, and shows the line but changes nothing at the gaps either side of it" }
+
+[[mutant]]
+id = "layout: (drag) its own Space's chip hides its mark"
+file = 'plugins/layout/src/gesture.ts'
+find = "target?._tag !== \"Pane\" ||"
+replace = "(target?._tag !== \"Pane\" && target?._tag !== \"Space\") ||"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing" }
+
+[[mutant]]
+id = "layout: (drag) a Space's own gap in the strip hides its mark"
+file = 'plugins/layout/src/gesture.ts'
+find = "target?._tag !== \"Pane\" ||"
+replace = "(target?._tag !== \"Pane\" && target?._tag !== \"Strip\") ||"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, its own included, and keeps the current Space" }
+
+[[mutant]]
+id = "layout: (drag) holding a tab over its own Space's chip switches to it"
+file = 'plugins/layout/src/gesture.ts'
+find = "over?._tag === \"Space\" && over.space !== tabs.layout().current"
+replace = "over?._tag === \"Space\""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing" }

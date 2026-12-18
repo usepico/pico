@@ -235,7 +235,7 @@ describe("Tabs dragging on the desktop", () => {
     expect(panes(tree())).toStrictEqual([pane(["Note 1", "Note 3", "Note 2"], "Note 3", true)]);
   });
 
-  it("reorders a tab within its own tab bar, counting the gap before the tab leaves, and does nothing at the gaps either side of it", () => {
+  it("reorders a tab within its own tab bar, counting the gap before the tab leaves, and shows the line but changes nothing at the gaps either side of it", () => {
     const { tree, drag, open, saves } = notes12();
     open(note("4"));
     drag(dragOf(tree(), "Note 1")).drop(barDrop(tree(), "Note 1"), { index: 2 });
@@ -244,10 +244,17 @@ describe("Tabs dragging on the desktop", () => {
     expect(panes(tree())[0]?.tabs).toStrictEqual(["Note 4", "Note 2", "Note 1"]);
     expect(panes(tree())[0]?.active).toStrictEqual(["Note 4"]);
     const before = saves.length;
-    for (const index of [1, 2]) {
+    for (const [index, line] of [
+      [1, "before Note 2"],
+      [2, "before Note 1"],
+    ] as const) {
       const moving = drag(dragOf(tree(), "Note 2"));
       moving.over(barDrop(tree(), "Note 2"), { index });
-      expect(dragMarks(tree())).toStrictEqual(noMarks);
+      expect(dragMarks(tree())).toStrictEqual({
+        ...noMarks,
+        lines: [line],
+        tinted: [["Note 4", "Note 2", "Note 1"]],
+      });
       moving.drop(barDrop(tree(), "Note 2"), { index });
     }
     expect(panes(tree())[0]?.tabs).toStrictEqual(["Note 4", "Note 2", "Note 1"]);
@@ -287,16 +294,21 @@ describe("Tabs dragging on the desktop", () => {
     expect(saves).toHaveLength(before.saves);
   });
 
-  it("moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows nothing and takes nothing", () => {
-    const { tree, drag, open, instance } = notes12();
+  it("moves a tab dropped on another Space's chip into that Space's focused Pane as its last, active tab, and makes that Space current; its own Space's chip shows the outline but takes nothing", () => {
+    vi.useFakeTimers();
+    const { tree, drag, open, instance, saves } = notes12();
     open(note("3"), { meta: true });
     instance.dispatch("space:s1");
     expect(spaces(tree())).toStrictEqual(["[Note 2]", "Note 3"]);
     const own = drag(dragOf(tree(), "Note 1"));
     own.over(chipDrop(tree(), "Note 2"));
-    expect(dragMarks(tree())).toStrictEqual(noMarks);
+    const before = saves.length;
+    vi.advanceTimersByTime(700);
+    expect(saves).toHaveLength(before);
+    expect(dragMarks(tree())).toStrictEqual({ ...noMarks, outlined: ["Space Note 2"] });
     own.drop(chipDrop(tree(), "Note 2"));
     expect(spaces(tree())).toStrictEqual(["[Note 2]", "Note 3"]);
+    expect(panes(tree())).toStrictEqual([pane(["Note 1", "Note 2"], "Note 2", true)]);
     const moving = drag(dragOf(tree(), "Note 2"));
     moving.over(chipDrop(tree(), "Note 3"));
     expect(dragMarks(tree())).toStrictEqual({ ...noMarks, outlined: ["Space Note 3"] });
@@ -374,20 +386,24 @@ describe("Tabs dragging on the desktop", () => {
     expect(panes(tree())).toStrictEqual([pane(["Note 3", "Note 2", "Note 4"], "Note 2", true)]);
   });
 
-  it("reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, and keeps the current Space", () => {
+  it("reorders Spaces by dragging a chip along the strip, with a line at the gap it hovers, its own included, and keeps the current Space", () => {
     const { tree, drag, open, instance } = mount();
     open(note("1"));
     open(note("3"), { meta: true });
     instance.dispatch("space:s1");
     const moving = drag(dragOf(tree(), "Space Note 3"));
     moving.over(stripDrop(tree()), { index: 2 });
-    expect(dragMarks(tree())).toStrictEqual(noMarks);
+    expect(dragMarks(tree())).toStrictEqual({ ...noMarks, lines: ["after Space Note 3"] });
     moving.over(stripDrop(tree()), { index: 0 });
     expect(dragMarks(tree())).toStrictEqual({ ...noMarks, lines: ["before Space Note 1"] });
     moving.drop(stripDrop(tree()), { index: 0 });
     expect(spaces(tree())).toStrictEqual(["Note 3", "[Note 1]"]);
     drag(dragOf(tree(), "Space Note 3")).drop(stripDrop(tree()), { index: 2 });
     expect(spaces(tree())).toStrictEqual(["[Note 1]", "Note 3"]);
+    open(note("4"), { meta: true });
+    expect(spaces(tree())).toStrictEqual(["Note 1", "[Note 4]", "Note 3"]);
+    drag(dragOf(tree(), "Space Note 1")).drop(stripDrop(tree()), { index: 2 });
+    expect(spaces(tree())).toStrictEqual(["[Note 4]", "Note 1", "Note 3"]);
   });
 
   it("drags the splitter between two Panes by px of the Device, shows its line while it drags, saves on release only, and keeps each side at 20% or more", () => {

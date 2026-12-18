@@ -73,7 +73,7 @@ export const gesturesOf = (tabs: {
         if (gesture._tag !== "Dragging") return;
         const target = event.drop === null ? undefined : targetOf(event);
         const over =
-          target !== undefined && dropped(tabs.layout(), item, target) !== tabs.layout()
+          target?._tag !== "Pane" || dropped(tabs.layout(), item, target) !== tabs.layout()
             ? target
             : undefined;
         gesture = { ...gesture, over };

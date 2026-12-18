@@ -9,16 +9,28 @@ import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
 import * as Scope from "effect/Scope";
 import * as Kernel from "@usepico/kernel";
-import { type HandlerServices, Hooks, KernelApi, Plugin, type Uses } from "@usepico/kernel-api";
+import {
+  type HandlerServices,
+  Hooks,
+  type Kernel as KernelService,
+  KernelApi,
+  Plugin,
+  type Uses,
+} from "@usepico/kernel-api";
 import ui from "@usepico/ui";
 import { UiApi } from "@usepico/ui/api";
 import aaaTheme from "./fixtures/plugin-aaa-theme/src/index.ts";
 import alpha from "./fixtures/plugin-alpha/src/index.ts";
 import beta from "./fixtures/plugin-beta/src/index.ts";
+import brokenFills from "./fixtures/plugin-broken-fills/src/index.ts";
 import brokenTheme from "./fixtures/plugin-broken-theme/src/index.ts";
 import brokenViews from "./fixtures/plugin-broken-views/src/index.ts";
+import duplicateFills from "./fixtures/plugin-duplicate-fills/src/index.ts";
+import manyFills from "./fixtures/plugin-many-fills/src/index.ts";
+import rejectedFills from "./fixtures/plugin-rejected-fills/src/index.ts";
 import rejectedTheme from "./fixtures/plugin-rejected-theme/src/index.ts";
 import rejectedViews from "./fixtures/plugin-rejected-views/src/index.ts";
+import shiftingFills from "./fixtures/plugin-shifting-fills/src/index.ts";
 import shiftingTheme from "./fixtures/plugin-shifting-theme/src/index.ts";
 import shiftingViews from "./fixtures/plugin-shifting-views/src/index.ts";
 import solar from "./fixtures/plugin-solar/src/index.ts";
@@ -30,10 +42,15 @@ const fixtures = {
   "aaa-theme": aaaTheme,
   alpha,
   beta,
+  "broken-fills": brokenFills,
   "broken-theme": brokenTheme,
   "broken-views": brokenViews,
+  "duplicate-fills": duplicateFills,
+  "many-fills": manyFills,
+  "rejected-fills": rejectedFills,
   "rejected-theme": rejectedTheme,
   "rejected-views": rejectedViews,
+  "shifting-fills": shiftingFills,
   "shifting-theme": shiftingTheme,
   "shifting-views": shiftingViews,
   solar,
@@ -43,7 +60,15 @@ const fixtures = {
 };
 type Fixture = keyof typeof fixtures;
 
-type Script<A> = Effect.Effect<A, unknown, HandlerServices | Scope.Scope | Uses<typeof UiApi.name>>;
+type Script<A> = Effect.Effect<
+  A,
+  unknown,
+  | HandlerServices
+  | KernelService
+  | Scope.Scope
+  | Uses<typeof KernelApi.name>
+  | Uses<typeof UiApi.name>
+>;
 
 const probe = <A>(script: Script<A>, done: Deferred.Deferred<A, unknown>) =>
   Plugin.define(Plugin.api("test/probe", {}), {

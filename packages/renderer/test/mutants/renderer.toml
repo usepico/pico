@@ -1506,15 +1506,15 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the top
 [[mutant]]
 id = 'drag: a list counts the children that start before the pointer'
 file = 'packages/renderer/src/zones.ts'
-find = 'axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y,'
-replace = 'axis === "x" ? rect.left < x : rect.top + rect.height / 2 < y,'
+find = '(axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y) !== reversed,'
+replace = '(axis === "x" ? rect.left < x : rect.top + rect.height / 2 < y) !== reversed,'
 catcher = { test = 'packages/renderer/src/zones.test.ts', title = 'counts the children whose middle along the axis is before the point' }
 
 [[mutant]]
 id = 'drag: a list on y counts along x'
 file = 'packages/renderer/src/zones.ts'
-find = 'axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y,'
-replace = 'rect.left + rect.width / 2 < x,'
+find = '(axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y) !== reversed,'
+replace = '(rect.left + rect.width / 2 < x) !== reversed,'
 catcher = { test = 'packages/renderer/src/zones.test.ts', title = 'counts the children whose middle along the axis is before the point' }
 
 [[mutant]]
@@ -1737,14 +1737,14 @@ catcher = { test = 'packages/renderer/src/drag.test.tsx', title = "gives a Devic
 [[mutant]]
 id = 'drag: a press with no gesture keeps its forced cursor'
 file = 'packages/renderer/src/drag.tsx'
-find = '  useEffect(() => unforce, []);'
+find = '  useEffect(() => unforce, [id, resize?.axis]);'
 replace = ''
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'drops the forced resize cursor when its Device goes away while the splitter is pressed' }
 
 [[mutant]]
 id = 'drag: a pressed splitter that leaves the tree keeps its forced cursor'
 file = 'packages/renderer/src/drag.tsx'
-find = '  useEffect(() => unforce, []);'
+find = '  useEffect(() => unforce, [id, resize?.axis]);'
 replace = ''
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'drops the forced resize cursor when the pressed splitter leaves the tree before a drag starts' }
 
@@ -1789,3 +1789,24 @@ file = 'packages/renderer/src/theme.tsx'
 find = 'export const ThemeTableProvider = Table.Provider;'
 replace = 'export const ThemeTableProvider = ({ children }: { readonly value: ThemeTable; readonly children: ReactNode }) => children;'
 catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'draws the ghost in the Theme around its source, also once the source leaves the tree' }
+
+[[mutant]]
+id = 'drag: a splitter keeps forcing its cursor when it stops resizing mid-press'
+file = 'packages/renderer/src/drag.tsx'
+find = '  useEffect(() => unforce, [id, resize?.axis]);'
+replace = '  useEffect(() => unforce, []);'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'drops the forced resize cursor when a pressed splitter that also drags stops resizing before a drag starts' }
+
+[[mutant]]
+id = 'drag: a reversed list counts from its left'
+file = 'packages/renderer/src/hit.ts'
+find = '      const reversed = getComputedStyle(element).flexDirection.endsWith("-reverse");'
+replace = '      const reversed = false;'
+catcher = { test = 'packages/renderer/src/drag.test.tsx', title = 'tells the index in a reversed list from its start, the end it draws its first child at' }
+
+[[mutant]]
+id = 'drag: indexAt ignores a reversed list'
+file = 'packages/renderer/src/zones.ts'
+find = '      (axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y) !== reversed,'
+replace = '      axis === "x" ? rect.left + rect.width / 2 < x : rect.top + rect.height / 2 < y,'
+catcher = { test = 'packages/renderer/src/zones.test.ts', title = 'counts the children whose middle is after the point in a list drawn from its end' }

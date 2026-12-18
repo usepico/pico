@@ -472,3 +472,68 @@ it("draws the ghost in the Theme around its source, also once the source leaves 
   await release(420, 230);
   screen.unmount();
 });
+
+it("drops the forced resize cursor when a pressed splitter that also drags stops resizing before a drag starts", async () => {
+  const both = (resizes: boolean) => {
+    const whole = layout();
+    return {
+      ...whole,
+      c: whole.c.map((child) =>
+        child.k === "splitter"
+          ? {
+              ...child,
+              p: {
+                style: child.p.style,
+                ...(resizes ? { resize: { event: "split", axis: "x" } } : {}),
+                drag: { id: "splitter", kind: "tab" },
+              },
+              c: [{ t: "Text", c: [resizes ? "resizes" : "drags"] }],
+            }
+          : child,
+      ),
+    };
+  };
+  const { screen, redraw } = await mounted(both(true));
+  await hold(splitter(screen.container, 600, 100));
+  expect(forcedCursor()).toContain("cursor: col-resize !important");
+  redraw(both(false));
+  await vi.waitFor(() => expect(screen.container.textContent).toContain("drags"));
+  await release(600, 100);
+  expect(forcedCursor()).not.toContain("resize");
+  screen.unmount();
+});
+
+it("tells the index in a reversed list from its start, the end it draws its first child at", async () => {
+  const reversed = {
+    ...bar("bar:B", 300, [tab("tab:b1", 200), tab("tab:b2", 100), tab("tab:b3", 0)]),
+  };
+  const whole = layout();
+  const tree = {
+    ...whole,
+    c: whole.c.map((child) =>
+      child.k === "bar:B"
+        ? {
+            ...reversed,
+            p: { ...reversed.p, style: { ...reversed.p.style, flexDirection: "row-reverse" } },
+          }
+        : child,
+    ),
+  };
+  const { screen, a1 } = await mounted(tree);
+  await hold(a1, [60, 75], [590, 75], [540, 75], [440, 75], [340, 75]);
+  await release(340, 75);
+  await settled(7);
+  expect(
+    overs("bar:B").map((value) => [
+      Reflect.get(Object(value), "type"),
+      Reflect.get(Object(value), "index"),
+    ]),
+  ).toEqual([
+    ["over", 0],
+    ["over", 1],
+    ["over", 2],
+    ["over", 3],
+    ["drop", 3],
+  ]);
+  screen.unmount();
+});

@@ -75,7 +75,7 @@ const resizeCursor = (axis: "x" | "y") => {
 
 // Forces a splitter's cursor from the press dnd-kit takes, so the move that starts its drag and
 // every move off the thin splitter show it too. dnd-kit reports no abort for a press whose
-// splitter has left the tree, so the splitter drops the cursor when it goes.
+// splitter has left the tree or changed its id, so the splitter drops the cursor then.
 const useResizeCursor = (id: string, resize: Resize | undefined) => {
   const restore = useRef<(() => void) | undefined>(undefined);
   const unforce = () => {
@@ -91,7 +91,7 @@ const useResizeCursor = (id: string, resize: Resize | undefined) => {
     onDragEnd: unforce,
     onDragCancel: unforce,
   });
-  useEffect(() => unforce, []);
+  useEffect(() => unforce, [id, resize?.axis]);
 };
 
 const Scope = ({

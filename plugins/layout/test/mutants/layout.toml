@@ -1175,3 +1175,17 @@ file = 'plugins/layout/src/index.ts'
 find = "{ name: \"pico/layout.splitter\", light: \"$info\", dark: \"$info\" },"
 replace = "{ name: \"pico/layout.splitter\", light: \"$primary\", dark: \"$primary\" },"
 catcher = { test = "plugins/layout/src/root.test.ts", title = "sends one Snapshot, a Theme of the default theme with pico/layout's own tokens around pico/layout's Tabs on no views that takes opens, and nothing after it" }
+
+[[mutant]]
+id = "layout: (drag) a ghost keeps the primary background"
+file = 'plugins/layout/src/marks.ts'
+find = "      backgroundColor: drop,\n    },\n  },\n  c: [text(title"
+replace = "      backgroundColor: \"$primary\",\n    },\n  },\n  c: [text(title"
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "colors each drag ghost like the drop indicator, with the info color's foreground for its title" }
+
+[[mutant]]
+id = "layout: (drag) a ghost's title keeps the primary foreground"
+file = 'plugins/layout/src/marks.ts'
+find = "color: \"$info-foreground\""
+replace = "color: \"$primary-foreground\""
+catcher = { test = "plugins/layout/src/drag.test.ts", title = "colors each drag ghost like the drop indicator, with the info color's foreground for its title" }

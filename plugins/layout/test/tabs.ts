@@ -328,6 +328,16 @@ export const dropBoxes = (tree: DeviceTree) =>
 
 export const noMarks = { zones: [], lines: [], tinted: [], outlined: [] };
 
+// A drag ghost's background and the color of its text.
+export const ghostColors = (ghost: DeviceTree | undefined) => {
+  const box = typeof ghost === "object" ? ghost : undefined;
+  const label = box === undefined ? undefined : nodes(box).find((node) => node.t === "Text");
+  return {
+    background: styleOf(box)?.backgroundColor,
+    text: label?.t === "Text" ? label.p?.style?.color : undefined,
+  };
+};
+
 // Each insertion line's width and color.
 export const insertLines = (tree: DeviceTree) =>
   viewsIn(tree)

@@ -8,6 +8,7 @@ import {
   dropBoxes,
   dragOf,
   gestureProps,
+  ghostColors,
   insertLines,
   mount,
   noMarks,
@@ -99,6 +100,13 @@ describe("Tabs dragging on the desktop", () => {
     const space = dragOf(tree(), "Space Note 3");
     expect(space.kind).toBe("space");
     expect(space.ghost === undefined ? [] : texts(space.ghost)).toStrictEqual(["Note 3"]);
+  });
+
+  it("colors each drag ghost like the drop indicator, with the info color's foreground for its title", () => {
+    const { tree } = threeNotes();
+    const colors = { background: "$pico/layout.drop", text: "$info-foreground" };
+    expect(ghostColors(dragOf(tree(), "Note 2").ghost)).toStrictEqual(colors);
+    expect(ghostColors(dragOf(tree(), "Space Note 3").ghost)).toStrictEqual(colors);
   });
 
   it("splits a Pane when a tab drops on its right edge: the indicator covers that half while it hovers, and the tab lands alone in the new right Pane", () => {

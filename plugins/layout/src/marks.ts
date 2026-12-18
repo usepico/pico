@@ -72,8 +72,8 @@ export const ghost = (title: string): DeviceTree => ({
       paddingHorizontal: 10,
       paddingVertical: 4,
       borderRadius: 6,
-      backgroundColor: "$primary",
+      backgroundColor: drop,
     },
   },
-  c: [text(title, { style: { fontSize: 12, color: "$primary-foreground" } })],
+  c: [text(title, { style: { fontSize: 12, color: "$info-foreground" } })],
 });
